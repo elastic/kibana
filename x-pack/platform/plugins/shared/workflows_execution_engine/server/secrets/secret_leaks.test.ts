@@ -87,6 +87,9 @@ const createFakeSecretsStart = (secrets: Record<string, string>): SecretsPluginS
   getClient: () => {
     throw new Error('not used');
   },
+  getProvidersClient: () => {
+    throw new Error('not used');
+  },
   getResolver: () => ({
     resolve: async ({ names }) => ({
       values: new Map(

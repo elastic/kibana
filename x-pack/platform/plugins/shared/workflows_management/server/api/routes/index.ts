@@ -9,6 +9,7 @@ import { registerExecutionRoutes } from './executions';
 import { registerFormRoutes } from './forms';
 import { registerInternalRoutes } from './internal';
 import { registerLibraryRoutes } from './library';
+import { registerSecretProvidersRoutes } from './secret_providers';
 import { registerSecretsRoutes } from './secrets';
 import type { RouteDependencies } from './types';
 import { registerWorkflowRoutes } from './workflows';
@@ -19,6 +20,7 @@ export function defineRoutes(deps: RouteDependencies): void {
   registerInternalRoutes(deps);
   registerLibraryRoutes(deps);
   registerSecretsRoutes(deps);
+  registerSecretProvidersRoutes(deps);
   if (deps.config.forms.enabled) {
     registerFormRoutes(deps);
   }

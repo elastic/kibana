@@ -359,6 +359,7 @@ describe('setupDependencies', () => {
     };
     const secretsStartOf = (result: { values?: Map<string, string>; missing?: string[] }) => ({
       getClient: jest.fn(),
+      getProvidersClient: jest.fn(),
       getResolver: jest.fn(() => ({
         resolve: jest.fn(async () => ({
           values: new Map<string, string>(),
@@ -501,6 +502,7 @@ describe('setupDependencies', () => {
       const failure = new Error('storage is down');
       const secretsStart = {
         getClient: jest.fn(),
+        getProvidersClient: jest.fn(),
         getResolver: jest.fn(() => ({
           resolve: jest.fn().mockRejectedValue(failure),
         })),

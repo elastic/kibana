@@ -12,10 +12,16 @@ import type {
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SecretAuditWorkload } from './audit/secret_audit_log';
 import type { SecretsClient } from './client/types';
+import type { SecretProvidersClient } from './providers/client_types';
 import type { SecretsResolver } from './resolver/types';
 
 export interface GetSecretsClientParams {
   /** Gives the space of the secrets and the user recorded as their author. */
+  readonly request: KibanaRequest;
+}
+
+export interface GetSecretProvidersClientParams {
+  /** Gives the space of the secret providers and the user recorded as their author. */
   readonly request: KibanaRequest;
 }
 
@@ -42,6 +48,12 @@ export interface SecretsPluginStart {
    * operation of the client throws `SecretsUnavailableError`.
    */
   getClient(params: GetSecretsClientParams): SecretsClient;
+  /**
+   * Returns the secret providers client for the space of the request. It makes no permission
+   * check: the consumer owns the permissions and checks them first. When Kibana has no encryption
+   * key, every operation of the client throws `SecretsUnavailableError`.
+   */
+  getProvidersClient(params: GetSecretProvidersClientParams): SecretProvidersClient;
   /**
    * Returns the resolver for the space of the request, which returns secret values. It is for
    * server-side code that uses a value, never for an HTTP route. It makes no permission check: the

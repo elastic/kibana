@@ -10,6 +10,10 @@ import {
   SecretAlreadyExistsError,
   SecretConflictError,
   SecretNotFoundError,
+  SecretProviderAlreadyExistsError,
+  SecretProviderConflictError,
+  SecretProviderNotFoundError,
+  SecretProviderUndecryptableError,
   SecretsUnavailableError,
   SecretUndecryptableError,
   SecretValidationError,
@@ -23,6 +27,10 @@ describe('toSecretsErrorResponse', () => {
     [new SecretAlreadyExistsError('github_token'), 409],
     [new SecretConflictError('github_token'), 409],
     [new SecretUndecryptableError('github_token'), 409],
+    [new SecretProviderNotFoundError('aws-production'), 404],
+    [new SecretProviderAlreadyExistsError('aws-production'), 409],
+    [new SecretProviderConflictError('aws-production'), 409],
+    [new SecretProviderUndecryptableError('aws-production'), 409],
     [new SecretsUnavailableError('Set xpack.encryptedSavedObjects.encryptionKey'), 503],
   ])('answers %p with %i and its message', (error, status) => {
     const response = toSecretsErrorResponse({ response: kibanaResponseFactory, error });

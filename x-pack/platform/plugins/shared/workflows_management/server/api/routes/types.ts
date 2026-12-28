@@ -7,7 +7,7 @@
 
 import type { AnalyticsServiceSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import type { HttpResources } from '@kbn/core-http-resources-server';
-import type { SecretsClient } from '@kbn/secrets-plugin/server';
+import type { SecretProvidersClient, SecretsClient } from '@kbn/secrets-plugin/server';
 import type { WorkflowManagementAuditLog } from './utils/workflow_audit_logging';
 import type { WorkflowsManagementConfig } from '../../config';
 import type { WorkflowsRouter } from '../../types';
@@ -26,6 +26,11 @@ export interface RouteDependencies {
   analytics: AnalyticsServiceSetup;
   /** Returns the secrets client of the request's space. Undefined while secrets are disabled. */
   getSecretsClient?: (request: KibanaRequest) => Promise<SecretsClient>;
+  /**
+   * Returns the secret providers client of the request's space. Undefined while secrets are
+   * disabled.
+   */
+  getSecretProvidersClient?: (request: KibanaRequest) => Promise<SecretProvidersClient>;
 }
 
 export type RouteHandler = (deps: RouteDependencies) => void;

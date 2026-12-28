@@ -10,12 +10,19 @@ import {
   SecretAlreadyExistsError,
   SecretConflictError,
   SecretNotFoundError,
+  SecretProviderAlreadyExistsError,
+  SecretProviderConflictError,
+  SecretProviderNotFoundError,
+  SecretProviderUndecryptableError,
   SecretsUnavailableError,
   SecretUndecryptableError,
   SecretValidationError,
 } from '@kbn/secrets';
 
-/** Maps an error of the secrets client to its HTTP response, and rethrows any other error. */
+/**
+ * Maps an error of the secrets client or of the secret providers client to its HTTP response, and
+ * rethrows any other error.
+ */
 export const toSecretsErrorResponse = ({
   response,
   error,
@@ -26,13 +33,16 @@ export const toSecretsErrorResponse = ({
   if (error instanceof SecretValidationError) {
     return response.badRequest({ body: { message: error.message } });
   }
-  if (error instanceof SecretNotFoundError) {
+  if (error instanceof SecretNotFoundError || error instanceof SecretProviderNotFoundError) {
     return response.notFound({ body: { message: error.message } });
   }
   if (
     error instanceof SecretAlreadyExistsError ||
     error instanceof SecretConflictError ||
-    error instanceof SecretUndecryptableError
+    error instanceof SecretUndecryptableError ||
+    error instanceof SecretProviderAlreadyExistsError ||
+    error instanceof SecretProviderConflictError ||
+    error instanceof SecretProviderUndecryptableError
   ) {
     return response.conflict({ body: { message: error.message } });
   }

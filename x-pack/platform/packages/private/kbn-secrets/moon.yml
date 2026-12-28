@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/core-user-profile-common'
   - '@kbn/core-user-settings-types'
+  - '@kbn/human-readable-id'
 tags:
   - shared-common
   - package
