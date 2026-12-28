@@ -17,9 +17,19 @@ const ALLOW_FIELDS = [
   'alert.attributes.snoozeSchedule.duration',
   'alert.attributes.alertTypeId',
   'alert.attributes.enabled',
-  'alert.attributes.params.*', // TODO: https://github.com/elastic/kibana/issues/159602
-  'alert.attributes.params.immutable', // TODO: Remove after addressing https://github.com/elastic/kibana/issues/159602
+  'alert.attributes.params.*',
 ];
+
+// Entries ending in '.*' allow any non-empty field path below that prefix. Other entries must match exactly.
+const isAllowedField = (field: unknown): boolean =>
+  typeof field === 'string' &&
+  ALLOW_FIELDS.some((allowedField) => {
+    if (!allowedField.endsWith('.*')) {
+      return allowedField === field;
+    }
+    const prefix = allowedField.slice(0, -1);
+    return field.length > prefix.length && field.startsWith(prefix);
+  });
 
 const ALLOW_AGG_TYPES = ['terms', 'composite', 'nested', 'filter'];
 
@@ -62,7 +72,7 @@ const validateTypes = (container: AggregationsAggregationContainer) => {
 const validateFields = (container: AggregationsAggregationContainer) => {
   Object.entries(container).forEach(([aggType, aggContainer]) => {
     // Found field, check field against blocklist
-    if (AGG_TYPES_TO_VERIFY.includes(aggType) && !ALLOW_FIELDS.includes(aggContainer)) {
+    if (AGG_TYPES_TO_VERIFY.includes(aggType) && !isAllowedField(aggContainer)) {
       throw Boom.badRequest(`Invalid aggregation term: ${aggContainer}`);
     }
 
