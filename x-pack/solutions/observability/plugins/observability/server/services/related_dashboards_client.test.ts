@@ -433,6 +433,14 @@ describe('RelatedDashboardsClient', () => {
 
     it.each([
       {
+        dimension: 'formula metric',
+        config: {
+          type: 'metric',
+          data_source: { type: 'data_view_reference', ref_id: 'other' },
+          metrics: [{ type: 'primary', operation: 'formula', formula: 'sum(field1)' }],
+        } satisfies LensApiConfigInput,
+      },
+      {
         dimension: 'custom ranking metric',
         config: {
           type: 'data_table',

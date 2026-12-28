@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { parse, type TinymathAST } from '@kbn/tinymath';
 import { isObjectLike, omit } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import { isDashboardPanel } from '@kbn/dashboard-plugin/common';
@@ -60,8 +61,28 @@ const getLensApiIndices = (config: LensApiConfig): Set<string> => {
 
 const getLensApiFields = (config: LensApiConfig): Set<string> => {
   const fields = new Set<string>();
+  const addFormulaFields = (node: TinymathAST): void => {
+    if (typeof node === 'number') return;
+    if (node.type === 'variable') {
+      fields.add(node.value);
+    } else if (node.type === 'function') {
+      node.args.forEach(addFormulaFields);
+    }
+  };
   const addOperation = (dimension?: object) => {
     if (typeof dimension !== 'object' || dimension === null || !('operation' in dimension)) return;
+    if (
+      dimension.operation === 'formula' &&
+      'formula' in dimension &&
+      typeof dimension.formula === 'string'
+    ) {
+      try {
+        addFormulaFields(parse(dimension.formula));
+      } catch {
+        // A malformed formula should not prevent matching other dimensions.
+      }
+      return;
+    }
     if ('field' in dimension && typeof dimension.field === 'string') {
       fields.add(dimension.field);
     }
