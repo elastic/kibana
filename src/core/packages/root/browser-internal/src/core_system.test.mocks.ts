@@ -21,7 +21,7 @@ import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { integrationsServiceMock } from '@kbn/core-integrations-browser/mocks';
 import { coreAppsMock } from '@kbn/core-apps-browser/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-browser/mocks';
@@ -137,7 +137,7 @@ jest.doMock('@kbn/core-doc-links-browser/internal', () => ({
 
 export const MockRenderingService = renderingServiceMock.createInternal();
 export const RenderingServiceConstructor = jest.fn().mockImplementation(() => MockRenderingService);
-jest.doMock('@kbn/core-rendering-browser-internal', () => ({
+jest.doMock('@kbn/core-rendering-browser/internal', () => ({
   RenderingService: RenderingServiceConstructor,
 }));
 

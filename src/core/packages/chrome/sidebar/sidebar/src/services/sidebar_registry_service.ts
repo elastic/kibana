@@ -16,8 +16,8 @@ import type {
   SidebarAppUpdate,
   SidebarAppUpdater,
   SidebarAppStatus,
-} from '@kbn/core-chrome-sidebar';
-import { isValidSidebarAppId } from '@kbn/core-chrome-sidebar';
+} from '../..';
+import { isValidSidebarAppId } from '../..';
 import { bind, memoize } from './utils';
 
 export class SidebarRegistryService {

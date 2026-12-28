@@ -8,12 +8,7 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
-import type {
-  SidebarApp,
-  SidebarAppConfig,
-  SidebarSetup,
-  SidebarStart,
-} from '@kbn/core-chrome-sidebar';
+import type { SidebarApp, SidebarAppConfig, SidebarSetup, SidebarStart } from '.';
 
 const DEFAULT_WIDTH = 400;
 

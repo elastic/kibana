@@ -11,7 +11,7 @@ import type {
   ChromeBreadcrumb,
   ChromeProjectNavigationNode,
   CloudLinks,
-} from '@kbn/core-chrome-browser/src';
+} from '@kbn/core-chrome-browser';
 import { buildBreadcrumbs } from './breadcrumbs';
 
 describe('buildBreadcrumbs', () => {

@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/lazy-object'
   - '@kbn/core-chrome-browser-context'
   - '@kbn/core-chrome-sidebar-context'
-  - '@kbn/core-chrome-sidebar-mocks'
+  - '@kbn/core-chrome-sidebar'
   - '@kbn/core-mount-utils-browser'
 tags:
   - shared-browser

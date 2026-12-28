@@ -7,26 +7,22 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { AppHeader } from './src';
+export { AppHeader, AppHeaderView } from './src/app_header';
+export type { AppHeaderProps, AppHeaderViewProps } from './src/app_header';
+export { AppHeaderLoading, AppHeaderLoadingView } from './src/app_header';
+export type { AppHeaderLoadingProps, AppHeaderLoadingMenu } from './src/app_header';
 export {
-  AppHeaderView,
-  AppHeaderLoading,
-  AppHeaderLoadingView,
   ChromeAppHeaderRegistration,
   useChromeAppHeaderRegistration,
   SuppressChromeBackButton,
-} from './src';
+} from './src/app_header';
+export { APP_HEADER_TEST_SUBJECTS } from '@kbn/ui-app-header';
 export {
-  APP_HEADER_TEST_SUBJECTS,
   APP_MENU_TEST_SUBJECTS,
   getAppMenuItemTestSubj,
   getAppMenuActionButtonTestSubj,
-} from './src';
-export type { AppHeaderViewProps, AppHeaderConfig, ChromeAppHeaderConfig } from './src';
+} from '@kbn/app-menu';
 export type {
-  AppHeaderProps,
-  AppHeaderLoadingProps,
-  AppHeaderLoadingMenu,
   AppHeaderBack,
   AppHeaderBadge,
   AppHeaderBadgeItem,
@@ -55,6 +51,8 @@ export type {
   AppHeaderStatusSummaryItem,
   AppHeaderMenu,
   AppHeaderSpacing,
+  AppHeaderConfig,
+  ChromeAppHeaderConfig,
   AppHeaderTitle,
   AppHeaderTitleSaveResult,
-} from './src';
+} from './src/types';

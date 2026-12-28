@@ -46,7 +46,7 @@ import { useLicense } from '../hooks/use_license';
 import { getJsDomPerformanceFix } from '../utils/test';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { defaultAlertsTableColumns } from '../configuration';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 
 // Search alerts mock
 jest.mock('@kbn/alerts-ui-shared/src/common/apis/search_alerts/search_alerts');

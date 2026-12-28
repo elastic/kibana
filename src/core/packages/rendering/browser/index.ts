@@ -7,5 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { APP_FIXED_VIEWPORT_ID, useAppFixedViewport } from './src';
-export type { RenderingService } from './src';
+export {
+  APP_FIXED_VIEWPORT_ID,
+  useAppFixedViewport,
+} from '@kbn/core-chrome-layout/app_fixed_viewport';
+export type { RenderingService } from './src/rendering_contract';

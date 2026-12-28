@@ -1229,12 +1229,6 @@ importers:
       '@kbn/core-chrome-sidebar-context':
         specifier: workspace:*
         version: link:src/core/packages/chrome/sidebar/sidebar-context
-      '@kbn/core-chrome-sidebar-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/chrome/sidebar/sidebar-internal
-      '@kbn/core-chrome-sidebar-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/chrome/sidebar/sidebar-mocks
       '@kbn/core-config-server':
         specifier: workspace:*
         version: link:src/core/packages/config/server
@@ -1505,9 +1499,6 @@ importers:
       '@kbn/core-rendering-browser':
         specifier: workspace:*
         version: link:src/core/packages/rendering/browser
-      '@kbn/core-rendering-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/rendering/browser-internal
       '@kbn/core-rendering-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/rendering/server-internal
@@ -5325,12 +5316,6 @@ importers:
       '@kbn/core-plugins-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/plugins/server-mocks
-      '@kbn/core-rendering-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/rendering/browser-mocks
-      '@kbn/core-rendering-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/rendering/server-mocks
       '@kbn/core-server-benchmarks':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-core-server-benchmarks
@@ -7091,9 +7076,7 @@ importers:
 
   src/core/packages/chrome/sidebar/sidebar-context: {}
 
-  src/core/packages/chrome/sidebar/sidebar-internal: {}
 
-  src/core/packages/chrome/sidebar/sidebar-mocks: {}
 
   src/core/packages/config/server: {}
 
@@ -7315,13 +7298,10 @@ importers:
 
   src/core/packages/rendering/browser: {}
 
-  src/core/packages/rendering/browser-internal: {}
 
-  src/core/packages/rendering/browser-mocks: {}
 
   src/core/packages/rendering/server-internal: {}
 
-  src/core/packages/rendering/server-mocks: {}
 
   src/core/packages/root/browser-internal: {}
 

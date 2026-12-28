@@ -8,7 +8,7 @@
  */
 
 module.exports = {
-  preset: '@kbn/jest/jest_node',
+  preset: '@kbn/jest',
   rootDir: '../../../../../..',
   roots: ['<rootDir>/src/core/packages/chrome/sidebar/sidebar'],
 };

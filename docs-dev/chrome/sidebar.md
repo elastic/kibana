@@ -323,10 +323,10 @@ const width = useSidebarWidth();
 
 ## Testing
 
-Use `@kbn/core-chrome-sidebar-mocks` to mock setup/start contracts in Jest tests.
+Use `@kbn/core-chrome-sidebar/mocks` to mock setup/start contracts in Jest tests.
 
 ```tsx
-import { sidebarServiceMock } from '@kbn/core-chrome-sidebar-mocks';
+import { sidebarServiceMock } from '@kbn/core-chrome-sidebar/mocks';
 
 const setupMock = sidebarServiceMock.createSetupContract();
 const startMock = sidebarServiceMock.createStartContract();

@@ -35,7 +35,7 @@ import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import { NotificationsService } from '@kbn/core-notifications-browser-internal';
 import { ChromeService } from '@kbn/core-chrome-browser-internal';
 import { ApplicationService } from '@kbn/core-application-browser-internal';
-import { RenderingService } from '@kbn/core-rendering-browser-internal';
+import { RenderingService } from '@kbn/core-rendering-browser/internal';
 import { CoreAppsService } from '@kbn/core-apps-browser/internal';
 import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-browser-internal';
 import { PluginsService } from '@kbn/core-plugins-browser-internal';

@@ -8,7 +8,7 @@
  */
 
 import { act, screen } from '@testing-library/react';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { ANNOUNCEMENT_SETTLE_MS, estimateReadingTimeMs } from './announcement_queue';
 import type { InternalScreenReaderStart } from './screen_reader_service';
 import { ScreenReaderService } from './screen_reader_service';

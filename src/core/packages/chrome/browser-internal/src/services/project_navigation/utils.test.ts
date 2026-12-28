@@ -12,7 +12,7 @@ import type {
   ChromeNavLink,
   ChromeProjectNavigationNode,
   NavigationTreeDefinition,
-} from '@kbn/core-chrome-browser/src';
+} from '@kbn/core-chrome-browser';
 import { collectNavTreeLinks, flattenNav, findActiveNodes, parseNavigationTree } from './utils';
 
 const getDeepLink = (id: string, path: string, title = ''): ChromeNavLink => ({

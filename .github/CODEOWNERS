@@ -151,8 +151,6 @@ src/core/packages/chrome/navigation-utils @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-components @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-context @elastic/appex-sharedux
-src/core/packages/chrome/sidebar/sidebar-internal @elastic/appex-sharedux
-src/core/packages/chrome/sidebar/sidebar-mocks @elastic/appex-sharedux
 src/core/packages/config/server @elastic/kibana-core
 src/core/packages/core @elastic/kibana-core
 src/core/packages/custom-branding/browser @elastic/appex-sharedux
@@ -236,10 +234,7 @@ src/core/packages/pubsub/server @elastic/kibana-core
 src/core/packages/pubsub/server-internal @elastic/kibana-core
 src/core/packages/pubsub/server-mocks @elastic/kibana-core
 src/core/packages/rendering/browser @elastic/kibana-core
-src/core/packages/rendering/browser-internal @elastic/kibana-core
-src/core/packages/rendering/browser-mocks @elastic/kibana-core
 src/core/packages/rendering/server-internal @elastic/kibana-core
-src/core/packages/rendering/server-mocks @elastic/kibana-core
 src/core/packages/root/browser-internal @elastic/kibana-core
 src/core/packages/root/server-internal @elastic/kibana-core
 src/core/packages/saved-objects/api-server @elastic/kibana-core

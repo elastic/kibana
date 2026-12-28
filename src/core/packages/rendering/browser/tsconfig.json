@@ -5,17 +5,39 @@
     "types": [
       "jest",
       "node",
-      "react"
+      "react",
+      "@testing-library/jest-dom"
     ]
   },
   "include": [
     "**/*.ts",
-    "**/*.tsx",
+    "**/*.tsx"
   ],
   "kbn_references": [
     "@kbn/core-chrome-layout",
+    "@kbn/core-http-browser",
+    "@kbn/core-doc-links-browser",
+    "@kbn/core-custom-branding-browser",
+    "@kbn/core-application-browser-internal",
+    "@kbn/core-overlays-browser",
+    "@kbn/core-chrome-browser-internal",
+    "@kbn/core-chrome-browser-mocks",
+    "@kbn/core-i18n-browser",
+    "@kbn/react-kibana-context-root",
+    "@kbn/core-analytics-browser",
+    "@kbn/core-theme-browser",
+    "@kbn/core-user-profile-browser",
+    "@kbn/core-security-browser",
+    "@kbn/core-execution-context-browser",
+    "@kbn/react-kibana-context-render",
+    "@kbn/global-redirect-app-links",
+    "@kbn/core-base-browser",
+    "@kbn/core-notifications-browser",
+    "@kbn/core-notifications-browser-mocks",
+    "@kbn/i18n-react",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

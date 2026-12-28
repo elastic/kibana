@@ -8,7 +8,7 @@
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { QueryClient } from '@kbn/react-query';
 import { createSnoozeAction } from './snooze';
 import * as modal from '../components/snooze_modal';

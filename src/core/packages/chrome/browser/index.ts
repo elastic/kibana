@@ -8,8 +8,11 @@
  */
 
 export type {
-  AppDeepLinkId,
-  AppId,
+  ChromeBreadcrumbsAppendExtension,
+  ChromeBreadcrumb,
+  ChromeSetBreadcrumbsParams,
+} from './src/breadcrumb';
+export type {
   AppHeaderBack,
   AppHeaderBadge,
   AppHeaderBadgeItem,
@@ -41,44 +44,50 @@ export type {
   AppHeaderTabIconBadge,
   AppHeaderTitle,
   AppHeaderTitleSaveResult,
-  ChromeBadge,
-  ChromeBreadcrumbsBadge,
-  ChromeBreadcrumb,
-  ChromeAiButton,
-  ChromeControls,
-  ChromeHelp,
-  ChromeNewsfeedHandler,
-  ChromeSetBreadcrumbsParams,
-  ChromeBreadcrumbsAppendExtension,
-  ChromeDocTitle,
-  ChromeGlobalHelpExtensionMenuLink,
-  ChromeHelpMenuLink,
+} from './src/app_header';
+export type { ChromeAiButton, ChromeControls, GlobalSearchConfig } from './src/controls';
+export type { ChromeHelp, ChromeNewsfeedHandler } from './src/help';
+export type { ChromeSetup, ChromeStart } from './src/contracts';
+export type { ChromeDocTitle } from './src/doc_title';
+export type {
   ChromeHelpExtension,
   ChromeHelpExtensionLinkBase,
+  ChromeHelpExtensionMenuLink,
   ChromeHelpExtensionMenuCustomLink,
   ChromeHelpExtensionMenuDocumentationLink,
-  ChromeHelpExtensionMenuLink,
-  ChromeNavLink,
-  ChromeNavLinks,
+  ChromeGlobalHelpExtensionMenuLink,
+  ChromeHelpMenuLink,
+} from './src/help_extension';
+export type { ChromeNavLinks, ChromeNavLink } from './src/nav_links';
+export type {
   ChromeRecentlyAccessed,
   ChromeRecentlyAccessedHistoryItem,
-  ChromeSetup,
-  ChromeStart,
-  ChromeStyle,
+} from './src/recently_accessed';
+export type {
+  ChromeBadge,
+  ChromeBreadcrumbsBadge,
   ChromeUserBanner,
+  ChromeStyle,
+} from './src/types';
+
+export type {
   ChromeProjectNavigationNode,
+  RootNodePanelOpenerDefinition,
   PanelOpenerChildDefinition,
   StandardNodeDefinition,
   RootNodeDefinition,
-  RootNodePanelOpenerDefinition,
+  AppDeepLinkId,
+  AppId,
+  SolutionId,
   CloudLinkId,
   CloudLink,
   CloudLinks,
   CloudURLs,
   SideNavNodeStatus,
+  SideNavigationSection,
   ChromeSetProjectBreadcrumbsParams,
   NodeDefinition,
-  NodeRenderAs,
+  RenderAs as NodeRenderAs,
   NavigationTreeDefinition,
   NavigationTreeDefinitionUI,
   SolutionNavigationDefinition,
@@ -90,11 +99,12 @@ export type {
   ProjectNavigationLinkItem,
   ProjectNavigationLinkList,
   ProjectNavigationLinks,
-  SolutionId,
+} from './src/project_navigation';
+
+export type {
   SidebarApp,
   SidebarAppConfig,
   SidebarAppDefinition,
   SidebarSetup,
   SidebarStart,
-  GlobalSearchConfig,
-} from './src';
+} from './src/sidebar';

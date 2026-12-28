@@ -12,7 +12,7 @@ import { pluginServiceMock } from '@kbn/core-plugins-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-server-internal/mocks';
 import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';

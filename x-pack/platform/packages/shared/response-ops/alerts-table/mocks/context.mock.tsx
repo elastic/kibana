@@ -29,7 +29,7 @@ import { applicationServiceMock } from '@kbn/core-application-browser-internal/m
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { createPartialObjectMock } from '../utils/test';
 
 export const mockFieldFormatsRegistry = {

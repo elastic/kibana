@@ -14,7 +14,7 @@ import type {
   SetState,
   GetState,
   SidebarContext,
-} from '@kbn/core-chrome-sidebar';
+} from '../create_sidebar_store';
 
 /** Minimal storage interface for sidebar stores */
 export interface SidebarStorage {

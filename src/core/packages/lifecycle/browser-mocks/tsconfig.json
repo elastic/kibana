@@ -29,7 +29,7 @@
     "@kbn/core-security-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/core-feature-flags-browser",
-    "@kbn/core-rendering-browser-mocks",
+    "@kbn/core-rendering-browser",
     "@kbn/core-pricing-browser",
     "@kbn/core-di-mocks",
     "@kbn/core-user-storage-browser",

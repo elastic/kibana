@@ -9,7 +9,7 @@ import type { PropsWithChildren } from 'react';
 import React from 'react';
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ToastInputFields } from '@kbn/core-notifications-browser';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type {
   NightshiftInvestigationsRepositoryClient,

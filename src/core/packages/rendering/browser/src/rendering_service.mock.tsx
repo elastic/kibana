@@ -8,14 +8,11 @@
  */
 
 import React from 'react';
-import type { RenderingService } from '@kbn/core-rendering-browser';
+import type { RenderingService } from './rendering_contract';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { lazyObject } from '@kbn/lazy-object';
 
-/**
- * This is declared internally to avoid a circular dependency issue
- */
 export interface RenderingServiceInternal {
   start: (deps: unknown) => RenderingService;
   renderCore: (deps: unknown, targetDomElement: HTMLElement) => void;

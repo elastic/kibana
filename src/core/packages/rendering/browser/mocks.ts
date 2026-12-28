@@ -7,8 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  APP_FIXED_VIEWPORT_ID,
-  useAppFixedViewport,
-} from '@kbn/core-chrome-layout/app_fixed_viewport';
-export type { RenderingService } from './rendering_service';
+export { renderingServiceMock } from './src/mocks';

@@ -6,9 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-
-module.exports = {
-  preset: '@kbn/jest',
-  rootDir: '../../../../../..',
-  roots: ['<rootDir>/src/core/packages/chrome/sidebar/sidebar-internal'],
-};
+export { SidebarService } from './sidebar_service';
+export { createLiveStore } from './create_live_store';
+export type { SidebarStart, SidebarSetup } from '../..';
+export type { LiveStore, SidebarStorage } from './create_live_store';

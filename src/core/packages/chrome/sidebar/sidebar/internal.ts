@@ -7,8 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-module.exports = {
-  preset: '@kbn/jest/jest_node',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/rendering/server-mocks'],
-};
+// Re-export public types and utilities from sidebar package
+export type {
+  SidebarAppId,
+  SidebarComponentProps,
+  SidebarComponentType,
+  SidebarApp,
+  SidebarAppConfig,
+  SidebarAppDefinition,
+  SidebarSetup,
+  SidebarStart,
+} from '.';
+export { VALID_SIDEBAR_APP_IDS, EXAMPLE_APP_ID_PREFIX, isValidSidebarAppId } from '.';
+
+export { SidebarService } from './src/services';

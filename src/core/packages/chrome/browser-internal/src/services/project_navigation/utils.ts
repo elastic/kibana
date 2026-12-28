@@ -15,12 +15,12 @@ import type {
   NavigationTreeDefinitionUI,
   AppDeepLinkId,
   SideNavNodeStatus,
+  SideNavigationSection,
   CloudLinkId,
   CloudLinks,
   SolutionId,
-} from '@kbn/core-chrome-browser/src';
+} from '@kbn/core-chrome-browser';
 import type { Location } from 'history';
-import type { SideNavigationSection } from '@kbn/core-chrome-browser/src/project_navigation';
 
 const wrapIdx = (index: number): string => `[${index}]`;
 

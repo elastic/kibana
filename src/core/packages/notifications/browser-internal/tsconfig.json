@@ -21,8 +21,7 @@
     "@kbn/core-notifications-browser",
     "@kbn/core-mount-utils-browser",
     "@kbn/core-analytics-browser",
-    "@kbn/core-rendering-browser-mocks",
-    "@kbn/core-rendering-browser"
+    "@kbn/core-rendering-browser",
   ],
   "exclude": [
     "target/**/*"
