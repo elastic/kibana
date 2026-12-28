@@ -69,7 +69,7 @@
     "@kbn/logging",
     "@kbn/core-logging-browser-mocks",
     "@kbn/core-http-router-server-mocks",
-    "@kbn/core-application-browser-mocks",
+    "@kbn/core-application-browser-internal",
     "@kbn/ui-theme",
     "@kbn/core-chrome-browser",
     "@kbn/core-chrome-browser-hooks",

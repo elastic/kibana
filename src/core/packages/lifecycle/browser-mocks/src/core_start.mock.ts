@@ -11,7 +11,7 @@ import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
-import { executionContextServiceMock } from '@kbn/core-execution-context-browser-mocks';
+import { executionContextServiceMock } from '@kbn/core-execution-context-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser-mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -19,7 +19,7 @@ import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-setting
 import { deprecationsServiceMock } from '@kbn/core-deprecations-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';

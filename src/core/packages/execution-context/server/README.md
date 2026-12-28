@@ -41,3 +41,9 @@ logging:
     - name: execution_context
       level: debug
 ```
+
+## Entry points
+
+- `@kbn/core-execution-context-server`: public API.
+- `@kbn/core-execution-context-server/internal`: Core implementation.
+- `@kbn/core-execution-context-server/mocks`: test doubles.

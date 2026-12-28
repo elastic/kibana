@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import type { DeploymentStats } from '../hooks/use_deployment_stats';
 import { getDataCard, getSecondaryCards } from './home_page_stat_cards';

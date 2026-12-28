@@ -9,7 +9,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { renderWithHomeContext } from '../test_utils';
 import { ApiKeySplitButton } from './api_key_split_button';
 

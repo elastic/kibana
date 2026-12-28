@@ -7,7 +7,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { getESQLSources } from '@kbn/esql-utils';
 import { SOURCES_TYPES } from '@kbn/esql-types';
 import type { EsqlDatasetsResult } from '@kbn/esql-types';

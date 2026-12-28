@@ -26,7 +26,7 @@ dependsOn:
   - '@kbn/inference-common'
   - '@kbn/alerts-ui-shared'
   - '@kbn/core-application-browser'
-  - '@kbn/core-application-browser-mocks'
+  - '@kbn/core-application-browser-internal'
   - '@kbn/inference-endpoint-ui-common'
 tags:
   - shared-browser

@@ -27,7 +27,7 @@
     "@kbn/ui-callout",
     "@kbn/react-query",
     "@kbn/index-management-shared-types",
-    "@kbn/core-application-browser-mocks",
+    "@kbn/core-application-browser-internal",
     "@kbn/core-chrome-browser-mocks",
     "@kbn/core-http-browser-mocks",
     "@kbn/repo-info",

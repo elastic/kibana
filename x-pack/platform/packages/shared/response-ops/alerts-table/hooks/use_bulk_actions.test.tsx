@@ -31,7 +31,7 @@ import type {
 } from '../types';
 import { useAlertsTableContext } from '../contexts/alerts_table_context';
 import { createPartialObjectMock, testQueryClientConfig } from '../utils/test';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 
 jest.mock('../apis/bulk_get_cases');
 jest.mock('../contexts/alerts_table_context');

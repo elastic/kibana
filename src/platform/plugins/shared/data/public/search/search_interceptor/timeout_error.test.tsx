@@ -8,7 +8,7 @@
  */
 
 import { AbortError } from '@kbn/kibana-utils-browser';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { render, screen } from '@testing-library/react';
 import { SearchTimeoutError, TimeoutErrorMode } from './timeout_error';
 import userEvent from '@testing-library/user-event';

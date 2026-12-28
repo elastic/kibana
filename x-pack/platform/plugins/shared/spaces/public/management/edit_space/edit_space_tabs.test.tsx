@@ -8,7 +8,7 @@ import { render } from '@testing-library/react';
 import React from 'react';
 
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
-import { scopedHistoryMock } from '@kbn/core-application-browser-mocks';
+import { scopedHistoryMock } from '@kbn/core-application-browser-internal/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { KibanaFeature } from '@kbn/features-plugin/common';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';

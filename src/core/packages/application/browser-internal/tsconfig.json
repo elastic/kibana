@@ -10,7 +10,7 @@
   },
   "include": [
     "**/*.ts",
-    "**/*.tsx",
+    "**/*.tsx"
   ],
   "kbn_references": [
     "@kbn/std",
@@ -33,8 +33,10 @@
     "@kbn/core-analytics-browser",
     "@kbn/shared-ux-router",
     "@kbn/shared-ux-error-boundary",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

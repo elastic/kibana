@@ -1313,18 +1313,12 @@ importers:
       '@kbn/core-execution-context-browser':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/browser
-      '@kbn/core-execution-context-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/execution-context/browser-internal
       '@kbn/core-execution-context-common':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/common
       '@kbn/core-execution-context-server':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/server
-      '@kbn/core-execution-context-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/execution-context/server-internal
       '@kbn/core-fatal-errors-browser':
         specifier: workspace:*
         version: link:src/core/packages/fatal-errors/browser
@@ -5355,9 +5349,6 @@ importers:
       '@kbn/content-management-storybook':
         specifier: workspace:*
         version: link:src/platform/packages/shared/content-management/kbn-content-management-storybook
-      '@kbn/core-application-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/application/browser-mocks
       '@kbn/core-chrome-browser-context-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-context-mocks
@@ -5385,12 +5376,6 @@ importers:
       '@kbn/core-elasticsearch-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server-mocks
-      '@kbn/core-execution-context-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/execution-context/browser-mocks
-      '@kbn/core-execution-context-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/execution-context/server-mocks
       '@kbn/core-fatal-errors-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/fatal-errors/browser-mocks
@@ -7169,7 +7154,6 @@ importers:
 
   src/core/packages/application/browser-internal: {}
 
-  src/core/packages/application/browser-mocks: {}
 
   src/core/packages/application/common: {}
 
@@ -7315,17 +7299,13 @@ importers:
 
   src/core/packages/execution-context/browser: {}
 
-  src/core/packages/execution-context/browser-internal: {}
 
-  src/core/packages/execution-context/browser-mocks: {}
 
   src/core/packages/execution-context/common: {}
 
   src/core/packages/execution-context/server: {}
 
-  src/core/packages/execution-context/server-internal: {}
 
-  src/core/packages/execution-context/server-mocks: {}
 
   src/core/packages/fatal-errors/browser: {}
 

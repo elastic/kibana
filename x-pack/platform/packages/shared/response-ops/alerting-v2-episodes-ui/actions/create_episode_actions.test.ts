@@ -9,7 +9,7 @@ import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { expressionsPluginMock } from '@kbn/expressions-plugin/public/mocks';

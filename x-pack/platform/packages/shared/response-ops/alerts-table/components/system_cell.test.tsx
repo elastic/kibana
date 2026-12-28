@@ -13,7 +13,7 @@ import type { AdditionalContext, CellComponentProps, RenderContext } from '../ty
 import { getCasesMapMock } from '../mocks/cases.mock';
 import { getMaintenanceWindowsMapMock } from '../mocks/maintenance_windows.mock';
 import type { Alert } from '@kbn/alerting-types';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { createPartialObjectMock } from '../utils/test';
 import { ALERT_CASE_IDS, ALERT_MAINTENANCE_WINDOW_IDS, ALERT_STATUS } from '@kbn/rule-data-utils';
 import { AlertsTableContextProvider } from '../contexts/alerts_table_context';

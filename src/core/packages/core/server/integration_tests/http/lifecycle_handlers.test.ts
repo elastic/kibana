@@ -18,7 +18,7 @@ import {
   createProvenanceTelemetryPostAuthHandler,
   PROVENANCE_TELEMETRY_COUNTER_TYPE,
 } from '@kbn/core-http-server-internal';
-import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
+import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { schema } from '@kbn/config-schema';
 import type { IConfigServiceMock } from '@kbn/config-mocks';

@@ -28,7 +28,7 @@ dependsOn:
   - '@kbn/core-node-server'
   - '@kbn/core-analytics-server'
   - '@kbn/core-environment-server'
-  - '@kbn/core-execution-context-server-internal'
+  - '@kbn/core-execution-context-server'
   - '@kbn/core-preboot-server'
   - '@kbn/core-http-context-server-internal'
   - '@kbn/core-http-server-internal'

@@ -50,7 +50,7 @@ dependsOn:
   - '@kbn/core-chrome-layout-constants'
   - '@kbn/core-base-browser'
   - '@kbn/core-http-browser-internal'
-  - '@kbn/core-execution-context-browser-internal'
+  - '@kbn/core-execution-context-browser'
   - '@kbn/core-fatal-errors-browser-internal'
   - '@kbn/core-analytics-browser'
   - '@kbn/core-theme-browser'

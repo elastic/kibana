@@ -65,3 +65,9 @@ await core.http.fetch('/api/my_plugin/do_something', {
 ## Keep it small
 
 The `x-kbn-context` header is URI-encoded JSON and is size-limited. Keep context values small and avoid sensitive data (especially in `description` and `meta`).
+
+## Entry points
+
+- `@kbn/core-execution-context-browser`: public API.
+- `@kbn/core-execution-context-browser/internal`: Core implementation.
+- `@kbn/core-execution-context-browser/mocks`: test doubles.

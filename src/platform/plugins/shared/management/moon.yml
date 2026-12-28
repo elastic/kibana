@@ -37,7 +37,7 @@ dependsOn:
   - '@kbn/autoops-promotion-callout'
   - '@kbn/cps'
   - '@kbn/cps-utils'
-  - '@kbn/core-application-browser-mocks'
+  - '@kbn/core-application-browser-internal'
   - '@kbn/kibana-utils-common'
 tags:
   - plugin

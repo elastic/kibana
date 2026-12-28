@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/core-analytics-browser'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-execution-context-browser'
-  - '@kbn/core-execution-context-browser-mocks'
   - '@kbn/shared-ux-router'
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/core-base-browser'
