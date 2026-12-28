@@ -55,7 +55,7 @@ import type { SuggestionsAbstraction } from '@kbn/kql/public';
 import { Subject } from 'rxjs';
 import type { FilterableSource } from '@kbn/data-source';
 import { isEsqlFilterableSource } from '@kbn/data-source';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import { GenericComboBox } from './generic_combo_box';
 import {

@@ -15,6 +15,14 @@ import { configureAxiosInstanceWithSsl } from '../lib/configure_axios_instance_w
 import type { PemCaTlsFields } from './pem_ca_tls_schema';
 
 /**
+ * The SSL settings for an optional uploaded PEM CA and verification mode; empty when neither is set.
+ */
+export const pemCaTlsSslOverrides = (secret: PemCaTlsFields): SSLSettings => ({
+  ...(isString(secret.verificationMode) ? { verificationMode: secret.verificationMode } : {}),
+  ...(isString(secret.caCert) ? { ca: Buffer.from(secret.caCert, 'utf8') } : {}),
+});
+
+/**
  * Applies an optional uploaded PEM CA / verification mode to the axios instance.
  * The CA is provided as PEM text (not a base64-encoded file upload), so it is
  * passed to the SSL layer as a UTF-8 buffer.
@@ -24,10 +32,5 @@ export const configurePemCaTls = (
   axiosInstance: AxiosInstance,
   secret: PemCaTlsFields
 ): AxiosInstance => {
-  const sslOverrides: SSLSettings = {
-    ...(isString(secret.verificationMode) ? { verificationMode: secret.verificationMode } : {}),
-    ...(isString(secret.caCert) ? { ca: Buffer.from(secret.caCert, 'utf8') } : {}),
-  };
-
-  return configureAxiosInstanceWithSsl(ctx, axiosInstance, sslOverrides);
+  return configureAxiosInstanceWithSsl(ctx, axiosInstance, pemCaTlsSslOverrides(secret));
 };

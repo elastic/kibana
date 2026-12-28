@@ -5,9 +5,16 @@
  * 2.0.
  */
 
-import { EuiLink, EuiSkeletonTitle, EuiText, useEuiTheme } from '@elastic/eui';
+import {
+  EuiLink,
+  EuiNotificationBadge,
+  EuiSkeletonRectangle,
+  EuiTitle,
+  useEuiTheme,
+} from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
@@ -25,7 +32,10 @@ interface ListKiHeaderProps {
   onViewModeChange: (viewMode: KiViewMode) => void;
 }
 
-/** The row above the tiles: count, Discover link and the List/Graph toggle. */
+/**
+ * The row above the filters: the "Knowledge documents" title with its count on the left, the
+ * Discover link and the List/Graph toggle on the right.
+ */
 export const ListKiHeader = ({
   total,
   isLoading,
@@ -40,14 +50,20 @@ export const ListKiHeader = ({
       row: css({
         display: 'flex',
         flexWrap: 'wrap',
-        alignItems: 'baseline',
-        gap: `${euiTheme.size.xs} ${euiTheme.size.base}`,
+        alignItems: 'center',
+        gap: `${euiTheme.size.s} ${euiTheme.size.base}`,
         marginBottom: euiTheme.size.base,
       }),
-      countSkeleton: css({
-        width: euiTheme.base * 15,
+      title: css({
+        display: 'flex',
+        alignItems: 'center',
+        gap: euiTheme.size.s,
+        margin: 0,
       }),
-      viewMode: css({
+      actions: css({
+        display: 'flex',
+        alignItems: 'center',
+        gap: euiTheme.size.base,
         marginInlineStart: 'auto',
       }),
     }),
@@ -56,44 +72,54 @@ export const ListKiHeader = ({
 
   return (
     <div css={styles.row} data-test-subj="contextListKiHeader">
-      {isLoading ? (
-        <EuiSkeletonTitle
-          size="xs"
-          css={styles.countSkeleton}
-          data-test-subj="contextListKiHeaderCountLoading"
-        />
-      ) : null}
-      {/* The list shows the error; a count of 0 next to it would be wrong. */}
-      {!isLoading && !hasError ? (
-        <EuiText size="m">
-          <h3 data-test-subj="contextListKiHeaderCount">
-            <FormattedMessage
-              id="xpack.contextEngine.aiIndexDetail.listKi.headerCount"
-              defaultMessage="{count, plural, one {# Knowledge document} other {# Knowledge documents}}"
-              values={{ count: total }}
-            />
-          </h3>
-        </EuiText>
-      ) : null}
-      {discoverHref ? (
-        <EuiLink
-          href={discoverHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-test-subj="contextListKiHeaderDiscoverLink"
-          {...getEbtProps({
-            element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
-            action: CONTEXT_ENGINE_UI_EBT.action.listKi.DISCOVER_LINK,
-          })}
-        >
-          {/* EuiLink adds the external icon itself for target="_blank". */}
+      <EuiTitle size="xs">
+        <h3 css={styles.title}>
           <FormattedMessage
-            id="xpack.contextEngine.aiIndexDetail.listKi.headerDiscoverLink"
-            defaultMessage="View raw docs in Discover"
+            id="xpack.contextEngine.aiIndexDetail.listKi.headerTitle"
+            defaultMessage="Knowledge documents"
           />
-        </EuiLink>
-      ) : null}
-      <div css={styles.viewMode}>
+          {isLoading ? (
+            <EuiSkeletonRectangle
+              width={euiTheme.size.xl}
+              height={euiTheme.size.base}
+              borderRadius="m"
+              data-test-subj="contextListKiHeaderCountLoading"
+            />
+          ) : null}
+          {/* The tree shows the error; a count of 0 next to it would be wrong. */}
+          {!isLoading && !hasError ? (
+            <EuiNotificationBadge
+              color="subdued"
+              aria-label={i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.headerCount', {
+                defaultMessage: '{count, plural, one {# document} other {# documents}}',
+                values: { count: total },
+              })}
+              data-test-subj="contextListKiHeaderCount"
+            >
+              {total}
+            </EuiNotificationBadge>
+          ) : null}
+        </h3>
+      </EuiTitle>
+      <div css={styles.actions}>
+        {discoverHref ? (
+          <EuiLink
+            href={discoverHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-test-subj="contextListKiHeaderDiscoverLink"
+            {...getEbtProps({
+              element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
+              action: CONTEXT_ENGINE_UI_EBT.action.listKi.DISCOVER_LINK,
+            })}
+          >
+            {/* EuiLink adds the external icon itself for target="_blank". */}
+            <FormattedMessage
+              id="xpack.contextEngine.aiIndexDetail.listKi.headerDiscoverLink"
+              defaultMessage="View raw docs in Discover"
+            />
+          </EuiLink>
+        ) : null}
         <KiViewModeToggle viewMode={viewMode} onViewModeChange={onViewModeChange} />
       </div>
     </div>

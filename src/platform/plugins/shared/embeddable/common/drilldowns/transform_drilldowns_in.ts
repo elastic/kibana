@@ -7,14 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import type { SerializedDrilldowns, DrilldownState } from '../../server';
 
 export function getTransformDrilldownsIn(
   getTranformIn: (type: string) =>
     | ((state: DrilldownState) => {
         state: DrilldownState;
-        references?: Reference[];
+        references?: SavedObjectReference[];
       })
     | undefined
 ) {
@@ -27,7 +27,7 @@ export function getTransformDrilldownsIn(
       };
     }
 
-    const references: Reference[] = [];
+    const references: SavedObjectReference[] = [];
     return {
       state: {
         ...(restOfState as State),

@@ -8,7 +8,13 @@
 import type { SecurityService } from '@kbn/ftr-common-functional-services';
 
 export const testUsers: {
-  [rollName: string]: { username: string; password: string; permissions?: any };
+  [rollName: string]: {
+    username: string;
+    password: string;
+    permissions?: any;
+    // Elasticsearch privileges of the role, for users that need more than Kibana feature access.
+    elasticsearch?: { cluster?: string[] };
+  };
 } = {
   fleet_all_int_all: {
     permissions: {
@@ -304,6 +310,46 @@ export const testUsers: {
     username: 'fleet_all_int_all_siem_default_only',
     password: 'changeme',
   },
+  // Can write dashboards, but has no Elasticsearch privileges.
+  fleet_all_int_all_dashboard_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        dashboard_v2: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_dashboard_all',
+    password: 'changeme',
+  },
+  // Can manage ILM policies, but has no saved-object privileges beyond Fleet.
+  fleet_all_int_all_manage_ilm: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+      },
+      spaces: ['*'],
+    },
+    elasticsearch: { cluster: ['manage_ilm'] },
+    username: 'fleet_all_int_all_manage_ilm',
+    password: 'changeme',
+  },
+  // Same as above, but only in the default space: the Elasticsearch privileges are not scoped to a
+  // space, so a role limited to some spaces must still pass the Elasticsearch part of the check.
+  fleet_all_int_all_manage_ilm_default_only: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+      },
+      spaces: ['default'],
+    },
+    elasticsearch: { cluster: ['manage_ilm'] },
+    username: 'fleet_all_int_all_manage_ilm_default_only',
+    password: 'changeme',
+  },
 };
 
 export const setupTestUsers = async (security: SecurityService, spaceAwarenessEnabled = false) => {
@@ -317,6 +363,7 @@ export const setupTestUsers = async (security: SecurityService, spaceAwarenessEn
       if (user.permissions) {
         await security.role.create(roleName, {
           kibana: [user.permissions],
+          ...(user.elasticsearch ? { elasticsearch: user.elasticsearch } : {}),
         });
       }
 

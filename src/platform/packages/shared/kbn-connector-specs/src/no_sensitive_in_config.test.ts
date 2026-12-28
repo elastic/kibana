@@ -10,13 +10,11 @@
 import { z } from '@kbn/zod/v4';
 import * as connectorsSpecs from './all_specs';
 import type { ConnectorSpec } from './connector_spec';
+import { isRecord } from './lib/is_record';
 import { getMeta } from './connector_spec_ui';
 
 type JsonSchema = Record<string, unknown>;
 const SENSITIVE_CONFIG_FIX = 'Move the field to an auth type so it is stored as encrypted secrets.';
-
-const isJsonSchema = (value: unknown): value is JsonSchema =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const getSensitiveConfigViolations = (schema: JsonSchema, path = 'config'): string[] => {
   const violations: string[] = [];
@@ -28,15 +26,15 @@ const getSensitiveConfigViolations = (schema: JsonSchema, path = 'config'): stri
     violations.push(`${path} has widget: 'password'. ${SENSITIVE_CONFIG_FIX}`);
   }
 
-  if (isJsonSchema(schema.properties)) {
+  if (isRecord(schema.properties)) {
     for (const [propertyName, propertySchema] of Object.entries(schema.properties)) {
-      if (isJsonSchema(propertySchema)) {
+      if (isRecord(propertySchema)) {
         violations.push(...getSensitiveConfigViolations(propertySchema, `${path}.${propertyName}`));
       }
     }
   }
 
-  if (isJsonSchema(schema.items)) {
+  if (isRecord(schema.items)) {
     violations.push(...getSensitiveConfigViolations(schema.items, `${path}[]`));
   }
 
@@ -46,7 +44,7 @@ const getSensitiveConfigViolations = (schema: JsonSchema, path = 'config'): stri
       continue;
     }
     branches.forEach((branch, index) => {
-      if (isJsonSchema(branch)) {
+      if (isRecord(branch)) {
         violations.push(...getSensitiveConfigViolations(branch, `${path}.${branchName}[${index}]`));
       }
     });

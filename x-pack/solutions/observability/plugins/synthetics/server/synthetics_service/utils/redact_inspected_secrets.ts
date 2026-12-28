@@ -28,6 +28,9 @@ export const INSPECT_REDACTED_SECRET_KEYS: ReadonlySet<string> = new Set([
   // credentials). It is never attached on the inspect path, but redact it as
   // defense in depth.
   'secret_stores',
+  // Synthetics service Elasticsearch API key (`output.api_key`); never loaded
+  // on the inspect path, redacted here as defense in depth.
+  'api_key',
 ]);
 
 /**

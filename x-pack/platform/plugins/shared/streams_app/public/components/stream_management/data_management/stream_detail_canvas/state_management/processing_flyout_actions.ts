@@ -152,6 +152,7 @@ export const getProcessingStageUpdate = ({
       const next = draft.unit.unit.processors?.find(({ id }) => id === processorId);
       return next !== undefined && isEqual(previous, next);
     }),
+    savedUnitChangedOnDiscard: undefined,
     error: undefined,
   };
 };

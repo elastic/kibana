@@ -10,7 +10,7 @@ import type { AuthenticatedUser, IScopedClusterClient } from '@kbn/core/server';
 import type { WorkflowMigration } from '../../../../../common/siem_migrations/model/workflow_migration.gen';
 import { SiemMigrationsDataClient } from '../../common/data/siem_migrations_data_client';
 import { SiemMigrationsDataMigrationClient } from '../../common/data/siem_migrations_data_migration_client';
-import type { SiemMigrationsDataResourcesClient } from '../../common/data/siem_migrations_data_resources_client';
+import { SiemMigrationsDataResourcesClient } from '../../common/data/siem_migrations_data_resources_client';
 import type { SiemMigrationsClientDependencies } from '../../common/types';
 import type { WorkflowMigrationIndexNameProviders } from '../types';
 import { WorkflowMigrationsDataWorkflowsClient } from './workflow_migrations_data_workflows_client';
@@ -18,7 +18,7 @@ import { WorkflowMigrationsDataWorkflowsClient } from './workflow_migrations_dat
 export class WorkflowMigrationsDataClient extends SiemMigrationsDataClient<WorkflowMigration> {
   public readonly migrations: SiemMigrationsDataMigrationClient<WorkflowMigration>;
   public readonly items: WorkflowMigrationsDataWorkflowsClient;
-  public readonly resources?: SiemMigrationsDataResourcesClient;
+  public readonly resources: SiemMigrationsDataResourcesClient;
 
   constructor(
     indexNameProviders: WorkflowMigrationIndexNameProviders,
@@ -38,6 +38,13 @@ export class WorkflowMigrationsDataClient extends SiemMigrationsDataClient<Workf
     );
     this.items = new WorkflowMigrationsDataWorkflowsClient(
       indexNameProviders.workflows,
+      currentUser,
+      esScopedClient,
+      logger,
+      dependencies
+    );
+    this.resources = new SiemMigrationsDataResourcesClient(
+      indexNameProviders.resources,
       currentUser,
       esScopedClient,
       logger,

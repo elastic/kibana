@@ -41,6 +41,7 @@ describe('registerStepDefinitions', () => {
       context,
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
+      readDefaultIndex: jest.fn(),
       workers: [
         fakeWorkerWithOneStep,
         { workerId: SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID },
@@ -51,6 +52,8 @@ describe('registerStepDefinitions', () => {
     expect(registeredIds(registerStepDefinition)).toEqual([
       'alertzero.resolveProposals',
       'alertzero.investigation.summarize',
+      'alertzero.resolveRemoteIndexTargets',
+      'alertzero.resolveWorkerRunVerdict',
       'example.step',
     ]);
   });
@@ -64,6 +67,7 @@ describe('registerStepDefinitions', () => {
       context: createWorkerServerContextMock(),
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
+      readDefaultIndex: jest.fn(),
     });
 
     const ids = registeredIds(registerStepDefinition);
@@ -86,6 +90,7 @@ describe('registerStepDefinitions', () => {
       context,
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
+      readDefaultIndex: jest.fn(),
     });
     const [deps] = jest.mocked(getResolveProposalsStepDefinition).mock.lastCall ?? [];
     if (!deps) throw new Error('getResolveProposalsStepDefinition was not called');

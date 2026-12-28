@@ -49,11 +49,12 @@ export interface RememberBody {
   content: string;
   ai_index_ids?: string[];
   id?: string;
+  occurred_at?: string;
 }
 
 export interface RecallPollOptions {
   query: string;
-  userId: string;
+  userId?: string;
   aiIndexId: string;
   matches: (content: string) => boolean;
   timeoutMs: number;
@@ -172,11 +173,8 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
 
   const forget = (ids: string[]) => publicCall<object>('POST', SESSION_MEMORY_FORGET_PATH, { ids });
 
-  const getKi = (aiIndexId: string, kiId: string, index: string) =>
-    internalCall<GetKiResponse>(
-      'GET',
-      `${fill(AI_INDEX_KI_BY_ID_PATH, { aiIndexId, kiId })}?index=${encodeURIComponent(index)}`
-    );
+  const getKi = (aiIndexId: string, kiId: string) =>
+    internalCall<GetKiResponse>('GET', fill(AI_INDEX_KI_BY_ID_PATH, { aiIndexId, kiId }));
 
   const getWorkflow = (workflowId: string) =>
     send({
@@ -282,7 +280,7 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     while (Date.now() < deadline) {
       last = await publicCall<RecallJsonResponse>('POST', RECALL_PATH, {
         query,
-        user_id: userId,
+        ...(userId !== undefined ? { user_id: userId } : {}),
         include: [`ai_index:${aiIndexId}`],
         format: 'json',
       });

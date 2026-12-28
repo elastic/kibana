@@ -5,11 +5,13 @@
  * 2.0.
  */
 
-import { SESSIONS_FRUSTRATION_VALUES } from '../../../common/sessions';
+import { SESSIONS_FRUSTRATION_VALUES, SESSIONS_JOURNEY_SIZE } from '../../../common/sessions';
+import { routeKeyOfPageRef } from './page_ref';
 import {
   sessionDocumentId,
   toEsqlRows,
   toHistogram,
+  toIssuePages,
   toSessionDocuments,
   type EsqlRow,
 } from './summary_documents';
@@ -61,15 +63,76 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   ...overrides,
 });
 
-// The summary query returns the page URLs in first-view order.
+// The summary query returns the pages, each as its route and its URL split by a tab, in first-view
+// order. The first page reports no route.
 const JOURNEY: EsqlRow = {
   pages: [
-    'https://shop.example.com/',
-    'https://shop.example.com/cart?item=1',
-    'https://shop.example.com/cart?item=2',
+    '\thttps://shop.example.com/',
+    '/cart\thttps://shop.example.com/cart?item=1',
+    '/cart\thttps://shop.example.com/cart?item=2',
   ],
-  exit: 'https://shop.example.com/checkout#/done',
+  exit: '/checkout\thttps://shop.example.com/checkout#/done',
 };
+
+describe('toIssuePages', () => {
+  const urls = [
+    'https://shop.example/pay',
+    'https://shop.example/cart?a=1',
+    'https://shop.example/',
+  ];
+  const starts = [
+    '2026-11-10T10:03:00.000Z',
+    '2026-11-10T10:01:00.000Z',
+    '2026-11-10T10:00:00.000Z',
+  ];
+
+  it('puts each issue on the page viewed last before it', () => {
+    expect(
+      toIssuePages(['2026-11-10T10:02:59.000Z', '2026-11-10T10:03:00.000Z'], urls, starts)
+    ).toEqual(['/cart', '/pay']);
+  });
+
+  it('puts an issue before the first page view on the first page', () => {
+    expect(toIssuePages('2026-11-10T09:59:00.000Z', urls, starts)).toEqual(['/']);
+  });
+
+  it('does not guess the page of an issue older than the retained visits', () => {
+    expect(
+      toIssuePages('2026-11-10T10:00:30.000Z', urls.slice(0, 2), starts.slice(0, 2), 3)
+    ).toEqual([]);
+  });
+
+  it('lists a page once, however many issues it had', () => {
+    expect(
+      toIssuePages(['2026-11-10T10:01:10.000Z', '2026-11-10T10:01:20.000Z'], urls, starts)
+    ).toEqual(['/cart']);
+  });
+
+  it('has none without issues, or without page views to tell the page by', () => {
+    expect(toIssuePages(null, urls, starts)).toEqual([]);
+    expect(toIssuePages('2026-11-10T10:02:00.000Z', [], null)).toEqual([]);
+  });
+
+  it('has none when the page views do not match their times', () => {
+    expect(toIssuePages('2026-11-10T10:02:00.000Z', urls, starts.slice(0, 2))).toEqual([]);
+  });
+
+  it('names the page by its route when asked, or by its path when it reports none', () => {
+    const refs = [
+      '/pay\thttps://shop.example/pay',
+      '\thttps://shop.example/cart?a=1',
+      '/\thttps://shop.example/',
+    ];
+
+    expect(toIssuePages('2026-11-10T10:03:30.000Z', refs, starts, 3, routeKeyOfPageRef)).toEqual([
+      '/pay',
+    ]);
+    expect(toIssuePages('2026-11-10T10:01:30.000Z', refs, starts, 3, routeKeyOfPageRef)).toEqual([
+      '/cart',
+    ]);
+    expect(toIssuePages('2026-11-10T10:03:30.000Z', refs, starts)).toEqual(['/pay']);
+  });
+});
 
 describe('toEsqlRows', () => {
   it('keys each row by its column names', () => {
@@ -106,6 +169,8 @@ describe('toSessionDocuments', () => {
       frustration_count: 3,
       frustration_targets: [],
       frustration_pages: [],
+      js_error_pages: [],
+      failed_request_pages: [],
       http_request_count: 5,
       http_failed_request_count: 1,
       http_request_duration: { sum_ms: 1250, count: 5 },
@@ -115,6 +180,12 @@ describe('toSessionDocuments', () => {
       journey: ['/', '/cart'],
       entry_page: '/',
       exit_page: '/done',
+      // As Top pages names them: the route, or the path of a page that reports none.
+      entry_route: '/',
+      exit_route: '/checkout',
+      journey_routes: ['/', '/cart'],
+      js_error_routes: [],
+      failed_request_routes: [],
       environment: 'production',
       user: { key: 'Ana@Example.com' },
       user_agent: { browser: 'Chrome', browser_version: '130', os: 'macOS', device: null },
@@ -142,6 +213,207 @@ describe('toSessionDocuments', () => {
         '/cart',
       ],
     });
+  });
+
+  const products = 'https://shop.example.com/products';
+  const cartPage = 'https://shop.example.com/cart?step=1';
+  const cartNavigation = '2026-11-10T10:00:05.500Z';
+  const cartLoad = {
+    pages: [products, cartPage],
+    visit_count: 2,
+    page_view_count: 2,
+    visit_urls: [cartPage, products],
+    visit_starts: [cartNavigation, '2026-11-10T10:00:00.000Z'],
+    load_navigations: cartNavigation,
+    document_urls: 'https://shop.example.com/cart',
+    document_starts: '2026-11-10T10:00:05.000Z',
+    js_error_times: '2026-11-10T10:00:05.200Z',
+    failed_request_times: '2026-11-10T10:00:05.300Z',
+  };
+
+  it('attributes issues before DOMContentLoaded to the loading page without adding a visit', () => {
+    const [document] = toSessionDocuments([summaryRow(cartLoad)]);
+
+    expect(document).toMatchObject({
+      journey: ['/products', '/cart'],
+      page_view_count: 2,
+      js_error_pages: ['/cart'],
+      failed_request_pages: ['/cart'],
+    });
+  });
+
+  it.each<[string, EsqlRow]>([
+    ['an in-app navigation', { load_navigations: null }],
+    ['a different page', { document_urls: 'https://shop.example.com/other' }],
+    ['a span before the previous navigation', { document_starts: '2026-11-10T09:59:59.000Z' }],
+    ['a span after the navigation', { document_starts: '2026-11-10T10:00:06.000Z' }],
+  ])('does not move issues for %s', (_, overrides) => {
+    const [document] = toSessionDocuments([summaryRow({ ...cartLoad, ...overrides })]);
+
+    expect(document.js_error_pages).toEqual(['/products']);
+    expect(document.failed_request_pages).toEqual(['/products']);
+  });
+
+  it('matches the load of a revisit without moving earlier issues to the returning page', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        pages: [cartPage, products],
+        visit_count: 3,
+        page_view_count: 3,
+        visit_urls: [cartPage, products, cartPage],
+        visit_starts: [cartNavigation, '2026-11-10T10:00:03.000Z', '2026-11-10T10:00:01.000Z'],
+        load_navigations: [cartNavigation, '2026-11-10T10:00:01.000Z'],
+        document_urls: [cartPage, cartPage],
+        document_starts: [cartLoad.document_starts, '2026-11-10T10:00:00.000Z'],
+        failed_request_times: '2026-11-10T10:00:04.999Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual(['/cart']);
+    expect(document.failed_request_pages).toEqual(['/products']);
+  });
+
+  it('keeps the page load a router interrupts with an in-app navigation, as the session timeline does', () => {
+    // The span starts the /cart load, the error follows, the router navigates in-app, and then the
+    // load's navigation is logged at DOMContentLoaded
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        pages: [products, cartPage],
+        visit_count: 3,
+        page_view_count: 3,
+        visit_urls: [cartPage, cartPage, products],
+        visit_starts: [cartNavigation, '2026-11-10T10:00:05.300Z', '2026-11-10T10:00:00.000Z'],
+        js_error_times: '2026-11-10T10:00:05.200Z',
+        failed_request_times: '2026-11-10T10:00:05.100Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual(['/cart']);
+    expect(document.failed_request_pages).toEqual(['/cart']);
+  });
+
+  it('does not extend the oldest retained visit across a truncated navigation', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        visit_urls: cartPage,
+        visit_starts: cartNavigation,
+        document_starts: '2026-11-10T09:59:59.000Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual([]);
+    expect(document.failed_request_pages).toEqual([]);
+  });
+
+  it('does not blame the previous page for issues after a navigation without a URL', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        visit_urls: ['', products],
+        js_error_times: '2026-11-10T10:00:06.000Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual([]);
+    expect(document.failed_request_pages).toEqual(['/products']);
+  });
+
+  it('places JS errors and failed requests on a revisited URL without repeating it in the journey', () => {
+    const home = 'https://shop.example.com/home';
+    const cart = 'https://shop.example.com/cart';
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: [home, cart],
+        exit: home,
+        visit_count: 3,
+        visit_urls: [home, cart, home],
+        visit_starts: [
+          '2026-11-10T10:02:00.000Z',
+          '2026-11-10T10:01:00.000Z',
+          '2026-11-10T10:00:00.000Z',
+        ],
+        js_error_times: ['2026-11-10T10:01:30.000Z', '2026-11-10T10:02:00.000Z'],
+        failed_request_times: '2026-11-10T10:04:00.000Z',
+      }),
+    ]);
+
+    expect(document.journey).toEqual(['/home', '/cart']);
+    expect(document.js_error_pages).toEqual(['/cart', '/home']);
+    expect(document.failed_request_pages).toEqual(['/home']);
+  });
+
+  it('names the pages of the journey, the issues and the entry and exit by their route', () => {
+    const order = (id: number) => `/orders/{id}\thttps://shop.example.com/orders/${id}`;
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: ['\thttps://shop.example.com/', order(1), order(2)],
+        exit: order(2),
+        visit_count: 3,
+        visit_urls: [order(2), order(1), '\thttps://shop.example.com/'],
+        visit_starts: [
+          '2026-11-10T10:02:00.000Z',
+          '2026-11-10T10:01:00.000Z',
+          '2026-11-10T10:00:00.000Z',
+        ],
+        js_error_times: '2026-11-10T10:02:30.000Z',
+        failed_request_times: '2026-11-10T10:00:30.000Z',
+      }),
+    ]);
+
+    // Two orders are one route, a page without a route is named by its path, and the paths stay.
+    expect(document).toMatchObject({
+      journey: ['/', '/orders/1', '/orders/2'],
+      journey_routes: ['/', '/orders/{id}'],
+      entry_route: '/',
+      exit_route: '/orders/{id}',
+      js_error_pages: ['/orders/2'],
+      js_error_routes: ['/orders/{id}'],
+      failed_request_pages: ['/'],
+      failed_request_routes: ['/'],
+    });
+  });
+
+  it('names the pages by their path when the events report no route, or when the query predates routes', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: ['https://shop.example.com/cart?a=1', '\thttps://shop.example.com/pay'],
+        exit: 'https://shop.example.com/pay#/done',
+      }),
+    ]);
+
+    expect(document).toMatchObject({
+      journey_routes: ['/cart', '/pay'],
+      entry_route: '/cart',
+      exit_route: '/done',
+    });
+  });
+
+  it('has no routes without page views', () => {
+    const [document] = toSessionDocuments([summaryRow({ pages: null, exit: null })]);
+
+    expect(document).toMatchObject({
+      journey_routes: [],
+      entry_route: null,
+      exit_route: null,
+      js_error_routes: [],
+      failed_request_routes: [],
+    });
+  });
+
+  it('keeps as many distinct pages as the journey size, and no more', () => {
+    const pages = Array.from(
+      { length: SESSIONS_JOURNEY_SIZE + 5 },
+      (_, index) => `/product/{id}\thttps://shop.example.com/product-${index}`
+    );
+    const [document] = toSessionDocuments([summaryRow({ pages, exit: pages[pages.length - 1] })]);
+
+    expect(document.journey).toHaveLength(SESSIONS_JOURNEY_SIZE);
+    // They share a route, which is one page for Top pages.
+    expect(document.journey_routes).toEqual(['/product/{id}']);
+    expect(document.exit_page).toBe(`/product-${SESSIONS_JOURNEY_SIZE + 4}`);
   });
 
   it('counts a visit that never left its landing page as a bounce', () => {

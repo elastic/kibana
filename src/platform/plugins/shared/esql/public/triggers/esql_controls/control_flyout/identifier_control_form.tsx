@@ -21,7 +21,7 @@ import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { DEFAULT_ESQL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import { aggFunctionDefinitions } from '@kbn/esql-language/src/commands/definitions/generated/aggregation_functions';
 import { getESQLQueryColumnsRaw } from '@kbn/esql-utils';
-import { ControlLabel } from './shared_form_components';
+import { ControlLabel } from './form_fields';
 import { getQueryForFields } from './helpers';
 
 interface IdentifierControlFormProps {

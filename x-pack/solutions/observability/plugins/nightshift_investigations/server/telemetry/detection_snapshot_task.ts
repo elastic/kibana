@@ -38,7 +38,7 @@ const MAX_SCANNED_RULES = 10_000;
 
 export type SnapshotAutomation = Pick<
   NightshiftAutomationAttributes,
-  'isEnabled' | 'workflowId' | 'trigger'
+  'isEnabled' | 'workflowId' | 'trigger' | 'runtime'
 >;
 
 export interface DetectionSnapshotSources {
@@ -65,8 +65,23 @@ export interface DetectionSnapshotSources {
   /** `undefined` when Semantic Memory is disabled. */
   countMemoryPages: (spaceId: string, signal: AbortSignal) => Promise<number | undefined>;
   getSettings: (
-    spaceId: string
-  ) => Promise<Pick<DetectionSnapshotEvent, 'custom_context_snippets' | 'sandbox_allowlist_hosts'>>;
+    spaceId: string,
+    signal: AbortSignal
+  ) => Promise<
+    Pick<
+      DetectionSnapshotEvent,
+      | 'custom_context_snippets'
+      | 'sandbox_allowlist_hosts'
+      | 'quota_enabled'
+      | 'quota_limit_automatic'
+      | 'quota_limit_manual'
+      | 'quota_limit_total'
+      | 'quota_limit_reached_today'
+      | 'decision_trees'
+      | 'nightshift_sources_total'
+      | 'nightshift_sources_enabled'
+    >
+  >;
   /** `undefined` when the Significant Events plugin is not installed. */
   getKnowledgeCounts: (
     spaceId: string,
@@ -163,7 +178,7 @@ const collectSpaceSnapshot = async (
     countRules(spaceId, toRuleMatchers(automations), sources.findEligibleRules, signal),
     sources.getAlertActivity(spaceId, connectorSources, signal),
     sources.countMemoryPages(spaceId, signal),
-    sources.getSettings(spaceId),
+    sources.getSettings(spaceId, signal),
     // Optional in the event, so a failure omits the counts rather than the snapshot.
     sources.getKnowledgeCounts(spaceId, signal).catch((error) => {
       if (signal.aborted) throw error;
@@ -187,6 +202,9 @@ const collectSpaceSnapshot = async (
     automations_schedule_enabled: countByTrigger(enabledAutomations, 'schedule'),
     automations_slack_total: countByTrigger(automations, 'slack'),
     automations_slack_enabled: countByTrigger(enabledAutomations, 'slack'),
+    automations_daily_limit_configured: automations.filter(
+      ({ runtime }) => runtime.dailyDispatchLimit !== undefined
+    ).length,
     external_connectors_configured: connectorSources.length,
     external_connectors_active_24h: connectorSources.filter((source) =>
       activeConnectorSources.includes(source)

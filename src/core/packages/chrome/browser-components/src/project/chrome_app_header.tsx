@@ -145,7 +145,8 @@ function hasExplicitAppHeaderContent(config: ChromeAppHeaderConfig | undefined):
     !!config.share ||
     !!config.experimentalDashboardAiAction ||
     !!config.description ||
-    !!config.metadata?.length
+    !!config.metadata?.length ||
+    !!config.statusSummary
   );
 }
 
@@ -204,6 +205,7 @@ export const ChromeAppHeaderRenderer = React.memo(() => {
     !config?.tabs?.length &&
     !config?.description &&
     !config?.metadata?.length &&
+    !config?.statusSummary &&
     !config?.badges?.length &&
     !config?.favorite &&
     !config?.share &&
@@ -214,7 +216,9 @@ export const ChromeAppHeaderRenderer = React.memo(() => {
       : RESERVED_STANDARD_MIN_HEIGHT_PX;
   const secondaryContent = config?.description
     ? { description: config.description }
-    : { metadata: config?.metadata };
+    : config?.metadata?.length
+      ? { metadata: config.metadata }
+      : { statusSummary: config?.statusSummary };
 
   return (
     <div

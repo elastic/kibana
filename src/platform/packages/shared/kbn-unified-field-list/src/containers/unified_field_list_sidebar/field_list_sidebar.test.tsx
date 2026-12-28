@@ -214,4 +214,36 @@ describe('UnifiedFieldListSidebar', () => {
       expect(screen.queryByTestId('unifiedFieldListItemDnD-extension')).not.toBeInTheDocument();
     });
   });
+
+  describe('without a data view', () => {
+    it('should list the fields of a text-based query', async () => {
+      const { props } = await renderSidebar({ searchMode: 'text-based', dataView: undefined });
+
+      expect(getSelectedFieldNames()).toEqual(['extension', 'bytes', 'machine.os']);
+      expect(props.services.dataViews.get).not.toHaveBeenCalled();
+    });
+
+    it('should open the popover of a text-based field', async () => {
+      const { user } = await renderSidebar({
+        searchMode: 'text-based',
+        dataView: undefined,
+        onAddFilter: jest.fn(),
+      });
+
+      await user.click(within(getSelectedFieldItem('extension')).getByText('extension'));
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'extension' })).toBeVisible();
+      });
+    });
+
+    it('should render nothing for a documents search', () => {
+      render(
+        <UnifiedFieldListSidebar {...getProps({ searchMode: 'documents', dataView: undefined })} />,
+        { wrapper: Wrapper }
+      );
+
+      expect(screen.queryByTestId('unifiedFieldListSidebarId')).not.toBeInTheDocument();
+    });
+  });
 });

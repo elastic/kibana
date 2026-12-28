@@ -1,5 +1,22 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "page_token"
+          },
+          "response": {
+            "itemsPath": "results",
+            "nextPath": "next_page_token"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1beta1/accounts/{account}/users",
+        "source": "users_v1beta1"
+      }
+    ],
     "getUser": [
       {
         "method": "get",

@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import {
-  EuiButton,
   EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
@@ -45,11 +44,9 @@ import { computeBucketInterval } from '../../utils/histogram_utils';
 import { buildEpisodesHistogramQuery } from '../../queries/episodes_query';
 import { useSpaceId } from '../../hooks/use_space_id';
 import { useEpisodesHistogramQuery } from '../../hooks/use_episodes_histogram_query';
-import {
-  EPISODES_HISTOGRAM_CAP_WARNING,
-  EPISODES_HISTOGRAM_QUERY_ERROR,
-  EPISODES_HISTOGRAM_RETRY,
-} from '../translations';
+import { hasFetchError } from '../../utils/should_swallow_fetch_error';
+import { EpisodesFetchErrorCallOut } from '../episodes_fetch_error_callout';
+import { EPISODES_HISTOGRAM_CAP_WARNING, EPISODES_HISTOGRAM_QUERY_ERROR } from '../translations';
 
 export interface EpisodesHistogramServices {
   application: ApplicationStart;
@@ -113,6 +110,7 @@ export const EpisodesHistogram = ({
     isLoading: isDataLoading,
     isCapHit,
     error,
+    sourceErrors,
     refetch,
   } = useEpisodesHistogramQuery({
     services: {
@@ -280,20 +278,15 @@ export const EpisodesHistogram = ({
 
   return (
     <EuiPanel hasBorder paddingSize="xs" data-test-subj="episodesHistogramPanel">
-      {error ? (
-        <EuiCallOut
-          announceOnMount
-          data-test-subj="episodesHistogramError"
+      {hasFetchError(error, sourceErrors) && (
+        <EpisodesFetchErrorCallOut
           title={EPISODES_HISTOGRAM_QUERY_ERROR}
-          color="danger"
-          iconType="error"
-          size="s"
-        >
-          <EuiButton size="s" onClick={refetch}>
-            {EPISODES_HISTOGRAM_RETRY}
-          </EuiButton>
-        </EuiCallOut>
-      ) : (
+          onRetry={refetch}
+          data-test-subj="episodesHistogramError"
+        />
+      )}
+      {/* Keep showing the chart when there is data to show, even with an error */}
+      {(!error || table) && (
         <>
           {isCapHit && (
             <EuiCallOut

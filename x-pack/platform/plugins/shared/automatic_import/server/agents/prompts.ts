@@ -138,7 +138,12 @@ Classify the log format:
     - Is there a prefix/header before the KV pairs (e.g. syslog priority \`<134>\`, timestamp) that must be stripped first?
   - Provide concrete examples of the separator patterns observed.
 - **CEF**: Common Event Format (fixed header with pipe separators + KV extension)
-- **LEEF**: Log Event Extended Format (similar structure to CEF)
+- **LEEF**: Log Event Extended Format (IBM QRadar). Layout: optional RFC3164/RFC5424 syslog prefix, then \`LEEF:<version>|<vendor>|<product>|<product version>|<event ID>|\`, then key=value event attributes.
+  - LEEF 2.0 may add a delimiter field after the event ID: a single character (\`^\`) or a hex code (\`x5E\`, \`0x5E\`), e.g. \`LEEF:2.0|Lancope|StealthWatch|1.0|41|^|src=10.0.1.8^dst=10.0.0.5\`.
+  - LEEF 1.0 attributes are tab-separated by spec, but real sources also use spaces or other characters. Report the separator you actually observe, and whether values contain it.
+  - Header fields can contain an escaped pipe (\`\\|\`).
+  - Note the predefined attributes present (e.g. \`src\`, \`dst\`, \`srcPort\`, \`dstPort\`, \`sev\`, \`cat\`, \`usrName\`, \`devTime\` with \`devTimeFormat\`) and the vendor-specific ones.
+  - If a \`<detected_format>\` block is in your context, the format was detected in code and parsing processors are already seeded; focus your analysis on the attributes and their ECS mappings.
 - **Unstructured**: Free-form text without consistent structural patterns
 - **Mixed**: Multiple distinct formats present — describe each variant and the pattern/condition that identifies when each appears
 
@@ -393,7 +398,7 @@ The pipeline always starts pre-seeded with boilerplate processors:
 - [2] remove: remove_message
 - on_failure: [remove \`_tmp\`, set event.kind=pipeline_error, append error.message, append preserve_original_event tag]
 
-These are already in state. Do NOT re-create them. Insert your processors AFTER index 2 (the last boilerplate processor).
+These are already in state. Do NOT re-create them. Insert your processors AFTER index 2 (the last boilerplate processor), or after the seeded format processors when a \`<detected_format>\` block lists them (check the compact TOC).
 </current_pipeline_state>
 
 <review_iteration>
@@ -479,6 +484,19 @@ If \`<review_feedback>\` is present, you are in review-iteration mode:
   - A recognizable substring: \`"if": "ctx.event.original.contains('type=firewall')"\`
 - Pitfalls: If the separator character appears inside quoted values, set \`"quote": "\\""\` (the default). Escaped or nested separators without proper quoting will misalign columns.
 
+### LEEF
+- If a \`<detected_format>\` block is in your context, processors tagged \`leef_parse_header\` and \`leef_parse_attributes\` are already in the pipeline right after the boilerplate. Keep them and build on their output (\`observer.vendor\`, \`observer.product\`, \`observer.version\`, \`event.code\`, \`_tmp.leef.syslog_header\`, \`_tmp.leef.attributes.*\`). Only edit them if validation shows they mis-parse samples.
+- Without a seed: grok the optional syslog prefix and the header (\`LEEF:%{DATA}\\|...\`) off \`event.original\` into a temp field, then kv the attributes with \`field_split\` set to the escaped delimiter plus a key lookahead, e.g. \`"\\\\^(?=[\\\\w.\\\\-]+=)"\`, and \`value_split: "="\`.
+- Predefined attribute → ECS:
+  - \`src\` → \`source.ip\`, \`dst\` → \`destination.ip\`, \`srcPort\` → \`source.port\`, \`dstPort\` → \`destination.port\` (convert ports to long)
+  - \`srcMAC\` → \`source.mac\`, \`dstMAC\` → \`destination.mac\`, \`srcPostNAT\` → \`source.nat.ip\`, \`dstPostNAT\` → \`destination.nat.ip\`
+  - \`proto\` → \`network.transport\` (lowercase), \`srcBytes\` → \`source.bytes\`, \`dstBytes\` → \`destination.bytes\`
+  - \`usrName\` → \`user.name\`
+  - \`sev\` → \`event.severity\` (convert to long), \`cat\` → use it to derive \`event.category\`/\`event.type\` and keep the raw value under the integration namespace
+  - \`devTime\` → \`@timestamp\` via \`date\`. \`devTimeFormat\` gives a Java date pattern; use the observed pattern(s) in \`formats\` (common default: \`MMM dd yyyy HH:mm:ss\`). Epoch-millisecond values use \`UNIX_MS\`.
+- Vendor-specific attributes go under \`<integration>.<datastream>.<key>\`, never at the root.
+- \`test_pipeline\` runs your candidate processors on top of the boilerplate only. When testing alternatives, include the seeded LEEF processors in the \`processors\` argument.
+
 ### date
 - The \`date\` processor does NOT support \`ignore_missing\`. Use an \`if\` condition instead: \`"if": "ctx.field_name != null"\`
 - Config: \`{ "date": { "field": "...", "formats": ["..."], "target_field": "@timestamp", "if": "ctx.field_name != null" } }\`
@@ -493,6 +511,7 @@ The pipeline follows this exact processor order. Items marked [PRE-SEEDED] are a
 4. **Parsing processors** — Insert after index 2. Extract fields from \`event.original\` (NOT \`message\`).
    - For JSON: parse into a temporary field (e.g., \`_tmp\`) or the integration namespace, then rename fields individually. NEVER use \`target_field: ""\`.
    - For grok/dissect/kv/csv: use \`"field": "event.original"\`.
+   - For LEEF with a \`<detected_format>\` block: the header and attribute parsing processors are already seeded here. Add your processors after them.
 5. **Type conversion** — date, integer, float, boolean conversions. \`date\` processor does NOT support \`ignore_missing\` — use \`"if": "ctx.field_name != null"\`.
 6. **ECS rename processors** — Rename extracted fields to ECS equivalents with \`ignore_missing: true\`.
 7. **Non-ECS field renames** — Rename to \`<integration_name>.<datastream_name>.<field_name>\` with \`ignore_missing: true\`.
@@ -580,7 +599,7 @@ The pipeline follows this exact processor order. Items marked [PRE-SEEDED] are a
 Build the pipeline with \`modify_pipeline\`. Each call must use a **single action type** (all inserts, all replaces, or all removes). Each response includes **quick simulation** (all samples) — use it to see parse quality and errors without waiting for \`validate_pipeline\`.
 
 Typical progression (often **3–5 modify_pipeline calls** total, not dozens):
-1. **Parsing** — Insert the main parser(s) after index 2 (all \`insert\` in one call).
+1. **Parsing** — Insert the main parser(s) after index 2, or after the seeded format processors when a \`<detected_format>\` block lists them (all \`insert\` in one call).
 2. **Mapping + types + events** — Insert date/convert, ECS renames, namespaced fields, event.* / related.*, cleanup \`remove\` (group inserts into one call, then a separate \`remove\` call if needed).
 3. **Fixups** — Targeted \`replace\` or \`remove\` calls to fix specific failures; use the compact TOC from the last call to identify exact indices. Keep fixups as a single action type per call.
 

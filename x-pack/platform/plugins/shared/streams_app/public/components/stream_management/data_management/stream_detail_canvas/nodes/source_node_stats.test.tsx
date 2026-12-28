@@ -7,6 +7,10 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  EMPTY_SOURCE_REQUESTS,
+  EMPTY_SOURCE_STATS,
+} from '../../../../../services/unit_stats_client/map_stats_response';
 import type { SourceStatsView } from '../../../../../services/unit_stats_client/types';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
 import { SourceNodeStats } from './source_node_stats';
@@ -17,7 +21,10 @@ jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useSourceStats: (id: string | undefined) => mockUseSourceStats(id),
 }));
 
-const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({ acceptedRate });
+const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({
+  ...EMPTY_SOURCE_STATS,
+  acceptedRate,
+});
 
 const renderFooter = (entry: StatsEntry<SourceStatsView> | undefined) => {
   mockUseSourceStats.mockReturnValue(entry);
@@ -114,5 +121,36 @@ describe('SourceNodeStats', () => {
       expect(await screen.findByText(/Could not load stats\./)).toBeTruthy();
       expect(await screen.findByText(/Elasticsearch is unavailable/)).toBeTruthy();
     });
+  });
+});
+
+const refused = { rate: 0.5, unit: '{request}', percentage: 100 };
+const REFUSING: SourceStatsView['requests'] = {
+  rate: 0.5,
+  failed: {
+    ...EMPTY_SOURCE_REQUESTS.failed,
+    total: refused,
+    authentication: refused,
+    breakdown: [{ statusCode: 401, ...refused }],
+  },
+};
+
+describe('a source whose requests fail', () => {
+  it('shows the auth failures badge with its share, and not Waiting for data..., when it accepts nothing', () => {
+    renderFooter({ status: 'ready', stats: { acceptedRate: 0, requests: REFUSING } });
+
+    expect(text('streamsCanvasSourceFailures')).toBe('100% Auth failures');
+    expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
+    expect(isShown('streamsCanvasSourceLive')).toBe(false);
+  });
+
+  it('shows the partial icon when part of the stats could not be loaded', () => {
+    renderFooter({
+      status: 'ready',
+      stats: { acceptedRate: 3700, requests: EMPTY_SOURCE_REQUESTS },
+      error: { code: 'error', reason: 'The source requests query failed.' },
+    });
+
+    expect(isShown('streamsCanvasSourcePartial')).toBe(true);
   });
 });

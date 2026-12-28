@@ -574,6 +574,10 @@ describe('UnifiedDataTable', () => {
       }, {});
     };
 
+    const esqlMessageColumn = [
+      { name: 'message', type: 'string', esType: 'keyword', source: 'index' as const },
+    ];
+
     const sortByColumn = async (name: string) => {
       await userEvent.click(getColumnActions(name));
       await waitForEuiPopoverOpen();
@@ -602,7 +606,7 @@ describe('UnifiedDataTable', () => {
       async () => {
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           rows: generateEsHits(dataViewMock, 10).map((hit) =>
             buildDataTableRecord(hit, dataViewMock)
           ),
@@ -795,7 +799,7 @@ describe('UnifiedDataTable', () => {
 
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           rows: hits.map((hit) => buildDataTableRecord(hit, dataViewMock)),
         });
 
@@ -1244,6 +1248,41 @@ describe('UnifiedDataTable', () => {
     );
   });
 
+  describe('copyValueConverters', () => {
+    it(
+      'should use copy value converters when copying selected rows as text and markdown',
+      async () => {
+        await renderComponent({
+          ...getProps(),
+          columns: ['extension', 'name'],
+          copyValueConverters: {
+            name: ({ row }) => `converted:${String(row.flattened.name ?? '')}`,
+          },
+        });
+
+        await toggleDocSelection(esHitsMock[2]);
+        await openSelectedDocumentsMenu();
+        await clickSelectedDocumentsMenuAction('unifiedDataTableCopyRowsAsText');
+
+        await waitFor(() => {
+          expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            '"\'@timestamp"\textension\tname\n-\tgif\t"converted:test3"'
+          );
+        });
+
+        await openSelectedDocumentsMenu();
+        await clickSelectedDocumentsMenuAction('unifiedDataTableCopyRowsAsMarkdown');
+
+        await waitFor(() => {
+          expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            '| @timestamp | extension | name |\n| --- | --- | --- |\n| - | gif | converted:test3 |'
+          );
+        });
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+  });
+
   describe('renderCustomGridBody', () => {
     it(
       'should render custom grid body for each row',
@@ -1276,34 +1315,6 @@ describe('UnifiedDataTable', () => {
         });
 
         expect(screen.getByTestId('test-renderer-custom-grid-body')).toBeVisible();
-      },
-      EXTENDED_JEST_TIMEOUT
-    );
-  });
-
-  describe('componentsTourSteps', () => {
-    it(
-      'should render tour step for the first row of leading control column expandButton',
-      async () => {
-        await renderComponent({
-          ...getProps(),
-          componentsTourSteps: { expandButton: 'test-expand' },
-          expandedDoc: {
-            id: 'test',
-            flattened: { test: jest.fn() },
-            raw: {
-              _index: 'test_i',
-              _id: 'test',
-            },
-          },
-          renderDocumentView: jest.fn(),
-          setExpandedDoc: jest.fn(),
-        });
-
-        expect(screen.getAllByTestId('docTableExpandToggleColumn')[0]).toHaveAttribute(
-          'id',
-          'test-expand'
-        );
       },
       EXTENDED_JEST_TIMEOUT
     );
@@ -1658,6 +1669,72 @@ describe('UnifiedDataTable', () => {
 
         expect(getColumnHeaders()).toEqual(['Field', '1', '2']);
         expect(getCellValues()).toEqual(['', '', 'i', 'i', '20', '', '', 'jpg', 'test1', '']);
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+
+    it(
+      'should render a custom comparison grid body when provided',
+      async () => {
+        await renderDataTable({
+          enableComparisonMode: true,
+          renderCustomComparisonGridBody: () => (
+            <div data-test-subj="test-custom-comparison-grid-body" />
+          ),
+        });
+
+        await goToComparisonMode();
+
+        expect(screen.getByTestId('test-custom-comparison-grid-body')).toBeInTheDocument();
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+
+    it(
+      'should decorate the comparison toolbar when provided',
+      async () => {
+        await renderDataTable({
+          enableComparisonMode: true,
+          renderCustomComparisonToolbar: ({ toolbar }) => (
+            <div data-test-subj="test-decorated-comparison-toolbar">{toolbar}</div>
+          ),
+        });
+
+        await goToComparisonMode();
+
+        expect(screen.getByTestId('test-decorated-comparison-toolbar')).toContainElement(
+          screen.getByTestId('unifiedDataTableComparisonDisplay')
+        );
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+
+    it(
+      'should stay in full screen when entering and exiting comparison mode',
+      async () => {
+        const onFullScreenChange = jest.fn();
+        await renderDataTable({ enableComparisonMode: true, onFullScreenChange });
+
+        await userEvent.click(screen.getByTestId('dataGridFullScreenButton'));
+        expect(onFullScreenChange).toHaveBeenLastCalledWith(true);
+
+        await goToComparisonMode();
+
+        expect(getFullScreenButton()).toHaveAttribute('aria-pressed', 'true');
+        await waitFor(() =>
+          expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS)
+        );
+
+        await userEvent.click(screen.getByTestId('unifiedDataTableExitDocumentComparison'));
+        await waitFor(() =>
+          expect(screen.queryByTestId('unifiedDataTableCompareDocuments')).not.toBeInTheDocument()
+        );
+
+        expect(getFullScreenButton()).toHaveAttribute('aria-pressed', 'true');
+        expect(onFullScreenChange).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+          expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS)
+        );
       },
       EXTENDED_JEST_TIMEOUT
     );

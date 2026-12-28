@@ -50,9 +50,7 @@ describe('useSetupWizardProgress', () => {
   });
 
   it('collects the data the steps read, retrying a failed request only once', () => {
-    const { result } = renderHook(() =>
-      useSetupWizardProgress({ aiIndex, isMemoryEnabled: true, isSetupWizardEnabled: true })
-    );
+    const { result } = renderHook(() => useSetupWizardProgress({ aiIndex, isMemoryEnabled: true }));
 
     expect(result.current).toEqual({
       progress: {
@@ -73,24 +71,17 @@ describe('useSetupWizardProgress', () => {
 
   it('has no progress until the AI index loads', () => {
     const { result } = renderHook(() =>
-      useSetupWizardProgress({
-        aiIndex: undefined,
-        isMemoryEnabled: true,
-        isSetupWizardEnabled: true,
-      })
+      useSetupWizardProgress({ aiIndex: undefined, isMemoryEnabled: true })
     );
 
     expect(result.current.progress).toBeUndefined();
   });
 
   it.each([
-    ['the AI index is managed', { ...aiIndex, managed: true }, true, true],
-    ['memory is off', aiIndex, false, true],
-    ['the setup wizard setting is off', aiIndex, true, false],
-  ])('loads nothing when %s', (_label, index, isMemoryEnabled, isSetupWizardEnabled) => {
-    renderHook(() =>
-      useSetupWizardProgress({ aiIndex: index, isMemoryEnabled, isSetupWizardEnabled })
-    );
+    ['the AI index is managed', { ...aiIndex, managed: true }, true],
+    ['memory is off', aiIndex, false],
+  ])('loads nothing when %s', (_label, index, isMemoryEnabled) => {
+    renderHook(() => useSetupWizardProgress({ aiIndex: index, isMemoryEnabled }));
 
     expect(mockUseSessionMemoryExists).toHaveBeenCalledWith(index.id, { enabled: false, retry: 1 });
     expect(mockUseAiIndexDreaming).toHaveBeenCalledWith(index.id, { enabled: false, retry: 1 });
@@ -99,9 +90,7 @@ describe('useSetupWizardProgress', () => {
   it('loads nothing for a user who cannot write', () => {
     mockUseCanWriteContextEngine.mockReturnValue(false);
 
-    renderHook(() =>
-      useSetupWizardProgress({ aiIndex, isMemoryEnabled: true, isSetupWizardEnabled: true })
-    );
+    renderHook(() => useSetupWizardProgress({ aiIndex, isMemoryEnabled: true }));
 
     expect(mockUseSessionMemoryExists).toHaveBeenCalledWith(aiIndex.id, {
       enabled: false,
@@ -124,9 +113,7 @@ describe('useSetupWizardProgress', () => {
       isError: true,
     });
 
-    const { result } = renderHook(() =>
-      useSetupWizardProgress({ aiIndex, isMemoryEnabled: true, isSetupWizardEnabled: true })
-    );
+    const { result } = renderHook(() => useSetupWizardProgress({ aiIndex, isMemoryEnabled: true }));
 
     expect(result.current).toMatchObject({ isLoading: true, isError: true });
   });

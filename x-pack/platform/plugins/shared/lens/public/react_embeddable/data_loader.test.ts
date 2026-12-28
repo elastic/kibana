@@ -30,6 +30,7 @@ import type {
 import type { LensApi } from '@kbn/lens-common-2';
 import type { PublishingSubject, ViewMode } from '@kbn/presentation-publishing';
 import { isObject } from 'lodash';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { getOriginalRequestErrorMessages } from '../editor_frame_service/error_helper';
 import { createMockDatasource, defaultDoc } from '../mocks';
 import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
@@ -573,10 +574,13 @@ describe('Data Loader', () => {
         // wait for the error to appear
         await waitForValue(internalApi.blockingError$);
 
-        const error = internalApi.blockingError$.getValue()!;
-        expect(error.message).toEqual(
-          'Could not find the data view: 90943e30-9a47-11e8-b64d-95841ca0b247'
-        );
+        // The typed error is published as is, so the panel can recognize a missing data view
+        const error = internalApi.blockingError$.getValue();
+        expect(error).toBeInstanceOf(SavedObjectNotFound);
+        expect(error).toMatchObject({
+          savedObjectType: 'index-pattern',
+          savedObjectId: '90943e30-9a47-11e8-b64d-95841ca0b247',
+        });
 
         expect(internalApi.updateExpressionParams).not.toHaveBeenCalled();
         return false;

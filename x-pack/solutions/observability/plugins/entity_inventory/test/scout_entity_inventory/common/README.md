@@ -89,6 +89,10 @@ source's `TS` plan comes before its `FROM` plan.
 - 2026-11-05, 17:00:00 and 17:01:00, namespace `gauges`: `two-containers` in the OpenTelemetry
   time-series index only, with an `app` and a `sidecar` container and no available or desired
   replicas.
+- 2026-11-08, 10:00:00: `with-metric` in the namespace `metered` and `without-metric` in the
+  namespace `metricless` (cluster `scout-metricless-cluster`), both in the OpenTelemetry data
+  stream. The second has an identity and a cluster but no metric, so the list does not show it and
+  the filter values must not offer it.
 - 2026-11-07, 10:00:00, namespace `aliased`: `kept-standard` and `dropped-standard` in
   `entity-inventory-scout-aliased-standard`, `kept-tsds` and `dropped-tsds` in
   `entity-inventory-scout-aliased-tsds`.

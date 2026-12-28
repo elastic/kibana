@@ -22,6 +22,8 @@ export interface PlainIndexEntityLifecycleDeps {
   logger: Logger;
   indexName: string;
   mappings: MappingTypeMapping;
+  /** Included in reads only. Writes stay on `indexName`. */
+  additionalIndexesToQuery?: string[];
   /** Step documents derive inputId and outputId from their id. Workflow documents do not. */
   stampExecutionIoIds?: boolean;
 }
@@ -62,6 +64,7 @@ export class PlainIndexEntityLifecycle<TDoc extends { id: string }> implements E
       esClient: this.esClient,
       logger: this.deps.logger,
       indexName: this.deps.indexName,
+      additionalIndexesToQuery: this.deps.additionalIndexesToQuery,
       stampExecutionIoIds: this.deps.stampExecutionIoIds,
     });
   }

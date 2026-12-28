@@ -9,16 +9,16 @@ import { EuiPanel } from '@elastic/eui';
 import React from 'react';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
 import { useKiViewMode } from '../../hooks/use_ki_view_mode';
-import { DiscoveryGraphPanelLazy } from '../discovery_graph/panel/discovery_graph_panel_lazy';
+import { DiscoveryGraphLazy } from '../discovery_graph/discovery_graph_lazy';
 import { useListKiPanelStyles } from './list/list_ki_panel_styles';
-import { ListKiView } from './list/list_ki_view';
+import { KiTreeView } from './tree/ki_tree_view';
 
 interface KnowledgeDocumentsPanelProps {
   aiIndex: GetAiIndexResponse;
   discoverHref?: string;
 }
 
-/** The Knowledge documents tab: owns the view mode and shows either the list or the graph. */
+/** The Knowledge documents tab: owns the view mode and shows either the tree or the graph. */
 export const KnowledgeDocumentsPanel = ({
   aiIndex,
   discoverHref,
@@ -29,13 +29,9 @@ export const KnowledgeDocumentsPanel = ({
   return (
     <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextListKiPanel">
       {viewMode === 'graph' ? (
-        <DiscoveryGraphPanelLazy
-          aiIndex={aiIndex}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-        />
+        <DiscoveryGraphLazy aiIndex={aiIndex} viewMode={viewMode} onViewModeChange={setViewMode} />
       ) : (
-        <ListKiView
+        <KiTreeView
           aiIndex={aiIndex}
           discoverHref={discoverHref}
           viewMode={viewMode}

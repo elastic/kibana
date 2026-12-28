@@ -204,6 +204,32 @@ describe('proposalAttachmentType', () => {
       expect(value).not.toContain('deadline has passed');
     });
 
+    it('should say the workflow stopped, not that it expired, once the proposal is aborted', async () => {
+      const { type, get } = createType();
+      get.mockResolvedValue(proposal({ status: 'aborted', expiresAt: '2099-01-01T00:00:00.000Z' }));
+
+      const { value } = (await represent(type)) as { value: string };
+
+      expect(value).toContain(
+        'ABORTED: this proposal was withdrawn or its workflow stopped before a decision; it can no longer be decided.\n'
+      );
+      expect(value).not.toContain('Reason:');
+      expect(value).not.toContain('EXPIRED');
+      expect(value).not.toContain('Decision: aborted');
+      expect(value).not.toContain('Awaiting a human decision');
+    });
+
+    it('should give the reason next to the banner when an aborted proposal has one', async () => {
+      const { type, get } = createType();
+      get.mockResolvedValue(proposal({ status: 'aborted', rationale: 'The rule was deleted.' }));
+
+      const { value } = (await represent(type)) as { value: string };
+
+      expect(value).toContain(
+        'ABORTED: this proposal was withdrawn or its workflow stopped before a decision; it can no longer be decided. Reason: The rule was deleted.\n'
+      );
+    });
+
     it.each<Partial<ProposalWithMetadata>>([
       { status: 'superseded', supersededBy: 'proposal-2' },
       { status: 'failed', decision: 'approved', supersededBy: 'proposal-2' },

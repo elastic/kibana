@@ -45,11 +45,15 @@ describe('getCreateSignalEventStepDefinition', () => {
     const mockCreate = jest.fn().mockResolvedValue({ group_hash: 'abc123' });
     const getAlertEventsClient = jest.fn().mockResolvedValue({ createSignalEvent: mockCreate });
 
+    const context = createMockContext();
     const { handler } = getCreateSignalEventStepDefinition(getAlertEventsClient, allowedPrivilege);
-    const result = await handler(createMockContext());
+    const result = await handler(context);
 
     expect(result).toEqual({ output: { group_hash: 'abc123' } });
-    expect(mockCreate).toHaveBeenCalledWith({ source: 'datadog' });
+    expect(mockCreate).toHaveBeenCalledWith(
+      { source: 'datadog' },
+      { abortSignal: context.abortSignal }
+    );
     expect(getAlertEventsClient).toHaveBeenCalledWith(fakeRequest);
   });
 
@@ -68,7 +72,7 @@ describe('getCreateSignalEventStepDefinition', () => {
     const result = await handler(createMockContext(input));
 
     expect(result).toEqual({ output: { group_hash: 'abc123' } });
-    expect(mockCreate).toHaveBeenCalledWith(input);
+    expect(mockCreate).toHaveBeenCalledWith(input, expect.anything());
   });
 
   it.each([

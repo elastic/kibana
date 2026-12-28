@@ -1,0 +1,10 @@
+{
+  "_test": {
+    "responseChecks": {
+      "errors": {
+        "reason": "The connectivity check lists buckets of a placeholder project: GCS answers 400 for it once the token is valid, so a 400 proves the credentials work as much as a 200 does",
+        "statuses": [400]
+      }
+    }
+  }
+}

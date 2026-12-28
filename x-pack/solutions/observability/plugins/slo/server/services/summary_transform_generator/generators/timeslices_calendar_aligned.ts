@@ -6,17 +6,9 @@
  */
 
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
-import {
-  getSLOSummaryPipelineId,
-  getSLOSummaryTransformId,
-  SLI_DESTINATION_INDEX_NAME,
-  SLO_RESOURCES_VERSION,
-  SUMMARY_DESTINATION_INDEX_NAME,
-} from '../../../../common/constants';
 import type { SLODefinition } from '../../../domain/models';
 import { DurationUnit } from '../../../domain/models';
-import { getGroupBy } from './common';
-import { buildBurnRateAgg } from './utils';
+import { buildSummaryTransform } from './common';
 
 export function generateSummaryTransformForTimeslicesAndCalendarAligned(
   slo: SLODefinition
@@ -24,47 +16,12 @@ export function generateSummaryTransformForTimeslicesAndCalendarAligned(
   const isWeeklyAligned = slo.timeWindow.duration.unit === DurationUnit.Week;
   const sliceDurationInSeconds = slo.objective.timesliceWindow!.asSeconds();
 
-  return {
-    transform_id: getSLOSummaryTransformId(slo.id, slo.revision),
-    dest: {
-      pipeline: getSLOSummaryPipelineId(slo.id, slo.revision),
-      index: SUMMARY_DESTINATION_INDEX_NAME,
-    },
-    source: {
-      index: `${SLI_DESTINATION_INDEX_NAME}*`,
-      query: {
-        bool: {
-          filter: [
-            {
-              range: {
-                '@timestamp': {
-                  gte: isWeeklyAligned ? `now/w` : `now/M`,
-                  lte: 'now/m',
-                },
-              },
-            },
-            {
-              term: {
-                'slo.id': slo.id,
-              },
-            },
-            {
-              term: {
-                'slo.revision': slo.revision,
-              },
-            },
-          ],
-        },
-      },
-    },
-    pivot: {
-      group_by: getGroupBy(slo),
-      aggregations: {
-        _totalSlicesInPeriod: {
-          bucket_script: {
-            buckets_path: {},
-            script: {
-              source: `
+  return buildSummaryTransform(slo, {
+    _totalSlicesInPeriod: {
+      bucket_script: {
+        buckets_path: {},
+        script: {
+          source: `
                 if (${isWeeklyAligned} == true) {
                   return Math.ceil(7 * 24 * 60 * 60 / ${sliceDurationInSeconds});
                 } else {
@@ -82,93 +39,38 @@ export function generateSummaryTransformForTimeslicesAndCalendarAligned(
                   return Math.ceil(Duration.between(startOfMonth, startOfNextMonth).toMinutes() / sliceDurationInMinutes);
                 }
               `,
-            },
-          },
         },
-        goodEvents: {
-          sum: {
-            field: 'slo.isGoodSlice',
-          },
-        },
-        totalEvents: {
-          value_count: {
-            field: 'slo.isGoodSlice',
-          },
-        },
-        sliValue: {
-          bucket_script: {
-            buckets_path: {
-              goodEvents: 'goodEvents',
-              totalEvents: 'totalEvents',
-              totalSlicesInPeriod: '_totalSlicesInPeriod',
-            },
-            script:
-              'if (params.totalEvents == 0) { return -1 } else if (params.goodEvents >= params.totalEvents) { return 1 } else { return 1 - (params.totalEvents - params.goodEvents) / params.totalSlicesInPeriod }',
-          },
-        },
-        errorBudgetInitial: {
-          bucket_script: {
-            buckets_path: {},
-            script: `1 - ${slo.objective.target}`,
-          },
-        },
-        errorBudgetConsumed: {
-          bucket_script: {
-            buckets_path: {
-              sliValue: 'sliValue',
-              errorBudgetInitial: 'errorBudgetInitial',
-            },
-            script:
-              'if (params.sliValue == -1) { return 0 } else { return (1 - params.sliValue) / params.errorBudgetInitial }',
-          },
-        },
-        errorBudgetRemaining: {
-          bucket_script: {
-            buckets_path: {
-              errorBudgetConsumed: 'errorBudgetConsumed',
-            },
-            script: '1 - params.errorBudgetConsumed',
-          },
-        },
-        statusCode: {
-          bucket_script: {
-            buckets_path: {
-              sliValue: 'sliValue',
-              errorBudgetRemaining: 'errorBudgetRemaining',
-            },
-            script: `if (params.sliValue == -1) { return 0 } else if (params.sliValue >= ${slo.objective.target}) { return 4 } else if (params.errorBudgetRemaining > 0) { return 2 } else { return 1 }`,
-          },
-        },
-        latestSliTimestamp: {
-          max: {
-            field: '@timestamp',
-          },
-        },
-        ...buildBurnRateAgg('fiveMinuteBurnRate', slo),
-        ...buildBurnRateAgg('oneHourBurnRate', slo),
-        ...buildBurnRateAgg('oneDayBurnRate', slo),
       },
     },
-    description: `Summarise the rollup data of SLO: ${slo.name.slice(0, 850)} [id: ${
-      slo.id
-    }, revision: ${slo.revision}].`,
-    frequency: '1m',
-    sync: {
-      time: {
-        field: 'event.ingested',
-        delay: '65s',
+    goodEvents: {
+      sum: {
+        field: 'slo.isGoodSlice',
       },
     },
-    settings: {
-      deduce_mappings: false,
-      unattended: true,
+    totalEvents: {
+      value_count: {
+        field: 'slo.isGoodSlice',
+      },
     },
-    defer_validation: true,
-    _meta: {
-      version: SLO_RESOURCES_VERSION,
-      managed: true,
-      managed_by: 'observability',
-      deletion_protected: true,
+    sliValue: {
+      bucket_script: {
+        buckets_path: {
+          goodEvents: 'goodEvents',
+          totalEvents: 'totalEvents',
+          totalSlicesInPeriod: '_totalSlicesInPeriod',
+        },
+        script:
+          'if (params.totalEvents == 0) { return -1 } else if (params.goodEvents >= params.totalEvents) { return 1 } else { return 1 - (params.totalEvents - params.goodEvents) / params.totalSlicesInPeriod }',
+      },
     },
-  };
+    statusCode: {
+      bucket_script: {
+        buckets_path: {
+          sliValue: 'sliValue',
+          errorBudgetRemaining: 'errorBudgetRemaining',
+        },
+        script: `if (params.sliValue == -1) { return 0 } else if (params.sliValue >= ${slo.objective.target}) { return 4 } else if (params.errorBudgetRemaining > 0) { return 2 } else { return 1 }`,
+      },
+    },
+  });
 }

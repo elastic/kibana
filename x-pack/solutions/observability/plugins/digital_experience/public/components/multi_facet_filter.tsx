@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButtonEmpty,
@@ -20,106 +20,67 @@ import {
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { FILTER_VALUE_CAP, toggleFilterValue } from '../../common/filter_values';
+import { FILTER_VALUE_CAP } from '../../common/filter_values';
 import type { FilterValue } from '../../common/filter_values';
-import type { FacetBucket } from '../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
-import type { Formatters } from '../hooks/use_formatters';
-import { FacetOptionRow } from './facet_option_row';
+import { FacetOptions } from './facet_options';
+import type { FacetOptionsProps } from './facet_options';
+import { filterPillText, filterSelectionTexts } from './filter_pills';
 import { FilterLimitNote } from './filter_limit_note';
 
 const listCss = css({ inlineSize: 320 });
-const optionsCss = css({ maxBlockSize: 288, overflowY: 'auto' });
 
-export interface FacetRow {
-  value: string;
-  /** `undefined` for a selected value that the time range has no page loads for. */
-  count?: number;
-}
+const FILTER_OPTIONS_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.multiFacetFilter.search',
+  {
+    defaultMessage: 'Filter options',
+  }
+);
 
-/** The facet's values with their counts, and the selected values that are not among them first. */
-export const facetRows = (buckets: FacetBucket[], selected: readonly FilterValue[]): FacetRow[] => {
-  const listed = new Set(buckets.map(({ key }) => key));
-  return [
-    ...selected.filter(({ value }) => !listed.has(value)).map(({ value }) => ({ value })),
-    ...buckets.map(({ key, count }) => ({ value: key, count })),
-  ];
+const selectionText = (label: string, values: FilterValue[]): string => {
+  const [included, excluded] = filterSelectionTexts(label, values);
+  if (!excluded) return included ?? label;
+  return i18n.translate('xpack.digitalExperience.multiFacetFilter.mixedSelectionLabel', {
+    defaultMessage: '{included}; {excluded}',
+    values: { included, excluded },
+  });
 };
 
-/**
- * The text of the values of one filter that are all included or all excluded, e.g. "Browser:
- * Chrome, Edge", or "NOT Browser: Chrome, Edge" when excluded, as the pills of Discover.
- */
-export const filterPillText = ({
-  label,
-  values,
-  exclude,
-}: {
+interface MultiFacetFilterProps extends Omit<FacetOptionsProps, 'search' | 'isFreeText'> {
   label: string;
-  values: readonly string[];
-  exclude: boolean;
-}): string =>
-  exclude
-    ? i18n.translate('xpack.digitalExperience.multiFacetFilter.excludedPill', {
-        defaultMessage: 'NOT {label}: {values}',
-        values: { label, values: values.join(', ') },
-      })
-    : i18n.translate('xpack.digitalExperience.multiFacetFilter.includedPill', {
-        defaultMessage: '{label}: {values}',
-        values: { label, values: values.join(', ') },
-      });
+  isLoading: boolean;
+  note?: string;
+}
 
-/**
- * A filter button of an `EuiFilterGroup` that lists the values of one facet with their counts, to
- * include or exclude several of them. Each pick applies at once, and the button counts them; the
- * values themselves are shown as one pill per filter beside the filters.
- */
 export function MultiFacetFilter({
+  name,
   label,
   buckets,
   values,
   onChange,
-  formatters: { formatNumber },
+  formatters,
   isLoading,
   ebtElement,
   note,
   'data-test-subj': dataTestSubj,
-}: {
-  label: string;
-  buckets: FacetBucket[];
-  values: FilterValue[];
-  onChange: (values: FilterValue[]) => void;
-  formatters: Pick<Formatters, 'formatNumber'>;
-  isLoading: boolean;
-  /** Names the filter in click telemetry. */
-  ebtElement: string;
-  /** What the filter leaves out, e.g. the data it does not narrow, shown below the values. */
-  note?: string;
-  'data-test-subj': string;
-}) {
+}: MultiFacetFilterProps) {
   const { euiTheme } = useEuiTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const popoverId = useGeneratedHtmlId({ prefix: dataTestSubj });
-  // A value past the cap would be dropped, so the values left cannot be picked.
-  const isFull = values.length >= FILTER_VALUE_CAP;
-
-  const rows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return facetRows(buckets, values).filter(
-      ({ value }) => needle === '' || value.toLowerCase().includes(needle)
-    );
-  }, [buckets, values, search]);
+  const fullText = selectionText(label, values);
+  const first = values[0];
+  const closePopover = () => {
+    setIsOpen(false);
+    setSearch('');
+  };
 
   return (
     <EuiPopover
       id={popoverId}
       aria-label={label}
       isOpen={isOpen}
-      closePopover={() => {
-        setIsOpen(false);
-        setSearch('');
-      }}
+      closePopover={closePopover}
       panelPaddingSize="none"
       button={
         <EuiFilterButton
@@ -128,13 +89,28 @@ export function MultiFacetFilter({
             action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_FILTER,
             element: ebtElement,
           })}
+          css={css({ maxInlineSize: '18em' })}
+          aria-label={fullText}
+          title={fullText}
+          textProps={{ title: fullText }}
           iconType="chevronSingleDown"
-          onClick={() => setIsOpen((open) => !open)}
+          onClick={() => (isOpen ? closePopover() : setIsOpen(true))}
           isSelected={isOpen}
           hasActiveFilters={values.length > 0}
-          numActiveFilters={values.length > 0 ? values.length : undefined}
         >
-          {label}
+          {values.length > 1 ? (
+            <span css={css({ display: 'flex', gap: euiTheme.size.xs })}>
+              <span className="eui-textTruncate">
+                {filterPillText({ label, values: [first.value], exclude: first.exclude })}
+              </span>{' '}
+              {i18n.translate('xpack.digitalExperience.multiFacetFilter.moreValuesLabel', {
+                defaultMessage: '+{count}',
+                values: { count: values.length - 1 },
+              })}
+            </span>
+          ) : (
+            fullText
+          )}
         </EuiFilterButton>
       }
     >
@@ -144,71 +120,77 @@ export function MultiFacetFilter({
             compressed
             fullWidth
             isLoading={isLoading}
-            placeholder={i18n.translate('xpack.digitalExperience.multiFacetFilter.search', {
-              defaultMessage: 'Filter options',
-            })}
+            placeholder={FILTER_OPTIONS_PLACEHOLDER}
             aria-label={label}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             data-test-subj={`${dataTestSubj}Search`}
           />
         </EuiPopoverTitle>
-        <div css={optionsCss}>
-          {rows.length === 0 ? (
-            <EuiText size="s" color="subdued" css={css({ padding: euiTheme.size.m })}>
-              {i18n.translate('xpack.digitalExperience.multiFacetFilter.noValues', {
-                defaultMessage: 'No values',
-              })}
-            </EuiText>
-          ) : (
-            rows.map(({ value, count }, index) => {
-              const selection = values.find((item) => item.value === value);
-              return (
-                <FacetOptionRow
-                  key={value}
-                  id={`${popoverId}-${index}`}
-                  label={value}
-                  count={count === undefined ? undefined : formatNumber(count)}
-                  isIncluded={selection !== undefined && !selection.exclude}
-                  isExcluded={selection?.exclude === true}
-                  isDisabled={isFull && selection === undefined}
-                  onInclude={() => onChange(toggleFilterValue(values, value, false))}
-                  onExclude={() => onChange(toggleFilterValue(values, value, true))}
-                  ebtElement={ebtElement}
-                  data-test-subj={`${dataTestSubj}Option-${value}`}
-                />
-              );
-            })
-          )}
-        </div>
-        {(note !== undefined || values.length > 0) && (
-          <EuiPopoverFooter paddingSize="s">
-            {note !== undefined && (
-              <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}Note`}>
-                {note}
-              </EuiText>
-            )}
-            {isFull && <FilterLimitNote data-test-subj={`${dataTestSubj}LimitNote`} />}
-            {values.length > 0 && (
-              <EuiButtonEmpty
-                size="xs"
-                flush="left"
-                iconType="cross"
-                onClick={() => onChange([])}
-                data-test-subj={`${dataTestSubj}Clear`}
-                {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
-                  element: ebtElement,
-                })}
-              >
-                {i18n.translate('xpack.digitalExperience.multiFacetFilter.clear', {
-                  defaultMessage: 'Clear selection',
-                })}
-              </EuiButtonEmpty>
-            )}
-          </EuiPopoverFooter>
-        )}
+        <FacetOptions
+          name={name}
+          buckets={buckets}
+          values={values}
+          onChange={onChange}
+          formatters={formatters}
+          ebtElement={ebtElement}
+          data-test-subj={dataTestSubj}
+          search={search}
+          isLoading={isLoading}
+        />
+        <FacetFilterFooter
+          note={note}
+          selectedCount={values.length}
+          onClear={() => onChange([])}
+          ebtElement={ebtElement}
+          dataTestSubj={dataTestSubj}
+        />
       </div>
     </EuiPopover>
+  );
+}
+
+function FacetFilterFooter({
+  note,
+  selectedCount,
+  onClear,
+  ebtElement,
+  dataTestSubj,
+}: {
+  note?: string;
+  selectedCount: number;
+  onClear: () => void;
+  ebtElement: string;
+  dataTestSubj: string;
+}) {
+  if (note === undefined && !selectedCount) return null;
+  return (
+    <EuiPopoverFooter paddingSize="s">
+      {note !== undefined && (
+        <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}Note`}>
+          {note}
+        </EuiText>
+      )}
+      {selectedCount >= FILTER_VALUE_CAP && (
+        <FilterLimitNote data-test-subj={`${dataTestSubj}LimitNote`} />
+      )}
+      {selectedCount > 0 && (
+        <EuiButtonEmpty
+          size="xs"
+          flush="left"
+          iconType="cross"
+          onClick={onClear}
+          data-test-subj={`${dataTestSubj}Clear`}
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+            element: ebtElement,
+          })}
+        >
+          {i18n.translate('xpack.digitalExperience.multiFacetFilter.clear', {
+            defaultMessage: 'Clear selection',
+          })}
+        </EuiButtonEmpty>
+      )}
+    </EuiPopoverFooter>
   );
 }

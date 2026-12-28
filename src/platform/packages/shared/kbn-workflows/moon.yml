@@ -32,6 +32,7 @@ dependsOn:
   - '@kbn/repo-packages'
   - '@kbn/crypto'
   - '@kbn/oxfmt'
+  - '@kbn/liquid-engine'
 tags:
   - shared-common
   - package
