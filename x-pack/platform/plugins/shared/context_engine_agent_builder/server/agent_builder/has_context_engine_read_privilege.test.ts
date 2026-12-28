@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { apiPrivileges } from '@kbn/context-engine-plugin/common/features';
 import { hasContextEngineReadPrivilege } from './has_context_engine_read_privilege';

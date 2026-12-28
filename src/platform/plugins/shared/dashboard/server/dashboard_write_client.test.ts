@@ -11,7 +11,7 @@ import { z, ZodError } from '@kbn/zod';
 import { coreMock, securityServiceMock } from '@kbn/core/server/mocks';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createEmbeddableStartMock } from '@kbn/embeddable-plugin/server/mocks';
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';

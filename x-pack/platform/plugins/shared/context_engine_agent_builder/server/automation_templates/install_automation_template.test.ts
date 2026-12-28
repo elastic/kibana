@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { AiIndexService } from '@kbn/context-engine-plugin/server/ai_indices/service';
 import { saveWorkflowToAiIndex } from '../agent_builder/tools/save_automation/handler';

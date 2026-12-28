@@ -9,7 +9,7 @@
 
 import type supertest from 'supertest';
 import type { Client } from '@elastic/elasticsearch';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 
 import {
   createTestServers,

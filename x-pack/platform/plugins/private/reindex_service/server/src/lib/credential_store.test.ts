@@ -8,7 +8,7 @@
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ReindexStatus } from '@kbn/upgrade-assistant-pkg-common';
 import { credentialStoreFactory } from './credential_store';
 import { ReindexStep } from '../../../common';

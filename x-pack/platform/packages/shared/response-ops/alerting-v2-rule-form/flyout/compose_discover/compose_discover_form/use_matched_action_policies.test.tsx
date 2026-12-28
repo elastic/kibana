@@ -9,7 +9,7 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { useMatchedActionPolicies } from './use_matched_action_policies';
 
 const createWrapper = () => {

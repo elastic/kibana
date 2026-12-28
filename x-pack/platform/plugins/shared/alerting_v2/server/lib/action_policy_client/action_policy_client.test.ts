@@ -8,7 +8,7 @@
 import { setImmediate as realSetImmediate } from 'timers';
 import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import {

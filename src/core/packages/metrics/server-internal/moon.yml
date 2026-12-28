@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/core-metrics-collectors-server'
   - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/logging-mocks'
-  - '@kbn/core-http-server-mocks'
   - '@kbn/core-elasticsearch-client-server'
   - '@kbn/config-mocks'
   - '@kbn/core-logging-server-mocks'

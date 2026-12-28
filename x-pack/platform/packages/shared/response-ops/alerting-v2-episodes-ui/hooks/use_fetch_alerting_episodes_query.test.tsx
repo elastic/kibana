@@ -16,7 +16,7 @@ import {
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { fetchAlertingEpisodes } from '../apis/fetch_alerting_episodes';
 import { useFetchAlertingEpisodesQuery } from './use_fetch_alerting_episodes_query';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { useAlertingEpisodesDataView } from './use_alerting_episodes_data_view';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { AlertEpisode } from '../queries/episodes_query';

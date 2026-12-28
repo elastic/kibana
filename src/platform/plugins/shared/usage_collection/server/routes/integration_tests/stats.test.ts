@@ -16,8 +16,8 @@ import {
   metricsServiceMock,
   executionContextServiceMock,
 } from '@kbn/core/server/mocks';
-import type { HttpIntegrationServiceSetupContractMock } from '@kbn/core-http-server-mocks';
-import { createHttpService } from '@kbn/core-http-server-mocks';
+import type { HttpIntegrationServiceSetupContractMock } from '@kbn/core-http-server-internal/mocks';
+import { createHttpService } from '@kbn/core-http-server-internal/mocks';
 import { registerStatsRoute } from '../stats';
 import supertest from 'supertest';
 import { CollectorSet } from '../../collector';

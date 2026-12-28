@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { getRetryAfter, isRateLimiterError } from './utils';
 
 describe('isRateLimiterError', () => {

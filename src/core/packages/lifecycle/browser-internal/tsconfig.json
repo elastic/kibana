@@ -15,7 +15,7 @@
     "@kbn/core-lifecycle-browser",
     "@kbn/core-application-browser-internal",
     "@kbn/core-injected-metadata-browser",
-    "@kbn/core-http-browser-internal",
+    "@kbn/core-http-browser",
     "@kbn/core-security-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/core-feature-flags-browser",

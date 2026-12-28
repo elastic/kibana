@@ -6,7 +6,7 @@
  */
 
 import { Subject } from 'rxjs';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID } from '@kbn/alertzero-common';
 import { buildHuntInvestigationConversationId } from '../../services/watches/hunt/common/hunt_investigation_id';

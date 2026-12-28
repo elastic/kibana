@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { registerSecretKeysRoute } from './get_decrypted_secret_keys';
 import Boom from '@hapi/boom';
 

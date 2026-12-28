@@ -77,7 +77,7 @@ dependsOn:
   - '@kbn/safer-lodash-set'
   - '@kbn/shared-ux-router'
   - '@kbn/core-http-server'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/remote-clusters-plugin'
   - '@kbn/security-plugin-types-common'
   - '@kbn/security-plugin-types-public'

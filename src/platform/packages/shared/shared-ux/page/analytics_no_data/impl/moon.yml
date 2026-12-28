@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/shared-ux-page-analytics-no-data-mocks'
   - '@kbn/shared-ux-page-kibana-no-data-types'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-mocks'
 tags:
   - shared-browser
   - package

@@ -86,7 +86,7 @@
     "@kbn/ai-security-labs-content",
     "@kbn/inference-langchain",
     "@kbn/security-solution-features",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/inference-common",
     "@kbn/licensing-types",
     "@kbn/user-profile-components",

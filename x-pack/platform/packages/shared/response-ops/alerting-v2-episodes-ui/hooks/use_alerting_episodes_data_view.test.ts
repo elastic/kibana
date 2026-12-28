@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { getEsqlDataView } from '@kbn/discover-utils';
 import { getESQLAdHocDataview } from '@kbn/esql-utils';

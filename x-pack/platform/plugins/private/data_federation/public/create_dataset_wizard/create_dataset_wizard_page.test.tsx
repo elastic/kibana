@@ -11,7 +11,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { createMemoryHistory } from 'history';
 
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { Router } from '@kbn/shared-ux-router';

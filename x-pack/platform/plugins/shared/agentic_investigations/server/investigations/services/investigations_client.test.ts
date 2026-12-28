@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { InvestigationAttachmentInvalidRequestError } from '../../investigation_attachments';
 import type { InvestigationsPrivilegesChecker } from './check_investigations_privileges';
 import { createInvestigationsClient } from './investigations_client';

@@ -24,7 +24,7 @@ import {
   applicationServiceMock,
   overlayServiceMock,
 } from '@kbn/core/public/mocks';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 import { usageCollectionPluginMock } from '@kbn/usage-collection-plugin/public/mocks';
 

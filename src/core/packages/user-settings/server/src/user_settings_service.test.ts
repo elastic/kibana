@@ -8,7 +8,7 @@
  */
 
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import type { UserProfileWithSecurity, UserProfileData } from '@kbn/core-user-profile-common';
 import { UserSettingsService } from './user_settings_service';

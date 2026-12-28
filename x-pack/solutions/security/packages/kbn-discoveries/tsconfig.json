@@ -31,7 +31,7 @@
     "@kbn/i18n",
     "@kbn/inference-common",
     "@kbn/core-http-server",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/core-http-server-utils",
     "@kbn/core-spaces-common",
     "@kbn/security-plugin",

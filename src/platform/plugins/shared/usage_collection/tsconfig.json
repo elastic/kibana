@@ -18,7 +18,7 @@
     "@kbn/std",
     "@kbn/utility-types",
     "@kbn/i18n",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/analytics-collection-utils",
     "@kbn/logging",
     "@kbn/core-saved-objects-server",

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { ALERTING_LOG_CODES } from '../errors/error_codes';
 import { AlertStatusChangedOptIns } from './alert_status_changed_opt_ins';

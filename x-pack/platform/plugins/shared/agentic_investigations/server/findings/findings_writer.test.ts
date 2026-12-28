@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { Hypothesis } from '../../common/hypotheses/hypotheses';
 import { attachImpactToInvestigation } from '../impact/attachments/attach_impact_to_investigation';
 import { createFindingsWriter } from './findings_writer';

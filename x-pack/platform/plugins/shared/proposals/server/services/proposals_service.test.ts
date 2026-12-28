@@ -7,7 +7,7 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import { analyticsServiceMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   DEFAULT_PROPOSAL_TITLE,

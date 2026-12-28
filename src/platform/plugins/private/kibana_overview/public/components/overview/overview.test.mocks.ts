@@ -10,7 +10,7 @@
 import React from 'react';
 import { of } from 'rxjs';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { indexPatternEditorPluginMock } from '@kbn/data-view-editor-plugin/public/mocks';
 
 export const hasDataView = jest.fn();

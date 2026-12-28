@@ -8,7 +8,7 @@
 import React from 'react';
 import { waitFor, act, renderHook, type RenderHookResult } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { createKibanaReactContext } from '@kbn/kibana-react-plugin/public';
 import { delay } from '../utils/test_helpers';
 import { useFetcher, isPending, FETCH_STATUS } from './use_fetcher';

@@ -17,7 +17,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { expressionsPluginMock } from '@kbn/expressions-plugin/public/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';

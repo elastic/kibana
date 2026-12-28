@@ -29,7 +29,7 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/core-http-server-utils'
   - '@kbn/core-logging-server-mocks'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/core-elasticsearch-client-server'
   - '@kbn/i18n'
   - '@kbn/upgrade-assistant-pkg-common'

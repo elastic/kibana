@@ -10,7 +10,7 @@ import type {
   AgentAvailabilityConfig,
   AgentAvailabilityResult,
 } from '@kbn/agent-builder-server/agents';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { AgentAvailabilityCache } from './availability_cache';
 

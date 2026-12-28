@@ -45,7 +45,6 @@ dependsOn:
   - '@kbn/discover-session-constants'
   - '@kbn/esql-language'
   - '@kbn/core-test-helpers-model-versions'
-  - '@kbn/core-http-browser-mocks'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
 tags:

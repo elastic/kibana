@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type { ConfigSchema } from '@kbn/kql/server/config';
 import { dataPluginMock } from '@kbn/kql/server/mocks';
 import { termsAggSuggestions } from '@kbn/kql/server/autocomplete/terms_agg';

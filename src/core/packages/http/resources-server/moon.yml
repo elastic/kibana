@@ -19,6 +19,14 @@ project:
 dependsOn:
   - '@kbn/core-http-server'
   - '@kbn/core-http-request-handler-context-server'
+  - '@kbn/logging'
+  - '@kbn/core-rendering-server-internal'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/core-ui-settings-server'
+  - '@kbn/core-base-server'
+  - '@kbn/core-rendering-server-mocks'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

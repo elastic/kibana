@@ -24,7 +24,7 @@ import { EnvironmentService } from '@kbn/core-environment-server/internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-server/internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
 import { PrebootService } from '@kbn/core-preboot-server/internal';
-import { ContextService } from '@kbn/core-http-context-server-internal';
+import { ContextService } from '@kbn/core-http-context-server/internal';
 import { HttpService } from '@kbn/core-http-server-internal';
 import { ElasticsearchService } from '@kbn/core-elasticsearch-server-internal';
 import { EventLoopWatchdogService, MetricsService } from '@kbn/core-metrics-server-internal';
@@ -44,14 +44,14 @@ import { PubSubService } from '@kbn/core-pubsub-server-internal';
 import {
   CoreRouteHandlerContext,
   PrebootCoreRouteHandlerContext,
-} from '@kbn/core-http-request-handler-context-server-internal';
+} from '@kbn/core-http-request-handler-context-server/internal';
 import type {
   RequestHandlerContext,
   PrebootRequestHandlerContext,
 } from '@kbn/core-http-request-handler-context-server';
 import { RenderingService } from '@kbn/core-rendering-server-internal';
 import { HttpRateLimiterService } from '@kbn/core-http-rate-limiter-server-internal';
-import { HttpResourcesService } from '@kbn/core-http-resources-server-internal';
+import { HttpResourcesService } from '@kbn/core-http-resources-server/internal';
 import type {
   InternalCorePreboot,
   InternalCoreSetup,

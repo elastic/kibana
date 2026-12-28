@@ -11,7 +11,7 @@ import React from 'react';
 import { pick } from 'lodash';
 import { act } from '@testing-library/react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { RateLimiterError } from './error';
 
 describe('RateLimiterError', () => {

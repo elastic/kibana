@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { IMPACT_ESCALATION_SUMMARY_URL } from '../../../common/impact/constants';
 import type { ImpactRouteDependencies } from '../types';
 import { registerGetEscalationImpactPillsRoute } from './get_escalation_impact_pills';

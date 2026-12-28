@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { CoreStart } from '@kbn/core/server';
 import type { AvailabilityContext } from '@kbn/agent-builder-server';
 import {

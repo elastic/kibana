@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 
 const BASE_PATH = '/internal/user_storage';
 

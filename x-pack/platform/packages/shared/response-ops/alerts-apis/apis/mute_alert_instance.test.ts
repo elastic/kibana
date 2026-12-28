@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { muteAlertInstance } from './mute_alert_instance';
 
 const http = httpServiceMock.createStartContract();

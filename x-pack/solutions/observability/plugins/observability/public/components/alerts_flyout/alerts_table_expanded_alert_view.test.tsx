@@ -40,7 +40,7 @@ import {
   VERSION,
 } from '@kbn/rule-data-utils';
 import type { Alert } from '@kbn/alerting-types';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import type { AdditionalContext, RenderContext } from '@kbn/response-ops-alerts-table/types';
 import { AlertsTableContextProvider } from '@kbn/response-ops-alerts-table/contexts/alerts_table_context';

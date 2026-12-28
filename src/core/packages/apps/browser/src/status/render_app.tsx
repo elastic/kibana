@@ -12,7 +12,7 @@ import ReactDOM from 'react-dom';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaThemeProvider } from '@kbn/react-kibana-context-theme';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 import type { NotificationsSetup } from '@kbn/core-notifications-browser';
 import type { AppMountParameters } from '@kbn/core-application-browser';
 import { StatusApp } from './status_app';

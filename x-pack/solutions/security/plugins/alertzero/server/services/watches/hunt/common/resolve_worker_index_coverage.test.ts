@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { getHuntAccountLabel, resolveWorkerIndexCoverage } from './resolve_worker_index_coverage';
 
 const responseError = (statusCode: number) =>

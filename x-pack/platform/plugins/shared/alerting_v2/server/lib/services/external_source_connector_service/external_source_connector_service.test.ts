@@ -7,7 +7,7 @@
 
 import Boom from '@hapi/boom';
 import { actionsClientMock, actionsMock } from '@kbn/actions-plugin/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { ExternalSourceConnectorService } from './external_source_connector_service';
 

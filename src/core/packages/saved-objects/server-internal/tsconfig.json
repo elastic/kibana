@@ -37,7 +37,6 @@
     "@kbn/config",
     "@kbn/repo-info",
     "@kbn/config-mocks",
-    "@kbn/core-http-server-mocks",
     "@kbn/utils",
     "@kbn/core-http-router-server-internal",
     "@kbn/logging-mocks",

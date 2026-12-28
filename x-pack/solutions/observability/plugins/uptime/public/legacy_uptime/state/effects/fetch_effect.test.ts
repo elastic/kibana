@@ -6,7 +6,7 @@
  */
 
 import { call, put } from 'redux-saga/effects';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { fetchEffectFactory } from './fetch_effect';
 import { indexStatusAction } from '../actions';
 import type { StatesIndexStatus } from '../../../../common/runtime_types';

@@ -10,7 +10,7 @@ import type {
   ToolAvailabilityConfig,
   ToolAvailabilityResult,
 } from '@kbn/agent-builder-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { ToolAvailabilityCache } from './availability_cache';
 

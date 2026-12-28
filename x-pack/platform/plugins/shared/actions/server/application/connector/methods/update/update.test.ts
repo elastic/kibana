@@ -12,7 +12,7 @@ import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-inter
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
 import type { ActionsAuthorization } from '../../../../authorization/actions_authorization';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { z } from '@kbn/zod/v4';

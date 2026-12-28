@@ -56,7 +56,6 @@
     "@kbn/core-saved-objects-api-server",
     "@kbn/licensing-plugin",
     "@kbn/spaces-plugin",
-    "@kbn/core-http-browser-mocks",
     "@kbn/home-plugin",
     "@kbn/logging",
     "@kbn/shared-ux-ai-components",

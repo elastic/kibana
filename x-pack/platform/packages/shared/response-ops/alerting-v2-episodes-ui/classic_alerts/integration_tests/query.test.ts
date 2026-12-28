@@ -17,7 +17,7 @@ import {
   ALERT_WORKFLOW_STATUS,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { buildClassicAlertsQuery, buildClassicAlertsSort } from '../utils/query';
 import { CLASSIC_SEVERITY_EXTENSIONS } from '../create_classic_episode_source';
 import { fetchClassicAlertsHistogram } from '../apis/fetch_classic_histogram';

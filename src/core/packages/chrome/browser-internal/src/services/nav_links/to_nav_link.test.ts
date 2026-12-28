@@ -12,7 +12,7 @@ import {
   type PublicAppInfo,
   type PublicAppDeepLinkInfo,
 } from '@kbn/core-application-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { toNavLink } from './to_nav_link';
 
 const app = (props: Partial<PublicAppInfo> = {}): PublicAppInfo => ({

@@ -11,7 +11,7 @@ import { AlertEpisodesTagFilter } from './tag_filter';
 import * as inlineFilterPopoverModule from './inline_filter_popover';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import { createMockSpaces } from '../../hooks/test_utils';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import * as useFetchEpisodeTagOptionsModule from '../../hooks/use_fetch_episode_tag_options';
 import userEvent from '@testing-library/user-event';
 

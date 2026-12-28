@@ -10,7 +10,7 @@
 import { Subject } from 'rxjs';
 
 import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser/internal';
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 import type { IUserStorageClient } from './types';
 
 import { UserStorageApi } from './user_storage_api';

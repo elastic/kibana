@@ -37,7 +37,6 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/repo-info'
   - '@kbn/config-mocks'
-  - '@kbn/core-http-server-mocks'
   - '@kbn/core-security-server-internal'
   - '@kbn/core-logging-server-internal'
   - '@kbn/lazy-object'

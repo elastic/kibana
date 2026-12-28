@@ -31,10 +31,14 @@ import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mo
 
 export { configServiceMock, configDeprecationsMock } from '@kbn/config-mocks';
 export { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-export { httpServerMock, sessionStorageMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+export {
+  httpServerMock,
+  sessionStorageMock,
+  httpServiceMock,
+} from '@kbn/core-http-server-internal/mocks';
 export { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 export { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
-export { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
+export { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';
 export { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 export {
   savedObjectsClientMock,
@@ -45,7 +49,7 @@ export { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 export { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 export { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 export { statusServiceMock } from '@kbn/core-status-server/mocks';
-export { contextServiceMock } from '@kbn/core-http-context-server-mocks';
+export { contextServiceMock } from '@kbn/core-http-context-server/mocks';
 export { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 export { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 export { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';

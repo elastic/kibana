@@ -7,7 +7,7 @@
 
 import type { CoreSetup } from '@kbn/core/server';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { ToolResultType } from '@kbn/agent-builder-common';
 import { platformCoreTools } from '@kbn/agent-builder-common';

@@ -11,8 +11,8 @@ import type { RequestHandlerContext } from '@kbn/core-http-request-handler-conte
 import type { CoreSetup, StartServicesAccessor } from '@kbn/core-lifecycle-server';
 import type { MockedKeys } from '@kbn/utility-types-jest';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';

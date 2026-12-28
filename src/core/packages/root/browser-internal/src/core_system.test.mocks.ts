@@ -14,7 +14,7 @@ import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
@@ -77,8 +77,8 @@ jest.doMock('@kbn/core-notifications-browser-internal', () => ({
 export const MockHttpService = httpServiceMock.create();
 export const HttpServiceConstructor = jest.fn().mockImplementation(() => MockHttpService);
 // `httpServiceMock` uses the real `BasePath`, so keep the actual exports.
-jest.doMock('@kbn/core-http-browser-internal', () => ({
-  ...jest.requireActual('@kbn/core-http-browser-internal'),
+jest.doMock('@kbn/core-http-browser/internal', () => ({
+  ...jest.requireActual('@kbn/core-http-browser/internal'),
   HttpService: HttpServiceConstructor,
 }));
 

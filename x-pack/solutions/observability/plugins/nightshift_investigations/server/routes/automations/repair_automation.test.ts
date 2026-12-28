@@ -6,7 +6,7 @@
  */
 
 import { conflict, forbidden, serverUnavailable } from '@hapi/boom';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { parse } from 'yaml';

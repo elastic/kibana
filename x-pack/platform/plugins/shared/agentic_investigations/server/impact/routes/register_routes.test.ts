@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { createConversationNotFoundError } from '@kbn/agent-builder-common';
 import {
   IMPACT_ESCALATION_SUMMARY_URL,

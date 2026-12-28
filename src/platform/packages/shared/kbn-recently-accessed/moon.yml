@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/crypto-browser'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-mocks'
 tags:
   - shared-common
   - package

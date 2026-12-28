@@ -20,7 +20,7 @@ import {
   Request,
 } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loadCapabilities } from './capabilities';
 
 describe('loadCapabilities', () => {

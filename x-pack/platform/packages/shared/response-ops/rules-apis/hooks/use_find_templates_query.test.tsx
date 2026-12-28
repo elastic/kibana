@@ -8,7 +8,7 @@
 import { waitFor, renderHook } from '@testing-library/react';
 import { useFindTemplatesQuery } from './use_find_templates_query';
 import { findRuleTemplates } from '../apis/find_rule_templates';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { testQueryClientConfig } from '../test_utils';

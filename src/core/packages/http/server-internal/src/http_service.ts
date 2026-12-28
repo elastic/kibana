@@ -32,13 +32,13 @@ import type {
   HttpSelfUnauthorizedErrorHandler,
   HttpSelfCredentialRefresher,
 } from '@kbn/core-http-server';
-import type {
-  InternalContextSetup,
-  InternalContextPreboot,
-} from '@kbn/core-http-context-server-internal';
 import type { DocLinksServicePreboot } from '@kbn/core-doc-links-server';
 import type { RouterOptions } from '@kbn/core-http-router-server-internal';
 import { Router } from '@kbn/core-http-router-server-internal';
+import type {
+  InternalContextSetup,
+  InternalContextPreboot,
+} from '@kbn/core-http-context-server/internal';
 
 import type { CspConfigType } from './csp';
 import { cspConfig } from './csp';
@@ -54,7 +54,7 @@ import type {
   InternalHttpServiceSetup,
   InternalHttpServiceStart,
   GenerateOasArgs,
-} from './types';
+} from './internal_http_contract';
 import { registerCoreHandlers } from './register_lifecycle_handlers';
 import { validatePermissionsPolicyConfig } from './security_response_headers_config';
 import type { ExternalUrlConfigType } from './external_url';

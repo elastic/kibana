@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useFormContext } from 'react-hook-form';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { ALERTING_V2_INTERNAL_ACTION_POLICY_ROUTING_TAGS_API_PATH } from '@kbn/alerting-v2-constants';
 import type { ActionPolicyRoutingTagsResponse } from '@kbn/alerting-v2-schemas';
 import type { FormValues } from '../types';

@@ -38,7 +38,6 @@
     "@kbn/rule-data-utils",
     "@kbn/data-plugin",
     "@kbn/ml-error-utils",
-    "@kbn/core-http-browser-mocks",
     "@kbn/securitysolution-io-ts-utils",
     "@kbn/share-plugin",
     "@kbn/discover-plugin",

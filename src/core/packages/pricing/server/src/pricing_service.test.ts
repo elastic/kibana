@@ -13,8 +13,8 @@ import { mockRouter } from '@kbn/core-http-router-server-mocks';
 import type {
   InternalHttpServicePrebootMock,
   InternalHttpServiceSetupMock,
-} from '@kbn/core-http-server-mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+} from '@kbn/core-http-server-internal/mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { of } from 'rxjs';
 import { PricingService } from './pricing_service';
 import type { PricingConfigType } from './pricing_config';

@@ -12,7 +12,7 @@ import { act } from 'react-dom/test-utils';
 import type { MemoryHistory } from 'history';
 import { createMemoryHistory } from 'history';
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import type { AppMountParameters, AppUpdater } from '@kbn/core-application-browser';

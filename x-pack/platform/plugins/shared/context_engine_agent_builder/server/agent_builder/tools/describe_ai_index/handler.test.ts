@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { CONTEXT_ENGINE_READ_DENIED_MESSAGE } from '../ai_index_read_service';
 import { createAiIndexToolDepsMock } from '../ai_index_read_service.mock';
 import { describeAiIndexHandler } from './handler';

@@ -7,7 +7,7 @@
 
 import type { AgentPolicy } from '@kbn/fleet-plugin/common';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   addPrivateLocationRoute,

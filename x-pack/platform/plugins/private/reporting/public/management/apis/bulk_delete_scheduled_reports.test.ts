@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { bulkDeleteScheduledReports } from './bulk_delete_scheduled_reports';
 
 describe('bulkDeleteScheduledReports', () => {

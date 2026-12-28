@@ -13,7 +13,7 @@ import {
   loggingSystemMock,
   securityServiceMock,
 } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
 import {

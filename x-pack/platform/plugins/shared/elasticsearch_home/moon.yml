@@ -56,7 +56,7 @@ dependsOn:
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/core-doc-links-browser'
   - '@kbn/core-feature-flags-browser'
-  - '@kbn/core-http-browser-mocks'
+  - '@kbn/core-http-browser'
   - '@kbn/core-security-browser'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/core-user-profile-browser'

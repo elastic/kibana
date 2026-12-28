@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { KibanaRequest } from '@kbn/core/server';
 
 import type { FleetRequestHandlerContext } from '../..';

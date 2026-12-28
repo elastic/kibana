@@ -8,7 +8,7 @@
  */
 
 import { of } from 'rxjs';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { FavoritesClient } from './favorites_client';
 

@@ -14,7 +14,7 @@ import {
 } from './cluster_client.test.mocks';
 import type { Client, TransportRequestParams } from '@elastic/elasticsearch';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type {
   ElasticsearchClientConfig,
   ElasticsearchClient,

@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ProposalNotFoundError } from '@kbn/proposals-plugin/server';
 import { buildProposalId } from './proposal_id';
 import { createProposalSlotResolver } from './resolve_proposal_slot';

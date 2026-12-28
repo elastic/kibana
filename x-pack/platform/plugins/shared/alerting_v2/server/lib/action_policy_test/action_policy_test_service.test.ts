@@ -7,7 +7,7 @@
 
 import Boom from '@hapi/boom';
 import type { ActionPolicyResponse } from '@kbn/alerting-v2-schemas';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { WorkflowDetailDto } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { ActionPolicyClient } from '../action_policy_client';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 import { setTimeout as setTimeoutPromise } from 'timers/promises';
-import { createHttpService } from '@kbn/core-http-server-mocks';
+import { createHttpService } from '@kbn/core-http-server-internal/mocks';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
 import type {

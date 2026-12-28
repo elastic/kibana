@@ -12,7 +12,7 @@ import type {
   CoreScopedOlsService,
   CoreSecurityDelegateContract,
 } from '@kbn/core-security-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { convertSecurityApi } from './convert_security_api';
 import { createAuditLoggerMock } from '../test_helpers/create_audit_logger.mock';
 import { WorkloadTypeRegistry } from '../workload_type_registry';

@@ -36,7 +36,7 @@ dependsOn:
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/core-fatal-errors-browser'
   - '@kbn/core-ui-settings-browser'
-  - '@kbn/core-http-browser-mocks'
+  - '@kbn/core-http-browser'
   - '@kbn/core-deprecations-browser'
   - '@kbn/utility-types'
   - '@kbn/core-chrome-browser-internal-types'

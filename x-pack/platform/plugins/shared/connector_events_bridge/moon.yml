@@ -22,7 +22,7 @@ dependsOn:
   - '@kbn/actions-utils'
   - '@kbn/connector-topics'
   - '@kbn/workflows-extensions'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/core-spaces-common'
 tags:
   - plugin

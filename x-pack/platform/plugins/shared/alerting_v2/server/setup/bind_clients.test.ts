@@ -8,7 +8,7 @@
 import Boom from '@hapi/boom';
 import { ALERT_EPISODE_ACTION_TYPE } from '@kbn/alerting-v2-schemas';
 import { Request } from '@kbn/core-di-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { Container, ContainerModule } from 'inversify';
 import { AlertActionsClient } from '../lib/alert_actions_client';
 import { AlertActionEventPublisher } from '../lib/events/alert_action_event_publisher/alert_action_event_publisher';

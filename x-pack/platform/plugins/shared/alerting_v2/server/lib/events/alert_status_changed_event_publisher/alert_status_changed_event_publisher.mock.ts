@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { AlertStatusChangedOptIns } from '../../alert_status_changed';
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import type { EventBus } from '../event_bus';

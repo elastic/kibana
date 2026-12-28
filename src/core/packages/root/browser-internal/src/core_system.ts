@@ -24,7 +24,7 @@ import { ExecutionContextService } from '@kbn/core-execution-context-browser/int
 import type { FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
 import { FatalErrorsService } from '@kbn/core-fatal-errors-browser/internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-browser/internal';
-import { HttpService } from '@kbn/core-http-browser-internal';
+import { HttpService } from '@kbn/core-http-browser/internal';
 import { HttpRateLimiterService } from '@kbn/core-http-rate-limiter-browser-internal';
 import { SettingsService, UiSettingsService } from '@kbn/core-ui-settings-browser/internal';
 import { DeprecationsService } from '@kbn/core-deprecations-browser/internal';

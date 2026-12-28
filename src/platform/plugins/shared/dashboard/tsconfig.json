@@ -136,7 +136,7 @@
     "@kbn/change-history",
     "@kbn/change-history-ui",
     "@kbn/spaces-plugin",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/content-list-page",
     "@kbn/shared-ux-error-boundary",
     "@kbn/content-list",

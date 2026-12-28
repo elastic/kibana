@@ -20,7 +20,7 @@ import type { SyncJobView } from './sync_jobs_view_logic';
 import { SyncJobsViewLogic } from './sync_jobs_view_logic';
 import type { HttpError } from '../../../../common/types/api';
 import { Status } from '../../../../common/types/api';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 // We can't test fetchTimeOutId because this will get set whenever the logic is created
 // And the timeoutId is non-deterministic. We use expect.object.containing throughout this test file

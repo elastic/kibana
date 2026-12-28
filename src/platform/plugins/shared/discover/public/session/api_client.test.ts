@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import {
   DISCOVER_SESSION_API_BASE_PATH,

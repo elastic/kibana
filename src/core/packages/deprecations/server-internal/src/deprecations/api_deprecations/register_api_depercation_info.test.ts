@@ -19,7 +19,7 @@ import type {
   RouterAccessDeprecatedApiDetails,
   RouterDeprecatedApiDetails,
 } from '@kbn/core-http-server';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import {
   coreUsageDataServiceMock,
   coreUsageStatsClientMock,

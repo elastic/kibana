@@ -11,7 +11,7 @@ import {
   isToolHandlerStandardReturn,
   type ToolHandlerContext,
 } from '@kbn/agent-builder-server/tools';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ToolType, ToolResultType, isForbiddenError } from '@kbn/agent-builder-common';
 import { getWorkflowToolType } from './tool_type';
 import { isEnabledDefinition, isDisabledDefinition } from '../definitions';

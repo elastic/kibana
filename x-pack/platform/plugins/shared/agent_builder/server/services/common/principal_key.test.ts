@@ -6,7 +6,7 @@
  */
 
 import { securityServiceMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import { createPrincipalKeyResolver } from './principal_key';
 

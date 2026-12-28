@@ -7,7 +7,7 @@
 
 import React, { type PropsWithChildren } from 'react';
 import { renderHook } from '@testing-library/react';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { EpisodeDataSourceProvider } from '../context/episode_data_source_context';

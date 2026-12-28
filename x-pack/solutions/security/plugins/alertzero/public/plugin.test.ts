@@ -8,7 +8,7 @@
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { AppStatus, type AppUpdater } from '@kbn/core/public';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/public/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { GetPricingResponse } from '@kbn/core-pricing-common';
 import { PricingTiersClient, ProductFeaturesRegistry } from '@kbn/core-pricing-common';
 import type { CoreService } from '@kbn/core-base-browser/internal';

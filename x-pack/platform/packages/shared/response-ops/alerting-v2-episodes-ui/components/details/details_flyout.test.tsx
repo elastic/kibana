@@ -9,7 +9,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { of } from 'rxjs';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import {
   ALERT_EPISODE_ACTION_TYPE,
   ALERT_EPISODE_STATUS,

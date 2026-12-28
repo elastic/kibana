@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-internal/mocks';
 
 import { findAttackDiscoveriesRoute } from './find_attack_discoveries';
 import * as helpers from '../../../helpers';

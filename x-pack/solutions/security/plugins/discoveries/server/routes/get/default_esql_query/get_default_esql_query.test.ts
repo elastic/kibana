@@ -6,7 +6,7 @@
  */
 
 import type { CoreStart, ElasticsearchClient, Logger } from '@kbn/core/server';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 
 import { buildDefaultEsqlQuery } from '@kbn/discoveries/impl/lib/build_default_esql_query';
 import { getSpaceId } from '@kbn/discoveries/impl/lib/helpers/get_space_id';

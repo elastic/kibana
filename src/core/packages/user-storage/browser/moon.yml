@@ -17,8 +17,7 @@ project:
   owner: '@elastic/appex-sharedux'
   sourceRoot: src/core/packages/user-storage/browser
 dependsOn:
-  - '@kbn/core-http-browser-internal'
-  - '@kbn/core-http-browser-mocks'
+  - '@kbn/core-http-browser'
   - '@kbn/core-injected-metadata-browser'
   - '@kbn/lazy-object'
 tags:

@@ -12,7 +12,7 @@ import { Container } from 'inversify';
 import { I18nProvider } from '@kbn/i18n-react';
 import { PluginStart } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';

@@ -7,7 +7,7 @@
 
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { installAutomationTemplateHandler } from './handler';
 import { createInstallAutomationTemplateTool } from './tool';
 

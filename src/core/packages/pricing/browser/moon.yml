@@ -18,8 +18,7 @@ project:
   sourceRoot: src/core/packages/pricing/browser
 dependsOn:
   - '@kbn/core-pricing-common'
-  - '@kbn/core-http-browser-internal'
-  - '@kbn/core-http-browser-mocks'
+  - '@kbn/core-http-browser'
   - '@kbn/core-base-browser'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'

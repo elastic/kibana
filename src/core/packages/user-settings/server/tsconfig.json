@@ -12,7 +12,7 @@
     "@kbn/core-base-server",
     "@kbn/core-http-server",
     "@kbn/logging",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/core-ui-settings-common",
     "@kbn/core-user-profile-server",
     "@kbn/core-user-profile-common",

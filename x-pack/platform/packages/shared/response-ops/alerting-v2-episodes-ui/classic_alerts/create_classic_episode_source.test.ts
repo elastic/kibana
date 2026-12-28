@@ -7,7 +7,7 @@
 
 import { ALERT_EPISODE_STATUS } from '@kbn/alerting-v2-schemas';
 import type { HttpStart } from '@kbn/core-http-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { ALERT_RULE_TYPE_ID, ES_QUERY_ID, STACK_MANAGEMENT_RULES_HOST } from '@kbn/rule-data-utils';
 import { OPEN_IN_DISCOVER_EPISODE_ACTION_ID } from '../actions/open_in_discover';
 import type { AlertEpisode } from '../queries/episodes_query';

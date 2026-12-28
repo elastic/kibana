@@ -9,7 +9,7 @@ import React, { type PropsWithChildren } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { of } from 'rxjs';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import {
   DEPLOYMENT_STATS_PATH,

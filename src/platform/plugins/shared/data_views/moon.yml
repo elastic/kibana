@@ -46,7 +46,6 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/cps-utils'
   - '@kbn/as-code-data-views-schema'
-  - '@kbn/core-http-browser-mocks'
   - '@kbn/kibana-utils-common'
 tags:
   - plugin

@@ -16,7 +16,7 @@ jest.mock('@elastic/schemas/kibana/tools/manifest.js', () => ({
 import { loggerMock } from '@kbn/logging-mocks';
 import { ToolType } from '@kbn/agent-builder-common';
 import type { InternalToolDefinition, RunApprovals } from '@kbn/agent-builder-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { createMockedTool, type MockedTool } from '../../test_utils/tools';

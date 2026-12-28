@@ -7,7 +7,7 @@
 
 import { formatValidationError } from '@elastic/isomer-sdk';
 import type { SurfaceComposition } from '@kbn/agent-builder-server/attachments';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { isomerPluginMock } from '@kbn/isomer-plugin/server/mocks';
 
 /** The space-aware Kibana URL Slack renders resolve Kibana app links against, in these tests. */

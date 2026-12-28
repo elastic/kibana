@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { waitFor, renderHook } from '@testing-library/react';
 
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import * as Api from '@kbn/securitysolution-list-api';
 import { getListIndexExistSchemaMock } from '../mocks/response/read_list_index_schema.mock';
 import { useReadListIndex } from '.';

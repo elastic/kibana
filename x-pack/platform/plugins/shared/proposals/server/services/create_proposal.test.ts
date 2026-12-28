@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { CREATE_PROPOSAL_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { createProposalCreator } from './create_proposal';
 import { ProposalInvalidIdError } from './errors';

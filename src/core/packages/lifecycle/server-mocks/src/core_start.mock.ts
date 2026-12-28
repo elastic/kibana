@@ -14,7 +14,7 @@ import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';

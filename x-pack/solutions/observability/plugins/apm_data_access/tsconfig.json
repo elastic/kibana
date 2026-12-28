@@ -15,7 +15,7 @@
     "@kbn/es-types",
     "@kbn/apm-types",
     "@kbn/apm-types-shared",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/apm-utils",
     "@kbn/security-plugin-types-server",
     "@kbn/utility-types",

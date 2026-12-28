@@ -9,7 +9,7 @@
 
 import type { RecursiveReadonly } from '@kbn/utility-types';
 import { deepFreeze } from '@kbn/std';
-import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { Capabilities } from '@kbn/core-capabilities-common';
 
 interface StartDeps {

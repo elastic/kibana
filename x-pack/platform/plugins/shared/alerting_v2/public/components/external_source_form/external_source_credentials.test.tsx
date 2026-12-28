@@ -9,7 +9,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { CoreStart } from '@kbn/core-di-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
 import { ExternalSourceCredentials } from './external_source_credentials';
 

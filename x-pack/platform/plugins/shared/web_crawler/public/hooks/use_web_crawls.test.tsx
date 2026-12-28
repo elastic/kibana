@@ -8,7 +8,7 @@
 import React, { type PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@kbn/react-query';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { WEB_CRAWLS_PATH } from '../../common/constants';
 import type { WebCrawl } from '../../common/types';
 import {

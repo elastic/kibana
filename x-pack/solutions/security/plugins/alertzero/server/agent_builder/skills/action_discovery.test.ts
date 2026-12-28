@@ -8,7 +8,7 @@
 import { isAllowedSkillRegistration } from '@kbn/agent-builder-server/allow_lists';
 import { validateSkillDefinition } from '@kbn/agent-builder-server/skills/type_definition';
 import { ALERTZERO_ACTIONS_LIST_TOOL_ID } from '@kbn/alertzero-common';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createActionDiscoverySkill } from './action_discovery';
 
 describe('AlertZero action discovery skill', () => {

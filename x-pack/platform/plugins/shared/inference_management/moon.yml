@@ -63,7 +63,7 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/ui-callout'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/core-test-helpers-model-versions'
   - '@kbn/std'
   - '@kbn/kibana-utils-common'

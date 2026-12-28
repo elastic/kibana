@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { RulesApi } from './rules_api';
 import {
   ALERTING_V2_INTERNAL_RULE_API_PATH,

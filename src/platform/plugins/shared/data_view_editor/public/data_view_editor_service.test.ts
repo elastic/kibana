@@ -10,7 +10,7 @@
 import { first, firstValueFrom, skip } from 'rxjs';
 import { DataViewEditorService } from './data_view_editor_service';
 import type { HttpSetup } from '@kbn/core/public';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
 
 jest.mock('./lib', () => ({

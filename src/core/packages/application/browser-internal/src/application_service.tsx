@@ -16,7 +16,7 @@ import { createBrowserHistory } from 'history';
 
 import type { PluginOpaqueId } from '@kbn/core-base-common';
 import type { ThemeServiceStart } from '@kbn/core-theme-browser';
-import type { InternalHttpSetup, InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup, InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import type { MountPoint } from '@kbn/core-mount-utils-browser';
 import type { OverlayStart } from '@kbn/core-overlays-browser';

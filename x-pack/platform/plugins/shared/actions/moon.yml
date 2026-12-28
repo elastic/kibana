@@ -43,7 +43,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/core-elasticsearch-client-server'
   - '@kbn/safer-lodash-set'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/tinymath'
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-saved-objects-api-server'

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { Global } from '@kbn/core-di-internal';
 import { Request } from '@kbn/core-di-server';
 import type { CoreDiServiceStart } from '@kbn/core-di';

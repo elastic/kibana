@@ -11,7 +11,9 @@ export type {
   RequestHandlerContext,
   CoreRequestHandlerContext,
   CustomRequestHandlerContext,
-  PrebootCoreRequestHandlerContext,
+} from './src/request_handler_context';
+export type {
   PrebootRequestHandlerContext,
+  PrebootCoreRequestHandlerContext,
   PrebootUiSettingsRequestHandlerContext,
-} from './src';
+} from './src/preboot_request_handler_context';

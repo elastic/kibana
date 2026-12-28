@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { getAutomationsRunCountsRoute } from './get_automations_run_counts';
 import { TRIGGER_STEP_IDS } from './count_skipped_runs';
 

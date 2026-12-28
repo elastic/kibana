@@ -13,7 +13,7 @@ import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { setFindRequestFilterScopeToActiveSpace } from './set_find_request_filter_scope_to_active_space';
 import { createMockEndpointAppContextService } from '../../../endpoint/mocks';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { PackagePolicyClient } from '@kbn/fleet-plugin/server';
 
 describe('Artifacts: setFindRequestFilterScopeToActiveSpace()', () => {

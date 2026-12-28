@@ -8,7 +8,7 @@
 import { waitFor, renderHook, act } from '@testing-library/react';
 
 import { useFindLists } from '.';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import * as Api from '@kbn/securitysolution-list-api';
 
 import { getFoundListSchemaMock } from '../mocks/response/found_list_schema.mock';

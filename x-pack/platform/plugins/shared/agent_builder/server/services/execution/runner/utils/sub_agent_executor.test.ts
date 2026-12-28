@@ -6,7 +6,7 @@
  */
 
 import { EMPTY } from 'rxjs';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { AutoApprovedApi, InteractivityConfig } from '@kbn/agent-builder-common';
 import { ChatTriggerMode } from '@kbn/agent-builder-common';
 import type { ModelSource } from '@kbn/agent-builder-server';

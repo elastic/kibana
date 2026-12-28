@@ -7,7 +7,7 @@
 
 import type { FindRuleTemplatesApiResponse } from './find_rule_templates';
 import { findRuleTemplates, rewriteTemplatesBodyRes } from './find_rule_templates';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 const http = httpServiceMock.createStartContract();
 

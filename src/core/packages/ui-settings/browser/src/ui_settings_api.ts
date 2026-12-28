@@ -9,7 +9,7 @@
 
 import { buildPath } from '@kbn/core-http-browser';
 import { BehaviorSubject } from 'rxjs';
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 
 import type { UiSettingsScope } from '@kbn/core-ui-settings-common';
 import type { UiSettingsRuntimeState } from './types';

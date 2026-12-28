@@ -9,7 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { CoreStart } from '@kbn/core/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { coreMock } from '@kbn/core/server/mocks';
 import type { AttachmentPublicClientSource } from './attachment_public_client';
 import { createAttachmentPublicClient } from './attachment_public_client';

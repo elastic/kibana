@@ -85,7 +85,7 @@ dependsOn:
   - '@kbn/response-ops-detections-close-reason'
   - '@kbn/response-ops-alerts-table'
   - '@kbn/field-formats-plugin'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/core-http-server-utils'
   - '@kbn/code-editor-mock'
   - '@kbn/monaco'

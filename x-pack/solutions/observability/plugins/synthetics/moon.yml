@@ -57,7 +57,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/task-manager-plugin'
   - '@kbn/es-types'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/utility-types'
   - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-saved-objects-api-server'

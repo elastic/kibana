@@ -13,7 +13,7 @@ import type { CoreContext } from '@kbn/core-base-browser/internal';
 import type { InternalInjectedMetadataStart } from '@kbn/core-injected-metadata-browser/internal';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
-import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import type { InternalApplicationStart } from '@kbn/core-application-browser-internal';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';

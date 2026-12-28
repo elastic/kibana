@@ -95,7 +95,7 @@ import {
   createTrackUiMetric,
 } from './services';
 import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
-import { HttpService } from '@kbn/core-http-browser-internal';
+import { HttpService } from '@kbn/core-http-browser/internal';
 
 // Create services for standalone use
 const injectedMetadata = createInjectedMetadata({

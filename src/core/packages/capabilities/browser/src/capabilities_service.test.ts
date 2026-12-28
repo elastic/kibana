@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServiceMock, type HttpSetupMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock, type HttpSetupMock } from '@kbn/core-http-browser/mocks';
 import { CapabilitiesService } from './capabilities_service';
 
 const mockedCapabilities = {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ProposalConflictError, ProposalNotFoundError } from '@kbn/proposals-plugin/server';
 import {
   createRecorderProposals,

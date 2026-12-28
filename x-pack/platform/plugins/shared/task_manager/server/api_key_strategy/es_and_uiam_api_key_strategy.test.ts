@@ -6,7 +6,7 @@
  */
 
 import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ApiKeyType } from '../config';
 import type { ConcreteTaskInstance } from '../task';
 import { TaskStatus } from '../task';

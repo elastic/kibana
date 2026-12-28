@@ -53,7 +53,7 @@ dependsOn:
   - '@kbn/langchain'
   - '@kbn/core-lifecycle-browser-mocks'
   - '@kbn/core-analytics-browser'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/shared-ux-router'
   - '@kbn/react-query'
   - '@kbn/elastic-assistant'

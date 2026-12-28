@@ -7,7 +7,7 @@
 
 import { conflict, forbidden } from '@hapi/boom';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { parse } from 'yaml';
 import { updateAutomationRoute } from './update_automation';
 import { createRouteContext, createServiceAccountService } from './test_helpers';

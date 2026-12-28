@@ -6,7 +6,7 @@
  */
 
 import { waitFor, renderHook } from '@testing-library/react';
-import { httpServiceMock, type HttpSetupMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock, type HttpSetupMock } from '@kbn/core-http-browser/mocks';
 import type { Storage } from '@kbn/kibana-utils-browser';
 import { createConversations } from './create_conversation';
 import { coreMock } from '@kbn/core/public/mocks';

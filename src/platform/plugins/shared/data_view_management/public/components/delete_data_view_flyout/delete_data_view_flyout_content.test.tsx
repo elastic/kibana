@@ -12,7 +12,7 @@ import { userEvent } from '@testing-library/user-event';
 import type { SavedObjectRelation } from '@kbn/saved-objects-management-plugin/public';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import {
   DeleteModalContent,
   relationshipCalloutText,

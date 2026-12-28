@@ -10,7 +10,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { RunContext } from '@kbn/agent-builder-server';
 import { toCustomHashedId } from '@kbn/agent-builder-server/telemetry';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { setWorkflowEventChainContext } from '@kbn/workflows-extensions/server';
 import { FeatureNotEnabledError } from '../../lib/errors/feature_not_enabled_error';

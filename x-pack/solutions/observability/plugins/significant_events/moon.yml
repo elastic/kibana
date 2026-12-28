@@ -88,7 +88,7 @@ dependsOn:
   - '@kbn/nightshift-investigations-plugin'
   - '@kbn/agentic-investigations-plugin'
   - '@kbn/core-elasticsearch-server-internal'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/std'
   - '@kbn/task-manager-plugin'
 tags:

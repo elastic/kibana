@@ -7,7 +7,7 @@
 
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { resolveCurrentUser } from './resolve_current_user';
 

@@ -38,7 +38,6 @@ dependsOn:
   - '@kbn/core-custom-branding-common'
   - '@kbn/core-doc-links-browser'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-mocks'
   - '@kbn/core-mount-utils-browser'
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/shared-ux-label-formatter'

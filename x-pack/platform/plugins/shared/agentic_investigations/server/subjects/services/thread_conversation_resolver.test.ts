@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ConversationOriginType } from '@kbn/agent-builder-common';
 import type { SubjectsService } from './subjects_service';
 import { createThreadConversationResolver } from './thread_conversation_resolver';

@@ -8,7 +8,7 @@
 import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { MockApmPluginContextWrapper } from '../../../../context/apm_plugin/mock_apm_plugin_context';
 import { FETCHER_OPERATION_IDS } from '../../../../hooks/fetcher_operation_ids';

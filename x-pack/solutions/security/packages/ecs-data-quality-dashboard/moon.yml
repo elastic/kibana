@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-mocks'
   - '@kbn/elastic-assistant'
   - '@kbn/triggers-actions-ui-plugin'
   - '@kbn/core'

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { UiSettingsMetadataClient } from './ui_settings_metadata_client';
 
 describe('UiSettingsMetadataClient', () => {

@@ -107,7 +107,7 @@
     "@kbn/dashboard-plugin",
     "@kbn/cloud",
     "@kbn/config",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/code-editor",
     "@kbn/core-test-helpers-model-versions",
     "@kbn/zod-helpers",

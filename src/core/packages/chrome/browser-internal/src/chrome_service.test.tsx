@@ -15,7 +15,7 @@ import * as Rx from 'rxjs';
 import { toArray, firstValueFrom } from 'rxjs';
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import type { App, PublicAppInfo } from '@kbn/core-application-browser';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';

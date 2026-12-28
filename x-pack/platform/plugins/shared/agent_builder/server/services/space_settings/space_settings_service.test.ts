@@ -6,7 +6,7 @@
  */
 
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   AGENT_BUILDER_SPACE_SETTINGS_SAVED_OBJECT_TYPE,

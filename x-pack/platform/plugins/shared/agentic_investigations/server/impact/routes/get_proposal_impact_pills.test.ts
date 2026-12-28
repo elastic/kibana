@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { ApiPrivileges } from '@kbn/core-security-server';
 import { IMPACT_PROPOSAL_SUMMARY_URL } from '../../../common/impact/constants';
 import type { ImpactRouteDependencies } from '../types';

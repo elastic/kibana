@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useGetRuleTypesQuery } from './use_get_rule_types_query';
 import type { RuleType } from '@kbn/triggers-actions-ui-types';
 import { getRuleTypes } from '../apis/get_rule_types';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { testQueryClientConfig } from '../test_utils';
 
 const mockRuleTypes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as unknown as RuleType[];

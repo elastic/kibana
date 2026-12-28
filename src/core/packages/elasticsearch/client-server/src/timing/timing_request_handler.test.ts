@@ -9,7 +9,7 @@
 
 import type { TransportRequestParams, TransportRequestOptions } from '@elastic/elasticsearch';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { getTimingRequestHandler } from './timing_request_handler';
 

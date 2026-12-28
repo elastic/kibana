@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { KibanaResponseFactory } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import {
   createSettingsService,
   type MockUiSettingsClient,

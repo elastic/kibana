@@ -10,7 +10,7 @@ import {
   RULE_DELETED_EBT_EVENT_TYPE,
 } from '../../telemetry/rules/rule_ebt_schema';
 import type { KibanaRequest } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { EbtServiceContract } from '../../services/ebt_service/ebt_service';
 import { createMockEbtService } from '../../services/ebt_service/ebt_service.mock';
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';

@@ -61,7 +61,6 @@
     "@kbn/shared-ux-router",
     "@kbn/controls-plugin",
     "@kbn/dashboard-plugin",
-    "@kbn/core-http-browser-mocks",
     "@kbn/core-http-browser",
     "@kbn/response-ops-recurring-schedule-form",
     "@kbn/core-mount-utils-browser",

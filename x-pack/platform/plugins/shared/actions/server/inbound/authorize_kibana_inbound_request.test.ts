@@ -7,7 +7,7 @@
 
 import type { DiagnosticResult, TransportResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 

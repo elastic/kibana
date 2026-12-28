@@ -13,7 +13,7 @@ import {
   httpServerMock,
   httpServiceMock,
   type InternalHttpServiceSetupMock,
-} from '@kbn/core-http-server-mocks';
+} from '@kbn/core-http-server-internal/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { ServiceStatusLevels } from '@kbn/core-status-common';
 import type { UnwrapObservable } from '@kbn/utility-types';

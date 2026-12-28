@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { FileKindBrowser } from '@kbn/shared-ux-file-types';
 import { FileKindsRegistryImpl } from '../../common/file_kinds_registry';
 import { apiRoutes, createFilesClient } from './files_client';

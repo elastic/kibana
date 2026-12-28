@@ -38,7 +38,7 @@ dependsOn:
   - '@kbn/core-saved-objects-base-server'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/es-query'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/encrypted-saved-objects-shared'
   - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-http-server-utils'

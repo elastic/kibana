@@ -55,7 +55,7 @@ dependsOn:
   - '@kbn/management-plugin'
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/kql'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/serverless'
   - '@kbn/core-http-router-server-mocks'
   - '@kbn/core-elasticsearch-server'

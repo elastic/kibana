@@ -10,7 +10,7 @@ import { useInferenceEndpointMutation } from './use_inference_endpoint_mutation'
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import React from 'react';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 
 jest.mock('./use_inference_endpoint_mutation', () => ({

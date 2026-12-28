@@ -31,7 +31,6 @@ dependsOn:
   - '@kbn/core-notifications-browser'
   - '@kbn/i18n-react'
   - '@kbn/react-kibana-context-theme'
-  - '@kbn/core-http-browser-mocks'
   - '@kbn/core-application-browser-internal'
   - '@kbn/response-ops-alerts-apis'
   - '@kbn/core-notifications-browser-mocks'

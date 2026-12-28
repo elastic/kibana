@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { ServiceAccountsServiceContract } from '@kbn/core-security-server';
 import { WorkloadTypeRegistry } from '../workload_type_registry';
 import { createPluginScopedServiceAccounts } from './plugin_scoped_service_accounts';

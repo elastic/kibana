@@ -16,7 +16,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { Status } from '../../../../common/types/api';
 import { SyncsContextMenu } from './syncs_context_menu';
 import { AppContextProvider } from '../../../app_context';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { AppDependencies, SearchConnectorsPluginStartDependencies } from '../../../types';
 
 const appContext: AppDependencies = {

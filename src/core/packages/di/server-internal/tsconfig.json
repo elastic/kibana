@@ -28,7 +28,7 @@
     "@kbn/core-user-profile-server",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-http-server",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/core-http-request-handler-context-server",
     "@kbn/core-lifecycle-server",
     "@kbn/core-saved-objects-api-server",

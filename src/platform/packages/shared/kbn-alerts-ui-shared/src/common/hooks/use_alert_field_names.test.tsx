@@ -9,7 +9,7 @@
 
 import { createContext } from 'react';
 import { renderHook } from '@testing-library/react';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { QueryClient } from '@kbn/react-query';
 import { useFetchAlertsFieldsQuery } from './use_fetch_alerts_fields_query';
 import { useAlertFieldNames } from './use_alert_field_names';

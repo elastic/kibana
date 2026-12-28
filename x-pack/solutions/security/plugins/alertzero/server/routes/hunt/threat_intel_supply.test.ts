@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import {
   HUNT_THREAT_INTEL_SUPPLY_RESTORE_URL,
   HUNT_THREAT_INTEL_SUPPLY_URL,

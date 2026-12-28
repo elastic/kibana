@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { ConversationPublicClient } from '@kbn/agent-builder-server';
 import { InvestigationsForbiddenError } from '../investigations/services/investigations_forbidden_error';
 import { createConversationReadCheck } from './assert_can_read_conversation';

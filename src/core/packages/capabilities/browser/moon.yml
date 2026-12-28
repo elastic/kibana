@@ -19,9 +19,8 @@ project:
 dependsOn:
   - '@kbn/utility-types'
   - '@kbn/std'
-  - '@kbn/core-http-browser-mocks'
+  - '@kbn/core-http-browser'
   - '@kbn/core-capabilities-common'
-  - '@kbn/core-http-browser-internal'
 tags:
   - shared-browser
   - package
