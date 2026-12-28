@@ -335,11 +335,13 @@ steps:
     type: foreach
     foreach: "${{ steps.resolve_fanout_rows.output.rows | default: consts.no_rows }}"
     steps:
-      # The totals come from the screen row with the same rule@revision key.
+      # The totals come from the screen row with the same rule@revision key. `foreach.item`
+      # stays outside a quoted `where_exp`: the engine cannot see references in there, so it
+      # would not load the item and no row would match.
       - name: resolve_totals
         type: data.set
         with:
-          row: "${{ steps.resolve_screened_rules.output.rows | where_exp: 'row', 'row[3] == foreach.item[4]' | first }}"
+          row: "${{ steps.resolve_screened_rules.output.rows | where: '3', foreach.item[4] | first }}"
 
       # ES|QL rows arrive as positional arrays in the harvest's KEEP order.
       # `${{ }}` preserves the value's type (numbers, arrays); `{{ }}` stringifies.
