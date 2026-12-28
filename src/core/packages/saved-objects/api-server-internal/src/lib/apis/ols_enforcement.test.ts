@@ -1518,8 +1518,9 @@ describe('object-level security in the repository', () => {
         expectNoWrites();
       });
 
-      it('reports a stale version of a visible object as a conflict, before it asks for the change', async () => {
+      it('reports a stale version as a conflict to a caller who can make the change', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+        mockAuthorizedChange();
 
         const error = await createRepository()
           .changeAcl(ACL_TYPE, 'visible', CHANGE, { version: STALE_VERSION })
@@ -1529,7 +1530,23 @@ describe('object-level security in the repository', () => {
           statusCode: 409,
           payload: { metadata: { isStale: true } },
         });
-        expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
+        expectNoWrites();
+        // Nothing is stored, so the change is not audited.
+        expect(events).toEqual(['ols_decided:0']);
+      });
+
+      it('reports the refusal of the extension, not a conflict, when the version is stale', async () => {
+        // The ACL lets everybody view the object, but the extension also applies the caller's
+        // privileges for the type and the space. A conflict would show that the object exists.
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+        olsExtension.authorizeAclChange.mockRejectedValue(
+          SavedObjectsErrorHelpers.createGenericNotFoundError(ACL_TYPE, 'visible')
+        );
+
+        await expect(
+          createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: STALE_VERSION })
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
         expectNoWrites();
       });
 
@@ -1845,11 +1862,7 @@ describe('object-level security in the repository', () => {
       expectNoOlsCalls();
     });
 
-    it('still asks the extension about requested access and access changes, which it refuses', async () => {
-      const refusal = SavedObjectsErrorHelpers.createBadRequestError('OLS is disabled');
-      olsExtension.getInitialAcl.mockRejectedValue(refusal);
-      olsExtension.authorizeAclChange.mockRejectedValue(refusal);
-
+    it('refuses requested access and access changes, without asking the extension', async () => {
       client.mget.mockResponseOnce({
         docs: [notFoundDoc(ACL_TYPE, 'new'), { found: false, _id: 'alias', _index: INDEX }],
       } as estypes.MgetResponse<SavedObjectsRawDocSource>);
@@ -1860,11 +1873,10 @@ describe('object-level security in the repository', () => {
           { id: 'new', initialAcl: REQUESTED_ACCESS }
         )
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
-      expect(olsExtension.getInitialAcl).toHaveBeenCalledWith(
-        expect.objectContaining({ requested: REQUESTED_ACCESS })
-      );
+      expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
 
-      client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'with-acl', { acl: PRIVATE_ACL }));
+      // An access change is refused before any read, so that the answer is the same for an object
+      // that exists and for one that does not.
       await expect(
         createRepository().changeAcl(
           ACL_TYPE,
@@ -1873,7 +1885,8 @@ describe('object-level security in the repository', () => {
           { version: encodeHitVersion(SEQ_NO_PROPS) }
         )
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
-      expect(olsExtension.authorizeAclChange).toHaveBeenCalledTimes(1);
+      expect(client.get).not.toHaveBeenCalled();
+      expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
 
       expect(client.create).not.toHaveBeenCalled();
       expect(client.index).not.toHaveBeenCalled();

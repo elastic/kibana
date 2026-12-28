@@ -211,9 +211,11 @@ describe('OlsHelper', () => {
       expect(() => helper.ensureAclSupported(ACL_TYPE)).not.toThrow();
     });
 
-    it('accepts it while the extension is disabled, because the extension then refuses', () => {
+    it('refuses a type with an access policy while the extension is disabled', () => {
       Object.assign(olsExtension, { enabled: false });
-      expect(() => helper.ensureAclSupported(ACL_TYPE)).not.toThrow();
+      expect(() => helper.ensureAclSupported(ACL_TYPE)).toThrow(
+        'Object-level security (OLS) is disabled'
+      );
     });
 
     it('refuses a type without an access policy, and a repository without the extension', () => {
@@ -264,13 +266,13 @@ describe('OlsHelper', () => {
       expect(commitAudit).not.toHaveBeenCalled();
     });
 
-    it('asks a disabled extension too, which refuses the change', async () => {
+    it('refuses the change while the extension is disabled, without asking it', async () => {
       Object.assign(olsExtension, { enabled: false });
-      olsExtension.authorizeAclChange.mockRejectedValue(new Error('disabled'));
 
       await expect(
         helper.authorizeChange(undefined, { type: ACL_TYPE, id: 'a', source }, change)
-      ).rejects.toThrow('disabled');
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
     });
 
     it('refuses a type without an access policy, and a repository without the extension', async () => {
@@ -336,6 +338,16 @@ describe('OlsHelper', () => {
       Object.assign(olsExtension, { enabled: false });
       await helper.getInitialAcl(ACL_TYPE, 'id', undefined);
       expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses requested access while the extension is disabled, without asking it', async () => {
+      Object.assign(olsExtension, { enabled: false });
+      const requested: InitialAccess = { general: { access: 'none' } };
+
+      await expect(
+        helper.getInitialAcl(ACL_TYPE, 'id', undefined, requested)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
     });
 
     it('passes the requested access to the extension', async () => {

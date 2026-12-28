@@ -231,11 +231,12 @@ export class OlsHelper {
   }
 
   /**
-   * Refuses requested access and access changes that the repository cannot authorize or store.
+   * Refuses requested access and access changes that the repository cannot authorize or store. It
+   * reads no object, so the answer says nothing about one.
    *
    * @param type The object type.
-   * @throws A bad request error when the repository has no OLS extension, or when the type has no
-   *   access policy.
+   * @throws A bad request error when the repository has no OLS extension, when the type has no
+   *   access policy, or when OLS is disabled.
    */
   public ensureAclSupported(type: string) {
     if (!this.olsExtension) {
@@ -246,6 +247,11 @@ export class OlsHelper {
     if (!this.hasAccessPolicy(type)) {
       throw SavedObjectsErrorHelpers.createBadRequestError(
         `Type ${type} does not support object-level security (OLS)`
+      );
+    }
+    if (!this.olsExtension.enabled) {
+      throw SavedObjectsErrorHelpers.createBadRequestError(
+        'Object-level security (OLS) is disabled'
       );
     }
   }
@@ -262,9 +268,9 @@ export class OlsHelper {
    * @returns The ACL to store, in the stored shape, or `undefined` when the object is stored without
    *   one: the type has no access policy, the repository has no OLS extension, or the extension
    *   creates no ACL.
-   * @throws A bad request error when access is requested on a repository without the OLS extension
-   *   or for a type without an access policy, or the extension's error when it refuses to create the
-   *   object.
+   * @throws A bad request error when access is requested on a repository without the OLS
+   *   extension, for a type without an access policy, or while OLS is disabled. The extension's
+   *   error when it refuses to create the object.
    */
   public async getInitialAcl(
     type: string,
@@ -286,7 +292,7 @@ export class OlsHelper {
 
   /**
    * Authorizes an access change on an object the caller can view, and returns the ACL to store.
-   * The OLS extension decides the change, also while OLS is disabled: it then refuses every change.
+   * The OLS extension decides the change. While OLS is disabled, the change is refused before that.
    * It logs nothing about an allowed change, so the caller calls `commitAudit` once the change is
    * stored.
    *

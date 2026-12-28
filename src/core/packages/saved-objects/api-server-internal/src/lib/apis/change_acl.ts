@@ -49,14 +49,18 @@ export interface PerformChangeAclParams {
  * that document, so a concurrent change gets a conflict. The change is audited only once it is
  * stored.
  *
+ * The caller's version is compared last, after the extension has decided the change in full. A
+ * caller who cannot view the object, or who lacks the privileges for it, then gets the same answer
+ * for a stale version as for a current one.
+ *
  * @param params See {@link PerformChangeAclParams}.
  * @param context The API execution context of the repository.
  * @returns The object's new version, its new ACL, and warnings about the change.
  * @throws A bad request error when the repository has no OLS extension, when the type has no
- *   access policy, or when the extension refuses the change. A not found error when the object does
- *   not exist in the namespace, or when the caller cannot view it. A stale-write conflict error when the
- *   object changed since the version in `options`. A forbidden error when the caller can view the object
- *   but cannot make the change.
+ *   access policy, when OLS is disabled, or when the extension refuses the change. A not found
+ *   error when the object does not exist in the namespace, or when the caller cannot view it. A
+ *   forbidden error when the caller can view the object but cannot make the change. A stale-write
+ *   conflict error when the object changed since the version in `options`.
  */
 export const performChangeAcl = async (
   { type, id, change, options, auditScope }: PerformChangeAclParams,
@@ -69,7 +73,7 @@ export const performChangeAcl = async (
   }
 
   // Refused before any read: nobody could authorize the change, and the answer says nothing about
-  // the object.
+  // the object. That includes disabled OLS, in which every change is refused.
   olsHelper.ensureAclSupported(type);
 
   const { body, statusCode, headers } = await client.get<SavedObjectsRawDocSource>(
@@ -86,23 +90,26 @@ export const performChangeAcl = async (
     throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
   }
 
-  // The version is compared only after the visibility check, so that a caller who cannot see the
-  // object never learns that it changed.
   const object = { type, id, source: body._source };
   const olsDecisions = await olsHelper.authorize('view', namespace, [object], auditScope);
   const olsError = olsHelper.getError(olsDecisions, object);
   if (olsError) {
     throw olsError;
   }
-  if (options.version !== encodeHitVersion(body)) {
-    throw createStaleWriteConflictError(type, id);
-  }
 
+  // The view decision above reads only the ACL. The extension decides the change in full here,
+  // with the caller's privileges for the type and the space.
   const { next, warnings, commitAudit } = await olsHelper.authorizeChange(
     namespace,
     object,
     change
   );
+
+  // The version is compared only after both decisions. A stale version would otherwise tell a
+  // caller who cannot view the object, or who lacks the privileges for it, that the object exists.
+  if (options.version !== encodeHitVersion(body)) {
+    throw createStaleWriteConflictError(type, id);
+  }
 
   // Committed before the write, as in every other write: an audit failure then fails the call
   // before anything is stored.
