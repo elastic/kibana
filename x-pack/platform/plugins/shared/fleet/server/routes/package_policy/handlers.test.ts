@@ -590,6 +590,144 @@ describe('When calling package policy', () => {
       expect(mockedAgentPolicyService.update).not.toHaveBeenCalled();
     });
 
+    describe('simplified update config preservation', () => {
+      beforeEach(() => {
+        (getPackageInfo as jest.Mock).mockReset();
+        packagePolicyServiceMock.update.mockImplementation(
+          async (_soClient, _esClient, id, data) => ({
+            ...existingPolicy,
+            ...data,
+            id,
+            inputs: data.inputs.map((input, inputIdx) => ({
+              ...input,
+              streams: input.streams.map((stream, streamIdx) => ({
+                ...stream,
+                id: stream.id ?? `stream-${inputIdx}-${streamIdx}`,
+              })),
+            })),
+          })
+        );
+      });
+
+      afterEach(() => {
+        (getPackageInfo as jest.Mock).mockReset().mockResolvedValue(undefined);
+        packagePolicyServiceMock.update.mockReset();
+      });
+
+      it('preserves input and stream config while applying updated vars and stream settings', async () => {
+        const existingPacks = {
+          'default--mypack': { queries: { q1: { query: 'select 1', interval: 60 } } },
+        };
+        const existingStreamConfig = {
+          processors: { value: [{ add_tags: { tags: ['out-of-band'] } }] },
+        };
+
+        packagePolicyServiceMock.get.mockResolvedValue({
+          ...existingPolicy,
+          package: { name: 'osquery_manager', title: 'Osquery Manager', version: '1.8.0' },
+          inputs: [
+            {
+              type: 'osquery',
+              policy_template: 'osquery_manager',
+              enabled: true,
+              config: { osquery: { value: { packs: existingPacks } } },
+              vars: { interval: { value: '60s', type: 'text' } },
+              streams: [
+                {
+                  id: 'stream-1',
+                  enabled: true,
+                  data_stream: { type: 'logs', dataset: 'osquery_manager.result' },
+                  config: existingStreamConfig,
+                  vars: { custom_var: { value: 'old-val', type: 'text' } },
+                },
+              ],
+            },
+          ],
+        } as unknown as PackagePolicy);
+        (getPackageInfo as jest.Mock).mockResolvedValue({
+          name: 'osquery_manager',
+          title: 'Osquery Manager',
+          version: '1.8.0',
+          description: 'Osquery Manager integration',
+          type: 'integration',
+          format_version: '3.0.0',
+          policy_templates: [
+            {
+              name: 'osquery_manager',
+              title: 'Osquery Manager',
+              description: '',
+              inputs: [
+                {
+                  type: 'osquery',
+                  title: 'Osquery',
+                  description: '',
+                  vars: [{ name: 'interval', type: 'text', default: '60s' }],
+                },
+              ],
+            },
+          ],
+          data_streams: [
+            {
+              type: 'logs',
+              dataset: 'osquery_manager.result',
+              title: 'Result',
+              release: 'ga',
+              package: 'osquery_manager',
+              path: 'result',
+              streams: [
+                {
+                  input: 'osquery',
+                  vars: [{ name: 'custom_var', type: 'text', default: 'default-val' }],
+                },
+              ],
+            },
+          ],
+        });
+
+        const request = httpServerMock.createKibanaRequest<
+          typeof UpdatePackagePolicyRequestSchema.params,
+          { format?: 'simplified' | 'legacy' },
+          typeof UpdatePackagePolicyRequestSchema.body
+        >({
+          path: routeConfig.path,
+          method: 'put',
+          params: { packagePolicyId: '1' },
+          query: { format: 'simplified' },
+          body: {
+            name: 'osquery-updated',
+            namespace: 'default',
+            policy_ids: ['2'],
+            package: { name: 'osquery_manager', version: '1.8.0' },
+            inputs: {
+              'osquery_manager-osquery': {
+                enabled: true,
+                vars: { interval: '120s' },
+                streams: {
+                  'osquery_manager.result': {
+                    enabled: true,
+                    vars: { custom_var: 'new-val' },
+                  },
+                },
+              },
+            },
+          } as unknown as typeof UpdatePackagePolicyRequestSchema.body,
+        });
+        await routeHandler(context, request, response);
+
+        const updatedPayload = packagePolicyServiceMock.update.mock.calls[0][3];
+        expect(updatedPayload.inputs[0].config).toEqual({
+          osquery: { value: { packs: existingPacks } },
+        });
+        expect(updatedPayload.inputs[0].vars).toEqual({
+          interval: { value: '120s', type: 'text' },
+        });
+        expect(updatedPayload.inputs[0].streams[0].config).toEqual(existingStreamConfig);
+        expect(updatedPayload.inputs[0].streams[0].vars).toEqual({
+          custom_var: { value: 'new-val', type: 'text' },
+        });
+      });
+    });
+
     it('should disable an input if is enabled and has all its stream disabled', async () => {
       const inputs = [
         {
