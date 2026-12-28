@@ -14,7 +14,7 @@ golden tuning path.
 | `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
 | `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline: some of the left-out fixtures were chosen from observed model answers. Same question on the 27/39 fixtures with one agreed answer; the 12 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` or `schedule` fixture, so only `ChangeTypeAccuracy` measures those paths against their strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/27 (63%) on it. |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
-| `Tool Routing` | CODE (trace) | **gate** — the agent actually retrieved the alerts (`investigate-rule.get_alerts_by_ids`); 0 only when the finished agent run is indexed and a recount still finds no such call, N/A otherwise |
+| `Tool Routing` | CODE (trace) | **gate** — the agent called the alert retrieval tool (`investigate-rule.get_alerts_by_ids`), whether or not the call succeeded; 0 only when the finished agent run is indexed and a recount still finds no such call, N/A otherwise |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
 
 ### Label contract: exception-first
@@ -186,6 +186,21 @@ behind them. A fixture with no scored repetition counts as N/A.
   run cannot be established or a lookup fails, and an evaluator with `n=0` measured nothing at all.
   If the explanation says the finished agent run could not be established, check for a failed trace
   query in the debug log before treating it as attribute drift.
+
+### Known limits of the trace checks
+
+- `Tool Routing` checks that the agent called the tool, not that the call succeeded or requested the
+  right alerts, so a failed call still scores 1.
+- If the Agent Builder catalog cannot be read during scoring, a missing call still scores 0 and its
+  explanation marks it as unverified.
+- A partial first trace count without the call is reported as N/A without a retry, so a brief shard
+  failure can leave an example unmeasured.
+- A partial response to the finished-run check is not logged, so an empty debug log does not rule out a
+  shard failure.
+- The model check reads one setup run and does not detect partial trace results, so a shard failure can
+  hide calls made by another model.
+- If setup reports that no TOOL spans are reachable, check trace cluster shard health as well as span
+  export.
 
 ## Unit tests
 
