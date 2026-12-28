@@ -134,10 +134,12 @@ describe('<Assignees />', () => {
     jest.clearAllMocks();
     (useGetCurrentUserProfile as jest.Mock).mockReturnValue({
       isLoading: false,
+      isFetched: true,
       data: mockUserProfiles[0],
     });
     (useSuggestUsers as jest.Mock).mockReturnValue({
       isLoading: false,
+      isFetched: true,
       data: mockUserProfiles,
     });
     (useAlertsPrivileges as jest.Mock).mockReturnValue({ hasAlertsUpdate: true });
@@ -205,6 +207,50 @@ describe('<Assignees />', () => {
     const { getByTestId } = renderAssignees({ hit: remoteAlertHit });
 
     expect(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID)).toBeDisabled();
+  });
+
+  it('loads the users of the popover before it is opened', () => {
+    renderAssignees();
+
+    expect(useSuggestUsers).toHaveBeenCalledWith({ searchTerm: '', enabled: true });
+    expect(useGetCurrentUserProfile).toHaveBeenCalled();
+  });
+
+  it('does not load the suggested users when assignees cannot be updated', () => {
+    renderAssignees({ hit: remoteAlertHit });
+
+    expect(useSuggestUsers).toHaveBeenCalledWith({ searchTerm: '', enabled: false });
+  });
+
+  it('keeps the popover closed until its users are loaded for the first time', () => {
+    (useSuggestUsers as jest.Mock).mockReturnValue({ isFetched: false, data: undefined });
+    const { getByTestId, queryByTestId } = renderAssignees();
+
+    fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
+
+    expect(queryByTestId('mock-assignees-apply-panel')).not.toBeInTheDocument();
+    expect(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID)).toBeDisabled();
+  });
+
+  it('opens the popover once its users are loaded', () => {
+    const { getByTestId } = renderAssignees();
+
+    fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
+
+    expect(getByTestId('mock-assignees-apply-panel')).toBeInTheDocument();
+  });
+
+  it('keeps the popover open while its users are loaded again', () => {
+    (useSuggestUsers as jest.Mock).mockReturnValue({
+      isFetched: true,
+      isFetching: true,
+      data: undefined,
+    });
+    const { getByTestId } = renderAssignees();
+
+    fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
+
+    expect(getByTestId('mock-assignees-apply-panel')).toBeInTheDocument();
   });
 
   it('renders the empty state when assignees are hidden', () => {

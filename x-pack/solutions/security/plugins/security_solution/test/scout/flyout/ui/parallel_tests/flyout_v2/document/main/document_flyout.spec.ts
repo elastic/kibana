@@ -18,8 +18,7 @@ import {
 } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 
-// Failing: See https://github.com/elastic/kibana/issues/306073
-spaceTest.describe.skip(
+spaceTest.describe(
   'Document flyout v2 — alerts page entry',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
@@ -76,7 +75,14 @@ spaceTest.describe.skip(
 
     spaceTest(
       'assignees: assigning the current user shows the avatar in the flyout header',
-      async ({ pageObjects, page, kbnUrl }) => {
+      async ({ browserAuth, pageObjects, page, kbnUrl }) => {
+        // A shared test server keeps the profile of every user that logged in. Log in as a few
+        // more users first, so the assignees list is too long for the popover to open downward.
+        await browserAuth.loginAsAdmin();
+        await browserAuth.loginAsPrivilegedUser();
+        await browserAuth.loginAsViewer();
+        await browserAuth.loginAsPlatformEngineer();
+
         await pageObjects.documentFlyout.openForRule(ruleName);
 
         // Resolve the logged-in user's username to build the right selectable option selector.
