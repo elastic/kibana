@@ -5,9 +5,14 @@
  * 2.0.
  */
 
+import { MAX_ENTITY_NAME_LENGTH } from '../impact/constants';
 import { MAX_SEVERITY_BUCKETS } from './constants';
 import type { SeverityBucketsQueryInput } from './investigation';
-import { severityBucketsQuerySchema } from './investigation';
+import {
+  investigationFiltersSchema,
+  impactedEntitiesQuerySchema,
+  severityBucketsQuerySchema,
+} from './investigation';
 
 const START = '2026-12-23T00:00:00.000Z';
 const HOUR = 3600;
@@ -63,5 +68,39 @@ describe('severityBucketsQuerySchema', () => {
         bucket_size_seconds: String(HOUR),
       })
     ).toBe(true);
+  });
+});
+
+describe('impactedEntitiesQuerySchema', () => {
+  const valid = { created_after: START, created_before: after(HOUR * 1000) };
+
+  it.each([
+    ['created_before is missing', { created_before: undefined }],
+    ['the range is reversed', { created_after: after(HOUR * 1000), created_before: START }],
+    ['it carries a list-only filter', { entity: 'web-01' }],
+  ])('rejects the query when %s', (_, override) => {
+    expect(impactedEntitiesQuerySchema.safeParse({ ...valid, ...override }).success).toBe(false);
+  });
+
+  it('accepts the shared filters', () => {
+    expect(
+      impactedEntitiesQuerySchema.safeParse({
+        ...valid,
+        status: 'open',
+        severity: ['high', 'none'],
+        assignee: 'u_1',
+        query: 'checkout',
+      }).success
+    ).toBe(true);
+  });
+});
+
+describe('investigationFiltersSchema entity', () => {
+  it('accepts an entity as long as a stored entity name', () => {
+    const entity = (length: number) =>
+      investigationFiltersSchema.safeParse({ entity: 'a'.repeat(length) }).success;
+
+    expect(entity(MAX_ENTITY_NAME_LENGTH)).toBe(true);
+    expect(entity(MAX_ENTITY_NAME_LENGTH + 1)).toBe(false);
   });
 });

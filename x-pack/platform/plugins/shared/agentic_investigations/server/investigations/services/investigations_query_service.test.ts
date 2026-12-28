@@ -16,8 +16,12 @@ import { toKqlExpression, type KueryNode } from '@kbn/es-query';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { Impact } from '../../../common/impact/impact';
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
-import { MAX_INVESTIGATION_CANDIDATES } from '../../../common/investigations/constants';
 import {
+  MAX_INVESTIGATION_CANDIDATES,
+  MAX_IMPACTED_ENTITIES,
+} from '../../../common/investigations/constants';
+import {
+  impactedEntitiesQuerySchema,
   listInvestigationsQuerySchema,
   severityBucketsQuerySchema,
   type ListInvestigationsQueryInput,
@@ -132,6 +136,7 @@ const setup = ({
       impacts.find(({ conversationId }) => conversationId === id)
     ),
     getDocumentService: () => ({ searchConversationIds: impactSearch }),
+    countEntityNames: jest.fn().mockResolvedValue([{ name: 'checkout', count: 2 }]),
   };
   const hypothesesService = {
     findByConversationId: jest.fn().mockResolvedValue(hypotheses),
@@ -155,7 +160,15 @@ const setup = ({
     inProgress: inProgress as unknown as InProgressResolver,
     logger: loggerMock.create(),
   });
-  return { service, client, subjectsService, subjectSearch, impactSearch, inProgress };
+  return {
+    service,
+    client,
+    subjectsService,
+    subjectSearch,
+    impactService,
+    impactSearch,
+    inProgress,
+  };
 };
 
 const isAttachmentLookup = (filter: KueryNode): boolean =>
@@ -961,6 +974,68 @@ describe('InvestigationsQueryService', () => {
         high: 1,
         critical: 0,
       });
+    });
+  });
+
+  describe('impactedEntities', () => {
+    const impactedEntitiesQuery = (overrides: Record<string, unknown> = {}) =>
+      impactedEntitiesQuerySchema.parse({
+        created_after: '2026-01-01T00:00:00.000Z',
+        created_before: '2026-01-02T00:00:00.000Z',
+        ...overrides,
+      });
+
+    it('counts the impacted entities of the matching investigations, rated or not', async () => {
+      const { service, client, impactService } = setup({
+        searchResults: [
+          conversation('rated', { metadata: { status: 'open', severity: 'high' } }),
+          conversation('unrated'),
+          conversation('closed', { metadata: { status: 'closed' } }),
+        ],
+      });
+
+      await expect(
+        service.impactedEntities(request, impactedEntitiesQuery({ status: 'open' }))
+      ).resolves.toEqual({
+        entities: [{ name: 'checkout', count: 2 }],
+        truncated: false,
+      });
+      expect(impactService.countEntityNames).toHaveBeenCalledWith(
+        ['rated', 'unrated'],
+        SPACE_ID,
+        MAX_IMPACTED_ENTITIES
+      );
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'created_at', order: 'desc' } })
+      );
+    });
+
+    it('reports truncated when the candidates reach the cap', async () => {
+      const { service } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`)
+        ),
+      });
+
+      const { truncated } = await service.impactedEntities(request, impactedEntitiesQuery());
+
+      expect(truncated).toBe(true);
+    });
+
+    it('reports truncated when the search reaches its result window with fewer matches', async () => {
+      const { service, client } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`, { title: i === 0 ? 'needle' : `Investigation ${i}` })
+        ),
+      });
+
+      const { truncated } = await service.impactedEntities(
+        request,
+        impactedEntitiesQuery({ query: 'needle' })
+      );
+
+      expect(truncated).toBe(true);
+      expect(client.search).toHaveBeenCalledTimes(10_000 / MAX_INVESTIGATION_CANDIDATES);
     });
   });
 

@@ -16,6 +16,7 @@ import {
   INVESTIGATIONS_PRIVILEGES_URL,
   INVESTIGATIONS_SEVERITY_BUCKETS_URL,
   INVESTIGATIONS_SEVERITY_COUNTS_URL,
+  INVESTIGATIONS_IMPACTED_ENTITIES_URL,
 } from '../../../common/investigations/constants';
 import { WrongTemplateError } from '../../assignments/assignments_service';
 import type { AssignmentsService } from '../../assignments/assignments_service';
@@ -287,9 +288,12 @@ describe('investigation query routes', () => {
     expect(
       find('get', INVESTIGATIONS_SEVERITY_BUCKETS_URL).config.security?.authz?.requiredPrivileges
     ).toEqual(READ_AUTHZ);
+    expect(
+      find('get', INVESTIGATIONS_IMPACTED_ENTITIES_URL).config.security?.authz?.requiredPrivileges
+    ).toEqual(READ_AUTHZ);
   });
 
-  it('registers the severity counts and buckets before the by-id route', () => {
+  it('registers the severity counts, buckets, and impacted entities before the by-id route', () => {
     const { routes } = register();
     const paths = routes.map(({ config }) => config.path);
 
@@ -297,6 +301,9 @@ describe('investigation query routes', () => {
       paths.indexOf(INVESTIGATION_BY_ID_URL)
     );
     expect(paths.indexOf(INVESTIGATIONS_SEVERITY_BUCKETS_URL)).toBeLessThan(
+      paths.indexOf(INVESTIGATION_BY_ID_URL)
+    );
+    expect(paths.indexOf(INVESTIGATIONS_IMPACTED_ENTITIES_URL)).toBeLessThan(
       paths.indexOf(INVESTIGATION_BY_ID_URL)
     );
   });

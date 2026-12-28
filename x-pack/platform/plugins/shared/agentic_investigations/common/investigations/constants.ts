@@ -38,6 +38,13 @@ export const INVESTIGATIONS_SEVERITY_COUNTS_URL =
 export const INVESTIGATIONS_SEVERITY_BUCKETS_URL =
   `${INVESTIGATIONS_INTERNAL_URL}/_severity_buckets` as const;
 
+/** The impacted entities of the investigations created in a time window. Registered before `{id}`. */
+export const INVESTIGATIONS_IMPACTED_ENTITIES_URL =
+  `${INVESTIGATIONS_INTERNAL_URL}/_impacted_entities` as const;
+
+/** Bound on the entity names one impacted entities call returns. */
+export const MAX_IMPACTED_ENTITIES = 500;
+
 /** Bound on the time buckets one severity buckets call returns. */
 export const MAX_SEVERITY_BUCKETS = 200;
 

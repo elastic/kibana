@@ -572,6 +572,63 @@ describe('ImpactService', () => {
     });
   });
 
+  describe('countEntityNames', () => {
+    it('counts each name once per conversation, in the space and conversations given', async () => {
+      const storage = createStorage();
+      storage.search.mockResolvedValue({
+        aggregations: {
+          entities: {
+            by_name: {
+              buckets: [
+                { key: 'web-01', doc_count: 3, investigations: { doc_count: 2 } },
+                { key: 'checkout', doc_count: 1, investigations: { doc_count: 1 } },
+              ],
+            },
+          },
+        },
+      });
+
+      const counts = await createService(storage).countEntityNames(
+        ['conv-1', 'conv-2'],
+        SPACE_ID,
+        7
+      );
+
+      expect(counts).toEqual([
+        { name: 'web-01', count: 2 },
+        { name: 'checkout', count: 1 },
+      ]);
+      expect(storage.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { terms: { conversationId: ['conv-1', 'conv-2'] } },
+              ],
+            },
+          },
+          aggs: {
+            entities: expect.objectContaining({
+              aggs: {
+                by_name: expect.objectContaining({
+                  terms: expect.objectContaining({ field: 'entities.name', size: 7 }),
+                }),
+              },
+            }),
+          },
+        })
+      );
+    });
+
+    it('returns no counts when the index does not exist yet', async () => {
+      const storage = createStorage();
+      storage.search.mockResolvedValue({});
+
+      expect(await createService(storage).countEntityNames(['conv-1'], SPACE_ID, 7)).toEqual([]);
+    });
+  });
+
   describe('findByConversationId', () => {
     it('returns undefined when the conversation has no impact', async () => {
       const service = createService(createStorage());

@@ -16,6 +16,7 @@ import {
   INVESTIGATIONS_PATH,
   INVESTIGATIONS_SEVERITY_BUCKETS_PATH,
   INVESTIGATIONS_SEVERITY_COUNTS_PATH,
+  INVESTIGATIONS_IMPACTED_ENTITIES_PATH,
   PUBLIC_HEADERS,
   cleanupSubjects,
   deleteConversations,
@@ -387,6 +388,61 @@ apiTest.describe(
 
     apiTest('returns 400 for a range of more than 200 buckets', async ({ apiClient }) => {
       const response = await severityBuckets(apiClient, `query=${RUN}`, 201);
+
+      expect(response).toHaveStatusCode(400);
+    });
+
+    const impactedEntities = async (apiClient: ApiClientFixture, query: string) => {
+      const now = Date.now();
+      const range = `created_after=${new Date(now - HOUR_MS).toISOString()}&created_before=${new Date(now + HOUR_MS).toISOString()}`;
+      return apiClient.get(`${INVESTIGATIONS_IMPACTED_ENTITIES_PATH}?${range}&${query}`, {
+        headers: { ...INTERNAL_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+    };
+
+    apiTest(
+      'counts the investigations that list each impacted entity name',
+      async ({ apiClient }) => {
+        const query = `${RUN}-entities`;
+        const shared = `${RUN}-entities-shared`;
+        const ids = await Promise.all([
+          seedInvestigation(apiClient, cookieHeader, {
+            title: `${query} open`,
+            metadata: { status: 'open' },
+            impactEntities: [
+              { id: `${RUN}-entities-a`, name: shared },
+              { id: `${RUN}-entities-b`, name: shared },
+            ],
+          }),
+          seedInvestigation(apiClient, cookieHeader, {
+            title: `${query} closed`,
+            metadata: { status: 'closed', severity: 'low' },
+            impactEntities: [{ id: `${RUN}-entities-c`, name: shared }],
+          }),
+        ]);
+        try {
+          const all = await impactedEntities(apiClient, `query=${query}`);
+          expect(all).toHaveStatusCode(200);
+          expect(all.body).toStrictEqual({
+            entities: [{ name: shared, count: 2 }],
+            truncated: false,
+          });
+
+          const open = await impactedEntities(apiClient, `query=${query}&status=open`);
+          expect(open).toHaveStatusCode(200);
+          expect(open.body.entities).toStrictEqual([{ name: shared, count: 1 }]);
+        } finally {
+          await deleteConversations(apiClient, ids, cookieHeader);
+        }
+      }
+    );
+
+    apiTest('returns 400 for impacted entities without created_before', async ({ apiClient }) => {
+      const response = await apiClient.get(
+        `${INVESTIGATIONS_IMPACTED_ENTITIES_PATH}?created_after=${new Date().toISOString()}`,
+        { headers: { ...INTERNAL_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
 
       expect(response).toHaveStatusCode(400);
     });

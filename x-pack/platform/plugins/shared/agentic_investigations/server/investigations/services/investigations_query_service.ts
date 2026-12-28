@@ -27,6 +27,7 @@ import {
   INVESTIGATION_SEVERITY_NONE,
   MAX_INVESTIGATION_CANDIDATES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
+  MAX_IMPACTED_ENTITIES,
 } from '../../../common/investigations/constants';
 import type {
   Investigation,
@@ -37,6 +38,8 @@ import type {
   InvestigationSeverity,
   InvestigationSeverityBucketsResponse,
   InvestigationSeverityCounts,
+  ImpactedEntitiesQuery,
+  InvestigationImpactedEntitiesResponse,
   InvestigationSubjectResponse,
   InvestigationSummary,
   ListInvestigationsQuery,
@@ -79,6 +82,11 @@ const SEVERITY_RANK: Record<InvestigationSeverity, number> = {
 };
 
 type ConversationSummary = ConversationWithoutRoundsWithPermissions;
+
+interface CandidatePage {
+  candidates: ConversationSummary[];
+  truncated: boolean;
+}
 
 export interface InvestigationsQueryServiceDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
@@ -256,6 +264,33 @@ export class InvestigationsQueryService {
   }
 
   /**
+   * The impacted entities of the investigations created in the range that match the filters,
+   * with the number of investigations that list each one. Reads at most
+   * {@link MAX_INVESTIGATION_CANDIDATES} investigations, the newest by `created_at`.
+   */
+  async impactedEntities(
+    request: KibanaRequest,
+    query: ImpactedEntitiesQuery
+  ): Promise<InvestigationImpactedEntitiesResponse> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const { candidates, truncated } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: query,
+      searchSort: { field: 'created_at', order: 'desc' },
+      compare: compareConversations('created_at', 'desc'),
+    });
+    const entities = await this.deps.getImpactService().countEntityNames(
+      candidates.map(({ id }) => id),
+      spaceId,
+      MAX_IMPACTED_ENTITIES
+    );
+    return { entities, truncated };
+  }
+
+  /**
    * Open investigations the caller can read that hold any of the subjects, most recently updated
    * first. A subject the user removed from an investigation does not match it.
    */
@@ -323,9 +358,7 @@ export class InvestigationsQueryService {
     inProgressIds?: Set<string>;
     truncated: boolean;
   }> {
-    const candidates = await this.readCandidates({ spaceId, filters, ...rest });
-    // ponytail: exactly MAX_INVESTIGATION_CANDIDATES matches also reads as truncated; read one extra candidate if that matters
-    const truncated = candidates.length === MAX_INVESTIGATION_CANDIDATES;
+    const { candidates, truncated } = await this.readCandidates({ spaceId, filters, ...rest });
     if (filters.in_progress === undefined) {
       return { candidates, truncated };
     }
@@ -346,6 +379,7 @@ export class InvestigationsQueryService {
    * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
    * applies only after the access check and those filters, so investigations the caller cannot
    * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
+   * `truncated` is true when more investigations may match.
    */
   private async readCandidates({
     client,
@@ -359,7 +393,7 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<ConversationSummary[]> {
+  }): Promise<CandidatePage> {
     const matches = (conversation: ConversationSummary) => matchesFilters(conversation, filters);
 
     const ids = await this.findCandidateIds(spaceId, filters);
@@ -367,21 +401,23 @@ export class InvestigationsQueryService {
       return this.searchCandidates({ client, filters, searchSort, matches });
     }
     if (ids.length === 0) {
-      return [];
+      return { candidates: [], truncated: false };
     }
 
     const readable = await bulkGetReadableConversations(client, ids);
-    return [...readable.values()]
-      .filter(matches)
-      .sort(compare)
-      .slice(0, MAX_INVESTIGATION_CANDIDATES);
+    const matching = [...readable.values()].filter(matches).sort(compare);
+    // ponytail: exactly MAX_INVESTIGATION_CANDIDATES matches also reads as truncated; read one extra candidate if that matters
+    return {
+      candidates: matching.slice(0, MAX_INVESTIGATION_CANDIDATES),
+      truncated: matching.length >= MAX_INVESTIGATION_CANDIDATES,
+    };
   }
 
   /**
    * Candidates from an access-checked conversation search, read page by page in `searchSort`
    * order until {@link MAX_INVESTIGATION_CANDIDATES} of them pass the in-memory filters (the ones
    * the search filter cannot express, such as the free-text query) or the search runs out, within
-   * Elasticsearch's result window.
+   * Elasticsearch's result window. `truncated` is true when the cap or the window stops the read.
    */
   private async searchCandidates({
     client,
@@ -393,7 +429,7 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     matches: (conversation: ConversationSummary) => boolean;
-  }): Promise<ConversationSummary[]> {
+  }): Promise<CandidatePage> {
     const filter = buildSearchFilter(filters);
     const candidates: ConversationSummary[] = [];
     for (let page = 1; page <= MAX_CANDIDATE_SEARCH_PAGES; page++) {
@@ -401,14 +437,14 @@ export class InvestigationsQueryService {
         client.search({ filter, sort: searchSort, page, perPage: MAX_INVESTIGATION_CANDIDATES })
       );
       candidates.push(...results.filter(matches));
-      if (
-        candidates.length >= MAX_INVESTIGATION_CANDIDATES ||
-        results.length < MAX_INVESTIGATION_CANDIDATES
-      ) {
-        break;
+      if (candidates.length >= MAX_INVESTIGATION_CANDIDATES) {
+        return { candidates: candidates.slice(0, MAX_INVESTIGATION_CANDIDATES), truncated: true };
+      }
+      if (results.length < MAX_INVESTIGATION_CANDIDATES) {
+        return { candidates, truncated: false };
       }
     }
-    return candidates.slice(0, MAX_INVESTIGATION_CANDIDATES);
+    return { candidates, truncated: true };
   }
 
   /**
