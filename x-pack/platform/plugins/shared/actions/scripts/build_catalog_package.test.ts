@@ -153,9 +153,9 @@ describe('buildCatalogPackage', () => {
       logger: loggingSystemMock.createLogger(),
     });
     await source.getManifest();
-    await expect(
-      source.getAsset({ path: 'abuseipdb/icon.svg', sha256: '' })
-    ).resolves.toEqual(Buffer.from('<svg id="1.10"/>'));
+    await expect(source.getAsset({ path: 'abuseipdb/icon.svg', sha256: '' })).resolves.toEqual(
+      Buffer.from('<svg id="1.10"/>')
+    );
   });
 
   it('fails on an id the package spec does not allow, naming the file', async () => {
