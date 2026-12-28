@@ -15,21 +15,19 @@ import { merge as webpackMerge } from 'webpack-merge';
 import { NodeLibsBrowserPlugin } from '@kbn/node-libs-browser-webpack-plugin';
 import { REPO_ROOT } from './lib/constants';
 import { IgnoreNotFoundExportPlugin } from './ignore_not_found_export_plugin';
-import 'webpack-dev-server'; // Extends webpack configuration with `devServer` property
 
 export default ({ config: storybookConfig }: { config: Configuration }) => {
   const config: Configuration = {
-    devServer: {
-      devMiddleware: {
-        stats: 'errors-only',
-      },
-    },
     externals: {
       ...externals,
       // mongodb driver uses Node.js TCP/TLS — never bundle for browser.
       // Mirrors the externals added for kbn-optimizer and kbn-rspack-optimizer.
       mongodb: 'commonjs mongodb',
       'mongodb-connection-string-url': 'commonjs mongodb-connection-string-url',
+      // oracledb requires Node.js built-ins (async_hooks) that have no browser polyfill; loaded server-side only.
+      oracledb: 'commonjs oracledb',
+      // pg uses Node.js TCP/TLS and Node-only modules (util/types) — never bundle for browser.
+      pg: 'commonjs pg',
     },
     module: {
       rules: [
@@ -61,7 +59,7 @@ export default ({ config: storybookConfig }: { config: Configuration }) => {
       extensions: ['.js', '.mjs', '.ts', '.tsx', '.json', '.mdx'],
       mainFields: ['browser', 'main'],
       alias: {
-        core_styles: resolve(REPO_ROOT, 'src/core/public/index.scss'),
+        core_styles: resolve(REPO_ROOT, 'src/core/packages/core/public/index.scss'),
       },
     },
     stats: 'errors-only',

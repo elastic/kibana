@@ -37,10 +37,10 @@ const mockedGetKibanaModuleData = getKibanaModuleData as jest.MockedFunction<
 >;
 
 const createMockConfig = (configFile?: string): FullConfig =>
-  ({ configFile } as unknown as FullConfig);
+  ({ configFile }) as unknown as FullConfig;
 
 const createMockSuite = (tests: TestCase[]): Suite =>
-  ({ allTests: () => tests } as unknown as Suite);
+  ({ allTests: () => tests }) as unknown as Suite;
 
 const createMockTestCase = (overrides: {
   outcome: ReturnType<TestCase['outcome']>;
@@ -72,9 +72,9 @@ const createMockResult = (
     attachments: [],
     error: { message: 'boom', stack: 'stack trace' },
     stdout: [],
-  } as unknown as TestResult);
+  }) as unknown as TestResult;
 
-const createMockFullResult = (): FullResult => ({ status: 'failed', duration: 1000 } as FullResult);
+const createMockFullResult = (): FullResult => ({ status: 'failed', duration: 1000 }) as FullResult;
 
 describe('ScoutFailedTestReporter', () => {
   let reporter: ScoutFailedTestReporter;
@@ -218,6 +218,43 @@ describe('ScoutFailedTestReporter', () => {
       type: 'plugin',
       visibility: 'shared',
       group: 'platform',
+    });
+  });
+
+  describe('onEnd contract', () => {
+    const runWithOneFailure = () => {
+      const hardFailure = createMockTestCase({ outcome: 'unexpected', title: 'hard failure' });
+      reporter.onBegin(createMockConfig(), createMockSuite([hardFailure]));
+      reporter.onTestEnd(hardFailure, createMockResult({ status: 'failed', retry: 0 }));
+    };
+
+    it('returns synchronously so the run is never waiting on a reporter hook', () => {
+      runWithOneFailure();
+
+      expect(reporter.onEnd(createMockFullResult())).toBeUndefined();
+    });
+
+    it('still writes the tracking file when the report artifact fails to save', () => {
+      runWithOneFailure();
+      jest.spyOn((reporter as any).report, 'save').mockImplementation(() => {
+        throw new Error('Save destination path already exists');
+      });
+      const concludeSpy = jest.spyOn((reporter as any).report, 'conclude');
+
+      expect(() => reporter.onEnd(createMockFullResult())).not.toThrow();
+      expect(trackerSaveSpy).toHaveBeenCalledTimes(1);
+      expect(concludeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('concludes the report when the tracking file fails to save', () => {
+      runWithOneFailure();
+      trackerSaveSpy.mockImplementation(() => {
+        throw new Error('EACCES: permission denied');
+      });
+      const concludeSpy = jest.spyOn((reporter as any).report, 'conclude');
+
+      expect(() => reporter.onEnd(createMockFullResult())).not.toThrow();
+      expect(concludeSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

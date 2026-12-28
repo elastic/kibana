@@ -38,7 +38,9 @@ export const useLensAttributes = (params: UseLensAttributesParams) => {
 
     const builder = new LensConfigBuilder(dataViews);
 
-    return builder.build(params) as Promise<LensAttributes>;
+    return builder.build(
+      params.chartType === 'xy' ? { areaFill: 'solid', ...params } : params
+    ) as Promise<LensAttributes>;
   }, [params, dataViews]);
 
   const injectFilters = useCallback(
@@ -69,16 +71,16 @@ export const useLensAttributes = (params: UseLensAttributesParams) => {
 
   const openInLensAction = useCallback(
     ({
-        timeRange,
-        query,
-        filters,
-        lastReloadRequestTime,
-      }: {
-        timeRange: TimeRange;
-        filters: Filter[];
-        query: Query;
-        lastReloadRequestTime?: number;
-      }) =>
+      timeRange,
+      query,
+      filters,
+      lastReloadRequestTime,
+    }: {
+      timeRange: TimeRange;
+      filters: Filter[];
+      query: Query;
+      lastReloadRequestTime?: number;
+    }) =>
       (openInNewTab: boolean) => {
         const injectedAttributes = injectFilters({ filters, query });
         if (injectedAttributes) {

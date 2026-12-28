@@ -21,6 +21,7 @@ import type {
   AppMenuPrimaryActionItem,
   AppMenuRunActionParams,
 } from '@kbn/core-chrome-app-menu-components';
+import { useChangeHistoryModal } from '@kbn/change-history-ui';
 import type { AppHeaderShareAction } from '@kbn/app-header';
 import { useDashboardExportItems } from './share/use_dashboard_export_items';
 import { getAccessControlClient } from '../../services/access_control_service';
@@ -29,7 +30,12 @@ import { confirmDiscardUnsavedChanges } from '../../dashboard_listing/confirm_ov
 import { openSettingsFlyout } from '../../dashboard_renderer/settings/open_settings_flyout';
 import { getDashboardBackupService } from '../../services/dashboard_api_services';
 import type { DashboardRedirect } from '../types';
-import { coreServices, shareService, dataService } from '../../services/kibana_services';
+import {
+  coreServices,
+  shareService,
+  dataService,
+  searchSessionsManagementService,
+} from '../../services/kibana_services';
 import { getDashboardCapabilities } from '../../utils/get_dashboard_capabilities';
 import { getDashboardAccessControlState } from '../../utils/get_dashboard_access_control_state';
 import { topNavStrings } from '../_dashboard_app_strings';
@@ -50,21 +56,32 @@ export const useDashboardMenuItems = ({
   const accessControlClient = getAccessControlClient();
   const appId = useObservable(coreServices.application.currentAppId$);
 
+  const { openModal } = useChangeHistoryModal();
+
   const [isSaveInProgress, setIsSaveInProgress] = useState(false);
 
   const dashboardApi = useDashboardApi();
   const dashboardInternalApi = useDashboardInternalApi();
 
-  const [hasOverlays, hasUnsavedChanges, lastSavedId, viewMode, accessControl, canRedo, canUndo] =
-    useBatchedPublishingSubjects(
-      dashboardApi.hasOverlays$,
-      dashboardApi.hasUnsavedChanges$,
-      dashboardApi.savedObjectId$,
-      dashboardApi.viewMode$,
-      dashboardApi.accessControl$,
-      dashboardInternalApi.canRedo$,
-      dashboardInternalApi.canUndo$
-    );
+  const [
+    hasOverlays,
+    hasUnsavedChanges,
+    lastSavedId,
+    viewMode,
+    accessControl,
+    canRedo,
+    canUndo,
+    awaitingRequiredFilters,
+  ] = useBatchedPublishingSubjects(
+    dashboardApi.hasOverlays$,
+    dashboardApi.hasUnsavedChanges$,
+    dashboardApi.savedObjectId$,
+    dashboardApi.viewMode$,
+    dashboardApi.accessControl$,
+    dashboardInternalApi.canRedo$,
+    dashboardInternalApi.canUndo$,
+    dashboardApi.awaitingRequiredFilters$
+  );
 
   const disableTopNav = isSaveInProgress || hasOverlays;
   const { isInEditAccessMode, canManageAccessControl } = useMemo(
@@ -121,10 +138,15 @@ export const useDashboardMenuItems = ({
       }
       confirmDiscardUnsavedChanges(async () => {
         setIsResetting(true);
-        await dashboardApi.asyncResetToLastSavedState();
-        if (isMounted()) {
-          setIsResetting(false);
-          switchModes?.();
+        try {
+          await dashboardApi.asyncResetToLastSavedState();
+          if (isMounted()) switchModes?.();
+        } catch (error) {
+          coreServices.notifications.toasts.addError(error, {
+            title: topNavStrings.resetChangesError.title,
+          });
+        } finally {
+          if (isMounted()) setIsResetting(false);
         }
       }, viewMode);
     },
@@ -143,7 +165,7 @@ export const useDashboardMenuItems = ({
    */
   const quickSaveDashboard = useCallback(() => {
     setIsSaveInProgress(true);
-    dashboardApi.runQuickSave().then(() =>
+    dashboardApi.runQuickSave().finally(() =>
       setTimeout(() => {
         setIsSaveInProgress(false);
       }, 100)
@@ -302,7 +324,7 @@ export const useDashboardMenuItems = ({
         iconType: 'backgroundTask',
         testId: 'openBackgroundSearchFlyoutButton',
         run: () =>
-          dataService.search.showSearchSessionsFlyout({
+          searchSessionsManagementService?.openFlyout({
             appId: appId!,
             trackingProps: { openedFrom: 'background search button' },
           }),
@@ -335,7 +357,11 @@ export const useDashboardMenuItems = ({
         iconType: 'plus',
         testId: 'dashboardAddTopNavButton',
         htmlId: 'dashboardAddTopNavButton',
-        disableButton: disableTopNav,
+        // the grid is hidden while required filters are pending, so panels can't register and adding one would hang
+        disableButton: disableTopNav || awaitingRequiredFilters,
+        tooltipContent: awaitingRequiredFilters
+          ? topNavStrings.add.awaitingRequiredFiltersTooltip
+          : undefined,
         run: openAddPanelFlyout,
         order: 2,
       } as AppMenuItemType,
@@ -351,6 +377,16 @@ export const useDashboardMenuItems = ({
         run: (params) => openSettingsFlyout(dashboardApi, params?.returnFocus),
       } as AppMenuItemType,
 
+      history: {
+        order: 7,
+        // an unsaved dashboard has no persisted history, so there is nothing to list or restore
+        disableButton: disableTopNav || !lastSavedId,
+        id: 'dashboard-history',
+        testId: 'dashboardHistoryMenuItem',
+        iconType: 'clock',
+        run: openModal,
+        label: topNavStrings.history.label,
+      },
       // Action items
       edit: {
         label: topNavStrings.edit.label,
@@ -413,9 +449,11 @@ export const useDashboardMenuItems = ({
     isQuickSaveButtonDisabled,
     hasUnsavedChanges,
     openAddPanelFlyout,
+    awaitingRequiredFilters,
     resetChangesMenuItem,
     exportItems,
     viewMode,
+    openModal,
   ]);
 
   /**
@@ -444,7 +482,11 @@ export const useDashboardMenuItems = ({
       items.push(resetChangesMenuItem);
     }
 
-    if (storeSearchSession && dataService.search.isBackgroundSearchEnabled) {
+    if (
+      storeSearchSession &&
+      searchSessionsManagementService &&
+      dataService.search.isBackgroundSearchEnabled
+    ) {
       items.push(menuItems.backgroundSearch);
     }
 
@@ -479,6 +521,7 @@ export const useDashboardMenuItems = ({
       menuItems.add,
       menuItems.switchToViewMode,
       menuItems.settings,
+      menuItems.history,
     ];
 
     if (shareAction) {
@@ -491,7 +534,11 @@ export const useDashboardMenuItems = ({
       items.push(menuItems.export);
     }
 
-    if (storeSearchSession && dataService.search.isBackgroundSearchEnabled) {
+    if (
+      storeSearchSession &&
+      searchSessionsManagementService &&
+      dataService.search.isBackgroundSearchEnabled
+    ) {
       items.push(menuItems.backgroundSearch);
     }
 
@@ -509,6 +556,7 @@ export const useDashboardMenuItems = ({
     menuItems.backgroundSearch,
     menuItems.save,
     menuItems.add,
+    menuItems.history,
     hasExportMenuItems,
     historyConfig,
     shareAction,

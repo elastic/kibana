@@ -12,14 +12,25 @@ import {
   CRITICAL_FILES_JEST_INTEGRATION_TESTS,
   CRITICAL_FILES_JEST_UNIT_TESTS,
   filterFilesByPackages,
+  filterIgnoredFiles,
   getAffectedPackages,
   createScopeMatcher,
 } from '../../affected-packages/index.ts';
 
 import { expandJestImplicitConsumers } from './jest_implicit_consumers.ts';
 import { SHARD_ANNOTATION_SEP } from './jest_configs.ts';
+import type { MoonTestSelection } from '../../affected-packages/moon_test_tasks.ts';
 
 const MAX_LOGGED_CRITICAL_FILES = 20;
+
+// Files that cannot affect Jest test behavior; limits.yml is validated in Build Kibana Distribution
+// and would otherwise fan out from @kbn/rspack-optimizer -> @kbn/storybook across UI packages.
+const JEST_SELECTIVE_IGNORE_PATTERNS = [
+  '**/README*',
+  '**/*.md',
+  '**/CHANGELOG*',
+  'packages/kbn-rspack-optimizer/limits.yml',
+] as const;
 
 /** Inputs shared by Jest package filtering and critical-file checks. */
 export interface SelectiveTestingContext {
@@ -35,7 +46,7 @@ export async function resolveSelectiveTestingContext(
     changedFiles,
     strategy: 'git',
     includeDownstream: true,
-    ignorePatterns: [], // might want to exclude metadata/text changes in the future
+    ignorePatterns: JEST_SELECTIVE_IGNORE_PATTERNS,
     ignoreUncategorizedChanges: true,
   }).catch((error) => {
     console.error('Error getting affected packages', error);
@@ -55,23 +66,29 @@ export async function resolveSelectiveTestingContext(
   return { affectedPackages: expandedAffectedPackages, changedFiles };
 }
 
-/** Narrow Jest unit configs to those owned by affected packages, unless a critical file changed. */
+/** Lazily queries Moon so critical-file runs, which ignore the selection, skip the query. */
+export type MoonSelectionQuery = () => MoonTestSelection;
+
+/** Select Jest unit configs from affected packages and compare Moon selection. */
 export function filterJestUnitConfigsByAffected(
   jestUnitConfigs: string[],
-  context: SelectiveTestingContext
+  context: SelectiveTestingContext,
+  queryMoonSelection?: MoonSelectionQuery
 ): string[] {
   return filterByAffected({
     label: 'unit',
     configs: jestUnitConfigs,
     criticalFiles: CRITICAL_FILES_JEST_UNIT_TESTS,
     context,
+    queryMoonSelection,
   });
 }
 
 /** Like the unit filter, but always re-adds ALWAYS_RUN_JEST_INTEGRATION_CONFIGS. */
 export function filterJestIntegrationConfigsByAffected(
   jestIntegrationConfigs: string[],
-  context: SelectiveTestingContext
+  context: SelectiveTestingContext,
+  queryMoonSelection?: MoonSelectionQuery
 ): string[] {
   return filterByAffected({
     label: 'integration',
@@ -79,6 +96,7 @@ export function filterJestIntegrationConfigsByAffected(
     criticalFiles: CRITICAL_FILES_JEST_INTEGRATION_TESTS,
     alwaysRun: ALWAYS_RUN_JEST_INTEGRATION_CONFIGS,
     context,
+    queryMoonSelection,
   });
 }
 
@@ -88,10 +106,15 @@ function filterByAffected(args: {
   criticalFiles: string[];
   alwaysRun?: readonly string[];
   context: SelectiveTestingContext;
+  queryMoonSelection?: MoonSelectionQuery;
 }): string[] {
-  const { label, configs, criticalFiles, alwaysRun = [], context } = args;
+  const { label, configs, criticalFiles, alwaysRun = [], context, queryMoonSelection } = args;
 
-  const matchedCriticalFiles = context.changedFiles.filter(createScopeMatcher(criticalFiles));
+  // Docs are ignored here too, so a docs-only change in a critical package doesn't run everything.
+  const matchedCriticalFiles = filterIgnoredFiles(
+    context.changedFiles,
+    JEST_SELECTIVE_IGNORE_PATTERNS
+  ).filter(createScopeMatcher(criticalFiles));
   if (matchedCriticalFiles.length > 0) {
     const displayedFiles = matchedCriticalFiles.slice(0, MAX_LOGGED_CRITICAL_FILES);
     const omittedCount = matchedCriticalFiles.length - displayedFiles.length;
@@ -104,11 +127,55 @@ function filterByAffected(args: {
     return configs;
   }
 
-  const filtered = filterFilesByPackages(configs, context.affectedPackages);
-  const withAlwaysRun = addAlwaysRunConfigs(filtered, configs, alwaysRun);
+  const packageSelected = filterFilesByPackages(configs, context.affectedPackages);
+  if (queryMoonSelection) {
+    compareMoonSelection(label, configs, packageSelected, queryMoonSelection);
+  }
+  const withAlwaysRun = addAlwaysRunConfigs(packageSelected, configs, alwaysRun);
   console.log(`Filtering Jest ${label} tests: ${configs.length} -> ${withAlwaysRun.length}`);
   return withAlwaysRun;
 }
+
+function compareMoonSelection(
+  label: 'unit' | 'integration',
+  configs: string[],
+  packageSelected: string[],
+  queryMoonSelection: MoonSelectionQuery
+): void {
+  let selection: MoonTestSelection;
+  try {
+    selection = queryMoonSelection();
+  } catch (error) {
+    console.error(`Moon Jest ${label} comparison failed; using package selection`, error);
+    return;
+  }
+
+  const { modeledConfigs, affectedConfigs } = selection;
+  const packageSet = new Set(packageSelected);
+  const moonSelected = configs.filter((config) => affectedConfigs.has(baseConfigPath(config)));
+  const moonOnly = moonSelected.filter((config) => !packageSet.has(config));
+  const packageOnly = packageSelected.filter(
+    (config) =>
+      modeledConfigs.has(baseConfigPath(config)) && !affectedConfigs.has(baseConfigPath(config))
+  );
+  const unmodeled = packageSelected.filter((config) => !modeledConfigs.has(baseConfigPath(config)));
+  console.log(
+    `Moon Jest ${label} shadow selection: ${moonSelected.length} selected, ${moonOnly.length} Moon-only, ${packageOnly.length} package-only`
+  );
+  if (moonOnly.length || packageOnly.length || unmodeled.length) {
+    // One JSON line with full, shard-collapsed paths so mismatches can be analyzed from logs alone.
+    console.log(
+      `Moon Jest ${label} shadow diff: ${JSON.stringify({
+        moonOnly: uniqueBasePaths(moonOnly),
+        packageOnly: uniqueBasePaths(packageOnly),
+        unmodeled: uniqueBasePaths(unmodeled),
+      })}`
+    );
+  }
+}
+
+const uniqueBasePaths = (configs: string[]): string[] =>
+  [...new Set(configs.map(baseConfigPath))].sort();
 
 // Matches on the base path so every shard of an always-run config is restored.
 function addAlwaysRunConfigs(

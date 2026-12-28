@@ -7,11 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 import {
   asCodeMetaSchema,
   asCodePaginationResponseMetaSchema,
-  asCodeSearchRequestSchema,
+  asCodeRelatedItemSchema,
+  getAsCodeSearchRequestSchema,
   getAsCodeTagsSchema,
   PAGINATION_MAX_SIZE,
 } from '@kbn/as-code-shared-schemas';
@@ -32,48 +33,111 @@ export const discoverSessionApiResponseSchema = z
 
 /* Shared context for warnings produced while transforming a Discover session tab. */
 const discoverSessionWarningBaseSchema = z.object({
-  message: z.string().meta({ description: 'Why stored content was omitted from the response.' }),
-  tab_id: z.string().meta({ description: 'The ID of the affected tab.' }),
+  message: z.string().meta({ description: 'The reason the content was dropped.' }),
+  tab_id: z.string().meta({ description: 'The ID of the tab that contains the dropped content.' }),
 });
 
-/* Reports one invalid panel while allowing the other panels in the tab to be returned. */
-const discoverSessionDroppedPanelWarningSchema = discoverSessionWarningBaseSchema
+const discoverSessionDroppedItemWarningSchema = discoverSessionWarningBaseSchema
   .extend({
-    type: z.literal('dropped_panel'),
-    panel_id: z.string().meta({ description: 'The ID of the omitted control panel.' }),
+    type: z.literal('dropped_item'),
+    key: z
+      .string()
+      .meta({ description: 'The name of the property that contains the dropped item.' }),
+    item_id: z.string().meta({ description: 'The ID of the dropped item.' }),
+    item_type: z
+      .string()
+      .optional()
+      .meta({ description: 'The type identifier of the dropped item, when available.' }),
+    item_config: z
+      .object({})
+      .loose()
+      .optional()
+      .meta({ description: 'The original configuration of the dropped item.' }),
   })
-  .strict();
+  .strict()
+  .meta({
+    id: 'kbn-discover-session-dropped-item-warning',
+    title: 'Dropped item',
+    description:
+      'An item in a tab that was excluded from the response because it failed validation.',
+  });
 
-/* Reports a tab property that could not be returned as a whole. */
 const discoverSessionDroppedPropertyWarningSchema = discoverSessionWarningBaseSchema
   .extend({
     type: z.literal('dropped_property'),
-    key: z.string().meta({ description: 'The name of the property omitted from the response.' }),
+    key: z.string().meta({ description: 'The name of the property that was dropped.' }),
+    value: z
+      .unknown()
+      .optional()
+      .meta({ description: 'The original value of the property that was dropped.' }),
   })
-  .strict();
+  .strict()
+  .meta({
+    id: 'kbn-discover-session-dropped-property-warning',
+    title: 'Dropped property',
+    description: 'A tab property excluded from the response due to malformed data.',
+  });
 
 /* Allows GET responses to preserve valid session data while reporting what was dropped. */
 export const discoverSessionWarningsSchema = z
   .array(
-    z.union([discoverSessionDroppedPanelWarningSchema, discoverSessionDroppedPropertyWarningSchema])
+    z.union([discoverSessionDroppedItemWarningSchema, discoverSessionDroppedPropertyWarningSchema])
   )
   .meta({
     description:
-      'Warnings generated when stored Discover session content cannot be fully represented in the API response.',
+      'Warnings about content omitted from the API response due to conversion or validation errors. The saved session is not modified.',
   });
 
 export const discoverSessionGetResponseSchema = discoverSessionApiResponseSchema.extend({
   warnings: discoverSessionWarningsSchema.optional(),
 });
 
-export const discoverSessionSanitizeResponseSchema = z
-  .object({
-    data: discoverSessionApiDataSchema,
-    warnings: discoverSessionWarningsSchema.optional(),
-  })
-  .strict();
+// Matches the Dashboard sanitize route so the shared import flyout behaves the same in both apps.
+export const MAX_RELATED_ITEMS = 100;
 
-export const discoverSessionSearchRequestParamsSchema = asCodeSearchRequestSchema.extend({
+export const discoverSessionSanitizeResponseSchema = lazySchema(() =>
+  z
+    .object({
+      data: discoverSessionApiDataSchema,
+      warnings: discoverSessionWarningsSchema.optional(),
+      related_items: z.array(asCodeRelatedItemSchema).max(MAX_RELATED_ITEMS).optional().meta({
+        description:
+          'Saved objects referenced by the session that may need to exist in the destination space.',
+      }),
+      related_items_count: z.number().int().min(1).optional().meta({
+        description:
+          'Total number of unique related items discovered before related_items is truncated.',
+      }),
+    })
+    .strict()
+);
+
+export const discoverSessionSearchRequestParamsSchema = getAsCodeSearchRequestSchema({
+  tags: {
+    description:
+      'A tag ID to include. Accepts a single tag ID or multiple tag IDs. When multiple are specified, Discover sessions matching any of the tag IDs are included.',
+    arrayDescription: 'Tag IDs to include.',
+  },
+  excluded_tags: {
+    description:
+      'A tag ID to exclude. Accepts a single tag ID or multiple tag IDs. When multiple are specified, Discover sessions matching any of the tag IDs are excluded.',
+    arrayDescription: 'Tag IDs to exclude.',
+  },
+}).extend({
+  tag_names: z
+    .union([z.string(), z.array(z.string()).max(100)])
+    .optional()
+    .meta({
+      description:
+        'A tag name to include. Accepts a single tag name or multiple tag names. When multiple are specified, Discover sessions matching any of the tag names are included. If the same name is shared by multiple tags, sessions matching any of those tags are included.',
+    }),
+  excluded_tag_names: z
+    .union([z.string(), z.array(z.string()).max(100)])
+    .optional()
+    .meta({
+      description:
+        'A tag name to exclude. Accepts a single tag name or multiple tag names. When multiple are specified, Discover sessions matching any of the tag names are excluded. If the same name is shared by multiple tags, sessions matching any of those tags are excluded.',
+    }),
   query: z
     .string()
     .max(MAX_SEARCH_QUERY_LENGTH)

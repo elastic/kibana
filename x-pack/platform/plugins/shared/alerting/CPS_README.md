@@ -40,11 +40,11 @@ Both are serverless-only features that intersect during rule execution: the `fak
 When a rule is created with a system-generated API key, alerting creates **two** API keys in parallel:
 
 1. **ES API key** — via `security.authc.apiKeys.grantAsInternalUser`, stored as `apiKey` on the rule saved object
-2. **UIAM API key** (optional) — via `security.authc.apiKeys.uiam.grant`, stored as `uiamApiKey` on the rule saved object
+2. **UIAM API key** (optional) — via `security.authc.apiKeys.uiam.grantOrClone`, which clones a UIAM API key (the copy keeps its creator) and grants from any other credential, stored as `uiamApiKey` on the rule saved object
 
 Both keys are base64-encoded as `id:secret` and encrypted in the saved object. If the ES key creation fails after a UIAM key was created, the UIAM key is immediately invalidated to prevent orphans.
 
-The UIAM grant only occurs when:
+The UIAM key is only created when:
 - `shouldGrantUiam` is `true` (i.e., Core exposes the UIAM API: `core.security.authc.apiKeys.uiam` exists)
 - The incoming request has valid UIAM credentials (checked via `isUiamCredential`)
 
@@ -82,7 +82,7 @@ Both keys are stored as encrypted attributes on the rule saved object:
 
 #### Missing UIAM API Key Tagging
 
-On serverless, rules that should have a UIAM key but don't (system-created key without a `uiamApiKey`) are tagged with `Missing Elastic Cloud API Key` (the `MISSING_UIAM_API_KEY_TAG`) on create, update, and enable.
+Before execution on serverless, rules that should have a UIAM key but don't are tagged with `Missing Elastic Cloud API Key` (the translated `MISSING_UIAM_API_KEY_TAG`). Once a UIAM key is present, the tag is removed. The legacy translated `Missing Universal Api Key` tag is replaced or removed during the same reconciliation.
 
 #### Invalidation
 

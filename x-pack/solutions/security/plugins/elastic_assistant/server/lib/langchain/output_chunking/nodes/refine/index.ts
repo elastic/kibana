@@ -7,11 +7,19 @@
 
 import type { BaseLLM } from '@langchain/core/language_models/llms';
 import type { Logger } from '@kbn/core/server';
+import {
+  attackDiscoveryRefineTemplateRequest,
+  handleModelRefusal,
+  logModelRefusal,
+  type AttackDiscoveryTemplateCompletion,
+} from '@kbn/discoveries';
+import { isModelRefusalError } from '@kbn/langchain/server';
 import type { ZodType } from '@kbn/zod/v4';
 
 import type { BaseGraphState, GraphInsightTypes } from '../../../graphs';
 import { discardPreviousRefinements } from './helpers/discard_previous_refinements';
 import { extractJson } from '../helpers/extract_json';
+import { getAnonymizedDocsFromState } from '../generate/helpers/get_anonymized_docs_from_state';
 import { getChainWithFormatInstructions } from '../helpers/get_chain_with_format_instructions';
 import { getCombined } from '../helpers/get_combined';
 import { getCombinedRefinePrompt } from './helpers/get_combined_refine_prompt';
@@ -26,11 +34,21 @@ export const getRefineNode = <T extends GraphInsightTypes>({
   logger,
   responseIsHallucinated,
   generationSchema,
+  completeWithTemplate,
+  onRefusal = 'throw',
 }: {
   llm: BaseLLM;
   logger?: Logger;
+  /**
+   * What to do when the model refuses (for example a `content_filter` finish) in the refine call:
+   * `throw` (default) ends the run with an error, `useUnrefined` returns the unrefined results of
+   * the generate call instead, when there are any, discarding any partial refinements. Other errors
+   * keep their own retry handling.
+   */
+  onRefusal?: 'throw' | 'useUnrefined';
   responseIsHallucinated: (response: string) => boolean;
   generationSchema: ZodType<{ insights: T[] }>;
+  completeWithTemplate?: AttackDiscoveryTemplateCompletion;
 }): ((state: BaseGraphState<T>) => Promise<BaseGraphState<T>>) => {
   const refine = async (state: BaseGraphState<T>): Promise<BaseGraphState<T>> => {
     logger?.debug(() => '---REFINE---');
@@ -70,10 +88,18 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         () => `refine node is invoking the chain (${llmType}), attempt ${generationAttempts}`
       );
 
-      const rawResponse = (await chain.invoke({
-        format_instructions: formatInstructions,
-        query,
-      })) as unknown as string;
+      const rawResponse = completeWithTemplate
+        ? await completeWithTemplate(
+            attackDiscoveryRefineTemplateRequest({
+              alerts: getAnonymizedDocsFromState(state),
+              combinedRefinements,
+              unrefinedResults,
+            })
+          )
+        : ((await chain.invoke({
+            format_instructions: formatInstructions,
+            query,
+          })) as unknown as string);
 
       // LOCAL MUTATION:
       partialResponse = extractJson(rawResponse); // remove the surrounding ```json```
@@ -135,6 +161,27 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         refinements: [...refinements, partialResponse],
       };
     } catch (error) {
+      if (onRefusal === 'useUnrefined' && isModelRefusalError(error) && unrefinedResults != null) {
+        const fallbackMessage = logModelRefusal({
+          error,
+          generationAttempts,
+          logger,
+          message: 'using the unrefined results from the generate call',
+          nodeName: 'refine',
+        });
+
+        return {
+          ...state,
+          insights: unrefinedResults,
+          errors: [...state.errors, fallbackMessage],
+          // generationAttempts is left as is: the run has its results, so this call must not count towards the
+          // retry limit. `invokeAttackDiscoveryGraph` runs `throwIfErrorCountsExceeded` after the graph finishes, and it
+          // throws once the attempts reach the limit even when there are discoveries, which would discard these results.
+        };
+      }
+
+      handleModelRefusal({ error, logger, nodeName: 'refine', state });
+
       const parsingError = `refine node is unable to parse (${llm._llmType()}) response from attempt ${generationAttempts}; (this may be an incomplete response from the model): ${error}`;
       logger?.debug(() => parsingError); // logged at debug level because the error is expected when the model returns an incomplete response
 

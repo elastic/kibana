@@ -9,7 +9,14 @@ import React from 'react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { screen, act } from '@testing-library/react';
 import 'jest-canvas-mock';
+import '@kbn/code-editor-mock/jest_helper';
 import { ImportCompleteView } from './import_complete_view';
+// Load EUI and Monaco with the test file rather than inside the first test that renders the view,
+// where loading counts against the test's timeout.
+import '@elastic/eui';
+import { monaco } from '@kbn/code-editor';
+
+void monaco;
 
 jest.mock('../kibana_services', () => ({
   get: jest.fn(),

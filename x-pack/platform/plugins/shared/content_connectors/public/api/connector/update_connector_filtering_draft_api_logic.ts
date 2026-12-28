@@ -16,7 +16,7 @@ export interface PutConnectorFilteringDraftArgs {
   advancedSnippet: string;
   connectorId: string;
   filteringRules: FilteringRule[];
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export type PutConnectorFilteringDraftResponse = FilteringRules;
@@ -27,9 +27,11 @@ export const putConnectorFilteringDraft = async ({
   filteringRules,
   http,
 }: PutConnectorFilteringDraftArgs) => {
-  const route = `/internal/content_connectors/connectors/${connectorId}/filtering/draft`;
+  const route = `/internal/content_connectors/connectors/${encodeURIComponent(
+    connectorId
+  )}/filtering/draft`;
 
-  return await http?.put(route, {
+  return await http.put(route, {
     body: JSON.stringify({
       advanced_snippet: advancedSnippet,
       filtering_rules: filteringRules,

@@ -25,7 +25,7 @@ const createExtendedFieldsAttributes = (
     },
     owner: 'securitySolution',
     ...overrides,
-  } as UserActionTransformedAttributes);
+  }) as UserActionTransformedAttributes;
 
 describe('projectUserActionForSearch', () => {
   it('returns attributes unchanged when search is empty', () => {
@@ -53,7 +53,7 @@ describe('projectUserActionForSearch', () => {
           flag: true,
         },
       },
-    } as Partial<UserActionTransformedAttributes>);
+    } as unknown as Partial<UserActionTransformedAttributes>);
 
     expect(projectUserActionForSearch(attributes, 'xyzaua')).toBeNull();
   });

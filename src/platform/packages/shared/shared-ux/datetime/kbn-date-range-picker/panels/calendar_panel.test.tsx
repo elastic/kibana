@@ -16,9 +16,11 @@ import { CalendarPanel } from './calendar_panel';
 import { DATE_TYPE_ABSOLUTE, DATE_TYPE_NOW, DATE_TYPE_RELATIVE } from '../constants';
 import { formatDateRange, formatInputDateRange } from '../utils';
 import { textToTimeRange } from '../parse';
+import moment from 'moment-timezone';
 
 const mockUseDateRangePickerContext = jest.fn();
 const mockCalendarRangeSpy = jest.fn();
+const mockCalendarTimeZoneSpy = jest.fn();
 
 jest.mock('../date_range_picker_context', () => ({
   useDateRangePickerContext: () => mockUseDateRangePickerContext(),
@@ -56,22 +58,27 @@ jest.mock('../date_range_picker_panel_ui', () => ({
 /**
  * Calendar mock: renders numbered day buttons for February 2026 (days 1-28).
  * Clicking a day simulates DayPicker's range selection state machine using the
- * current `range` prop.
+ * current `range` prop, and mirrors how DayPicker types the dates it emits:
+ * a `TZDate` when a time zone is configured, a local `Date` otherwise.
  */
 jest.mock('../calendar', () => {
   const mockReact = jest.requireActual('react');
+  const { TZDate: MockTZDate } = jest.requireActual('react-day-picker');
 
   function MockCalendar({
     range,
     onRangeChange,
+    timeZone,
   }: {
     range: { from?: Date; to?: Date } | undefined;
     onRangeChange: (r: { from?: Date; to?: Date } | undefined) => void;
+    timeZone?: string;
   }) {
     mockCalendarRangeSpy(range);
+    mockCalendarTimeZoneSpy(timeZone);
 
     const handleClick = (day: number) => {
-      const date = new Date(2026, 1, day);
+      const date = timeZone ? new MockTZDate(2026, 1, day, timeZone) : new Date(2026, 1, day);
 
       if (range?.from && !range.to) {
         onRangeChange({ from: range.from, to: date });
@@ -160,9 +167,14 @@ describe('CalendarPanel', () => {
     onPresetSave.mockClear();
     setText.mockClear();
     mockCalendarRangeSpy.mockClear();
+    mockCalendarTimeZoneSpy.mockClear();
     mockUseDateRangePickerContext.mockReturnValue(
       makeContext([DATE_TYPE_ABSOLUTE, DATE_TYPE_ABSOLUTE])
     );
+  });
+
+  afterEach(() => {
+    moment.tz.setDefault();
   });
 
   describe('initialization', () => {
@@ -212,6 +224,49 @@ describe('CalendarPanel', () => {
         formatInputDateRange(feb2026(10, 0, 0, 0, 0), feb2026(10, 23, 59, 59, 999))
       );
     });
+
+    it('uses the configured time zone for the selected day boundaries and displayed range', async () => {
+      moment.tz.setDefault('Japan');
+
+      mockUseDateRangePickerContext.mockReturnValue({
+        ...makeContextNoDates(),
+        timeZone: 'Japan',
+      });
+
+      renderWithEuiTheme(<CalendarPanel />);
+
+      await clickDay(10);
+
+      expect(mockCalendarTimeZoneSpy).toHaveBeenLastCalledWith('Japan');
+
+      expect(setText).toHaveBeenLastCalledWith(
+        'Feb 10, 2026, 00:00:00.000 to Feb 10, 2026, 23:59:59.999'
+      );
+
+      const expectedStart = new Date('2026-02-10T00:00:00.000+09:00');
+      const expectedEnd = new Date('2026-02-10T23:59:59.999+09:00');
+
+      const { startDate, endDate } = mockUseDateRangePickerContext().timeRange;
+
+      expect(startDate?.getTime()).toBe(expectedStart.getTime());
+      expect(endDate?.getTime()).toBe(expectedEnd.getTime());
+    });
+
+    it('treats the Browser time zone as no time zone', async () => {
+      mockUseDateRangePickerContext.mockReturnValue({
+        ...makeContextNoDates(),
+        timeZone: 'Browser',
+      });
+
+      renderWithEuiTheme(<CalendarPanel />);
+
+      await clickDay(10);
+
+      expect(mockCalendarTimeZoneSpy).toHaveBeenLastCalledWith(undefined);
+      expect(setText).toHaveBeenLastCalledWith(
+        formatInputDateRange(feb2026(10, 0, 0, 0, 0), feb2026(10, 23, 59, 59, 999))
+      );
+    });
   });
 
   describe('date selection', () => {
@@ -257,7 +312,7 @@ describe('CalendarPanel', () => {
   });
 
   describe('timePrecision', () => {
-    it.each(['none', 's'] as const)(
+    it.each(['m', 's'] as const)(
       'keeps the full day up to 23:59:59.999 when the display precision is %s',
       async (timePrecision) => {
         mockUseDateRangePickerContext.mockReturnValue({
@@ -281,7 +336,7 @@ describe('CalendarPanel', () => {
     it('does not truncate the existing range when converting to absolute text on mount', () => {
       mockUseDateRangePickerContext.mockReturnValue({
         ...makeContext([DATE_TYPE_ABSOLUTE, DATE_TYPE_ABSOLUTE]),
-        transformOptions: { ...defaultTransformOptions, timePrecision: 'none' },
+        transformOptions: { ...defaultTransformOptions, timePrecision: 'm' },
       });
       renderWithEuiTheme(<CalendarPanel />);
 
@@ -361,7 +416,7 @@ describe('CalendarPanel', () => {
     it('calls onPresetSave with a precision-aware display label when Save as preset is checked', async () => {
       mockUseDateRangePickerContext.mockReturnValue({
         ...makeContextNoDates(),
-        transformOptions: { ...defaultTransformOptions, timePrecision: 'none' },
+        transformOptions: { ...defaultTransformOptions, timePrecision: 'm' },
       });
       renderWithEuiTheme(<CalendarPanel />);
 
@@ -370,7 +425,7 @@ describe('CalendarPanel', () => {
       await clickDay(15);
       await user.click(screen.getByRole('button', { name: 'Apply' }));
 
-      // 'none' precision drops the seconds, and the label is display-only (uses the → delimiter).
+      // 'm' precision drops the seconds, and the label is display-only (uses the → delimiter).
       expect(onPresetSave).toHaveBeenCalledWith(
         expect.objectContaining({
           label: expect.stringMatching(/^Feb 10(?:, 2026)?, 00:00 → Feb 15(?:, 2026)?, 23:59$/),

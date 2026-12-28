@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Observable } from 'rxjs';
 import { concatMap, firstValueFrom, from, of, throwError } from 'rxjs';
 import { pick } from 'lodash';
 import moment from 'moment';
@@ -18,8 +17,6 @@ import type {
   KibanaRequest,
   Logger,
   PluginInitializerContext,
-  SharedGlobalConfig,
-  StartServicesAccessor,
 } from '@kbn/core/server';
 import { catchError, map, switchMap, tap } from 'rxjs';
 import type {
@@ -29,11 +26,14 @@ import type {
   IEsSearchRequest,
   IEsSearchResponse,
   ISearchGeneric,
+  IDslPaginatedSearchOptions,
+  IDslPaginatedSearchParams,
+  ISearchMethods,
 } from '@kbn/search-types';
 import type { ExpressionsServerSetup } from '@kbn/expressions-plugin/server';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type { AsScopedOptions } from '@kbn/core-elasticsearch-server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -89,6 +89,7 @@ import {
   ESQL_ASYNC_SEARCH_STRATEGY,
   SearchMethodsService,
 } from '../../common/search';
+import { getEsQueryConfigAsync } from '../../common/es_query';
 import { getEsaggs, getEsdsl, getEssql, getEql, getEsql } from './expressions';
 import {
   getShardDelayBucketAgg,
@@ -121,12 +122,6 @@ export interface SearchServiceStartDependencies {
   fieldFormats: FieldFormatsStart;
   indexPatterns: DataViewsServerPluginStart;
   licensing?: LicensingPluginStart;
-}
-
-/** @internal */
-export interface SearchRouteDependencies {
-  getStartServices: StartServicesAccessor<{}, DataPluginStart>;
-  globalConfig$: Observable<SharedGlobalConfig>;
 }
 
 export class SearchService {
@@ -162,7 +157,7 @@ export class SearchService {
     registerSearchRoute(router, this.logger, core.executionContext);
     registerSessionRoutes(router, this.logger);
 
-    this.sessionService.setup(core, {});
+    this.sessionService.setup(core);
 
     core.http.registerRouteHandlerContext<DataRequestHandlerContext, 'search'>(
       'search',
@@ -191,7 +186,7 @@ export class SearchService {
         this.isServerless
       )
     );
-    this.registerSearchStrategy(ESQL_SEARCH_STRATEGY, esqlSearchStrategyProvider(this.logger));
+    this.registerSearchStrategy(ESQL_SEARCH_STRATEGY, esqlSearchStrategyProvider());
     this.registerSearchStrategy(
       ESQL_ASYNC_SEARCH_STRATEGY,
       esqlAsyncSearchStrategyProvider(this.initializerContext.config.get().search, this.logger)
@@ -279,7 +274,7 @@ export class SearchService {
   ): ISearchStart {
     const { elasticsearch, savedObjects, uiSettings } = core;
 
-    this.sessionService.start(core, {});
+    this.sessionService.start();
 
     const aggs = this.aggsService.start({
       fieldFormats,
@@ -336,7 +331,7 @@ export class SearchService {
 
   private registerSearchStrategy = <
     SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse<any> = IEsSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse<any> = IEsSearchResponse,
   >(
     name: string | symbol,
     strategy: ISearchStrategy<SearchStrategyRequest, SearchStrategyResponse>
@@ -347,7 +342,7 @@ export class SearchService {
 
   private getSearchStrategy = <
     SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
   >(
     name: string | symbol = ENHANCED_ES_SEARCH_STRATEGY
   ): ISearchStrategy<SearchStrategyRequest, SearchStrategyResponse> => {
@@ -361,7 +356,7 @@ export class SearchService {
 
   private search = <
     SearchStrategyRequest extends IKibanaSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse,
   >(
     deps: SearchStrategyDependencies,
     request: SearchStrategyRequest,
@@ -574,18 +569,24 @@ export class SearchService {
       };
       const search = <
         SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-        SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+        SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
       >(
         searchRequest: SearchStrategyRequest,
         options: ISearchOptions = {}
       ) => this.search<SearchStrategyRequest, SearchStrategyResponse>(deps, searchRequest, options);
 
-      const searchMethodsService = new SearchMethodsService(search as ISearchGeneric);
+      // The search methods poll here until a search completes, so the signal of their caller cancels it
+      const searchMethodsService = new SearchMethodsService(
+        ((searchRequest, options) =>
+          search(searchRequest, { ...options, cancelOnAbort: true })) as ISearchGeneric,
+        { getEsQueryConfig: () => getEsQueryConfigAsync(deps.uiSettingsClient) }
+      );
 
       return {
         search,
         dsl: (params, options) => searchMethodsService.dsl(params, options),
-        dslPaginated: (params, options) => searchMethodsService.dslPaginated(params, options),
+        dslPaginated: ((params: IDslPaginatedSearchParams, options?: IDslPaginatedSearchOptions) =>
+          searchMethodsService.dslPaginated(params, options)) as ISearchMethods['dslPaginated'],
         esql: (params, options) => searchMethodsService.esql(params, options),
         eql: (params, options) => searchMethodsService.eql(params, options),
         sql: (params, options) => searchMethodsService.sql(params, options),

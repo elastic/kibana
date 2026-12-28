@@ -19,17 +19,17 @@ export const AlertTimelineStatsRow: React.FC<AlertTimelineStatsRowProps> = ({ su
   const stats: StatItem[] = [
     {
       title: String(summary.stillOpen),
-      description: i18n.translate('xpack.alertingV2.alertTimeline.statEpisodesOpen', {
-        defaultMessage: 'Episodes open',
+      description: i18n.translate('xpack.alertingV2.alertTimeline.statAlertsOpen', {
+        defaultMessage: 'Alerts open',
       }),
-      dataTestSubj: 'alertTimelineStatEpisodesOpen',
+      dataTestSubj: 'alertTimelineStatAlertsOpen',
     },
     {
       title: String(summary.episodesStarted),
-      description: i18n.translate('xpack.alertingV2.alertTimeline.statEpisodesStarted', {
-        defaultMessage: 'Episodes started',
+      description: i18n.translate('xpack.alertingV2.alertTimeline.statAlertsStarted', {
+        defaultMessage: 'Alerts started',
       }),
-      dataTestSubj: 'alertTimelineStatEpisodesStarted',
+      dataTestSubj: 'alertTimelineStatAlertsStarted',
     },
     {
       title: String(summary.recovered),

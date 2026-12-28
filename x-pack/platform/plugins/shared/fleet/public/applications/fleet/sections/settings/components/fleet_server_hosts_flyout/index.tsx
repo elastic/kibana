@@ -36,8 +36,6 @@ import type { FleetServerHost, FleetProxy } from '../../../../types';
 import { TextInput } from '../form';
 import { ProxyWarning } from '../fleet_proxies_table/proxy_warning';
 
-import { ExperimentalFeaturesService } from '../../../../services';
-
 import { SSLFormSection } from './ssl_form_section';
 import { useFleetServerHostsForm } from './use_fleet_server_host_form';
 
@@ -66,7 +64,6 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
     [proxies]
   );
 
-  const { enableSSLSecrets } = ExperimentalFeaturesService.get();
   const [isConvertedToSecret, setIsConvertedToSecret] = React.useState({
     sslKey: false,
     sslESKey: false,
@@ -75,13 +72,11 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
 
   const fleetStatus = useFleetStatus();
   const useOutputSecretsStorage = fleetStatus.isSecretsStorageEnabled ?? false;
-  const useSSLSecretsStorage = enableSSLSecrets
-    ? fleetStatus.isSSLSecretsStorageEnabled ?? false
-    : false;
+  const useSSLSecretsStorage = fleetStatus.isSSLSecretsStorageEnabled ?? false;
 
   useEffect(() => {
     // populate the secret input with the value of the plain input in order to re-save the key with secret storage
-    if (useSSLSecretsStorage && enableSSLSecrets) {
+    if (useSSLSecretsStorage) {
       if (inputs.sslKeyInput.value && !inputs.sslKeySecretInput.value) {
         inputs.sslKeySecretInput.setValue(inputs.sslKeyInput.value);
         inputs.sslKeyInput.clear();
@@ -110,7 +105,6 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
     inputs.sslAgentKeySecretInput,
     useSSLSecretsStorage,
     useOutputSecretsStorage,
-    enableSSLSecrets,
   ]);
 
   return (
@@ -286,7 +280,7 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
           <EuiSpacer size="l" />
           <SSLFormSection
             inputs={inputs}
-            useSSLSecretsStorage={enableSSLSecrets && useSSLSecretsStorage}
+            useSSLSecretsStorage={useSSLSecretsStorage}
             useOutputSecretsStorage={useOutputSecretsStorage}
             isConvertedToSecret={isConvertedToSecret}
           />

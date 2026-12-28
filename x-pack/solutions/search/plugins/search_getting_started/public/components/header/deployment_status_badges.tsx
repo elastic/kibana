@@ -18,7 +18,8 @@ export const DeploymentStatusBadges: React.FC = () => {
   const {
     services: { cloud, kibanaVersion },
   } = useKibana();
-  const isTrial = cloud?.isInTrial() ?? false;
+  // Serverless shows the trial badge in the Chrome header instead
+  const isTrial = (cloud?.isInTrial() && !cloud.isServerlessEnabled) ?? false;
 
   return (
     <EuiFlexGroup
@@ -37,8 +38,8 @@ export const DeploymentStatusBadges: React.FC = () => {
             cloud?.isServerlessEnabled
               ? docLinks.serverlessReleaseNotes
               : cloud?.isCloudEnabled
-              ? docLinks.hostedCloudReleaseNotes
-              : docLinks.releaseNotes
+                ? docLinks.hostedCloudReleaseNotes
+                : docLinks.releaseNotes
           }
           kibanaVersion={
             !cloud?.isServerlessEnabled

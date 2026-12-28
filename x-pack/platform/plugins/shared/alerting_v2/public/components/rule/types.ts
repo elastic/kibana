@@ -16,9 +16,10 @@ export type RuleSummaryData = Pick<
   | 'schedule'
   | 'time_field'
   | 'grouping'
+  | 'reason'
   | 'state_transition'
-  | 'recovery_strategy'
-  | 'no_data_strategy'
+  | 'recovery'
+  | 'no_data'
   | 'artifacts'
 >;
 

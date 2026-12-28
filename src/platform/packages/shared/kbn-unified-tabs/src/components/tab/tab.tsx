@@ -53,14 +53,12 @@ export interface TabProps {
   onSelect: (item: TabItem) => Promise<void>;
   onClose: ((item: TabItem) => Promise<void>) | undefined;
   onSelectedTabKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => Promise<void>;
+  /** Moves focus to the selected tab, the only one that handles tab keyboard navigation. */
+  focusSelectedTab?: () => void;
   disableCloseButton?: boolean;
   disableInlineLabelEditing?: boolean;
   disableDragAndDrop?: boolean;
 }
-
-const closeButtonLabel = i18n.translate('unifiedTabs.closeTabButton', {
-  defaultMessage: 'Close tab',
-});
 
 const unsavedChangesIndicatorTitle = i18n.translate('unifiedTabs.unsavedChangesTabIndicatorTitle', {
   defaultMessage: 'Unsaved changes',
@@ -85,11 +83,16 @@ export const Tab: React.FC<TabProps> = (props) => {
     onSelect,
     onClose,
     onSelectedTabKeyDown,
+    focusSelectedTab,
     disableCloseButton = false,
     disableInlineLabelEditing = false,
     disableDragAndDrop = false,
   } = props;
   const { euiTheme } = useEuiTheme();
+  const closeButtonLabel = i18n.translate('unifiedTabs.closeTabButton', {
+    defaultMessage: 'Close tab {tabLabel}',
+    values: { tabLabel: item.label },
+  });
   const tabLabelId = useGeneratedHtmlId({ prefix: 'tabLabel' });
   const tabInteractiveElementRef = useRef<HTMLDivElement | null>(null);
   const [isInlineEditActive, setIsInlineEditActive] = useState<boolean>(false);
@@ -184,12 +187,41 @@ export const Tab: React.FC<TabProps> = (props) => {
     [isSelected, isDragging, onSelectEvent, setActionPopover, onSelectedTabKeyDown]
   );
 
+  // The Actions and Close buttons sit outside the tab, so Escape returns focus to the tablist,
+  // where the arrow keys switch tabs. The Escape is consumed here: otherwise it would also reach
+  // the window-level listeners of a surrounding flyout or modal and close it, although the user
+  // only meant to leave the tab actions. The tab preview is dismissed explicitly, since its own
+  // window-level Escape listener no longer sees the event.
+  const onTabActionsKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const { key, target, currentTarget } = event;
+      // Escape inside portaled content, e.g. the open Actions menu, is handled by that content
+      const isFromTabActions = target instanceof Node && currentTarget.contains(target);
+
+      if (key !== keys.ESCAPE || !isFromTabActions) {
+        return;
+      }
+
+      event.stopPropagation();
+      hidePreview();
+
+      if (isSelected || !focusSelectedTab) {
+        tabInteractiveElementRef.current?.focus();
+        return;
+      }
+
+      focusSelectedTab();
+    },
+    [isSelected, focusSelectedTab, hidePreview]
+  );
+
   const fontWeight = isSelected ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular;
 
   const { tabLabelRef, tabLabelWidth, tabLabelTextWidth } = useTabLabelWidth({
     item,
     tabsSizeConfig,
     fontWeight,
+    isUnsaved,
   });
 
   useEffect(() => {
@@ -293,7 +325,7 @@ export const Tab: React.FC<TabProps> = (props) => {
         </div>
       </div>
       {!isInlineEditActive && (
-        <div className="unifiedTabs__tabActions">
+        <div className="unifiedTabs__tabActions" onKeyDown={onTabActionsKeyDown}>
           <EuiFlexGroup responsive={false} direction="row" gutterSize="none">
             {!!getTabMenuItems && (
               <EuiFlexItem grow={false} className="unifiedTabs__tabMenuBtn">
@@ -393,13 +425,15 @@ function getTabContainerCss(
       color: ${euiTheme.colors.text};
     }
 
-    ${!isSelected
-      ? `
+    ${
+      !isSelected
+        ? `
       &:hover .unifiedTabs__tabLabelText {
         color: ${euiTheme.colors.primary};
       }
     `
-      : ''}
+        : ''
+    }
 
     &:hover,
     &:focus-within {

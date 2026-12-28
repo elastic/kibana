@@ -72,6 +72,12 @@ export const schema = Joi.object()
      * pre-creating the Elasticsearch Security indexes via SAML authentication.
      */
     prebootOnly: Joi.boolean().default(false),
+    /**
+     * Set when the Kibana config deliberately has no SAML provider, so the SAML login that Scout
+     * runs after startup to pre-create the Elasticsearch Security indexes cannot work. Scout skips
+     * that step, and the indexes are created on first use.
+     */
+    skipSecurityIndexPreCreation: Joi.boolean().default(false),
     servers: Joi.object()
       .keys({
         kibana: urlPartsSchema(),
@@ -108,6 +114,8 @@ export const schema = Joi.object()
         resources: Joi.array().items(Joi.string()).default([]),
         uiam: Joi.boolean().default(false),
         uiamOAuth: Joi.boolean().default(false),
+        uiamEphemeralTokenExpiration: Joi.string(),
+        uiamAccessTokenExpiration: Joi.string(),
         cps: Joi.boolean().default(false),
       })
       .default(),

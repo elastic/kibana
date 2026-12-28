@@ -8,7 +8,7 @@
  */
 
 import { QueryStringManager } from './query_string_manager';
-import { Storage } from '@kbn/kibana-utils-plugin/public/storage';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { Query, AggregateQuery } from '../../../common/query';

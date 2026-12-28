@@ -42,6 +42,7 @@ export const registerFleetSetupRoute = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: SETUP_API_ROUTE,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -113,6 +114,7 @@ export const GetAgentsSetupResponseSchema = schema.object(
     is_secrets_storage_enabled: schema.maybe(schema.boolean()),
     is_ssl_secrets_storage_enabled: schema.maybe(schema.boolean()),
     is_action_secrets_storage_enabled: schema.maybe(schema.boolean()),
+    is_fips_enabled: schema.maybe(schema.boolean()),
   },
   {
     meta: {
@@ -127,6 +129,7 @@ export const registerCreateFleetSetupRoute = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: AGENTS_SETUP_API_ROUTES.CREATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -176,6 +179,7 @@ export const registerGetFleetStatusRoute = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: AGENTS_SETUP_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [

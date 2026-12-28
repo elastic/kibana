@@ -12,13 +12,15 @@ import { MAX_AI_INDEX_DESCRIPTION_LENGTH } from '../../../common/constants';
 import { getTextInputHardMaxLength } from '../utils/validate_text_input';
 
 const descriptionHelpText = i18n.translate('xpack.contextEngine.aiIndexDescription.helpText', {
-  defaultMessage: 'Optional — describe what this AI index is for.',
+  defaultMessage:
+    'Important: This description shapes generated automation workflows and helps agents decide when the index is relevant.',
 });
 
 const descriptionPlaceholder = i18n.translate(
-  'xpack.contextEngine.aiIndexDescription.placeholder',
+  'xpack.contextEngine.aiIndexDescription.placeholderKnowledgeDocuments',
   {
-    defaultMessage: 'Describe what this AI index is for.',
+    defaultMessage:
+      'Describe what this AI index is for and the information its knowledge documents contain. Include example questions they should help answer and any known gaps in that information.',
   }
 );
 
@@ -31,6 +33,9 @@ interface AiIndexDescriptionFieldProps {
   onChange: (value: string) => void;
   error?: string;
   warning?: string;
+  isDisabled?: boolean;
+  /** Set to false where the surrounding layout already explains the field. */
+  hasHelpText?: boolean;
   'data-test-subj': string;
 }
 
@@ -39,20 +44,26 @@ export const AiIndexDescriptionField = ({
   onChange,
   error,
   warning,
+  isDisabled = false,
+  hasHelpText = true,
   'data-test-subj': dataTestSubj,
 }: AiIndexDescriptionFieldProps) => (
   <EuiFormRow
     fullWidth
     isInvalid={error !== undefined}
     error={error}
-    helpText={error === undefined ? warning ?? descriptionHelpText : undefined}
+    helpText={
+      error === undefined ? (warning ?? (hasHelpText ? descriptionHelpText : undefined)) : undefined
+    }
   >
     <EuiTextArea
       fullWidth
+      rows={3}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       maxLength={getTextInputHardMaxLength(MAX_AI_INDEX_DESCRIPTION_LENGTH)}
       isInvalid={error !== undefined}
+      disabled={isDisabled}
       data-test-subj={dataTestSubj}
       placeholder={descriptionPlaceholder}
       aria-label={descriptionAriaLabel}

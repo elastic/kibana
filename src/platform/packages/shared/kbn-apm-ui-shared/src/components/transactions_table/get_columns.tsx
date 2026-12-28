@@ -26,7 +26,11 @@ import { RIGHT_ALIGNMENT } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { LatencyAggregationType } from '@kbn/apm-types';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import { TRANSACTIONS_TABLE_EBT_ACTIONS, TRANSACTIONS_TABLE_EBT_ELEMENTS } from './ebt_constants';
+import {
+  TRANSACTIONS_TABLE_EBT_ACTIONS,
+  TRANSACTIONS_TABLE_EBT_DETAILS,
+  TRANSACTIONS_TABLE_EBT_ELEMENTS,
+} from './ebt_constants';
 import { asMillisecondDuration, asTransactionRate } from '../../utils/formatters/duration';
 import { asPercent } from '../../utils/formatters/numeric';
 import { Sparkline } from '../sparkline';
@@ -112,6 +116,7 @@ function MetricCell({
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <Sparkline
+          compact
           color={color}
           series={series?.value ?? null}
           comparisonSeries={series?.comparison}
@@ -259,11 +264,13 @@ export function getBuiltInColumns({
           );
         }
         const nameHref = nameInteraction?.href?.(item);
-        const ebtNameProps = getEbtProps({
-          action: TRANSACTIONS_TABLE_EBT_ACTIONS.VIEW_TRANSACTION_GROUP,
-          element: nameInteraction?.ebt?.element ?? TRANSACTIONS_TABLE_EBT_ELEMENTS.ROW_NAME,
-        });
+        const ebtElement =
+          nameInteraction?.ebt?.element ?? TRANSACTIONS_TABLE_EBT_ELEMENTS.ROW_NAME;
         if (nameHref) {
+          const ebtNameProps = getEbtProps({
+            action: TRANSACTIONS_TABLE_EBT_ACTIONS.VIEW_TRANSACTION_GROUP,
+            element: ebtElement,
+          });
           return (
             <div style={outerStyle}>
               <EuiToolTip content={item.name} display="block">
@@ -276,6 +283,13 @@ export function getBuiltInColumns({
         }
         if (nameInteraction?.onClick) {
           const isExpanded = nameInteraction.isExpanded?.(item) ?? false;
+          const ebtNameProps = getEbtProps({
+            action: TRANSACTIONS_TABLE_EBT_ACTIONS.VIEW_TRANSACTION_GROUP,
+            element: ebtElement,
+            detail: isExpanded
+              ? TRANSACTIONS_TABLE_EBT_DETAILS.CLOSE
+              : TRANSACTIONS_TABLE_EBT_DETAILS.OPEN,
+          });
           const expandLabel = isExpanded
             ? i18n.translate('apmUiShared.transactionsTable.collapseTransactionAriaLabel', {
                 defaultMessage: 'Close transaction details',
@@ -328,8 +342,8 @@ export function getBuiltInColumns({
       sortable: ({ latency }: TransactionGroup) => latency.value ?? -Infinity,
       name: getLatencyColumnLabel(latencyAggregationType),
       align: RIGHT_ALIGNMENT,
-      width: showSparklines ? '15em' : '10em',
-      maxWidth: showSparklines ? '15em' : '10em',
+      width: showSparklines ? '13em' : '8em',
+      maxWidth: showSparklines ? '13em' : '8em',
       className: 'eui-textNoWrap',
       render: (_: unknown, { latency }: TransactionGroup) => (
         <MetricCell
@@ -349,8 +363,8 @@ export function getBuiltInColumns({
         defaultMessage: 'Throughput',
       }),
       align: RIGHT_ALIGNMENT,
-      width: showSparklines ? '15em' : '10em',
-      maxWidth: showSparklines ? '15em' : '10em',
+      width: showSparklines ? '13em' : '8em',
+      maxWidth: showSparklines ? '13em' : '8em',
       className: 'eui-textNoWrap',
       render: (_: unknown, { throughput }: TransactionGroup) => (
         <MetricCell
@@ -367,8 +381,8 @@ export function getBuiltInColumns({
       field: 'errorRate',
       sortable: ({ errorRate }: TransactionGroup) => errorRate.value ?? -Infinity,
       align: RIGHT_ALIGNMENT,
-      width: showSparklines ? '15em' : '10em',
-      maxWidth: showSparklines ? '15em' : '10em',
+      width: showSparklines ? '13em' : '8em',
+      maxWidth: showSparklines ? '13em' : '8em',
       className: 'eui-textNoWrap',
       name: i18n.translate('apmUiShared.transactionsTable.errorRateColumnLabel', {
         defaultMessage: 'Failed transaction rate',

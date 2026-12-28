@@ -104,7 +104,7 @@ describe('resolveV2Template', () => {
         getAuthors: jest.fn(),
         ...impl,
       },
-    } as unknown as CasesClient);
+    }) as unknown as CasesClient;
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -115,7 +115,32 @@ describe('resolveV2Template', () => {
 
     const result = await resolveV2Template(client, 't1', '1', 'securitySolution', mockLogger);
     expect(result).not.toBeNull();
-    expect(result?.name).toBe('Child Template');
+    expect(result?.definition.name).toBe('Child Template');
+    expect(result?.templateVersion).toBe(1);
+  });
+
+  it("resolves the newest version when templateVersion is 'latest'", async () => {
+    const getTemplate = jest
+      .fn()
+      .mockResolvedValue(makeTemplateSO('t1', childYaml, { templateVersion: 5 }));
+    const client = makeClient({ getTemplate });
+
+    const result = await resolveV2Template(client, 't1', 'latest', 'securitySolution', mockLogger);
+
+    expect(getTemplate).toHaveBeenCalledWith('t1', undefined, { includeDeleted: false });
+    expect(result?.templateVersion).toBe(5);
+  });
+
+  it('requests the exact version when a numeric templateVersion is pinned', async () => {
+    const getTemplate = jest
+      .fn()
+      .mockResolvedValue(makeTemplateSO('t1', childYaml, { templateVersion: 2 }));
+    const client = makeClient({ getTemplate });
+
+    const result = await resolveV2Template(client, 't1', '2', 'securitySolution', mockLogger);
+
+    expect(getTemplate).toHaveBeenCalledWith('t1', '2', { includeDeleted: false });
+    expect(result?.templateVersion).toBe(2);
   });
 
   it('returns null and logs warn when template not found', async () => {
@@ -186,7 +211,7 @@ describe('resolveV2TemplateForLegacyKey', () => {
           total: templates.length,
         }),
       },
-    } as unknown as CasesClient);
+    }) as unknown as CasesClient;
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -325,7 +350,7 @@ describe('buildExtendedFieldsFromTemplate', () => {
           .fn()
           .mockResolvedValue({ fieldDefinitions: defs, total: defs.length }),
       },
-    } as unknown as CasesClient);
+    }) as unknown as CasesClient;
 
   it('returns an empty map when the definition has no fields', async () => {
     const result = await buildExtendedFieldsFromTemplate(

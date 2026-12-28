@@ -17,7 +17,9 @@ import type {
   EmbeddableComponentProps,
   LensEmbeddableInput,
   LensEmbeddableOutput,
+  TypedLensByValueInput,
 } from '@kbn/lens-plugin/public';
+import type { TimeRange } from '@kbn/es-query';
 import type { Datatable, DefaultInspectorAdapters } from '@kbn/expressions-plugin/common';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import { apiPublishesEsql } from '@kbn/presentation-publishing';
@@ -26,6 +28,7 @@ import type { RequestStatus } from '@kbn/inspector-plugin/public';
 import type { IKibanaSearchResponse } from '@kbn/search-types';
 import type { estypes } from '@elastic/elasticsearch';
 import { useStableCallback } from '@kbn/react-hooks';
+import type { DataSource } from '@kbn/data-source';
 import { Histogram } from './histogram';
 import type {
   UnifiedHistogramBucketInterval,
@@ -34,6 +37,7 @@ import type {
   UnifiedHistogramFetch$,
   UnifiedHistogramFetchParams,
   UnifiedHistogramHitsContext,
+  UnifiedHistogramLensActionsOptions,
   UnifiedHistogramServices,
   UnifiedHistogramSuggestionContext,
   LensVisServiceState,
@@ -50,6 +54,13 @@ import { removeTablesFromLensAttributes } from '../../utils/lens_vis_from_table'
 import { useLensProps } from './hooks/use_lens_props';
 import { buildBucketInterval } from './utils/build_bucket_interval';
 import { ChartSectionTemplate } from './chart_section_template';
+
+/** What the chart shows, for consumers adding their own toolbar actions. */
+export interface UnifiedHistogramChartActionContext {
+  /** The Lens attributes without their embedded ES|QL result tables. */
+  attributes: TypedLensByValueInput['attributes'];
+  relativeTimeRange: TimeRange;
+}
 
 export interface UnifiedHistogramChartProps {
   isChartAvailable: boolean;
@@ -75,7 +86,13 @@ export interface UnifiedHistogramChartProps {
   onFilter?: LensEmbeddableInput['onFilter'];
   onBrushEnd?: LensEmbeddableInput['onBrushEnd'];
   withDefaultActions?: EmbeddableComponentProps['withDefaultActions'];
+  withLensActions?: boolean;
+  lensActionsOptions?: UnifiedHistogramLensActionsOptions;
   onApiAvailable?: EmbeddableComponentProps['onApiAvailable'];
+  /** Extra toolbar buttons for the rendered chart. */
+  getAdditionalActions?: (
+    context: UnifiedHistogramChartActionContext
+  ) => IconButtonGroupProps['buttons'];
 }
 
 const RequestStatusError: typeof RequestStatus.ERROR = 2;
@@ -100,6 +117,9 @@ export function UnifiedHistogramChart({
   onTotalHitsChange,
   onChartLoad,
   onApiAvailable: consumerOnApiAvailable,
+  withLensActions = true,
+  lensActionsOptions,
+  getAdditionalActions,
   ...histogramProps
 }: UnifiedHistogramChartProps) {
   const lensVisServiceCurrentSuggestionContext = lensVisServiceState.currentSuggestionContext;
@@ -146,19 +166,18 @@ export function UnifiedHistogramChart({
   }, [visContext?.attributes]);
 
   const {
-    dataView,
+    dataSource,
     query,
     timeRange,
     relativeTimeRange,
     abortController,
-    columns,
     controlsState,
-    isESQLQuery: isPlainRecord,
     breakdown,
   } = fetchParams;
+  const isEsql = dataSource.kind === 'esql';
   const hasLensSuggestions = Boolean(
-    isPlainRecord &&
-      lensVisServiceCurrentSuggestionContext?.type === UnifiedHistogramSuggestionType.lensSuggestion
+    isEsql &&
+    lensVisServiceCurrentSuggestionContext?.type === UnifiedHistogramSuggestionType.lensSuggestion
   );
 
   useTotalHits({
@@ -191,7 +210,7 @@ export function UnifiedHistogramChart({
       }
 
       const adapterTables = adapters?.tables?.tables;
-      const totalHits = computeTotalHits(hasLensSuggestions, adapterTables, isPlainRecord);
+      const totalHits = computeTotalHits(hasLensSuggestions, adapterTables, dataSource);
 
       if (response?._shards?.failed || response?.timed_out) {
         onTotalHitsChange?.(UnifiedHistogramFetchStatus.error, totalHits);
@@ -205,7 +224,7 @@ export function UnifiedHistogramChart({
       if (response) {
         const newBucketInterval = buildBucketInterval({
           data: services.data,
-          dataView,
+          dataSource,
           timeInterval: chart?.timeInterval,
           timeRange,
           response,
@@ -244,39 +263,37 @@ export function UnifiedHistogramChart({
 
   const onEditVisualization = useEditVisualization({
     services,
-    dataView,
+    dataSource,
     relativeTimeRange,
     lensAttributes: visContext?.attributes,
-    isPlainRecord,
+    lensEditorOptions: lensActionsOptions?.navigation,
   });
 
   const toolbarToggleActions = useMemo(() => renderToggleActions(), [renderToggleActions]);
 
   const toolbarSelectors = useMemo(
     () => [
-      chartVisible && !isPlainRecord && !!onTimeIntervalChange ? (
+      chartVisible && !isEsql && !!onTimeIntervalChange ? (
         <TimeIntervalSelector chart={chart} onTimeIntervalChange={onTimeIntervalChange} />
       ) : null,
       <div>
         {chartVisible && breakdown && (
           <BreakdownFieldSelector
-            dataView={dataView}
+            dataSource={dataSource}
             breakdown={breakdown}
             onBreakdownFieldChange={onBreakdownFieldChange}
-            esqlColumns={isPlainRecord ? columns : undefined}
           />
         )}
       </div>,
     ],
     [
       chartVisible,
-      isPlainRecord,
+      isEsql,
       onTimeIntervalChange,
       chart,
       breakdown,
-      dataView,
+      dataSource,
       onBreakdownFieldChange,
-      columns,
     ]
   );
 
@@ -291,7 +308,7 @@ export function UnifiedHistogramChart({
   const LensSaveModalComponent = services.lens.SaveModalComponent;
 
   const canCustomizeVisualization =
-    isPlainRecord &&
+    isEsql &&
     currentSuggestion &&
     [
       UnifiedHistogramSuggestionType.lensSuggestion,
@@ -304,7 +321,7 @@ export function UnifiedHistogramChart({
 
   const actions: IconButtonGroupProps['buttons'] = [];
 
-  if (canEditVisualizationOnTheFly) {
+  if (withLensActions && canEditVisualizationOnTheFly) {
     const editLabel = i18n.translate('unifiedHistogram.editVisualizationButton', {
       defaultMessage: 'Edit visualization',
     });
@@ -316,20 +333,20 @@ export function UnifiedHistogramChart({
       'data-test-subj': 'unifiedHistogramEditFlyoutVisualization',
       onClick: () => setIsFlyoutVisible(true),
     });
-  } else if (onEditVisualization) {
+  } else if (withLensActions && onEditVisualization) {
     const editLabel = i18n.translate('unifiedHistogram.editVisualizationButton', {
       defaultMessage: 'Edit visualization',
     });
     actions.push({
       label: editLabel,
       toolTipContent: editLabel,
-      iconType: 'lensApp',
+      iconType: 'pencil',
       'data-test-subj': 'unifiedHistogramEditVisualization',
       onClick: onEditVisualization,
     });
   }
 
-  if (canSaveVisualization) {
+  if (withLensActions && canSaveVisualization) {
     const saveLabel = i18n.translate('unifiedHistogram.saveVisualizationButton', {
       defaultMessage: 'Save visualization to dashboard',
     });
@@ -340,6 +357,15 @@ export function UnifiedHistogramChart({
       'data-test-subj': 'unifiedHistogramSaveVisualization',
       onClick: () => setIsSaveModalVisible(true),
     });
+  }
+
+  if (getAdditionalActions && visContext?.attributes) {
+    actions.push(
+      ...getAdditionalActions({
+        attributes: removeTablesFromLensAttributes(visContext.attributes).attributes,
+        relativeTimeRange,
+      })
+    );
   }
 
   return (
@@ -387,11 +413,10 @@ export function UnifiedHistogramChart({
               {lensPropsContext && (
                 <HistogramMemoized
                   services={services}
-                  dataView={dataView}
+                  dataSource={dataSource}
                   chart={chart}
                   bucketInterval={bucketInterval}
                   visContext={visContext}
-                  isPlainRecord={isPlainRecord}
                   abortController={abortController}
                   {...histogramProps}
                   {...lensPropsContext}
@@ -410,6 +435,7 @@ export function UnifiedHistogramChart({
           onClose={() => setIsSaveModalVisible(false)}
           isSaveable={false}
           controlsState={controlsState}
+          telemetrySource={lensActionsOptions?.telemetrySource}
         />
       )}
       {isFlyoutVisible && !!visContext && !!lensVisServiceCurrentSuggestionContext && (
@@ -420,7 +446,7 @@ export function UnifiedHistogramChart({
           dataLoading$={dataLoading$}
           isFlyoutVisible={isFlyoutVisible}
           setIsFlyoutVisible={setIsFlyoutVisible}
-          isPlainRecord={isPlainRecord}
+          dataSource={dataSource}
           query={query}
           currentSuggestionContext={lensVisServiceCurrentSuggestionContext}
           onSuggestionContextEdit={onSuggestionContextEdit}
@@ -438,11 +464,12 @@ const computeTotalHits = (
         [key: string]: Datatable;
       }
     | undefined,
-  isPlainRecord?: boolean
+  dataSource: DataSource
 ) => {
-  if (isPlainRecord && hasLensSuggestions) {
+  const isEsql = dataSource.kind === 'esql';
+  if (isEsql && hasLensSuggestions) {
     return Object.values(adapterTables ?? {})?.[0]?.rows?.length;
-  } else if (isPlainRecord && !hasLensSuggestions) {
+  } else if (isEsql && !hasLensSuggestions) {
     // ES|QL histogram case
     const rows = Object.values(adapterTables ?? {})?.[0]?.rows;
     if (!rows) {

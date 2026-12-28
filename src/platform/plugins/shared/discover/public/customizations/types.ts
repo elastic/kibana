@@ -9,7 +9,7 @@
 
 import type { Observable } from 'rxjs';
 import type { DataView } from '@kbn/data-views-plugin/common';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type { DiscoverCustomizationService } from './customization_service';
 import type {

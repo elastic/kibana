@@ -7,6 +7,7 @@
 
 import type { UnionToIntersection } from '@kbn/utility-types';
 import type { KibanaRequest } from '@kbn/core/server';
+import type { ExceptionListSchema, NamespaceType } from '@kbn/securitysolution-io-ts-list-types';
 
 import type {
   CreateExceptionListItemOptions,
@@ -48,7 +49,7 @@ export type ServerExtensionCallback<A extends object | void = void, R = A> = (ar
 interface ServerExtensionPointDefinition<
   T extends string,
   Args extends object | void = void,
-  Response = Args
+  Response = Args,
 > {
   type: T;
   /**
@@ -153,6 +154,29 @@ export type ExceptionsListPreDeleteItemServerExtension = ServerExtensionPointDef
   DeleteExceptionListItemOptions
 >;
 
+/**
+ * Refuses the deletion of one exception list container because detection rules reference it.
+ */
+export interface ExceptionListPreDeleteListBlocker {
+  /** Saved object `id` of the blocked list; must be one of the lists passed to the extension. */
+  id: string;
+}
+
+/**
+ * Extension point is triggered once per bulk delete, before any exception list container is
+ * deleted, with every list that passed validation. Handlers must return the data unchanged, or
+ * with entries added to `blockedLists` (at most one per list) to refuse deleting those lists;
+ * the other lists proceed. Throwing refuses the deletion of every list in `lists`.
+ */
+export type ExceptionsListPreDeleteListServerExtension = ServerExtensionPointDefinition<
+  'exceptionsListPreDeleteList',
+  {
+    lists: ExceptionListSchema[];
+    namespaceType: NamespaceType;
+    blockedLists: ExceptionListPreDeleteListBlocker[];
+  }
+>;
+
 export type ExtensionPoint =
   | ExceptionsListPreImportServerExtension
   | ExceptionsListPreCreateItemServerExtension
@@ -162,7 +186,8 @@ export type ExtensionPoint =
   | ExceptionsListPreMultiListFindServerExtension
   | ExceptionsListPreExportServerExtension
   | ExceptionsListPreSummaryServerExtension
-  | ExceptionsListPreDeleteItemServerExtension;
+  | ExceptionsListPreDeleteItemServerExtension
+  | ExceptionsListPreDeleteListServerExtension;
 
 /**
  * A Map of extension point type and associated Set of callbacks
@@ -192,7 +217,7 @@ export interface ExtensionPointStorageClientInterface {
   pipeRun<
     T extends ExtensionPoint['type'],
     D extends NarrowExtensionPointToType<T> = NarrowExtensionPointToType<T>,
-    P extends Parameters<D['callback']> = Parameters<D['callback']>
+    P extends Parameters<D['callback']> = Parameters<D['callback']>,
   >(
     extensionType: T,
     initialCallbackInput: P[0]['data'],

@@ -10,6 +10,15 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { ApiConfig, AttackDiscovery, Replacements } from '@kbn/elastic-assistant-common';
 import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
+import type { AliasedAlerts } from '@kbn/discoveries';
+import {
+  aliasAlertIds,
+  attackDiscoveryTemplateOmissionMessage,
+  capAttackDiscoveryTemplateCount,
+  resolveAttackDiscoveryTemplateCompletion,
+  restoreAlertIds,
+  restoreAlertIdsInDocuments,
+} from '@kbn/discoveries';
 import type { InferenceClient, InferenceConnectorType } from '@kbn/inference-common';
 import { ActionsClientLlm, InferenceClientLlm } from '@kbn/langchain/server';
 import type { BaseLLM } from '@langchain/core/language_models/llms';
@@ -133,6 +142,31 @@ export const invokeAttackDiscoveryGraph = async ({
     savedObjectsClient,
   });
 
+  const completeWithTemplate = await resolveAttackDiscoveryTemplateCompletion({
+    inferenceClient: isInferenceEndpoint ? inferenceClient : undefined,
+    connectorId: apiConfig.connectorId,
+    logger,
+    timeout: connectorTimeout,
+  });
+
+  // This route has no pre-supplied alerts. The graph retrieves `size` alerts and
+  // later reports that same count, so cap it before retrieval.
+  let sizeForGraph = size;
+  if (completeWithTemplate) {
+    const requestedSize = sizeForGraph;
+    sizeForGraph = capAttackDiscoveryTemplateCount(sizeForGraph) ?? sizeForGraph;
+    if (sizeForGraph < requestedSize) {
+      logger.warn(
+        attackDiscoveryTemplateOmissionMessage(requestedSize - sizeForGraph, requestedSize)
+      );
+    }
+  }
+
+  // Present the retrieved alerts to the model under short aliases and map them back after the
+  // graph, so a copy slip in a long alert id cannot make the hallucination filter drop a correct
+  // discovery.
+  const aliasState: { aliased?: AliasedAlerts } = {};
+
   const graph = getDefaultAttackDiscoveryGraph({
     alertsIndexPattern,
     anonymizationFields,
@@ -144,8 +178,14 @@ export const invokeAttackDiscoveryGraph = async ({
     onNewReplacements,
     prompts: attackDiscoveryPrompts,
     replacements: latestReplacements,
-    size,
+    size: sizeForGraph,
     start,
+    transformRetrievedDocuments: (documents) => {
+      const aliasedAlerts = aliasAlertIds(documents);
+      aliasState.aliased = aliasedAlerts;
+      return aliasedAlerts.alerts;
+    },
+    ...(completeWithTemplate ? { completeWithTemplate } : {}),
   });
 
   logger?.debug(() => 'invokeAttackDiscoveryGraph: invoking the Attack discovery graph');
@@ -178,5 +218,27 @@ export const invokeAttackDiscoveryGraph = async ({
     maxHallucinationFailures,
   });
 
-  return { anonymizedAlerts, attackDiscoveries };
+  const { aliased } = aliasState;
+  if (aliased == null) {
+    return { anonymizedAlerts, attackDiscoveries };
+  }
+
+  const { aliasToId, prefix } = aliased;
+  const { discoveries, stats } = restoreAlertIds({
+    aliasToId,
+    discoveries: attackDiscoveries,
+    prefix,
+  });
+
+  if (stats.unknown > 0 || stats.normalized > 0) {
+    logger.debug(
+      () =>
+        `Alert id aliases: ${stats.normalized} normalized, ${stats.unknown} unknown of ${aliasToId.size} aliases`
+    );
+  }
+
+  return {
+    anonymizedAlerts: restoreAlertIdsInDocuments(anonymizedAlerts, aliasToId),
+    attackDiscoveries: discoveries,
+  };
 };

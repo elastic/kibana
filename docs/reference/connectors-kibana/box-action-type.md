@@ -11,6 +11,8 @@ applies_to:
 
 The Box connector integrates with Box through the official remote MCP server at `https://mcp.box.com`. It searches files and folders, retrieves file content and metadata, and uses Box AI to answer questions about enterprise content. It uses OAuth 2.0 Authorization Code flow to authenticate.
 
+You can use this connector in **Agent Builder** and **Workflows**.
+
 ## Create connectors in {{kib}} [define-box-ui]
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
@@ -43,9 +45,6 @@ The Box connector exposes the following actions:
 
 `listFolderContent`
 :   List files and subfolders inside a specific Box folder. Use folder ID `0` for the root folder.
-
-`listRecentItems`
-:   List files and folders recently accessed or modified by the authenticated user. Useful for surfacing active content without a search query.
 
 `searchByMetadata`
 :   Search for Box files and folders using metadata template fields and a structured query expression (for example, `amount >= 100 AND currency = "USD"`).

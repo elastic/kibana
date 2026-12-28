@@ -18,32 +18,48 @@ import {
   isToolCallEvent,
   isToolResultEvent,
 } from '@kbn/agent-builder-common';
-import {
-  SIGNIFICANT_EVENTS_KI_EXTRACTION_INFERENCE_FEATURE_ID,
-  SIGNIFICANT_EVENTS_INFERENCE_PARENT_FEATURE_ID,
-} from '@kbn/significant-events-schema';
 import type { BaseFeature, IgnoredFeature } from '@kbn/significant-events-schema';
 import {
+  NIGHTSHIFT_KI_EXTRACTION_USAGE_ID,
+  NIGHTSHIFT_USAGE_PARENT_ID,
+  NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
+  NIGHTSHIFT_USAGE_PRODUCT_SOLUTION,
+} from '@kbn/nightshift-shared';
+import {
   EMPTY_TOKENS,
+  buildFeatureIdentificationUserMessage,
+  parseFinalizedFeatures,
+  serializeInferenceDocuments,
+  type RawFinalizeFeaturesParams,
   type InferenceDocument,
   type ExcludedFeatureSummary,
   type PreviouslyIdentifiedFeature,
 } from '@kbn/nightshift-ai';
 import { FEATURE_IDENTIFICATION_AGENT_ID } from '../../../agent_builder/agents/feature_identification';
 import { FINALIZE_FEATURES_TOOL_ID } from '../../../agent_builder/skills/feature_identification';
-import { parseFinalizedFeatures, type RawFinalizeFeaturesParams } from './parse_finalized_features';
-import { buildFeatureIdentificationUserMessage } from './build_user_message';
 import { chatTokenCountFromModelUsage } from './chat_token_count';
+import { getWorkflowExecutionIdFromRequest } from '../../telemetry/ebt/workflow_execution_id';
+
+/** The agent run ended without a usable result; `reason` names which way, for telemetry. */
+export class FeatureIdentificationAgentError extends Error {
+  constructor(
+    public readonly reason: 'agent_did_not_finalize' | 'invalid_finalize_output',
+    message: string
+  ) {
+    super(message);
+  }
+}
 
 export interface ExecuteFeatureIdentificationAgentOptions {
   agentBuilder: AgentBuilderPluginStart;
   request: KibanaRequest;
   connectorId: string;
-  streamName: string;
+  sourceId: string;
   sampleDocuments: InferenceDocument[];
   excludedFeatures?: ExcludedFeatureSummary[];
   previouslyIdentifiedFeatures?: PreviouslyIdentifiedFeature[];
   knownFeatureIds?: string;
+  interactionId: string;
   signal?: AbortSignal;
   logger: Logger;
 }
@@ -52,11 +68,12 @@ export async function executeFeatureIdentificationAgent({
   agentBuilder,
   request,
   connectorId,
-  streamName,
+  sourceId,
   sampleDocuments,
   excludedFeatures,
   previouslyIdentifiedFeatures = [],
   knownFeatureIds = '',
+  interactionId,
   signal,
   logger,
 }: ExecuteFeatureIdentificationAgentOptions): Promise<{
@@ -65,8 +82,8 @@ export async function executeFeatureIdentificationAgent({
   tokensUsed: ChatCompletionTokenCount;
 }> {
   const userMessage = buildFeatureIdentificationUserMessage({
-    streamName,
-    sampleDocuments: JSON.stringify(sampleDocuments),
+    sourceId,
+    sampleDocuments: serializeInferenceDocuments(sampleDocuments),
     previouslyIdentifiedFeatures:
       previouslyIdentifiedFeatures.length > 0
         ? JSON.stringify(previouslyIdentifiedFeatures)
@@ -78,8 +95,8 @@ export async function executeFeatureIdentificationAgent({
   const conversationClient = await agentBuilder.conversations.getScopedClient({ request });
   const conversation = await conversationClient.create({
     agentId: FEATURE_IDENTIFICATION_AGENT_ID,
-    title: `Feature identification: ${streamName}`.slice(0, CONVERSATION_TITLE_MAX_LENGTH),
-    accessControl: { access_mode: ConversationAccessControlMode.Private },
+    title: `Feature identification: ${sourceId}`.slice(0, CONVERSATION_TITLE_MAX_LENGTH),
+    accessControl: { access_mode: ConversationAccessControlMode.Public },
   });
 
   const { events$ } = await agentBuilder.execution.executeAgent({
@@ -94,9 +111,13 @@ export async function executeFeatureIdentificationAgent({
       storeConversation: true,
       nextInput: { message: userMessage },
       telemetryMetadata: {
-        pluginId: SIGNIFICANT_EVENTS_KI_EXTRACTION_INFERENCE_FEATURE_ID,
-        aggregateBy: SIGNIFICANT_EVENTS_INFERENCE_PARENT_FEATURE_ID,
+        pluginId: NIGHTSHIFT_KI_EXTRACTION_USAGE_ID,
+        aggregateBy: NIGHTSHIFT_USAGE_PARENT_ID,
+        productSolution: NIGHTSHIFT_USAGE_PRODUCT_SOLUTION,
+        productFeature: NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
+        interactionId,
       },
+      workflowExecutionId: getWorkflowExecutionIdFromRequest(request),
     },
   });
 
@@ -125,17 +146,23 @@ export async function executeFeatureIdentificationAgent({
       successfulFinalizeCallIds.has(event.data.tool_call_id)
   );
   if (!finalizeEvent || !isToolCallEvent(finalizeEvent)) {
-    throw new Error('Feature identification agent did not successfully call finalize_features');
+    throw new FeatureIdentificationAgentError(
+      'agent_did_not_finalize',
+      'Feature identification agent did not successfully call finalize_features'
+    );
   }
 
   const roundEvent = events.find(isRoundCompleteEvent);
   const rawParams = finalizeEvent.data.params as RawFinalizeFeaturesParams;
 
   if (!Array.isArray(rawParams.features)) {
-    throw new Error('Feature identification agent returned invalid finalize_features output');
+    throw new FeatureIdentificationAgentError(
+      'invalid_finalize_output',
+      'Feature identification agent returned invalid finalize_features output'
+    );
   }
 
-  const { features, ignoredFeatures } = parseFinalizedFeatures(rawParams, streamName, logger);
+  const { features, ignoredFeatures } = parseFinalizedFeatures(rawParams, logger);
 
   const tokensUsed: ChatCompletionTokenCount = chatTokenCountFromModelUsage(
     roundEvent?.data.round.model_usage

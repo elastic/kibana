@@ -6,11 +6,8 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { ESQLAstQueryExpression, ESQLCommand } from '@elastic/esql/types';
-import { deriveQueryType } from '@kbn/streams-schema';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import type { KIQueryGenerationEvaluator } from '../types';
-import { getQueriesFromOutput, getQueryAttempts } from '../types';
+import { getQueriesFromOutput } from '../types';
 import { parseEsqlStrict } from '../parse_esql_strict';
 
 type MatchOutcome = 'matched' | 'empty' | 'unknown';
@@ -26,27 +23,9 @@ interface SyntaxDetail {
   executionError?: string;
 }
 
-// Ungrouped STATS always returns one row; only STATS with BY has a valid row-count signal.
-const statsHasGrouping = (root: ESQLAstQueryExpression): boolean => {
-  const statsCmd = root.commands.find(
-    (cmd): cmd is ESQLCommand => 'name' in cmd && cmd.name === 'stats'
-  );
-  if (!statsCmd) {
-    return false;
-  }
-  return statsCmd.args.some(
-    (arg) =>
-      !Array.isArray(arg) &&
-      'type' in arg &&
-      arg.type === 'option' &&
-      'name' in arg &&
-      arg.name === 'by'
-  );
-};
-
 /**
  * Two-tier ES|QL validation: strict AST parse + ES execution. Hit rate is
- * scored by declared `expects_matches` intent; ungrouped STATS is `unknown`.
+ * scored by declared `expects_matches` intent.
  */
 export const createSyntaxValidationEvaluator = (
   esClient: ElasticsearchClient,
@@ -104,12 +83,7 @@ export const createSyntaxValidationEvaluator = (
           detail.hasHits = true;
         }
         if (strictParse.parsed) {
-          const queryType = deriveQueryType(query.esql);
-          if (queryType === QUERY_TYPE_STATS && !statsHasGrouping(strictParse.root)) {
-            executionOutcome = 'unknown';
-          } else {
-            executionOutcome = detail.hasHits ? 'matched' : 'empty';
-          }
+          executionOutcome = detail.hasHits ? 'matched' : 'empty';
         }
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);
@@ -134,8 +108,8 @@ export const createSyntaxValidationEvaluator = (
           proactiveMatchedCount++;
         }
       } else {
-        // Unreachable while the eval runs with `requireQueryIntent`, which rejects intent-less
-        // queries before they are accepted. Kept as an invariant: non-zero means that broke.
+        // Intent is eval-only metadata. Production accepts its omission, so report natural model
+        // compliance here without forcing an additional repair turn.
         acceptedWithoutIntentCount++;
       }
 
@@ -179,15 +153,6 @@ export const createSyntaxValidationEvaluator = (
 
     const declaredProactiveRate = queries.length > 0 ? declaredProactiveCount / queries.length : 0;
 
-    // How often the model actually omitted intent. Accepted queries cannot show this under
-    // `requireQueryIntent`, so it has to come from the rejected attempts.
-    // Reported, not scored: omitting intent is a tool-usage fault, so folding it into the syntax
-    // score would move a number that is not about syntax.
-    const attempts = getQueryAttempts(output);
-    const missingIntentAttemptCount = attempts?.filter(
-      (attempt) => attempt.failureReason === 'missing_intent'
-    ).length;
-
     return {
       score,
       explanation:
@@ -206,7 +171,6 @@ export const createSyntaxValidationEvaluator = (
         declaredProactiveRate,
         proactiveMatchedCount,
         acceptedWithoutIntentCount,
-        missingIntentAttemptCount: missingIntentAttemptCount ?? null,
         hitRateDenominator,
         queries: details,
       },

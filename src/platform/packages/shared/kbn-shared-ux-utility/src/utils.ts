@@ -16,6 +16,29 @@ export const hasActiveModifierKey = (event: MouseEvent): boolean => {
   return event.metaKey || event.altKey || event.ctrlKey || event.shiftKey;
 };
 
+export interface LinkClickProps<T extends Element = Element> {
+  readonly href: string | undefined;
+  readonly onClick: (event: MouseEvent<T>) => void;
+}
+
+/**
+ * Makes an element with an href run onClick on plain left clicks, and keep native link behavior otherwise.
+ */
+export const getLinkClickProps = <T extends Element = Element>({
+  href,
+  onClick,
+}: {
+  readonly href?: string;
+  readonly onClick: (event: MouseEvent<T>) => void;
+}): LinkClickProps<T> => ({
+  href,
+  onClick: (event) => {
+    if (event.defaultPrevented || event.button !== 0 || hasActiveModifierKey(event)) return;
+    event.preventDefault();
+    onClick(event);
+  },
+});
+
 /**
  * Returns the closest anchor (`<a>`) element in the element parents (self included) up
  * to the given container (excluded), or undefined if none is found.

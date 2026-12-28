@@ -1,5 +1,5 @@
 {
-  "sha1": "b0b66f0dd511ef50ca20f710ecfe840b83c49fd8",
+  "sha1": "c001289e781e5fb50a71009358fb365983a3a452",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,8 +16,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 24,
-        "column": 30
+        "line": 25,
+        "column": 43
       }
     },
     {
@@ -32,8 +32,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 32,
-        "column": 25
+        "line": 33,
+        "column": 11
       }
     },
     {
@@ -48,8 +48,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 45,
-        "column": 18
+        "line": 46,
+        "column": 10
       }
     },
     {
@@ -64,8 +64,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 54,
-        "column": 7
+        "line": 55,
+        "column": 25
       }
     },
     {
@@ -80,8 +80,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 63,
-        "column": 13
+        "line": 64,
+        "column": 25
       }
     },
     {
@@ -96,8 +96,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 76,
-        "column": 25
+        "line": 77,
+        "column": 11
       }
     },
     {
@@ -113,22 +113,6 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
         "line": 97,
-        "column": 25
-      }
-    },
-    {
-      "id": "fbc74590a1185af-c3d465fbd81d999",
-      "title": "Host Onboarding navigating to /host/linux redirects to the V1 landing root when V2 is disabled",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/host_flow.spec.ts",
-        "line": 108,
         "column": 13
       }
     },
@@ -144,8 +128,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/kubernetes_flow.spec.ts",
-        "line": 27,
-        "column": 30
+        "line": 28,
+        "column": 43
       }
     },
     {
@@ -160,8 +144,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/kubernetes_flow.spec.ts",
-        "line": 34,
-        "column": 11
+        "line": 35,
+        "column": 7
       }
     },
     {
@@ -176,8 +160,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/kubernetes_flow.spec.ts",
-        "line": 45,
-        "column": 7
+        "line": 46,
+        "column": 18
       }
     },
     {
@@ -192,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/onboarding_ui_validation.spec.ts",
-        "line": 19,
-        "column": 5
+        "line": 22,
+        "column": 8
       }
     },
     {
@@ -207,7 +191,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/onboarding_ui_validation.spec.ts",
-        "line": 37,
+        "line": 38,
         "column": 15
       }
     },
@@ -222,8 +206,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/onboarding_ui_validation.spec.ts",
-        "line": 55,
-        "column": 20
+        "line": 57,
+        "column": 18
       }
     },
     {
@@ -237,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/onboarding_ui_validation.spec.ts",
-        "line": 73,
-        "column": 13
+        "line": 74,
+        "column": 38
       }
     },
     {
@@ -250,8 +234,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability_onboarding/test/scout/ui/tests/onboarding_ui_validation.spec.ts",
-        "line": 94,
-        "column": 18
+        "line": 96,
+        "column": 12
       }
     }
   ]

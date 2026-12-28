@@ -38,10 +38,13 @@ import {
 } from '@kbn/mock-idp-utils';
 
 import { initializeUiamContainers, runUiamContainer, getUiamContainers } from './docker_uiam';
+import { publishLoopbackPort } from './publish_loopback_port';
 import { getServerlessImageTag, getCommitUrl } from './extract_image_info';
 import { readStringSecrets } from './read_string_secrets';
+import { readFileSecrets } from './read_file_secrets';
 import { waitForSecurityIndex } from './wait_for_security_index';
 import { createCliError } from '../errors';
+import { isAllowedSnapshotUrl } from '../artifact';
 import { shouldPreferCachedSnapshot } from './find_local_cached_snapshot';
 import type { EsClusterExecOptions } from '../cluster_exec_options';
 import {
@@ -54,6 +57,7 @@ import {
   SERVERLESS_SECRETS_SSL_PATH,
   SERVERLESS_ROLES_ROOT_PATH,
   SERVERLESS_OPERATOR_PATH,
+  SERVERLESS_SECRETS_DIR,
 } from '../paths';
 import {
   ELASTIC_SERVERLESS_SUPERUSER,
@@ -75,13 +79,7 @@ interface BaseOptions extends ImageOptions {
   files?: string | string[];
 }
 
-export const serverlessProjectTypes = [
-  'es',
-  'oblt',
-  'security',
-  'workplaceai',
-  'vectordb',
-] as const;
+export const serverlessProjectTypes = ['es', 'oblt', 'security', 'vectordb'] as const;
 export type ServerlessProjectType = (typeof serverlessProjectTypes)[number];
 
 export const esServerlessProjectTypes = [
@@ -90,7 +88,6 @@ export const esServerlessProjectTypes = [
   'elasticsearch_vector',
   'observability',
   'security',
-  'workplaceai',
   'vectordb',
 ] as const;
 export type EsServerlessProjectType = (typeof esServerlessProjectTypes)[number];
@@ -121,7 +118,6 @@ export const esProjectTypeFromKbn = new Map<string, string>([
   ['es', 'elasticsearch_general_purpose'],
   ['oblt', 'observability'],
   ['security', 'security'],
-  ['workplaceai', 'workplaceai'],
   ['vectordb', 'vectordb'],
 ]);
 
@@ -137,7 +133,6 @@ export const kbnProjectTypeFromEs = new Map<string, string>([
   ['elasticsearch_vector', 'es'],
   ['observability', 'oblt'],
   ['security', 'security'],
-  ['workplaceai', 'workplaceai'],
   ['vectordb', 'vectordb'],
 ]);
 
@@ -186,12 +181,30 @@ export interface ServerlessOptions extends EsClusterExecOptions, BaseOptions {
    * (see list of files that can be overwritten under `src/platform/packages/shared/kbn-es/src/serverless_resources/users`)
    */
   resources?: string | string[];
+  /**
+   * Secure settings files (`setting=/path/to/file`), delivered as `file_secrets` because
+   * serverless ES has no keystore
+   */
+  secureFiles?: string[];
   /** Configure ES serverless with UIAM support */
   uiam?: boolean;
   /** Configure ES serverless with UIAM OAuth support (starts an additional uiam-oauth container) */
   uiamOAuth?: boolean;
+  /**
+   * ISO-8601 lifetime of the ephemeral tokens UIAM issues, such as service account exchange tokens
+   * (UIAM accepts PT1M to PT72H, default 3 days, but rejects a token that local ES presents with its
+   * shared secret 5 minutes after issue). Shorten it to exercise token renewal in tests.
+   */
+  uiamEphemeralTokenExpiration?: string;
+  /**
+   * ISO-8601 lifetime of session access tokens issued by UIAM. The minimum is PT1M,
+   * and the default is PT1H. Shorten this lifetime to exercise token renewal in tests.
+   */
+  uiamAccessTokenExpiration?: string;
   /** Configuration for a linked project in Cross Project Search (CPS) mode */
   linkedProject?: { projectId: string; port: number };
+  /** Suffix for the container names, to run one cluster per worktree next to other clusters */
+  name?: string;
 }
 
 interface ServerlessEsNodeArgs {
@@ -203,6 +216,7 @@ interface ServerlessEsNodeArgs {
 
 export const DEFAULT_PORT = 9200;
 const DOCKER_REGISTRY = 'docker.elastic.co';
+const ALLOWED_IMAGE_PREFIX = `${DOCKER_REGISTRY}/`;
 
 const ES_REFRESH_INTERVAL_OVERRIDE_FLAG =
   '-Des.stateless.allow.index.refresh_interval.override=true';
@@ -218,8 +232,7 @@ const DOCKER_BASE_CMD = [
   '--name',
   'es01',
 
-  '-p',
-  '127.0.0.1:9300:9300',
+  ...publishLoopbackPort(9300),
 ];
 
 const DEFAULT_DOCKER_ESARGS: Array<[string, string]> = [
@@ -258,6 +271,10 @@ export function getSharedServerlessParams(nameSuffix = ''): string[] {
 
     '--net',
     'elastic',
+
+    // Lets the nodes reach services on the host, such as a local EIS relay.
+    '--add-host',
+    'host.docker.internal:host-gateway',
 
     '--env',
     'path.repo=/objectstore',
@@ -361,17 +378,18 @@ const DOCKER_SSL_ESARGS: Array<[string, string]> = [
 
 export function getServerlessNodes(
   nameSuffix = '',
-  portOffset = 0
+  portOffset = 0,
+  publishHostPorts = true
 ): Array<Omit<ServerlessEsNodeArgs, 'image'>> {
   const n1 = `es01${nameSuffix}`;
   const n2 = `es02${nameSuffix}`;
+  const publishPort = (port: number) => (publishHostPorts ? publishLoopbackPort(port) : []);
 
   return [
     {
       name: n1,
       params: [
-        '-p',
-        `127.0.0.1:${9300 + portOffset}:${9300 + portOffset}`,
+        ...publishPort(9300 + portOffset),
 
         '--env',
         `discovery.seed_hosts=${n2}`,
@@ -388,11 +406,9 @@ export function getServerlessNodes(
     {
       name: n2,
       params: [
-        '-p',
-        `127.0.0.1:${9202 + portOffset}:${9202 + portOffset}`,
+        ...publishPort(9202 + portOffset),
 
-        '-p',
-        `127.0.0.1:${9302 + portOffset}:${9302 + portOffset}`,
+        ...publishPort(9302 + portOffset),
 
         '--env',
         `discovery.seed_hosts=${n1}`,
@@ -410,6 +426,23 @@ export function getServerlessNodes(
 
 export const SERVERLESS_NODES = getServerlessNodes();
 
+const getClusterNodes = (name?: string) =>
+  name ? getServerlessNodes(`-${name}`, 0, false) : SERVERLESS_NODES;
+
+const getClusterContainerNames = (name?: string) =>
+  (name
+    ? getClusterNodes(name)
+    : SERVERLESS_NODES.concat(
+        getServerlessNodes('-linked', 10),
+        getUiamContainers({ includeOAuth: true })
+      )
+  ).map((container) => container.name);
+
+let clusterContainersStarted = false;
+
+const exactNameFilters = (names: string[]) =>
+  names.flatMap((name) => ['--filter', `name=^/${name.replaceAll('.', '\\.')}$`]);
+
 /**
  * Determine the Docker image from CLI options and defaults
  */
@@ -425,7 +458,7 @@ export function resolveDockerImage({
   defaultImg: string;
 }) {
   if (image) {
-    if (!image.includes(DOCKER_REGISTRY)) {
+    if (!image.startsWith(ALLOWED_IMAGE_PREFIX)) {
       throw createCliError(
         `Only verified images from ${DOCKER_REGISTRY} are currently allowed.\nIf you require this functionality in @kbn/es please contact the Kibana Operations Team.`
       );
@@ -444,7 +477,7 @@ export function resolveDockerImage({
  */
 export function resolvePort(options: ServerlessOptions | DockerOptions) {
   const port = options.port || DEFAULT_PORT;
-  const value = ['-p', `127.0.0.1:${port}:${port}`];
+  const value = publishLoopbackPort(port);
 
   if ((options as ServerlessOptions).host) {
     value.push('-p', `${(options as ServerlessOptions).host}:${port}:${port}`);
@@ -526,6 +559,22 @@ export async function maybePullDockerImage(log: ToolingLog, image: string) {
     return;
   }
 
+  try {
+    await pullDockerImage(log, image);
+  } catch (error) {
+    // Without access to the registry (offline, or a River sandbox whose images were pulled during
+    // the image bake and which holds no registry credential), a local copy is still usable.
+    if (await isDockerImageAvailableLocally(image)) {
+      log.warning(
+        `Could not pull ${image}; using the local copy, which may be older than the registry's.`
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
+async function pullDockerImage(log: ToolingLog, image: string) {
   await pRetry(
     async () => {
       await execa('docker', ['pull', image], {
@@ -550,7 +599,7 @@ ${message}`;
           }
         }
 
-        log.warning('Docker pull failed, error not retriable. Exiting.');
+        log.warning('Docker pull failed, error not retriable.');
         throw error;
       },
     }
@@ -572,19 +621,21 @@ export async function printDockerImageInfo(log: ToolingLog, image: string) {
   log.info(`Using Docker image: ${imageFullName} (${revisionUrl})`);
 }
 
-export async function cleanUpDanglingContainers(log: ToolingLog) {
+export async function cleanUpDanglingContainers(log: ToolingLog, clusterName?: string) {
   log.info(chalk.bold('Cleaning up dangling Docker containers.'));
 
   try {
-    const linkedNodes = getServerlessNodes('-linked', 10);
-    const serverlessContainerNames = SERVERLESS_NODES.concat(
-      linkedNodes,
-      getUiamContainers({ includeOAuth: true })
-    ).map(({ name }) => name);
+    const removals = getClusterContainerNames(clusterName)
+      .map((name) => ['container', 'rm', name, '--force'])
+      .concat(
+        clusterName
+          ? getUiamContainers({ includeOAuth: true }).map(({ name }) => ['container', 'rm', name])
+          : []
+      );
 
-    for (const name of serverlessContainerNames) {
-      await execa('docker', ['container', 'rm', name, '--force']).catch(() => {
-        // Ignore errors if the container doesn't exist
+    for (const args of removals) {
+      await execa('docker', args).catch(() => {
+        // Ignore errors if the container doesn't exist, or is a running UIAM container
       });
     }
 
@@ -594,12 +645,12 @@ export async function cleanUpDanglingContainers(log: ToolingLog) {
   }
 }
 
-export async function detectRunningNodes(log: ToolingLog, options: BaseOptions) {
-  const linkedNodes = getServerlessNodes('-linked', 10);
-  const namesCmd = SERVERLESS_NODES.concat(
-    linkedNodes,
-    getUiamContainers({ includeOAuth: true })
-  ).flatMap(({ name }) => ['--filter', `name=${name}`]);
+export async function detectRunningNodes(
+  log: ToolingLog,
+  options: BaseOptions,
+  clusterName?: string
+) {
+  const namesCmd = exactNameFilters(getClusterContainerNames(clusterName));
 
   const { stdout } = await execa('docker', ['ps', '--quiet'].concat(namesCmd));
   const runningNodeIds = stdout.split(/\r?\n/).filter((s) => s);
@@ -618,13 +669,26 @@ export async function detectRunningNodes(log: ToolingLog, options: BaseOptions) 
   }
 }
 
+const isContainerRunning = async (name: string) => {
+  const { stdout } = await execa('docker', ['ps', '--quiet'].concat(exactNameFilters([name])));
+  return stdout.trim() !== '';
+};
+
 /**
  * Common setup for Docker and Serverless containers
  */
-async function setupDocker({ log, options }: { log: ToolingLog; options: BaseOptions }) {
+async function setupDocker({
+  log,
+  options,
+  clusterName,
+}: {
+  log: ToolingLog;
+  options: BaseOptions;
+  clusterName?: string;
+}) {
   await verifyDockerInstalled(log);
-  await detectRunningNodes(log, options);
-  await cleanUpDanglingContainers(log);
+  await detectRunningNodes(log, options, clusterName);
+  await cleanUpDanglingContainers(log, clusterName);
   await maybeCreateDockerNetwork(log);
 }
 
@@ -813,11 +877,13 @@ export async function setupServerlessVolumes(
     ssl,
     files,
     resources,
+    secureFiles,
     projectType,
     productTier,
     dataPath = 'stateless',
   } = options;
   const objectStorePath = resolve(basePath, dataPath);
+  const fileSecrets = await readFileSecrets(secureFiles);
 
   log.info(chalk.bold(`Checking for local serverless ES object store at ${objectStorePath}`));
   log.indent(4);
@@ -873,10 +939,13 @@ export async function setupServerlessVolumes(
   }
 
   const resourceFileOverrides: Record<string, string> = resources
-    ? (Array.isArray(resources) ? resources : [resources]).reduce((acc, filePath) => {
-        acc[basename(filePath)] = resolve(process.cwd(), filePath);
-        return acc;
-      }, {} as Record<string, string>)
+    ? (Array.isArray(resources) ? resources : [resources]).reduce(
+        (acc, filePath) => {
+          acc[basename(filePath)] = resolve(process.cwd(), filePath);
+          return acc;
+        },
+        {} as Record<string, string>
+      )
     : {};
 
   const tierSpecificRolesFileExists = (filePath: string): boolean => {
@@ -939,7 +1008,8 @@ export async function setupServerlessVolumes(
       esSettingsProjectTypeFromKbn.get(projectType)!,
       ssl,
       overrides?.projectId,
-      overrides?.operatorPath
+      overrides?.operatorPath,
+      fileSecrets
     )),
 
     '--volume',
@@ -1011,17 +1081,34 @@ export async function runServerlessCluster(log: ToolingLog, options: ServerlessO
   const elapsed = () => `${((Date.now() - startTime) / 1000).toFixed(1)}s`;
 
   log.info('[runServerlessCluster] Setting up Docker environment...');
-  await setupDocker({ log, options });
+  await setupDocker({ log, options, clusterName: options.name });
   log.info(`[runServerlessCluster] Docker environment ready (${elapsed()})`);
 
+  try {
+    return await startServerlessContainers(log, options, elapsed);
+  } catch (error) {
+    // Without this, containers started before the failure keep holding their ports and volumes.
+    teardownServerlessClusterSync(log, options);
+    throw error;
+  }
+}
+
+async function startServerlessContainers(
+  log: ToolingLog,
+  options: ServerlessOptions,
+  elapsed: () => string
+) {
   const esServerlessImage = getServerlessImage({ image: options.image, tag: options.tag });
   log.info(`[runServerlessCluster] Pulling Docker image(s) for: ${esServerlessImage}...`);
   await Promise.all([
     setupDockerImage({ log, image: esServerlessImage }),
+    // Builds the containers with every option, so an invalid one fails before any container starts.
     ...(options.uiam
-      ? getUiamContainers({ includeOAuth: options.uiamOAuth }).map(({ image }) =>
-          setupDockerImage({ log, image })
-        )
+      ? getUiamContainers({
+          includeOAuth: options.uiamOAuth,
+          ephemeralTokenExpiration: options.uiamEphemeralTokenExpiration,
+          accessTokenExpiration: options.uiamAccessTokenExpiration,
+        }).map(({ image }) => setupDockerImage({ log, image }))
       : []),
   ]);
   log.info(`[runServerlessCluster] Docker image(s) ready (${elapsed()})`);
@@ -1031,20 +1118,26 @@ export async function runServerlessCluster(log: ToolingLog, options: ServerlessO
   log.info(`[runServerlessCluster] Serverless volumes ready (${elapsed()})`);
 
   const portCmd = resolvePort(options);
+  const nodes = getClusterNodes(options.name);
 
   log.info('[runServerlessCluster] Starting ES nodes...');
+  clusterContainersStarted = true;
   // This is where nodes are started
   const nodeNames = await Promise.all(
-    SERVERLESS_NODES.map(async (node, i) => {
-      await runServerlessEsNode(log, {
-        ...node,
-        image: esServerlessImage,
-        params: node.params.concat(
-          resolveEsArgs(DEFAULT_SERVERLESS_ESARGS.concat(node.esArgs ?? []), options),
-          i === 0 ? portCmd : [],
-          volumeCmd
-        ),
-      });
+    nodes.map(async (node, i) => {
+      await runServerlessEsNode(
+        log,
+        {
+          ...node,
+          image: esServerlessImage,
+          params: node.params.concat(
+            resolveEsArgs(DEFAULT_SERVERLESS_ESARGS.concat(node.esArgs ?? []), options),
+            i === 0 ? portCmd : [],
+            volumeCmd
+          ),
+        },
+        getSharedServerlessParams(options.name ? `-${options.name}` : '')
+      );
       return node.name;
     })
   );
@@ -1054,7 +1147,15 @@ export async function runServerlessCluster(log: ToolingLog, options: ServerlessO
   // Starting them in parallel risks uiam connecting to CosmosDB before the
   // pgcosmos extension is ready, causing a fatal (non-retried) 503 on startup.
   if (options.uiam) {
-    for (const container of getUiamContainers({ includeOAuth: options.uiamOAuth })) {
+    for (const container of getUiamContainers({
+      includeOAuth: options.uiamOAuth,
+      ephemeralTokenExpiration: options.uiamEphemeralTokenExpiration,
+      accessTokenExpiration: options.uiamAccessTokenExpiration,
+    })) {
+      if (options.name && (await isContainerRunning(container.name))) {
+        log.info(chalk.bold(`Reusing running "${container.name}" container.`));
+        continue;
+      }
       nodeNames.push(await runUiamContainer(log, container));
     }
   }
@@ -1138,7 +1239,7 @@ export async function runServerlessCluster(log: ToolingLog, options: ServerlessO
 
   if (!options.background) {
     // The serverless cluster has to be started detached, so we attach a logger afterwards for output
-    await execa('docker', ['logs', '-f', SERVERLESS_NODES[0].name], {
+    await execa('docker', ['logs', '-f', nodes[0].name], {
       // inherit is required to show Docker output and Java console output for pw, enrollment token, etc
       stdio: ['ignore', 'inherit', 'inherit'],
     }).catch(() => {
@@ -1181,7 +1282,7 @@ export async function runLinkedServerlessCluster(log: ToolingLog, options: Serve
     uiam: true,
   };
 
-  const linkedOperatorPath = resolve(REPO_ROOT, '.es', `operator${LINKED_CLUSTER_NAME_SUFFIX}`);
+  const linkedOperatorPath = join(SERVERLESS_SECRETS_DIR, `operator${LINKED_CLUSTER_NAME_SUFFIX}`);
   const volumeCmd = await setupServerlessVolumes(log, linkedOptions, {
     projectId: linkedProject.projectId,
     operatorPath: linkedOperatorPath,
@@ -1326,35 +1427,42 @@ async function registerLinkedProjectInOriginSettings(log: ToolingLog, options: S
 export async function stopServerlessCluster(log: ToolingLog, nodes: string[]) {
   log.info('Stopping serverless ES cluster.');
 
-  await execa('docker', ['container', 'stop'].concat(nodes));
+  try {
+    await execa('docker', ['container', 'stop'].concat(nodes));
+  } finally {
+    await Fsp.rm(SERVERLESS_SECRETS_DIR, { recursive: true, force: true });
+  }
 }
 
 /**
- * Kill any serverless ES nodes and UIAM related containers which are running.
+ * Kill the running containers of this cluster. The default cluster also kills the UIAM containers.
+ * Does nothing when this process started no container, so a refused start keeps the running cluster.
  */
 export function teardownServerlessClusterSync(log: ToolingLog, options: ServerlessOptions) {
-  const imagesToKillContainersFor = [
-    getServerlessImage(options),
-    ...(options.uiam
-      ? getUiamContainers({ includeOAuth: options.uiamOAuth }).map(({ image }) => image)
-      : []),
-  ];
-  const { stdout } = execa.commandSync(
-    `docker ps --filter status=running ${imagesToKillContainersFor
-      .map((image) => `--filter ancestor=${image}`)
-      .join(' ')} --quiet`
-  );
-  // Filter empty strings
-  const runningNodes = stdout.split(/\r?\n/).filter((s) => s);
+  if (!clusterContainersStarted) {
+    return;
+  }
+  try {
+    const { stdout } = execa.commandSync(
+      `docker ps --filter status=running ${exactNameFilters(
+        getClusterContainerNames(options.name)
+      ).join(' ')} --quiet`
+    );
+    // Filter empty strings
+    const runningNodes = stdout.split(/\r?\n/).filter((s) => s);
 
-  if (runningNodes.length) {
-    log.info('Killing running serverless containers.');
+    if (runningNodes.length) {
+      log.info('Killing running serverless containers.');
 
-    try {
-      execa.commandSync(`docker kill ${runningNodes.join(' ')}`);
-    } catch {
-      log.debug('Some containers had already stopped before kill completed.');
+      try {
+        execa.commandSync(`docker kill ${runningNodes.join(' ')}`);
+      } catch {
+        log.debug('Some containers had already stopped before kill completed.');
+      }
     }
+  } finally {
+    // The operator settings carry the cluster secrets, so they must not outlive the cluster.
+    fs.rmSync(SERVERLESS_SECRETS_DIR, { recursive: true, force: true });
   }
 }
 
@@ -1421,13 +1529,20 @@ export async function runDockerContainer(
  * @param ssl Whether SSL is enabled (determines which secrets file to embed).
  * @param projectId Override for the project ID (defaults to MOCK_IDP_UIAM_PROJECT_ID).
  * @param operatorPath Override for the operator directory path on the host.
+ * @param fileSecrets Base64 file secrets to add to the cluster secrets.
  */
 async function getOperatorVolume(
   projectType: string,
   ssl: boolean = false,
   projectId: string = MOCK_IDP_UIAM_PROJECT_ID,
-  operatorPath: string = SERVERLESS_OPERATOR_PATH
+  operatorPath: string = SERVERLESS_OPERATOR_PATH,
+  fileSecrets: Record<string, string> = {}
 ) {
+  // Other host users cannot enter the owner-only parent, but the container reads the operator
+  // directory through a bind mount that never traverses it, so the directory and settings.json
+  // themselves stay readable by the elasticsearch user, whose uid need not match the host user's.
+  await Fsp.mkdir(SERVERLESS_SECRETS_DIR, { recursive: true });
+  await Fsp.chmod(SERVERLESS_SECRETS_DIR, 0o700);
   await Fsp.mkdir(operatorPath, { recursive: true });
 
   // Settings should include information about the project that's normally populated by the Elasticsearch Controller.
@@ -1455,12 +1570,16 @@ async function getOperatorVolume(
         metadata: { version: '100', compatibility: '' },
         state: {
           project: { ...projectInfo, tags: projectTags },
-          cluster_secrets: { string_secrets: stringSecrets },
+          cluster_secrets: {
+            string_secrets: stringSecrets,
+            ...(Object.keys(fileSecrets).length > 0 ? { file_secrets: fileSecrets } : {}),
+          },
         },
       },
       null,
       2
-    )
+    ),
+    { mode: 0o644 }
   );
   return ['--volume', `${operatorPath}:${SERVERLESS_CONFIG_PATH}operator`];
 }
@@ -1516,7 +1635,10 @@ async function runDockerContainerInSnapshotMode(
   let repo = DOCKER_REPO;
   const manifestUrl = process.env.ES_SNAPSHOT_MANIFEST;
   if (!options.tag && !options.image && manifestUrl) {
-    const resp = await fetch(manifestUrl);
+    if (!isAllowedSnapshotUrl(manifestUrl)) {
+      throw createCliError(`ES_SNAPSHOT_MANIFEST points to an unexpected location: ${manifestUrl}`);
+    }
+    const resp = await fetch(manifestUrl, { redirect: 'error' });
     if (resp.ok) {
       const manifest = await resp.json();
       const { version, sha } = manifest;

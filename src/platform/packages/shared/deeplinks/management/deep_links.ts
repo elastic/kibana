@@ -48,6 +48,7 @@ export type ManagementId =
   | 'data_usage'
   | 'episodes'
   | 'content_connectors'
+  | 'web_crawls'
   | 'data_federation'
   | 'esql_views'
   | 'filesManagement'
@@ -69,6 +70,7 @@ export type ManagementId =
   | 'role_mappings'
   | 'roles'
   | 'rollup_jobs'
+  | 'search_boost'
   | 'search_sessions'
   | 'service_accounts'
   | 'settings'
@@ -87,7 +89,8 @@ export type ManagementId =
   | 'upgrade_assistant'
   | 'users'
   | 'watcher'
-  | 'genAiSettings';
+  | 'genAiSettings'
+  | 'aiAnonymizationSettings';
 
 export type ManagementDeepLinkId = MonitoringAppId | `${ManagementAppId}:${ManagementId}`;
 

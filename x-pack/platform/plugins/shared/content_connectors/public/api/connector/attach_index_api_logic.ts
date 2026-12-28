@@ -12,7 +12,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 export interface AttachIndexApiLogicArgs {
   connectorId: string;
   indexName: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface AttachIndexApiLogicResponse {
@@ -25,9 +25,11 @@ export const attachIndex = async ({
   indexName,
   http,
 }: AttachIndexApiLogicArgs): Promise<AttachIndexApiLogicResponse> => {
-  const route = `/internal/content_connectors/connectors/${connectorId}/index_name/${indexName}`;
+  const route = `/internal/content_connectors/connectors/${encodeURIComponent(
+    connectorId
+  )}/index_name/${encodeURIComponent(indexName)}`;
 
-  await http?.put(route);
+  await http.put(route);
   return { connectorId, indexName };
 };
 

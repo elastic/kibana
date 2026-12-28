@@ -140,7 +140,10 @@ export class ContentListWrapper {
     this.createdByFilterButton = page.testSubj.locator('contentListCreatedByRenderer');
     this.favoritesFilterButton = page.testSubj.locator('contentListStarredRenderer');
     this.itemLinks = page.testSubj.locator('content-list-table-item-link');
-    this.noResultsPanel = page.testSubj.locator('contentListNoResults');
+    this.noResultsPanel = page.testSubj
+      .locator('content-list-table')
+      .getByRole('cell')
+      .getByTestId('contentListNoResults');
     this.tableSelectAllCheckbox = page.testSubj.locator('checkboxSelectAll');
     this.selectionBarDeleteButton = page.testSubj.locator(
       'contentListToolbar-selectionBar-deleteButton'

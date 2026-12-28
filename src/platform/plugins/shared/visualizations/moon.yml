@@ -18,6 +18,7 @@ project:
   sourceRoot: src/platform/plugins/shared/visualizations
 dependsOn:
   - '@kbn/app-header'
+  - '@kbn/scout'
   - '@kbn/core'
   - '@kbn/charts-plugin'
   - '@kbn/data-plugin'
@@ -29,7 +30,6 @@ dependsOn:
   - '@kbn/inspector-plugin'
   - '@kbn/saved-objects-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/saved-search-plugin'
   - '@kbn/url-forwarding-plugin'
@@ -51,7 +51,6 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/safer-lodash-set'
   - '@kbn/shared-ux-page-analytics-no-data'
-  - '@kbn/content-management-table-list-view'
   - '@kbn/content-management-tabbed-table-list-view'
   - '@kbn/test-jest-helpers'
   - '@kbn/analytics'
@@ -68,7 +67,6 @@ dependsOn:
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/content-management-table-list-view-table'
   - '@kbn/content-management-tabbed-table-list-view'
-  - '@kbn/content-management-table-list-view'
   - '@kbn/serverless'
   - '@kbn/no-data-page-plugin'
   - '@kbn/logging'
@@ -94,18 +92,21 @@ dependsOn:
   - '@kbn/kql'
   - '@kbn/cps-utils'
   - '@kbn/std'
+  - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

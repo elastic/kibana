@@ -67,30 +67,28 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       expect(currentURL.pathname).to.eql('/app/management/security/users');
     });
 
-    it('can login with Login Form resetting target URL', async () => {
-      this.timeout(120000);
+    for (const targetURL of [
+      '///example.com',
+      '//example.com',
+      'https://example.com',
 
-      for (const targetURL of [
-        '///example.com',
-        '//example.com',
-        'https://example.com',
+      '/\t/example.com',
+      '/\n/example.com',
+      '/\r/example.com',
 
-        '/\t/example.com',
-        '/\n/example.com',
-        '/\r/example.com',
+      '/\t//example.com',
+      '/\n//example.com',
+      '/\r//example.com',
 
-        '/\t//example.com',
-        '/\n//example.com',
-        '/\r//example.com',
+      '//\t/example.com',
+      '//\n/example.com',
+      '//\r/example.com',
 
-        '//\t/example.com',
-        '//\n/example.com',
-        '//\r/example.com',
-
-        'ht\ttps://example.com',
-        'ht\ntps://example.com',
-        'ht\rtps://example.com',
-      ]) {
+      'ht\ttps://example.com',
+      'ht\ntps://example.com',
+      'ht\rtps://example.com',
+    ]) {
+      it(`can login with Login Form resetting target URL ${JSON.stringify(targetURL)}`, async () => {
         await browser.get(
           `${deployment.getHostPort()}/login?next=${encodeURIComponent(targetURL)}`
         );
@@ -101,9 +99,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         const currentURL = parse(await browser.getCurrentUrl());
 
         expect(currentURL.pathname).to.eql('/app/home');
-        await PageObjects.security.forceLogout();
-      }
-    });
+      });
+    }
 
     it('can login with SSO preserving original URL', async () => {
       await PageObjects.common.navigateToUrl('management', 'security/users', {
@@ -277,8 +274,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     });
 
     it('correctly hides login selector with different origin configuration', async () => {
-      expect(await testSubjects.exists(`loginCard-saml/saml1`)).to.be(true);
-      expect(await testSubjects.exists(`loginCard-saml/unknown_saml`)).to.be(true);
+      await testSubjects.existOrFail(`loginCard-saml/saml1`, { timeout: 5000 });
+      await testSubjects.existOrFail(`loginCard-saml/unknown_saml`, { timeout: 5000 });
 
       expect(await testSubjects.exists(`loginCard-saml/saml_hidden`)).to.be(false);
       expect(await testSubjects.exists(`loginCard-saml/saml_hidden_2`)).to.be(false);

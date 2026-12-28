@@ -16,6 +16,7 @@ export enum ToolResultType {
   query = 'query',
   visualization = 'visualization',
   other = 'other',
+  text = 'text',
   error = 'error',
   fileReference = 'file_reference',
   image = 'image',
@@ -31,6 +32,7 @@ interface ToolResultTypeDataMap {
   [ToolResultType.error]: ErrorResultData;
   [ToolResultType.fileReference]: FileReferenceResultData;
   [ToolResultType.other]: OtherResultData;
+  [ToolResultType.text]: TextResultData;
   [ToolResultType.image]: ImageResultData;
 }
 
@@ -42,8 +44,8 @@ export interface ToolResultMixin<TType extends string = string, TData extends Ob
   data: TType extends ToolResultType.other
     ? TData
     : TType extends ToolResultType
-    ? ToolResultDataOf<TType>
-    : TData;
+      ? ToolResultDataOf<TType>
+      : TData;
 }
 
 type UnknownToolType<T extends string> = T extends ToolResultType ? never : T;
@@ -174,6 +176,14 @@ export type OtherResult<T extends Object = Record<string, unknown>> = ToolResult
   T
 >;
 
+// text
+
+export interface TextResultData {
+  content: string;
+}
+
+export type TextResult = ToolResultMixin<ToolResultType.text>;
+
 // error
 
 export interface ErrorResultData {
@@ -217,8 +227,33 @@ export const isOtherResult = <T extends Object = Record<string, unknown>>(
   return result.type === ToolResultType.other;
 };
 
+export const isTextResult = (result: ToolResult): result is TextResult => {
+  return (
+    result.type === ToolResultType.text &&
+    typeof result.data === 'object' &&
+    result.data !== null &&
+    'content' in result.data &&
+    typeof result.data.content === 'string'
+  );
+};
+
 export const isErrorResult = (result: ToolResult): result is ErrorResult => {
   return result.type === ToolResultType.error;
+};
+
+/**
+ * `metadata.declined_reason` of the error result a non-interactive run returns in place of a HITL
+ * prompt (tool confirmation, on-demand prompt, destructive API approval): with no user to answer,
+ * the call is declined and the agent is told why.
+ */
+export const NON_INTERACTIVE_DECLINED_REASON = 'non_interactive';
+
+/** True for the error result that stands in for a HITL prompt auto-declined in a non-interactive run. */
+export const isNonInteractiveDeclinedResult = (result: ToolResult): result is ErrorResult => {
+  return (
+    isErrorResult(result) &&
+    result.data.metadata?.declined_reason === NON_INTERACTIVE_DECLINED_REASON
+  );
 };
 
 export const isFileReferenceResult = (result: ToolResult): result is FileReferenceResult => {

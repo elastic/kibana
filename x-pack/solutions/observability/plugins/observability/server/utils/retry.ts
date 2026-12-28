@@ -5,37 +5,15 @@
  * 2.0.
  */
 
-import { setTimeout } from 'timers/promises';
 import type { Logger } from '@kbn/logging';
-import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
-
-const MAX_ATTEMPTS = 5;
+import { retryTransientEsErrors as retryWithBackoff } from '@kbn/core-elasticsearch-server-utils';
 
 /**
  * Retries any transient network or configuration issues encountered from Elasticsearch with an exponential backoff.
  * Should only be used to wrap operations that are idempotent and can be safely executed more than once.
  */
-export const retryTransientEsErrors = async <T>(
+export const retryTransientEsErrors = <T>(
   esCall: () => Promise<T>,
-  { logger, attempt = 0 }: { logger?: Logger; attempt?: number } = {}
-): Promise<T> => {
-  try {
-    return await esCall();
-  } catch (e) {
-    if (attempt < MAX_ATTEMPTS && isRetryableEsClientError(e)) {
-      const retryCount = attempt + 1;
-      const retryDelaySec = Math.min(Math.pow(2, retryCount), 64); // 2s, 4s, 8s, 16s, 32s, 64s, 64s, 64s ...
-
-      logger?.warn(
-        `Retrying Elasticsearch operation after [${retryDelaySec}s] due to error: ${e.toString()} ${
-          e.stack
-        }`
-      );
-
-      await setTimeout(retryDelaySec * 1000);
-      return retryTransientEsErrors(esCall, { logger, attempt: retryCount });
-    }
-
-    throw e;
-  }
-};
+  { logger }: { logger?: Logger } = {}
+): Promise<T> =>
+  retryWithBackoff(esCall, { logger, maxRetries: 5, initialDelayMs: 2_000, maxDelayMs: 64_000 });

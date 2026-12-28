@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { tags } from '@kbn/scout-oblt';
 import { test } from '../fixtures';
+import { mockPackageInstalls } from '../fixtures/mocks';
 
 const V2_FF_ID = 'observability.addDataPageV2Enabled';
 
@@ -21,7 +22,8 @@ test.describe.serial(
       });
     });
 
-    test.beforeEach(async ({ browserAuth }) => {
+    test.beforeEach(async ({ browserAuth, page }) => {
+      await mockPackageInstalls(page);
       await browserAuth.loginAsAdmin();
     });
 
@@ -128,27 +130,6 @@ test.describe.serial(
       await expect(pageObjects.host.visualizeActionLink('logs')).toBeVisible({
         timeout: 30_000,
       });
-    });
-
-    test('navigating to /host/linux redirects to the V1 landing root when V2 is disabled', async ({
-      apiServices,
-      page,
-      pageObjects,
-    }) => {
-      try {
-        await apiServices.core.settings({
-          'feature_flags.overrides': { [V2_FF_ID]: false },
-        });
-        await pageObjects.host.gotoPath('/host/linux');
-        await pageObjects.onboarding.useCaseGridByTestId.waitFor({ state: 'visible' });
-        await expect(pageObjects.host.landingWrapper).toHaveCount(0);
-        await expect(pageObjects.host.layout('linux')).toHaveCount(0);
-        await expect(page).not.toHaveURL(/\/host\//);
-      } finally {
-        await apiServices.core.settings({
-          'feature_flags.overrides': { [V2_FF_ID]: true },
-        });
-      }
     });
   }
 );

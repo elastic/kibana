@@ -6,8 +6,10 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import { isEqual } from 'lodash';
 import type { Observable } from 'rxjs';
 import { switchMap, from, firstValueFrom } from 'rxjs';
+import type { Refresh } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger } from '@kbn/logging';
 import type {
   Conversation,
@@ -16,6 +18,7 @@ import type {
   ConversationRoundAuthor,
   ConversationRoundOrigin,
   ConverseInput,
+  EventActor,
   ExecutionInterruption,
   ExecutionPartialRunSummary,
   RoundCompleteEvent,
@@ -27,6 +30,8 @@ import type {
   UserIdAndName,
   ChatEvent,
 } from '@kbn/agent-builder-common';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
 import {
   ConversationParentRelation,
   ConversationRoundStatus,
@@ -41,8 +46,11 @@ import {
   ROUND_DERIVED_EVENT_ID_SUFFIXES,
   executionTerminatedEventId,
   resumeExecutionId,
+  roundUserMessageEventId,
+  EventActorType,
 } from '@kbn/agent-builder-common';
-import type { ConversationClient } from '../../conversation';
+import type { ActivityContext, ConversationClient } from '../../conversation';
+import type { AcquireActiveExecution } from '../../conversation/client/types';
 import {
   roundToEvents,
   userMessageEvent,
@@ -51,11 +59,13 @@ import {
   interruptedExecutionToEvents,
   lastTerminatedExecutionIndex,
   nextResumeIndex,
+  agentMessageEvent,
 } from '../../conversation/client/rounds_to_events';
 import { createConversationUpdatedEvent, createConversationCreatedEvent } from './events';
 import { getPendingResumeRound } from './pending_round';
 import { toClientError } from './convert_errors';
 import { serializeExecutionError } from './serialize_execution_error';
+import { interleaveNoticeEvents } from './interleave_notice_events';
 
 /**
  * Resolves a persisted timeline event by id from the write result we just committed.
@@ -115,59 +125,100 @@ const emitPersistedTimelineThenLifecycle = ({
 };
 
 /**
- * Receipt-time input write.
+ * Writes a `user_message` event onto a conversation, creating the conversation first when the
+ * resolution said so. The single place user messages are persisted: the executing path passes a
+ * round-derived event id, a message appended on its own passes a uuid. Returns the written id so
+ * a later execution can name it as its `trigger_event_id`.
  */
-export const persistRoundInput = async ({
+export const persistUserMessage = async ({
   conversation,
   conversationClient,
-  roundId,
+  eventId,
   receivedAt,
   input,
   author,
   origin,
+  actor,
+  user,
+  additionalEvents = [],
+  attachments,
+  activity,
+  appendRefresh,
+  activeExecution,
+  consumeBackgroundExecution,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
-  roundId: string;
+  eventId: string;
   receivedAt: Date;
   input: ConverseInput;
   author?: ConversationRoundAuthor;
   origin?: ConversationRoundOrigin;
-}): Promise<void> => {
-  const event = userMessageEvent(
-    {
-      id: roundId,
-      input: {
-        message: input.message ?? '',
-        ...(input.attachment_refs ? { attachment_refs: input.attachment_refs } : {}),
-      },
-      started_at: receivedAt.toISOString(),
-      ...(author ? { author } : {}),
-      ...(origin ? { origin } : {}),
-    },
-    conversation
-  );
+  /** An agent actor posts an `agent_message`; anything else a `user_message` from the poster. */
+  actor?: EventActor;
+  /** Actor fallback when the poster has no author, for a conversation they do not own. */
+  user?: UserIdAndName;
+  /** Attachment change events to store in the same write, after the message. */
+  additionalEvents?: TimelineEvent[];
+  attachments?: { snapshot: VersionedAttachment[]; produced: VersionedAttachment[] };
+  /** Attribution of the `conversation_created` activity when this write creates the conversation. */
+  activity?: ActivityContext;
+  /**
+   * Refresh of the write onto an existing conversation. Creating one always refreshes: the
+   * origin lookup finds conversations by search.
+   */
+  appendRefresh?: Refresh;
+  /** Makes the execution this message opens the conversation's active execution. */
+  activeExecution?: AcquireActiveExecution;
+  consumeBackgroundExecution?: string;
+}): Promise<string> => {
+  const createdAt = receivedAt.toISOString();
+  const message = { message: input.message?.trim() ?? '' };
+  const event =
+    actor?.type === EventActorType.agent
+      ? agentMessageEvent({ id: eventId, createdAt, input: message, actor })
+      : userMessageEvent(
+          {
+            id: eventId,
+            createdAt,
+            input: message,
+            ...(author ? { author } : {}),
+            ...(origin ? { origin } : {}),
+          },
+          { ...conversation, ...(user ? { user } : {}) }
+        );
+
+  const events = [event, ...additionalEvents];
 
   if (conversation.operation === 'CREATE') {
-    const isPersistentSubagentCreate = Boolean(conversation.parent_conversation);
+    const isPersistentSubagentCreate =
+      conversation.parent_conversation?.relation === ConversationParentRelation.subagent;
     const hasResolvedParentUser =
       Boolean(conversation.user) && !isPlaceholderUser(conversation.user);
     try {
-      await conversationClient.create({
-        id: conversation.id,
-        title: DEFAULT_CONVERSATION_TITLE,
-        agent_id: conversation.agent_id,
-        access_control: conversation.access_control,
-        origin: conversation.origin,
-        read_only: conversation.read_only,
-        rounds: [],
-        events: [event],
-        ...(isPersistentSubagentCreate && hasResolvedParentUser ? { user: conversation.user } : {}),
-        ...(conversation.parent_conversation
-          ? { parent_conversation: conversation.parent_conversation }
-          : {}),
-      });
-      return;
+      await conversationClient.create(
+        {
+          id: conversation.id,
+          title: DEFAULT_CONVERSATION_TITLE,
+          agent_id: conversation.agent_id,
+          access_control: conversation.access_control,
+          origin: conversation.origin,
+          read_only: conversation.read_only,
+          rounds: [],
+          events,
+          // Nothing is stored yet, so the produced list needs no reconciliation.
+          ...(attachments ? { attachments: attachments.produced } : {}),
+          ...(isPersistentSubagentCreate && hasResolvedParentUser
+            ? { user: conversation.user }
+            : {}),
+          ...(conversation.parent_conversation
+            ? { parent_conversation: conversation.parent_conversation }
+            : {}),
+          ...(activeExecution ? { activeExecution } : {}),
+        },
+        { source: 'execution', ...(activity ? { activity } : {}) }
+      );
+      return event.id;
     } catch (error) {
       if (!isConversationAlreadyExistsError(error)) {
         throw error;
@@ -176,9 +227,21 @@ export const persistRoundInput = async ({
   }
 
   await conversationClient.appendEvents(
-    { id: conversation.id, events: [event] },
-    { access: 'converse' }
+    {
+      id: conversation.id,
+      events,
+      ...(attachments ? { attachments } : {}),
+      ...(activeExecution ? { activeExecution } : {}),
+      ...(consumeBackgroundExecution ? { consumeBackgroundExecution } : {}),
+    },
+    {
+      access: 'converse',
+      source: 'execution',
+      ...(appendRefresh !== undefined ? { refresh: appendRefresh } : {}),
+    }
   );
+
+  return event.id;
 };
 
 export const appendRoundTerminated$ = ({
@@ -186,12 +249,15 @@ export const appendRoundTerminated$ = ({
   conversationClient,
   roundCompletedEvents$,
   title$,
+  releaseExecutionId,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
   roundCompletedEvents$: Observable<RoundCompleteEvent>;
   /** When provided, its resolved value is persisted as the title alongside the END append. */
   title$?: Observable<string>;
+  /** The execution this terminal write releases as the conversation's active execution. */
+  releaseExecutionId: string;
 }): Observable<ChatEvent> => {
   return roundCompletedEvents$.pipe(
     switchMap((roundCompletedEvent) => {
@@ -204,10 +270,10 @@ export const appendRoundTerminated$ = ({
             workspace_id: workspaceId,
           } = roundCompletedEvent.data;
 
-          const events: TimelineEvent[] = [
-            ...roundToEvents(round, conversation),
-            ...(roundCompletedEvent.data.attachment_events ?? []),
-          ];
+          const events = interleaveNoticeEvents(
+            roundToEvents(round, conversation),
+            roundCompletedEvent.data.notice_events ?? []
+          );
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
 
@@ -228,8 +294,9 @@ export const appendRoundTerminated$ = ({
                   }
                 : {}),
               ...(workspaceId ? { workspaceId } : {}),
+              activeExecution: { action: 'release', executionId: releaseExecutionId },
             },
-            { access: 'converse' }
+            { access: 'converse', source: 'execution' }
           );
 
           return { persisted, events, round };
@@ -268,6 +335,7 @@ export const appendResumeExecution$ = ({
   input,
   author,
   title$,
+  releaseExecutionId,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
@@ -277,6 +345,8 @@ export const appendResumeExecution$ = ({
   author?: ConversationRoundAuthor;
   /** When provided, its resolved value is persisted as the title alongside the resume append. */
   title$?: Observable<string>;
+  /** The execution this terminal write releases as the conversation's active execution. */
+  releaseExecutionId: string;
 }): Observable<ChatEvent> => {
   return roundCompletedEvents$.pipe(
     switchMap((roundCompletedEvent) =>
@@ -332,16 +402,17 @@ export const appendResumeExecution$ = ({
 
           // Attachment events were stamped with the initial execution id at round-complete time;
           // for a resume they belong to exec_k.
-          const attachmentEvents = (roundCompletedEvent.data.attachment_events ?? []).map(
-            (event) => ({ ...event, execution_id: resumeExecutionId(round.id, resumeIndex) })
-          );
+          const noticeEvents = (roundCompletedEvent.data.notice_events ?? []).map((event) => ({
+            ...event,
+            execution_id: resumeExecutionId(round.id, resumeIndex),
+          }));
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
 
           const persisted = await conversationClient.appendEvents(
             {
               id: conversation.id,
-              events: [promptResponse, ...executionEvents, ...attachmentEvents],
+              events: interleaveNoticeEvents([promptResponse, ...executionEvents], noticeEvents),
               status: round.status,
               ...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
               ...(conversationState ? { state: conversationState } : {}),
@@ -354,8 +425,9 @@ export const appendResumeExecution$ = ({
                   }
                 : {}),
               ...(workspaceId ? { workspaceId } : {}),
+              activeExecution: { action: 'release', executionId: releaseExecutionId },
             },
-            { access: 'converse' }
+            { access: 'converse', source: 'execution' }
           );
 
           return { persisted, executionEvents, round, resumeIndex };
@@ -377,6 +449,27 @@ export const appendResumeExecution$ = ({
         lifecycle: createConversationUpdatedEvent(persisted),
       });
     })
+  );
+};
+
+/** Clears the conversation's active execution when this execution still holds it. */
+export const releaseActiveExecution = async ({
+  conversationClient,
+  conversationId,
+  executionId,
+}: {
+  conversationClient: ConversationClient;
+  conversationId: string;
+  executionId: string;
+}): Promise<void> => {
+  await conversationClient.update(
+    { id: conversationId },
+    {
+      source: 'execution',
+      access: 'converse',
+      retryOnConflict: true,
+      activeExecution: { action: 'release', executionId },
+    }
   );
 };
 
@@ -403,6 +496,8 @@ export interface PersistExecutionInterruptionParams {
   interrupted?: RoundInterruptedEventData;
   /** The `round_complete` payload, when the run completed but the success write failed. */
   completed?: RoundCompleteEventData;
+  /** The execution this terminal write releases as the conversation's active execution. */
+  releaseExecutionId: string;
   logger: Logger;
 }
 
@@ -410,8 +505,9 @@ export interface PersistExecutionInterruptionParams {
  * Persists a failed or aborted execution as a full projection with exactly one terminal event.
  *
  * - Fresh round: `replaceRoundEvents` with `user_message` (rebuilt with the inputs of the receipt
- *   write, its `data` upgraded to the processed input when known) + `execution_started` + steps +
- *   terminal + attachment events. `status: completed`, no `state`.
+ *   write, its `data` always the `{ message }` receipt input) + `execution_started` + steps +
+ *   terminal + attachment events. `status: completed`; `state` only carries a compaction summary
+ *   produced by the run, the rest of it is left as stored.
  * - HITL resume: `appendEvents` with `prompt_response(k)` + the `exec_k` projection + attachment
  *   events re-stamped with `exec_k`; the answered prompt is consumed: the round reads `completed`
  *   with an `interruption`.
@@ -434,6 +530,7 @@ export const persistExecutionInterruption = async (
     error,
     interrupted,
     completed,
+    releaseExecutionId,
     logger,
   } = params;
 
@@ -471,15 +568,24 @@ export const persistExecutionInterruption = async (
               : {}),
           }
         : { time_to_last_token: Math.max(0, Date.now() - new Date(startedAt).getTime()) });
-    const processedInput = interrupted?.input ?? completed?.round.input;
+    // On a resume, `completed.round` is the folded round, whose input can still hold legacy refs.
+    const processedInput = interrupted?.input ?? completed?.resume_execution?.follow_up_round.input;
     const attachments = interrupted?.attachments ?? completed?.attachments;
-    const attachmentEvents = interrupted?.attachment_events ?? completed?.attachment_events ?? [];
+    const noticeEvents = interrupted?.notice_events ?? completed?.notice_events ?? [];
     const workspaceId = interrupted?.workspace_id ?? completed?.workspace_id;
 
     const attachmentsUpdate = attachments
       ? { attachments: { snapshot: conversation.attachments ?? [], produced: attachments } }
       : {};
     const workspaceUpdate = workspaceId ? { workspaceId } : {};
+    // A compaction that ran before the interruption must survive it: its summary covers context
+    // the next run would otherwise re-render verbatim. The rest of the state is left as stored.
+    const compactionSummary =
+      interrupted?.compaction_summary ?? completed?.conversation_state?.compaction_summary;
+    const stateUpdate =
+      compactionSummary && !isEqual(compactionSummary, conversation.state?.compaction_summary)
+        ? { state: { ...conversation.state, compaction_summary: compactionSummary } }
+        : {};
 
     /** `[]` when the client skipped the write because a terminal already existed. */
     const writtenTerminals = (
@@ -503,17 +609,15 @@ export const persistExecutionInterruption = async (
     };
 
     if (!isResume) {
-      // Rebuilt with the exact inputs `persistRoundInput` used, so id, actor and created_at match
-      // the receipt-time event; only `data` is upgraded to the processed input when known.
+      // Rebuilt with the exact inputs `persistUserMessage` used, so the stored message is never rewritten.
       const receiptInput: RoundInput = {
-        message: input.message ?? '',
-        ...(input.attachment_refs ? { attachment_refs: input.attachment_refs } : {}),
+        message: input.message?.trim() ?? '',
       };
       const userMessage = userMessageEvent(
         {
-          id: roundId,
-          input: processedInput ?? receiptInput,
-          started_at: receivedAt.toISOString(),
+          id: roundUserMessageEventId(roundId),
+          createdAt: receivedAt.toISOString(),
+          input: receiptInput,
           ...(author ? { author } : {}),
           ...(origin ? { origin } : {}),
         },
@@ -533,13 +637,15 @@ export const persistExecutionInterruption = async (
         {
           id: conversation.id,
           roundId,
-          events: [userMessage, ...executionEvents, ...attachmentEvents],
+          events: interleaveNoticeEvents([userMessage, ...executionEvents], noticeEvents),
           status: ConversationRoundStatus.completed,
           skipIfTerminalExistsFor: executionId,
+          activeExecution: { action: 'release', executionId: releaseExecutionId },
           ...attachmentsUpdate,
           ...workspaceUpdate,
+          ...stateUpdate,
         },
-        { access: 'converse' }
+        { access: 'converse', source: 'execution' }
       );
       return writtenTerminals(persisted, executionEvents);
     }
@@ -568,22 +674,24 @@ export const persistExecutionInterruption = async (
       interruption,
       conversation,
     });
-    // Attachment events were stamped with the initial execution id by the handler; they belong
+    // Notice events were stamped with the initial execution id by the handler; they belong
     // to exec_k on a resume, exactly as in `appendResumeExecution$`.
-    const resumeAttachmentEvents = attachmentEvents.map((event) => ({
+    const resumeNoticeEvents = noticeEvents.map((event) => ({
       ...event,
       execution_id: executionId,
     }));
     const persisted = await conversationClient.appendEvents(
       {
         id: conversation.id,
-        events: [promptResponse, ...executionEvents, ...resumeAttachmentEvents],
+        events: interleaveNoticeEvents([promptResponse, ...executionEvents], resumeNoticeEvents),
         status: ConversationRoundStatus.completed,
         skipIfTerminalExistsFor: executionId,
+        activeExecution: { action: 'release', executionId: releaseExecutionId },
         ...attachmentsUpdate,
         ...workspaceUpdate,
+        ...stateUpdate,
       },
-      { access: 'converse' }
+      { access: 'converse', source: 'execution' }
     );
     return writtenTerminals(persisted, executionEvents);
   } catch (writeError) {
@@ -595,8 +703,6 @@ export const persistExecutionInterruption = async (
     return [];
   }
 };
-
-export type ConversationOperation = 'CREATE' | 'UPDATE';
 
 export type ConversationWithOperation = Conversation & { operation: ConversationOperation };
 
@@ -624,15 +730,6 @@ export const getConversation = async ({
 }): Promise<ConversationWithOperation> => {
   // Case 1: No conversation ID - create new with placeholder
   if (!conversationId) {
-    const conversation = origin ? await conversationClient.getByOrigin(origin) : undefined;
-
-    if (conversation) {
-      return {
-        ...conversation,
-        operation: 'UPDATE',
-      };
-    }
-
     return {
       ...placeholderConversation({ agentId, accessControl, origin, readOnly }),
       operation: 'CREATE',

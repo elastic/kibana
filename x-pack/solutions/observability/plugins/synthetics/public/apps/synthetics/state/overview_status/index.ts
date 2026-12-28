@@ -23,6 +23,8 @@ import {
 import type { IHttpSerializedFetchError } from '..';
 import {
   appendOverviewStatusAction,
+  cancelAppendOverviewStatusAction,
+  cancelOverviewStatusAction,
   clearOverviewStatusErrorAction,
   fetchOverviewStatusAction,
   fetchStaleStatusAction,
@@ -145,6 +147,16 @@ const initialState: OverviewStatusStateReducer = {
   isInitialLoad: true,
 };
 
+const clearInFlightOverviewStatus = (state: OverviewStatusStateReducer) => {
+  state.loading = false;
+  state.silentReplaceInFlight = false;
+  state.pendingAppendRequest = undefined;
+  state.pendingFillAppend = undefined;
+  state.refreshThrough = undefined;
+  state.fillThrough = undefined;
+  state.fillAllInFlight = false;
+};
+
 const buildAllConfigs = (status: OverviewStatusState): OverviewStatusMetaData[] =>
   Object.values({
     ...status.upConfigs,
@@ -188,13 +200,12 @@ const applyStaleBeforeWindow = (state: OverviewStatusStateReducer) => {
       continue;
     }
 
-    const scheduleMinutes = Number(meta.schedule) || 0;
     let hasStale = false;
     let latestTimestamp: string | undefined;
 
     const locations = meta.locations.map((location) => {
       const run = byLocation.get(location.id);
-      if (run && isRunStale(run.timestamp, scheduleMinutes)) {
+      if (run && isRunStale(run.timestamp, meta)) {
         hasStale = true;
         if (!latestTimestamp || Date.parse(run.timestamp) > Date.parse(latestTimestamp)) {
           latestTimestamp = run.timestamp;
@@ -476,6 +487,9 @@ export const overviewStatusReducer = createReducer(initialState, (builder) => {
       state.fillThrough = undefined;
       state.fillAllInFlight = false;
     })
+    .addCase(cancelOverviewStatusAction, (state) => {
+      clearInFlightOverviewStatus(state);
+    })
     .addCase(appendOverviewStatusAction.get, (state, action) => {
       if (!action.payload.silent) {
         // Keep the current page visible while the next one loads.
@@ -520,6 +534,9 @@ export const overviewStatusReducer = createReducer(initialState, (builder) => {
       state.refreshThrough = undefined;
       state.fillThrough = undefined;
       state.fillAllInFlight = false;
+    })
+    .addCase(cancelAppendOverviewStatusAction, (state) => {
+      clearInFlightOverviewStatus(state);
     })
     .addCase(fetchStaleStatusAction.success, (state, action) => {
       // Store the latest prior-run facts and promote the genuinely stale

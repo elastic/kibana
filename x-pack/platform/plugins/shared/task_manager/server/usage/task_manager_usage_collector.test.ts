@@ -290,6 +290,7 @@ function getMockMonitoredHealth(overrides = {}): MonitoredHealth {
           execution_control: {
             paused: false,
             paused_task_types: [],
+            paused_task_ids: [],
           },
         },
       },
@@ -395,6 +396,7 @@ function getMockMonitoredUtilization(overrides = {}): MonitoredUtilization {
       timestamp: new Date().toISOString(),
       value: {
         load: 6,
+        es_backpressure_active: 0,
         adhoc: {
           created: {
             counter: 5,

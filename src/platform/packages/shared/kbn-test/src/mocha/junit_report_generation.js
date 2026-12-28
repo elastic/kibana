@@ -13,11 +13,10 @@ import { dirname, relative } from 'path';
 import { writeFileSync, mkdirSync } from 'fs';
 import { inspect } from 'util';
 
-import xmlBuilder from 'xmlbuilder';
-import { getUniqueJunitReportPath } from '../report_path';
+import { ToolingLog } from '@kbn/tooling-log';
+import { escapeCdata, getUniqueJunitReportPath, XmlElement } from '@kbn/jest';
 
 import { getSnapshotOfRunnableLogs } from './log_cache';
-import { escapeCdata } from '../..';
 import { prettifyCommandLine } from '../prettify_command_line';
 import { isMochaTimeoutError } from './mocha_timeout';
 
@@ -29,6 +28,8 @@ export function setupJUnitReportGeneration(runner, options = {}) {
     rootDirectory = REPO_ROOT,
     getTestMetadata = () => ({}),
     metadata,
+    target,
+    log = new ToolingLog({ level: 'error', writeTo: process.stderr }),
   } = options;
 
   const stats = {};
@@ -85,7 +86,7 @@ export function setupJUnitReportGeneration(runner, options = {}) {
   runner.on('fail', setEndTime);
   runner.on('suite end', () => setEndTime(stats));
 
-  runner.on('end', () => {
+  const writeReport = () => {
     // crawl the test graph to collect all defined tests
     const allTests = findAllTests(runner.suite);
     if (!allTests.length) {
@@ -114,15 +115,11 @@ export function setupJUnitReportGeneration(runner, options = {}) {
 
     const commandLine = prettifyCommandLine(process.argv);
 
-    const root = xmlBuilder.create(
-      'testsuites',
-      { encoding: 'utf-8' },
-      {},
-      { skipNullAttributes: true }
-    );
+    const root = new XmlElement('testsuites');
 
     root.att({
       name: 'ftr',
+      target,
       time: getDuration(stats),
       tests: allTests.length + failedHooks.length,
       failures: failures.length,
@@ -184,5 +181,15 @@ export function setupJUnitReportGeneration(runner, options = {}) {
     const reportXML = root.end();
     mkdirSync(dirname(reportPath), { recursive: true });
     writeFileSync(reportPath, reportXML, 'utf8');
+  };
+
+  // a throwing 'end' listener prevents mocha from calling the run callback and hangs the runner
+  runner.on('end', () => {
+    try {
+      writeReport();
+    } catch (error) {
+      log.error(`Failed to write JUnit report [${reportName}]`);
+      log.error(error);
+    }
   });
 }

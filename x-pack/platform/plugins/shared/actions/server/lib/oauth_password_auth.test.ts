@@ -78,6 +78,7 @@ describe('OAuth password authentication', () => {
     expect(pending).toEqual([]);
   });
   afterAll(() => {
+    nock.restore();
     nock.enableNetConnect();
     Object.assign(globalThis, originalFetchClasses);
   });
@@ -123,6 +124,7 @@ describe('OAuth password authentication', () => {
     await expect((await configure()).get(`${origin}/api/indicator/types`)).rejects.toThrow();
     expect(connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
       connectorId: 'connector',
+      tokenType: 'access_token',
     });
 
     nock(origin)
@@ -144,7 +146,9 @@ describe('OAuth password authentication', () => {
     nock(origin)
       .post('/api/token', tokenBody)
       .reply(307, '', { Location: 'https://other.example.com/token' });
-    await expect(configure()).rejects.toThrow('OAuth password token request failed (HTTP 307).');
+    await expect(configure()).rejects.toThrow(
+      'OAuth token endpoint returned a redirect (HTTP 307).'
+    );
     expect(connectorTokenClient.updateOrReplace).not.toHaveBeenCalled();
   });
 });

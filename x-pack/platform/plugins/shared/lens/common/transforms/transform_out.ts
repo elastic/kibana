@@ -12,12 +12,10 @@ import {
   dropLegacyAggregateQuerySlot,
   type LensByValueSerializedState,
 } from '@kbn/lens-common';
-import { LENS_ITEM_VERSION_V2 } from '@kbn/lens-common/content_management/constants';
 import type { LensAttributes, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { flow } from 'lodash';
-import { transformToV1LensItemAttributes } from '../content_management/v1';
-import { transformToV2LensItemAttributes } from '../content_management/v2';
+import { upgradeLensItemAttributes } from '../content_management/upgrade';
 import { injectLensReferences } from '../references';
 import type {
   LensByRefTransformOutResult,
@@ -25,8 +23,8 @@ import type {
   LensTransformOut,
 } from './types';
 import { findLensReference } from './utils';
-import { isLensAttributesV0, isLensAttributesV1 } from '../content_management/utils';
 import { stripInheritedContext } from './helpers';
+import { getApiChartType, withLensPanelTransformContext } from './transform_error';
 
 /**
  * Transform from Lens Stored State to Lens API format
@@ -92,14 +90,18 @@ export const getTransformOut = (
       throw new Error(`Lens "${chartType}" chart type is not supported`);
     }
 
+    const lensAttributes = {
+      ...injectedAttributes,
+      visualizationType: injectedAttributes.visualizationType ?? LENS_UNKNOWN_VIS,
+    };
     const {
       title: attributesTitle, // attributes title is only a legacy fallback (see below)
       description: attributesDescription,
       ...apiConfig
-    } = builder.toAPIFormat({
-      ...injectedAttributes,
-      visualizationType: injectedAttributes.visualizationType ?? LENS_UNKNOWN_VIS,
-    });
+    } = withLensPanelTransformContext(
+      { direction: 'to_api', chartType: getApiChartType(builder, lensAttributes) },
+      () => builder.toAPIFormat(lensAttributes)
+    );
 
     // For by-value panels the panel-level title/description take precedence and the
     // attributes title/description are ignored. Legacy by-value panels, however, were
@@ -130,7 +132,7 @@ export const getTransformOut = (
 };
 
 /**
- * Handles transforming old lens SO in dashboard to v1 Lens SO
+ * Handles transforming old lens SO in dashboard to the latest Lens SO version
  */
 export function migrateAttributes(
   attributes: LensByValueSerializedState['attributes']
@@ -145,16 +147,14 @@ export function migrateAttributes(
     throw new Error('Missing visualizationType');
   }
 
-  const newAttributes = { ...attributes, visualizationType };
-  if (isLensAttributesV0(newAttributes) || isLensAttributesV1(newAttributes)) {
-    const v1Attributes = transformToV1LensItemAttributes(newAttributes);
-    const v2Attributes = transformToV2LensItemAttributes({ ...v1Attributes, visualizationType });
-    return dropLegacyAggregateQuerySlot({
-      ...attributes,
-      ...v2Attributes,
-      version: LENS_ITEM_VERSION_V2 as LensAttributes['version'],
-    });
-  }
+  const upgradedAttributes = upgradeLensItemAttributes({
+    ...attributes,
+    visualizationType,
+  });
 
-  return dropLegacyAggregateQuerySlot(newAttributes as LensAttributes);
+  return dropLegacyAggregateQuerySlot({
+    ...attributes,
+    ...upgradedAttributes,
+    visualizationType,
+  } as LensAttributes);
 }

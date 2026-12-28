@@ -20,6 +20,10 @@ const GOOGLE_DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DEFAULT_PAGE_SIZE = 250;
 const MAX_PAGE_SIZE = 1000;
 const DEFAULT_FOLDER_ID = 'root';
+const ID_MAX_LENGTH = 200;
+const QUERY_MAX_LENGTH = 2000;
+const PAGE_TOKEN_MAX_LENGTH = 2048;
+const MAX_FILE_IDS = 250;
 const GOOGLE_WORKSPACE_MIME_PREFIX = 'application/vnd.google-apps.';
 const DEFAULT_EXPORT_MIME_TYPE = 'application/pdf';
 // XLSX preserves tabular structure better than PDF for spreadsheets
@@ -98,7 +102,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
   metadata: {
     id: '.google_drive',
     displayName: 'Google Drive',
-    description: i18n.translate('core.kibanaConnectorSpecs.googleDrive.metadata.description', {
+    description: i18n.translate('connectorSpecs.googleDrive.metadata.description', {
       defaultMessage: 'Search and access files and folders in Google Drive',
     }),
     minimumLicense: 'enterprise',
@@ -111,7 +115,6 @@ export const GoogleDriveConnector: ConnectorSpec = {
       {
         type: 'ears',
         isRecommended: true,
-        isExperimental: true,
         overrides: {
           meta: { scope: { disabled: true } },
         },
@@ -155,6 +158,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
           query: z
             .string()
             .min(1)
+            .max(QUERY_MAX_LENGTH)
             .describe(
               'Google Drive search query passed verbatim to the Drive API `q` parameter. ' +
                 'Key patterns: ' +
@@ -171,11 +175,16 @@ export const GoogleDriveConnector: ConnectorSpec = {
             ),
           pageSize: z
             .number()
-            .max(1000)
+            .int()
+            .min(1)
+            .max(MAX_PAGE_SIZE)
             .default(DEFAULT_PAGE_SIZE)
-            .describe('Number of results to return (default 250, max 1000)'),
+            .describe(
+              `Number of results to return (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE})`
+            ),
           pageToken: z
             .string()
+            .max(PAGE_TOKEN_MAX_LENGTH)
             .optional()
             .describe(
               "Pagination token. Pass the 'nextPageToken' value from a previous response to get the next page. When nextPageToken is absent in the response, there are no more results."
@@ -247,18 +256,26 @@ export const GoogleDriveConnector: ConnectorSpec = {
       input: lazySchema(() =>
         z.object({
           folderId: z
-            .preprocess((val) => (val === '' ? undefined : val), z.string().optional())
+            .preprocess(
+              (val) => (val === '' ? undefined : val),
+              z.string().max(ID_MAX_LENGTH).optional()
+            )
             .default(DEFAULT_FOLDER_ID)
             .describe(
               "Folder ID to list contents of. Use 'root' for the root folder, or a folder ID from search/list results. Defaults to 'root'."
             ),
           pageSize: z
             .number()
-            .max(1000)
+            .int()
+            .min(1)
+            .max(MAX_PAGE_SIZE)
             .default(DEFAULT_PAGE_SIZE)
-            .describe('Number of results to return (default 250, max 1000)'),
+            .describe(
+              `Number of results to return (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE})`
+            ),
           pageToken: z
             .string()
+            .max(PAGE_TOKEN_MAX_LENGTH)
             .optional()
             .describe(
               "Pagination token. Pass the 'nextPageToken' value from a previous response to get the next page. When nextPageToken is absent in the response, there are no more results."
@@ -334,6 +351,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
           fileId: z
             .string()
             .min(1)
+            .max(ID_MAX_LENGTH)
             .describe(
               'The ID of the file to download. Use IDs from searchFiles or listFiles results.'
             ),
@@ -447,10 +465,11 @@ export const GoogleDriveConnector: ConnectorSpec = {
       input: lazySchema(() =>
         z.object({
           fileIds: z
-            .array(z.string().min(1))
+            .array(z.string().min(1).max(ID_MAX_LENGTH))
             .min(1)
+            .max(MAX_FILE_IDS)
             .describe(
-              'Array of file IDs to fetch metadata for. Use IDs from searchFiles or listFiles results. Returns ownership, sharing, permissions, and other details for each file.'
+              `Array of file IDs (up to ${MAX_FILE_IDS}) to fetch metadata for. Use IDs from searchFiles or listFiles results. Returns ownership, sharing, permissions, and other details for each file.`
             ),
         })
       ),
@@ -536,7 +555,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
   ].join('\n'),
 
   test: {
-    description: i18n.translate('core.kibanaConnectorSpecs.googleDrive.test.description', {
+    description: i18n.translate('connectorSpecs.googleDrive.test.description', {
       defaultMessage: 'Verifies Google Drive connection by fetching user information',
     }),
     handler: async (ctx) => {

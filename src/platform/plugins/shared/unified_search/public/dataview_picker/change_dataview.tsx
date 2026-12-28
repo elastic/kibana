@@ -19,6 +19,7 @@ import {
   EuiFlexItem,
   EuiFormControlButton,
   EuiFormControlLayout,
+  EuiFormPrepend,
   EuiHorizontalRule,
   EuiIcon,
   EuiPopover,
@@ -26,7 +27,6 @@ import {
   EuiTextTruncate,
   useEuiTheme,
   useGeneratedHtmlId,
-  useIsWithinBreakpoints,
   htmlIdGenerator,
 } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -64,9 +64,12 @@ const dataViewLabelGhostCss = css`
   white-space: nowrap;
 `;
 
+// Disabled form controls set an inherited `-webkit-text-fill-color`, which would otherwise
+// override the transparent color EuiTextTruncate uses to hide its full-text overlay.
 const dataViewLabelVisibleCss = css`
   position: absolute;
   inset: 0;
+  -webkit-text-fill-color: currentColor;
 `;
 
 /**
@@ -112,17 +115,18 @@ export function ChangeDataView({
   const kibana = useKibana<IUnifiedSearchPluginServices>();
   const { application, data, dataViews, dataViewEditor } = kibana.services;
 
-  const isMobile = useIsWithinBreakpoints(['xs']);
-
   const styles = changeDataViewStyles({
     fullWidth: trigger.fullWidth,
     dataViewsList,
     theme: euiTheme,
-    isMobile,
   });
 
   // Create a reusable id to ensure search input is the first focused item in the popover even though it's not the first item
   const searchListInputId = useGeneratedHtmlId({ prefix: 'dataviewPickerListSearchInput' });
+  // The visible "Data view" prepend and the trigger are siblings, so link them explicitly
+  // to include the visible label in the trigger's accessible name (WCAG 2.5.3).
+  const labelId = useGeneratedHtmlId({ prefix: 'dataviewPickerLabel' });
+  const triggerId = useGeneratedHtmlId({ prefix: 'dataviewPickerTrigger' });
 
   const closePopover = useCallback(() => {
     setPopoverIsOpen(false);
@@ -135,7 +139,7 @@ export function ChangeDataView({
     const fetchDataViews = async () => {
       const savedDataViewRefs = savedDataViews
         ? savedDataViews
-        : (await data.dataViews.getIdsWithTitle()) ?? [];
+        : ((await data.dataViews.getIdsWithTitle()) ?? []);
       const adHocDataViewRefs = adHocDataViews?.map(mapAdHocDataView) ?? [];
       setDataViewsList([...savedDataViewRefs, ...adHocDataViewRefs]);
     };
@@ -159,13 +163,16 @@ export function ChangeDataView({
   }, []);
 
   const createTrigger = function () {
-    const { label, title, 'data-test-subj': dataTestSubj, fullWidth, ...rest } = trigger;
+    const { label, title, 'data-test-subj': dataTestSubj, fullWidth, id, ...rest } = trigger;
+    const effectiveTriggerId = id ?? triggerId;
     return (
       <EuiFormControlButton
         compressed={compressed}
         css={styles.trigger}
         isInvalid={isMissingCurrent}
         disabled={isDisabled}
+        id={effectiveTriggerId}
+        aria-labelledby={showDataViewLabel ? `${labelId} ${effectiveTriggerId}` : undefined}
         data-test-subj={dataTestSubj}
         aria-expanded={isPopoverOpen}
         aria-controls={popoverId}
@@ -366,11 +373,17 @@ export function ChangeDataView({
             compressed={compressed}
             isDropdown={showDropdownIcon}
             prepend={
-              showDataViewLabel
-                ? i18n.translate('unifiedSearch.query.queryBar.esqlMenu.switcherLabelTitle', {
-                    defaultMessage: 'Data view',
-                  })
-                : undefined
+              showDataViewLabel ? (
+                <EuiFormPrepend
+                  id={labelId}
+                  label={i18n.translate(
+                    'unifiedSearch.query.queryBar.esqlMenu.switcherLabelTitle',
+                    {
+                      defaultMessage: 'Data view',
+                    }
+                  )}
+                />
+              ) : undefined
             }
             {...(trigger.fullWidth && { fullWidth: true })}
           >

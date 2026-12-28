@@ -32,6 +32,7 @@ describe('PolicySelector component', () => {
   let mockedContext: AppContextTestRender;
   let apiMocks: ReturnType<typeof allFleetHttpMocks>;
   let testPolicyId1: string;
+  let testPolicyName1: string;
   let testPolicyId2: string;
   let testPolicyId3: string;
   let props: PolicySelectorProps;
@@ -46,6 +47,7 @@ describe('PolicySelector component', () => {
 
     const apiPolicies = apiMocks.responseProvider.packagePolicies().items;
     testPolicyId1 = apiPolicies[0].id;
+    testPolicyName1 = apiPolicies[0].name;
     testPolicyId2 = apiPolicies[1].id;
     testPolicyId3 = apiPolicies[2].id;
     apiMocks.responseProvider.packagePolicies.mockClear();
@@ -160,7 +162,7 @@ describe('PolicySelector component', () => {
         packagePolicyRouteService.getListPath(),
         {
           query: {
-            kuery: `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint) AND ((${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.name:*foo*) OR (${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.description:*foo*))`,
+            kuery: `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint) AND ((${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.name:*foo* OR ${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.description:*foo*))`,
             page: 1,
             perPage: 20,
             sortField: 'name',
@@ -169,6 +171,43 @@ describe('PolicySelector component', () => {
           },
           version: '2023-10-31',
         }
+      );
+    });
+  });
+
+  it.each([
+    // `{{` is how user-event types a literal `{`
+    ['Policy:Admin', ['Policy\\:Admin']],
+    ['Policy{{x}', ['Policy\\{x\\}']],
+    ['  Policy:Admin  ', ['Policy\\:Admin']],
+    ['my policy', ['my', 'policy']],
+    ['finance  laptops', ['finance', 'laptops']],
+    ['a or and b', ['a', 'or', 'and', 'b']],
+    ['foo OR bar', ['foo', 'OR', 'bar']],
+  ])('should build a KQL-safe search value from "%s"', async (typedValue, expectedWords) => {
+    const { getByTestId } = await render();
+    act(() => {
+      userEvent.type(getByTestId('test-searchbar'), typedValue);
+    });
+
+    // Every word must match in at least one field (`description` is a `text` field, matched token by token)
+    const expectedKuery = expectedWords
+      .map(
+        (word) =>
+          `(${['name', 'description']
+            .map((field) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
+            .join(' OR ')})`
+      )
+      .join(' AND ');
+
+    await waitFor(() => {
+      expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
+        packagePolicyRouteService.getListPath(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            kuery: expect.stringContaining(expectedKuery),
+          }),
+        })
       );
     });
   });
@@ -217,7 +256,9 @@ describe('PolicySelector component', () => {
     props.useCheckbox = true;
     const { getByTestId } = await render();
 
-    expect(getByTestId(`test-policy-${testPolicyId1}-checkbox`)).toBeTruthy();
+    expect(getByTestId(`test-policy-${testPolicyId1}-checkbox`)).toHaveAccessibleName(
+      testPolicyName1
+    );
   });
 
   describe('and when "showPolicyLink" prop is true', () => {
@@ -536,7 +577,7 @@ describe('PolicySelector component', () => {
       props.useCheckbox = true;
       const { getByTestId, queryByTestId } = await render();
 
-      expect(getByTestId('test-customItem1-checkbox')).toBeTruthy();
+      expect(getByTestId('test-customItem1-checkbox')).toHaveAccessibleName('Item 1');
       expect(getByTestId('test-customItem2-checkbox')).toBeTruthy();
 
       // EUI Selectable Group Label item should NOT have the checkbox

@@ -9,6 +9,7 @@
 
 import type { KibanaRequest, PluginInitializerContext } from '@kbn/core/server';
 import type { DataPluginStart } from '@kbn/data-plugin/server/plugin';
+import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type {
   ColumnsFromLocatorFn,
   SearchSourceFromLocatorFn,
@@ -20,6 +21,7 @@ import type {
 
 export interface DiscoverServerPluginStartDeps {
   data: DataPluginStart;
+  dataViews: DataViewsServerPluginStart;
 }
 
 export interface LocatorServiceScopedClient {
@@ -41,7 +43,6 @@ export interface DiscoverServerPluginStart {
 
 export { config } from './config';
 export { discoverSessionApiResponseSchema } from './api/schema';
-export { transformDiscoverSessionIn, transformDiscoverSessionOut } from './api/transforms';
 export type {
   DiscoverSessionApiResponse,
   DiscoverSessionSanitizeResponse,

@@ -15,11 +15,7 @@ import type {
   ExternalReferenceSOAttachmentPayload,
   AlertAttachmentPayload,
 } from '@kbn/cases-plugin/common/types/domain';
-import {
-  AttachmentType,
-  CaseStatuses,
-  ExternalReferenceStorageType,
-} from '@kbn/cases-plugin/common/types/domain';
+import { AttachmentType, CaseStatuses } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '@kbn/test-suites-xpack-platform/cases_api_integration/common/ftr_provider_context';
 import {
   defaultUser,
@@ -33,6 +29,10 @@ import {
   postCommentAlertMultipleIdsReq,
   postCommentActionsReq,
   userActionSourceApi,
+  persistableStateAttachment,
+  postExternalReferenceESReq,
+  postUnifiedIndicatorReq,
+  postUnifiedLensReq,
 } from '@kbn/test-suites-xpack-platform/cases_api_integration/common/lib/mock';
 import {
   deleteAllCaseItems,
@@ -182,8 +182,8 @@ export default ({ getService }: FtrProviderContext): void => {
             params: getFilesAttachmentReq(),
           });
 
-          const fileAttachment =
-            caseWithAttachments.comments![0] as ExternalReferenceSOAttachmentPayload;
+          const fileAttachment = caseWithAttachments
+            .comments![0] as ExternalReferenceSOAttachmentPayload;
 
           expect(caseWithAttachments.totalComment).to.be(1);
           expect(fileAttachment.externalReferenceMetadata).to.eql(fileAttachmentMetadata);
@@ -475,78 +475,48 @@ export default ({ getService }: FtrProviderContext): void => {
         });
       });
 
-      // Skipped pending the attachment-cap redesign: these rely on a custom `.test` ER/PS subtype to
-      // reach MAX_PERSISTABLE_STATE_AND_EXTERNAL_REFERENCES (100), which no longer exists once the
-      // ER/PS registries are removed. Re-enable when the cap is revisited (UNIFIED_ATTACHMENT_PLAN "Deferred").
-      it.skip('400s when attempting to add a persistable state to a case that already has 100', async () => {
+      it('400s when attempting to add a persistable state to a case that already has 100', async () => {
         const postedCase = await createCase(supertest, postCaseReq);
-
-        const attachments = Array(100).fill({
-          type: AttachmentType.externalReference as const,
-          owner: 'securitySolutionFixture',
-          externalReferenceAttachmentTypeId: '.test',
-          externalReferenceId: 'so-id',
-          externalReferenceMetadata: {},
-          externalReferenceStorage: {
-            soType: 'external-ref',
-            type: ExternalReferenceStorageType.savedObject as const,
-          },
-        });
 
         await bulkCreateAttachments({
           supertest,
           caseId: postedCase.id,
-          params: attachments,
+          params: Array(100).fill(postUnifiedIndicatorReq),
           expectedHttpCode: 200,
         });
 
-        await createComment({
+        const response = (await createComment({
           supertest,
           caseId: postedCase.id,
-          params: {
-            persistableStateAttachmentTypeId: '.test',
-            persistableStateAttachmentState: {},
-            type: AttachmentType.persistableState as const,
-            owner: 'securitySolutionFixture',
-          },
+          params: persistableStateAttachment,
           expectedHttpCode: 400,
-        });
+        })) as unknown as { message: string };
+
+        expect(response.message).to.contain(
+          'Case has reached the maximum allowed number (100) of attached persistable state and external reference attachments'
+        );
       });
 
-      // Skipped pending the attachment-cap redesign (see the sibling persistable-state limit test above).
-      it.skip('400s when attempting to add an external reference to a case that already has 100', async () => {
+      it('400s when attempting to add an external reference to a case that already has 100', async () => {
         const postedCase = await createCase(supertest, postCaseReq);
-
-        const attachments = Array(100).fill({
-          persistableStateAttachmentTypeId: '.test',
-          persistableStateAttachmentState: {},
-          type: AttachmentType.persistableState as const,
-          owner: 'securitySolutionFixture',
-        });
 
         await bulkCreateAttachments({
           supertest,
           caseId: postedCase.id,
-          params: attachments,
+          params: Array(100).fill(postUnifiedLensReq),
           expectedHttpCode: 200,
         });
 
-        await createComment({
+        const response = (await createComment({
           supertest,
           caseId: postedCase.id,
-          params: {
-            type: AttachmentType.externalReference as const,
-            owner: 'securitySolutionFixture',
-            externalReferenceAttachmentTypeId: '.test',
-            externalReferenceId: 'so-id',
-            externalReferenceMetadata: {},
-            externalReferenceStorage: {
-              soType: 'external-ref',
-              type: ExternalReferenceStorageType.savedObject as const,
-            },
-          },
+          params: postExternalReferenceESReq,
           expectedHttpCode: 400,
-        });
+        })) as unknown as { message: string };
+
+        expect(response.message).to.contain(
+          'Case has reached the maximum allowed number (100) of attached persistable state and external reference attachments'
+        );
       });
     });
 
@@ -560,6 +530,7 @@ export default ({ getService }: FtrProviderContext): void => {
         afterEach(async () => {
           await deleteAllAlerts(supertest, log, es);
           await deleteAllRules(supertest, log);
+          await deleteAllRules(supertest, log, 'space1');
           await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/auditbeat/hosts');
         });
 
@@ -635,7 +606,8 @@ export default ({ getService }: FtrProviderContext): void => {
             auth: caseAuth,
           });
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const alertSpace = caseAuth?.space ?? undefined;
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, alertSpace);
 
           const alert = signals.hits.hits[0];
           expect(alert._source?.[ALERT_WORKFLOW_STATUS]).eql('open');
@@ -648,7 +620,7 @@ export default ({ getService }: FtrProviderContext): void => {
             auth: attachmentAuth,
           });
 
-          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!]);
+          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!], alertSpace);
 
           expect(updatedAlert.hits.hits[0]._source?.[ALERT_WORKFLOW_STATUS]).eql(
             expectedAlertStatus
@@ -794,7 +766,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await createCommentAndRefreshIndex({
@@ -817,7 +789,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await createCommentAndRefreshIndex({
@@ -840,7 +812,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await createCommentAndRefreshIndex({
@@ -850,6 +822,32 @@ export default ({ getService }: FtrProviderContext): void => {
             expectedHttpCode: 200,
             auth: { user: secSolutionOnlyReadNoIndexAlerts, space: 'space1' },
           });
+        });
+
+        it('should NOT attach an alert from another space to the case', async () => {
+          const postedCase = await createCase(
+            supertestWithoutAuth,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false, extractObservables: false },
+            },
+            200,
+            { user: superUser, space: 'space2' }
+          );
+
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
+          const alert = signals.hits.hits[0];
+
+          await createCommentAndRefreshIndex({
+            caseId: postedCase.id,
+            alertId: alert._id!,
+            alertIndex: alert._index,
+            expectedHttpCode: 404,
+            auth: { user: superUser, space: 'space2' },
+          });
+
+          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!], 'space1');
+          expect(updatedAlert.hits.hits[0]._source?.[ALERT_CASE_IDS]).eql(undefined);
         });
       });
 
@@ -865,20 +863,26 @@ export default ({ getService }: FtrProviderContext): void => {
           await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/rule_registry/alerts');
         });
 
+        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
         const bulkCreateAlertsAndVerifyCaseIdsInAlertSchema = async (totalCases: number) => {
           const cases = await Promise.all(
             [...Array(totalCases).keys()].map((index) =>
-              createCase(supertest, {
-                ...postCaseReq,
-                owner: 'observabilityFixture',
-                settings: { syncAlerts: false, extractObservables: false },
-              })
+              createCase(
+                supertestWithoutAuth,
+                {
+                  ...postCaseReq,
+                  owner: 'observabilityFixture',
+                  settings: { syncAlerts: false, extractObservables: false },
+                },
+                200,
+                superUserSpace1Auth
+              )
             )
           );
 
           for (const theCase of cases) {
             await createComment({
-              supertest,
+              supertest: supertestWithoutAuth,
               caseId: theCase.id,
               params: {
                 alertId,
@@ -890,6 +894,7 @@ export default ({ getService }: FtrProviderContext): void => {
                 owner: 'observabilityFixture',
                 type: AttachmentType.alert,
               },
+              auth: superUserSpace1Auth,
             });
           }
 
@@ -920,7 +925,7 @@ export default ({ getService }: FtrProviderContext): void => {
           const postedCase = cases[0];
 
           await createComment({
-            supertest,
+            supertest: supertestWithoutAuth,
             caseId: postedCase.id,
             params: {
               alertId,
@@ -932,6 +937,7 @@ export default ({ getService }: FtrProviderContext): void => {
               owner: 'observabilityFixture',
               type: AttachmentType.alert,
             },
+            auth: superUserSpace1Auth,
           });
 
           const alert = await getAlertById({
@@ -947,13 +953,19 @@ export default ({ getService }: FtrProviderContext): void => {
         it('should not add more than 10 cases to an alert', async () => {
           await bulkCreateAlertsAndVerifyCaseIdsInAlertSchema(10);
 
-          const postedCase = await createCase(supertest, {
-            ...postCaseReq,
-            settings: { syncAlerts: false, extractObservables: false },
-          });
+          const postedCase = await createCase(
+            supertestWithoutAuth,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false, extractObservables: false },
+            },
+            200,
+            superUserSpace1Auth
+          );
 
           await createComment({
-            supertest,
+            supertest: supertestWithoutAuth,
+            auth: superUserSpace1Auth,
             caseId: postedCase.id,
             params: {
               alertId,

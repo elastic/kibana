@@ -27,7 +27,7 @@ import type { AuditLogger } from '@kbn/security-plugin/server';
 import type { DistributiveOmit } from '@elastic/eui';
 import type {
   RuleTypeRegistry,
-  IntervalSchedule,
+  RuleSchedule,
   RuleSnoozeSchedule,
   RawRuleAlertsFilter,
   RuleSystemAction,
@@ -76,6 +76,7 @@ export interface RulesClientContext {
    */
   readonly request: KibanaRequest;
   readonly getUserName: () => Promise<string | null>;
+  readonly getProfileUid: () => Promise<string | null>;
   readonly spaceId: string;
   readonly namespace?: string;
   readonly taskManager: TaskManagerStartContract;
@@ -194,7 +195,7 @@ export interface ScheduleTaskOptions {
   id: string;
   consumer: string;
   ruleTypeId: string;
-  schedule: IntervalSchedule;
+  schedule: RuleSchedule;
   throwOnConflict: boolean; // whether to throw conflict errors or swallow them
 }
 

@@ -4,7 +4,10 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { NavigationTreeDefinition } from '@kbn/core-chrome-browser';
+import type {
+  NavigationTreeDefinition,
+  PanelOpenerChildDefinition,
+} from '@kbn/core-chrome-browser';
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import type { AddSolutionNavigationArg } from '@kbn/navigation-plugin/public';
@@ -12,12 +15,12 @@ import { STACK_MANAGEMENT_NAV_ID, DATA_MANAGEMENT_NAV_ID } from '@kbn/deeplinks-
 import { combineLatest, map, of } from 'rxjs';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
-import { getAlertingV2ManagementNavPanel } from '@kbn/alerting-v2-utils';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
 import { EVALS_APP_ID } from '@kbn/deeplinks-evals';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { Location } from 'history';
-import { NightshiftNavigationIcon } from '@kbn/observability-shared-plugin/public';
+import { getNightshiftNavPanel } from './nav/get_nightshift_nav_panel';
+import { getAlertsNavPanel, shouldIncludeStackManagementRules } from './nav/get_alerts_nav_panel';
 import type { ObservabilityPublicPluginsStart } from './plugin';
 
 const title = i18n.translate(
@@ -52,6 +55,7 @@ function createNavTree({
   showAiAssistant,
   isCloudEnabled,
   ingestHubAvailable,
+  entityInventoryNavGroup,
 }: {
   coreStart: CoreStart;
   significantEventsAvailable: boolean;
@@ -59,17 +63,11 @@ function createNavTree({
   showAiAssistant?: boolean;
   isCloudEnabled?: boolean;
   ingestHubAvailable?: boolean;
+  entityInventoryNavGroup?: PanelOpenerChildDefinition;
 }) {
   const navTree: NavigationTreeDefinition = {
     body: [
-      ...(significantEventsAvailable
-        ? [
-            {
-              link: 'nightshift' as const,
-              icon: NightshiftNavigationIcon,
-            },
-          ]
-        : []),
+      ...(significantEventsAvailable ? getNightshiftNavPanel(coreStart) : []),
       {
         link: 'observability-overview',
         title: i18n.translate('xpack.observability.obltNav.overview', {
@@ -96,10 +94,7 @@ function createNavTree({
         icon: 'flask',
       },
       ...getWorkflowsNavPanel(coreStart),
-      {
-        link: 'observability-overview:alerts',
-        icon: 'warning',
-      },
+      ...getAlertsNavPanel(coreStart),
       {
         link: 'observability-overview:cases',
         children: [
@@ -172,6 +167,12 @@ function createNavTree({
                 link: 'ux',
                 title: i18n.translate('xpack.observability.obltNav.apm.ux', {
                   defaultMessage: 'User experience',
+                }),
+              },
+              {
+                link: 'digital_experience',
+                title: i18n.translate('xpack.observability.obltNav.apm.digitalExperience', {
+                  defaultMessage: 'Digital experience',
                 }),
               },
             ],
@@ -258,11 +259,18 @@ function createNavTree({
               },
             ],
           },
+          ...(entityInventoryNavGroup ? [entityInventoryNavGroup] : []),
           {
             id: 'profiling',
             title: i18n.translate('xpack.observability.obltNav.infrastructure.universalProfiling', {
-              defaultMessage: 'Universal Profiling',
+              defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // three links below when there is no profiling data (or profiling is disabled). They are
+            // not nav deep links, so without this the Infrastructure panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 link: 'profiling:stacktraces',
@@ -522,6 +530,9 @@ function createNavTree({
                 link: 'management:index_management',
               },
               {
+                link: 'management:data_federation',
+              },
+              {
                 link: 'management:index_lifecycle_management',
               },
               {
@@ -532,9 +543,6 @@ function createNavTree({
               },
               {
                 link: 'management:rollup_jobs',
-              },
-              {
-                link: 'management:data_federation',
               },
               {
                 link: 'management:esql_views',
@@ -581,16 +589,19 @@ function createNavTree({
                   ]),
             ],
           },
-          ...getAlertingV2ManagementNavPanel(coreStart),
           {
             id: 'alerts_and_insights',
             title: i18n.translate('xpack.observability.obltNav.alertsAndInsights', {
               defaultMessage: 'Alerts and Insights',
             }),
             children: [
-              {
-                link: 'management:triggersActions',
-              },
+              ...(shouldIncludeStackManagementRules(coreStart)
+                ? [
+                    {
+                      link: 'management:triggersActions' as const,
+                    },
+                  ]
+                : []),
               {
                 link: 'management:triggersActionsConnectors',
               },
@@ -649,6 +660,7 @@ function createNavTree({
             }),
             children: [
               { link: 'management:genAiSettings' },
+              { link: 'management:aiAnonymizationSettings' },
               { link: 'management:aiAssistantManagementSelection' },
             ],
           },
@@ -669,6 +681,9 @@ function createNavTree({
               },
               {
                 link: 'management:role_mappings',
+              },
+              {
+                link: 'management:service_accounts',
               },
             ],
           },
@@ -731,10 +746,11 @@ export const createDefinition = (
     id: 'oblt',
     title,
     icon: 'logoObservability',
+    ownerPluginId: 'observability',
     navigationTree$: combineLatest([
       pluginsStart.streams?.navigationStatus$ || of({ status: 'disabled' as const }),
       coreStart.settings.client.get$<AIChatExperience>(AI_CHAT_EXPERIENCE_TYPE),
-      pluginsStart.ingestHub?.navigationAvailable$ || of(false),
+      pluginsStart.fleet?.ingestHub.navigationAvailable$ || of(false),
       coreStart.featureFlags.getBooleanValue$(NIGHTSHIFT_ENABLED_FLAG, false),
     ]).pipe(
       map(([{ status }, chatExperience, ingestHubAvailable, significantEventsAvailable]) =>
@@ -745,6 +761,7 @@ export const createDefinition = (
           showAiAssistant: chatExperience !== AIChatExperience.Agent,
           isCloudEnabled: pluginsStart.cloud?.isCloudEnabled,
           ingestHubAvailable,
+          entityInventoryNavGroup: pluginsStart.entityInventoryApp?.navTreeGroup,
         })
       )
     ),

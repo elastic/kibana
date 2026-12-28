@@ -10,8 +10,8 @@ import { createSyntaxValidationEvaluator } from './syntax_validation';
 
 const MATCH_HIT = 'FROM logs | WHERE body.text LIKE "*hit*"';
 const MATCH_MISS = 'FROM logs | WHERE body.text LIKE "*miss*"';
-const STATS_WITH_BY = 'FROM logs | STATS n = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
-const UNGROUPED_STATS = 'FROM logs | STATS n = COUNT(*)';
+const MATCH_FAILING = 'FROM logs | WHERE missing.field == 1';
+const EXECUTION_ERROR = { error: new Error('Unknown column [missing.field]') };
 
 const query = (esql: string, expects_matches?: boolean) => ({
   esql,
@@ -170,62 +170,6 @@ describe('syntax_validation evaluator', () => {
     expect(metadata.executionHitRate).toBeNull();
   });
 
-  it('reports omitted intent from rejected attempts, which accepted queries cannot show', async () => {
-    const evaluator = createSyntaxValidationEvaluator(
-      createEsClient({
-        [MATCH_HIT]: { values: [[1]] },
-      })
-    );
-
-    const result = await evaluator.evaluate({
-      input: { sample_logs: [] },
-      output: {
-        queries: [query(MATCH_HIT, true)],
-        query_attempts: [
-          { title: 'a', esql: MATCH_HIT, status: 'Added' as const },
-          {
-            title: 'b',
-            esql: MATCH_HIT,
-            status: 'Failed to add' as const,
-            failureReason: 'missing_intent' as const,
-          },
-          {
-            title: 'c',
-            esql: MATCH_HIT,
-            status: 'Failed to add' as const,
-            failureReason: 'unknown_features' as const,
-          },
-        ],
-      } as Parameters<typeof evaluator.evaluate>[0]['output'],
-      expected: {},
-      metadata: null,
-    });
-
-    const metadata = result.metadata as Record<string, unknown>;
-    // Every accepted query declared intent, so the accepted-side counter stays 0...
-    expect(metadata.acceptedWithoutIntentCount).toBe(0);
-    // ...while the attempt-derived counter shows the model did omit it once.
-    expect(metadata.missingIntentAttemptCount).toBe(1);
-  });
-
-  it('reports missingIntentAttemptCount as null when attempts were not collected', async () => {
-    const evaluator = createSyntaxValidationEvaluator(
-      createEsClient({
-        [MATCH_HIT]: { values: [[1]] },
-      })
-    );
-
-    const result = await evaluator.evaluate({
-      input: { sample_logs: [] },
-      output: [query(MATCH_HIT, true)],
-      expected: {},
-      metadata: null,
-    });
-
-    const metadata = result.metadata as Record<string, unknown>;
-    expect(metadata.missingIntentAttemptCount).toBeNull();
-  });
-
   it('keeps executionHitRate null and the score finite when every query is declared proactive', async () => {
     const evaluator = createSyntaxValidationEvaluator(
       createEsClient({
@@ -251,13 +195,13 @@ describe('syntax_validation evaluator', () => {
   it('keeps executionHitRate null when every measured query has unknown emptiness', async () => {
     const evaluator = createSyntaxValidationEvaluator(
       createEsClient({
-        [UNGROUPED_STATS]: { values: [[0]] },
+        [MATCH_FAILING]: EXECUTION_ERROR,
       })
     );
 
     const result = await evaluator.evaluate({
       input: { sample_logs: [] },
-      output: [query(UNGROUPED_STATS, true)],
+      output: [query(MATCH_FAILING, true)],
       expected: {},
       metadata: null,
     });
@@ -267,69 +211,6 @@ describe('syntax_validation evaluator', () => {
     expect(metadata.executionHitRate).toBeNull();
     expect(metadata.unknownCount).toBe(1);
     expect(Number.isFinite(result.score)).toBe(true);
-  });
-
-  it('treats ungrouped STATS as unknown emptiness regardless of row count', async () => {
-    const evaluator = createSyntaxValidationEvaluator(
-      createEsClient({
-        [UNGROUPED_STATS]: { values: [[42]] },
-      })
-    );
-
-    const result = await evaluator.evaluate({
-      input: { sample_logs: [] },
-      output: [query(UNGROUPED_STATS, true)],
-      expected: {},
-      metadata: null,
-    });
-
-    const metadata = result.metadata as Record<string, unknown>;
-    expect(metadata.unknownCount).toBe(1);
-    expect(metadata.matchedCount).toBe(0);
-    expect(metadata.executionHitRate).toBeNull();
-  });
-
-  it('treats other ungrouped STATS aggregates as unknown without interpreting values', async () => {
-    const ungroupedVariants = [
-      'FROM logs | STATS s = COUNT(*)',
-      'FROM logs | STATS s = SUM(bytes)',
-      'FROM logs | STATS s = AVG(latency)',
-    ];
-
-    for (const esql of ungroupedVariants) {
-      const evaluator = createSyntaxValidationEvaluator(
-        createEsClient({ [esql]: { values: [[5]] } })
-      );
-      const result = await evaluator.evaluate({
-        input: { sample_logs: [] },
-        output: [query(esql, true)],
-        expected: {},
-        metadata: null,
-      });
-      const metadata = result.metadata as Record<string, unknown>;
-      expect(metadata.unknownCount).toBe(1);
-      expect(metadata.matchedCount).toBe(0);
-      expect(metadata.executionHitRate).toBeNull();
-    }
-  });
-
-  it('classifies STATS with BY and zero rows as empty', async () => {
-    const evaluator = createSyntaxValidationEvaluator(
-      createEsClient({
-        [STATS_WITH_BY]: { values: [] },
-      })
-    );
-
-    const result = await evaluator.evaluate({
-      input: { sample_logs: [] },
-      output: [query(STATS_WITH_BY, true)],
-      expected: {},
-      metadata: null,
-    });
-
-    const metadata = result.metadata as Record<string, unknown>;
-    expect(metadata.emptyCount).toBe(1);
-    expect(metadata.matchedCount).toBe(0);
   });
 
   it('classifies MATCH with zero rows as empty', async () => {
@@ -394,7 +275,7 @@ describe('syntax_validation evaluator', () => {
       createEsClient({
         [MATCH_HIT]: { values: [[1]] },
         [MATCH_MISS]: { values: [] },
-        [UNGROUPED_STATS]: { values: [[1]] },
+        [MATCH_FAILING]: EXECUTION_ERROR,
       })
     );
 
@@ -403,7 +284,7 @@ describe('syntax_validation evaluator', () => {
       output: [
         query(MATCH_HIT, true),
         query(MATCH_MISS, false),
-        query(UNGROUPED_STATS, true),
+        query(MATCH_FAILING, true),
         query(MATCH_HIT),
       ],
       expected: {},

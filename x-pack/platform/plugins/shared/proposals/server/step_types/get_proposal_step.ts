@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { getProposalStepCommonDefinition } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
@@ -14,9 +15,11 @@ import { toStepError } from './to_step_error';
 
 export const getGetProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
   privileges,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   privileges: ProposalPrivilegesChecker;
 }) =>
   createServerStepDefinition({
@@ -24,11 +27,11 @@ export const getGetProposalStepDefinition = ({
     handler: async (context) => {
       try {
         const input = parseStepInput(getProposalStepCommonDefinition.inputSchema, context.input);
-        const spaceId = context.contextManager.getContext().workflow.spaceId;
+        const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
+        await privileges.assertCanRead(request);
 
-        await privileges.assertCanRead(context.contextManager.getFakeRequest());
-
-        const proposal = await getProposalsService().get(input.proposalId, spaceId);
+        const proposal = await getProposalsService().get(input.proposalId, spaceId, request);
 
         return {
           output: {
@@ -38,6 +41,8 @@ export const getGetProposalStepDefinition = ({
             supersededBy: proposal.supersededBy,
             expiresAt: proposal.expiresAt,
             actionWorkflowId: proposal.actionWorkflowId,
+            dismissReason: proposal.dismissReason,
+            rationale: proposal.rationale,
           },
         };
       } catch (error) {

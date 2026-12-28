@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import pMap from 'p-map';
 import { withSpan } from '@kbn/apm-utils';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import type { SavedObject, SavedObjectsBulkCreateObject } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import { RuleChangeTrackingAction, type RuleChangeTracking } from '@kbn/alerting-types';
@@ -27,7 +28,10 @@ import {
   RetryForConflictsDelay,
 } from '../../../../lib/retry_if_conflicts';
 import { bulkCreateRulesSo } from '../../../../data/rule';
-import { bulkMigrateLegacyActions } from '../../../../rules_client/lib';
+import {
+  bulkMigrateLegacyActions,
+  deleteLegacyActionsForRules,
+} from '../../../../rules_client/lib';
 import type { RawRule } from '../../../../types';
 import type { BulkOperationError, RulesClientContext } from '../../../../rules_client/types';
 import type { RuleParams } from '../../types';
@@ -42,7 +46,8 @@ import type {
   Pending,
   PreparedUpdate,
 } from './types';
-import { loadPending, prepareUpdate, updateTaskSchedules } from './utils';
+import { prefetchConnectors } from '../../../../rules_client/lib/prefetch_connectors';
+import { loadPending, prepareUpdate, reloadPending, updateTaskSchedules } from './utils';
 
 export async function bulkUpdateRules<Params extends RuleParams = never>(
   context: RulesClientContext,
@@ -77,6 +82,7 @@ export async function bulkUpdateRules<Params extends RuleParams = never>(
   }
 
   const username = await context.getUserName();
+  const profileUid = await context.getProfileUid();
   const actionsClient = await context.getActionsClient();
   const successfulIds: string[] = [];
   const errors: BulkOperationError[] = [];
@@ -91,6 +97,7 @@ export async function bulkUpdateRules<Params extends RuleParams = never>(
     const result = await runBatch<Params>({
       context,
       username,
+      profileUid,
       actionsClient,
       batch,
       changeTracking,
@@ -118,6 +125,7 @@ export async function bulkUpdateRules<Params extends RuleParams = never>(
 interface RunBatchArgs<Params extends RuleParams> {
   context: RulesClientContext;
   username: string | null;
+  profileUid: string | null;
   actionsClient: Awaited<ReturnType<RulesClientContext['getActionsClient']>>;
   batch: Array<BulkUpdateRulesItem<Params>>;
   changeTracking?: RuleChangeTracking;
@@ -128,6 +136,7 @@ interface RunBatchArgs<Params extends RuleParams> {
 async function runBatch<Params extends RuleParams>({
   context,
   username,
+  profileUid,
   actionsClient,
   batch,
   changeTracking,
@@ -180,7 +189,13 @@ async function runBatch<Params extends RuleParams>({
   const updatedInterval: string[] = [];
   for (const { item, original } of toPrepare) {
     const { enabled, schedule } = original.attributes;
-    if (enabled && schedule?.interval && schedule.interval !== item.data.schedule.interval) {
+    if (!enabled || !isIntervalSchedule(item.data.schedule)) {
+      continue;
+    }
+    // An rrule schedule is not counted yet, so moving from rrule to interval only adds load
+    if (!isIntervalSchedule(schedule)) {
+      updatedInterval.push(item.data.schedule.interval);
+    } else if (schedule.interval !== item.data.schedule.interval) {
       prevInterval.push(schedule.interval);
       updatedInterval.push(item.data.schedule.interval);
     }
@@ -212,8 +227,9 @@ async function runBatch<Params extends RuleParams>({
     }
   }
 
+  let migratedRuleIds: string[] = [];
   try {
-    await withSpan(
+    migratedRuleIds = await withSpan(
       { name: 'bulkUpdateRules.runBatch.bulkMigrateLegacyActions', type: 'rules' },
       () =>
         bulkMigrateLegacyActions({
@@ -230,6 +246,7 @@ async function runBatch<Params extends RuleParams>({
   const written = await writeWithRetry({
     context,
     username,
+    profileUid,
     actionsClient,
     byId,
     pending: toPrepare,
@@ -238,12 +255,20 @@ async function runBatch<Params extends RuleParams>({
     strict,
   });
 
+  // Legacy actions are deleted only once the rules carrying them are saved, so a conflict can be retried
+  const savedIds = new Set(written.successfulIds);
+  await deleteLegacyActionsForRules(
+    context,
+    migratedRuleIds.filter((id) => savedIds.has(id))
+  );
+
   return { successfulIds: written.successfulIds, errors: [...errors, ...written.errors] };
 }
 
 interface WriteWithRetryArgs<Params extends RuleParams> {
   context: RulesClientContext;
   username: string | null;
+  profileUid: string | null;
   actionsClient: Awaited<ReturnType<RulesClientContext['getActionsClient']>>;
   byId: Map<string, BulkUpdateRulesItem<Params>>;
   pending: Array<Pending<Params>>;
@@ -256,6 +281,7 @@ interface WriteWithRetryArgs<Params extends RuleParams> {
 async function writeWithRetry<Params extends RuleParams>({
   context,
   username,
+  profileUid,
   actionsClient,
   byId,
   pending,
@@ -274,6 +300,7 @@ async function writeWithRetry<Params extends RuleParams>({
     const attempt = await putAttempt({
       context,
       username,
+      profileUid,
       actionsClient,
       pending: remaining,
       changeTracking,
@@ -301,7 +328,7 @@ async function writeWithRetry<Params extends RuleParams>({
     logger.debug(`bulkUpdateRules conflict, retrying ${attempt.conflicts.length} rule(s) ...`);
     await new Promise((resolve) => setTimeout(resolve, RetryForConflictsDelay));
     retries -= 1;
-    remaining = await loadPending(context, byId, attempt.conflicts, errors);
+    remaining = await reloadPending(context, byId, attempt.conflicts, errors);
   }
 
   return { successfulIds, errors };
@@ -310,6 +337,7 @@ async function writeWithRetry<Params extends RuleParams>({
 interface PutAttemptArgs<Params extends RuleParams> {
   context: RulesClientContext;
   username: string | null;
+  profileUid: string | null;
   actionsClient: Awaited<ReturnType<RulesClientContext['getActionsClient']>>;
   pending: Array<Pending<Params>>;
   changeTracking?: RuleChangeTracking;
@@ -329,6 +357,7 @@ interface PutAttemptResult {
 async function putAttempt<Params extends RuleParams>({
   context,
   username,
+  profileUid,
   actionsClient,
   pending,
   changeTracking,
@@ -340,6 +369,17 @@ async function putAttempt<Params extends RuleParams>({
   const apiKeys = new Map<string, ApiKeyEntry>();
   const invalidKeys: ApiKeyEntry[] = [];
   const errors: BulkOperationError[] = [];
+
+  // Ensure there is one batched connector fetch instead of N per-rule lookups.
+  const connectorsById = await withSpan(
+    { name: 'bulkUpdateRules.putAttempt.prefetchConnectors', type: 'rules' },
+    () =>
+      prefetchConnectors(
+        actionsClient,
+        pending.map(({ item }) => item.data),
+        context.logger
+      )
+  );
 
   await withSpan(
     {
@@ -355,11 +395,13 @@ async function putAttempt<Params extends RuleParams>({
             context,
             actionsClient,
             username,
+            profileUid,
             item,
             original,
             allowMissingConnectorSecrets,
             apiKeys,
             invalidKeys,
+            connectorsById,
           });
           if (prepared) preparedRules.set(item.id, prepared);
           else if (error) errors.push(error);

@@ -11,6 +11,8 @@ import type {
   PluginStart as DataPluginStart,
 } from '@kbn/data-plugin/server';
 import type { PluginStart as DataViewsPluginStart } from '@kbn/data-views-plugin/server';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
+import type { AlertZeroPluginStart } from '@kbn/alertzero-plugin/server';
 import type { UsageCollectionSetup as UsageCollectionPluginSetup } from '@kbn/usage-collection-plugin/server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type {
@@ -93,6 +95,11 @@ export interface SecuritySolutionPluginSetupDependencies {
   entityStore?: EntityStoreSetupContract;
   searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
   cps?: CPSServerSetup;
+  /**
+   * Optional. When present, `isEnabled` is the AlertZero soft-enable switch
+   * (`xpack.alertzero.enabled`). Threat-intel supply gates on this.
+   */
+  alertzero?: { isEnabled: boolean };
 }
 
 export interface SecuritySolutionPluginStartDependencies {
@@ -101,6 +108,7 @@ export interface SecuritySolutionPluginStartDependencies {
   cloud: CloudSetup;
   data: DataPluginStart;
   dataViews: DataViewsPluginStart;
+  dashboard: DashboardPluginStart;
   encryptedSavedObjects?: EncryptedSavedObjectsPluginStart;
   entityStore: EntityStoreStartContract;
   elasticAssistant: ElasticAssistantPluginStart;
@@ -123,6 +131,13 @@ export interface SecuritySolutionPluginStartDependencies {
   workflowsManagement?: WorkflowsServerPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
   cps?: CPSServerStart;
+  /**
+   * Optional. Present when the alertzero plugin is enabled; used to hand it the TI supply
+   * workflow installer (see `registerThreatIntelSupplyWorkflowInstaller`) without alertzero
+   * declaring a reverse dependency on this plugin, which would create a cycle with the
+   * `alertzero` setup dependency above.
+   */
+  alertzero?: AlertZeroPluginStart;
 }
 
 export interface SecuritySolutionPluginSetup {

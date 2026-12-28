@@ -26,6 +26,7 @@ export function generateSemconvPodsData({
   const podList = pods.map((pod) => ({
     entity: infra.semconvPod(pod.uid, pod.nodeName, { name: pod.name }),
     withoutLimits: pod.withoutLimits === true,
+    omitMemory: pod.omitMemory === true,
     interfaces: pod.interfaces,
   }));
 
@@ -36,13 +37,15 @@ export function generateSemconvPodsData({
       podList.flatMap((pod) => {
         // Stagger by 1 ms per doc — TSDB derives _id from dimensions that exclude
         // `direction` / `interface`, so identical @timestamp + metricset = duplicate _id.
-        const docs = pod.withoutLimits
-          ? [
-              ...pod.entity.cpuWithoutLimit(),
-              ...pod.entity.memoryWithoutLimit(),
-              ...pod.entity.network({ interfaces: pod.interfaces }),
-            ]
-          : pod.entity.metrics({ interfaces: pod.interfaces });
+        const docs = pod.omitMemory
+          ? [...pod.entity.cpu(), ...pod.entity.network({ interfaces: pod.interfaces })]
+          : pod.withoutLimits
+            ? [
+                ...pod.entity.cpuWithoutLimit(),
+                ...pod.entity.memoryWithoutLimit(),
+                ...pod.entity.network({ interfaces: pod.interfaces }),
+              ]
+            : pod.entity.metrics({ interfaces: pod.interfaces });
         return docs.map((doc, i) => doc.timestamp(timestamp + i));
       })
     );

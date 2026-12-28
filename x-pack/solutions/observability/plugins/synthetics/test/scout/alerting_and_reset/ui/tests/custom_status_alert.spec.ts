@@ -9,14 +9,17 @@ import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
 
-// Failing: See https://github.com/elastic/kibana/issues/268088
-test.describe.skip(
+test.describe(
   'CustomStatusAlert',
   { tag: [...tags.stateful.classic, '@local-serverless-observability_complete'] },
   () => {
     let configId: string;
 
     test.beforeAll(async ({ syntheticsServices }) => {
+      // Without enablement the app shows the "Synthetics App is currently disabled"
+      // banner and the overview never renders its date picker. Don't rely on a
+      // sibling suite having enabled it first (retries re-run this suite alone).
+      await syntheticsServices.enable();
       await syntheticsServices.cleanUp();
     });
 

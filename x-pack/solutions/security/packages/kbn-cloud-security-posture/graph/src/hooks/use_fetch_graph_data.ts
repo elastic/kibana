@@ -13,6 +13,7 @@ import type {
 } from '@kbn/cloud-security-posture-common/types/graph/latest';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EVENT_GRAPH_VISUALIZATION_API } from '../common/constants';
+import { GraphFetchError } from './graph_fetch_error';
 
 /**
  * Interface for the input parameters of the useFetchGraphData hook.
@@ -86,6 +87,9 @@ export const useFetchGraphData = ({
 }: UseFetchGraphDataParams): UseFetchGraphDataResult => {
   const queryClient = useQueryClient();
   const { esQuery, originEventIds, entityIds, start, end, pinnedIds, projectRouting } = req.query;
+  // Part of the key: a response fetched without a summary must not be served to a caller that
+  // asks for one (the graph preview and the interactive graph can share a query client).
+  const { aiSummaryMode } = req;
   const {
     services: { http },
   } = useKibana();
@@ -99,8 +103,9 @@ export const useFetchGraphData = ({
       esQuery,
       pinnedIds,
       projectRouting,
+      aiSummaryMode,
     ],
-    [end, entityIds, esQuery, originEventIds, start, pinnedIds, projectRouting]
+    [end, entityIds, esQuery, originEventIds, start, pinnedIds, projectRouting, aiSummaryMode]
   );
 
   const { isLoading, isError, data, isFetching, error } = useQuery<GraphResponse>(
@@ -117,7 +122,10 @@ export const useFetchGraphData = ({
         });
       } catch (err) {
         // extract error message in case its not under err.message
-        throw new Error(err.body?.message ?? err.message);
+        throw new GraphFetchError(
+          err.body?.message ?? err.message,
+          err.response?.status ?? err.body?.statusCode
+        );
       }
     },
     {

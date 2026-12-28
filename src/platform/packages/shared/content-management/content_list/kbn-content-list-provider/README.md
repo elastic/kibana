@@ -15,12 +15,17 @@ The package exports:
 ```tsx
 import { ContentListProvider, useContentListItems, type FindItemsFn } from '@kbn/content-list-provider';
 
-// 1. Define your findItems function.
-const findItems: FindItemsFn = async ({ searchQuery, filters, sort, page, signal }) => {
+// 1. Map the default Content List sort keys to the fields this API accepts.
+const apiSortFields = new Map<string, 'name' | 'updated_at'>([
+  ['title', 'name'],
+  ['updatedAt', 'updated_at'],
+]);
+
+const findItems: FindItemsFn = async ({ searchQuery, sort, page, signal }) => {
   const response = await myApi.search({
     query: searchQuery,
-    sortField: sort.field,
-    sortOrder: sort.direction,
+    sortField: sort && apiSortFields.get(sort.field),
+    sortOrder: sort?.direction,
     page: page.index,
     pageSize: page.size,
     signal,
@@ -112,6 +117,8 @@ interface FindItemsParams {
 }
 ```
 
+The registered Content List key is what `findItems` receives as `sort.field` and what Content List saves in URLs and local storage. For example, clicking **Last updated** with the default preset sends `updatedAt` to `findItems`. If your API expects `updated_at`, translate the key there as shown in the [Quick Start](#quick-start). Define a mapping for each registered sort key using your API's accepted sort fields.
+
 ### Item Configuration
 
 Configure per-item behavior via the `item` prop:
@@ -139,13 +146,31 @@ When `ContentListProvider` is rendered inside a React Router context, `queryText
 | `queryText` | `q` | full query string | `?q=createdBy:jane%20is:starred%20dashboard` |
 | `sort` | `sort` | `field:direction` | `?sort=updatedAt:desc` |
 
-Empty query text removes `q`. The resolved initial sort removes `sort`, keeping default URLs compact. Unrelated host-app query params are preserved verbatim — values are written using an RFC 3986–friendly encoder, so Rison-style params (e.g. `_g`, `_a`) keep their readable form (parens, colons, commas, `!`, etc.) instead of being percent-encoded on every rewrite.
+Empty query text removes `q`. The list's opening sort (see [Sort persistence](#sort-persistence)) removes `sort`, keeping default URLs compact. Unrelated host-app query params are preserved verbatim — values are written using an RFC 3986–friendly encoder, so Rison-style params (e.g. `_g`, `_a`) keep their readable form (parens, colons, commas, `!`, etc.) instead of being percent-encoded on every rewrite.
 
 Every URL write uses `history.replace`, so listing-page interactions (typing, filter toggles, sort changes) refine the current entry instead of adding to the back stack. Browser Back/Forward leaves the listing page.
 
 Legacy TableListView URLs using `s`, `title`, `sort`, `sortdir`, `created_by`, and `favorites` are decoded on first load and rewritten to the new `q` / `sort` shape. New-shape params win when both old and new params are present.
 
 Use `features={{ urlSync: false }}` for embedded lists, modals, sidebars, or secondary lists that share a route with another URL-synced list. Only one list per route should leave URL sync enabled unless the lists intentionally share the same URL state.
+
+### Sort persistence
+
+The sort a user picks (from the sort dropdown or a table header) is saved in `localStorage` under `contentList:sort:<queryKeyScope>` as `field:direction` (for example, key `contentList:sort:dashboard-listing`, value `title:asc`). `queryKeyScope` defaults to `${id}-listing`, so each listing keeps its own sort.
+
+The sort a list opens with is resolved once at mount:
+
+| Priority | Source |
+|----------|--------|
+| 1 | The user's saved sort, if it is still offered by `features.sorting` |
+| 2 | `features.sorting.initialSort`, if valid |
+| 3 | The default (`title` ascending) if no initial sort is configured and the default is allowed, otherwise the first allowed sort |
+
+The provider resolves `features.sorting` once per configuration. Table headers, the standard Sort dropdown, `setSort`, saved preferences, and URL sync share the resolved options and allowed directions. An invalid `initialSort` falls back to the first allowed sort. An invalid `setSort` call leaves state and storage unchanged. Both warn in development.
+
+Sort options follow the current configuration. The provider keeps the active sort when the options change. If a configuration change can remove the active field or direction, give the provider a different React `key` so it remounts and resolves its opening sort against the new options.
+
+`initialSort` is therefore the sort for users who haven't chosen one. A `?sort=` URL param overrides the opening sort for that visit and is **not** saved, so following a shared link never overwrites your preference. `sort` is omitted from the URL while it equals the opening sort, which means a URL without `sort` shows each viewer their own opening sort.
 
 #### Implementation note: one source of truth
 
@@ -190,7 +215,7 @@ Manages runtime data using a reducer pattern with React Query for data fetching.
 
 | Hook | Returns | Purpose |
 |------|---------|---------|
-| `useContentListConfig()` | Full config + `supports` flags | Access configuration and check feature support. `supports` includes `sorting`, `pagination`, `search`, `selection`, `tags`, `starred`, and `userProfiles`. Use these to gate UI rendering. The Content Editor flyout is wired separately on `features.contentEditor.open`, which `<Action.ContentEditor />` reads directly — when no `open` is supplied the action self-skips. |
+| `useContentListConfig()` | `features`, `supports`, `allowedSorts`, and other list config | Read the allowed sort options from `allowedSorts.options`, and check a sort with `allowedSorts.isAllowed`. The returned `features` contains the other feature configs. `supports` includes `sorting`, `pagination`, `search`, `selection`, `tags`, `starred`, and `userProfiles`. Use these to gate UI rendering. The Content Editor flyout is wired separately on `features.contentEditor.open`, which `<Action.ContentEditor />` reads directly — when no `open` is supplied the action self-skips. |
 
 #### State
 

@@ -11,7 +11,7 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import { Router, Routes, Route } from '@kbn/shared-ux-router';
 import type { AppMountParameters } from '@kbn/core/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { type LogsLocatorParams, LOGS_LOCATOR_ID } from '@kbn/logs-shared-plugin/common';
 import { LinkToLogsPage } from '../pages/link_to/link_to_logs';
 import { LogsPage } from '../pages/logs';
@@ -74,7 +74,7 @@ const LogsApp: React.FC<{
   isLogsExplorerAccessible,
 }) => {
   const { logs } = core.application.capabilities;
-  const infraCPSEnabled = core.featureFlags.getBooleanValue(
+  const infraCPSEnabled = core.featureFlags.useBooleanValue(
     OBSERVABILITY_INFRA_CPS_ENABLED_FEATURE_FLAG,
     OBSERVABILITY_INFRA_CPS_ENABLED_DEFAULT
   );

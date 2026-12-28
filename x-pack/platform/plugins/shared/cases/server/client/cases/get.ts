@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import { z } from '@kbn/zod/v4';
+import { chunk, uniqBy } from 'lodash';
+import pMap from 'p-map';
 import type {
   SavedObject,
   SavedObjectsFindResponse,
@@ -27,37 +30,91 @@ import type {
   GetRelatedCasesByAlertResponse,
 } from '../../../common/types/api';
 import {
-  AllCategoriesFindRequestRt,
-  AllReportersFindRequestRt,
-  AllTagsFindRequestRt,
-  CaseResolveResponseRt,
-  CasesByAlertIDRequestRt,
-  GetCategoriesResponseRt,
-  GetRelatedCasesByAlertResponseRt,
-  GetReportersResponseRt,
-  GetTagsResponseRt,
+  AllCategoriesFindRequestSchema,
+  AllReportersFindRequestSchema,
+  AllTagsFindRequestSchema,
+  CaseResolveResponseSchema,
+  CasesByAlertIDRequestSchema,
+  GetCategoriesResponseSchema,
+  GetRelatedCasesByAlertResponseSchema,
+  GetReportersResponseSchema,
+  GetTagsResponseSchema,
 } from '../../../common/types/api';
-import { decodeWithExcessOrThrow, decodeOrThrow } from '../../common/runtime_types';
+import { decodeWithExcessOrThrowZod, decodeOrThrowZod } from '../../common/runtime_types';
 import { createCaseError, isSOError } from '../../common/error';
 import {
+  asArray,
   countAlertsForID,
   flattenCaseSavedObject,
   countUserAttachments,
   countEventsForID,
+  mergeObservablesPreview,
 } from '../../common/utils';
 import { parseFieldDefinitionsToInlineFields } from '../../../common/utils';
 import { enrichCasesWithFieldLabels } from './utils';
 import type { CasesClientArgs } from '..';
 import { Operations } from '../../authorization';
 import { getOwnersFilter } from '../../authorization/utils';
-import { CASE_ATTACHMENT_SAVED_OBJECT } from '../../../common/constants';
+import {
+  CASE_ATTACHMENT_SAVED_OBJECT,
+  CASE_COMMENT_SAVED_OBJECT,
+  MAX_ATTACHMENT_ID_LENGTH,
+  MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
+  MAX_ATTACHMENT_TYPE_LENGTH,
+  MAX_BULK_GET_CASES,
+  MAX_CONCURRENT_SEARCHES,
+  MAX_OWNER_LENGTH,
+} from '../../../common/constants';
+import { limitedArraySchema, limitedStringSchema } from '../../../common/schema';
 import { combineAuthorizedAndOwnerFilter } from '../utils';
 import { CasesService } from '../../services';
+import type { CasesWithOwnerOfAttachment } from '../../services/attachments/types';
 import type {
   CaseSavedObjectTransformed,
   CaseTransformedAttributes,
 } from '../../common/types/case';
-import { CaseRt } from '../../../common/types/domain';
+import { CaseSchema, CaseStatusSchema } from '../../../common/types/domain';
+
+export const CasesByAttachmentIDsRequestSchema = z.object({
+  /**
+   * Only the cases of this owner. One owner per call, as a user may read one solution's cases
+   * and not another's.
+   */
+  owner: limitedStringSchema({ fieldName: 'owner', min: 1, max: MAX_OWNER_LENGTH }),
+  /**
+   * The attachment type, e.g. `security.entity`.
+   */
+  type: limitedStringSchema({ fieldName: 'type', min: 1, max: MAX_ATTACHMENT_TYPE_LENGTH }),
+  /**
+   * The ids the attachments point at (their `attachmentId`), not the attachment saved object ids.
+   */
+  attachmentIds: limitedArraySchema({
+    codec: limitedStringSchema({
+      fieldName: 'attachmentIds',
+      min: 1,
+      max: MAX_ATTACHMENT_ID_LENGTH,
+    }),
+    min: 1,
+    max: MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP,
+    fieldName: 'attachmentIds',
+  }),
+  /**
+   * Only the cases with one of these statuses.
+   */
+  status: z.union([CaseStatusSchema, z.array(CaseStatusSchema)]).optional(),
+});
+
+export const GetCaseIDsByAttachmentIDsResponseSchema = z.array(
+  z.object({
+    attachmentId: z.string().max(MAX_ATTACHMENT_ID_LENGTH),
+    caseIds: z.array(z.string().max(MAX_ATTACHMENT_ID_LENGTH)),
+  })
+);
+
+export type CasesByAttachmentIDsRequest = z.infer<typeof CasesByAttachmentIDsRequestSchema>;
+export type GetCaseIDsByAttachmentIDsResponse = z.infer<
+  typeof GetCaseIDsByAttachmentIDsResponseSchema
+>;
 
 /**
  * Parameters for finding cases IDs using an alert ID
@@ -90,7 +147,7 @@ export const getCasesByAlertID = async (
   } = clientArgs;
 
   try {
-    const queryParams = decodeWithExcessOrThrow(CasesByAlertIDRequestRt)(options);
+    const queryParams = decodeWithExcessOrThrowZod(CasesByAlertIDRequestSchema)(options);
 
     const {
       filter: authorizationFilter,
@@ -172,7 +229,7 @@ export const getCasesByAlertID = async (
       totals: getAttachmentTotalsForCaseId(caseInfo.id, commentStats),
     }));
 
-    return decodeOrThrow(GetRelatedCasesByAlertResponseRt)(res);
+    return decodeOrThrowZod(GetRelatedCasesByAlertResponseSchema)(res);
   } catch (error) {
     throw createCaseError({
       message: `Failed to get case IDs using alert ID: ${alertID} options: ${JSON.stringify(
@@ -182,6 +239,106 @@ export const getCasesByAlertID = async (
       logger,
     });
   }
+};
+
+/**
+ * Case Client wrapper function for retrieving, per attachment ID (the ID an attachment points at,
+ * e.g. an entity ID), the IDs of the cases it is attached to that the user can read. This handles RBAC
+ * before calling the saved object API.
+ *
+ * @ignore
+ */
+export const getCasesByAttachmentIDs = async (
+  params: CasesByAttachmentIDsRequest,
+  clientArgs: CasesClientArgs
+): Promise<GetCaseIDsByAttachmentIDsResponse> => {
+  const {
+    services: { caseService, attachmentService },
+    logger,
+    authorization,
+  } = clientArgs;
+
+  try {
+    const { type, owner, attachmentIds, status } = decodeWithExcessOrThrowZod(
+      CasesByAttachmentIDsRequestSchema
+    )(params);
+
+    const { authorizedOwners, ensureSavedObjectsAreAuthorized } =
+      await authorization.getAuthorizationFilter(Operations.getCaseIDsByAttachmentIDs);
+
+    // The operation is scoped to cases, so the attachments read get their own owner filter.
+    const getAttachmentsFilter = (
+      soType: typeof CASE_ATTACHMENT_SAVED_OBJECT | typeof CASE_COMMENT_SAVED_OBJECT
+    ) =>
+      combineAuthorizedAndOwnerFilter(
+        owner,
+        authorizedOwners && authorizedOwners.length > 0
+          ? getOwnersFilter(soType, authorizedOwners)
+          : undefined,
+        soType
+      );
+
+    const casesOfAttachments = await attachmentService.getter.getCaseIdsByAttachmentIds({
+      type,
+      attachmentIds,
+      unifiedFilter: getAttachmentsFilter(CASE_ATTACHMENT_SAVED_OBJECT),
+      legacyFilter: getAttachmentsFilter(CASE_COMMENT_SAVED_OBJECT),
+    });
+
+    const casesInStatus = await filterByCaseStatus(caseService, casesOfAttachments, status);
+
+    // After the status filter, so only the cases returned are audited.
+    ensureSavedObjectsAreAuthorized(
+      uniqBy(
+        casesInStatus.flatMap(({ cases }) => cases),
+        'id'
+      )
+    );
+
+    const res = casesInStatus.map(({ attachmentId, cases }) => ({
+      attachmentId,
+      caseIds: cases.map(({ id }) => id),
+    }));
+
+    return decodeOrThrowZod(GetCaseIDsByAttachmentIDsResponseSchema)(res);
+  } catch (error) {
+    throw createCaseError({
+      message: `Failed to get case IDs using attachment IDs: ${JSON.stringify(params)}: ${error}`,
+      error,
+      logger,
+    });
+  }
+};
+
+/**
+ * Only the cases with one of the statuses, or every case without a status; attachment ids left in no
+ * case are dropped. Cases whose attachment outlived them are not found, so they are left out.
+ */
+const filterByCaseStatus = async (
+  caseService: CasesService,
+  casesOfAttachments: CasesWithOwnerOfAttachment[],
+  status: CasesByAttachmentIDsRequest['status']
+): Promise<CasesWithOwnerOfAttachment[]> => {
+  if (status === undefined) return casesOfAttachments;
+  const statuses = asArray(status);
+  const caseIds = [
+    ...new Set(casesOfAttachments.flatMap(({ cases }) => cases.map(({ id }) => id))),
+  ];
+  const statusesById = await pMap(
+    chunk(caseIds, MAX_BULK_GET_CASES),
+    (ids) => caseService.getCaseStatuses({ caseIds: ids }),
+    { concurrency: MAX_CONCURRENT_SEARCHES }
+  );
+  const caseIdsWithStatus = new Set(
+    statusesById.flatMap((statusById) =>
+      [...statusById].flatMap(([id, caseStatus]) => (statuses.includes(caseStatus) ? [id] : []))
+    )
+  );
+
+  return casesOfAttachments.flatMap(({ attachmentId, cases }) => {
+    const casesInStatus = cases.filter(({ id }) => caseIdsWithStatus.has(id));
+    return casesInStatus.length > 0 ? [{ attachmentId, cases: casesInStatus }] : [];
+  });
 };
 
 const getAttachmentTotalsForCaseId = (id: string, stats: Map<string, AttachmentTotals>) => {
@@ -253,6 +410,8 @@ export interface GetParams {
   includeComments?: boolean;
 }
 
+type AttachmentFields = Omit<Parameters<typeof flattenCaseSavedObject>[0], 'savedObject'>;
+
 /**
  * Retrieves a case and optionally its comments.
  *
@@ -263,7 +422,7 @@ export const get = async (
   clientArgs: CasesClientArgs
 ): Promise<Case> => {
   const {
-    services: { caseService, attachmentService },
+    services: { caseService, attachmentService, observableService },
     logger,
     authorization,
   } = clientArgs;
@@ -278,40 +437,49 @@ export const get = async (
       entities: [{ owner: theCase.attributes.owner, id: theCase.id }],
     });
 
-    if (!includeComments) {
-      const commentStats = await attachmentService.getter.getCaseAttatchmentStats({
-        caseIds: [theCase.id],
-      });
-      const flattenedCase = flattenCaseSavedObject({
-        savedObject: theCase,
-        ...(commentStats.has(theCase.id)
+    const getAttachmentFields = async (): Promise<AttachmentFields> => {
+      if (!includeComments) {
+        const commentStats = await attachmentService.getter.getCaseAttatchmentStats({
+          caseIds: [theCase.id],
+        });
+        return commentStats.has(theCase.id)
           ? {
               totalAlerts: commentStats.get(theCase.id)?.alerts,
               totalComment: commentStats.get(theCase.id)?.userComments,
               totalEvents: commentStats.get(theCase.id)?.events,
             }
-          : {}),
-      });
-      return decodeOrThrow(CaseRt)(await enrichCaseWithFieldLabels(flattenedCase, clientArgs));
-    }
+          : {};
+      }
 
-    const theComments = (await caseService.getAllCaseComments({
-      id,
-      options: {
-        sortField: 'created_at',
-        sortOrder: 'asc',
-      },
-    })) as SavedObjectsFindResponse<AttachmentAttributes>;
+      const theComments = (await caseService.getAllCaseComments({
+        id,
+        options: {
+          sortField: 'created_at',
+          sortOrder: 'asc',
+        },
+      })) as SavedObjectsFindResponse<AttachmentAttributes>;
 
-    const res = flattenCaseSavedObject({
-      savedObject: theCase,
-      comments: theComments.saved_objects,
-      totalComment: countUserAttachments(theComments.saved_objects),
-      totalAlerts: countAlertsForID({ comments: theComments, id }),
-      totalEvents: countEventsForID({ comments: theComments }),
-    });
+      return {
+        comments: theComments.saved_objects,
+        totalComment: countUserAttachments(theComments.saved_objects),
+        totalAlerts: countAlertsForID({ comments: theComments, id }),
+        totalEvents: countEventsForID({ comments: theComments }),
+      };
+    };
 
-    return decodeOrThrow(CaseRt)(await enrichCaseWithFieldLabels(res, clientArgs));
+    const [attachmentFields, observablesPreviews] = await Promise.all([
+      getAttachmentFields(),
+      observableService.getter.getPreviews([
+        { id: theCase.id, observables: theCase.attributes.observables },
+      ]),
+    ]);
+
+    const res = mergeObservablesPreview(
+      flattenCaseSavedObject({ savedObject: theCase, ...attachmentFields }),
+      observablesPreviews.get(theCase.id)
+    );
+
+    return decodeOrThrowZod(CaseSchema)(await enrichCaseWithFieldLabels(res, clientArgs));
   } catch (error) {
     throw createCaseError({ message: `Failed to get case id: ${id}: ${error}`, error, logger });
   }
@@ -327,7 +495,7 @@ export const resolve = async (
   clientArgs: CasesClientArgs
 ): Promise<CaseResolveResponse> => {
   const {
-    services: { caseService },
+    services: { caseService, observableService },
     logger,
     authorization,
   } = clientArgs;
@@ -354,36 +522,45 @@ export const resolve = async (
       ],
     });
 
-    if (!includeComments) {
-      const flattenedCase = flattenCaseSavedObject({ savedObject: resolvedSavedObject });
-      return decodeOrThrow(CaseResolveResponseRt)({
-        ...resolveData,
-        case: await enrichCaseWithFieldLabels(flattenedCase, clientArgs),
-      });
-    }
+    const getAttachmentFields = async (): Promise<AttachmentFields> => {
+      if (!includeComments) {
+        return {};
+      }
 
-    const theComments = (await caseService.getAllCaseComments({
-      id: resolvedSavedObject.id,
-      options: {
-        sortField: 'created_at',
-        sortOrder: 'asc',
-      },
-    })) as SavedObjectsFindResponse<AttachmentAttributes>;
+      const theComments = (await caseService.getAllCaseComments({
+        id: resolvedSavedObject.id,
+        options: {
+          sortField: 'created_at',
+          sortOrder: 'asc',
+        },
+      })) as SavedObjectsFindResponse<AttachmentAttributes>;
 
-    const flattenedCase = flattenCaseSavedObject({
-      savedObject: resolvedSavedObject,
-      comments: theComments.saved_objects,
-      totalComment: theComments.total,
-      totalEvents: countEventsForID({ comments: theComments }),
-      totalAlerts: countAlertsForID({ comments: theComments, id: resolvedSavedObject.id }),
-    });
+      return {
+        comments: theComments.saved_objects,
+        totalComment: theComments.total,
+        totalEvents: countEventsForID({ comments: theComments }),
+        totalAlerts: countAlertsForID({ comments: theComments, id: resolvedSavedObject.id }),
+      };
+    };
+
+    const [attachmentFields, observablesPreviews] = await Promise.all([
+      getAttachmentFields(),
+      observableService.getter.getPreviews([
+        { id: resolvedSavedObject.id, observables: resolvedSavedObject.attributes.observables },
+      ]),
+    ]);
+
+    const flattenedCase = mergeObservablesPreview(
+      flattenCaseSavedObject({ savedObject: resolvedSavedObject, ...attachmentFields }),
+      observablesPreviews.get(resolvedSavedObject.id)
+    );
 
     const res = {
       ...resolveData,
       case: await enrichCaseWithFieldLabels(flattenedCase, clientArgs),
     };
 
-    return decodeOrThrow(CaseResolveResponseRt)(res);
+    return decodeOrThrowZod(CaseResolveResponseSchema)(res);
   } catch (error) {
     throw createCaseError({ message: `Failed to resolve case id: ${id}: ${error}`, error, logger });
   }
@@ -405,7 +582,7 @@ export async function getTags(
   } = clientArgs;
 
   try {
-    const queryParams = decodeWithExcessOrThrow(AllTagsFindRequestRt)(params);
+    const queryParams = decodeWithExcessOrThrowZod(AllTagsFindRequestSchema)(params);
 
     const { filter: authorizationFilter } = await authorization.getAuthorizationFilter(
       Operations.getTags
@@ -418,7 +595,7 @@ export async function getTags(
       filter,
     });
 
-    return decodeOrThrow(GetTagsResponseRt)(tags);
+    return decodeOrThrowZod(GetTagsResponseSchema)(tags);
   } catch (error) {
     throw createCaseError({ message: `Failed to get tags: ${error}`, error, logger });
   }
@@ -439,7 +616,7 @@ export async function getReporters(
   } = clientArgs;
 
   try {
-    const queryParams = decodeWithExcessOrThrow(AllReportersFindRequestRt)(params);
+    const queryParams = decodeWithExcessOrThrowZod(AllReportersFindRequestSchema)(params);
 
     const { filter: authorizationFilter } = await authorization.getAuthorizationFilter(
       Operations.getReporters
@@ -452,7 +629,7 @@ export async function getReporters(
       filter,
     });
 
-    return decodeOrThrow(GetReportersResponseRt)(reporters);
+    return decodeOrThrowZod(GetReportersResponseSchema)(reporters);
   } catch (error) {
     throw createCaseError({ message: `Failed to get reporters: ${error}`, error, logger });
   }
@@ -473,7 +650,7 @@ export async function getCategories(
   } = clientArgs;
 
   try {
-    const queryParams = decodeWithExcessOrThrow(AllCategoriesFindRequestRt)(params);
+    const queryParams = decodeWithExcessOrThrowZod(AllCategoriesFindRequestSchema)(params);
 
     const { filter: authorizationFilter } = await authorization.getAuthorizationFilter(
       Operations.getCategories
@@ -486,7 +663,7 @@ export async function getCategories(
       filter,
     });
 
-    return decodeOrThrow(GetCategoriesResponseRt)(categories);
+    return decodeOrThrowZod(GetCategoriesResponseSchema)(categories);
   } catch (error) {
     throw createCaseError({ message: `Failed to get categories: ${error}`, error, logger });
   }

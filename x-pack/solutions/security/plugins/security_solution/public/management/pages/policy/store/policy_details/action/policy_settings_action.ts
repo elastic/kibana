@@ -6,7 +6,6 @@
  */
 
 import type { ILicense } from '@kbn/licensing-types';
-import type { GetAgentStatusResponse } from '@kbn/fleet-plugin/common/types/rest_spec';
 import type { PolicyData, UIPolicyConfig } from '../../../../../../../common/endpoint/types';
 import type { ServerApiError } from '../../../../../../common/types';
 import type { PolicyDetailsState } from '../../../types';
@@ -40,20 +39,6 @@ export interface UserChangedAntivirusRegistration {
   };
 }
 
-export interface UserChangedCredentialHardening {
-  type: 'userChangedCredentialHardening';
-  payload: {
-    enabled: boolean;
-  };
-}
-
-export interface ServerReturnedPolicyDetailsAgentSummaryData {
-  type: 'serverReturnedPolicyDetailsAgentSummaryData';
-  payload: {
-    agentStatusSummary: GetAgentStatusResponse['results'];
-  };
-}
-
 export interface ServerReturnedPolicyDetailsUpdateFailure {
   type: 'serverReturnedPolicyDetailsUpdateFailure';
   payload: PolicyDetailsState['updateStatus'];
@@ -79,11 +64,9 @@ export interface LicenseChanged {
 export type PolicySettingsAction =
   | ServerReturnedPolicyDetailsData
   | UserClickedPolicyDetailsSaveButton
-  | ServerReturnedPolicyDetailsAgentSummaryData
   | ServerReturnedPolicyDetailsUpdateFailure
   | ServerReturnedUpdatedPolicyDetailsData
   | ServerFailedToReturnPolicyDetailsData
   | UserChangedPolicyConfig
   | UserChangedAntivirusRegistration
-  | UserChangedCredentialHardening
   | LicenseChanged;

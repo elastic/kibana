@@ -19,6 +19,7 @@ import { TitleArea } from './title_area';
 import { TitleActions } from './title_actions';
 import { AppMenu } from './app_menu';
 import { AppHeaderMetadata } from './app_header_metadata';
+import { AppHeaderStatusSummary } from './app_header_status_summary';
 import { AppHeaderDescription } from './app_header_description';
 import { APP_HEADER_TEST_SUBJECTS } from './test_subjects';
 
@@ -55,6 +56,7 @@ const getPublicAppHeaderViewProps = ({
   experimentalDashboardAiAction,
   description,
   metadata,
+  statusSummary,
   sticky,
   spacing,
   staticItems,
@@ -62,7 +64,13 @@ const getPublicAppHeaderViewProps = ({
   titleAppend,
   borderless,
 }: AppHeaderViewProps): AppHeaderViewProps => {
-  const secondaryContent = description ? { description } : metadata ? { metadata } : {};
+  const secondaryContent = description
+    ? { description }
+    : metadata?.length
+      ? { metadata }
+      : statusSummary
+        ? { statusSummary }
+        : {};
 
   return {
     title,
@@ -96,6 +104,7 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
     titleAppend,
     description,
     metadata,
+    statusSummary,
     sticky,
     spacing,
     borderless,
@@ -113,6 +122,7 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
       !tabs?.length &&
       !description &&
       !metadata?.length &&
+      !statusSummary &&
       !titleAppend &&
       !favorite &&
       !share &&
@@ -135,6 +145,7 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
       !!experimentalDashboardAiAction ||
       !!description ||
       !!metadata?.length ||
+      !!statusSummary ||
       hasStaticItems ||
       !!fallbackMenu;
 
@@ -167,14 +178,18 @@ const AppHeaderViewInternal = React.memo<AppHeaderViewProps>(
             <AppHeaderDescription description={description} />
           ) : metadata?.length ? (
             <AppHeaderMetadata metadata={metadata} />
+          ) : statusSummary ? (
+            <AppHeaderStatusSummary statusSummary={statusSummary} />
           ) : undefined
         }
         secondaryContentTestSubj={
           description
             ? APP_HEADER_TEST_SUBJECTS.description
             : metadata?.length
-            ? APP_HEADER_TEST_SUBJECTS.metadata
-            : undefined
+              ? APP_HEADER_TEST_SUBJECTS.metadata
+              : statusSummary
+                ? APP_HEADER_TEST_SUBJECTS.statusSummary
+                : undefined
         }
         tabs={tabs?.length ? <AppTabs tabs={tabs} /> : undefined}
         sticky={sticky}

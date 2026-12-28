@@ -13,7 +13,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface GetConnectorAgentlessPolicyApiArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface GetConnectorAgentlessPolicyApiResponse {
@@ -30,9 +30,9 @@ export const getConnectorAgentlessPolicy = async ({
 }: GetConnectorAgentlessPolicyApiArgs): Promise<
   GetConnectorAgentlessPolicyApiResponse | undefined
 > => {
-  const route = `/internal/content_connectors/${connectorId}/agentless_policy`;
+  const route = `/internal/content_connectors/${encodeURIComponent(connectorId)}/agentless_policy`;
 
-  return await http?.get<GetConnectorAgentlessPolicyApiResponse>(route);
+  return await http.get<GetConnectorAgentlessPolicyApiResponse>(route);
 };
 
 export const GetConnectorAgentlessPolicyApiLogic = createApiLogic(

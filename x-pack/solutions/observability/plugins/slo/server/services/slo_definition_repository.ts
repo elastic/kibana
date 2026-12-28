@@ -13,12 +13,13 @@ import type {
 import type { Logger } from '@kbn/core/server';
 import type { Paginated, Pagination } from '@kbn/slo-schema';
 import { ALL_VALUE, sloDefinitionSchema, storedSloDefinitionSchema } from '@kbn/slo-schema';
-import { isLeft } from 'fp-ts/Either';
 import { merge } from 'lodash';
 import { SLO_MODEL_VERSION } from '../../common/constants';
-import type { SLODefinition, StoredSLODefinition } from '../domain/models';
+import type { SLODefinition, StoredSLODefinition, TagCount } from '../domain/models';
 import { SLONotFound } from '../errors';
 import { SO_SLO_TYPE } from '../saved_objects';
+import { findSavedObjectTagCounts } from './utils/find_saved_object_tag_counts';
+import { findSavedObjectsByAttributeIds } from './utils/find_saved_objects_by_attribute_ids';
 
 interface SearchParams {
   pagination: Pagination;
@@ -29,14 +30,18 @@ interface SearchParams {
 export interface SLODefinitionRepository {
   create(slo: SLODefinition): Promise<SLODefinition>;
   update(slo: SLODefinition): Promise<SLODefinition>;
-  findAllByIds(ids: string[]): Promise<SLODefinition[]>;
+  findAllByIds(ids: string[], options?: { namespace?: string }): Promise<SLODefinition[]>;
   findById(id: string): Promise<SLODefinition>;
   deleteById(id: string, options?: { ignoreNotFound?: boolean }): Promise<void>;
   search({ search, pagination, filters }: SearchParams): Promise<Paginated<SLODefinition>>;
+  tagCounts(): Promise<TagCount[]>;
 }
 
 export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
-  constructor(private soClient: SavedObjectsClientContract, private logger: Logger) {}
+  constructor(
+    private soClient: SavedObjectsClientContract,
+    private logger: Logger
+  ) {}
 
   async create(slo: SLODefinition): Promise<SLODefinition> {
     const { storedSLO, references } = this.toStoredSLO(slo);
@@ -45,20 +50,11 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
   }
 
   async update(slo: SLODefinition): Promise<SLODefinition> {
-    let existingSavedObjectId: string | undefined;
-
-    const findResponse = await this.soClient.find<StoredSLODefinition>({
-      type: SO_SLO_TYPE,
-      perPage: 1,
-      filter: `slo.attributes.id:(${slo.id})`,
-    });
-    if (findResponse.total === 1) {
-      existingSavedObjectId = findResponse.saved_objects[0].id;
-    }
+    const [existingSavedObject] = await this.findSavedObjects([slo.id]);
 
     const { storedSLO, references } = this.toStoredSLO(slo);
     await this.soClient.create<StoredSLODefinition>(SO_SLO_TYPE, storedSLO, {
-      id: existingSavedObjectId,
+      id: existingSavedObject?.id,
       overwrite: true,
       references,
     });
@@ -67,18 +63,13 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
   }
 
   async findById(id: string): Promise<SLODefinition> {
-    const response = await this.soClient.find<StoredSLODefinition>({
-      type: SO_SLO_TYPE,
-      page: 1,
-      perPage: 1,
-      filter: `slo.attributes.id:(${id})`,
-    });
+    const [savedObject] = await this.findSavedObjects([id]);
 
-    if (response.total === 0) {
+    if (savedObject === undefined) {
       throw new SLONotFound(`SLO [${id}] not found`);
     }
 
-    const slo = this.toSLO(response.saved_objects[0]);
+    const slo = this.toSLO(savedObject);
     if (slo === undefined) {
       throw new Error('Invalid stored SLO');
     }
@@ -87,34 +78,25 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
   }
 
   async deleteById(id: string, { ignoreNotFound = false }): Promise<void> {
-    const response = await this.soClient.find<StoredSLODefinition>({
-      type: SO_SLO_TYPE,
-      page: 1,
-      perPage: 1,
-      filter: `slo.attributes.id:(${id})`,
-    });
+    const [savedObject] = await this.findSavedObjects([id]);
 
-    if (response.total === 0) {
+    if (savedObject === undefined) {
       if (ignoreNotFound) {
         return;
       }
       throw new SLONotFound(`SLO [${id}] not found`);
     }
 
-    await this.soClient.delete(SO_SLO_TYPE, response.saved_objects[0].id);
+    await this.soClient.delete(SO_SLO_TYPE, savedObject.id);
   }
 
-  async findAllByIds(ids: string[]): Promise<SLODefinition[]> {
-    if (ids.length === 0) return [];
+  async findAllByIds(
+    ids: string[],
+    { namespace }: { namespace?: string } = {}
+  ): Promise<SLODefinition[]> {
+    const savedObjects = await this.findSavedObjects(ids, namespace);
 
-    const response = await this.soClient.find<StoredSLODefinition>({
-      type: SO_SLO_TYPE,
-      page: 1,
-      perPage: ids.length,
-      filter: `slo.attributes.id:(${ids.join(' or ')})`,
-    });
-
-    return response.saved_objects.map((so) => this.toSLO(so)).filter(this.isSLO);
+    return savedObjects.map((so) => this.toSLO(so)).filter(this.isSLO);
   }
 
   async search({
@@ -152,6 +134,19 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
     };
   }
 
+  async tagCounts(): Promise<TagCount[]> {
+    return await findSavedObjectTagCounts(this.soClient, SO_SLO_TYPE, 10000);
+  }
+
+  private findSavedObjects(ids: string[], namespace?: string) {
+    return findSavedObjectsByAttributeIds<StoredSLODefinition>(
+      this.soClient,
+      SO_SLO_TYPE,
+      ids,
+      namespace
+    );
+  }
+
   private toSLO(storedSLOObject: SavedObject<StoredSLODefinition>): SLODefinition | undefined {
     const storedSLO = storedSLOObject.attributes;
     const dashboardsIds = this.getDashboardsIds({
@@ -159,7 +154,7 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
       references: storedSLOObject.references,
     });
 
-    const result = sloDefinitionSchema.decode({
+    const result = sloDefinitionSchema.safeParse({
       ...storedSLO,
       // groupBy was added in 8.10.0
       groupBy: storedSLO.groupBy ?? ALL_VALUE,
@@ -182,12 +177,12 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
       artifacts: { dashboards: dashboardsIds },
     });
 
-    if (isLeft(result)) {
-      this.logger.debug(`Invalid stored SLO with id [${storedSLO.id}]`);
+    if (!result.success) {
+      this.logger.debug(`Invalid stored SLO with ID [${storedSLO.id}]`);
       return undefined;
     }
 
-    return result.right;
+    return result.data;
   }
 
   private getDashboardsIds({

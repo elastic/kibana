@@ -287,7 +287,9 @@ export class DataRecognizer {
           try {
             const resp = await func();
             const totalHits =
-              typeof resp.hits.total === 'number' ? resp.hits.total : resp.hits?.total?.value ?? 0;
+              typeof resp.hits.total === 'number'
+                ? resp.hits.total
+                : (resp.hits?.total?.value ?? 0);
             return { id, name, title, totalHits };
           } catch (error) {
             mlLog.warn(
@@ -721,8 +723,8 @@ export class DataRecognizer {
             } as JobStat;
 
             if (job.data_counts) {
-              jobStat.earliestTimestampMs = job.data_counts.earliest_record_timestamp!;
-              jobStat.latestTimestampMs = job.data_counts.latest_record_timestamp!;
+              jobStat.earliestTimestampMs = job.data_counts.earliest_record_timestamp;
+              jobStat.latestTimestampMs = job.data_counts.latest_record_timestamp;
               jobStat.latestResultsTimestampMs = getLatestDataOrBucketTimestamp(
                 jobStat.latestTimestampMs,
                 latestBucketTimestampsByJob[job.job_id] as number

@@ -43,14 +43,17 @@ export function MlTableServiceProvider({ getPageObject, getService }: FtrProvide
       for (const tr of $.findTestSubjects(`~${this.tableRowSubj}`).toArray()) {
         const $tr = $(tr);
 
-        const rowObject = this.columns.reduce((acc, curr) => {
-          acc[curr.id] = $tr
-            .findTestSubject(curr.testSubj)
-            .find('.euiTableCellContent')
-            .text()
-            .trim();
-          return acc;
-        }, {} as Record<(typeof this.columns)[number]['id'], string>);
+        const rowObject = this.columns.reduce(
+          (acc, curr) => {
+            acc[curr.id] = $tr
+              .findTestSubject(curr.testSubj)
+              .find('.euiTableCellContent')
+              .text()
+              .trim();
+            return acc;
+          },
+          {} as Record<(typeof this.columns)[number]['id'], string>
+        );
 
         rows.push(rowObject);
       }
@@ -72,7 +75,7 @@ export function MlTableServiceProvider({ getPageObject, getService }: FtrProvide
       // should start quickly after the table exists. Sometimes it is even so quick that
       // the loading is already done when we try to check for it, so we're not failing
       // in that case and just move on.
-      await testSubjects.exists(`${this.tableTestSubj} loading`, { timeout: 3 * 1000 });
+      await testSubjects.waitForExists(`${this.tableTestSubj} loading`, { timeout: 3 * 1000 });
     }
 
     public async waitForTableToLoad() {

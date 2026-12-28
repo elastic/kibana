@@ -16,12 +16,15 @@ const FIGMA_API_BASE = 'https://api.figma.com';
 const FILE_PATH_PREFIXES = ['design', 'file', 'board', 'proto', 'slides'] as const;
 const FILE_PATH_PREFIX_SET: Set<string> = new Set(FILE_PATH_PREFIXES);
 const FILE_KEY_REGEX = /^[0-9a-zA-Z_-]+$/;
+const ID_MAX_LENGTH = 200;
+const NODE_IDS_MAX_LENGTH = 10000;
+const URL_MAX_LENGTH = 2048;
 
 export const FigmaConnector: ConnectorSpec = {
   metadata: {
     id: '.figma',
     displayName: 'Figma',
-    description: i18n.translate('core.kibanaConnectorSpecs.figma.metadata.description', {
+    description: i18n.translate('connectorSpecs.figma.metadata.description', {
       defaultMessage:
         'Browse Figma design files, inspect structure, render images, and explore team projects',
     }),
@@ -72,13 +75,17 @@ export const FigmaConnector: ConnectorSpec = {
         z.object({
           fileKey: z
             .string()
+            .max(ID_MAX_LENGTH)
             .describe('File key from the Figma file URL (e.g. from figma.com/file/FILE_KEY/...)'),
           nodeIds: z
             .string()
+            .max(NODE_IDS_MAX_LENGTH)
             .optional()
             .describe('Comma-separated node IDs to retrieve specific nodes (e.g. "1:2,1:3")'),
           depth: z
             .number()
+            .int()
+            .min(1)
             .optional()
             .describe(
               'Tree depth: 1 = pages only, 2 = pages + top-level objects; omit for full tree'
@@ -115,12 +122,14 @@ export const FigmaConnector: ConnectorSpec = {
         'Render Figma nodes as images. Provide a file key and one or more node IDs to get ' +
         'temporary image URLs (valid for 30 days). Supports PNG, JPG, SVG, and PDF formats. ' +
         'Use scale (0.01 to 4) to control resolution. Node IDs can be found in Figma URLs ' +
-        '(?node-id=1:2) or from the getFile action output.',
+        '(?node-id=1:2) or from the getFile action output. Returns found: false when no file ' +
+        'has that key.',
       input: lazySchema(() =>
         z.object({
-          fileKey: z.string().describe('File key from the Figma file URL'),
+          fileKey: z.string().max(ID_MAX_LENGTH).describe('File key from the Figma file URL'),
           nodeIds: z
             .string()
+            .max(NODE_IDS_MAX_LENGTH)
             .describe(
               'Comma-separated node IDs to render (e.g. "1:2,1:3"); find in URL ?node-id= or get_file output'
             ),
@@ -145,10 +154,18 @@ export const FigmaConnector: ConnectorSpec = {
           params.scale = input.scale;
         }
 
-        const response = await ctx.client.get(`${FIGMA_API_BASE}/v1/images/${input.fileKey}`, {
-          params,
-        });
-        return response.data;
+        try {
+          const response = await ctx.client.get(`${FIGMA_API_BASE}/v1/images/${input.fileKey}`, {
+            params,
+          });
+          return { found: true, ...response.data };
+        } catch (error: unknown) {
+          // No file with that key: an answer, not a failure
+          if ((error as { response?: { status?: number } }).response?.status === 404) {
+            return { found: false, fileKey: input.fileKey };
+          }
+          throw error;
+        }
       },
     },
 
@@ -164,6 +181,7 @@ export const FigmaConnector: ConnectorSpec = {
         z.object({
           projectId: z
             .string()
+            .max(ID_MAX_LENGTH)
             .describe('Figma project ID (from list with type teamProjects or project URL)'),
         })
       ),
@@ -190,12 +208,14 @@ export const FigmaConnector: ConnectorSpec = {
         z.object({
           teamId: z
             .string()
+            .max(ID_MAX_LENGTH)
             .optional()
             .describe(
               'Figma team ID from the team page URL. If you do not have it, use url instead or ask the user to paste the team page URL (e.g. figma.com/team/123/Team-Name).'
             ),
           url: z
             .string()
+            .max(URL_MAX_LENGTH)
             .optional()
             .describe(
               'Figma team page URL. Provide this if teamId is not available; the team ID will be extracted. If neither teamId nor url is provided, ask the user to paste the team page URL.'
@@ -253,7 +273,7 @@ export const FigmaConnector: ConnectorSpec = {
   ].join('\n'),
 
   test: {
-    description: i18n.translate('core.kibanaConnectorSpecs.figma.test.description', {
+    description: i18n.translate('connectorSpecs.figma.test.description', {
       defaultMessage: 'Verifies Figma API connectivity by fetching current user information',
     }),
     handler: async (ctx) => {

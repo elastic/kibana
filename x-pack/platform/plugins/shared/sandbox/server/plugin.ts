@@ -13,16 +13,12 @@ import type {
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { SandboxPluginConfig } from './config';
 import { SandboxApiClient } from './grpc_client';
 import { SandboxSessionImpl } from './sandbox_session';
 import type { SandboxSession } from './sandbox_session';
-
-interface SandboxPluginStartDeps {
-  spaces?: SpacesPluginStart;
-}
+import { readTlsCredentials } from './tls_credentials';
+import type { SandboxTlsCredentials } from './tls_credentials';
 
 /**
  * Setup contract for the Sandbox plugin.
@@ -33,7 +29,7 @@ interface SandboxPluginStartDeps {
  * where the sandbox is not configured.
  */
 export interface SandboxPluginSetup {
-  /** `true` when `xpack.sandbox.enabled` is `true` and `api_key`/`ssl` are present in config. */
+  /** `true` when `xpack.sandbox.enabled` is `true` and `api_key` is present in config. */
   readonly isAvailable: boolean;
 }
 
@@ -64,7 +60,7 @@ export interface SandboxPluginSetup {
  * ```
  *
  * Note that `sandbox` itself is `undefined` when the plugin is not installed.
- * When it is installed but not configured (missing `api_key`/`ssl`, or
+ * When it is installed but not configured (missing `api_key`, or
  * `xpack.sandbox.enabled: false`), `getSession` throws a descriptive error.
  */
 export interface SandboxPluginStart {
@@ -77,7 +73,7 @@ export interface SandboxPluginStart {
    * Pod allocation happens transparently on the first RPC.
    *
    * @throws {Error} When the sandbox is not configured in this deployment
-   *   (`xpack.sandbox.enabled: false`, or missing `api_key`/`ssl`).
+   *   (`xpack.sandbox.enabled: false`, or missing `api_key`).
    */
   getSession(request: KibanaRequest, sessionId: string): SandboxSession;
 
@@ -92,13 +88,11 @@ export interface SandboxPluginStart {
   getSessionForSpace(spaceId: string, sessionId: string): SandboxSession;
 }
 
-export class SandboxPlugin
-  implements Plugin<SandboxPluginSetup, SandboxPluginStart, {}, SandboxPluginStartDeps>
-{
+export class SandboxPlugin implements Plugin<SandboxPluginSetup, SandboxPluginStart, {}, {}> {
   private readonly logger: Logger;
   private apiClient?: SandboxApiClient;
   private readonly sessions = new Map<string, SandboxSession>();
-  private spaces?: SpacesPluginStart;
+  private tlsCredentials?: SandboxTlsCredentials;
 
   constructor(private readonly ctx: PluginInitializerContext<SandboxPluginConfig>) {
     this.logger = ctx.logger.get();
@@ -106,24 +100,32 @@ export class SandboxPlugin
 
   setup(_core: CoreSetup): SandboxPluginSetup {
     const config = this.ctx.config.get();
+    if (config.enabled) {
+      this.tlsCredentials = readTlsCredentials(config.ssl);
+      if (!this.tlsCredentials.clientCertPem) {
+        this.logger.info(
+          'xpack.sandbox.ssl.certificate is not set — connecting to sandbox-api without mTLS, authenticated by api_key only'
+        );
+      }
+    }
     return {
-      isAvailable: config.enabled && !!config.api_key && !!config.ssl,
+      isAvailable: config.enabled && !!config.api_key,
     };
   }
 
-  start(_core: CoreStart, { spaces }: SandboxPluginStartDeps): SandboxPluginStart {
-    this.spaces = spaces;
+  start(_core: CoreStart): SandboxPluginStart {
     const pluginConfig = this.ctx.config.get();
+    const { tlsCredentials } = this;
 
-    if (!pluginConfig.enabled || !pluginConfig.api_key || !pluginConfig.ssl) {
+    if (!pluginConfig.enabled || !pluginConfig.api_key || !tlsCredentials) {
       if (pluginConfig.enabled) {
         this.logger.warn(
-          'xpack.sandbox.enabled is true but api_key and ssl are not configured — sandbox is disabled'
+          'xpack.sandbox.enabled is true but api_key is not configured — sandbox is disabled'
         );
       }
       const reason = !pluginConfig.enabled
         ? 'xpack.sandbox.enabled is false'
-        : 'xpack.sandbox.api_key and xpack.sandbox.ssl are required when enabled';
+        : 'xpack.sandbox.api_key is required when enabled';
       const throwNotConfigured = (): never => {
         throw new Error(`Sandbox is not configured in this deployment: ${reason}`);
       };
@@ -133,17 +135,14 @@ export class SandboxPlugin
       };
     }
 
-    const { host, port, api_key: apiKey, ssl } = pluginConfig;
+    const { host, port, api_key: apiKey } = pluginConfig;
 
     this.apiClient = new SandboxApiClient({
       host,
       port,
       apiKey,
-      rootCertPem: ssl.certificate_authorities
-        ? Buffer.from(ssl.certificate_authorities)
-        : undefined,
-      clientCertPem: Buffer.from(ssl.certificate),
-      clientKeyPem: Buffer.from(ssl.key),
+      logger: this.logger.get('client'),
+      ...tlsCredentials,
     });
 
     const apiClient = this.apiClient;
@@ -158,15 +157,25 @@ export class SandboxPlugin
       const conversationId = `${spaceId}__${sessionId}`;
       let session = sessions.get(cacheKey);
       if (!session) {
-        session = new SandboxSessionImpl(conversationId, apiClient, logger.get('session'));
-        sessions.set(cacheKey, session);
+        const created = new SandboxSessionImpl(
+          conversationId,
+          apiClient,
+          logger.get('session'),
+          () => {
+            if (sessions.get(cacheKey) === created) {
+              sessions.delete(cacheKey);
+            }
+          }
+        );
+        sessions.set(cacheKey, created);
+        session = created;
       }
       return session;
     };
 
     return {
       getSession: (request, sessionId) => {
-        const spaceId = this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+        const spaceId = request.spaceId;
         return getOrCreateSession(spaceId, sessionId);
       },
       getSessionForSpace: (spaceId, sessionId) => getOrCreateSession(spaceId, sessionId),

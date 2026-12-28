@@ -61,8 +61,9 @@ import {
 export interface RulesClientCreateOptions {
   /**
    * When true, clone the request's API key for each newly created rule.
-   * The cloned key is independent, non-expiring, and managed by alerting
-   * (invalidated on rule delete/update). Only applies to rule creation, and
+   * The cloned key is independent and managed by alerting (invalidated on rule
+   * delete/update). An Elasticsearch clone never expires; a UIAM copy expires
+   * when the request's key does. Only applies to rule creation, and
    * is a no-op unless the request is API-key authenticated (nothing to clone).
    */
   cloneApiKeysOnCreate?: boolean;
@@ -200,17 +201,41 @@ export class RulesClientFactory {
 
   /**
    * Attempts to create a UIAM API key when shouldGrantUiam is true and the request has UIAM credentials.
-   * Logs errors and returns undefined if grant fails or credentials are missing/invalid.
+   * The key is a copy of the request's credential: it keeps the creator of a UIAM API key, and
+   * is granted from any other credential.
+   *
+   * While rules still run with ES API keys (`apiKeyType === 'es'`), every failure is logged and
+   * swallowed so the rule write proceeds with only an ES API key. Once rules run with UIAM keys
+   * (`apiKeyType === 'uiam'`), a rule saved without one cannot search across projects, so a
+   * failed copy fails the rule write instead of degrading silently. Requests without UIAM
+   * credentials are always skipped (never sent to UIAM): a UIAM key can never be minted for them.
+   *
+   * Pass `required: true` when the UIAM key is the only credential the rule will get, as for
+   * UIAM service accounts. Every failure then throws, including the cases that are skipped above.
    */
   private async createUiamApiKey(
     request: KibanaRequest,
-    name: string
+    name: string,
+    { required = false }: { required?: boolean } = {}
   ): Promise<GrantAPIKeyResult | undefined> {
     if (!this.shouldGrantUiam) {
+      if (required) {
+        throw new Error(
+          `Failed to create UIAM API key for alerting rule : ${name}: UIAM is not enabled`
+        );
+      }
       return;
     }
+    const uiamKeyIsRequired = required || this.apiKeyType === ApiKeyType.UIAM;
     const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
     if (!authorizationHeader || !isUiamCredential(authorizationHeader)) {
+      if (required) {
+        throw new Error(
+          `Failed to create UIAM API key for alerting rule : ${name}: Invalid or missing UIAM credentials`
+        );
+      }
+      // A non-UIAM credential means the caller is not a Cloud user (e.g. an operator), so a
+      // UIAM key can never be minted for them; skip the UIAM grant.
       this.logger.error(
         `Failed to create UIAM API key for alerting rule : ${name}: Invalid or missing UIAM credentials`,
         {
@@ -219,15 +244,13 @@ export class RulesClientFactory {
       );
       return;
     }
+
     try {
-      const result = await this.securityService.authc.apiKeys.uiam?.grant(request, {
+      const result = await this.securityService.authc.apiKeys.uiam?.grantOrClone(request, {
         name: `uiam-${name}`,
       });
       if (!result) {
-        this.logger.error(`Failed to create UIAM API key for alerting rule : ${name}`, {
-          tags: UIAM_LOGS_GRANT_TAGS,
-        });
-        return;
+        throw new Error(`Failed to create a Cloud API key for alerting rule : ${name}`);
       }
       return result;
     } catch (err) {
@@ -239,6 +262,9 @@ export class RulesClientFactory {
           error: { stack_trace: err.stack },
         }
       );
+      if (uiamKeyIsRequired) {
+        throw err;
+      }
       return;
     }
   }
@@ -446,9 +472,20 @@ export class RulesClientFactory {
         const user = securityService.authc.getCurrentUser(request);
         return user?.username ?? null;
       },
+      async getProfileUid() {
+        const user = securityService.authc.getCurrentUser(request);
+        return user?.profile_uid ?? null;
+      },
       async createAPIKey(name: string, refresh?: boolean | 'wait_for') {
         if (!securityPluginStart) {
           return { apiKeysEnabled: false };
+        }
+        // A UIAM service account gets a UIAM key only. Elasticsearch can't grant a key for it, and
+        // the rule runs on `uiamApiKey` when there is no Elasticsearch key, whatever `apiKeyType` is.
+        const principal = securityService.authc.getPrincipal(request);
+        if (principal?.type === 'service_account' && principal.variant === 'uiam') {
+          const uiamResult = await factory.createUiamApiKey(request, name, { required: true });
+          return { apiKeysEnabled: true, uiamResult };
         }
         // Create an API key using the new grant API - in this case the Kibana system user is creating the
         // API key for the user, instead of having the user create it themselves, which requires api_key
@@ -600,12 +637,12 @@ export class RulesClientFactory {
       },
       async cloneAPIKey(name: string) {
         const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
-        // UIAM keys can't be cloned (native ES /_security/api_key/clone rejects essu_ keys),
-        // so mint a fresh framework-owned UIAM key instead.
+        // The native ES /_security/api_key/clone rejects essu_ keys, so copy the UIAM key with
+        // UIAM instead: the copy keeps its creator.
         if (authorizationHeader && isUiamCredential(authorizationHeader)) {
           const uiamResult = await factory.createUiamApiKey(request, name);
           if (!uiamResult) {
-            throw new Error('Failed to grant UIAM API key for cloned alerting rule');
+            throw new Error('Failed to copy UIAM API key for cloned alerting rule');
           }
           return {
             apiKeysEnabled: true,

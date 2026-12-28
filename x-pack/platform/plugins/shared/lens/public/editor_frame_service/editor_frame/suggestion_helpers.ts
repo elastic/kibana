@@ -27,6 +27,7 @@ import type {
   DatasourceStates,
   VisualizationState,
   DataViewsState,
+  DefaultVisualizationOverrides,
 } from '@kbn/lens-common';
 import { showMemoizedErrorNotification } from '../../lens_ui_errors';
 import type { LensDispatch } from '../../state_management';
@@ -54,6 +55,7 @@ export function getSuggestions({
   mainPalette,
   allowMixed,
   query,
+  defaultVisualizationOverrides,
 }: {
   datasourceMap: DatasourceMap;
   datasourceStates: DatasourceStates;
@@ -69,23 +71,28 @@ export function getSuggestions({
   allowMixed?: boolean;
   /** Optional query (e.g. ES|QL) for context-aware suggestions (e.g. prefer line for time series). */
   query?: AggregateQuery;
+  defaultVisualizationOverrides?: DefaultVisualizationOverrides;
 }): Suggestion[] {
   const datasources = Object.entries(datasourceMap).filter(
     ([datasourceId]) => datasourceStates[datasourceId] && !datasourceStates[datasourceId].isLoading
   );
 
-  const layerTypesMap = datasources.reduce((memo, [datasourceId, datasource]) => {
-    const datasourceState = datasourceStates[datasourceId].state;
-    if (!activeVisualization || !datasourceState) {
+  const layerTypesMap = datasources.reduce(
+    (memo, [datasourceId, datasource]) => {
+      const datasourceState = datasourceStates[datasourceId].state;
+      if (!activeVisualization || !datasourceState) {
+        return memo;
+      }
+      const layers = datasource.getLayers(datasourceState);
+      for (const layerId of layers) {
+        const type =
+          activeVisualization.getLayerType(layerId, visualizationState) || LayerTypes.DATA;
+        memo[layerId] = type;
+      }
       return memo;
-    }
-    const layers = datasource.getLayers(datasourceState);
-    for (const layerId of layers) {
-      const type = activeVisualization.getLayerType(layerId, visualizationState) || LayerTypes.DATA;
-      memo[layerId] = type;
-    }
-    return memo;
-  }, {} as Record<string, LayerType>);
+    },
+    {} as Record<string, LayerType>
+  );
 
   const isLayerSupportedByVisualization = (layerId: string, supportedTypes: LayerType[]) =>
     supportedTypes.includes(layerTypesMap[layerId] ?? LayerTypes.DATA);
@@ -176,7 +183,8 @@ export function getSuggestions({
             activeData,
             allowMixed,
             datasourceId,
-            query
+            query,
+            defaultVisualizationOverrides?.[visualizationId as keyof DefaultVisualizationOverrides]
           );
         });
     })
@@ -248,7 +256,8 @@ function getVisualizationSuggestions(
   activeData?: Record<string, Datatable>,
   allowMixed?: boolean,
   datasourceId?: string,
-  query?: AggregateQuery
+  query?: AggregateQuery,
+  defaultOverrides?: DefaultVisualizationOverrides[keyof DefaultVisualizationOverrides]
 ) {
   try {
     const isSubtypeSupported =
@@ -265,6 +274,7 @@ function getVisualizationSuggestions(
         allowMixed,
         datasourceId,
         query,
+        defaultOverrides,
       })
       .map(({ state, ...visualizationSuggestion }) => ({
         ...visualizationSuggestion,

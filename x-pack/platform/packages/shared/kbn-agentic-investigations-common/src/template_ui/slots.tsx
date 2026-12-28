@@ -7,55 +7,106 @@
 
 import React from 'react';
 import type { Conversation } from '@kbn/agent-builder-common';
-import type { AttachmentServiceStartContract } from '@kbn/agent-builder-browser';
+import { EscalationOverviewTab, OverviewTab } from '../components/details';
+import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
 import {
-  ConversationDetailsFlyoutHeader,
-  ConversationDetailsFlyoutFooter,
-  type ConversationDetailsFlyoutFooterProps,
-  OverviewTab,
-} from '../components/details';
-import { conversationToInvestigation } from './conversation_to_investigation';
+  conversationToInvestigation,
+  conversationToEscalationHeader,
+} from './conversation_to_investigation';
+import type { RenderLinkedInvestigations, RenderOverview } from './types';
 
 /**
- * The investigation flyout's slot contents, kept in one module so `register` can pull them in a
- * single lazy chunk instead of shipping them in each consuming plugin's page load bundle.
+ * The flyout tabs' contents, kept in one module so `register` can pull them in a single lazy chunk,
+ * out of each consuming plugin's page load bundle.
  *
  * Every slot derives its investigation from the conversation Agent Builder passes in. The
  * derivation is synchronous, so no slot loads, fails, or renders a skeleton.
  */
 interface InvestigationSlotProps {
   conversation: Conversation;
+  refetchConversation?: () => Promise<void>;
 }
 
 export interface OverviewSlotProps extends InvestigationSlotProps {
+  groupedAttachments: FlyoutGroupedAttachmentsRegistry;
   /**
-   * Captured at registration: the flyout can mount outside a `KibanaContextProvider`, so the
-   * attachment registry cannot be reached from ambient context.
+   * Renders the "Proposed actions" section's content. Called with the conversation's own id so a
+   * host can fetch its proposals; omitted entirely (see `OverviewTab`) when the caller has none.
    */
-  attachmentsService: AttachmentServiceStartContract;
+  renderProposedActions?: (props: { conversationId: string }) => React.ReactNode;
+  /** Replaces the tab body; see `RenderOverview`. */
+  renderOverview?: RenderOverview;
+  /** Renders a count shown beside the "Proposed actions" heading. */
+  renderProposedActionsCount?: (props: { conversationId: string }) => React.ReactNode;
 }
 
-export const OverviewSlot = ({ conversation, attachmentsService }: OverviewSlotProps) => (
-  <OverviewTab
-    investigation={conversationToInvestigation(conversation)}
-    attachments={conversation.attachments}
-    attachmentsService={attachmentsService}
-  />
-);
+export const OverviewSlot = ({
+  conversation,
+  groupedAttachments,
+  renderProposedActions,
+  renderOverview,
+  renderProposedActionsCount,
+}: OverviewSlotProps) => {
+  const proposedActionsContent = renderProposedActions?.({ conversationId: conversation.id });
+  const proposedActionsCount = renderProposedActionsCount?.({ conversationId: conversation.id });
+  if (renderOverview) {
+    return (
+      <>
+        {renderOverview({
+          conversation,
+          groupedAttachments,
+          proposedActionsContent,
+          proposedActionsCount,
+        })}
+      </>
+    );
+  }
+  return (
+    <OverviewTab
+      investigation={conversationToInvestigation(conversation)}
+      attachments={conversation.attachments}
+      groupedAttachments={groupedAttachments}
+      proposedActionsContent={proposedActionsContent}
+      proposedActionsCount={proposedActionsCount}
+    />
+  );
+};
 
-export const HeaderSlot = ({ conversation }: InvestigationSlotProps) => (
-  <ConversationDetailsFlyoutHeader investigation={conversationToInvestigation(conversation)} />
-);
+// ---------------------------------------------------------------------------
+// Escalation overview slot (body tab)
+// ---------------------------------------------------------------------------
 
-export interface FooterSlotProps extends InvestigationSlotProps {
-  onOpenChat: () => void;
-  onOpenEscalation?: ConversationDetailsFlyoutFooterProps['onOpenEscalation'];
+export interface EscalationOverviewSlotProps {
+  conversation: Conversation;
+  groupedAttachments: FlyoutGroupedAttachmentsRegistry;
+  renderLinkedInvestigations?: RenderLinkedInvestigations;
+  onOpenInvestigation: (args: { conversationId: string; agentId: string }) => void;
 }
 
-export const FooterSlot = ({ conversation, onOpenChat, onOpenEscalation }: FooterSlotProps) => (
-  <ConversationDetailsFlyoutFooter
-    investigation={conversationToInvestigation(conversation)}
-    onOpenChat={onOpenChat}
-    onOpenEscalation={onOpenEscalation}
-  />
-);
+/**
+ * The body tab for the escalation details flyout: the summary and grouped attachments, then the
+ * linked investigations list via `renderLinkedInvestigations` (supplied by the consuming plugin so
+ * it can use HTTP hooks), then the Impact copied over from the linked investigations. The list is
+ * omitted when no render prop is provided.
+ */
+export const EscalationOverviewSlot = ({
+  conversation,
+  groupedAttachments,
+  renderLinkedInvestigations,
+  onOpenInvestigation,
+}: EscalationOverviewSlotProps) => {
+  const { linkedInvestigationIds, summary } = conversationToEscalationHeader(conversation);
+
+  return (
+    <EscalationOverviewTab
+      summary={summary}
+      attachments={conversation.attachments}
+      groupedAttachments={groupedAttachments}
+      linkedInvestigationsContent={renderLinkedInvestigations?.({
+        escalationId: conversation.id,
+        linkedInvestigationIds,
+        onOpenInvestigation,
+      })}
+    />
+  );
+};

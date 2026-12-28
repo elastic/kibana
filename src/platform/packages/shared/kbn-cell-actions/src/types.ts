@@ -9,7 +9,7 @@
 
 import type { PropsWithChildren } from 'react';
 import type { Action, ActionExecutionContext, UiActionsStart } from '@kbn/ui-actions-plugin/public';
-import type { FieldSpec } from '@kbn/data-views-plugin/common';
+import type { FieldSpec } from '@kbn/data-views-types';
 import type { Serializable } from '@kbn/utility-types';
 import type { EuiButtonIconProps } from '@elastic/eui';
 import type { CellActionsMode } from './constants';
@@ -115,7 +115,7 @@ export interface CellActionExecutionContext extends ActionExecutionContext {
  */
 
 export interface CellActionCompatibilityContext<
-  C extends CellActionExecutionContext = CellActionExecutionContext
+  C extends CellActionExecutionContext = CellActionExecutionContext,
 > extends ActionExecutionContext {
   /**
    * CellActionsData containing the field spec but not the value for the compatibility check
@@ -128,8 +128,9 @@ export interface CellActionCompatibilityContext<
   metadata: C['metadata'] | undefined;
 }
 
-export interface CellAction<C extends CellActionExecutionContext = CellActionExecutionContext>
-  extends Omit<Action<C>, 'isCompatible'> {
+export interface CellAction<
+  C extends CellActionExecutionContext = CellActionExecutionContext,
+> extends Omit<Action<C>, 'isCompatible'> {
   /**
    * Returns a promise that resolves to true if this action is compatible given the context,
    * otherwise resolves to false.

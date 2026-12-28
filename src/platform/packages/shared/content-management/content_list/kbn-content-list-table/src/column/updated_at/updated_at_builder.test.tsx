@@ -22,6 +22,7 @@ const defaultContext: ColumnBuilderContext = {
   itemConfig: undefined,
   isReadOnly: false,
   entityName: 'dashboard',
+  isSortAllowed: ({ field }) => field === 'updatedAt',
   supports: {
     sorting: true,
     pagination: true,
@@ -109,25 +110,22 @@ describe('updated at column builder', () => {
       expect(result).not.toHaveProperty('maxWidth');
     });
 
-    it('respects sortable false', () => {
-      const props: UpdatedAtColumnProps = { sortable: false };
-      const result = buildUpdatedAtColumn(props, defaultContext);
+    it('uses the configured sort field for the header', () => {
+      const result = buildUpdatedAtColumn(
+        { field: 'updated_at' },
+        {
+          ...defaultContext,
+          isSortAllowed: ({ field }) => field === 'updated_at',
+        }
+      );
 
-      expect(result).toMatchObject({ sortable: false });
+      expect(result).toMatchObject({ field: 'updated_at', sortable: true });
     });
 
     it('forces sortable false when sorting is unsupported', () => {
       const context: ColumnBuilderContext = {
         ...defaultContext,
-        supports: {
-          sorting: false,
-          pagination: true,
-          search: true,
-          selection: true,
-          tags: false,
-          starred: false,
-          userProfiles: false,
-        },
+        isSortAllowed: () => false,
       };
 
       const result = buildUpdatedAtColumn({}, context);

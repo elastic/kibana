@@ -28,6 +28,8 @@ import {
 import {
   CASE_BACKFILL_FAILURE_RESCHEDULE_DELAY_MS,
   CASE_BACKFILL_RESCHEDULE_DELAY_MS,
+  CASE_BACKFILL_RUN_BUDGET_MS,
+  CASES_TEMPLATES_MIGRATION_TASK_TIMEOUT,
   MAX_CASE_BACKFILL_FAILED_RUNS,
   MAX_CONCURRENT_MIGRATIONS,
 } from './types';
@@ -56,10 +58,10 @@ export class TemplatesMigrationTaskManager {
    * Best-effort hook fired once, when the existing-case `extended_fields` backfill reaches a terminal
    * state (fully complete OR gives up) AND there was outstanding backfill work at the start of that
    * final run. Wired by the plugin to `CasesAnalyticsV2Service.triggerBackfillReconciliation`: the
-   * backfill's raw SO `bulkUpdate` bumps only the SO-framework `updated_at`, not the case-domain
-   * `attributes.updated_at` that analytics-v2's incremental reconciliation filters on, so without a
-   * nudge the backfilled `extended_fields` would never be mirrored to `.cases`. Optional and
-   * fire-and-forget — failures are logged, never propagated (see `notifyCaseBackfillComplete`).
+   * backfill's raw SO `bulkUpdate` bumps only the SO-framework `updated_at`, which incremental
+   * reconciliation on older releases did not track, so one full walk mirrors every backfilled
+   * `extended_fields` to `.cases`. Optional and fire-and-forget — failures are logged, never
+   * propagated (see `notifyCaseBackfillComplete`).
    */
   private readonly onCaseBackfillComplete?: () => Promise<void> | void;
 
@@ -81,7 +83,7 @@ export class TemplatesMigrationTaskManager {
       [CASES_TEMPLATES_MIGRATION_TASK_TYPE]: {
         title: 'Cases Templates V2 Migration',
         description: 'One-shot migration of legacy templates and custom fields to the v2 system',
-        timeout: '10m',
+        timeout: CASES_TEMPLATES_MIGRATION_TASK_TIMEOUT,
         maxAttempts: 3,
         createTaskRunner: ({ taskInstance, signal }: RunContext) => {
           // Same guard as IncrementalIdTaskManager: if Task Manager fires between setup() and
@@ -90,15 +92,11 @@ export class TemplatesMigrationTaskManager {
             throw new Error('TemplatesMigrationTaskManager: internal repository not initialized');
           }
           const repo = this.internalRepo;
-          const log = this.logger;
           const previousState = (taskInstance?.state ?? {}) as MigrationTaskState;
           // Task Manager aborts this signal on timeout/cancel; the backfill checks it between pages
           // and persists its cursor so the next run resumes rather than running past the timeout.
           return {
             run: () => this.run(repo, previousState, signal),
-            cancel: async () => {
-              log.debug('Cases templates v2 migration task cancelled — aborting scan');
-            },
           };
         },
       },
@@ -157,7 +155,12 @@ export class TemplatesMigrationTaskManager {
   ) {
     const log = this.logger;
     const executionId = uuidv4();
+    const startedAt = Date.now();
     log.debug(`[${executionId}] Starting cases templates v2 migration`);
+
+    const runDeadline = startedAt + CASE_BACKFILL_RUN_BUDGET_MS;
+    const runBudgetExceeded = () => Date.now() >= runDeadline;
+    const shouldPause = () => signal.aborted || runBudgetExceeded();
 
     const configures = await findAllConfigurations(repo, log, executionId);
     log.debug(`[${executionId}] Found ${configures.length} cases-configure SOs to inspect`);
@@ -247,9 +250,10 @@ export class TemplatesMigrationTaskManager {
     // at the start of the run — `configureNeedsCaseBackfill` requires the Phase-1 flags to be set.
     // When Phase 1 and the whole backfill complete in this same run (small deployments), the
     // start-of-run snapshot alone would report "no pending work" and the terminal analytics nudge
-    // would never fire, permanently stranding the backfilled values from Cases Analytics v2 (raw
-    // repository writes do not advance the domain updated_at cursor). The OR keeps both sources of
-    // truth: work that was already pending across runs, and work that became pending in this run.
+    // would never fire, leaving the backfilled values to incremental reconciliation alone (which
+    // on older releases ignored the SO-framework `updated_at` these raw writes bump). The OR keeps
+    // both sources of truth: work that was already pending across runs, and work that became
+    // pending in this run.
     const pendingCaseBackfillAfterPhase1 = hasPendingCaseBackfill(configures);
     const hadRealBackfillWork = pendingCaseBackfillAtStart || pendingCaseBackfillAfterPhase1;
 
@@ -258,13 +262,15 @@ export class TemplatesMigrationTaskManager {
       repo,
       configures,
       previousState.caseBackfill,
-      signal,
+      shouldPause,
       executionId,
       log
     );
 
+    const durationMs = Date.now() - startedAt;
+
     log.info(
-      `[${executionId}] Cases templates v2 migration run complete: ` +
+      `[${executionId}] Cases templates v2 migration run complete in ${durationMs}ms: ` +
         `${configures.length} configure SOs inspected ` +
         `(fieldsAndTemplates migrated=${totals.migrated}, skipped=${totals.skipped}, errored=${totals.errored}); ` +
         `field definitions created=${totals.fieldDefsCreated}, reused=${totals.fieldDefsReused}; ` +
@@ -272,6 +278,22 @@ export class TemplatesMigrationTaskManager {
         `cases backfilled this run=${backfill.backfilled}` +
         `${backfill.complete ? '' : ' (more cases remain — rescheduling)'}`
     );
+
+    if (runBudgetExceeded()) {
+      log.warn(
+        `[${executionId}] Cases templates v2 migration run took ${durationMs}ms, over its ` +
+          `${CASE_BACKFILL_RUN_BUDGET_MS}ms run budget (task timeout ` +
+          `${CASES_TEMPLATES_MIGRATION_TASK_TIMEOUT}). ${
+            backfill.complete
+              ? 'The backfill still completed.'
+              : 'The backfill stopped early; the next run picks up the remaining cases.'
+          }`
+      );
+      this.migrationUsageCounter?.incrementCounter({
+        counterName: 'caseBackfillRunBudgetExceeded',
+        incrementBy: 1,
+      });
+    }
 
     // A space whose Phase-1 migrateOneConfigure keeps throwing never gets its
     // legacyCustomFieldsMigrated/legacyTemplatesMigrated flags set, so configureNeedsCaseBackfill
@@ -286,6 +308,12 @@ export class TemplatesMigrationTaskManager {
     // one-shot task.
     if (backfill.complete && !phase1HasErrors) {
       await this.notifyCaseBackfillComplete(hadRealBackfillWork, executionId);
+      if (hadRealBackfillWork) {
+        this.migrationUsageCounter?.incrementCounter({
+          counterName: 'migrationCompleted',
+          incrementBy: 1,
+        });
+      }
       return { state: {}, shouldDeleteTask: true };
     }
 

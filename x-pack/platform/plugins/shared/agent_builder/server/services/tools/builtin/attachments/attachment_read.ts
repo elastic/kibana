@@ -30,7 +30,6 @@ const attachmentReadSchema = z.object({
  * Reads the content of an attachment by ID, optionally at a specific version.
  */
 export const createAttachmentReadTool = ({
-  attachmentManager,
   attachmentsService,
   formatContext,
 }: AttachmentToolsOptions): InternalBuiltinToolDefinition<typeof attachmentReadSchema> => ({
@@ -41,7 +40,7 @@ export const createAttachmentReadTool = ({
   schema: attachmentReadSchema,
   tags: ['attachment'],
   excludeFromMcp: true,
-  handler: async ({ attachment_id: attachmentId, version }) => {
+  handler: async ({ attachment_id: attachmentId, version }, { attachments: attachmentManager }) => {
     const attachment = attachmentManager.get(attachmentId, {
       version,
     });
@@ -124,7 +123,11 @@ export const createAttachmentReadTool = ({
       {
         ...result,
         data: {
-          summary: `Read ${data.type || 'attachment'} "${attachmentId}" v${data.version ?? '?'}`,
+          summary: `Read ${data.type || 'attachment'} "${attachmentId}" v${
+            data.version ?? '?'
+          }. The full content was returned by this call and was available when you answered in that turn. It was removed from the conversation history only afterwards. Call ${
+            attachmentTools.read
+          } again to see the details.`,
           attachment_id: attachmentId,
           type: data.type,
           version: data.version,

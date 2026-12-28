@@ -43,9 +43,9 @@ const renderTabBadge = (badge: AppHeaderTab['badge']) => {
   const tooltip = asOptionalPlainText(badge.tooltip);
 
   return tooltip !== undefined ? (
-    <EuiIconTip type={badge.iconType} content={tooltip} position="bottom" />
+    <EuiIconTip type={badge.iconType} color={badge.color} content={tooltip} position="bottom" />
   ) : (
-    <EuiIcon type={badge.iconType} aria-hidden />
+    <EuiIcon type={badge.iconType} color={badge.color} aria-hidden />
   );
 };
 
@@ -138,6 +138,9 @@ export const AppTabs = React.memo<AppTabsProps>(({ tabs }) => {
             onClick={tab.onClick}
             href={tab.href}
             data-test-subj={tab['data-test-subj']}
+            data-ebt-action={tab['data-ebt-action']}
+            data-ebt-element={tab['data-ebt-element']}
+            data-ebt-detail={tab['data-ebt-detail']}
             disabled={tab.disabled}
             append={renderTabAppend(tab)}
           >

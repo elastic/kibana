@@ -8,6 +8,8 @@
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import React from 'react';
 import ReactDOM from 'react-dom';
+import type { BehaviorSubject } from 'rxjs';
+import type { FocusedSignificantEventService } from '../chat/focused_significant_event_service';
 import type { NightshiftStartDependencies } from '../types';
 import { AppRoot } from './app_root';
 
@@ -16,11 +18,15 @@ export function renderApp({
   coreStart,
   pluginsStart,
   isServerless,
+  focusedSignificantEventService,
+  hidesSectionLinks$,
 }: {
   appMountParameters: AppMountParameters;
   coreStart: CoreStart;
   pluginsStart: NightshiftStartDependencies;
   isServerless: boolean;
+  focusedSignificantEventService: FocusedSignificantEventService;
+  hidesSectionLinks$: BehaviorSubject<boolean>;
 }) {
   const { element } = appMountParameters;
 
@@ -34,6 +40,8 @@ export function renderApp({
         coreStart={coreStart}
         pluginsStart={pluginsStart}
         isServerless={isServerless}
+        focusedSignificantEventService={focusedSignificantEventService}
+        hidesSectionLinks$={hidesSectionLinks$}
       />
     ),
     element

@@ -16,10 +16,11 @@ import type {
   DashboardAttachmentData,
   DashboardAttachmentMetadata,
   DashboardConfig,
-} from '../../../../common/types/domain_zod/attachment/dashboard/v2';
+} from '../../../../common/types/domain/attachment/dashboard/v2';
 import type { UnifiedReferenceAttachmentViewProps } from '../../../client/attachment_framework/types';
+import { useKibana } from '../../../common/lib/kibana';
 
-type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
+export type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
   DashboardAttachmentMetadata,
   string,
   DashboardAttachmentData
@@ -29,7 +30,7 @@ type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
  * Compile-time tripwire: if the upstream `DashboardAttachmentApiData` shape
  * drops or renames any of the fields our local `DashboardConfigSchema`
  * declares, this `Pick` assignment fails typecheck and forces us to sync the
- * inline schema in `common/types/domain_zod/attachment/dashboard/v2.ts`. The
+ * inline schema in `common/types/domain/attachment/dashboard/v2.ts`. The
  * local schema is intentionally loose (most fields typed as `unknown`) so
  * shape evolution within an existing field is allowed; only field
  * presence/renames trigger the tripwire.
@@ -64,19 +65,26 @@ export type DashboardConfigMatchesAttachmentData = (
  */
 const DashboardEmbedAttachmentImpl: React.FC<DashboardViewProps> = ({ attachmentId, data }) => {
   const id = attachmentId as string;
-  const initialInput = useMemo(
-    () =>
-      data
-        ? {
-            // Local `DashboardConfig` is a permissive structural subset of the
-            // upstream API type; the tripwire above guarantees field parity.
-            ...attachmentDataToDashboardState(data.config as DashboardAttachmentApiData),
-            ...(data.timeRange ? { timeRange: data.timeRange } : {}),
-            viewMode: 'view' as const,
-          }
-        : { viewMode: 'view' as const },
-    [data]
-  );
+  const {
+    data: {
+      query: { timefilter },
+    },
+  } = useKibana().services;
+  const initialInput = useMemo(() => {
+    if (!data) {
+      return { viewMode: 'view' as const };
+    }
+    // Local `DashboardConfig` is a permissive structural subset of the
+    // upstream API type; the tripwire above guarantees field parity.
+    const state = attachmentDataToDashboardState(data.config as DashboardAttachmentApiData);
+    return {
+      ...state,
+      // Panels such as ML's "Detect anomalies" need a time range, and the embed doesn't
+      // sync with global time, so a dashboard saved without one falls back to global time.
+      time_range: data.timeRange ?? state.time_range ?? timefilter.timefilter.getTime(),
+      viewMode: 'view' as const,
+    };
+  }, [data, timefilter]);
   const getCreationOptions = useCallback(
     async () => ({ getInitialInput: () => initialInput }),
     [initialInput]

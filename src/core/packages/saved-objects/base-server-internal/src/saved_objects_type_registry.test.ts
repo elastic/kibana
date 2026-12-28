@@ -8,6 +8,7 @@
  */
 
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
+import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { SavedObjectTypeRegistry } from './saved_objects_type_registry';
 
 const createType = (type: Partial<SavedObjectsType>): SavedObjectsType => ({
@@ -215,9 +216,7 @@ describe('SavedObjectTypeRegistry', () => {
     });
 
     describe(`supports access control`, () => {
-      it('sets `supportsAccessControl` when access control feature is enabled', () => {
-        registry.setAccessControlEnabled(true);
-
+      it('keeps `supportsAccessControl` as declared by the type', () => {
         expect(() => {
           registry.registerType(
             createType({
@@ -260,40 +259,87 @@ describe('SavedObjectTypeRegistry', () => {
           `"Type typeAC: Cannot specify 'supportsAccessControl' as 'true' unless 'namespaceType' is either 'multiple' or 'multiple-isolated'."`
         );
       });
+    });
 
-      it('overwrites `supportsAccessControl` to false when access control feature is disabled', () => {
-        registry.setAccessControlEnabled(false);
+    describe('accessPolicy', () => {
+      it('registers a `multiple-isolated` type with a valid policy', () => {
+        registry.registerType(
+          createType({
+            name: 'typeOLS',
+            namespaceType: 'multiple-isolated',
+            accessPolicy: FIXTURE_POLICY,
+          })
+        );
 
-        expect(() => {
+        expect(registry.getAccessPolicy('typeOLS')).toEqual(FIXTURE_POLICY);
+      });
+
+      it('throws for an invalid policy', () => {
+        expect(() =>
           registry.registerType(
             createType({
-              name: 'typeAC',
-              namespaceType: 'multiple',
+              name: 'typeOLS',
+              namespaceType: 'multiple-isolated',
+              accessPolicy: {
+                ...FIXTURE_POLICY,
+                generalAccess: ['none', 'edit'],
+                defaultGeneralAccess: 'view',
+              },
+            })
+          )
+        ).toThrowErrorMatchingInlineSnapshot(
+          `"Type typeOLS: Invalid 'accessPolicy'. Default general access \\"view\\" is not one of the allowed values."`
+        );
+      });
+
+      it.each(['single', 'multiple', 'agnostic'] as const)(
+        'throws when namespaceType is `%s`',
+        (namespaceType) => {
+          expect(() =>
+            registry.registerType(
+              createType({ name: 'typeOLS', namespaceType, accessPolicy: FIXTURE_POLICY })
+            )
+          ).toThrow(
+            "Type typeOLS: Cannot specify 'accessPolicy' unless 'namespaceType' is 'multiple-isolated'."
+          );
+          expect(registry.getType('typeOLS')).toBeUndefined();
+        }
+      );
+
+      it('throws when the type also sets `supportsAccessControl`', () => {
+        expect(() =>
+          registry.registerType(
+            createType({
+              name: 'typeOLS',
+              namespaceType: 'multiple-isolated',
               supportsAccessControl: true,
+              accessPolicy: FIXTURE_POLICY,
             })
-          );
-        }).not.toThrow();
-
-        expect(() => {
-          registry.registerType(
-            createType({
-              name: 'typeNAC',
-              supportsAccessControl: false,
-            })
-          );
-        }).not.toThrow();
-
-        let readback = registry.getType('typeAC');
-        expect(readback).toBeDefined();
-        expect(readback?.supportsAccessControl).toBe(false);
-
-        readback = registry.getType('typeNAC');
-        expect(readback).toBeDefined();
-        expect(readback?.supportsAccessControl).toBe(false);
+          )
+        ).toThrowErrorMatchingInlineSnapshot(
+          `"Type typeOLS: Cannot specify both 'accessPolicy' and 'supportsAccessControl'."`
+        );
       });
     });
 
     // TODO: same test with 'onImport'
+  });
+
+  describe('#getAccessPolicy', () => {
+    it('returns the policy of a registered type and undefined otherwise', () => {
+      registry.registerType(
+        createType({
+          name: 'typeOLS',
+          namespaceType: 'multiple-isolated',
+          accessPolicy: FIXTURE_POLICY,
+        })
+      );
+      registry.registerType(createType({ name: 'typeA', namespaceType: 'multiple-isolated' }));
+
+      expect(registry.getAccessPolicy('typeOLS')).toEqual(FIXTURE_POLICY);
+      expect(registry.getAccessPolicy('typeA')).toBeUndefined();
+      expect(registry.getAccessPolicy('unknownType')).toBeUndefined();
+    });
   });
 
   describe('#getType', () => {

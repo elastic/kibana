@@ -14,7 +14,12 @@ import type { ShareActionIntents } from '@kbn/share-plugin/public/types';
 import { openLazyFlyout } from '@kbn/presentation-util';
 
 import { dashboardContextWrapper } from '../../mocks';
-import { coreServices, dataService, shareService } from '../../services/kibana_services';
+import {
+  coreServices,
+  dataService,
+  searchSessionsManagementService,
+  shareService,
+} from '../../services/kibana_services';
 import { useDashboardMenuItems } from './use_dashboard_menu_items';
 import { BehaviorSubject } from 'rxjs';
 import type { DashboardApi } from '../../dashboard_api/types';
@@ -57,6 +62,24 @@ describe('useDashboardMenuItems', () => {
       restoreFocus?.();
 
       expect(returnFocus).toHaveBeenCalledTimes(1);
+    });
+
+    test('is disabled while the grid is hidden awaiting required filters', () => {
+      const { result } = renderHook(
+        () =>
+          useDashboardMenuItems({
+            redirectTo: jest.fn(),
+          }),
+        {
+          wrapper: dashboardContextWrapper({
+            apiOverrides: { awaitingRequiredFilters$: new BehaviorSubject<boolean>(true) },
+          }),
+        }
+      );
+
+      expect(
+        result.current.editModeTopNavConfig.items?.find(({ id }) => id === 'add')?.disableButton
+      ).toBe(true);
     });
   });
 
@@ -124,6 +147,121 @@ describe('useDashboardMenuItems', () => {
       expect(editModeExportMenuItem).toBeDefined();
       expect((editModeExportMenuItem as unknown as { run?: unknown }).run).toBeDefined();
       expect((editModeExportMenuItem as unknown as AppMenuPopoverItem).items).toBeUndefined();
+    });
+
+    test('does not include Schedule export when only exportJson and scheduledReports are available', () => {
+      jest
+        .mocked(shareService!.availableIntegrations)
+        .mockImplementation((_objectType: string, groupId?: string): ShareActionIntents[] => {
+          if (groupId === 'export') {
+            return [];
+          }
+
+          if (groupId === 'exportDerivatives') {
+            return [
+              {
+                id: 'exportJson',
+                shareType: 'integration',
+                groupId: 'exportDerivatives',
+                config: async () => ({}),
+              } as ShareActionIntents,
+              {
+                id: 'scheduledReports',
+                shareType: 'integration',
+                groupId: 'exportDerivatives',
+                config: async () => ({}),
+              } as ShareActionIntents,
+            ];
+          }
+
+          return [];
+        });
+
+      const { result } = renderHook(
+        () =>
+          useDashboardMenuItems({
+            redirectTo: jest.fn(),
+          }),
+        {
+          wrapper: dashboardContextWrapper({ savedObjectId: 'test-id' }),
+        }
+      );
+
+      const viewModeExportMenuItem = result.current.viewModeTopNavConfig.items!.find(
+        ({ id }) => id === 'export'
+      );
+      expect(viewModeExportMenuItem).toBeDefined();
+      expect((viewModeExportMenuItem as { run?: unknown }).run).toBeDefined();
+      expect((viewModeExportMenuItem as AppMenuPopoverItem).items).toBeUndefined();
+
+      const editModeExportMenuItem = result.current.editModeTopNavConfig.items!.find(
+        ({ id }) => id === 'export'
+      );
+      expect(editModeExportMenuItem).toBeDefined();
+      expect((editModeExportMenuItem as { run?: unknown }).run).toBeDefined();
+      expect((editModeExportMenuItem as AppMenuPopoverItem).items).toBeUndefined();
+    });
+
+    test('includes Schedule export when a schedulable export integration is available', () => {
+      jest
+        .mocked(shareService!.availableIntegrations)
+        .mockImplementation((_objectType: string, groupId?: string): ShareActionIntents[] => {
+          if (groupId === 'export') {
+            return [
+              {
+                id: 'pdfReports',
+                shareType: 'integration',
+                groupId: 'export',
+                config: async () => ({}),
+              } as ShareActionIntents,
+            ];
+          }
+
+          if (groupId === 'exportDerivatives') {
+            return [
+              {
+                id: 'exportJson',
+                shareType: 'integration',
+                groupId: 'exportDerivatives',
+                config: async () => ({}),
+              } as ShareActionIntents,
+              {
+                id: 'scheduledReports',
+                shareType: 'integration',
+                groupId: 'exportDerivatives',
+                config: async () => ({}),
+              } as ShareActionIntents,
+            ];
+          }
+
+          return [];
+        });
+
+      const { result } = renderHook(
+        () =>
+          useDashboardMenuItems({
+            redirectTo: jest.fn(),
+          }),
+        {
+          wrapper: dashboardContextWrapper({ savedObjectId: 'test-id' }),
+        }
+      );
+
+      const viewModeExportMenuItem = result.current.viewModeTopNavConfig.items!.find(
+        ({ id }) => id === 'export'
+      ) as AppMenuPopoverItem;
+
+      expect(viewModeExportMenuItem.items!.map((item) => item.id)).toEqual(
+        expect.arrayContaining(['exportJson', 'pdfReports', 'scheduledReports'])
+      );
+
+      const editModeExportMenuItem = result.current.editModeTopNavConfig.items!.find(
+        ({ id }) => id === 'export'
+      ) as AppMenuPopoverItem;
+
+      expect(editModeExportMenuItem.items!.map((item) => item.id)).toEqual(
+        expect.arrayContaining(['exportJson', 'pdfReports', 'scheduledReports'])
+      );
     });
 
     test('includes Export top-nav item with JSON and Reporting items when export and exportDerivatives integrations are available', () => {
@@ -273,7 +411,7 @@ describe('useDashboardMenuItems', () => {
       expect(backgroundSearchItem).toBeDefined();
       backgroundSearchItem!.run?.();
 
-      expect(dataService.search.showSearchSessionsFlyout).toHaveBeenCalledWith(
+      expect(searchSessionsManagementService?.openFlyout).toHaveBeenCalledWith(
         expect.objectContaining({
           trackingProps: { openedFrom: 'background search button' },
         })

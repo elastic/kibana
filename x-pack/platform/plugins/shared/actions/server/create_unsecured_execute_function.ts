@@ -6,6 +6,7 @@
  */
 
 import type { ISavedObjectsRepository, SavedObjectsBulkResponse } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type {
@@ -28,8 +29,10 @@ interface CreateBulkUnsecuredExecuteFunctionOptions {
   configurationUtilities: ActionsConfigurationUtilities;
 }
 
-export interface ExecuteOptions
-  extends Pick<ActionExecutorOptions, 'params' | 'source' | 'relatedSavedObjects'> {
+export interface ExecuteOptions extends Pick<
+  ActionExecutorOptions,
+  'params' | 'source' | 'relatedSavedObjects'
+> {
   id: string;
 }
 
@@ -38,8 +41,10 @@ export interface ExecutionResponse {
   items: ExecutionResponseItem[];
 }
 
-interface ActionTaskParams
-  extends Pick<ActionExecutorOptions, 'actionId' | 'params' | 'relatedSavedObjects'> {
+interface ActionTaskParams extends Pick<
+  ActionExecutorOptions,
+  'actionId' | 'params' | 'relatedSavedObjects'
+> {
   apiKey: string | null;
 }
 
@@ -149,7 +154,7 @@ export function createBulkUnsecuredExecutionEnqueuerFunction({
       return {
         taskType: `actions:${connectorTypeIds[actionId]}`,
         params: {
-          spaceId: 'default',
+          spaceId: DEFAULT_SPACE_ID,
           actionTaskParamsId: so.id,
         },
         state: {},

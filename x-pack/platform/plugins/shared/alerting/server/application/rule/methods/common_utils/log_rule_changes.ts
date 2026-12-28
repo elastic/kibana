@@ -160,7 +160,7 @@ export async function logRuleChanges({
       const changeTimestamp =
         timestamp != null
           ? new Date(timestamp).toISOString()
-          : ruleSO.updated_at ?? fallbackChangeTimestamp;
+          : (ruleSO.updated_at ?? fallbackChangeTimestamp);
 
       changes.push({
         timestamp: changeTimestamp,
@@ -235,10 +235,13 @@ function transformRuleDomainToRuleChangeHistorySnapshot(
     mapped_params: ruleDomain.mapped_params,
     createdBy: ruleDomain.createdBy,
     updatedBy: ruleDomain.updatedBy,
+    createdByProfileUid: ruleDomain.createdByProfileUid,
+    updatedByProfileUid: ruleDomain.updatedByProfileUid,
     createdAt: normalizeDate(ruleDomain.createdAt, new Date()),
     updatedAt: normalizeDate(ruleDomain.updatedAt, new Date()),
     apiKey: ruleDomain.apiKey,
     apiKeyOwner: ruleDomain.apiKeyOwner,
+    apiKeyOwnerProfileUid: ruleDomain.apiKeyOwnerProfileUid,
     apiKeyCreatedByUser: ruleDomain.apiKeyCreatedByUser,
     uiamApiKey: ruleDomain.uiamApiKey,
     uiamApiKeyExternal: ruleDomain.uiamApiKeyExternal,

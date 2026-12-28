@@ -6,6 +6,8 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
+import { EMPTY, startWith } from 'rxjs';
+import useObservable from 'react-use/lib/useObservable';
 import type {
   UnknownAttachment,
   ScreenContextAttachmentData,
@@ -14,12 +16,13 @@ import type { ActionButton, AttachmentPreviewState } from '@kbn/agent-builder-br
 import { EuiSplitPanel } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { AttachmentsService } from '../../../../../../services';
-import { AB_PANEL_RADIUS } from '../../../../../../common.styles';
 import { useConversationContext } from '../../../../../context/conversation/conversation_context';
+import { useConversationId } from '../../../../../context/conversation/use_conversation_id';
 import { useAgentId } from '../../../../../hooks/use_conversation';
 import { useAgentBuilderServices } from '../../../../../hooks/use_agent_builder_service';
 import { AttachmentHeader } from './attachment_header';
-import { AttachmentRenderErrorBoundary } from './attachment_render_error_boundary';
+import { AttachmentCard, ATTACHMENT_INNER_RADIUS } from './attachment_card';
+import { TimelineRenderErrorBoundary } from '../../timeline_render_error_boundary';
 import { getAttachmentPreviewKey, useCanvasContext } from './canvas_context';
 
 interface InlineAttachmentWithActionsProps {
@@ -32,6 +35,7 @@ interface InlineAttachmentWithActionsProps {
    * Shared preview state for header actions/badges.
    */
   previewBadgeState?: AttachmentPreviewState;
+  readOnly?: boolean;
 }
 
 const areInlineAttachmentPropsEqual = (
@@ -46,9 +50,14 @@ const areInlineAttachmentPropsEqual = (
   prevProps.conversationId === nextProps.conversationId &&
   prevProps.isSidebar === nextProps.isSidebar &&
   prevProps.previewBadgeState === nextProps.previewBadgeState &&
+  prevProps.readOnly === nextProps.readOnly &&
   prevProps.screenContext === nextProps.screenContext &&
   prevProps.attachment.versionData?.version === nextProps.attachment.versionData?.version &&
-  prevProps.attachment.versionData?.versionCount === nextProps.attachment.versionData?.versionCount;
+  prevProps.attachment.versionData?.versionCount ===
+    nextProps.attachment.versionData?.versionCount &&
+  // Saving to an existing origin keeps the origin and the version and only moves this timestamp.
+  prevProps.attachment.versionData?.originSyncedAt ===
+    nextProps.attachment.versionData?.originSyncedAt;
 
 /**
  * Component that renders an inline attachment with its action buttons.
@@ -60,14 +69,11 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   conversationId,
   screenContext,
   previewBadgeState,
+  readOnly = false,
 }) => {
-  const {
-    openCanvas: openCanvasContext,
-    closeCanvas,
-    previewedAttachmentKey,
-    setPreviewedAttachmentKey,
-  } = useCanvasContext();
+  const { openCanvas: openCanvasContext, previewedAttachmentKey } = useCanvasContext();
   const { conversationActions } = useConversationContext();
+  const activeConversationId = useConversationId();
   const agentId = useAgentId();
   const { openSidebarConversation: openSidebarConversationInternal } = useAgentBuilderServices();
 
@@ -84,15 +90,26 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
     [attachmentsService, conversationId, attachment.id, conversationActions]
   );
 
+  const sidebarConversationId = activeConversationId ?? conversationId;
   const openSidebarConversation = useCallback(() => {
-    openSidebarConversationInternal({ conversationId });
-  }, [conversationId, openSidebarConversationInternal]);
+    openSidebarConversationInternal({ conversationId: sidebarConversationId });
+  }, [sidebarConversationId, openSidebarConversationInternal]);
 
   const uiDefinition = attachmentsService.getAttachmentUiDefinition(attachment.type);
   const attachmentPreviewKey = getAttachmentPreviewKey(
     attachment.id,
     attachment.versionData?.version
   );
+  const appPreviewState$ = useMemo(
+    () =>
+      readOnly
+        ? EMPTY
+        : (uiDefinition?.getPreviewState$?.(attachment) ?? EMPTY).pipe(
+            startWith<AttachmentPreviewState>('none')
+          ),
+    [readOnly, uiDefinition, attachment]
+  );
+  const appPreviewState = useObservable(appPreviewState$, 'none');
   const [dynamicButtonsState, setDynamicButtonsState] = useState<{
     key: string;
     buttons: ActionButton[];
@@ -100,36 +117,35 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
 
   const registerActionButtons = useCallback(
     (buttons: ActionButton[]) => {
+      if (readOnly) {
+        return;
+      }
       setDynamicButtonsState({ key: attachmentPreviewKey, buttons });
     },
-    [attachmentPreviewKey]
+    [attachmentPreviewKey, readOnly]
   );
 
   const staticActionButtons = useMemo(
     () =>
-      uiDefinition?.getActionButtons?.({
-        attachment,
-        isSidebar,
-        agentId,
-        updateOrigin,
-        openCanvas,
-        openSidebarConversation: isSidebar ? undefined : openSidebarConversation,
-        isCanvas: false,
-        setPreviewBadgeState: (nextPreviewState) => {
-          setPreviewedAttachmentKey(
-            nextPreviewState === 'previewing' ? attachmentPreviewKey : null
-          );
-        },
-      }) ?? [],
+      readOnly
+        ? []
+        : (uiDefinition?.getActionButtons?.({
+            attachment,
+            isSidebar,
+            agentId,
+            updateOrigin,
+            openCanvas,
+            openSidebarConversation,
+            isCanvas: false,
+          }) ?? []),
     [
+      readOnly,
       uiDefinition,
       attachment,
       isSidebar,
       agentId,
       updateOrigin,
       openCanvas,
-      setPreviewedAttachmentKey,
-      attachmentPreviewKey,
       openSidebarConversation,
     ]
   );
@@ -145,7 +161,7 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   const isPreviewingAttachment = previewedAttachmentKey === attachmentPreviewKey;
 
   const resolvedPreviewBadgeState: AttachmentPreviewState =
-    previewBadgeState ?? (isPreviewingAttachment ? 'previewing' : 'none');
+    previewBadgeState ?? (isPreviewingAttachment ? 'previewing' : appPreviewState);
 
   if (!uiDefinition) {
     return null;
@@ -157,24 +173,15 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   const isHeaderOnly = !uiDefinition.renderInlineContent;
 
   return (
-    <EuiSplitPanel.Outer
-      grow
-      hasShadow={false}
-      hasBorder={true}
-      css={css`
-        overflow: visible; // allow vis actions to overflow
-        border-radius: ${AB_PANEL_RADIUS}px;
-        ${maxWidth !== undefined ? `max-width: ${maxWidth}px;` : ''}
-      `}
-    >
+    <AttachmentCard color={header?.color} maxWidth={maxWidth}>
       <AttachmentHeader
-        icon={header?.icon}
+        icon={header?.icon ?? uiDefinition?.getIcon?.()}
         title={title}
         subtitle={header?.subtitle}
         badges={header?.badges}
-        actionButtons={inlineActionButtons}
-        previewBadgeState={resolvedPreviewBadgeState}
-        onClosePreview={closeCanvas}
+        color={header?.color}
+        actionButtons={readOnly ? [] : inlineActionButtons}
+        previewBadgeState={readOnly ? 'none' : resolvedPreviewBadgeState}
         isHeaderOnly={isHeaderOnly}
       />
       {!isHeaderOnly && (
@@ -182,33 +189,39 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
           grow={false}
           paddingSize="none"
           css={css`
-            border-radius: 0 0 ${AB_PANEL_RADIUS}px ${AB_PANEL_RADIUS}px;
+            border-radius: 0 0 ${ATTACHMENT_INNER_RADIUS}px ${ATTACHMENT_INNER_RADIUS}px;
             overflow: hidden;
 
             /* Nested panels default to EUI medium radius (6px); match the card shell (12px). */
             > .euiPanel {
-              border-radius: 0 0 ${AB_PANEL_RADIUS}px ${AB_PANEL_RADIUS}px;
+              border-radius: 0 0 ${ATTACHMENT_INNER_RADIUS}px ${ATTACHMENT_INNER_RADIUS}px;
+            }
+
+            /* No header rendered (no action buttons): the content is the top of the card too. */
+            &:first-child,
+            &:first-child > .euiPanel {
+              border-radius: ${ATTACHMENT_INNER_RADIUS}px;
             }
           `}
         >
-          <AttachmentRenderErrorBoundary key={attachmentPreviewKey}>
+          <TimelineRenderErrorBoundary key={attachmentPreviewKey}>
             {() =>
               uiDefinition.renderInlineContent?.(
                 {
                   attachment,
                   isSidebar,
                   screenContext,
-                  openSidebarConversation: isSidebar ? undefined : openSidebarConversation,
+                  openSidebarConversation,
                 },
                 {
                   registerActionButtons,
                 }
               )
             }
-          </AttachmentRenderErrorBoundary>
+          </TimelineRenderErrorBoundary>
         </EuiSplitPanel.Inner>
       )}
-    </EuiSplitPanel.Outer>
+    </AttachmentCard>
   );
 };
 

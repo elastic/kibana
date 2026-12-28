@@ -57,6 +57,29 @@ describe('AuditLogService', () => {
     );
   });
 
+  it('logs MCP tool call event', () => {
+    const auditLogger = { log: jest.fn() };
+    const { service } = createService({ auditLogger });
+    const request = {} as KibanaRequest;
+
+    service.logMcpToolCall(request, {
+      toolId: 'platform.core.search',
+      durationMs: 3,
+      outcome: 'success',
+    });
+
+    expect(auditLogger.log).toHaveBeenCalledTimes(1);
+    expect(auditLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          action: AgentBuilderAuditAction.MCP_TOOL_CALL,
+          outcome: 'success',
+        }),
+        gen_ai: { tool: { name: 'platform.core.search' } },
+      })
+    );
+  });
+
   it('logs agent update event', () => {
     const auditLogger = { log: jest.fn() };
     const { service } = createService({ auditLogger });
@@ -350,6 +373,24 @@ describe('AuditLogService', () => {
         toolId: 'n.t1',
         toolType: 'mcp',
         error: expect.objectContaining({ message: 'Unknown error' }),
+      })
+    );
+  });
+
+  it('scopes a conversation creation audit event to the request', () => {
+    const auditLogger = { log: jest.fn() };
+    const { service, security } = createService({ auditLogger });
+    const request = {} as KibanaRequest;
+
+    service.logConversationCreated(request, { conversationId: 'conv-1', agentId: 'agent-1' });
+
+    expect(security.audit.asScoped).toHaveBeenCalledWith(request);
+    expect(auditLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'User has created conversation [id=conv-1, agent=agent-1]',
+        event: expect.objectContaining({
+          action: AgentBuilderAuditAction.CONVERSATION_CREATE,
+        }),
       })
     );
   });

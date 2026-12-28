@@ -68,6 +68,9 @@ export async function cleanupILMPoliciesStep(context: InstallContext) {
           indexAssets,
           transformAssets,
           indexTemplatesAndPipelines,
+          // Rollback of a partial install deletes the same assets the uninstall path does, so
+          // it makes the same trust decision about the transform destination indices.
+          installSource: context.installSource,
         },
         esClient
       );
@@ -76,7 +79,7 @@ export async function cleanupILMPoliciesStep(context: InstallContext) {
     await withPackageSpan(
       'Retry transition - clean up ilm Policies and datastream ilm policies',
       async () => {
-        await deleteILMPolicies(installedEs, esClient);
+        await deleteILMPolicies(installedEs, esClient, installedPkg.attributes.name);
       }
     );
   }

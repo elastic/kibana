@@ -13,23 +13,42 @@ import type { SmlSearchFilters, SmlSearchConstraints } from '@kbn/agent-builder-
 export const queryKeys = {
   conversations: {
     all: ['conversations'] as const,
-    list: ['conversations', 'list'] as const,
-    byAgent: (agentId: string, opts: { pinned?: boolean } = {}) => [
-      'conversations',
-      'list',
-      { agentId, pinned: opts.pinned ?? null },
-    ],
+    lists: ['conversations', 'list'] as const,
+    list: ({
+      agentId,
+      pinned,
+    }: {
+      agentId?: string;
+      pinned?: boolean;
+    } = {}) =>
+      [
+        'conversations',
+        'list',
+        {
+          agentId: agentId ?? null,
+          pinned: pinned ?? null,
+        },
+      ] as const,
     search: (query: string, opts: { agentId?: string } = {}) =>
       ['conversations', 'search', { query, agentId: opts.agentId ?? null }] as const,
     byId: (conversationId: string) => ['conversations', conversationId],
+    threads: (parentConversationId: string) =>
+      ['conversations', 'threads', parentConversationId] as const,
+  },
+  attachments: {
+    supportedBinaryTypes: ['attachments', 'binary', 'supported_types'] as const,
   },
   agentProfiles: {
     all: ['agentProfiles'] as const,
+    allLists: ['agentProfiles', 'list'] as const,
+    list: ({ includeHidden }: { includeHidden: boolean }) =>
+      ['agentProfiles', 'list', { includeHidden }] as const,
     agentAiIndicesList: ['agentProfiles', 'aiIndices'] as const,
     agentAiIndicesById: (agentId: string) => ['agentProfiles', 'aiIndices', agentId] as const,
     byId: (agentProfileId?: string) => ['agentProfiles', agentProfileId],
     accessControl: (agentProfileId: string) =>
       ['agentProfiles', agentProfileId, 'accessControl'] as const,
+    model: (agentProfileId?: string) => ['agentProfiles', agentProfileId, 'model'] as const,
   },
   security: {
     users: ['security', 'users'] as const,
@@ -69,6 +88,7 @@ export const queryKeys = {
     all: ['skills'] as const,
     list: ['skills', 'list'] as const,
     byId: (skillId?: string) => ['skills', skillId],
+    allByAgent: ['skills', 'byAgent'] as const,
     byAgent: (agentId?: string) => ['skills', 'byAgent', agentId],
   },
   sml: {

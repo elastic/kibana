@@ -17,15 +17,16 @@ import type { ExportGenerationOpts } from '@kbn/share-plugin/public/types';
 import type {
   ReportingSharingData,
   JobParamsProviderOptions,
-  ExportModalShareOpts,
+  ScreenCaptureExportShareOpts,
 } from '../../share_context_menu';
 import { getJobParams } from '../../shared/get_png_pdf_job_params';
+import { getExperimentalBadge } from '../../shared/experimental_badge';
 
 /**
  * @description Returns config for the PNG export integration
  */
 export const getShareMenuItems =
-  ({ apiClient, startServices$ }: ExportModalShareOpts) =>
+  ({ apiClient, startServices$, isExperimental = false }: ScreenCaptureExportShareOpts) =>
   ({
     objectType,
     objectId,
@@ -38,7 +39,7 @@ export const getShareMenuItems =
     const { sharingData } = shareOpts as unknown as { sharingData: ReportingSharingData };
 
     const jobProviderOptions: JobParamsProviderOptions = {
-      shareableUrl: isDirty ? shareableUrl : shareableUrlForSavedObject ?? shareableUrl,
+      shareableUrl: isDirty ? shareableUrl : (shareableUrlForSavedObject ?? shareableUrl),
       objectType,
       sharingData,
     };
@@ -115,6 +116,7 @@ export const getShareMenuItems =
       icon: 'image',
       disabled: sharingData.reportingDisabled,
       label: 'PNG' as const,
+      badge: getExperimentalBadge(isExperimental),
       generateAssetExport: generateReportPNG,
       exportType: 'pngV2',
       requiresSavedState,

@@ -9,21 +9,16 @@
 
 import { i18n } from '@kbn/i18n';
 import { ControlGroupRenderer, type ControlGroupRendererApi } from '@kbn/control-group-renderer';
+import { useQueryProfileHeat } from '@kbn/data-plugin/public';
 import { DataViewType, type DataView, type DataViewSpec } from '@kbn/data-views-plugin/public';
 import {
   DiscoverFlyouts,
   dismissAllFlyoutsExceptFor,
   prepareDataViewForEditing,
 } from '@kbn/discover-utils';
-import type { ESQLEditorRestorableState } from '@kbn/esql-editor';
+import type { ESQLEditorRestorableState, QuickSearchVisorRestorableState } from '@kbn/esql-editor';
 import { useESQLQueryStats } from '@kbn/esql/public';
-import {
-  type Query,
-  type TimeRange,
-  type AggregateQuery,
-  isEmptyEsqlQuery,
-  isOfAggregateQueryType,
-} from '@kbn/es-query';
+import { type Query, type TimeRange, type AggregateQuery, isEmptyEsqlQuery } from '@kbn/es-query';
 import type { DataViewPickerProps, UnifiedSearchDraft } from '@kbn/unified-search-plugin/public';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -37,6 +32,7 @@ import {
   selectTab,
   selectTabCombinedFilters,
   useAppStateSelector,
+  useCurrentDataSource,
   useCurrentDataView,
   useCurrentTabAction,
   useCurrentTabSelector,
@@ -49,6 +45,8 @@ import {
 import { DiscoverTopNavMenu } from './discover_topnav_menu';
 import { DiscoverSessionSaveModalContainer } from './save_discover_session';
 import { useDiscoverTopNav } from './use_discover_topnav';
+import { getLiveQuery } from '../../utils/get_live_query';
+import { useClearQueryProfileHeatOnFetch } from '../../hooks/use_clear_query_profile_heat';
 import { useESQLVariables } from './use_esql_variables';
 import type { UpdateESQLQueryFn } from '../../../../context_awareness/types';
 import { FetchStatus } from '../../../types';
@@ -81,21 +79,21 @@ export const DiscoverTopNav = ({
   const { dataViewEditor, navigation, dataViewFieldEditor, data } = services;
   const customizationContext = useDiscoverCustomizationContext();
   const [controlGroupApi, setControlGroupApi] = useState<ControlGroupRendererApi | undefined>();
-  const [isSaveModalVisible, setIsSaveModalVisible] = useState(false);
-  const [initialCopyOnSave, setInitialCopyOnSave] = useState(false);
-
-  const onSaveCbRef = useRef<(() => void) | undefined>(undefined);
+  const saveSessionModal = useInternalStateSelector((state) => state.saveSessionModal);
 
   const query = useAppStateSelector((state) => state.query);
   const esqlApproximation = useAppStateSelector((state) => state.esqlApproximation ?? false);
   const esqlVariables = useCurrentTabSelector((tab) => tab.esqlVariables);
-  const { timeRangeAbsolute } = useCurrentTabSelector((tab) => tab.dataRequestParams);
+  const { timeRangeAbsolute, replayCacheLastFetched } = useCurrentTabSelector(
+    (tab) => tab.dataRequestParams
+  );
   const refreshInterval = useCurrentTabSelector((state) => state.globalState.refreshInterval);
   const timeRangeRelative = useCurrentTabSelector((state) => state.globalState.timeRange);
   const filters = useCurrentTabSelector(selectTabCombinedFilters);
 
   const { savedDataViews, adHocDataViews } = useDataViewsForPicker();
   const dataView = useCurrentDataView();
+  const currentDataSource = useCurrentDataSource();
   const persistedDiscoverSession = useInternalStateSelector(
     (state) => state.persistedDiscoverSession
   );
@@ -104,8 +102,9 @@ export const DiscoverTopNav = ({
     if (dataView.type === DataViewType.ROLLUP) {
       return false;
     }
-    return { disabled: !dataView.isTimeBased() };
-  }, [dataView]);
+    const isTimeBased = currentDataSource?.isTimeBased() ?? dataView.isTimeBased();
+    return { disabled: !isTimeBased };
+  }, [dataView, currentDataSource]);
 
   const closeFieldEditor = useRef<() => void | undefined>();
 
@@ -206,6 +205,8 @@ export const DiscoverTopNav = ({
     [dispatch, updateAppState]
   );
 
+  // Where the query spent its time, when the user asked the query profile to show it on the editor.
+  const queryProfileHeat = useQueryProfileHeat(currentTabId);
   const dataStateContainer = useCurrentTabDataStateContainer();
   const esqlQueryStats = useESQLQueryStats(
     isEsqlMode,
@@ -213,21 +214,16 @@ export const DiscoverTopNav = ({
   );
 
   const onOpenSaveModal = useCallback(() => {
-    setInitialCopyOnSave(false);
-    onSaveCbRef.current = undefined;
-    setIsSaveModalVisible(true);
-  }, []);
+    dispatch(internalStateActions.openSaveSessionModal({}));
+  }, [dispatch]);
 
   const onOpenSaveAsModal = useCallback(() => {
-    setInitialCopyOnSave(true);
-    onSaveCbRef.current = undefined;
-    setIsSaveModalVisible(true);
-  }, []);
+    dispatch(internalStateActions.openSaveSessionModal({ initialCopyOnSave: true }));
+  }, [dispatch]);
 
   const onCloseSaveModal = useCallback(() => {
-    setIsSaveModalVisible(false);
-    onSaveCbRef.current = undefined;
-  }, []);
+    dispatch(internalStateActions.closeSaveSessionModal());
+  }, [dispatch]);
   const changeDataView = useCurrentTabAction(internalStateActions.changeDataView);
   const onChangeDataView = useCallback(
     (dataViewOrDataViewId: string | DataView) => {
@@ -323,12 +319,20 @@ export const DiscoverTopNav = ({
     },
     [dispatch, setEsqlEditorUiState]
   );
+
+  const visorUiState = useCurrentTabSelector((state) => state.uiState.visor);
+  const setVisorUiState = useCurrentTabAction(internalStateActions.setVisorUiState);
+  const onVisorInitialStateChange = useCallback(
+    (newVisorUiState: Partial<QuickSearchVisorRestorableState>) => {
+      dispatch(setVisorUiState({ visorUiState: newVisorUiState }));
+    },
+    [dispatch, setVisorUiState]
+  );
   const mainDataState = useDataState(dataStateContainer.data$.main$);
+  useClearQueryProfileHeatOnFetch(currentTabId, mainDataState.fetchStatus);
   const isUninitializedEsqlTab =
     isEsqlMode && mainDataState.fetchStatus === FetchStatus.UNINITIALIZED;
-  // Unsubmitted ES|QL lives in the search draft; app state stays empty until Search.
-  const draftQuery = searchDraftUiState?.query;
-  const liveEsqlQuery = isOfAggregateQueryType(draftQuery) ? draftQuery : query;
+  const liveEsqlQuery = getLiveQuery(searchDraftUiState, query);
   const [isLiveEsqlEmpty, setIsLiveEsqlEmpty] = useState(() => isEmptyEsqlQuery(liveEsqlQuery));
 
   useEffect(() => {
@@ -353,36 +357,14 @@ export const DiscoverTopNav = ({
           disabledReason: emptyEsqlQueryDisabledTooltip,
         }
       : showDatePicker;
-  const esqlEditorInitialState = useMemo(
-    () =>
-      isUninitializedEsqlTab
-        ? {
-            ...esqlEditorUiState,
-            isHistoryOpen: esqlEditorUiState?.isHistoryOpen ?? true,
-          }
-        : esqlEditorUiState,
-    [esqlEditorUiState, isUninitializedEsqlTab]
-  );
   const onQuerySubmit = useCallback(
     (payload: { dateRange: TimeRange; query?: AggregateQuery | Query }, isUpdate?: boolean) => {
       if (isEmptyEsqlQuery(payload.query)) {
         return;
       }
-      if (isUninitializedEsqlTab) {
-        onEsqlEditorInitialStateChange({
-          ...esqlEditorUiState,
-          isHistoryOpen: false,
-        });
-      }
       dispatch(onQuerySubmitAction({ payload, isUpdate }));
     },
-    [
-      dispatch,
-      esqlEditorUiState,
-      isUninitializedEsqlTab,
-      onEsqlEditorInitialStateChange,
-      onQuerySubmitAction,
-    ]
+    [dispatch, onQuerySubmitAction]
   );
 
   const textBasedLanguageModeErrors = useMemo(
@@ -412,6 +394,7 @@ export const DiscoverTopNav = ({
           services.data.search.isBackgroundSearchEnabled &&
           !!services.capabilities.discover_v2.storeSearchSession
         }
+        cachedResultsLoadedAt={replayCacheLastFetched}
         appName="discover"
         indexPatterns={[dataView]}
         onQuerySubmit={onQuerySubmit}
@@ -446,6 +429,7 @@ export const DiscoverTopNav = ({
         textBasedLanguageModeErrors={textBasedLanguageModeErrors}
         textBasedLanguageModeWarning={esqlModeWarning}
         enableResourceBrowser={isEsqlMode}
+        enableCreateView={isEsqlMode}
         prependFilterBar={
           searchBarCustomization?.PrependFilterBar ? (
             <searchBarCustomization.PrependFilterBar />
@@ -454,8 +438,10 @@ export const DiscoverTopNav = ({
         onESQLDocsFlyoutVisibilityChanged={onESQLDocsFlyoutVisibilityChanged}
         draft={searchDraftUiState}
         onDraftChange={onSearchDraftChange}
-        esqlEditorInitialState={esqlEditorInitialState}
+        esqlEditorInitialState={esqlEditorUiState}
         onEsqlEditorInitialStateChange={onEsqlEditorInitialStateChange}
+        visorInitialState={visorUiState}
+        onVisorInitialStateChange={onVisorInitialStateChange}
         esqlVariablesConfig={
           isEsqlMode
             ? {
@@ -483,6 +469,7 @@ export const DiscoverTopNav = ({
             : undefined
         }
         esqlQueryStats={esqlQueryStats}
+        esqlCommandHeat={isEsqlMode ? queryProfileHeat : undefined}
         onOpenQueryInNewTab={onOpenQueryInNewTab}
         esqlApproximation={
           isEsqlMode
@@ -497,11 +484,11 @@ export const DiscoverTopNav = ({
             : undefined
         }
       />
-      {isSaveModalVisible && (
+      {saveSessionModal.isOpen && (
         <DiscoverSessionSaveModalContainer
-          initialCopyOnSave={initialCopyOnSave}
+          initialCopyOnSave={saveSessionModal.initialCopyOnSave}
+          initialTitle={saveSessionModal.initialTitle}
           onClose={onCloseSaveModal}
-          onSaveCb={onSaveCbRef.current}
           services={services}
         />
       )}

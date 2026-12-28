@@ -30,13 +30,13 @@ import { INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION } from '../../route_descriptio
 export interface BulkSeriesActionBody<TAction extends CreateSeriesAlertActionBody['action_type']> {
   items: Array<
     Omit<Extract<CreateSeriesAlertActionBody, { action_type: TAction }>, 'action_type'> & {
-      group_hash: string;
+      series_id: string;
     }
   >;
 }
 
 interface CreateBulkSeriesActionRouteForTypeOptions<
-  TAction extends CreateSeriesAlertActionBody['action_type']
+  TAction extends CreateSeriesAlertActionBody['action_type'],
 > {
   actionType: TAction;
   pathSuffix: string;
@@ -47,7 +47,7 @@ interface CreateBulkSeriesActionRouteForTypeOptions<
 }
 
 export const createBulkSeriesActionRouteForType = <
-  TAction extends CreateSeriesAlertActionBody['action_type']
+  TAction extends CreateSeriesAlertActionBody['action_type'],
 >({
   actionType,
   pathSuffix,
@@ -111,7 +111,7 @@ export const createBulkSeriesActionRouteForType = <
             ({
               action_type: actionType,
               ...item,
-            } as BulkCreateSeriesAlertActionItemBody)
+            }) as BulkCreateSeriesAlertActionItemBody
         )
       );
 

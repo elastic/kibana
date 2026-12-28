@@ -36,6 +36,7 @@ export interface KibanaRouteOptions extends RouteOptionsApp {
   security?: InternalRouteSecurity;
   excludeFromRateLimiter?: boolean;
   httpResponseLogLevel?: 'info';
+  httpResponseLogRedact?: boolean;
 }
 
 /**
@@ -133,7 +134,7 @@ export interface KibanaRequest<
   Params = unknown,
   Query = unknown,
   Body = unknown,
-  Method extends RouteMethod = any
+  Method extends RouteMethod = any,
 > {
   /**
    * A identifier to identify this request.

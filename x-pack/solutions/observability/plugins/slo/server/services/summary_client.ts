@@ -11,14 +11,7 @@ import type {
   AggregationsTopHitsAggregate,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import {
-  ALL_VALUE,
-  calendarAlignedTimeWindowSchema,
-  Duration,
-  DurationUnit,
-  occurrencesBudgetingMethodSchema,
-  timeslicesBudgetingMethodSchema,
-} from '@kbn/slo-schema';
+import { ALL_VALUE, Duration, DurationUnit } from '@kbn/slo-schema';
 import { SLI_DESTINATION_INDEX_PATTERN } from '../../common/constants';
 import type { DateRange, Groupings, Meta, SLODefinition, Summary } from '../domain/models';
 import type { TimeWindow } from '../domain/models/time_window';
@@ -49,7 +42,7 @@ interface SummaryResult {
 }
 
 export interface SummaryClient {
-  computeSummary(params: Params): Promise<SummaryResult>;
+  computeSummary(params: Params, options?: { signal?: AbortSignal }): Promise<SummaryResult>;
   computeSummaries(paramsList: Params[]): Promise<SummaryResult[]>;
 }
 
@@ -186,22 +179,32 @@ const toSummaryResult = (
 };
 
 export class DefaultSummaryClient implements SummaryClient {
-  constructor(private esClient: ElasticsearchClient, private burnRatesClient: BurnRatesClient) {}
+  constructor(
+    private esClient: ElasticsearchClient,
+    private burnRatesClient: BurnRatesClient
+  ) {}
 
-  async computeSummary(params: Params): Promise<SummaryResult> {
+  async computeSummary(
+    params: Params,
+    { signal }: { signal?: AbortSignal } = {}
+  ): Promise<SummaryResult> {
     const resolved = resolveParams(params);
     const { slo, instanceId, remoteName, dateRange, index } = resolved;
 
-    const result = await this.esClient.search<any, SummaryAggregations>({
-      index,
-      ...buildSearchBody(resolved),
-    });
+    const result = await this.esClient.search<any, SummaryAggregations>(
+      {
+        index,
+        ...buildSearchBody(resolved),
+      },
+      { signal }
+    );
 
     const burnRates = await this.burnRatesClient.calculate(
       slo,
       instanceId ?? ALL_VALUE,
       DEFAULT_BURN_RATE_WINDOWS,
-      remoteName
+      remoteName,
+      { signal }
     );
 
     return toSummaryResult(slo, dateRange, result.aggregations, burnRates);
@@ -345,7 +348,7 @@ function buildNoDataResult(slo: SLODefinition): SummaryResult {
 }
 
 function buildAggs(slo: SLODefinition) {
-  return timeslicesBudgetingMethodSchema.is(slo.budgetingMethod)
+  return slo.budgetingMethod === 'timeslices'
     ? {
         good: { sum: { field: 'slo.isGoodSlice' } },
         total: { value_count: { field: 'slo.isGoodSlice' } },
@@ -394,7 +397,7 @@ function computeSliValue(
   const good = bucket?.good?.value ?? 0;
   const total = bucket?.total?.value ?? 0;
 
-  if (timeslicesBudgetingMethodSchema.is(slo.budgetingMethod) && slo.objective.timesliceWindow) {
+  if (slo.budgetingMethod === 'timeslices' && slo.objective.timesliceWindow) {
     const totalSlices = getSlicesFromDateRange(dateRange, slo.objective.timesliceWindow);
 
     return computeSLI(good, total, totalSlices);
@@ -410,8 +413,7 @@ function computeErrorBudget(slo: SLODefinition, sliValue: number) {
   return toErrorBudget(
     initialErrorBudget,
     consumedErrorBudget,
-    calendarAlignedTimeWindowSchema.is(slo.timeWindow) &&
-      occurrencesBudgetingMethodSchema.is(slo.budgetingMethod)
+    slo.timeWindow.type === 'calendarAligned' && slo.budgetingMethod === 'occurrences'
   );
 }
 

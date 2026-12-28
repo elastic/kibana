@@ -15,13 +15,6 @@ jest.mock('../card_utils', () => ({
   mapToCard: (...args: unknown[]) => mockMapToCard(...args),
 }));
 
-jest.mock('../integration_groups', () => ({
-  INTEGRATION_GROUPS: {
-    nginx: { title: 'Nginx', description: 'Nginx description', icons: [] },
-    redis: { title: 'Redis', description: 'Redis description', icons: [] },
-  },
-}));
-
 const makePackage = (overrides: Record<string, unknown> = {}): PackageListItem =>
   ({
     id: 'test-pkg',
@@ -32,7 +25,7 @@ const makePackage = (overrides: Record<string, unknown> = {}): PackageListItem =
     description: 'A test package',
     categories: [],
     ...overrides,
-  } as unknown as PackageListItem);
+  }) as unknown as PackageListItem;
 
 const baseParams = {
   getHref: jest.fn().mockReturnValue('/mock/collection/href'),
@@ -65,6 +58,14 @@ describe('applyGrouping', () => {
     const result = applyGrouping({ items: [customInt], ...baseParams });
     expect(result.collectionCards).toHaveLength(0);
     expect(result.ungroupedItems).toContain(customInt);
+  });
+
+  it('keeps ungroupedItems in input order', () => {
+    const first = makePackage({ id: 'pkg-1', name: 'pkg_1' });
+    const customInt = { type: 'ui_link', id: 'custom-1' } as unknown as PackageListItem;
+    const last = makePackage({ id: 'pkg-2', name: 'pkg_2', group: 'unknown_group' });
+    const result = applyGrouping({ items: [first, customInt, last], ...baseParams });
+    expect(result.ungroupedItems).toEqual([first, customInt, last]);
   });
 
   it('passes EPR packages without a group to ungroupedItems', () => {
@@ -104,6 +105,34 @@ describe('applyGrouping', () => {
     expect(card.name).toBe('nginx');
     expect(card.groupMembers).toHaveLength(2);
     expect(card.maxCardHeight).toBeUndefined();
+  });
+
+  it('uses the icon and version of the member named after the group', () => {
+    const icons = [{ src: '/img/logo_nginx.svg', type: 'image/svg+xml' }];
+    const pkg1 = makePackage({
+      id: 'nginx-1',
+      name: 'nginx',
+      version: '3.2.3',
+      icons,
+      group: 'nginx',
+    });
+    const pkg2 = makePackage({ id: 'nginx-otel-1', name: 'nginx_otel', group: 'nginx' });
+    const [card] = applyGrouping({ items: [pkg2, pkg1], ...baseParams }).collectionCards;
+    expect(card.icons).toEqual(icons);
+    expect(card.version).toBe('3.2.3');
+  });
+
+  it('leaves icons empty when no member is named after the group', () => {
+    const pkg1 = makePackage({
+      id: 'redis-otel-1',
+      name: 'redis_otel',
+      icons: [{ src: '/img/logo.svg', type: 'image/svg+xml' }],
+      group: 'redis',
+    });
+    const pkg2 = makePackage({ id: 'redis-ent-1', name: 'redisenterprise', group: 'redis' });
+    const [card] = applyGrouping({ items: [pkg1, pkg2], ...baseParams }).collectionCards;
+    expect(card.icons).toEqual([]);
+    expect(card.version).toBe('');
   });
 
   it('deduplicates members by name so multi-policy-template packages count as one', () => {

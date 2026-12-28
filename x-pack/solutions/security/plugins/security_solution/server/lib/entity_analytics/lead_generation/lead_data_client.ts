@@ -32,6 +32,7 @@ import type { Lead as SynthesizedLead, RelatedEntity } from './types';
 
 export interface LeadDataClientDeps {
   readonly esClient: ElasticsearchClient;
+  readonly internalEsClient: ElasticsearchClient;
   readonly logger: Logger;
   readonly spaceId: string;
 }
@@ -412,6 +413,7 @@ const LEAD_UPDATE_RETRY_ON_CONFLICT = 3;
 
 export const createLeadDataClient = ({
   esClient,
+  internalEsClient,
   logger,
   spaceId,
 }: LeadDataClientDeps): LeadDataClient => {
@@ -541,7 +543,11 @@ export const createLeadDataClient = ({
       // Adhoc generate does not go through enable, so persist must reconcile the
       // index mapping on every write. createIndex is idempotent (exists -> putMapping)
       // and picks up new fields such as origin on pre-existing strict indices.
-      const indexService = createLeadIndexService({ esClient, logger, spaceId });
+      const indexService = createLeadIndexService({
+        esClient: internalEsClient,
+        logger,
+        spaceId,
+      });
       await indexService.createIndex();
 
       const bulkBody: object[] = [];
@@ -681,7 +687,7 @@ export const createLeadDataClient = ({
       });
 
       const total =
-        typeof resp.hits.total === 'number' ? resp.hits.total : resp.hits.total?.value ?? 0;
+        typeof resp.hits.total === 'number' ? resp.hits.total : (resp.hits.total?.value ?? 0);
 
       const leads = resp.hits.hits
         .map((hit) => hit._source)
@@ -758,7 +764,7 @@ export const createLeadDataClient = ({
         .map(esDocToLead);
 
       const cursor =
-        pageHits.length > 0 ? buildCursor(pageHits[pageHits.length - 1]) : encodedCursor ?? null;
+        pageHits.length > 0 ? buildCursor(pageHits[pageHits.length - 1]) : (encodedCursor ?? null);
 
       return { changed, cursor, hasMore };
     } catch (e) {
@@ -863,7 +869,7 @@ export const createLeadDataClient = ({
 
       indexExists = true;
       totalLeads =
-        typeof resp.hits.total === 'number' ? resp.hits.total : resp.hits.total?.value ?? 0;
+        typeof resp.hits.total === 'number' ? resp.hits.total : (resp.hits.total?.value ?? 0);
 
       const latestHit = resp.hits.hits[0];
       if (latestHit?._source) {

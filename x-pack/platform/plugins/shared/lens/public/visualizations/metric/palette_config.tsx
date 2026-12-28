@@ -14,14 +14,11 @@ import {
 } from '@kbn/lens-common';
 import { defaultPaletteParams as sharedDefaultParams } from '../../shared_components';
 
-export const RANGE_MIN = 0;
-
 export const defaultPercentagePaletteParams: RequiredPaletteParamTypes = {
   ...sharedDefaultParams,
   name: 'status',
   rangeType: 'percent',
   steps: LENS_METRIC_DEFAULT_COLOR_STEPS,
-  maxSteps: 5,
   continuity: 'all',
   colorStops: [],
   stops: [],
@@ -34,7 +31,6 @@ export const defaultNumberPaletteParams: RequiredPaletteParamTypes = {
   rangeMin: -Infinity,
   rangeMax: Infinity,
   steps: LENS_METRIC_DEFAULT_COLOR_STEPS,
-  maxSteps: 5,
   continuity: 'all',
   colorStops: [],
   stops: [],

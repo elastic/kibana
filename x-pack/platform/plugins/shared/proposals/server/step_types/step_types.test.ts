@@ -11,16 +11,27 @@ import { createProposalStepInputSchema } from '@kbn/proposals-common';
 import { updateProposalStepInputSchema } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ProposalPrivilegesChecker } from '../services/check_proposal_privileges';
-import { ProposalForbiddenError } from '../services/errors';
+import {
+  ProposalConflictError,
+  ProposalForbiddenError,
+  ProposalNotFoundError,
+} from '../services/errors';
+import { getAbortProposalStepDefinition } from './abort_proposal_step';
 import { getCheckDecidePrivilegesStepDefinition } from './check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from './clone_proposal_step';
 import { getCreateProposalStepDefinition } from './create_proposal_step';
 import { getGetProposalStepDefinition } from './get_proposal_step';
+import { getSettleIncompleteProposalStepDefinition } from './settle_incomplete_proposal_step';
 import { getUpdateProposalStepDefinition } from './update_proposal_step';
 
 const EXECUTION_ID = 'exec-1';
 const SPACE_ID = 'space-a';
+const WORKFLOW_ID = 'gate-workflow';
 const FAKE_REQUEST = { fake: true } as never;
+const CALLER = { workflowId: WORKFLOW_ID, executionId: EXECUTION_ID, request: FAKE_REQUEST };
+/** What a step test can put in `workflow.spaceId`; no step may read it. */
+const OVERRIDDEN_SPACE_ID = 'space-b';
+const getSpaceId = (request: unknown) => (request === FAKE_REQUEST ? SPACE_ID : 'unknown-space');
 
 /** The step identifies the actor from the execution's own fake request. */
 const resolvedUser = {
@@ -30,6 +41,15 @@ const resolvedUser = {
   profileUid: 'worker-uid',
 };
 const resolveUser = jest.fn().mockResolvedValue(resolvedUser);
+/** Nobody is a Worker by default: the request's own user is the actor. */
+const resolveWorkerUser = jest.fn().mockResolvedValue(undefined);
+
+/** A service account has no stored user, so the Worker is built from its principal. */
+const workerUser = {
+  username: 'kibana/alertzero_alert_triage',
+  fullName: 'Alert Triage worker',
+  email: null,
+};
 
 /** Allows everything by default; a test overrides the one call it exercises. */
 const allowAll = (): jest.Mocked<ProposalPrivilegesChecker> => ({
@@ -38,7 +58,10 @@ const allowAll = (): jest.Mocked<ProposalPrivilegesChecker> => ({
   canManage: jest.fn().mockResolvedValue(true),
 });
 
-const createContext = (input: Record<string, unknown>): StepHandlerContext<never, never> =>
+const createContext = (
+  input: Record<string, unknown>,
+  runInputs?: Record<string, unknown>
+): StepHandlerContext<never, never> =>
   ({
     input,
     rawInput: input,
@@ -46,7 +69,8 @@ const createContext = (input: Record<string, unknown>): StepHandlerContext<never
     contextManager: {
       getContext: jest.fn().mockReturnValue({
         execution: { id: EXECUTION_ID, executedBy: 'worker-user' },
-        workflow: { spaceId: SPACE_ID },
+        workflow: { id: WORKFLOW_ID, spaceId: OVERRIDDEN_SPACE_ID },
+        inputs: runInputs,
       }),
       getScopedEsClient: jest.fn(),
       getFakeRequest: jest.fn().mockReturnValue(FAKE_REQUEST),
@@ -57,32 +81,89 @@ const createContext = (input: Record<string, unknown>): StepHandlerContext<never
     abortSignal: new AbortController().signal,
     stepId: 'create_proposal',
     stepType: 'proposals.createProposal',
-  } as unknown as StepHandlerContext<never, never>);
+  }) as unknown as StepHandlerContext<never, never>;
 
 describe('proposals.createProposal input schema', () => {
+  it.each(['', null])('should treat %p as an absent proposalId', (blank) => {
+    const parsed = createProposalStepInputSchema.parse({
+      conversationId: 'conv-1',
+      comment: 'Tune the noisy rule',
+      origin: 'alertzero',
+      proposalId: blank,
+    });
+
+    expect(parsed.proposalId).toBeUndefined();
+  });
+
+  it('should keep a supplied proposalId, and refuse one that is not a UUID', () => {
+    const base = { conversationId: 'conv-1', comment: 'c', origin: 'alertzero' };
+
+    expect(
+      createProposalStepInputSchema.parse({
+        ...base,
+        proposalId: '6f1a8c2e-2f47-5c4b-9a33-7d2a1b4e6c50',
+      }).proposalId
+    ).toBe('6f1a8c2e-2f47-5c4b-9a33-7d2a1b4e6c50');
+    // Every proposal id is a UUID, and routes and cards assume it.
+    expect(createProposalStepInputSchema.safeParse({ ...base, proposalId: 'host-1' }).success).toBe(
+      false
+    );
+  });
+
   // Liquid renders a template for an absent workflow input as `''`, so the
   // schema — not just the service — has to treat a blank as an omission.
   it.each(['', null])('should treat %p as absent for the non-string optional inputs', (blank) => {
     const parsed = createProposalStepInputSchema.parse({
       conversationId: 'conv-1',
       comment: 'Tune the noisy rule',
+      origin: 'alertzero',
       actionInput: blank,
       expiresIn: blank,
     });
 
-    expect(parsed).toEqual({ conversationId: 'conv-1', comment: 'Tune the noisy rule' });
+    expect(parsed).toEqual({
+      conversationId: 'conv-1',
+      comment: 'Tune the noisy rule',
+      origin: 'alertzero',
+    });
   });
 
   it.each(['', null])('should treat %p as absent for the enum inputs', (blank) => {
     const parsed = createProposalStepInputSchema.parse({
       conversationId: 'conv-1',
       comment: 'Tune the noisy rule',
+      origin: 'alertzero',
       impact: blank,
       confidence: blank,
-      origin: blank,
     });
 
-    expect(parsed).toEqual({ conversationId: 'conv-1', comment: 'Tune the noisy rule' });
+    expect(parsed).toEqual({
+      conversationId: 'conv-1',
+      comment: 'Tune the noisy rule',
+      origin: 'alertzero',
+    });
+  });
+
+  // `origin` is the one input a blank cannot mean "absent" for: it has no
+  // default to fall back to, and storing `''` would produce a proposal no
+  // queue's filter ever matches.
+  it.each(['', '   '])('should reject %p as an origin rather than storing it', (blank) => {
+    expect(
+      createProposalStepInputSchema.safeParse({
+        conversationId: 'conv-1',
+        comment: 'Tune the noisy rule',
+        origin: blank,
+      }).success
+    ).toBe(false);
+  });
+
+  it('should require an origin, since no default could name the caller correctly', () => {
+    expect(
+      createProposalStepInputSchema.safeParse({
+        conversationId: 'conv-1',
+        comment: 'Tune the noisy rule',
+      }).success
+    ).toBe(false);
   });
 
   it('should still reject a value the optional input does not allow', () => {
@@ -90,6 +171,7 @@ describe('proposals.createProposal input schema', () => {
       createProposalStepInputSchema.safeParse({
         conversationId: 'conv-1',
         comment: 'Tune the noisy rule',
+        origin: 'alertzero',
         impact: 'nope',
       }).success
     ).toBe(false);
@@ -104,7 +186,9 @@ describe('proposals.createProposal input schema', () => {
   it('should still pass real values through', () => {
     const parsed = createProposalStepInputSchema.parse({
       conversationId: 'conv-1',
+      title: 'Tune noisy rule',
       comment: 'Tune the noisy rule',
+      origin: 'alertzero',
       actionInput: { name: 'Suspicious PowerShell' },
       expiresIn: '24h',
       impact: 'high',
@@ -112,7 +196,9 @@ describe('proposals.createProposal input schema', () => {
 
     expect(parsed).toEqual({
       conversationId: 'conv-1',
+      title: 'Tune noisy rule',
       comment: 'Tune the noisy rule',
+      origin: 'alertzero',
       actionInput: { name: 'Suspicious PowerShell' },
       expiresIn: '24h',
       impact: 'high',
@@ -130,7 +216,7 @@ describe('proposals.createProposal input schema', () => {
     expect(Object.keys(jsonSchema.properties)).toEqual(
       Object.keys(createProposalStepInputSchema.shape)
     );
-    expect(jsonSchema.required).toEqual(['conversationId', 'comment']);
+    expect(jsonSchema.required).toEqual(['conversationId', 'comment', 'origin']);
   });
 });
 
@@ -190,8 +276,10 @@ describe('proposals.createProposal step', () => {
 
   const createDefinition = (create: jest.Mock, privileges = allowAll()) => ({
     definition: getCreateProposalStepDefinition({
-      getProposalsService: () => ({ create } as unknown as ProposalsService),
+      getProposalsService: () => ({ create }) as unknown as ProposalsService,
+      getSpaceId,
       resolveUser,
+      resolveWorkerUser,
       privileges,
     }),
     privileges,
@@ -210,6 +298,7 @@ describe('proposals.createProposal step', () => {
     const result = await definition.handler(
       createContext({
         conversationId: 'conv-1',
+        origin: 'alertzero',
         comment: 'Tune the noisy rule',
         actionWorkflowId: 'system-alertzero-action-create-rule',
         // A caller cannot smuggle in a different execution to resume.
@@ -233,6 +322,69 @@ describe('proposals.createProposal step', () => {
     });
   });
 
+  it('should attribute the proposal to the Worker when a service account is creating it', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'p', status: 'pending' });
+    resolveWorkerUser.mockResolvedValueOnce(workerUser);
+    const { definition } = createDefinition(create);
+
+    await definition.handler(
+      createContext({ conversationId: 'conv-1', origin: 'alertzero', comment: 'Tune' })
+    );
+
+    expect(resolveWorkerUser).toHaveBeenCalledWith({
+      executionId: EXECUTION_ID,
+      spaceId: SPACE_ID,
+      request: FAKE_REQUEST,
+    });
+    // A service account's request carries no stored user, so there is nothing else to ask.
+    expect(resolveUser).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(expect.anything(), {
+      spaceId: SPACE_ID,
+      request: FAKE_REQUEST,
+      user: workerUser,
+    });
+  });
+
+  it('should use the request user when no service account is creating the proposal', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'p', status: 'pending' });
+    const { definition } = createDefinition(create);
+
+    await definition.handler(
+      createContext({ conversationId: 'conv-1', origin: 'alertzero', comment: 'Tune' })
+    );
+
+    expect(resolveWorkerUser).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ user: resolvedUser })
+    );
+  });
+
+  it('should hand the proposalId to the service as its id', async () => {
+    const create = jest.fn().mockResolvedValue({
+      id: '6f1a8c2e-2f47-5c4b-9a33-7d2a1b4e6c50',
+      status: 'pending',
+      category: 'respond',
+      action: { name: 'Isolate host' },
+    });
+    const { definition } = createDefinition(create);
+
+    await definition.handler(
+      createContext({
+        conversationId: 'conv-2',
+        origin: 'alertzero',
+        comment: 'Isolate the host',
+        actionWorkflowId: 'system-alertzero-action-isolate',
+        proposalId: '6f1a8c2e-2f47-5c4b-9a33-7d2a1b4e6c50',
+      })
+    );
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '6f1a8c2e-2f47-5c4b-9a33-7d2a1b4e6c50' }),
+      expect.anything()
+    );
+  });
+
   it('should report alwaysGate when the action refuses to be auto-approved', async () => {
     const create = jest.fn().mockResolvedValue({
       id: 'p',
@@ -244,6 +396,7 @@ describe('proposals.createProposal step', () => {
     const result = await definition.handler(
       createContext({
         conversationId: 'conv-1',
+        origin: 'alertzero',
         comment: 'Isolate the host',
         actionWorkflowId: 'system-alertzero-action-isolate-host',
       })
@@ -252,18 +405,20 @@ describe('proposals.createProposal step', () => {
     expect(result.output?.alwaysGate).toBe(true);
   });
 
-  it.each([
-    ['autonomy-dependent', { name: 'Create rule', approvalPolicy: 'autonomy-dependent' }],
-    ['no declared policy', { name: 'Create rule' }],
-  ])('should leave alwaysGate false for an action with %s', async (_label, action) => {
-    // Only `always-gate` overrides the caller; a resolved action that declares
-    // anything else leaves the decision to the autonomy already resolved.
-    const create = jest.fn().mockResolvedValue({ id: 'p', status: 'pending', action });
+  it('should leave alwaysGate false for an autonomy-dependent action', async () => {
+    // Only `always-gate` overrides the caller; an autonomy-dependent action
+    // leaves the decision to the autonomy already resolved.
+    const create = jest.fn().mockResolvedValue({
+      id: 'p',
+      status: 'pending',
+      action: { name: 'Create rule', approvalPolicy: 'autonomy-dependent' },
+    });
     const { definition } = createDefinition(create);
 
     const result = await definition.handler(
       createContext({
         conversationId: 'conv-1',
+        origin: 'alertzero',
         comment: 'Tune the noisy rule',
         actionWorkflowId: 'system-alertzero-action-create-rule',
       })
@@ -283,6 +438,7 @@ describe('proposals.createProposal step', () => {
     const result = await definition.handler(
       createContext({
         conversationId: 'conv-1',
+        origin: 'alertzero',
         comment: 'Tune the noisy rule',
         actionWorkflowId: 'system-alertzero-action-create-rule',
       })
@@ -304,6 +460,7 @@ describe('proposals.createProposal step', () => {
     await definition.handler(
       createContext({
         conversationId: 'conv-1',
+        origin: 'alertzero',
         comment: 'Tune the noisy rule',
         actionWorkflowId: '',
         impact: '',
@@ -331,7 +488,11 @@ describe('proposals.createProposal step', () => {
     const { definition } = createDefinition(create);
 
     const result = await definition.handler(
-      createContext({ conversationId: 'conv-1', comment: 'Tune the noisy rule' })
+      createContext({
+        conversationId: 'conv-1',
+        origin: 'alertzero',
+        comment: 'Tune the noisy rule',
+      })
     );
 
     expect(result.output?.expiresAt).toBe('2026-09-04T00:00:00.000Z');
@@ -342,11 +503,16 @@ describe('proposals.createProposal step', () => {
     const { definition } = createDefinition(create);
 
     await definition.handler(
-      createContext({ conversationId: 'conv-1', comment: 'Tune the noisy rule', impact: 'high' })
+      createContext({
+        conversationId: 'conv-1',
+        origin: 'alertzero',
+        comment: 'Tune the noisy rule',
+        impact: 'high',
+      })
     );
 
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ impact: 'high', confidence: 'medium', origin: 'worker' }),
+      expect.objectContaining({ impact: 'high', confidence: 'medium', origin: 'alertzero' }),
       expect.anything()
     );
   });
@@ -356,7 +522,11 @@ describe('proposals.createProposal step', () => {
     const { definition } = createDefinition(create);
 
     await definition.handler(
-      createContext({ conversationId: 'conv-1', comment: 'Tune the noisy rule' })
+      createContext({
+        conversationId: 'conv-1',
+        origin: 'alertzero',
+        comment: 'Tune the noisy rule',
+      })
     );
 
     // The service resolves the fallback chain; the step must not pre-empt it
@@ -374,8 +544,78 @@ describe('proposals.createProposal step', () => {
     const { definition } = createDefinition(create, privileges);
 
     await expect(
-      definition.handler(createContext({ conversationId: 'conv-1', comment: 'Tune' }))
+      definition.handler(
+        createContext({ conversationId: 'conv-1', origin: 'alertzero', comment: 'Tune' })
+      )
     ).rejects.toMatchObject({ type: 'PermissionError' });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('should create a gateless proposal with nothing parked on it when gate is none', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'p', status: 'pending', gate: 'none' });
+    const { definition } = createDefinition(create);
+
+    await definition.handler(
+      createContext({
+        conversationId: 'conv-1',
+        origin: 'context_engine',
+        comment: 'Add a knowledge indicator',
+        actionWorkflowId: 'system-context-engine-apply-improvement',
+        actionInput: { improvementId: 'improvement-1' },
+        gate: 'none',
+      })
+    );
+
+    const [params] = create.mock.calls[0];
+    expect(params).toMatchObject({
+      gate: 'none',
+      actionWorkflowId: 'system-context-engine-apply-improvement',
+      actionInput: { improvementId: 'improvement-1' },
+    });
+    // Approving it must not resume this execution, and nothing would settle a deadline.
+    expect(params).not.toHaveProperty('workflowExecutionId');
+    expect(params).not.toHaveProperty('expiresAt');
+  });
+
+  it('should write a gateless proposal to the space the privilege check ran in, not workflow.spaceId', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'p', status: 'pending', gate: 'none' });
+    const { definition, privileges } = createDefinition(create);
+
+    await definition.handler(
+      createContext({
+        conversationId: 'conv-1',
+        origin: 'context_engine',
+        comment: 'Add a knowledge indicator',
+        actionWorkflowId: 'system-context-engine-apply-improvement',
+        gate: 'none',
+      })
+    );
+
+    // A step test can override `workflow.spaceId`; an approvable proposal
+    // planted in another space would skip that space's `manage_proposals`.
+    expect(privileges.assertCanManage).toHaveBeenCalledWith(FAKE_REQUEST);
+    expect(create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ spaceId: SPACE_ID })
+    );
+    expect(create.mock.calls[0][1].spaceId).not.toBe(OVERRIDDEN_SPACE_ID);
+  });
+
+  it('should refuse a gateless proposal with a deadline before writing anything', async () => {
+    const create = jest.fn();
+    const { definition } = createDefinition(create);
+
+    await expect(
+      definition.handler(
+        createContext({
+          conversationId: 'conv-1',
+          origin: 'context_engine',
+          comment: 'Add a knowledge indicator',
+          gate: 'none',
+          expiresIn: '24h',
+        })
+      )
+    ).rejects.toMatchObject({ type: 'ValidationError' });
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -386,7 +626,9 @@ describe('proposals.createProposal step', () => {
     // A distinct type is the only thing a workflow can branch on, since
     // ExecutionError carries nothing else to tell failures apart.
     await expect(
-      definition.handler(createContext({ conversationId: 'conv-1', comment: 'Tune' }))
+      definition.handler(
+        createContext({ conversationId: 'conv-1', origin: 'alertzero', comment: 'Tune' })
+      )
     ).rejects.toMatchObject({ type: 'ApiError', message: 'index unavailable' });
   });
 });
@@ -398,8 +640,10 @@ describe('proposals.updateProposal step', () => {
 
   const updateDefinition = (update: jest.Mock, privileges = allowAll()) =>
     getUpdateProposalStepDefinition({
-      getProposalsService: () => ({ update } as unknown as ProposalsService),
+      getProposalsService: () => ({ update }) as unknown as ProposalsService,
+      getSpaceId,
       resolveUser,
+      resolveWorkerUser,
       privileges,
     });
 
@@ -412,13 +656,64 @@ describe('proposals.updateProposal step', () => {
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'proposal-1', status: 'succeeded' }),
-      SPACE_ID
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
     );
     expect(result.output).toEqual({
       proposalId: 'proposal-1',
       status: 'succeeded',
       decision: undefined,
     });
+  });
+
+  it('should name its own run, so the service can find the action execution it started', async () => {
+    const update = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'succeeded' });
+
+    await updateDefinition(update).handler(
+      createContext({ proposalId: 'proposal-1', status: 'succeeded' })
+    );
+
+    expect(update).toHaveBeenCalledWith(expect.anything(), SPACE_ID, CALLER, {
+      linkActionExecution: true,
+    });
+  });
+
+  it('should name the release mark its run was started for, from the run inputs', async () => {
+    const update = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'executing' });
+
+    await updateDefinition(update).handler(
+      createContext(
+        { proposalId: 'proposal-1', status: 'executing' },
+        { proposalId: 'proposal-1', releasedAt: '2026-09-01T00:02:00.000Z' }
+      )
+    );
+
+    expect(update).toHaveBeenCalledWith(
+      expect.anything(),
+      SPACE_ID,
+      { ...CALLER, releasedAt: '2026-09-01T00:02:00.000Z' },
+      { linkActionExecution: true }
+    );
+  });
+
+  it('should name how its run was started, as the engine recorded it', async () => {
+    const update = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'executing' });
+    const context = createContext({ proposalId: 'proposal-1', status: 'executing' });
+    const runContext = context.contextManager.getContext();
+    jest.mocked(context.contextManager.getContext).mockReturnValue({
+      ...runContext,
+      execution: { ...runContext.execution, triggeredBy: 'proposals' },
+    });
+
+    await updateDefinition(update).handler(context);
+
+    expect(update).toHaveBeenCalledWith(
+      expect.anything(),
+      SPACE_ID,
+      { ...CALLER, triggeredBy: 'proposals' },
+      { linkActionExecution: true }
+    );
   });
 
   it('should resolve the decider from the execution request, not the passed username', async () => {
@@ -435,11 +730,71 @@ describe('proposals.updateProposal step', () => {
       })
     );
 
-    // Post-gate the execution runs as the approver, so the request is the
-    // better attribution.
+    // The gate resolves the answer in a child that runs as the approver, so
+    // the request is the better attribution, and any workflow can pass a name.
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ decidedBy: resolvedUser }),
-      SPACE_ID
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
+    );
+  });
+
+  it('should record the Worker as the decider when a service account auto-approved', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'proposal-1', status: 'executing', decision: 'approved' });
+    resolveWorkerUser.mockResolvedValueOnce(workerUser);
+
+    // The gate passes no username when nobody answered, so without the Worker the
+    // decision would have no decider at all.
+    await updateDefinition(update).handler(
+      createContext({
+        proposalId: 'proposal-1',
+        decision: 'approved',
+        status: 'executing',
+        decidedBy: '',
+      })
+    );
+
+    expect(resolveWorkerUser).toHaveBeenCalledWith({
+      executionId: EXECUTION_ID,
+      spaceId: SPACE_ID,
+      request: FAKE_REQUEST,
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ decidedBy: workerUser, decisionMode: 'auto' }),
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
+    );
+  });
+
+  it('should keep the person who answered the gate as the decider, not the Worker running it', async () => {
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'proposal-1', status: 'executing', decision: 'approved' });
+    // A service account's request names no person.
+    resolveUser.mockResolvedValueOnce(undefined);
+
+    await updateDefinition(update).handler(
+      createContext({
+        proposalId: 'proposal-1',
+        decision: 'approved',
+        status: 'executing',
+        decidedBy: 'analyst',
+      })
+    );
+
+    expect(resolveWorkerUser).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        decidedBy: { username: 'analyst', fullName: null, email: null },
+        decisionMode: 'manual',
+      }),
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
     );
   });
 
@@ -462,7 +817,9 @@ describe('proposals.updateProposal step', () => {
       expect.objectContaining({
         decidedBy: { username: 'analyst', fullName: null, email: null },
       }),
-      SPACE_ID
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
     );
   });
 
@@ -474,10 +831,13 @@ describe('proposals.updateProposal step', () => {
     );
 
     expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({ decidedBy: undefined }),
-      SPACE_ID
+      expect.objectContaining({ decidedBy: undefined, decisionMode: undefined }),
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
     );
     expect(resolveUser).not.toHaveBeenCalled();
+    expect(resolveWorkerUser).not.toHaveBeenCalled();
   });
 
   it('should return the decision so the workflow can read back what it wrote', async () => {
@@ -505,7 +865,9 @@ describe('proposals.updateProposal step', () => {
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ executionError: 'action exploded' }),
-      SPACE_ID
+      SPACE_ID,
+      CALLER,
+      { linkActionExecution: true }
     );
   });
 
@@ -597,7 +959,8 @@ describe('proposals.getProposal step', () => {
 
   const getDefinition = (get: jest.Mock, privileges = allowAll()) =>
     getGetProposalStepDefinition({
-      getProposalsService: () => ({ get } as unknown as ProposalsService),
+      getProposalsService: () => ({ get }) as unknown as ProposalsService,
+      getSpaceId,
       privileges,
     });
 
@@ -620,7 +983,7 @@ describe('proposals.getProposal step', () => {
 
     const result = await getDefinition(get).handler(createContext({ proposalId: 'proposal-1' }));
 
-    expect(get).toHaveBeenCalledWith('proposal-1', SPACE_ID);
+    expect(get).toHaveBeenCalledWith('proposal-1', SPACE_ID, FAKE_REQUEST);
     expect(result.output).toEqual({
       status: 'failed',
       decision: 'approved',
@@ -633,7 +996,40 @@ describe('proposals.getProposal step', () => {
       supersededBy: 'proposal-2',
       expiresAt: '2026-09-04T00:00:00.000Z',
       actionWorkflowId: 'system-alertzero-action-create-rule',
+      dismissReason: undefined,
+      rationale: undefined,
     });
+  });
+
+  it('should return dismissReason and rationale when a proposal is dismissed', async () => {
+    const get = jest.fn().mockResolvedValue({
+      status: 'failed',
+      decision: 'dismissed',
+      decidedBy: { username: 'analyst', fullName: 'Alice Analyst', email: null },
+      dismissReason: 'wrong',
+      rationale: 'The alert fired on a known-good admin script, not a real intrusion.',
+    });
+
+    const result = await getDefinition(get).handler(createContext({ proposalId: 'proposal-1' }));
+
+    expect(result.output).toMatchObject({
+      decision: 'dismissed',
+      dismissReason: 'wrong',
+      rationale: 'The alert fired on a known-good admin script, not a real intrusion.',
+    });
+  });
+
+  it('should return dismissReason without rationale when rationale was not supplied', async () => {
+    const get = jest.fn().mockResolvedValue({
+      status: 'failed',
+      decision: 'dismissed',
+      dismissReason: 'low_value',
+    });
+
+    const result = await getDefinition(get).handler(createContext({ proposalId: 'proposal-1' }));
+
+    expect(result.output?.dismissReason).toBe('low_value');
+    expect(result.output?.rationale).toBeUndefined();
   });
 
   it('should leave decidedBy undefined when the stored proposal has no decider', async () => {
@@ -673,7 +1069,8 @@ describe('proposals.cloneProposal step', () => {
 
   const cloneDefinition = (clone: jest.Mock, privileges = allowAll()) =>
     getCloneProposalStepDefinition({
-      getProposalsService: () => ({ clone } as unknown as ProposalsService),
+      getProposalsService: () => ({ clone }) as unknown as ProposalsService,
+      getSpaceId,
       privileges,
     });
 
@@ -686,7 +1083,8 @@ describe('proposals.cloneProposal step', () => {
 
     expect(clone).toHaveBeenCalledWith(
       { id: 'proposal-1', executionError: 'action exploded' },
-      SPACE_ID
+      SPACE_ID,
+      FAKE_REQUEST
     );
     expect(result.output).toEqual({ proposalId: 'proposal-2' });
   });
@@ -700,5 +1098,295 @@ describe('proposals.cloneProposal step', () => {
       cloneDefinition(clone, privileges).handler(createContext({ proposalId: 'proposal-1' }))
     ).rejects.toMatchObject({ type: 'PermissionError' });
     expect(clone).not.toHaveBeenCalled();
+  });
+});
+
+describe('proposals.abortProposal step', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const abortDefinition = (abort: jest.Mock, privileges = allowAll()) =>
+    getAbortProposalStepDefinition({
+      getProposalsService: () => ({ abort }) as unknown as ProposalsService,
+      getSpaceId,
+      privileges,
+    });
+
+  it('should abort as the run and return the settled status', async () => {
+    const abort = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'aborted' });
+
+    const result = await abortDefinition(abort).handler(
+      createContext({ proposalId: 'proposal-1', rationale: 'The rule was deleted.' })
+    );
+
+    expect(abort).toHaveBeenCalledWith('proposal-1', {
+      rationale: 'The rule was deleted.',
+      spaceId: SPACE_ID,
+      request: FAKE_REQUEST,
+    });
+    expect(result.output).toEqual({ proposalId: 'proposal-1', status: 'aborted' });
+  });
+
+  it('should treat a blank rationale as absent', async () => {
+    const abort = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'aborted' });
+
+    await abortDefinition(abort).handler(
+      createContext({ proposalId: 'proposal-1', rationale: '' })
+    );
+
+    expect(abort).toHaveBeenCalledWith(
+      'proposal-1',
+      expect.objectContaining({ rationale: undefined })
+    );
+  });
+
+  it('should assert manage before aborting anything', async () => {
+    const abort = jest.fn();
+    const privileges = allowAll();
+    privileges.assertCanManage.mockRejectedValue(new ProposalForbiddenError('nope'));
+
+    await expect(
+      abortDefinition(abort, privileges).handler(createContext({ proposalId: 'proposal-1' }))
+    ).rejects.toMatchObject({ type: 'PermissionError' });
+    expect(abort).not.toHaveBeenCalled();
+  });
+
+  it('should report a proposal an analyst decided first as a conflict', async () => {
+    const abort = jest.fn().mockRejectedValue(new ProposalConflictError('already decided'));
+
+    await expect(
+      abortDefinition(abort).handler(createContext({ proposalId: 'proposal-1' }))
+    ).rejects.toMatchObject({ message: expect.stringContaining('already decided') });
+  });
+});
+
+describe('proposals.settleIncompleteProposal step', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const settleDefinition = (service: {
+    getLatestRevision: jest.Mock;
+    get: jest.Mock;
+    update: jest.Mock;
+  }) =>
+    getSettleIncompleteProposalStepDefinition({
+      getProposalsService: () => service as unknown as ProposalsService,
+      getSpaceId,
+    });
+
+  it('should settle nothing, and not fail, when the proposal was deleted', async () => {
+    const service = {
+      getLatestRevision: jest.fn().mockRejectedValue(new ProposalNotFoundError('proposal-1')),
+      get: jest.fn(),
+      update: jest.fn(),
+    };
+
+    const result = await settleDefinition(service).handler(
+      createContext({ proposalId: 'proposal-1', status: 'expired' })
+    );
+
+    expect(service.update).not.toHaveBeenCalled();
+    expect(result.output).toEqual({ proposalId: 'proposal-1', status: 'expired' });
+  });
+
+  it.each([
+    {
+      case: 'keeps the given status',
+      stored: { id: 'proposal-1', status: 'pending' },
+      input: { proposalId: 'proposal-1', status: 'expired' },
+      expected: 'expired',
+    },
+    {
+      case: 'keeps the computed failed status of a decided proposal',
+      stored: { id: 'proposal-1', status: 'executing', decision: 'approved' },
+      input: { proposalId: 'proposal-1' },
+      expected: 'failed',
+    },
+  ])(
+    'should settle nothing, and not fail, when the proposal is deleted before the write and $case',
+    async ({ stored, input, expected }) => {
+      const service = {
+        getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+        get: jest.fn().mockResolvedValue(stored),
+        update: jest.fn().mockRejectedValue(new ProposalNotFoundError('proposal-1')),
+      };
+
+      const result = await settleDefinition(service).handler(createContext(input));
+
+      expect(result.output).toEqual({ proposalId: 'proposal-1', status: expected });
+    }
+  );
+
+  it('should adopt the live head before writing', async () => {
+    const service = {
+      getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-2', revision: 2 }),
+      get: jest.fn().mockResolvedValue({ id: 'proposal-2', status: 'pending' }),
+      update: jest.fn().mockResolvedValue({ id: 'proposal-2', status: 'expired' }),
+    };
+
+    const result = await settleDefinition(service).handler(
+      createContext({
+        proposalId: 'proposal-1',
+        status: 'expired',
+        executionError: 'timed out',
+      })
+    );
+
+    expect(service.getLatestRevision).toHaveBeenCalledWith('proposal-1', SPACE_ID);
+    expect(service.get).toHaveBeenCalledWith('proposal-2', SPACE_ID, FAKE_REQUEST);
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'proposal-2', status: 'expired', executionError: 'timed out' }),
+      SPACE_ID,
+      CALLER,
+      { unprivileged: true }
+    );
+    expect(result.output).toEqual({
+      proposalId: 'proposal-2',
+      status: 'expired',
+      decision: undefined,
+    });
+  });
+
+  it.each([
+    ['its deadline has passed', '2000-01-01T00:00:00.000Z', 'expired'],
+    ['its deadline is still ahead', '2099-01-01T00:00:00.000Z', 'aborted'],
+    ['it has no deadline', undefined, 'aborted'],
+  ] as const)(
+    'should settle an undecided proposal when status is omitted and %s',
+    async (_, expiresAt, expected) => {
+      const service = {
+        getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+        get: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'pending', expiresAt }),
+        update: jest.fn().mockResolvedValue({ id: 'proposal-1', status: expected }),
+      };
+
+      const result = await settleDefinition(service).handler(
+        createContext({ proposalId: 'proposal-1', executionError: 'workflow failed' })
+      );
+
+      expect(service.update).toHaveBeenCalledWith(
+        expect.objectContaining({ status: expected }),
+        SPACE_ID,
+        CALLER,
+        { unprivileged: true }
+      );
+      expect(result.output?.status).toBe(expected);
+    }
+  );
+
+  it.each([
+    ['aborted', 'expired'],
+    ['expired', 'expired'],
+    ['aborted', undefined],
+  ] as const)(
+    'should keep a proposal already settled as %s when asked to settle it as %s',
+    async (stored, requested) => {
+      const service = {
+        getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+        get: jest.fn().mockResolvedValue({ id: 'proposal-1', status: stored }),
+        update: jest.fn(),
+      };
+
+      const result = await settleDefinition(service).handler(
+        createContext({ proposalId: 'proposal-1', status: requested })
+      );
+
+      expect(service.update).not.toHaveBeenCalled();
+      expect(result.output).toEqual({
+        proposalId: 'proposal-1',
+        status: stored,
+        decision: undefined,
+      });
+    }
+  );
+
+  it('should still refuse to rewrite the outcome of an action', async () => {
+    const conflict = new ProposalConflictError(
+      'Proposal [proposal-1] already settled as succeeded and cannot be moved to failed'
+    );
+    const service = {
+      getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+      get: jest
+        .fn()
+        .mockResolvedValue({ id: 'proposal-1', status: 'succeeded', decision: 'approved' }),
+      update: jest.fn().mockRejectedValue(conflict),
+    };
+
+    await expect(
+      settleDefinition(service).handler(createContext({ proposalId: 'proposal-1' }))
+    ).rejects.toThrow();
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed' }),
+      SPACE_ID,
+      CALLER,
+      { unprivileged: true }
+    );
+  });
+
+  it('should fail a decided proposal when status is omitted', async () => {
+    const service = {
+      getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+      get: jest
+        .fn()
+        .mockResolvedValue({ id: 'proposal-1', status: 'executing', decision: 'approved' }),
+      update: jest
+        .fn()
+        .mockResolvedValue({ id: 'proposal-1', status: 'failed', decision: 'approved' }),
+    };
+
+    const result = await settleDefinition(service).handler(
+      createContext({ proposalId: 'proposal-1', executionError: 'clone threw' })
+    );
+
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed' }),
+      SPACE_ID,
+      CALLER,
+      { unprivileged: true }
+    );
+    expect(result.output?.status).toBe('failed');
+    expect(result.output?.decision).toBe('approved');
+  });
+
+  it('should honour an explicit status over discrimination', async () => {
+    const service = {
+      getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+      get: jest
+        .fn()
+        .mockResolvedValue({ id: 'proposal-1', status: 'executing', decision: 'approved' }),
+      update: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'failed' }),
+    };
+
+    await settleDefinition(service).handler(
+      createContext({ proposalId: 'proposal-1', status: 'failed', executionError: 'forced' })
+    );
+
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed' }),
+      SPACE_ID,
+      CALLER,
+      { unprivileged: true }
+    );
+  });
+
+  it('should not check manage privileges', async () => {
+    const service = {
+      getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+      get: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'pending' }),
+      update: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'expired' }),
+    };
+
+    // No privileges object is injected — a denied resumer's key on the task
+    // must still be able to leave the record terminal.
+    await settleDefinition(service).handler(
+      createContext({ proposalId: 'proposal-1', status: 'expired' })
+    );
+
+    // It writes only to what its own run owns instead, which the service checks.
+    expect(service.update).toHaveBeenCalledWith(expect.anything(), SPACE_ID, CALLER, {
+      unprivileged: true,
+    });
   });
 });

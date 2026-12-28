@@ -9,6 +9,7 @@
 
 import mockFs from 'mock-fs';
 
+import Fs from 'fs';
 import Fsp from 'fs/promises';
 import { basename, join } from 'path';
 
@@ -46,6 +47,7 @@ import {
   SERVERLESS_JWKS_PATH,
   SERVERLESS_IDP_METADATA_PATH,
   SERVERLESS_OPERATOR_PATH,
+  SERVERLESS_SECRETS_DIR,
 } from '../paths';
 import * as waitClusterUtil from './wait_until_cluster_ready';
 import * as waitForSecurityIndexUtil from './wait_for_security_index';
@@ -56,6 +58,9 @@ import * as mockIdpPluginUtil from '@kbn/mock-idp-utils';
  * There's a specific test that verifies the cached image is used when set to true.
  */
 process.env.KBN_ES_SNAPSHOT_USE_CACHED = 'false';
+
+// Pin the published loopback addresses, which otherwise follow the host's IPv6 support.
+jest.mock('./has_ipv6_loopback', () => ({ hasIpv6Loopback: () => true }));
 
 jest.mock('execa');
 const execa = jest.requireMock('execa');
@@ -212,6 +217,12 @@ describe('getSharedServerlessParams()', () => {
       expect.arrayContaining(['cluster.initial_master_nodes=es01-linked,es02-linked'])
     );
   });
+
+  test('should map host.docker.internal to the host gateway', () => {
+    const params = getSharedServerlessParams();
+    const index = params.indexOf('--add-host');
+    expect(params[index + 1]).toBe('host.docker.internal:host-gateway');
+  });
 });
 
 describe('resolveDockerImage()', () => {
@@ -250,6 +261,17 @@ describe('resolveDockerImage()', () => {
       If you require this functionality in @kbn/es please contact the Kibana Operations Team."
     `);
   });
+
+  test('should error when the registry only appears later in the image name', () => {
+    expect(() =>
+      resolveDockerImage({
+        repo: defaultRepo,
+        tag,
+        image: 'another.registry.co/docker.elastic.co/es:latest',
+        defaultImg,
+      })
+    ).toThrow('Only verified images from docker.elastic.co are currently allowed.');
+  });
 });
 
 describe('resolvePort()', () => {
@@ -260,6 +282,8 @@ describe('resolvePort()', () => {
       Array [
         "-p",
         "127.0.0.1:9200:9200",
+        "-p",
+        "[::1]:9200:9200",
       ]
     `);
   });
@@ -271,6 +295,8 @@ describe('resolvePort()', () => {
       Array [
         "-p",
         "127.0.0.1:9200:9200",
+        "-p",
+        "[::1]:9200:9200",
         "-p",
         "192.168.25.1:9200:9200",
       ]
@@ -284,6 +310,8 @@ describe('resolvePort()', () => {
       Array [
         "-p",
         "127.0.0.1:9220:9220",
+        "-p",
+        "[::1]:9220:9220",
         "--env",
         "http.port=9220",
       ]
@@ -297,6 +325,8 @@ describe('resolvePort()', () => {
       Array [
         "-p",
         "127.0.0.1:9220:9220",
+        "-p",
+        "[::1]:9220:9220",
         "-p",
         "192.168.25.1:9220:9220",
         "--env",
@@ -403,6 +433,29 @@ describe('maybePullDockerImage()', () => {
     expect(execa.mock.calls[0][1]).toEqual(expect.arrayContaining(['pull', DOCKER_IMG]));
   });
 
+  test('uses the local image when the pull fails', async () => {
+    execa
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('unauthorized: authentication required'))
+      )
+      .mockImplementationOnce(() => Promise.resolve({ stdout: 'local-image-id' }));
+
+    await maybePullDockerImage(log, DOCKER_IMG);
+
+    expect(execa.mock.calls[0][1]).toEqual(expect.arrayContaining(['pull', DOCKER_IMG]));
+    expect(execa.mock.calls[1][1]).toEqual(['images', '-q', DOCKER_IMG]);
+  });
+
+  test('fails when the pull fails and the image is not local', async () => {
+    execa
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error('unauthorized: authentication required'))
+      )
+      .mockImplementationOnce(() => Promise.resolve({ stdout: '' }));
+
+    await expect(maybePullDockerImage(log, DOCKER_IMG)).rejects.toThrow(/Error pulling image/);
+  });
+
   describe('with KBN_ES_SNAPSHOT_USE_CACHED=true', () => {
     beforeEach(() => {
       process.env.KBN_ES_SNAPSHOT_USE_CACHED = 'true';
@@ -469,6 +522,21 @@ describe('detectRunningNodes()', () => {
     await expect(detectRunningNodes(log, {})).rejects.toThrowErrorMatchingInlineSnapshot(
       `"ES has already been started, pass --kill to automatically stop the containers on startup."`
     );
+  });
+
+  test('should only detect the nodes of a named cluster', async () => {
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+
+    await detectRunningNodes(log, {}, 'wt2');
+
+    expect(execa.mock.calls[0][1]).toEqual([
+      'ps',
+      '--quiet',
+      '--filter',
+      'name=^/es01-wt2$',
+      '--filter',
+      'name=^/es02-wt2$',
+    ]);
   });
 });
 
@@ -928,6 +996,58 @@ describe('setupServerlessVolumes()', () => {
     );
     expect(settings.state.cluster_secrets.string_secrets).toEqual(stringSecretsFixture);
   });
+
+  test('should mount the bundled secrets file when no secure files are passed', async () => {
+    mockFs(existingObjectStore);
+
+    const volumeCmd = await setupServerlessVolumes(log, { projectType, basePath: baseEsPath });
+
+    expect(volumeCmd).toContain(
+      `${SERVERLESS_SECRETS_PATH}:${SERVERLESS_CONFIG_PATH}secrets/secrets.json:z`
+    );
+    const settings = JSON.parse(
+      await Fsp.readFile(join(SERVERLESS_OPERATOR_PATH, 'settings.json'), 'utf-8')
+    );
+    expect(settings.state.cluster_secrets.file_secrets).toBeUndefined();
+  });
+
+  test('should embed secure files as base64 file_secrets in an owner-only operator directory', async () => {
+    mockFs({
+      ...existingObjectStore,
+      '/creds/gcs.json': '{"type":"service_account"}',
+    });
+
+    const volumeCmd = await setupServerlessVolumes(log, {
+      projectType,
+      basePath: baseEsPath,
+      secureFiles: ['gcs.client.default.credentials_file=/creds/gcs.json'],
+    });
+
+    const encoded = Buffer.from('{"type":"service_account"}').toString('base64');
+    expect(volumeCmd).toContain(
+      `${SERVERLESS_SECRETS_PATH}:${SERVERLESS_CONFIG_PATH}secrets/secrets.json:z`
+    );
+    const settingsPath = join(SERVERLESS_OPERATOR_PATH, 'settings.json');
+    const settings = JSON.parse(await Fsp.readFile(settingsPath, 'utf-8'));
+    expect(settings.state.cluster_secrets.file_secrets).toEqual({
+      'gcs.client.default.credentials_file': encoded,
+    });
+    expect((await Fsp.stat(SERVERLESS_SECRETS_DIR)).mode.toString(8).slice(-3)).toBe('700');
+    // The container's elasticsearch user reads the mounted file directly, so it stays world-readable.
+    expect((await Fsp.stat(settingsPath)).mode.toString(8).slice(-3)).toBe('644');
+  });
+
+  test('should reject a malformed secure file entry', async () => {
+    mockFs(existingObjectStore);
+
+    await expect(
+      setupServerlessVolumes(log, {
+        projectType,
+        basePath: baseEsPath,
+        secureFiles: ['/creds/gcs.json'],
+      })
+    ).rejects.toThrow('Invalid secure file "/creds/gcs.json", expected "setting=/path/to/file"');
+  });
 });
 
 describe('runServerlessEsNode()', () => {
@@ -1120,6 +1240,52 @@ describe('runServerlessCluster()', () => {
     await runServerlessCluster(log, { projectType, basePath: baseEsPath, onReady });
     expect(onReady).not.toHaveBeenCalled();
   });
+
+  test('should tear down already started containers when startup fails', async () => {
+    mockFs({
+      [baseEsPath]: {},
+    });
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+    execa.commandSync.mockImplementation(() => ({ stdout: 'es01\nes02\n' }));
+    runUiamContainerMock.mockRejectedValue(new Error('uiam-cosmosdb failed to start'));
+
+    await expect(
+      runServerlessCluster(log, { projectType, basePath: baseEsPath, uiam: true })
+    ).rejects.toThrow('uiam-cosmosdb failed to start');
+
+    expect(execa.commandSync.mock.calls[1][0]).toEqual('docker kill es01 es02');
+  });
+
+  test('should run a named cluster on its own port and reuse running UIAM containers', async () => {
+    waitUntilClusterReadyMock.mockResolvedValue();
+    mockFs({
+      [baseEsPath]: {},
+    });
+    execa.mockImplementation((_: string, args: string[]) =>
+      Promise.resolve({ stdout: args.includes('name=^/uiam-cosmosdb$') ? 'id' : '' })
+    );
+
+    await runServerlessCluster(log, {
+      projectType,
+      basePath: baseEsPath,
+      name: 'wt2',
+      port: 9201,
+      uiam: true,
+    });
+
+    const runArgs = (name: string) =>
+      execa.mock.calls.find(([, args]: [string, string[]]) =>
+        args.includes(`node.name=${name}`)
+      )[1];
+    expect(runArgs('es01-wt2').filter((arg: string) => arg.startsWith('127.0.0.1:'))).toEqual([
+      '127.0.0.1:9201:9201',
+    ]);
+    expect(runArgs('es02-wt2')).not.toContain('-p');
+    expect(runUiamContainerMock.mock.calls.map(([, container]) => container.name)).toEqual([
+      'uiam',
+    ]);
+    expect(execa).toHaveBeenCalledWith('docker', ['logs', '-f', 'es01-wt2'], expect.anything());
+  });
 });
 
 describe('stopServerlessCluster()', () => {
@@ -1134,39 +1300,78 @@ describe('stopServerlessCluster()', () => {
       expect.arrayContaining(['container', 'stop'].concat(nodes))
     );
   });
+
+  test('should remove the operator secrets directory', async () => {
+    mockFs({ [SERVERLESS_SECRETS_DIR]: { operator: { 'settings.json': '{}' } } });
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+
+    await stopServerlessCluster(log, ['es01']);
+
+    await expect(Fsp.access(SERVERLESS_SECRETS_DIR)).rejects.toThrow();
+  });
+
+  test('should remove the operator secrets directory even when stopping fails', async () => {
+    mockFs({ [SERVERLESS_SECRETS_DIR]: { operator: { 'settings.json': '{}' } } });
+    execa.mockImplementation(() => Promise.reject(new Error('No such container: es01')));
+
+    await expect(stopServerlessCluster(log, ['es01'])).rejects.toThrow('No such container');
+
+    await expect(Fsp.access(SERVERLESS_SECRETS_DIR)).rejects.toThrow();
+  });
 });
 
 describe('teardownServerlessClusterSync()', () => {
   const defaultOptions = { projectType, basePath: 'foo/bar' };
 
-  test('should kill running serverless nodes', () => {
-    const nodes = ['es01', 'es02', 'es03'];
+  beforeAll(async () => {
+    waitUntilClusterReadyMock.mockResolvedValue();
+    mockFs({
+      [baseEsPath]: {},
+    });
+    execa.mockImplementation(() => Promise.resolve({ stdout: '' }));
+    await runServerlessCluster(log, { projectType, basePath: baseEsPath });
+    mockFs.restore();
+  });
+
+  test('should keep the running cluster when this process started no container', async () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
+
+    await jest.isolateModulesAsync(async () => {
+      const { default: isolatedExeca } = await import('execa');
+      const { teardownServerlessClusterSync: isolatedTeardown } = await import('./docker');
+
+      isolatedTeardown(log, defaultOptions);
+
+      expect(isolatedExeca.commandSync).not.toHaveBeenCalled();
+    });
+    expect(rmSync).not.toHaveBeenCalled();
+    rmSync.mockRestore();
+  });
+
+  test('should kill the running default nodes and UIAM containers by exact name', () => {
+    const containers = ['id1', 'id2', 'id3'];
     execa.commandSync.mockImplementation(() => ({
-      stdout: nodes.join('\n'),
+      stdout: containers.join('\n'),
     }));
 
     teardownServerlessClusterSync(log, defaultOptions);
 
     expect(execa.commandSync.mock.calls).toHaveLength(2);
-    expect(execa.commandSync.mock.calls[0][0]).toEqual(
-      `docker ps --filter status=running --filter ancestor=${ES_SERVERLESS_DEFAULT_IMAGE} --quiet`
+    expect(execa.commandSync.mock.calls[0][0]).toContain(
+      '--filter name=^/es01$ --filter name=^/es02$'
     );
-    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${nodes.join(' ')}`);
+    expect(execa.commandSync.mock.calls[0][0]).toContain('--filter name=^/uiam$');
+    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${containers.join(' ')}`);
   });
 
-  test('should kill running serverless nodes and UIAM containers when in UIAM mode', () => {
-    const containers = ['es01', 'es02', 'es03', 'uiam-cosmosdb', 'uiam'];
-    execa.commandSync.mockImplementation(() => ({
-      stdout: containers.join('\n'),
-    }));
+  test('should kill only the nodes of a named cluster', () => {
+    execa.commandSync.mockImplementation(() => ({ stdout: '' }));
 
-    teardownServerlessClusterSync(log, { ...defaultOptions, uiam: true });
+    teardownServerlessClusterSync(log, { ...defaultOptions, name: 'wt.2' });
 
-    expect(execa.commandSync.mock.calls).toHaveLength(2);
     expect(execa.commandSync.mock.calls[0][0]).toEqual(
-      `docker ps --filter status=running --filter ancestor=${ES_SERVERLESS_DEFAULT_IMAGE} --filter ancestor=${dockerUiam.COSMOS_DB_EMULATOR_DEFAULT_IMAGE} --filter ancestor=${dockerUiam.UIAM_DEFAULT_IMAGE} --quiet`
+      'docker ps --filter status=running --filter name=^/es01-wt\\.2$ --filter name=^/es02-wt\\.2$ --quiet'
     );
-    expect(execa.commandSync.mock.calls[1][0]).toEqual(`docker kill ${containers.join(' ')}`);
   });
 
   test('should not kill if no serverless nodes', () => {
@@ -1177,6 +1382,34 @@ describe('teardownServerlessClusterSync()', () => {
     teardownServerlessClusterSync(log, defaultOptions);
 
     expect(execa.commandSync.mock.calls).toHaveLength(1);
+  });
+
+  test('should remove the operator secrets directory', () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
+    execa.commandSync.mockImplementation(() => ({ stdout: '' }));
+
+    teardownServerlessClusterSync(log, defaultOptions);
+
+    expect(rmSync).toHaveBeenCalledWith(SERVERLESS_SECRETS_DIR, {
+      recursive: true,
+      force: true,
+    });
+    rmSync.mockRestore();
+  });
+
+  test('should remove the operator secrets directory even when Docker is unavailable', () => {
+    const rmSync = jest.spyOn(Fs, 'rmSync').mockImplementation(() => {});
+    execa.commandSync.mockImplementation(() => {
+      throw new Error('Cannot connect to the Docker daemon');
+    });
+
+    expect(() => teardownServerlessClusterSync(log, defaultOptions)).toThrow('Docker daemon');
+
+    expect(rmSync).toHaveBeenCalledWith(SERVERLESS_SECRETS_DIR, {
+      recursive: true,
+      force: true,
+    });
+    rmSync.mockRestore();
   });
 });
 

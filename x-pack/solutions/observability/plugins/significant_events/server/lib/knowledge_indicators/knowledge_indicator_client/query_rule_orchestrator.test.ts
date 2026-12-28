@@ -7,21 +7,19 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import type { Logger } from '@kbn/core/server';
-import type { Streams } from '@kbn/streams-schema';
 import type { Feature, QueryLink, StreamQuery } from '@kbn/significant-events-schema';
 import { BulkCreateRulesError, type IRulesManagementClient } from './rules/rules_management_client';
 import type { IndicatorReader } from './indicator_reader';
 import type { IndicatorWriter } from './indicator_writer';
 import { QueryRuleOrchestrator } from './query_rule_orchestrator';
 
-const STREAM = 'logs.test';
-const definition = { name: STREAM } as Streams.all.Definition;
+const SPACE = 'default';
+const SOURCE = 'logs.test';
 
 const makeQuery = (
   overrides: Partial<StreamQuery> & { id?: string; severity_score?: number } = {}
 ): StreamQuery => ({
   id: overrides.id ?? 'q1',
-  type: 'match',
   title: overrides.title ?? 'Test query',
   description: 'desc',
   esql: { query: overrides.esql?.query ?? 'FROM logs | WHERE body.text:"error"' },
@@ -33,15 +31,18 @@ const makeLink = (
   overrides: Partial<StreamQuery> & { id?: string; ruleBacked?: boolean } = {}
 ): QueryLink => ({
   query: makeQuery(overrides),
-  stream_name: STREAM,
+  source_id: SOURCE,
   rule_backed: overrides.ruleBacked ?? false,
   rule_id: `rule-${overrides.id ?? 'q1'}`,
 });
 
 function createOrchestrator({
   currentLinks = [] as QueryLink[],
+  isRuleCreationEnabled = true,
 }: {
   currentLinks?: QueryLink[];
+  /** False when Discovery is off and the query link alone marks a query as watched. */
+  isRuleCreationEnabled?: boolean;
 } = {}) {
   const rulesManagementClient = {
     createRule: jest.fn().mockResolvedValue(undefined),
@@ -59,7 +60,7 @@ function createOrchestrator({
   } as unknown as jest.Mocked<IndicatorWriter>;
 
   const reader = {
-    getStreamToQueryLinksMap: jest.fn().mockResolvedValue({ [STREAM]: currentLinks }),
+    getSourceToQueryLinksMap: jest.fn().mockResolvedValue({ [SOURCE]: currentLinks }),
   } as unknown as jest.Mocked<IndicatorReader>;
 
   const logger = loggerMock.create();
@@ -68,7 +69,9 @@ function createOrchestrator({
     logger,
     true,
     writer,
-    reader
+    reader,
+    SPACE,
+    isRuleCreationEnabled
   );
 
   return { orchestrator, rulesManagementClient, writer, reader, logger };
@@ -84,9 +87,23 @@ describe('QueryRuleOrchestrator', () => {
         esql: { query: 'FROM logs | WHERE body.text:"critical"' },
       });
 
-      await orchestrator.syncQueries(definition, [newQuery]);
+      await orchestrator.syncQueries(SOURCE, [newQuery]);
 
       expect(rulesManagementClient.bulkCreateRules).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves category while synchronizing a query with its rule', async () => {
+      const { orchestrator, writer } = createOrchestrator();
+      const newQuery = makeQuery({
+        id: 'categorized',
+        category: 'security',
+        severity_score: 80,
+      });
+
+      await orchestrator.syncQueries(SOURCE, [newQuery]);
+
+      const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
+      expect(bulkOps[0].index.query.category).toBe('security');
     });
 
     it('skips compensation when bulk create rejects before returning any created ids', async () => {
@@ -99,7 +116,7 @@ describe('QueryRuleOrchestrator', () => {
         esql: { query: 'FROM logs | WHERE body.text:"critical"' },
       });
 
-      await expect(orchestrator.syncQueries(definition, [newQuery])).rejects.toBe(createError);
+      await expect(orchestrator.syncQueries(SOURCE, [newQuery])).rejects.toBe(createError);
 
       expect(rulesManagementClient.bulkDeleteRules).not.toHaveBeenCalled();
       expect(writer.bulk).not.toHaveBeenCalled();
@@ -125,7 +142,7 @@ describe('QueryRuleOrchestrator', () => {
         })
       );
 
-      await expect(orchestrator.syncQueries(definition, queries)).rejects.toBe(createError);
+      await expect(orchestrator.syncQueries(SOURCE, queries)).rejects.toBe(createError);
 
       const createdChunks = rulesManagementClient.bulkCreateRules.mock.calls
         .slice(0, 2)
@@ -144,7 +161,7 @@ describe('QueryRuleOrchestrator', () => {
       );
 
       await expect(
-        orchestrator.syncQueries(definition, [
+        orchestrator.syncQueries(SOURCE, [
           makeQuery({
             id: 'new-high',
             severity_score: 80,
@@ -174,7 +191,7 @@ describe('QueryRuleOrchestrator', () => {
         })
       );
 
-      await expect(orchestrator.syncQueries(definition, queries)).rejects.toBe(storageError);
+      await expect(orchestrator.syncQueries(SOURCE, queries)).rejects.toBe(storageError);
 
       const createdIds = rulesManagementClient.bulkCreateRules.mock.calls.flatMap(([rules]) =>
         rules.map(({ id }) => id)
@@ -203,7 +220,7 @@ describe('QueryRuleOrchestrator', () => {
       });
 
       await expect(
-        orchestrator.syncQueries(definition, [replacement], { currentLinks: [existing] })
+        orchestrator.syncQueries(SOURCE, [replacement], { currentLinks: [existing] })
       ).rejects.toBe(storageError);
 
       const [{ id: createdId }] = rulesManagementClient.bulkCreateRules.mock.calls[0][0];
@@ -232,7 +249,7 @@ describe('QueryRuleOrchestrator', () => {
       });
 
       await expect(
-        orchestrator.syncQueries(definition, [replacement], { currentLinks: [existing] })
+        orchestrator.syncQueries(SOURCE, [replacement], { currentLinks: [existing] })
       ).rejects.toBeInstanceOf(AggregateError);
 
       const [{ id: createdId }] = rulesManagementClient.bulkCreateRules.mock.calls[0][0];
@@ -262,7 +279,7 @@ describe('QueryRuleOrchestrator', () => {
         esql: { query: 'FROM logs | WHERE body.text:"oom"' },
       });
 
-      await orchestrator.syncQueries(definition, [existingLow.query, newHigh], {
+      await orchestrator.syncQueries(SOURCE, [existingLow.query, newHigh], {
         currentLinks: [existingLow],
       });
 
@@ -291,7 +308,7 @@ describe('QueryRuleOrchestrator', () => {
         currentLinks: [existingLow],
       });
 
-      await orchestrator.promoteQueries(definition, ['low-sev']);
+      await orchestrator.promoteQueries(SOURCE, ['low-sev']);
 
       expect(rulesManagementClient.bulkCreateRules).toHaveBeenCalledTimes(1);
       const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
@@ -322,7 +339,7 @@ describe('QueryRuleOrchestrator', () => {
 
       await expect(
         orchestrator.promoteQueries(
-          definition,
+          SOURCE,
           links.map(({ query }) => query.id)
         )
       ).rejects.toBe(createError);
@@ -344,7 +361,7 @@ describe('QueryRuleOrchestrator', () => {
         esql: { query: 'FROM logs-* | KEEP message | WHERE level == "error"' },
       });
 
-      await orchestrator.syncQueries(definition, [unsupported]);
+      await orchestrator.syncQueries(SOURCE, [unsupported]);
 
       expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
       const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
@@ -368,7 +385,7 @@ describe('QueryRuleOrchestrator', () => {
         esql: { query: 'FROM logs-* | KEEP message | WHERE level == "error"' },
       });
 
-      await orchestrator.syncQueries(definition, [next], { currentLinks: [existing] });
+      await orchestrator.syncQueries(SOURCE, [next], { currentLinks: [existing] });
 
       expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
       expect(rulesManagementClient.bulkDeleteRules).toHaveBeenCalledWith(['rule-was-backed']);
@@ -387,41 +404,78 @@ describe('QueryRuleOrchestrator', () => {
         currentLinks: [unsupported],
       });
 
-      const result = await orchestrator.promoteQueries(definition, ['bad-match']);
+      const result = await orchestrator.promoteQueries(SOURCE, ['bad-match']);
 
-      // Counted apart from STATS: the user's remedy is to rewrite the query.
-      expect(result).toEqual({ promoted: 0, skipped_stats: 0, skipped_ineligible: 1 });
-      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
-    });
-
-    it('counts skipped STATS queries under their own reason', async () => {
-      const stats = makeLink({
-        id: 'stats-ki',
-        type: 'stats',
-        ruleBacked: false,
-        esql: {
-          query:
-            'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
-        },
-      });
-      const { orchestrator, rulesManagementClient } = createOrchestrator({
-        currentLinks: [stats],
-      });
-
-      const result = await orchestrator.promoteQueries(definition, ['stats-ki']);
-
-      expect(result).toEqual({ promoted: 0, skipped_stats: 1, skipped_ineligible: 0 });
+      expect(result).toEqual({ promoted: 0, skipped_ineligible: 1 });
       expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
     });
   });
 
+  describe('with rule creation off', () => {
+    it('writes new and changed queries as watched without creating or updating a rule', async () => {
+      const kept = makeLink({ id: 'kept', severity_score: 80, ruleBacked: true });
+      const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
+        currentLinks: [kept],
+        isRuleCreationEnabled: false,
+      });
+
+      await orchestrator.syncQueries(SOURCE, [
+        { ...kept.query, title: 'Renamed' },
+        makeQuery({ id: 'new-high', severity_score: 80 }),
+      ]);
+
+      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
+      expect(rulesManagementClient.updateRule).not.toHaveBeenCalled();
+      const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
+      expect(bulkOps).toEqual(
+        expect.arrayContaining([
+          { index: { query: expect.objectContaining({ id: 'kept', rule_backed: true }) } },
+          { index: { query: expect.objectContaining({ id: 'new-high', rule_backed: true }) } },
+        ])
+      );
+    });
+
+    it('promotes a query to watched without creating a rule', async () => {
+      const unbacked = makeLink({ id: 'low-sev', severity_score: 25, ruleBacked: false });
+      const { orchestrator, rulesManagementClient, writer } = createOrchestrator({
+        currentLinks: [unbacked],
+        isRuleCreationEnabled: false,
+      });
+
+      const result = await orchestrator.promoteQueries(SOURCE, ['low-sev']);
+
+      expect(result).toEqual({ promoted: 1, skipped_ineligible: 0 });
+      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
+      const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
+      expect(bulkOps[0].index.query).toEqual(
+        expect.objectContaining({ id: 'low-sev', rule_backed: true })
+      );
+    });
+  });
+
   describe('upsertQuery', () => {
+    it('preserves existing category when the incoming metadata update omits it', async () => {
+      const existing = makeLink({ id: 'q1', category: 'error' });
+      const { orchestrator, writer } = createOrchestrator({ currentLinks: [existing] });
+
+      await orchestrator.upsertQuery(
+        SOURCE,
+        makeQuery({ id: 'q1', expires_at: '2030-01-01T00:00:00.000Z' })
+      );
+
+      const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
+      const op = bulkOps.find(
+        (o: { index?: { query?: { id?: string } } }) => o.index?.query?.id === 'q1'
+      );
+      expect(op?.index?.query?.category).toBe('error');
+    });
+
     it('preserves existing features when the incoming query omits them (durability toggle)', async () => {
       const existing = makeLink({ id: 'q1', features: [{ id: 'feat-1' }] });
       const { orchestrator, writer } = createOrchestrator({ currentLinks: [existing] });
 
       await orchestrator.upsertQuery(
-        definition,
+        SOURCE,
         makeQuery({ id: 'q1', expires_at: '2030-01-01T00:00:00.000Z' })
       );
 
@@ -436,10 +490,7 @@ describe('QueryRuleOrchestrator', () => {
       const existing = makeLink({ id: 'q1', features: [{ id: 'feat-1' }] });
       const { orchestrator, writer } = createOrchestrator({ currentLinks: [existing] });
 
-      await orchestrator.upsertQuery(
-        definition,
-        makeQuery({ id: 'q1', features: [{ id: 'feat-2' }] })
-      );
+      await orchestrator.upsertQuery(SOURCE, makeQuery({ id: 'q1', features: [{ id: 'feat-2' }] }));
 
       const bulkOps = (writer.bulk as jest.Mock).mock.calls[0][1];
       const op = bulkOps.find(
@@ -456,10 +507,10 @@ describe('QueryRuleOrchestrator', () => {
         currentLinks: [expiredBacked],
       });
 
-      const result = await orchestrator.demoteQueries(definition, ['expired-1']);
+      const result = await orchestrator.demoteQueries(SOURCE, ['expired-1']);
 
-      expect(reader.getStreamToQueryLinksMap).toHaveBeenCalledWith(
-        [STREAM],
+      expect(reader.getSourceToQueryLinksMap).toHaveBeenCalledWith(
+        [SOURCE],
         expect.objectContaining({ includeExpired: true })
       );
       expect(rulesManagementClient.bulkDeleteRules).toHaveBeenCalledWith(['rule-expired-1']);
@@ -468,10 +519,10 @@ describe('QueryRuleOrchestrator', () => {
     });
   });
 
-  describe('reconcileStream', () => {
+  describe('reconcileSource', () => {
     function makeReconcileLink(overrides: Partial<QueryLink> = {}): QueryLink {
       return {
-        stream_name: STREAM,
+        source_id: SOURCE,
         rule_backed: true,
         rule_id: 'rule-1',
         expires_at: '2020-01-01T00:00:00.000Z',
@@ -479,8 +530,7 @@ describe('QueryRuleOrchestrator', () => {
           id: 'q-1',
           title: 'Error query',
           description: 'desc',
-          type: 'match',
-          esql: { query: 'FROM logs-*' },
+          esql: { query: 'FROM logs-* | WHERE level == "error"' },
           features: [{ id: 'feat-1' }],
         },
         ...overrides,
@@ -490,7 +540,7 @@ describe('QueryRuleOrchestrator', () => {
     function makeFeature(id: string): Feature {
       return {
         id,
-        stream_name: STREAM,
+        source_id: SOURCE,
         type: 'entity',
         description: '',
         properties: {},
@@ -518,9 +568,13 @@ describe('QueryRuleOrchestrator', () => {
           ),
         updateRule: jest.fn().mockResolvedValue(undefined),
         bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
+        setRulesEnabled: jest.fn().mockResolvedValue(undefined),
         findExistingRuleIds: jest.fn().mockResolvedValue([]),
+        findRuleEnabledStates: jest.fn().mockResolvedValue(new Map()),
         findOwnedRuleIds: jest.fn().mockResolvedValue([]),
-        findStreamNamesWithOwnedRules: jest.fn().mockResolvedValue([]),
+        findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue([]),
+        findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+        findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
       };
     }
 
@@ -531,29 +585,39 @@ describe('QueryRuleOrchestrator', () => {
       } as unknown as jest.Mocked<IndicatorWriter>,
       reader = makeReconcileReader(),
       isEnabled = true,
+      isRuleCreationEnabled = true,
       logger = loggerMock.create(),
     }: {
       rulesClient?: jest.Mocked<IRulesManagementClient>;
       writer?: jest.Mocked<IndicatorWriter>;
       reader?: jest.Mocked<IndicatorReader>;
       isEnabled?: boolean;
+      isRuleCreationEnabled?: boolean;
       logger?: Logger;
     } = {}) {
-      return new QueryRuleOrchestrator(rulesClient, logger, isEnabled, writer, reader);
+      return new QueryRuleOrchestrator(
+        rulesClient,
+        logger,
+        isEnabled,
+        writer,
+        reader,
+        SPACE,
+        isRuleCreationEnabled
+      );
     }
 
     it('returns zeroed summary when significant events is disabled', async () => {
       const rulesClient = makeReconcileRulesClient();
       const orchestrator = makeReconcileOrchestrator({ rulesClient, isEnabled: false });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(summary).toEqual({ tombstoned: 0, orphanRulesDeleted: 0 });
       expect(rulesClient.findOwnedRuleIds).not.toHaveBeenCalled();
     });
 
     it('is a no-op when there are no links, rules, or features', async () => {
-      const summary = await makeReconcileOrchestrator().reconcileStream(definition);
+      const summary = await makeReconcileOrchestrator().reconcileSource(SOURCE);
       expect(summary).toEqual({ tombstoned: 0, orphanRulesDeleted: 0 });
     });
 
@@ -567,14 +631,49 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [] }); // feat-1 gone
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(rulesClient.bulkDeleteRules).toHaveBeenCalledWith(['rule-1']);
       expect(writer.bulk).toHaveBeenCalledWith(
-        STREAM,
+        SOURCE,
         expect.arrayContaining([{ delete: { type: 'query', id: 'q-1' } }])
       );
       expect(summary.tombstoned).toBe(1);
+    });
+
+    describe('queries that are not filter-only', () => {
+      const withEsql = (esql: string, overrides: Partial<QueryLink> = {}) => {
+        const base = makeReconcileLink({
+          expires_at: '2099-01-01T00:00:00.000Z',
+          rule_backed: false,
+          ...overrides,
+        });
+        return { ...base, query: { ...base.query, esql: { query: esql } } };
+      };
+      const reconcile = async (link: QueryLink) => {
+        const rulesClient = makeReconcileRulesClient();
+        rulesClient.findOwnedRuleIds.mockResolvedValue(['rule-1']);
+        const writer = {
+          bulk: jest.fn().mockResolvedValue({ applied: 1, skipped: 0 }),
+        } as unknown as jest.Mocked<IndicatorWriter>;
+        const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+        await makeReconcileOrchestrator({ rulesClient, writer, reader }).reconcileSource(SOURCE);
+        return writer;
+      };
+
+      it('tombstones a rule-backed durable one', async () => {
+        const link = withEsql('FROM logs-*', { rule_backed: true, expires_at: undefined });
+        expect((await reconcile(link)).bulk).toHaveBeenCalledWith(SOURCE, [
+          { delete: { type: 'query', id: 'q-1' } },
+        ]);
+      });
+
+      it.each([
+        ['a filter-only query', withEsql('FROM logs-* | WHERE level == "error"')],
+        ['an unparseable query', withEsql('FROM logs-* | WHERE (')],
+      ])('keeps %s', async (_name, link) => {
+        expect((await reconcile(link)).bulk).not.toHaveBeenCalled();
+      });
     });
 
     it('leaves grounded rule-backed queries untouched', async () => {
@@ -587,7 +686,7 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(writer.bulk).not.toHaveBeenCalled();
       expect(rulesClient.bulkDeleteRules).not.toHaveBeenCalled();
@@ -607,11 +706,11 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(rulesClient.bulkDeleteRules).toHaveBeenCalledWith(['rule-1']);
       expect(writer.bulk).toHaveBeenCalledWith(
-        STREAM,
+        SOURCE,
         expect.arrayContaining([{ delete: { type: 'query', id: 'q-1' } }])
       );
       expect(summary.tombstoned).toBe(1);
@@ -627,7 +726,7 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(writer.bulk).not.toHaveBeenCalled();
       expect(summary.tombstoned).toBe(0);
@@ -637,10 +736,10 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader();
       const orchestrator = makeReconcileOrchestrator({ reader });
 
-      await orchestrator.reconcileStream(definition);
+      await orchestrator.reconcileSource(SOURCE);
 
       expect(reader.getQueryLinks).toHaveBeenCalledWith(
-        [STREAM],
+        [SOURCE],
         expect.objectContaining({ includeExpired: true })
       );
     });
@@ -657,22 +756,23 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [] });
       const orchestrator = makeReconcileOrchestrator({ writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(writer.bulk).toHaveBeenCalledWith(
-        STREAM,
+        SOURCE,
         expect.arrayContaining([{ delete: { type: 'query', id: 'q-1' } }])
       );
       expect(summary.tombstoned).toBe(1);
     });
 
-    it('deletes an orphan rule with no backing KI query', async () => {
+    it('deletes orphan rules when no knowledge indicators were persisted', async () => {
       const rulesClient = makeReconcileRulesClient();
+      const logger = loggerMock.create();
       rulesClient.findOwnedRuleIds.mockResolvedValue(['orphan-rule']);
       const reader = makeReconcileReader({ links: [] });
-      const orchestrator = makeReconcileOrchestrator({ rulesClient, reader });
+      const orchestrator = makeReconcileOrchestrator({ rulesClient, reader, logger });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(rulesClient.bulkDeleteRules).toHaveBeenCalledWith(['orphan-rule']);
       expect(summary.orphanRulesDeleted).toBe(1);
@@ -682,10 +782,10 @@ describe('QueryRuleOrchestrator', () => {
       const rulesClient = makeReconcileRulesClient();
       const orphanIds = Array.from({ length: 201 }, (_, index) => `orphan-rule-${index}`);
       rulesClient.findOwnedRuleIds.mockResolvedValue(orphanIds);
-      const reader = makeReconcileReader({ links: [] });
+      const reader = makeReconcileReader({ links: [], features: [makeFeature('feat-1')] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       const chunks = rulesClient.bulkDeleteRules.mock.calls.map(([ids]) => ids);
       expect(chunks.map((ids) => ids.length)).toEqual([100, 51, 50]);
@@ -704,15 +804,36 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       // No live rule to enumerate as an orphan; the seam tombstones the query instead.
       expect(writer.bulk).toHaveBeenCalledWith(
-        STREAM,
+        SOURCE,
         expect.arrayContaining([{ delete: { type: 'query', id: 'q-1' } }])
       );
       expect(summary.tombstoned).toBe(1);
       expect(summary.orphanRulesDeleted).toBe(0);
+    });
+
+    it('keeps a watched query that has no rule when rule creation is off', async () => {
+      const rulesClient = makeReconcileRulesClient();
+      const writer = {
+        bulk: jest.fn().mockResolvedValue({ applied: 0, skipped: 0 }),
+      } as unknown as jest.Mocked<IndicatorWriter>;
+      rulesClient.findOwnedRuleIds.mockResolvedValue([]);
+      const link = makeReconcileLink({ expires_at: undefined });
+      const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+      const orchestrator = makeReconcileOrchestrator({
+        rulesClient,
+        writer,
+        reader,
+        isRuleCreationEnabled: false,
+      });
+
+      const summary = await orchestrator.reconcileSource(SOURCE);
+
+      expect(writer.bulk).not.toHaveBeenCalled();
+      expect(summary.tombstoned).toBe(0);
     });
 
     it('does not tombstone via the seam when the rule is still live', async () => {
@@ -725,7 +846,7 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(writer.bulk).not.toHaveBeenCalled();
       expect(summary.tombstoned).toBe(0);
@@ -742,10 +863,10 @@ describe('QueryRuleOrchestrator', () => {
       const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
       const orchestrator = makeReconcileOrchestrator({ rulesClient, writer, reader });
 
-      const summary = await orchestrator.reconcileStream(definition);
+      const summary = await orchestrator.reconcileSource(SOURCE);
 
       expect(writer.bulk).toHaveBeenCalledTimes(1);
-      expect(writer.bulk).toHaveBeenCalledWith(STREAM, [{ delete: { type: 'query', id: 'q-1' } }]);
+      expect(writer.bulk).toHaveBeenCalledWith(SOURCE, [{ delete: { type: 'query', id: 'q-1' } }]);
       expect(summary.tombstoned).toBe(1);
     });
   });

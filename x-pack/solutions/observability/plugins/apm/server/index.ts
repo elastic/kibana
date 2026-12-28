@@ -108,6 +108,10 @@ export const config: PluginConfigDescriptor<APMConfig> = {
     unused('forceSyntheticSource', {
       level: 'warning',
     }),
+    // Replaced by the apm.managedRumEnabled feature flag
+    unused('managedRumEnabled', {
+      level: 'warning',
+    }),
   ],
   exposeToBrowser: {
     serviceMapEnabled: true,

@@ -6,6 +6,13 @@
  */
 
 export {
+  AbortProposalStepId,
+  abortProposalStepCommonDefinition,
+  abortProposalStepInputSchema,
+  abortProposalStepOutputSchema,
+} from './abort_proposal_step';
+
+export {
   CheckDecidePrivilegesStepId,
   checkDecidePrivilegesStepCommonDefinition,
   checkDecidePrivilegesStepInputSchema,
@@ -40,6 +47,14 @@ export {
   getProposalStepInputSchema,
   getProposalStepOutputSchema,
 } from './get_proposal_step';
+
+export {
+  SettleIncompleteProposalStepId,
+  settleIncompleteProposalStepCommonDefinition,
+  settleIncompleteProposalStepInputSchema,
+  settleIncompleteProposalStepOutputSchema,
+  settleIncompleteProposalStatusSchema,
+} from './settle_incomplete_proposal_step';
 
 export {
   UpdateProposalStepId,

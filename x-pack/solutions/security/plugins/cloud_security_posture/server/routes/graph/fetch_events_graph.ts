@@ -20,6 +20,7 @@ import {
   getEuidEsqlEvaluation,
   getFieldEvaluationsEsql,
 } from '@kbn/entity-store/common/domain/euid';
+import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import {
   concatJsonObjectPropertyEsqlExprSafe,
   JSON_OBJECT_START,
@@ -28,6 +29,7 @@ import {
   concatJsonObjectPropertyEsqlExprAsString,
   concatJsonObjectPropertyString,
   buildPinnedEsql,
+  buildPinnedSortEsql,
 } from './utils';
 import {
   type EuidSourceFields,
@@ -234,7 +236,7 @@ const buildV2ActorResolution = (): string => {
 
   // Combine field evaluations (entity.namespace) and user EUID into a single EVAL
   // to prevent the ES|QL optimizer from pruning the intermediate entity.namespace column.
-  const userFieldEvaluationsEsql = getFieldEvaluationsEsql('user');
+  const userFieldEvaluationsEsql = getFieldEvaluationsEsql(getBuiltInEntityDefinition('user'));
 
   // Compute EUIDs for typed entity types (excludes generic — falls back to entity.id)
   const typedEntityTypes = ALL_ENTITY_TYPES.filter((t) => t !== 'generic');
@@ -244,7 +246,7 @@ const buildV2ActorResolution = (): string => {
     evalParts.push(userFieldEvaluationsEsql);
   }
   typedEntityTypes.forEach((type) => {
-    evalParts.push(getEuidEsqlEvaluation(type, `_actor_${type}_euid`));
+    evalParts.push(getEuidEsqlEvaluation(getBuiltInEntityDefinition(type), `_actor_${type}_euid`));
   });
 
   // Use raw entity.id directly (not saved variable) since buildSaveSourceFieldsEsql
@@ -396,6 +398,17 @@ const buildActorSourceFieldsEsql = (): string =>
 const buildTargetSourceFieldsEsql = (): string =>
   buildSourceFieldsJson(GRAPH_TARGET_EUID_SOURCE_FIELDS, 'targetEntityId');
 
+// Pinned output column -> source column, one per role. `pinnedEvent` is for pinning by document:
+// the API accepts event/alert document `_id`s in `pinnedIds`, and pinning an event isolates its own
+// row, so its actor and target become single nodes. The UI does not send document ids yet; the
+// behavior is covered by the FTR test "should pin an event by document id and pin related
+// entities" (x-pack/solutions/security/test/cloud_security_posture_api/routes/graph.ts).
+const EVENTS_PINNED_COLUMNS = {
+  pinnedEvent: '_id',
+  pinnedActor: 'actorEntityId',
+  pinnedTarget: 'targetEntityId',
+} as const;
+
 const buildEsqlQuery = ({
   indexPatterns,
   originEventIds,
@@ -405,10 +418,14 @@ const buildEsqlQuery = ({
   integrationRuntimeEvalsEnabled,
   showUnknownTarget,
 }: BuildEsqlQueryParams): string => {
-  // TODO: switch back to LOAD once ES|QL supports accessing subfields of flattened-type
-  // parents under unmapped_fields="LOAD" (currently throws verification_exception for fields
-  // like m365_defender.event.additional_fields.*, snyk.audit_logs.content.*,
-  // greenhouse.audit.event.meta.name, cisco_meraki.*.vap).
+  // NULLIFY is used because LOAD rejects dotted references to subfields of flattened fields on ES
+  // versions that cannot read them. The few integration fields that live in flattened objects
+  // (m365_defender.event.additional_fields, snyk.audit_logs.content, greenhouse.audit.event.meta,
+  // cisco_meraki.*.vap) are read with COALESCE(<root>.<key>, FIELD_EXTRACT(<root>, "<key>")): the
+  // dotted path covers indices that map the key as a regular field, FIELD_EXTRACT covers flattened
+  // mappings on ES versions where the dotted path resolves to null. ES|QL reads keys of flattened
+  // fields by dotted path from https://github.com/elastic/elasticsearch/pull/164665 (behind the
+  // esql_flattened_subfields feature flag, on in snapshot builds only).
   // When LOAD is restored, keep the global user.id cast below and add similar casts for any
   // other field known to be mapped with the wrong type in some integration index.
   // See NULLIFY_WORKAROUNDS.md for the full revert checklist and the user.id audit results.
@@ -443,7 +460,7 @@ ${buildV2TargetResolution()}
 ${buildSaveSourceFieldsEsql()}
 | MV_EXPAND actorEntityId
 | MV_EXPAND targetEntityId
-${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
+${buildPinnedEsql(EVENTS_PINNED_COLUMNS, pinnedIds)}
 // sourceFields is nested inside "entity" so these strings are schema-valid as-is.
 // rebuildDocData rewrites doc.entity with enrichment data (reading sourceFields from entity.sourceFields),
 // but if JSON parsing fails it returns the raw string unchanged — which must already pass validation.
@@ -460,7 +477,7 @@ ${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
 // Per-target → source-document mapping ("<targetEntityId>\\n<_id>"), collected via VALUES so
 // that after STATS drops targetEntityId from the group key we can still attribute each target
 // to the document(s) that referenced it. regroupEvents uses this to compute each target-type
-// group's own docIds, which keeps label nodes split by document exactly as they would be if the
+// group's own docIds, which keeps event nodes split by document exactly as they would be if the
 // query still grouped by targetEntityId.
 | EVAL targetDocMap = CONCAT(COALESCE(targetEntityId, ""), "\\n", _id)
 // Map host and source values to enriched contextual data
@@ -502,11 +519,12 @@ ${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
         : ''
     }
   "}")
-// Pre-aggregate by the dimensions available WITHOUT entity-store enrichment:
-// action, isOrigin/isOriginAlert/pinned. Actor/target entity IDs and type/sub-type
-// are NOT used here as group keys — IDs are collected via VALUES() and type/sub-type
-// are not available (entity-store join is CPS-unsafe). The follow-up enrichment query
-// supplies type/sub-type and regroupEvents performs the final type-level merge in TypeScript.
+// Pre-aggregate by the dimensions available WITHOUT entity-store enrichment: action,
+// isOrigin/isOriginAlert and one pinned column per role (pinnedEvent/pinnedActor/pinnedTarget).
+// Actor/target entity IDs and type/sub-type are NOT used here as group keys — IDs are collected
+// via VALUES() and type/sub-type are not available (entity-store join is CPS-unsafe). The
+// follow-up enrichment query supplies type/sub-type and regroupEvents performs the final
+// type-level merge in TypeScript.
 | STATS badge = COUNT_DISTINCT(_id),
   isAlert = MV_MAX(VALUES(isAlert)),
   docs = VALUES(docData),
@@ -523,8 +541,10 @@ ${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
     BY action,
       isOrigin,
       isOriginAlert,
-      pinned
-| EVAL pinnedSort = CASE(pinned IS NULL, 1, 0)
+      pinnedEvent,
+      pinnedActor,
+      pinnedTarget
+${buildPinnedSortEsql(Object.keys(EVENTS_PINNED_COLUMNS))}
 | SORT action DESC, pinnedSort ASC, isOrigin
 | LIMIT 1000
 | DROP pinnedSort`;

@@ -1,0 +1,53 @@
+overlay: 1.0.0
+info:
+  title: Mimecast Cloud Gateway API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/api/message-finder/search'].post.requestBody.content['application/json'].schema.properties.data.items.properties.route.enum
+    description: 'cloudgateway.yaml declares route as type array with the route names as an enum of the array itself, which no array can match. The names are the allowed values of the items (the next action).'
+    remove: true
+  - target: $.paths['/api/message-finder/search'].post.requestBody.content['application/json'].schema.properties.data.items.properties.route
+    description: 'route is a list of route names: all, internal, outbound, inbound, external (the enum the published spec puts on the array). Live 2026-12-11: route [inbound, outbound] was accepted (HTTP 200, empty fail list).'
+    update:
+      items:
+        type: string
+        enum: [all, internal, outbound, inbound, external]
+  - target: $.paths['/api/message-finder/search'].post.requestBody.content['application/json'].schema.properties.data.items.properties.status.enum
+    description: 'cloudgateway.yaml declares status as type array with the status names as an enum of the array itself, which no array can match. The names are the allowed values of the items (the next action).'
+    remove: true
+  - target: $.paths['/api/message-finder/search'].post.requestBody.content['application/json'].schema.properties.data.items.properties.status
+    description: 'status is a list of message statuses (the enum the published spec puts on the array). Live 2026-12-11: status [delivery, held, accepted] was accepted (HTTP 200, empty fail list).'
+    update:
+      items:
+        type: string
+        enum: [processing, delivery, system, held, accepted, bulk_processing, bulk_delivery, bounced, deferred, rejected, archived]
+  - target: $.paths['/policy-management/cloud-gateway/v1/blocked-senders/policies'].get.responses['200'].content['application/json'].schema.properties
+    description: 'policymanagement.yaml names the list definitions and has no paging fields. Live 2026-12-11 (GET .../blocked-senders/policies?pageSize=1): the answer holds policies (the policy objects) and meta.nextPage (the token for pageToken).'
+    update:
+      policies:
+        type: array
+        items:
+          type: object
+      meta:
+        type: object
+        properties:
+          nextPage:
+            type: string
+  - target: $.paths['/directory/cloud-gateway/v1/groups'].get.parameters[?@.name == 'source' || @.name == 'query']
+    description: 'userandgroupmanagement.yaml declares source and query in: path, but the path has no such segment. Live 2026-12-14: they are query parameters (?source=bogus answers 400 err_invalid_source, ?query=test narrows the list).'
+    update:
+      in: query
+  - target: $.paths['/directory/cloud-gateway/v1/groups','/directory/cloud-gateway/v1/groups/{group_id}/members'].get.responses['200'].content['application/json'].schema.properties
+    description: 'userandgroupmanagement.yaml has no paging fields in the list answers. Live 2026-12-14 (GET .../groups?pageSize=10): the answer holds meta.nextPage (the token for pageToken) and meta.previousPage.'
+    update:
+      meta:
+        type: object
+        properties:
+          nextPage:
+            type: string
+          previousPage:
+            type: string
+  - target: $.paths['/email/cloud-gateway/v1/managed-senders/recipients/{recipient_email}/bulk-delete'].post.parameters[?@.name == 'RECIPIENT_EMAIL']
+    description: 'cloudgateway.yaml names the path parameter RECIPIENT_EMAIL, but the path template is {recipient_email}, so no request can satisfy the spec. The parameter is the recipient address in the path.'
+    update:
+      name: recipient_email

@@ -17,6 +17,7 @@ project:
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/security/server-internal
 dependsOn:
+  - '@kbn/ols'
   - '@kbn/core-security-server'
   - '@kbn/logging'
   - '@kbn/core-base-server-internal'
@@ -27,6 +28,8 @@ dependsOn:
   - '@kbn/config'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/config-mocks'
+  - '@kbn/core-spaces-common'
+  - '@kbn/std'
 tags:
   - shared-server
   - package
@@ -38,6 +41,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -8,7 +8,7 @@
 import React, { useMemo } from 'react';
 import { EuiEmptyPrompt } from '@elastic/eui';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
-import { useFetchEpisodeEventsQuery } from '../../hooks/use_fetch_episode_events_query';
+import { useEpisodeTimelineSourceRows } from '../../hooks/use_episode_timeline_source_rows';
 import { useFetchEpisodeActionsHistoryQuery } from '../../hooks/use_fetch_episode_actions_history_query';
 import { useBulkGetProfiles } from '../../hooks/use_bulk_get_profiles';
 import type { AlertEpisodeDetailsServices } from './types';
@@ -23,19 +23,23 @@ import * as i18n from './timeline/translations';
 
 export interface AlertEpisodeTimelineSectionProps {
   episodeId: string;
+  seriesId: string | null | undefined;
   groupHash: string | undefined;
-  services: Pick<AlertEpisodeDetailsServices, 'data' | 'spaces' | 'userProfile'>;
+  services: Pick<AlertEpisodeDetailsServices, 'data' | 'notifications' | 'spaces' | 'userProfile'>;
 }
 
 export const AlertEpisodeTimelineSection = ({
   episodeId,
+  seriesId,
   groupHash,
   services,
 }: AlertEpisodeTimelineSectionProps) => {
-  const { data: eventRows = [], isLoading: isLoadingEventRows } = useFetchEpisodeEventsQuery({
-    episodeId,
-    services,
-  });
+  const {
+    statusRows,
+    severityRows,
+    collapsedEventLimit,
+    isLoading: isLoadingSourceRows,
+  } = useEpisodeTimelineSourceRows({ episodeId, services });
 
   const {
     entries: actionEntries,
@@ -45,18 +49,19 @@ export const AlertEpisodeTimelineSection = ({
     isFetchingNextPage,
   } = useFetchEpisodeActionsHistoryQuery({
     episodeId,
+    seriesId,
     groupHash,
     services,
   });
 
-  const isLoading = isLoadingEventRows || isLoadingActionEntries;
+  const isLoading = isLoadingSourceRows || isLoadingActionEntries;
 
   const actorUids = useMemo(
     () => [
       ...new Set(
         actionEntries.flatMap((e) => {
           const uids: string[] = [];
-          if (e.actor) uids.push(e.actor);
+          if (e.actor.profile_uid) uids.push(e.actor.profile_uid);
           if (e.assignee_uid) uids.push(e.assignee_uid);
           return uids;
         })
@@ -80,9 +85,12 @@ export const AlertEpisodeTimelineSection = ({
     return map;
   }, [profiles]);
 
-  const stateChangeEntries = useMemo(() => deriveStateChangeEntries(eventRows), [eventRows]);
+  const stateChangeEntries = useMemo(() => deriveStateChangeEntries(statusRows), [statusRows]);
 
-  const severityChangeEntries = useMemo(() => deriveSeverityChangeEntries(eventRows), [eventRows]);
+  const severityChangeEntries = useMemo(
+    () => deriveSeverityChangeEntries(severityRows),
+    [severityRows]
+  );
 
   const mergedEntries = useMemo(
     () => mergeTimelineEntries(stateChangeEntries, severityChangeEntries, actionEntries),
@@ -110,6 +118,7 @@ export const AlertEpisodeTimelineSection = ({
     <AlertEpisodeTimeline
       entries={mergedEntries}
       profilesMap={profilesMap}
+      collapsedEventLimit={collapsedEventLimit}
       onLoadMore={fetchNextPage}
       hasMore={hasNextPage}
       isLoadingMore={isFetchingNextPage}

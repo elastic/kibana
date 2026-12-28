@@ -48,11 +48,11 @@ const existingSpec = JSON.stringify({
 });
 
 const createMockLogger = (): Logger =>
-  ({ debug: jest.fn(), error: jest.fn(), info: jest.fn(), warn: jest.fn() } as unknown as Logger);
+  ({ debug: jest.fn(), error: jest.fn(), info: jest.fn(), warn: jest.fn() }) as unknown as Logger;
 
 describe('recover_esql end-to-end (real build_config + real graph)', () => {
   const events = {} as ToolEventEmitter;
-  const esClient = { asCurrentUser: {} } as IScopedClusterClient;
+  const esClient = { asCurrentUser: {}, asInternalUser: {} } as IScopedClusterClient;
 
   let logger: Logger;
   let invoke: jest.Mock;

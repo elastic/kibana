@@ -172,6 +172,7 @@ Scout configs share servers. Anything your suite creates or changes can affect t
 - **Own your time window.** Fixed timestamps are shared state too. If two suites ingest into the same date range, each suite's time-bounded queries see the other's documents. Pick a suite-unique range.
 - **Delete the resource, not just the record of it.** Deleting a saved object that points at an API key, task, execution, or pipeline doesn't release the underlying resource. Tear down through the API that owns it.
 - **Revert behavior-changing state.** Undo settings, feature flags, and index/component templates in teardown. They change how the cluster behaves for whatever runs next.
+- **Don't leave server work running.** A page or an API call can start work that outlives the test, such as a Fleet package install, and it keeps the shared servers busy while the next suite runs. If the test doesn't need that work, stub the request that starts it. If it does, wait for it to finish and remove what it created in teardown.
 
 Clean up in the right place:
 
@@ -311,7 +312,7 @@ test('returns 403 when missing read privilege', async ({ apiClient }) => {
 
 ## Organize test suites by role and user flow [organize-test-suites-by-role-and-user-flow]
 
-Prefer “one role + one flow per file” and keep spec files small — roughly 4–5 short tests, or 2–3 when scenarios are longer (lean toward the lower end once any single scenario runs longer than ~30s). The test runner balances work at the spec-file level, so small files parallelize better (an oversized file becomes a single-worker bottleneck) and limit blast radius: skipping one flaky test drops only its small group rather than a whole large suite. See [parallel execution](../testing/parallelism.md). Put shared login/navigation in `beforeEach`.
+Prefer “one role + one flow per file.” Judge suite size by **spec duration**, not a test-count cap. Most Scout specs finish within about a minute. The test runner balances work at the spec-file level, so a longer file becomes a single-worker bottleneck and a larger skip blast radius. See [parallel execution](../testing/parallelism.md). Put shared login/navigation in `beforeEach`. A small `for` loop or shared describe helper that is still one role + one flow can stay in one file — split when the generated suite is large or the rows are different flows.
 
 :::::{dropdown} Example
 
@@ -344,7 +345,7 @@ globalSetupHook('Load shared test data (if needed)', async ({ esArchiver, log })
 });
 ```
 
-✔️ **Do:** revert suite-wide state in `global.teardown.ts` so it doesn't leak into other configs:
+✔️ **Do:** revert suite-wide state in `global.teardown.ts` so it doesn't leak into other configs. The feature-flag example restores a previous configured value of `false`. If the test introduced an override where none existed, use `null` to remove it instead. See [Feature flags](./feature-flags.md#scout-feature-flags-runtime):
 
 ```ts
 globalTeardownHook('Reset shared Kibana state', async ({ kbnClient, apiServices, log }) => {
@@ -548,8 +549,9 @@ test.beforeEach(async ({ browserAuth }) => {
 await browserAuth.loginAsViewer();
 
 // custom role for finer-grained control
-await browserAuth.loginWithCustomRole('logs_analyst', {
+await browserAuth.loginWithCustomRole({
   elasticsearch: {
+    cluster: [],
     indices: [{ names: ['logs-*'], privileges: ['read'] }],
   },
   kibana: [{ spaces: ['*'], base: [], feature: { discover: ['read'] } }],

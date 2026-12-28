@@ -7,7 +7,6 @@
 
 import { esql, type ComposerSortShorthand } from '@elastic/esql';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import { isStoredFeatureKnowledgeIndicator, isStoredQueryKnowledgeIndicator } from '../data_stream';
 import {
   combineWhere,
@@ -26,15 +25,17 @@ import {
   KI_TYPE_QUERY,
   QUERY_RULE_ID,
   QUERY_RULE_BACKED,
-  QUERY_TYPE,
-  STREAM_NAME,
+  SOURCE_ID,
   TYPE,
+  type KnowledgeIndicatorType,
 } from '../fields';
 import { fromStoredFeature, fromStoredQuery } from './serializers';
 import { StatusError } from '../../errors/status_error';
-import type { RevisionReader } from './revision_reader';
+import type { LatestRevisionCursor, RevisionReader } from './revision_reader';
 import type { LatestSourceWhereCondition } from '../../significant_events/latest_source_query';
 import type { RuleUnbackedFilter } from './types';
+
+export type TopologyFeaturePageCursor = LatestRevisionCursor;
 
 function ruleUnbackedPostGroupingWhere(
   filter: RuleUnbackedFilter | undefined
@@ -50,11 +51,91 @@ function ruleUnbackedPostGroupingWhere(
   }
 }
 
+/**
+ * Read side of the knowledge indicator store. Every method is scoped to the
+ * space of the injected `RevisionReader`, including the ones that take no
+ * source id (`getRuleBackedQueryLinks`, `getPromotableUnbackedQueries`,
+ * `findFeaturesByIds`): "all sources" means all sources in that space.
+ */
 export class IndicatorReader {
   constructor(private readonly revisionReader: RevisionReader) {}
 
+  countKnowledgeIndicators(type: KnowledgeIndicatorType): Promise<number> {
+    return this.revisionReader.countLatestRevisions(inPredicate(TYPE, [type]), IS_NOT_DELETED);
+  }
+
+  /** Distinct live entity slugs, matching the entities `getFeatures` returns but without its limit. */
+  countEntities(sourceIds: string[]): Promise<number> {
+    if (sourceIds.length === 0) {
+      return Promise.resolve(0);
+    }
+
+    const where = combineWhere(
+      inPredicate(TYPE, [KI_TYPE_FEATURE]),
+      inPredicate(SOURCE_ID, sourceIds)
+    );
+    const postGroupingWhere = combineWhere(
+      IS_NOT_DELETED,
+      IS_NOT_EXCLUDED,
+      IS_NOT_EXPIRED,
+      inPredicate(FEATURE_TYPE, ['entity'])
+    );
+
+    return this.revisionReader.countLatestRevisions(where, postGroupingWhere, FEATURE_SLUG);
+  }
+
+  countFeatures(sourceIds: string[]): Promise<number> {
+    if (sourceIds.length === 0) {
+      return Promise.resolve(0);
+    }
+
+    const where = combineWhere(
+      inPredicate(TYPE, [KI_TYPE_FEATURE]),
+      inPredicate(SOURCE_ID, sourceIds)
+    );
+    const postGroupingWhere = combineWhere(IS_NOT_DELETED, IS_NOT_EXCLUDED, IS_NOT_EXPIRED);
+
+    return this.revisionReader.countLatestRevisions(where, postGroupingWhere);
+  }
+
+  countUnbackedQueries(sourceIds: string[]): Promise<number> {
+    if (sourceIds.length === 0) {
+      return Promise.resolve(0);
+    }
+
+    const where = combineWhere(
+      inPredicate(TYPE, [KI_TYPE_QUERY]),
+      inPredicate(SOURCE_ID, sourceIds)
+    );
+    const postGroupingWhere = combineWhere(
+      IS_NOT_DELETED,
+      IS_NOT_EXPIRED,
+      ruleUnbackedPostGroupingWhere('only')
+    );
+
+    return this.revisionReader.countLatestRevisions(where, postGroupingWhere);
+  }
+
+  countRuleBackedQueries(sourceIds: string[]): Promise<number> {
+    if (sourceIds.length === 0) {
+      return Promise.resolve(0);
+    }
+
+    const where = combineWhere(
+      inPredicate(TYPE, [KI_TYPE_QUERY]),
+      inPredicate(SOURCE_ID, sourceIds)
+    );
+    const postGroupingWhere = combineWhere(
+      IS_NOT_DELETED,
+      IS_NOT_EXPIRED,
+      esql.exp`${esql.col(QUERY_RULE_BACKED)} == true`
+    );
+
+    return this.revisionReader.countLatestRevisions(where, postGroupingWhere);
+  }
+
   async getFeatures(
-    streams: string | string[],
+    sources: string | string[],
     options: {
       type?: string[];
       excludedType?: string[];
@@ -67,8 +148,8 @@ export class IndicatorReader {
       sort?: ComposerSortShorthand[];
     } = {}
   ): Promise<{ hits: Feature[] }> {
-    const streamNames = Array.isArray(streams) ? streams : [streams];
-    if (streamNames.length === 0) {
+    const sourceIds = Array.isArray(sources) ? sources : [sources];
+    if (sourceIds.length === 0) {
       return { hits: [] };
     }
 
@@ -89,7 +170,7 @@ export class IndicatorReader {
 
     const where = combineWhere(
       inPredicate(TYPE, [KI_TYPE_FEATURE]),
-      inPredicate(STREAM_NAME, streamNames),
+      inPredicate(SOURCE_ID, sourceIds),
       inPredicate(ID, options.id ?? [])
     );
 
@@ -113,10 +194,51 @@ export class IndicatorReader {
     return { hits };
   }
 
-  async getExcludedFeatures(stream: string): Promise<{ hits: Feature[] }> {
+  async getTopologyFeaturesPage({
+    sourceIds,
+    featureTypes,
+    asOf,
+    after,
+    size,
+  }: {
+    sourceIds: string[];
+    featureTypes: string[];
+    asOf: string;
+    after?: TopologyFeaturePageCursor;
+    size: number;
+  }): Promise<{ hits: Feature[]; nextCursor?: TopologyFeaturePageCursor }> {
+    if (sourceIds.length === 0) {
+      return { hits: [] };
+    }
+
     const where = combineWhere(
       inPredicate(TYPE, [KI_TYPE_FEATURE]),
-      inPredicate(STREAM_NAME, [stream])
+      inPredicate(SOURCE_ID, sourceIds)
+    );
+    const postGroupingWhere = combineWhere(
+      IS_NOT_DELETED,
+      IS_NOT_EXCLUDED,
+      esql.exp`expires_at IS NULL OR expires_at >= TO_DATETIME(${esql.str(asOf)})`,
+      inPredicate(FEATURE_TYPE, featureTypes)
+    );
+    const { hits, nextCursor } = await this.revisionReader.fetchLatestRevisionsPage({
+      where,
+      postGroupingWhere,
+      asOf,
+      after,
+      size,
+    });
+
+    return {
+      hits: hits.filter(isStoredFeatureKnowledgeIndicator).map(fromStoredFeature),
+      ...(nextCursor ? { nextCursor } : {}),
+    };
+  }
+
+  async getExcludedFeatures(sourceId: string): Promise<{ hits: Feature[] }> {
+    const where = combineWhere(
+      inPredicate(TYPE, [KI_TYPE_FEATURE]),
+      inPredicate(SOURCE_ID, [sourceId])
     );
     const docs = await this.revisionReader.fetchLatestRevisions(
       where,
@@ -127,8 +249,39 @@ export class IndicatorReader {
     return { hits };
   }
 
-  async getFeature(stream: string, id: string): Promise<Feature> {
-    const { hits } = await this.getFeatures(stream, { id: [id] });
+  async getFeatureSourcesBySlug(
+    sourceIds: string[],
+    featureType: string,
+    slugs: string[]
+  ): Promise<Map<string, string[]>> {
+    const bySlug = new Map<string, string[]>();
+    if (sourceIds.length === 0 || slugs.length === 0) {
+      return bySlug;
+    }
+    // Tombstones carry no `feature.*` fields: filtering on them before the latest-per-group pick
+    // would resurface deleted features through their previous revision.
+    const docs = await this.revisionReader.fetchLatestRevisions(
+      combineWhere(inPredicate(SOURCE_ID, sourceIds), inPredicate(TYPE, [KI_TYPE_FEATURE])),
+      combineWhere(
+        IS_NOT_DELETED,
+        IS_NOT_EXCLUDED,
+        IS_NOT_EXPIRED,
+        inPredicate(FEATURE_TYPE, [featureType]),
+        inPredicate(FEATURE_SLUG, slugs)
+      )
+    );
+    for (const doc of docs) {
+      if (!isStoredFeatureKnowledgeIndicator(doc)) continue;
+      const slug = doc.feature.slug;
+      const sources = bySlug.get(slug) ?? [];
+      if (!sources.includes(doc['source.id'])) sources.push(doc['source.id']);
+      bySlug.set(slug, sources);
+    }
+    return bySlug;
+  }
+
+  async getFeature(sourceId: string, id: string): Promise<Feature> {
+    const { hits } = await this.getFeatures(sourceId, { id: [id] });
     if (hits.length === 0) {
       throw new StatusError(`Feature ${id} not found`, 404);
     }
@@ -136,68 +289,51 @@ export class IndicatorReader {
   }
 
   /**
-   * Pure ES|QL probe: returns the timestamp of the most recent **active**
-   * feature revision for a stream (neither tombstoned nor excluded), optionally
-   * scoped to a set of feature types.
-   *
-   * Only active revisions are counted on purpose, so a `null` result reliably
-   * signals an empty active set for the requested types. `shouldIdentifyFeatures`
-   * relies on this in two ways: a `null` inferred result forces re-identification
-   * (empty or user-wiped set), while the computed-type timestamp drives the
-   * recency throttle. Note that this probe does **not** filter on `expires_at`,
-   * so it includes durable (`expires_at IS NULL`) revisions that keep-alive
-   * re-stamps — callers that need a keep-alive-immune signal must scope to types
-   * that are always expiring (e.g. `COMPUTED_FEATURE_TYPES`).
+   * Returns the newest timestamp among active latest feature revisions for a
+   * source, optionally scoped to a set of feature types. A latest revision
+   * must be live, included, and unexpired to count.
    */
   async getLatestRevisionTimestamp(
-    stream: string,
+    sourceId: string,
     options: { types?: string[] } = {}
   ): Promise<{ '@timestamp': string } | null> {
-    const featureTypesFilter = options.types?.length
-      ? inPredicate(FEATURE_TYPE, options.types)
-      : undefined;
+    const featureTypesFilter = inPredicate(FEATURE_TYPE, options.types ?? []);
     const where = combineWhere(
       inPredicate(TYPE, [KI_TYPE_FEATURE]),
-      inPredicate(STREAM_NAME, [stream])
+      inPredicate(SOURCE_ID, [sourceId])
     );
 
-    const docs = await this.revisionReader.fetchLatestRevisions(
+    const timestamp = await this.revisionReader.fetchLatestRevisionTimestamp(
       where,
       combineWhere(IS_NOT_DELETED, IS_NOT_EXCLUDED, IS_NOT_EXPIRED, featureTypesFilter)
     );
-    if (docs.length === 0) return null;
-
-    const latest = docs.reduce((best, current) =>
-      current['@timestamp'] > best['@timestamp'] ? current : best
-    );
-    return { '@timestamp': latest['@timestamp'] };
+    return timestamp === null ? null : { '@timestamp': timestamp };
   }
 
   async getQueryLinks(
-    streamNames: string[],
+    sourceIds: string[],
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
       queryIds?: string[];
-      queryTypes?: string[];
       ruleIds?: string[];
       minSeverityScore?: number;
       includeExpired?: boolean;
     }
   ): Promise<QueryLink[]> {
+    if (sourceIds.length === 0) {
+      return [];
+    }
     const minSeverityFilter =
       typeof filters?.minSeverityScore === 'number'
         ? esql.exp`\`query.severity_score\` >= ${filters.minSeverityScore}`
         : undefined;
-    const queryTypesFilter = filters?.queryTypes?.length
-      ? inPredicate(QUERY_TYPE, filters.queryTypes)
-      : undefined;
     const ruleIdsFilter = filters?.ruleIds?.length
       ? inPredicate(QUERY_RULE_ID, filters.ruleIds)
       : undefined;
 
     const where = combineWhere(
       inPredicate(TYPE, [KI_TYPE_QUERY]),
-      inPredicate(STREAM_NAME, streamNames),
+      inPredicate(SOURCE_ID, sourceIds),
       inPredicate(ID, filters?.queryIds ?? [])
     );
 
@@ -205,7 +341,6 @@ export class IndicatorReader {
       IS_NOT_DELETED,
       filters?.includeExpired ? undefined : IS_NOT_EXPIRED,
       ruleUnbackedPostGroupingWhere(filters?.ruleUnbacked ?? 'exclude'),
-      queryTypesFilter,
       ruleIdsFilter,
       minSeverityFilter
     );
@@ -214,34 +349,34 @@ export class IndicatorReader {
     return docs.filter(isStoredQueryKnowledgeIndicator).map(fromStoredQuery);
   }
 
-  async getStreamToQueryLinksMap(
-    streamNames: string[],
+  async getSourceToQueryLinksMap(
+    sourceIds: string[],
     options: { includeExpired?: boolean } = {}
   ): Promise<Record<string, QueryLink[]>> {
-    const links = await this.getQueryLinks(streamNames, {
+    const links = await this.getQueryLinks(sourceIds, {
       ruleUnbacked: 'include',
       includeExpired: options.includeExpired,
     });
     const result: Record<string, QueryLink[]> = {};
-    for (const name of streamNames) {
-      result[name] = [];
+    for (const sourceId of sourceIds) {
+      result[sourceId] = [];
     }
     for (const link of links) {
-      if (!result[link.stream_name]) {
-        result[link.stream_name] = [];
+      if (!result[link.source_id]) {
+        result[link.source_id] = [];
       }
-      result[link.stream_name].push(link);
+      result[link.source_id].push(link);
     }
     return result;
   }
 
   async bulkGetQueriesByIds(
-    stream: string,
+    sourceId: string,
     ids: string[],
     options: { includeExpired?: boolean } = {}
   ): Promise<QueryLink[]> {
     if (ids.length === 0) return [];
-    return this.getQueryLinks([stream], {
+    return this.getQueryLinks([sourceId], {
       queryIds: ids,
       ruleUnbacked: 'include',
       includeExpired: options.includeExpired,
@@ -260,11 +395,7 @@ export class IndicatorReader {
     return docs.filter(isStoredQueryKnowledgeIndicator).map(fromStoredQuery);
   }
 
-  /**
-   * Returns all unbacked, non-STATS queries across streams. Filtering by
-   * `query.query_type != stats` happens via the post-grouping WHERE so the
-   * latest revision drives the decision.
-   */
+  /** Returns all unbacked queries across sources, judged on the latest revision. */
   async getPromotableUnbackedQueries(filters?: {
     minSeverityScore?: number;
   }): Promise<QueryLink[]> {
@@ -279,7 +410,6 @@ export class IndicatorReader {
       IS_NOT_DELETED,
       IS_NOT_EXPIRED,
       esql.exp`\`query.rule_backed\` == false`,
-      esql.exp`\`query.query_type\` != ${esql.str(QUERY_TYPE_STATS)}`,
       minSeverityFilter
     );
 
@@ -287,21 +417,21 @@ export class IndicatorReader {
     return docs.filter(isStoredQueryKnowledgeIndicator).map(fromStoredQuery);
   }
 
-  async findFeaturesByIds(ids: string[]): Promise<Array<{ id: string; stream_name: string }>> {
+  async findFeaturesByIds(ids: string[]): Promise<Array<{ id: string; source_id: string }>> {
     if (ids.length === 0) return [];
     const where = combineWhere(inPredicate(TYPE, [KI_TYPE_FEATURE]), inPredicate(ID, ids));
     const docs = await this.revisionReader.fetchLatestRevisions(where, IS_NOT_DELETED);
     return docs.filter(isStoredFeatureKnowledgeIndicator).map((doc) => ({
       id: doc.id,
-      stream_name: doc['stream.name'],
+      source_id: doc['source.id'],
     }));
   }
 
   /**
-   * Returns distinct stream names that have at least one active (non-deleted) KI revision.
+   * Returns distinct source ids that have at least one active (non-deleted) KI revision.
    */
-  async getStreamNamesWithKnowledgeIndicators(): Promise<string[]> {
+  async getSourceIdsWithKnowledgeIndicators(): Promise<string[]> {
     const where = inPredicate(TYPE, [KI_TYPE_FEATURE, KI_TYPE_QUERY]);
-    return this.revisionReader.fetchDistinctStreamNames(where, IS_NOT_DELETED);
+    return this.revisionReader.fetchDistinctSourceIds(where, IS_NOT_DELETED);
   }
 }

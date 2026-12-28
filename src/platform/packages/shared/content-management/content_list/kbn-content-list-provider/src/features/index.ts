@@ -19,8 +19,21 @@ export type {
 export { isSortingConfig, isPaginationConfig, isSearchConfig, isFilterFacetConfig } from './types';
 
 // Sorting feature.
-export type { SortField, SortOption, SortingConfig, UseContentListSortReturn } from './sorting';
-export { useContentListSort, DEFAULT_SORT_FIELDS, DEFAULT_INITIAL_SORT } from './sorting';
+export type {
+  SortField,
+  SortOption,
+  SortingConfig,
+  AllowedSorts,
+  UseContentListSortReturn,
+  SortState,
+  SortDirection,
+} from './sorting';
+export {
+  useContentListSort,
+  DEFAULT_SORT_FIELDS,
+  DEFAULT_INITIAL_SORT,
+  getSortFieldDirections,
+} from './sorting';
 
 // Pagination feature.
 export type { PaginationConfig, UseContentListPaginationReturn } from './pagination';

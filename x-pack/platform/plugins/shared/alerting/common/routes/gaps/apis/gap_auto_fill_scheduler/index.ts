@@ -6,6 +6,7 @@
  */
 
 export {
+  validateGapAutoFillSchedulerPayload,
   gapAutoFillSchedulerBodySchema,
   gapAutoFillSchedulerUpdateBodySchema,
   gapAutoFillSchedulerResponseSchema,
@@ -28,6 +29,7 @@ export type {
 } from './types/latest';
 
 export {
+  validateGapAutoFillSchedulerPayload as validateGapAutoFillSchedulerPayloadV1,
   gapAutoFillSchedulerBodySchema as gapAutoFillSchedulerBodySchemaV1,
   gapAutoFillSchedulerUpdateBodySchema as gapAutoFillSchedulerUpdateBodySchemaV1,
   gapAutoFillSchedulerResponseSchema as gapAutoFillSchedulerResponseSchemaV1,

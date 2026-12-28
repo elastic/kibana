@@ -9,7 +9,7 @@
 
 import type { CoreSetup, Plugin } from '@kbn/core/server';
 import type { Filter } from '@kbn/es-query';
-import type { PersistableStateService } from '@kbn/kibana-utils-plugin/common';
+import type { PersistableStateService } from '@kbn/kibana-utils-common';
 import { querySavedObjectType } from '../saved_objects';
 import * as queryPersistableState from '../../common/query/persistable_state';
 import * as filtersPersistableState from '../../common/query/filters/persistable_state';

@@ -14,11 +14,12 @@ import {
   apiHasPinnedPanels,
   apiHasSections,
   panelIsRelatedByGlobalFilters,
-  apiPublishesViewMode,
   fetch$,
   initializeRelatedPanels,
   initializeStateApi,
   useBatchedPublishingSubjects,
+  getViewModeSubject,
+  type ViewMode,
 } from '@kbn/presentation-publishing';
 import { DEFAULT_RANGE_SLIDER_STATE, RANGE_SLIDER_CONTROL } from '@kbn/controls-constants';
 import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
@@ -36,7 +37,7 @@ import { initializeRangeControlSelections } from './range_control_selections';
 import { RangeSliderStrings } from './range_slider_strings';
 import type { RangeSliderControlApi } from './types';
 import { editorComparators, initializeEditorStateManager } from './editor_state_manager';
-import { buildFilter } from './utils/filter_utils';
+import { buildFilter, hasSelection } from './utils/filter_utils';
 import { getPlacementHints, LAYOUT_CONSTRAINTS } from '../../constants';
 
 export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
@@ -46,6 +47,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
   return {
     type: RANGE_SLIDER_CONTROL,
     getPlacementHints,
+    isAwaitingFilters: (state) => Boolean(state.required && !hasSelection(state.value)),
     layoutConstraints: LAYOUT_CONSTRAINTS,
     buildEmbeddable: async ({ initialState, finalizeApi, uuid, parentApi }) => {
       const state = initialState;
@@ -63,8 +65,9 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
         typeDisplayName: RangeSliderStrings.control.getDisplayName(),
         state,
         parentApi,
-        willHaveInitialFilter: state.value !== undefined,
-        getInitialFilter: (dataView) => buildFilter(dataView, uuid, state),
+        willHaveInitialFilter: hasSelection(state.value),
+        getInitialFilter: (dataSource, fieldName) =>
+          buildFilter(dataSource, uuid, { ...state, field_name: fieldName }),
         editorStateManager,
       });
 
@@ -112,16 +115,11 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
       const controlFetch$ = fetch$({ uuid, parentApi });
       const { minMax$: minMaxObservable$, cancelRequests: cancelMinMaxRequests } = minMax$({
         controlFetch$,
-        dataViews$: dataControlManager.api.dataViews$,
+        dataSources$: dataControlManager.api.dataSources$,
         fieldName$: dataControlManager.api.fieldName$,
-        esqlQuery$: dataControlManager.api.esqlQuery$,
-        valuesSource$: dataControlManager.api.valuesSource$,
+        valuesSourceFetchPlan$: dataControlManager.api.valuesSourceFetchPlan$,
         useGlobalFilters$: dataControlManager.api.useGlobalFilters$,
         setIsLoading: (isLoading: boolean) => {
-          // clear previous loading error on next loading start
-          if (isLoading && dataControlManager.api.blockingError$.value) {
-            dataControlManager.api.setBlockingError(undefined);
-          }
           loadingMinMax$.next(isLoading);
         },
       });
@@ -163,19 +161,17 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
           dataLoading$.next(isLoading);
         });
 
-      // Clear state when the field changes
-      const fieldChangedSubscription = combineLatest([
-        dataControlManager.api.fieldName$,
-        dataControlManager.api.dataViewId$,
-      ])
-        .pipe(skip(1))
-        .subscribe(() => {
+      // Clear state when the user picks another source or field
+      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceChange$.subscribe(
+        () => {
           editorStateManager.api.setStep(DEFAULT_RANGE_SLIDER_STATE.step);
           selections.setValue(undefined);
-        });
+        }
+      );
 
       const max$ = new BehaviorSubject<number | undefined>(undefined);
       const min$ = new BehaviorSubject<number | undefined>(undefined);
+      let minMaxError: Error | undefined;
       const minMaxSubscription = minMaxObservable$.subscribe(
         ({
           error,
@@ -187,7 +183,17 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
           max: number | undefined;
         }) => {
           if (error) {
+            // a cancelled request is not a failure - don't set a blocking error
+            if (error.name === 'AbortError') return;
+            minMaxError = error;
             dataControlManager.api.setBlockingError(error);
+          } else if (minMaxError) {
+            // Don't treat a failed control as recovered until it actually is. Only an error set here is
+            // cleared; errors from the data control manager (e.g. missing field) stay
+            if (dataControlManager.api.blockingError$.value === minMaxError) {
+              dataControlManager.api.setBlockingError(undefined);
+            }
+            minMaxError = undefined;
           }
           max$.next(max !== undefined ? Math.ceil(max) : undefined);
           min$.next(min !== undefined ? Math.floor(min) : undefined);
@@ -204,17 +210,17 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
       const sectionId$ = apiHasSections(parentApi) ? parentApi.panelSection$(uuid) : of(undefined);
 
       const outputFilterSubscription = combineLatest([
-        dataControlManager.api.dataViews$,
+        dataControlManager.api.dataSources$,
         dataControlManager.api.fieldName$,
         selections.value$,
         sectionId$,
       ])
         .pipe(debounceTime(0))
-        .subscribe(([dataViews, fieldName, value, sectionId]) => {
-          const dataView = dataViews?.[0];
-          if (!dataView) return;
+        .subscribe(([dataSources, fieldName, value, sectionId]) => {
+          const dataSource = dataSources?.[0];
+          if (!dataSource) return;
 
-          const newFilter = buildFilter(dataView, uuid, {
+          const newFilter = buildFilter(dataSource, uuid, {
             field_name: fieldName,
             value,
             sectionId,
@@ -227,10 +233,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
         selectionHasNoResults$.next(hasNoResults);
       });
 
-      const viewMode$ = apiPublishesViewMode(parentApi)
-        ? parentApi.viewMode$
-        : new BehaviorSubject<boolean>(true);
-
+      const viewMode$ = getViewModeSubject(parentApi) ?? new BehaviorSubject('view' as ViewMode);
       const isPinned = apiHasPinnedPanels(parentApi) ? parentApi.panelIsPinned(uuid) : false;
 
       return {
@@ -247,6 +250,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
             fieldName,
             viewMode,
             label,
+            required,
           ] = useBatchedPublishingSubjects(
             dataLoading$,
             dataControlManager.api.fieldFormatter,
@@ -257,7 +261,8 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
             selections.value$,
             dataControlManager.api.fieldName$,
             viewMode$,
-            dataControlManager.api.label$
+            dataControlManager.api.label$,
+            dataControlManager.api.required$
           );
 
           useEffect(() => {
@@ -279,6 +284,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
               isInvalid={Boolean(value) && selectionHasNoResults}
               isLoading={typeof dataLoading === 'boolean' ? dataLoading : false}
               isEdit={viewMode === 'edit'}
+              isInteractive={viewMode !== 'non-interactive'}
               max={max}
               min={min}
               onChange={selections.setValue}
@@ -288,6 +294,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
               compressed={isCompressed(api)}
               isPinned={isPinned}
               label={label}
+              required={required}
             />
           );
         },

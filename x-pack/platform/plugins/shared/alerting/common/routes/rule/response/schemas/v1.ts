@@ -191,6 +191,7 @@ export const ruleExecutionStatusSchema = schema.object({
           schema.literal(ruleExecutionStatusErrorReasonV1.READ),
           schema.literal(ruleExecutionStatusErrorReasonV1.DECRYPT),
           schema.literal(ruleExecutionStatusErrorReasonV1.EXECUTE),
+          schema.literal(ruleExecutionStatusErrorReasonV1.CONFIGURATION),
           schema.literal(ruleExecutionStatusErrorReasonV1.UNKNOWN),
           schema.literal(ruleExecutionStatusErrorReasonV1.LICENSE),
           schema.literal(ruleExecutionStatusErrorReasonV1.TIMEOUT),
@@ -263,6 +264,7 @@ export const ruleLastRunSchema = schema.object({
           schema.literal(ruleExecutionStatusErrorReasonV1.READ),
           schema.literal(ruleExecutionStatusErrorReasonV1.DECRYPT),
           schema.literal(ruleExecutionStatusErrorReasonV1.EXECUTE),
+          schema.literal(ruleExecutionStatusErrorReasonV1.CONFIGURATION),
           schema.literal(ruleExecutionStatusErrorReasonV1.UNKNOWN),
           schema.literal(ruleExecutionStatusErrorReasonV1.LICENSE),
           schema.literal(ruleExecutionStatusErrorReasonV1.TIMEOUT),
@@ -752,6 +754,20 @@ export const ruleResponseInternalSchema = schema.object(
         },
       })
     ),
+    created_by_profile_uid: schema.maybe(
+      schema.nullable(
+        schema.string({
+          meta: { description: 'The identifier for the profile that created the rule.' },
+        })
+      )
+    ),
+    updated_by_profile_uid: schema.maybe(
+      schema.nullable(
+        schema.string({
+          meta: { description: 'The identifier for the profile that last updated the rule.' },
+        })
+      )
+    ),
     created_at: schema.string({
       meta: {
         description: 'The date and time that the rule was created.',
@@ -769,6 +785,16 @@ export const ruleResponseInternalSchema = schema.object(
             'The owner of the API key that is associated with the rule and used to run background tasks.',
         },
       })
+    ),
+    api_key_owner_profile_uid: schema.maybe(
+      schema.nullable(
+        schema.string({
+          meta: {
+            description:
+              'The identifier for the profile that owns the API key associated with the rule.',
+          },
+        })
+      )
     ),
     api_key_created_by_user: schema.maybe(
       schema.nullable(

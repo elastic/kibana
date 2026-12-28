@@ -20,6 +20,8 @@ If you're using connectors for alerting or case management, you can [create rule
 
 {{kib}} provides connectors for LLM providers, Elastic Stack features, and third-party alerting and case management platforms.
 
+Some connectors support [Quick Connect OAuth 2.0](connectors-kibana/quick-connect-oauth.md), which lets you authorize access without registering your own OAuth app.
+
 ## Required permissions [_required_permissions_2]
 
 Access to connectors is granted based on your privileges to alerting-enabled features. For more information, go to [Security](docs-content://explore-analyze/alerts-cases/alerts/alerting-setup.md#alerting-security).
@@ -111,7 +113,7 @@ When you create a connector, you set a **Connector name** (the display name in {
 
 The **Connector ID** must be unique among connectors available in the current {{kib}} space, including [preconfigured connectors](/reference/connectors-kibana/pre-configured-connectors.md). After you save the connector, the connector ID cannot be changed. To use a different ID, create a new connector with the same type and configuration, choose the new ID, then update rules and other integrations to reference that connector.
 
-To create a connector with the API, use [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id). Send `POST /api/actions/connector` (or `POST /s/<space_id>/api/actions/connector` outside the default space) to let {{kib}} generate an ID, or include the desired ID in the path: `POST /api/actions/connector/<connector_id>`. Custom IDs must follow the same rules as in the UI. They can only be 1–36 characters, and must use lowercase letters, numbers, and hyphens only.
+To create a connector with the API, use [Create a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id). Send `POST /api/actions/connector` (or `POST /s/<space_id>/api/actions/connector` outside the default space) to let {{kib}} generate an ID, or include the desired ID in the path: `POST /api/actions/connector/<connector_id>`. Custom IDs must follow the same rules as in the UI. They can only be 1–36 characters, and must use lowercase letters, numbers, and hyphens only.
 
 ## Managing connectors [connector-management]
 
