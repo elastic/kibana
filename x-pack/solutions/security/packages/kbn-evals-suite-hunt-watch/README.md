@@ -235,10 +235,13 @@ confirmed hit; with a hit it is scored, and the techniques the catalog could not
 out of recall.
 A hunt that needs Tier 1 also fails the run when Tier 1 reports `search_partial` or
 `index_unavailable` and finds no hit. Scores that rest on something found (a hit, a match, a recall
-above 0, the false-hit rate) are still recorded; misses and clean results are not scored.
+above 0, the false-hit rate) are still recorded; misses and clean results are not scored. A recall
+kept this way is a lower bound.
 When all or part of Tier 2 did not run on a report that does not need it, and nothing else was
-lost, the hunt stays measured but has no clean-validity score.
-Known limit: `generation_failed` and `execute_failed` on single behaviours are still scored.
+lost, the hunt stays measured but has no clean-validity score. `catalog_disabled` is the exception:
+it is a fixed configuration, so clean validity scores 0.
+Known limit: on a report that needs Tier 2, `generation_failed`, `execute_failed` and
+`query_ungrounded` on single behaviours are still scored.
 The sweep needs the eval runner's step-based Playwright deadline.
 
 A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
