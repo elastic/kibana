@@ -14,6 +14,7 @@ import {
   type WorkflowExecutionCompletedParams,
   type WorkflowExecutionFailedParams,
   type WorkflowExecutionRunAs,
+  type WorkflowExecutionRunAsMode,
   WorkflowExecutionTelemetryEventTypes,
 } from './types';
 
@@ -60,6 +61,7 @@ const baseWorkflowExecutionSchema: RootSchema<{
   templateVersion?: string;
   templateOrigin?: WorkflowTemplateOrigin;
   runAs: WorkflowExecutionRunAs;
+  runAsMode?: WorkflowExecutionRunAsMode;
   runAsInherited?: boolean;
   ruleId?: string;
   compositionDepth?: number;
@@ -187,6 +189,14 @@ const baseWorkflowExecutionSchema: RootSchema<{
       description:
         'Whose credentials the execution runs with: service_account when it is bound to a service account, user when it runs as the user or API key that triggered or scheduled it.',
       optional: false,
+    },
+  },
+  runAsMode: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Explicit Run as mode: owner, initiator, or service_account. Omitted for legacy user executions without an explicit Run as mode.',
+      optional: true,
     },
   },
   runAsInherited: {

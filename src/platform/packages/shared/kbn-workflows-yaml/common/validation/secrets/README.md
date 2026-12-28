@@ -30,8 +30,8 @@ The server tells the browser that secrets are enabled with the `workflowsSecrets
 
 - **Editor:** a marker of owner `secret-validation` for each broken rule, at the `{{ }}` that breaks
   it, or at the whole text when no single one does, as with a `{% %}` tag. A secret that exists and
-  breaks no rule is highlighted as a valid variable is. References to secrets get no
-  unknown-variable marker.
+  breaks no rule is highlighted as a valid variable is, with its description on hover. References
+  to secrets get no unknown-variable marker.
 - **Save and import:** a broken rule makes the workflow invalid, so it is saved disabled. The
   validation API reports the same problems.
 - **A workflow shared across all spaces:** saving one that uses a secret fails with a

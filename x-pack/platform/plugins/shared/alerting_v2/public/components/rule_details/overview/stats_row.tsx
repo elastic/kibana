@@ -23,7 +23,7 @@ export interface StatsRowProps {
 
 /**
  * Presentational KPI row: evenly distributed {@link EuiStat} cards. Holds no
- * data-shape opinion so it can back both the episode overview (lifecycle
+ * data-shape opinion so it can back both the alert overview (lifecycle
  * metrics) and the signal overview (firing metrics).
  */
 export const StatsRow: React.FC<StatsRowProps> = ({ stats, ['data-test-subj']: dataTestSubj }) => {

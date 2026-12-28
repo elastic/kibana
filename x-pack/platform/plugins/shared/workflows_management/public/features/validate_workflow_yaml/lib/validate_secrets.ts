@@ -6,6 +6,7 @@
  */
 
 import type { Document, LineCounter } from 'yaml';
+import type { SecretMetadata } from '@kbn/secrets';
 import { isValidSecretName } from '@kbn/secrets';
 import { WORKFLOW_VALIDATION_RULES } from '@kbn/workflows';
 import type { SecretExpressionInText, SecretUse, YamlValidationResult } from '@kbn/workflows-yaml';
@@ -40,20 +41,37 @@ const findUnknownNames = ({
     );
 };
 
+/** The expressions of a text, with their ranges in the YAML source. */
 const findSecretExpressions = ({
   yamlString,
-  use: { range },
+  use: { range, text },
 }: {
   yamlString: string;
   use: SecretUse;
-}): SecretExpressionInText[] =>
-  findSecretExpressionsInText(yamlString.slice(range.start, range.end)).map((expression) => ({
+}): SecretExpressionInText[] => {
+  // The first line of a block, `|` or `>`, is not in the text but can have a comment with braces.
+  const source = yamlString
+    .slice(range.start, range.end)
+    .replace(/^[|>].*/, (header) => ' '.repeat(header.length));
+  // Quotes and whitespace can differ between the text and its source, but braces do not: the nth
+  // `{{` or `}}` of one is the nth of the other.
+  const findInSource = ({ braces, textEnd }: { braces: string; textEnd: number }): number => {
+    const nth = text.slice(0, textEnd).split(braces).length - 1;
+    return range.start + source.split(braces, nth).join(braces).length;
+  };
+  return findSecretExpressionsInText(text).map((expression) => ({
     ...expression,
     range: {
-      start: range.start + expression.range.start,
-      end: range.start + expression.range.end,
+      start: findInSource({ braces: '{{', textEnd: expression.range.start + 2 }),
+      end: findInSource({ braces: '}}', textEnd: expression.range.end }) + 2,
     },
   }));
+};
+
+// The editor renders hovers as trusted Markdown with HTML, and any user who manages secrets writes
+// descriptions, so all punctuation is escaped to show them as plain text.
+const describeSecret = ({ description }: SecretMetadata): string | null =>
+  description ? description.replace(/[!-/:-@[-`{-~]/g, '\\$&') : null;
 
 /** The expressions a problem is about, or the whole text when it is about none, as with a tag. */
 const getProblemRanges = ({
@@ -130,6 +148,9 @@ export const validateSecrets = ({
   );
 
   // Until the secrets load, whether a secret exists is not known, so none is shown as valid.
+  const secretsByName = new Map<string, SecretMetadata>(
+    secrets.list?.map((secret) => [secret.name, secret])
+  );
   const validExpressions = secrets.list
     ? uses
         .filter(({ problem }) => !problem)
@@ -139,13 +160,16 @@ export const validateSecrets = ({
 
   return [
     ...problemResults,
-    ...validExpressions.map(({ range }): YamlValidationResult => ({
-      id: `secret-validation-valid-${range.start}`,
-      owner: 'secret-validation',
-      severity: null,
-      message: null,
-      hoverMessage: null,
-      ...toPosition(range),
-    })),
+    ...validExpressions.map(({ names: [name], range }): YamlValidationResult => {
+      const secret = secretsByName.get(name);
+      return {
+        id: `secret-validation-valid-${range.start}`,
+        owner: 'secret-validation',
+        severity: null,
+        message: null,
+        hoverMessage: secret ? describeSecret(secret) : null,
+        ...toPosition(range),
+      };
+    }),
   ];
 };
