@@ -11,7 +11,7 @@ import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { createCoreSetupMock } from '@kbn/core-lifecycle-browser-mocks/src/core_setup.mock';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 import { AutomaticImportService } from './automatic_import_service';
 import type {
   AnalyticsServiceSetup,
@@ -78,14 +78,14 @@ describe('AutomaticImportSetupService', () => {
   let mockSavedObjectsClient: SavedObjectsClient;
   let mockTaskManagerSetup: jest.Mocked<TaskManagerSetupContract>;
   let mockTaskManagerStart: jest.Mocked<TaskManagerStartContract>;
-  let mockCoreSetup: ReturnType<typeof createCoreSetupMock>;
+  let mockCoreSetup: ReturnType<typeof coreLifecycleMock.createCoreSetup>;
 
   beforeEach(() => {
     jest.clearAllMocks();
     mockLoggerFactory = loggerMock.create();
     mockSavedObjectsSetup = savedObjectsServiceMock.createSetupContract();
     mockSavedObjectsClient = savedObjectsClientMock.create() as unknown as SavedObjectsClient;
-    mockCoreSetup = createCoreSetupMock();
+    mockCoreSetup = coreLifecycleMock.createCoreSetup();
 
     // Mock TaskManager contracts
     mockTaskManagerSetup = {

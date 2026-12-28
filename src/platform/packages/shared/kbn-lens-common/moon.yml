@@ -67,7 +67,7 @@ dependsOn:
   - '@kbn/palettes'
   - '@kbn/esql-language'
   - '@kbn/calculate-auto'
-  - '@kbn/core-lifecycle-browser-mocks'
+  - '@kbn/core-lifecycle-browser'
   - '@kbn/chart-icons'
   - '@kbn/kibana-utils-browser'
   - '@kbn/discover-utils'

@@ -1,28 +1,12 @@
 # Kibana's Dependency Injection Subsystem
 
-## Motivation
-- *Decoupling* should improve reusability, testability, and maintainability.
-- Prevent *circular dependencies*.
-- *Inversion of Control* should help to get rid of dependencies forwarding and build clear abstraction layers.
-- *Clean Code* should provide declarativity and minimize the amount of boilerplate code.
+A standard plugin can export an [InversifyJS container module](https://inversify.io/docs/api/container-module/) alongside its classic `plugin` initializer. Bind services once and let Core supply the dependencies available at each lifecycle stage. You can migrate one service at a time without changing how other plugins consume your setup and start contracts.
 
-## Dependencies
-The Kibana's Dependency Injection Subsystem is built on top of [InversifyJS](https://www.npmjs.com/package/inversify) library.
-It does not wrap or encapsulate it in any way, but provides support for the [Container Modules](https://inversify.io/docs/api/container-module/) declared using that library.
-
-That means there is no service API layer exposed on the Kibana side, and hence, knowledge of the InversifyJS API is the only requirement to get started.
-
-## Approach
-The provided DI subsystem imposes declaring your services and their dependencies declaratively.
-
-This approach is different from the classic one when plugins implement lifecycle stages. That does not abolish the current functionality but only changes how the code is organized.
-
-That change is required to resolve most of the challenges related to circular dependencies. It also follows the Inversion of Control design principle, which should simplify the plugin's code as it encapsulates all the complexity related to the internal Kibana lifecycles.
-
-The Dependency Injection Subsystem is not a replacement for the existing plugin API. All the services exposed using InversifyJS are accessible in the classic plugins, or the other way around. A plugin can use both simultaneously and gradually migrate to the declarative DI API.
+Use Inversify's binding API directly. Declaring dependencies in constructors keeps intermediate services from having to forward them and lets tests replace individual bindings. Use `KibanaContainerModule` when you need [lifecycle-aware registration](#registries-and-extensions) or [inline injection](#inline-injection).
 
 ## Implementation
-The implementation utilizes the [hierarchical dependency injection](https://inversify.io/docs/fundamentals/di-hierarchy/) provided by InversifyJS. Every plugin has its own container inhertied from the root one. That provides sufficient level of isolation with an option to share common services.
+
+[CoreInjectionService](src/service.ts) creates a root container and [a child for each plugin](src/modules/plugin.ts). The children inherit Core bindings, not each other's private bindings. The default scope is singleton. A request or application mount needs a shorter lifetime: Core forks a context so each operation can supply its own request or mount parameters.
 
 ```mermaid
 graph TD
@@ -50,20 +34,13 @@ B --> ForkB
 Root --> ForkContext
 ```
 
-There are two limitations in this setup:
-1. There is no way to publish services registered in the plugin scope to make them available for other plugins.
-2. The request-scoped services bound in the forked context will not be available in a forked plugin scope.
-
-The internal module provided by the core services solves those problems by introducing the `Global` injection token.
-
-The services marked as globally available will be registered in the global scope so that every plugin scope will inherit them. They will be resolved dynamically through the bound context so that the services bound in the request scope can inject request-scope dependencies.
-
-For plugin developers, there is a dedicated service, `Scope`, that provides an isolated container where they can place interim services like HTTP requests or session data.
-Those interim services can then be accessed by other services from any plugin, but only within the request scope, to minimize the risk of memory leaks or exposing session data.
+A plain [container hierarchy](https://inversify.io/docs/fundamentals/di-hierarchy/) doesn't let a sibling plugin see your bindings or let a service in another plugin resolve the current request. Core uses the internal `Global` token to resolve exposed services through the **current** context. In plugin code, publish durable APIs through [contracts](#exposing-contracts) and use [Scope](#interim-services) for values that must disappear when an operation ends.
 
 ## Usage
+
 ### Get Started
-To get started, just create an empty plugin and declare a named export called `module` in your `index.ts`:
+
+Export a named `module` from the plugin entry. Bind dependencies in that container before resolving the service that needs them. Importing a class from another plugin doesn't automatically register it here.
 
 ```ts
 import { ContainerModule, inject, injectable } from 'inversify';
@@ -75,97 +52,65 @@ export class Greeting {
   }
 }
 
-export const module = new ContainerModule(({ bind }) => {
-  bind(Greeting).toSelf();
-});
-```
-
-The service should now be available in other container modules.
-
-```ts
-import { ContainerModule, inject, injectable } from 'inversify';
-import { Greeting } from '@kbn/greeting';
-
 @injectable()
-class HelloWorld {
-  constructor(@inject(Greeting) private greeting: Greeting) {}
+export class HelloWorld {
+  constructor(@inject(Greeting) private readonly greeting: Greeting) {}
 
   run() {
-    this.greeting.greet('World');
+    return this.greeting.greet('World');
   }
 }
 
 export const module = new ContainerModule(({ bind }) => {
+  bind(Greeting).toSelf();
   bind(HelloWorld).toSelf();
 });
 ```
 
 ### Exposing Contracts
-In order to expose services to already existing plugins, they should be returned as part of the contract via the `Setup` or `Start` services.
+
+To make the service available to consumers that don't use DI, return it through `Setup` or `Start` from `@kbn/core-di`. For example, add this binding to the module above:
 
 ```ts
-import { ContainerModule } from 'inversify';
-import { Start } from '@kbn/core-di';
-import { HelloWorld } from './src/hello-world';
-
-export const module = new ContainerModule(({ bind }) => {
-  bind(HelloWorld).toSelf();
-  bind(Start).toResolvedValue(
-    (helloWorld) => ({ helloWorld }),
-    [HelloWorld]
-  );
-});
+bind(Start).toResolvedValue((helloWorld) => ({ helloWorld }), [HelloWorld]);
 ```
 
-Plugins may define both classic and module-based contracts simultaneously.
-This is to provide a seamless migration path from the classic approach.
-In this case, the contract returned from the classic definition has precedence over the one defined in the container module.
-
+For standard plugins, both the [server](/src/core/packages/plugins/server-internal/src/plugin.ts) and [browser](/src/core/packages/plugins/browser-internal/src/plugin.ts) wrappers evaluate the classic lifecycle method and the module binding when both exist. They select the first truthy result, classic first, without merging the contracts. On the server, a returned promise wins even if it later resolves to `undefined`. Choose one owner for each contract and avoid registering an extension twice.
 
 ### Lifecycle Hooks
-It is possible to subscribe to the lifecycle events and run some initialization logic. This can be done via binding `OnSetup` or `OnStart` callbacks. It is allowed to bind multiple of the same kind.
 
-There is no dedicated teardown hook alike `stop` in the classic plugins.
-That's done in favor of the built-in [deactivation](https://inversify.io/docs/fundamentals/lifecycle/deactivation/) lifecycle hook.
+Bind one or more `OnSetup` or `OnStart` callbacks for work that runs when Core resolves the corresponding contract. [Activation](src/modules/plugin.ts) invokes these callbacks once per container and phase. It does not await their return values.
 
-When Kibana is stopping all the services within a container a being unbound, and hence, all the registered deactivation hooks are being called.
-Note that within the request scope, the deactivation hooks will be called upon scope disposal after the request has been handled.
+For teardown, use Inversify's [deactivation](https://inversify.io/docs/fundamentals/lifecycle/deactivation/) hooks. Core unbinds the plugin container on stop. Short-lived bindings are unbound when their scope is disposed.
+
+For example, add these bindings to the greeting module, importing `OnSetup`, `OnStart` and `Logger` from `@kbn/core-di`:
 
 ```ts
-import { ContainerModule } from 'inversify';
-import { OnSetup, OnStart } from '@kbn/core-di';
-import { HelloWorld } from '@kbn/hello-world';
-import { download } from './src/chromium',
-
-export const module = new ContainerModule(({ bind }) => {
-  bind(OnSetup).toConstantValue(download);
-  bind(OnStart).toResolvedValue(
-    (helloWorld) => () => console.log(helloWorld.run()),
-    [HelloWorld]
-  );
-});
+bind(OnSetup).toResolvedValue((logger) => () => logger.debug('Setting up'), [Logger]);
+bind(OnStart).toResolvedValue(
+  (logger, helloWorld) => () => logger.debug(helloWorld.run()),
+  [Logger, HelloWorld]
+);
 ```
 
 ### Existing Plugins
-The `PluginSetup` and `PluginStart` injection tokens can be used to inject existing plugins without migrating or adapting them. This is similar to accessing plugin dependencies from the lifecycle methods.
+
+Use `PluginSetup('somePlugin')` or `PluginStart('somePlugin')` for another plugin's classic contract. The [lifecycle module](src/modules/lifecycle.ts) binds the dependencies passed to your plugin for that phase. Declare the dependency in the manifest, and allow for an absent optional plugin.
 
 ```ts
 import { inject, injectable } from 'inversify';
 import { PluginSetup } from '@kbn/core-di';
-import { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
+import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 
 @injectable()
 class SomeService {
-  constructor(@inject(PluginSetup('embeddable')) private embeddable: EmbeddableSetup) {}
-
-  run() {
-    // this.embeddable...
-  }
+  constructor(@inject(PluginSetup('embeddable')) private readonly embeddable: EmbeddableSetup) {}
 }
 ```
 
 ### Core Services
-The core services can be accessed in a similar manner, but instead, the `CoreSetup` and `CoreStart` tokens from `@kbn/core-di-browser` and `@kbn/core-di-server` should be used.
+
+Import `CoreSetup` and `CoreStart` from `@kbn/core-di-browser` or `@kbn/core-di-server` to match the runtime. For example, a browser client can send a greeting request once Core has started:
 
 ```ts
 import { inject, injectable } from 'inversify';
@@ -173,7 +118,7 @@ import { CoreStart } from '@kbn/core-di-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
 
 @injectable()
-export class Greeting {
+export class GreetingClient {
   constructor(@inject(CoreStart('http')) private readonly http: HttpStart) {}
 
   public greet(name: string): Promise<string> {
@@ -185,206 +130,106 @@ export class Greeting {
 ```
 
 ### HTTP Routing
-The HTTP routes can be registered declaratively using the `Route` token from `@kbn/core-di-server`.
-All the explicit routes bindings should be bound in the request [scope](https://inversify.io/docs/fundamentals/binding/#scope).
 
-The DI service will register a wrapper that dynamically instantiates the bound route handler.
-In this case, an isolated scope is created that should inherit all the plugin's services and global services from other plugins.
-
-The current request and the response factory will be available in the request container via the `Request` and `Response` tokens, respectively.
-
-After handling the request, the request scope is disposed automatically and all the services bound in the request container will be unbound asynchronously.
+The [server adapter](/src/core/packages/di/server/README.md) registers each `Route` class during setup. Bind the class as a constant definition, not a singleton handler. Use [request scope](https://inversify.io/docs/fundamentals/binding/#scope) for explicit bindings that capture `Request` or `Response`. Core resolves the handler in a fresh container and starts asynchronous cleanup after `handle()` settles.
 
 ```ts
-import { ContainerModule, inject, injectable } from 'inversify';
-import { Request, Response, Route } from '@kbn/core-di-server';
-import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core-http-server';
-import { Greeting } from '@kbn/greeting';
-
-@injectable()
-class GreetingRoute {
-  static method = 'post' as const;
-  static path = '/api/greeting';
-  static validate = {
-    // ...
-  } as const;
-  static options = {
-    // ...
-  } as const;
-  static security = {
-    // ...
-  } as const;
-
-  constructor(
-    @inject(Greeting) private readonly greeting: Greeting,
-    @inject(Request) private readonly request: KibanaRequest,
-    @inject(Response) private readonly response: KibanaResponseFactory
-  ) {}
-
-  handle() {
-    const greeting = this.greeting.greet(this.request.body);
-
-    return this.response.ok({
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(greeting),
-    });
-  }
-}
+import { ContainerModule } from 'inversify';
+import { Route } from '@kbn/core-di-server';
+import { Echo } from './echo';
+import { EchoRoute } from './route';
 
 export const module = new ContainerModule(({ bind }) => {
-  bind(Route).toConstantValue(GreetingRoute);
+  bind(Echo).toSelf().inRequestScope();
+  bind(Route).toConstantValue(EchoRoute);
 });
 ```
+
+The [route definition](/examples/dependency_injection/server/route.ts) supplies the method, path, validation and route options as static fields. Its constructor injects `Response` to build the reply. The [Echo service](/examples/dependency_injection/server/echo.ts) injects `Request` to read the body. Neither object survives into the next request.
 
 ### Browser-Side Applications
-The concept is the same as that of HTTP routing.
-The `Application` token can register an application mount handler.
-And the mount parameters can be accessed using the `ApplicationParameters` token.
 
-```ts
-import ReactDOM from 'react-dom';
-import { ContainerModule, inject, injectable } from 'inversify';
-import type { AppMountParameters, AppUnmount } from '@kbn/core-application-browser';
-import { Application, ApplicationParameters } from '@kbn/core-di-browser';
-
-@injectable()
-class HelloWorldApplication {
-  public static id = 'helloWorldApplication';
-  public static title = 'Hello World';
-  public static visibleIn = [];
-
-  constructor(
-    @inject(ApplicationParameters) private readonly params: AppMountParameters
-  ) {}
-
-  mount(): AppUnmount {
-    const { element } = this.params;
-    ReactDOM.render(
-      /* ... */,
-      element
-    );
-
-    return () => ReactDOM.unmountComponentAtNode(element);
-  }
-}
-
-export const module = new ContainerModule(({ bind }) => {
-  bind(Application).toConstantValue(HelloWorldApplication);
-});
-```
+Bind the application class as a constant `Application` definition and its instances in request scope, as in the [browser module](/examples/dependency_injection/public/index.ts). The [mount adapter](/src/core/packages/di/browser/README.md) supplies `ApplicationParameters` for one mount. The app's `mount()` returns a function that unmounts its UI before Core disposes the scope.
 
 ### React
-The DI can be used from within a React application.
-The `@kbn/core-di-browser` provides hooks `useService` and `useContainer` that can resolve services in React components.
 
-In order to use them, the corresponding context should be provided:
+Provide the container that owns the services your components need. For plugin-wide services, use the plugin container as in the [example mount](/examples/dependency_injection/public/main.tsx). For an independent React root, also [supply Kibana rendering context](/src/core/packages/rendering/browser/README.md).
+
 ```tsx
-import React from 'react';
-import ReactDOM from 'react-dom';
-import { inject, injectable } from 'inversify';
-import { Context, CoreStart } from '@kbn/core-di-browser';
+import { Context } from '@kbn/core-di-browser';
 
-@injectable()
-class HelloWorldApplication {
-  // ...
-
-  constructor(
-    // ...
-    @inject(CoreStart('injection')) private readonly di: CoreDiServiceStart
-  ) {}
-
-  mount() {
-    ReactDOM.render(
-      <Context.Provider value={this.di.getContainer()}>
-        <HelloWorldApp />
-      </Context.Provider>,
-      this.params.element
-    );
-
-    // ...
-  }
-}
+const app = (
+  <Context.Provider value={coreStart.injection.getContainer()}>
+    <HelloWorldApp />
+  </Context.Provider>
+);
+root.render(coreStart.rendering.addContext(app));
 ```
 
-And then, the `useService` hook can be used directly to resolve all the services available within the plugin's scope:
+`useContainer()` returns the nearest container. Prefer `useService` when you know the token, as in the [example component](/examples/dependency_injection/public/app.tsx):
+
 ```tsx
-import React from 'react';
 import { useService } from '@kbn/core-di-browser';
-import { HelloWorld } from '@kbn/hello-world';
+import { HelloWorld } from './hello-world';
 
 export function HelloWorldApp() {
   const helloWorld = useService(HelloWorld);
-
-  return (
-    /* ... */
-  );
+  return <p>{helloWorld.run()}</p>;
 }
 ```
 
 ### Lazy Loading
-Lazy loading can be achieved using the built-in InversifyJS features:
-```ts
-import { ContainerModule } from 'inversify';
-import { createToken } from '@kbn/core-di';
-import type { IHeavyService } from './heavy-service';
 
-export const HeavyServiceToken = createToken<IHeavyService>('HeavyService');
+Import the implementation inside the binding factory. Keep the token separate from the implementation so consumers can import it without loading the code. An asynchronous binding also makes its consumers asynchronous, so resolve them with `getAsync` in the operation that needs them. Resolving the consumer during setup would load the module at boot.
 
-export const module = new ContainerModule(({ bind }) => {
-  bind(HeavyServiceToken)
-    .toResolvedValue(() => import('./heavy-service').HeavyService)
-    .inSingletonScope();
-});
-```
-
-In this case, the services will be resolved asynchronously, and, hence, the destination code should take it into account:
 ```ts
 import { ContainerModule, inject, injectable } from 'inversify';
-import { OnSetup } from '@kbn/core-di';
-import { HeavyServiceToken, type IHeavyService } from '@kbn/heavy-service';
+import { createToken, Start } from '@kbn/core-di';
+import type { IHeavyService } from './heavy-service';
+
+export const HeavyServiceToken = createToken<IHeavyService>('myPlugin.HeavyService');
 
 @injectable()
 class SomeService {
-  constructor(@inject(HeavyServiceToken) private heavyService: IHeavyService) {}
+  constructor(@inject(HeavyServiceToken) private readonly heavyService: IHeavyService) {}
 
   run() {
-    // this.heavyService...
+    return this.heavyService.run();
   }
 }
 
 export const module = new ContainerModule(({ bind }) => {
-  bind(SomeService).toSelf();
-  bind(OnSetup).toConstantValue(async (container) => {
-    const someService = await container.getAsync(SomeService);
+  bind(HeavyServiceToken)
+    .toResolvedValue(async () => {
+      const { HeavyService } = await import('./heavy-service');
+      return new HeavyService();
+    })
+    .inSingletonScope();
 
-    someService.run();
-  });
+  bind(SomeService).toSelf();
+  bind(Start).toDynamicValue(({ getAsync }) => ({
+    run: async () => (await getAsync(SomeService)).run(),
+  }));
 });
 ```
 
 ### Circular Dependencies
-The DI should help resolve problems with circular dependencies.
-Since plugins implemented using the container modules no longer depend on the actual implementation of their dependencies, the services can be injected using static tokens rather than classes:
+
+Separate an import cycle from a cycle between instances. If implementations import each other just for their types, move the interface and [typed token](src/token.ts) to a shared package. `createToken` uses `Symbol.for`, so give it a unique, namespaced ID. The implementation binds that token to its class; consumers import only the shared token. Sharing a symbol doesn't make a private binding visible across plugin containers.
+
 ```ts
-import { ContainerModule } from 'inversify';
 import { createToken } from '@kbn/core-di';
-import { SomeService } from './some-service';
 
 export interface ISomeService {
   run(): void;
 }
 
-export const SomeServiceToken = createToken<ISomeService>('SomeService');
-
-export const module = new ContainerModule(({ bind }) => {
-  bind(SomeServiceToken).to(SomeService);
-});
+export const SomeServiceToken = createToken<ISomeService>('myPlugin.SomeService');
+// In the implementation's module: bind(SomeServiceToken).to(SomeService);
 ```
 
-In this case, if `SomeService` depends on another service from a different plugin, which also has dependencies on `SomeService`, an intermediate package should be created to expose static injection tokens with public interfaces.
-In other words, the solution would be to segregate injection tokens from the container module definition.
+Use `ServiceTypeOf` to infer the type from the shared token without importing the interface separately:
 
-When a consumer imports the token from such a shared package, the `ServiceTypeOf` helper can infer the service type from the token itself, so the interface does not need to be imported separately:
 ```ts
 import { inject, injectable } from 'inversify';
 import { SomeServiceToken } from '@kbn/some-shared-tokens';
@@ -398,102 +243,21 @@ class MyService {
 }
 ```
 
-Another problem is circular dependency between two services.
-It is an anti-pattern that highlights a more serious problem that should be resolved instead.
-But if there is no other option, then it can be resolved by using the `onActivation` hook:
+If two constructors require each other, sharing tokens won't fix the resolution cycle. Extract their shared behavior first. As a last resort, use `onActivation` to attach a deferred lookup to one side. Return the activated instance and don't invoke the lookup while that instance is still being constructed.
+
 ```ts
-import { ContainerModule, inject, injectable } from 'inversify';
-import { createToken } from '@kbn/core-di';
-
-export interface IGreeting {
-  greet(): string;
-}
-
-export interface IUser {
-  getName(): string;
-  greet(): string;
-}
-
-@injectable()
-class Greeting implements IGreeting {
-  constructor(@inject(User) user: User) {}
-
-  public greet(): string {
-    return `Hello, ${this.user.getName()}!`;
-  }
-}
-
-@injectable()
-class TestUser implements IUser {
-  #greeting!: Greeting;
-
-  set greeting(value: Greeting) {
-    this.#greeting = value;
-  }
-
-  public greet(): string {
-    return this.#greeting.greet();
-  }
-
-  public getName(): string {
-    return 'Test';
-  }
-}
-
-export const GreetingToken = createToken<IGreeting>('Greeting');
-export const UserToken = createToken<IUser>('User');
-
-export const module = new ContainerModule(({ bind }) => {
-  bind(GreetingToken).to(Greeting);
-  bind(UserToken).to(TestUser).onActivation(({ get }, user) => {
-    user.greeting = get(GreetingToken);
-  });
+bind(User).toSelf().onActivation(({ get }, user) => {
+  user.setGreetingProvider(() => get(Greeting));
+  return user;
 });
 ```
 
-In most cases, the underlying problem is either duplicating some functionality or insufficient decomposition.
-With the decoupled container module configuration, it should be easier to detect that.
-But if there is no other option to get away from the services composition, deferred dependency injection via the `onActivation` hook is an acceptable option since it does not break the Inversion of Control principle.
-
 ### Registries and Extensions
-In some cases, like HTTP routing or task handling, there is a need to register a handler during the setup stage that can be invoked later.
-That could be achieved in two ways:
-1. By using the `OnSetup` hook that resolves all the handlers (e.g., `Route`) and calls a registration function.
-  ```ts
-  import { ContainerModule } from 'inversify';
-  import { createToken, OnSetup } from '@kbn/core-di';
-  import { Router } from '@kbn/core-di-server';
-  import type { RouteDefinition } from './definition';
 
-  export const Route = createToken<RouteDefinition>('Route');
+A registry often needs all contributions during setup, before it will invoke any of them. With a plain `ContainerModule`, bind `OnSetup` to a callback that reads `container.getAll(Task)` and registers each task. With [KibanaContainerModule](src/module.ts), bind the handler once and let `onSetup` visit the contributions. The [HTTP adapter](/src/core/packages/di/server/src/modules/http.ts) does this for routes and the [application adapter](/src/core/packages/di/browser/src/modules/application.ts) for mounts.
 
-  export const module = new ContainerModule(({ bind }) => {
-    bind(OnSetup)
-      .toResolvedValue((router) => (container) => {
-        container.getAll(Route).forEach((route) => router.register(route));
-      }, [Router])
-      .inSingletonScope();
-  });
-  ```
+Unlike [`onActivation`](https://inversify.io/docs/api/container-module/#onactivation), `onSetup` and `onStart` run once per matching local binding in their respective phases. The module resolves the listed dependencies synchronously:
 
-2. By using an extended `KibanaContainerModule` that provides an API layer encapsulating the complexity:
-  ```ts
-  import { createToken, KibanaContainerModule, OnSetup } from '@kbn/core-di';
-  import { Router } from '@kbn/core-di-server';
-  import type { RouteDefinition } from './definition';
-
-  export const Route = createToken<RouteDefinition>('Route');
-
-  export const module = new KibanaContainerModule(({ onSetup }) => {
-    onSetup(Route, Router, (_, route, router) => {
-      router.register(route);
-    });
-  });
-  ```
-
-`KibanaContainerModule` provides two additional hooks, `onSetup` and `onStart`, to register services of a specific type with a specific handler.
-Basically, they are similar to the [`onActivation`](https://inversify.io/docs/api/container-module/#onactivation) hook, but they are executed only once during the setup or start stage, respectively.
-Additionally, they support inline dependency injection, so the handler can receive any dependencies it needs:
 ```ts
 onSetup(Task, TaskManager, Logger, (_, task, taskManager, logger) => {
   logger.debug(`Registering task handler for ${task.name}.`);
@@ -501,19 +265,12 @@ onSetup(Task, TaskManager, Logger, (_, task, taskManager, logger) => {
 });
 ```
 
-Beware, the services exposed during the start stage will not be available during the setup stage.
-So the `onSetup` hook may fail if it depends on services registered in the start stage.
-```ts
-// fails because `CoreStart('injection')` is not available yet
-onSetup(Task, TaskManager, CoreStart('injection'), (_, task, taskManager, injection) => {
-  // ...
-});
-```
+Don't list `CoreStart('injection')` as an `onSetup` dependency. It isn't bound yet. If the registered callback needs start services, defer their resolution until invocation.
 
 ### Inline Injection
-InversifyJS does not provide a way to inject dependencies into a function directly, and hence, the dependencies should be resolved imperatively from a factory.
-`KibanaContainerModule` provides a way to inject dependencies into a function directly by wrapping it into an asynchronous function.
-That function holds the invocation until the owning plugin is started so that it can guarantee consistency of the injected dependencies.
+
+`KibanaContainerModule` supplies an `inject` function that wraps a callback. The wrapper waits for the owning plugin's start hook, then resolves the listed dependencies asynchronously. Register the wrapper during setup, but don't wait for it to run before returning from setup.
+
 ```ts
 import { KibanaContainerModule } from '@kbn/core-di';
 
@@ -526,262 +283,119 @@ export const module = new KibanaContainerModule(({ bind, inject }) => {
 });
 ```
 
-The returned function will always be asynchronous so that the example service should be resolved with the `getAsync` method.
+Resolve the example binding with `getAsync`. In an `onSetup`, `onStart` or `onActivation` callback, the resolution context supplies a version of `inject` already bound to that context:
 
-Apart from that, the `inject` function can be used from the extended resolution context provided by the `KibanaContainerModule`.
-It can be used in callbacks passed to `onSetup`, `onStart`, and `onActivation`.
 ```ts
 onSetup(Task, TaskManager, Logger, ({ inject }, task, taskManager, logger) => {
-  taskManager.register(task.name, inject(CoreStart('http'), (http, ...args) => { // Start services can be injected here
+  taskManager.register(task.name, inject(CoreStart('http'), (http, ...args) => {
     logger.debug(`Handling task ${task.name}.`);
-
     return task.run(http, ...args);
   }));
-
 });
 ```
 
-And it is also available from the `toDynamicValue` and `toFactory` bindings:
-```ts
-  bind(Token).toDynamicValue(({ inject }) => inject(Config, HttpClient, async (config, http) => {
-    const response = await http.get(config.url);
+The same bound `inject` is available in `toDynamicValue` and `toFactory`:
 
-    return response.data;
-  })());
+```ts
+bind(Token).toDynamicValue(({ inject }) => inject(Config, HttpClient, async (config, http) => {
+  const response = await http.get(config.url);
+  return response.data;
+})());
 ```
 
 ### Interim Services
-The `Scope` service can be used to register interim services available only during a short-lived session, such as HTTP request handling.
-It provides two additional methods:
-- `expose` to bind a service that will be available to services from other plugins, but only in the request scope.
-- `dispose` to dispose of the request scope and unbind all the services bound in it.
+
+Use [Scope](src/modules/scope.ts) to hold a request or session only for the duration of an operation. `scope.bind` keeps a value local. `scope.expose` makes it available to collaborating services in the same fork, including services from other plugins. Neither should be saved on a long-lived singleton.
+
+For a custom dispatcher, use the `inject` from the `onSetup` callback's resolution context, as in the [HTTP wrapper](/src/core/packages/di/server/src/modules/http.ts). **Await the handler inside `try`** so `finally` does not dispose the scope while asynchronous work still needs it:
 
 ```ts
-import { createToken, KibanaContainerModule, OnSetup, Scope } from '@kbn/core-di';
-import { Request, Response, Router } from '@kbn/core-di-server';
-import type { RouteDefinition } from './definition';
-
-export const Route = createToken<RouteDefinition>('Route');
-
-export const module = new KibanaContainerModule(({ onSetup }) => {
-  onSetup(Route, Router, ({ inject }, route, router) => {
-    router.register({
-      ...route,
-      handler: inject(Scope, async (scope, request, response) => {
-        scope.expose(Request).toConstantValue(request);
-        scope.expose(Response).toConstantValue(response);
-
-        try {
-          return await scope.get(route, { autobind: true }).handle();
-        } finally {
-          scope.dispose();
-        }
-      }),
-    });
-  });
+const handle = inject(Scope, async (scope, request, response) => {
+  scope.expose(Request).toConstantValue(request);
+  scope.expose(Response).toConstantValue(response);
+  try {
+    const handler = await scope.getAsync(route, { autobind: true });
+    return await handler.handle();
+  } finally {
+    scope.dispose();
+  }
 });
 ```
 
-### Tips
-- Avoid resolving other services from `toDynamicValue` bindings if they can be resolved using `toResolvedValue`.
-  The latter resolves services in a single step in the same transient scope.
-  ```ts
-  bind(Token).toDynamicValue(async ({ get }) => {
-    const config = get(Config);
-    const http = get(HttpClient);
-    const response = await http.get(config.url);
+The standard route and application adapters already own this cleanup.
 
-    return response.data;
-  });
-  ```
+### Tips
+
+- Prefer `toResolvedValue` for known dependencies. It resolves them in a single resolution chain, instead of starting separate lookups with `get` in `toDynamicValue`.
 
   ```ts
   bind(Token).toResolvedValue(async (config, http) => {
     const response = await http.get(config.url);
-
     return response.data;
   }, [Config, HttpClient]);
   ```
 
-- Make sure not to access services that are supposed to be available only after the start stage from services used during the setup stage.
-  This will cause a runtime error.
-  ```ts
-  class AuthService {
-    // fails because `CoreStart('http')` is not available when injected in `Setup`
-    constructor(@inject(CoreStart('http')) private readonly http: HttpStart) {}
-
-    registerProvider(provider: AuthProvider) {
-      // ...
-    }
-  }
-
-  export const module = new ContainerModule(({ bind }) => {
-    bind(AuthService).toSelf();
-    bind(Setup).toResolvedValue((authService) => ({
-      auth: {
-        registerProvider: (provider) => authService.registerProvider(provider),
-      },
-    }), [AuthService]);
-  });
-  ```
-
-  Here is another example where the runtime error is not obvious:
-  ```ts
-  export const module = new ContainerModule(({ bind }) => {
-    bind(Setup).toDynamicValue(({ get }) => ({
-      auth: {
-        enable: () => {
-          get(HttpServer).registerMiddleware(() => {
-            // may fail because `PluginStart` services are not available if the registered callback called too early
-            const { someService } = get(PluginStart('somePlugin'));
-
-            // ...
-          });
-        },
-      }
-    }));
-  });
-  ```
-
-- Keep the container module configuration simple and don't construct objects inline.
-  ```ts
-  export const module = new ContainerModule(({ bind }) => {
-    bind(Setup).toResolvedValue((authService, configService) => ({
-      auth: {
-        registerProvider: () => { /* ... */ },
-      },
-      config: {
-        get: () => { /* ... */ },
-      },
-    }), [AuthService, ConfigService]);
-  });
-  ```
-
-  It is better to extract all the factories and keep only the binding configuration in the container module.
-  ```ts
-  import { setupFactory } from './setup-factory';
-
-  export const module = new ContainerModule(({ bind }) => {
-    bind(Setup).toResolvedValue(setupFactory, [AuthService, ConfigService]);
-  });
-  ```
-
-- Try to avoid imperative code in the container module configuration.
-  There is always a better way to achieve the same result declaratively, and it will be easier to maintain and test.
-  ```ts
-  async function getFeatures(request, authService, configService, httpService) {
-    const config = await configService.get();
-    const features = config.getEnabledFeatures();
-    const experiments = await httpService.get('/api/features', { user: authService.getUser(request) });
-
-    return [...features, ...experiments];
-  }
-
-  export const module = new ContainerModule(({ bind }) => {
-    bind(Start).toResolvedValue((authService, configService, httpService) => ({
-      improvedSearch: {
-        isEnabled: () => {
-          return getFeatures(request, authService, configService, httpService).includes('improvedSearch'),
-        },
-      }
-    }), [AuthService, ConfigService, HttpService]);
-  });
-  ```
-
-  Instead, we can extract some calls into separate services and declare a dedicated service responsible for the features resolution.
-  ```ts
-  const ConfigToken = createToken<Config>('ConfigToken');
-  const ExperimentsToken = createToken<Experiments>('ExperimentsToken');
-  const UserToken = createToken<User>('UserToken');
-
-  class Features {
-    constructor(
-      @inject(ConfigToken) private readonly config: Config,
-      @inject(ExperimentsToken) private readonly experiments: Experiments,
-    ) {}
-
-    public has(feature: string): boolean {
-      return [...this.config.getEnabledFeatures(), ...this.experiments].includes(feature);
-    }
-  }
-
-  class ImprovedSearch {
-    constructor(
-      @inject(Features) private readonly features: Features,
-    ) {}
-
-    public isEnabled(): boolean {
-      return this.features.has('improvedSearch');
-    }
-  }
-
-  export const module = new ContainerModule(({ bind }) => {
-    bind(ConfigToken).toResolvedValue((configService) => configService.get(), [ConfigService]);
-    bind(UserToken)
-      .toResolvedValue((authService, request) => authService.getUser(request), [AuthService, Request])
-      .inRequestScope();
-    bind(ExperimentsToken)
-      .toResolvedValue((httpService, user) => httpService.get('/api/features', { user }), [HttpService, UserToken])
-      .inRequestScope();
-
-    bind(Features).toSelf();
-    bind(Start).toResolvedValue((improvedSearch) => ({ improvedSearch }), [ImprovedSearch]);
-  });
-  ```
-
-  The refactored code is longer, but it is easier to extend and reuse some parts of it.
-  In practice, the services are usually more complex and have more dependencies, so extracting them will likely reduce the amount of code.
-  Another advantage is that InversifyJS handles asynchronous code automatically, and we have a flat structure.
-  If the implementation of one of the services changes, it will not affect the rest of the code.
-  All of this, combined with loose coupling, will make the code easier to test and hence more maintainable.
-
-- Avoid mocking DI functions to inject mocked services.
-  That may bring side effects and make the tests more brittle.
-  Instead, invest some time in binding mocked services in the test container.
+- Check indirect dependencies as well as direct ones. If `Setup` resolves `AuthService` and its constructor injects `CoreStart('http')`, setup fails before a caller can use the service. A middleware callback that looks up `PluginStart('somePlugin')` has the same problem if invoked too early. Use [inline injection](#inline-injection) for work that can wait.
+- Keep binding declarations short. Extract factories so you can test contract construction without a container:
 
   ```ts
-  jest.mock('@kbn/core-di-browser', () => ({
-    useService: (token: unknown) => {
-      if (token === SomeServiceToken) {
-        return {
-          doSomething: jest.fn(),
-        };
-      }
-
-      return null;
-    }
-  });
+  bind(Setup).toResolvedValue(setupFactory, [AuthService, ConfigService]);
   ```
 
-  ```tsx
-  import type { ServiceTypeOf } from '@kbn/core-di';
-  import { Context } from '@kbn/core-di-browser';
-  import { injectionServiceMock } from '@kbn/core-di-mocks';
+- Separate request-dependent computations from plugin-wide configuration. For example, a feature check may combine static configuration with experiments for the current user. Resolve configuration once, but keep the user, experiments and their consumers in request scope. Don't retain a user's result on the plugin's start contract.
 
-  describe('MyComponent', () => {
-    let container: Container;
-    let someServiceMock: jest.Mocked<ServiceTypeOf<typeof SomeServiceToken>>;
-
-    beforeEach(() => {
-      someServiceMock = {
-        doSomething: jest.fn(),
-      };
-
-      container = injectionServiceMock.createStartContract().getContainer();
-      container.bind(SomeServiceToken).toConstantValue(someServiceMock);
-    });
-
-    it('should do something', () => {
-      const { getByText } = render(
-        <Context.Provider value={container}>
-          <MyComponent />
-        </Context.Provider>
-      );
-
-      expect(someServiceMock.doSomething).toHaveBeenCalled();
-    });
-  });
+  ```ts
+  bind(ConfigToken).toResolvedValue((configService) => configService.get(), [ConfigService]);
+  bind(UserToken)
+    .toResolvedValue((auth, request) => auth.getUser(request), [AuthService, Request])
+    .inRequestScope();
+  bind(ExperimentsToken)
+    .toResolvedValue((http, user) => http.get('/api/features', { user }), [HttpService, UserToken])
+    .inRequestScope();
+  bind(Features).toSelf().inRequestScope();
   ```
+
+### Testing
+
+Bind a test double in a fresh [test container](src/service.mock.ts) instead of mocking `useService`. This exercises the real token lookup and isolates the test from other components using the hook.
+
+```tsx
+import type { Container } from 'inversify';
+import type { ServiceTypeOf } from '@kbn/core-di';
+import { Context } from '@kbn/core-di-browser';
+import { injectionServiceMock } from '@kbn/core-di/mocks';
+
+describe('MyComponent', () => {
+  let container: Container;
+  let someServiceMock: jest.Mocked<ServiceTypeOf<typeof SomeServiceToken>>;
+
+  beforeEach(() => {
+    someServiceMock = {
+      run: jest.fn(),
+    };
+
+    container = injectionServiceMock.createStartContract().getContainer();
+    container.bind(SomeServiceToken).toConstantValue(someServiceMock);
+  });
+
+  it('runs the injected service on mount', () => {
+    render(
+      <Context.Provider value={container}>
+        <MyComponent />
+      </Context.Provider>
+    );
+
+    expect(someServiceMock.run).toHaveBeenCalled();
+  });
+});
+```
 
 ## Examples
-There is an [example](https://github.com/elastic/kibana/tree/main/examples/dependency_injection) plugin covering the complete injection flow.
+
+Follow the [example plugin](/examples/dependency_injection) from its [browser service](/examples/dependency_injection/public/service.tsx) through the [server route](/examples/dependency_injection/server/route.ts) to the [request-scoped echo service](/examples/dependency_injection/server/echo.ts).
+
+## Entry points
+
+- `@kbn/core-di`: shared tokens, contracts and `KibanaContainerModule`.
+- `@kbn/core-di/internal`: Core-only implementation, including `Global`.
+- `@kbn/core-di/mocks`: `injectionServiceMock` and [helpers](src/utils.mock.ts) to trigger setup and start hooks in tests.

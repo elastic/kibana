@@ -19,7 +19,8 @@ import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
-import { coreLifecycleMock, coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-server/mocks';
+import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import type {

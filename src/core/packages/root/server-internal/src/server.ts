@@ -56,7 +56,7 @@ import type {
   InternalCorePreboot,
   InternalCoreSetup,
   InternalCoreStart,
-} from '@kbn/core-lifecycle-server-internal';
+} from '@kbn/core-lifecycle-server/internal';
 import type { DiscoveredPlugins } from '@kbn/core-plugins-server-internal';
 import { PluginsService } from '@kbn/core-plugins-server-internal';
 import { CoreAppsService } from '@kbn/core-apps-server-internal';
@@ -68,7 +68,7 @@ import {
 } from '@kbn/core-security-server';
 import { UserProfileService } from '@kbn/core-user-profile-server/internal';
 import { PricingService } from '@kbn/core-pricing-server/internal';
-import { CoreInjectionService } from '@kbn/core-di-server-internal';
+import { CoreInjectionService } from '@kbn/core-di-server/internal';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { withActiveSpan } from '@kbn/tracing-utils';
 import { UserStorageService } from '@kbn/core-user-storage-server/internal';

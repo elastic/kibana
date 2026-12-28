@@ -16,7 +16,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
 import { getEnvOptions } from '@kbn/config-mocks';
-import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
 import type { Root } from '@kbn/core-root-server-internal';
 import {
   createRootWithCorePlugins,

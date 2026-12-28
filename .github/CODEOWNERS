@@ -162,12 +162,8 @@ src/core/packages/deprecations/common @elastic/kibana-core
 src/core/packages/deprecations/server @elastic/kibana-core
 src/core/packages/deprecations/server-internal @elastic/kibana-core
 src/core/packages/di/browser @elastic/kibana-core
-src/core/packages/di/browser-internal @elastic/kibana-core
 src/core/packages/di/common @elastic/kibana-core
-src/core/packages/di/common-internal @elastic/kibana-core
-src/core/packages/di/mocks @elastic/kibana-core
 src/core/packages/di/server @elastic/kibana-core
-src/core/packages/di/server-internal @elastic/kibana-core
 src/core/packages/doc-links/browser @elastic/kibana-core
 src/core/packages/doc-links/server @elastic/kibana-core
 src/core/packages/elasticsearch/client-server @elastic/kibana-core
@@ -200,11 +196,7 @@ src/core/packages/injected-metadata/browser @elastic/kibana-core
 src/core/packages/injected-metadata/common-internal @elastic/kibana-core
 src/core/packages/integrations/browser @elastic/kibana-core
 src/core/packages/lifecycle/browser @elastic/kibana-core
-src/core/packages/lifecycle/browser-internal @elastic/kibana-core
-src/core/packages/lifecycle/browser-mocks @elastic/kibana-core
 src/core/packages/lifecycle/server @elastic/kibana-core
-src/core/packages/lifecycle/server-internal @elastic/kibana-core
-src/core/packages/lifecycle/server-mocks @elastic/kibana-core
 src/core/packages/logging/browser @elastic/kibana-core
 src/core/packages/logging/common-internal @elastic/kibana-core
 src/core/packages/logging/server @elastic/kibana-core
@@ -220,12 +212,10 @@ src/core/packages/overlays/browser @elastic/appex-sharedux
 src/core/packages/plugins/base-server-internal @elastic/kibana-core
 src/core/packages/plugins/browser @elastic/kibana-core
 src/core/packages/plugins/browser-internal @elastic/kibana-core
-src/core/packages/plugins/browser-mocks @elastic/kibana-core
 src/core/packages/plugins/contracts-browser @elastic/kibana-core
 src/core/packages/plugins/contracts-server @elastic/kibana-core
 src/core/packages/plugins/server @elastic/kibana-core
 src/core/packages/plugins/server-internal @elastic/kibana-core
-src/core/packages/plugins/server-mocks @elastic/kibana-core
 src/core/packages/preboot/server @elastic/kibana-core
 src/core/packages/pricing/browser @elastic/kibana-core
 src/core/packages/pricing/common @elastic/kibana-core

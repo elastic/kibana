@@ -84,7 +84,7 @@ dependsOn:
   - '@kbn/core-notifications-browser'
   - '@kbn/core-notifications-browser-mocks'
   - '@kbn/core-saved-objects-utils-server'
-  - '@kbn/core-lifecycle-browser-mocks'
+  - '@kbn/core-lifecycle-browser'
   - '@kbn/unified-field-list'
   - '@kbn/event-annotation-common'
   - '@kbn/event-annotation-components'

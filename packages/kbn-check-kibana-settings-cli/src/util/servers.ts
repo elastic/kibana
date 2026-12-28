@@ -11,7 +11,7 @@ import * as os from 'os';
 import { resolve } from 'path';
 
 import { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
-import { ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal/src/constants';
+import { ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal';
 import { setTimeout as timer } from 'timers/promises';
 import { withTimeout } from '@kbn/std';
 import type { Root } from '@kbn/core-root-server-internal';

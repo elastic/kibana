@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
 import {
   createRootWithCorePlugins,
   createTestServers,

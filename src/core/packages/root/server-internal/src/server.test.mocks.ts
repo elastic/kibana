@@ -8,7 +8,7 @@
  */
 
 import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
-import { pluginServiceMock } from '@kbn/core-plugins-server-mocks';
+import { pluginServiceMock } from '@kbn/core-plugins-server-internal/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
@@ -25,7 +25,7 @@ import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
-import { injectionServiceMock } from '@kbn/core-di-mocks';
+import { injectionServiceMock } from '@kbn/core-di/mocks';
 
 export const mockHttpService = httpServiceMock.create();
 jest.doMock('@kbn/core-http-server-internal', () => ({
@@ -164,7 +164,7 @@ jest.doMock('@kbn/core-usage-data-server-internal', () => ({
 }));
 
 export const mockInjectionService = injectionServiceMock.create();
-jest.doMock('@kbn/core-di-internal', () => ({
-  ...jest.requireActual('@kbn/core-di-internal'),
+jest.doMock('@kbn/core-di/internal', () => ({
+  ...jest.requireActual('@kbn/core-di/internal'),
   CoreInjectionService: jest.fn(() => mockInjectionService),
 }));

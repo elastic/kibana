@@ -20,7 +20,7 @@ dependsOn:
   - '@kbn/tooling-log'
   - '@kbn/test'
   - '@kbn/config'
-  - '@kbn/core-lifecycle-server-internal'
+  - '@kbn/core-lifecycle-server'
   - '@kbn/core-root-server-internal'
   - '@kbn/repo-packages'
   - '@kbn/es'

@@ -6,7 +6,7 @@
  */
 
 import type { CoreDiServiceStart } from '@kbn/core-di';
-import { Global } from '@kbn/core-di-internal';
+import { Global } from '@kbn/core-di/internal';
 import { Request } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ServiceIdentifier } from 'inversify';

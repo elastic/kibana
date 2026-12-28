@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { PluginsService } from './src';
+export { PluginsService } from './src/plugins_service';
 export type {
   InternalPluginsServiceSetup,
   InternalPluginsServiceStart,
   PluginsServiceSetupDeps,
   PluginsServiceStartDeps,
-} from './src';
+} from './src/plugins_service';

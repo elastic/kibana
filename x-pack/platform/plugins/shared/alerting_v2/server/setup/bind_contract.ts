@@ -8,7 +8,7 @@
 import type { ContainerModuleLoadOptions } from 'inversify';
 import { Setup, Start } from '@kbn/core-di';
 import type { CoreDiServiceStart } from '@kbn/core-di';
-import { Global } from '@kbn/core-di-internal';
+import { Global } from '@kbn/core-di/internal';
 import { CoreStart, Request } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SpaceId } from '@kbn/core-spaces-common';

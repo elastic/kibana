@@ -20,7 +20,7 @@
     "@kbn/zod",
     "@kbn/agent-builder-genai-utils",
     "@kbn/agent-builder-tools-base",
-    "@kbn/core-lifecycle-browser-mocks",
+    "@kbn/core-lifecycle-browser",
     "@kbn/workflows-ui",
     "@kbn/code-editor",
     "@kbn/i18n",

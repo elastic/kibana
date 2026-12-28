@@ -9,7 +9,7 @@ import { render } from '@testing-library/react';
 import React from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { QueryClient } from '@kbn/react-query';
-import { coreLifecycleMock } from '@kbn/core-lifecycle-browser-mocks';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import {
   createMockWorkflowApi,

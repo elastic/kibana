@@ -22,7 +22,7 @@ import type { NodeInfo } from '@kbn/core-node-server';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import type { PluginManifest } from '@kbn/core-plugins-server';
 import { PluginType } from '@kbn/core-base-common';
-import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
+import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 import { PluginSetup, PluginStart, Setup, Start } from '@kbn/core-di';
 import { CoreSetup, CoreStart, PluginInitializer } from '@kbn/core-di-server';
 import { createRuntimePluginContractResolverMock } from './test_helpers';

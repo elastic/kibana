@@ -30,7 +30,7 @@
     "@kbn/core-saved-objects-server-internal",
     "@kbn/logging",
     "@kbn/core-http-common",
-    "@kbn/core-lifecycle-server-internal",
+    "@kbn/core-lifecycle-server",
     "@kbn/cbor",
     "@kbn/lazy-object",
     "@kbn/core-http-server",

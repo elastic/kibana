@@ -26,7 +26,7 @@ import type {
 import type { CorePreboot, CoreSetup, CoreStart } from '@kbn/core-lifecycle-server';
 import type { ServiceToken } from '@kbn/core-di';
 import { Setup, Start } from '@kbn/core-di';
-import { createSetupModule, createStartModule } from '@kbn/core-di-internal';
+import { createSetupModule, createStartModule } from '@kbn/core-di/internal';
 import { runPluginInitialize } from './deferred_init';
 
 const OSS_PATH_REGEX = /[\/|\\]src[\/|\\]plugins[\/|\\]/; // Matches src/plugins directory on POSIX and Windows

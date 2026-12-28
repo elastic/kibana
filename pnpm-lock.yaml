@@ -1262,18 +1262,9 @@ importers:
       '@kbn/core-di-browser':
         specifier: workspace:*
         version: link:src/core/packages/di/browser
-      '@kbn/core-di-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/di/browser-internal
-      '@kbn/core-di-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/di/common-internal
       '@kbn/core-di-server':
         specifier: workspace:*
         version: link:src/core/packages/di/server
-      '@kbn/core-di-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/di/server-internal
       '@kbn/core-doc-links-browser':
         specifier: workspace:*
         version: link:src/core/packages/doc-links/browser
@@ -1373,15 +1364,9 @@ importers:
       '@kbn/core-lifecycle-browser':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser
-      '@kbn/core-lifecycle-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/lifecycle/browser-internal
       '@kbn/core-lifecycle-server':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/server
-      '@kbn/core-lifecycle-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/lifecycle/server-internal
       '@kbn/core-logging-browser':
         specifier: workspace:*
         version: link:src/core/packages/logging/browser
@@ -5295,27 +5280,12 @@ importers:
       '@kbn/core-chrome-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-mocks
-      '@kbn/core-di-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/di/mocks
       '@kbn/core-http-router-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/http/router-server-mocks
-      '@kbn/core-lifecycle-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/lifecycle/browser-mocks
-      '@kbn/core-lifecycle-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/lifecycle/server-mocks
       '@kbn/core-notifications-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser-mocks
-      '@kbn/core-plugins-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/plugins/browser-mocks
-      '@kbn/core-plugins-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/plugins/server-mocks
       '@kbn/core-server-benchmarks':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-core-server-benchmarks
@@ -7109,17 +7079,13 @@ importers:
 
   src/core/packages/di/browser: {}
 
-  src/core/packages/di/browser-internal: {}
 
   src/core/packages/di/common: {}
 
-  src/core/packages/di/common-internal: {}
 
-  src/core/packages/di/mocks: {}
 
   src/core/packages/di/server: {}
 
-  src/core/packages/di/server-internal: {}
 
   src/core/packages/doc-links/browser: {}
 
@@ -7214,15 +7180,11 @@ importers:
 
   src/core/packages/lifecycle/browser: {}
 
-  src/core/packages/lifecycle/browser-internal: {}
 
-  src/core/packages/lifecycle/browser-mocks: {}
 
   src/core/packages/lifecycle/server: {}
 
-  src/core/packages/lifecycle/server-internal: {}
 
-  src/core/packages/lifecycle/server-mocks: {}
 
   src/core/packages/logging/browser: {}
 
@@ -7264,7 +7226,6 @@ importers:
 
   src/core/packages/plugins/browser-internal: {}
 
-  src/core/packages/plugins/browser-mocks: {}
 
   src/core/packages/plugins/contracts-browser: {}
 
@@ -7274,7 +7235,6 @@ importers:
 
   src/core/packages/plugins/server-internal: {}
 
-  src/core/packages/plugins/server-mocks: {}
 
   src/core/packages/preboot/server: {}
 

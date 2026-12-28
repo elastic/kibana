@@ -7,7 +7,7 @@
 
 import type { ObjectType } from '@kbn/config-schema';
 import type { CoreDiServiceStart } from '@kbn/core-di';
-import { Global } from '@kbn/core-di-internal';
+import { Global } from '@kbn/core-di/internal';
 import { Request } from '@kbn/core-di-server';
 import type {
   RunContext,

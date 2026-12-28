@@ -18,7 +18,7 @@ import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
-import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
+import { pluginsServiceMock } from '@kbn/core-plugins-browser-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
@@ -29,7 +29,7 @@ import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/moc
 import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { pricingServiceMock } from '@kbn/core-pricing-browser/mocks';
-import { injectionServiceMock } from '@kbn/core-di-mocks';
+import { injectionServiceMock } from '@kbn/core-di/mocks';
 
 export const analyticsServiceStartMock = analyticsServiceMock.createAnalyticsServiceStart();
 export const MockAnalyticsService = analyticsServiceMock.create();
@@ -189,7 +189,7 @@ jest.doMock('@kbn/core-pricing-browser/internal', () => ({
 
 export const MockCoreInjectionService = injectionServiceMock.create();
 export const CoreInjectionServiceConstructor = jest.fn(() => MockCoreInjectionService);
-jest.doMock('@kbn/core-di-internal', () => ({
-  ...jest.requireActual('@kbn/core-di-internal'),
+jest.doMock('@kbn/core-di/internal', () => ({
+  ...jest.requireActual('@kbn/core-di/internal'),
   CoreInjectionService: CoreInjectionServiceConstructor,
 }));

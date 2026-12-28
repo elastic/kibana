@@ -15,7 +15,7 @@ import { esql } from '@elastic/esql';
 const colName = esql.col('esql-test-type.name');
 const colEmail = esql.col('esql-test-type.email');
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
-import type { InternalCoreSetup } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreSetup } from '@kbn/core-lifecycle-server/internal';
 import type { Root } from '@kbn/core-root-server-internal';
 import {
   createRootWithCorePlugins,

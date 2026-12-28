@@ -15,7 +15,7 @@
     "@kbn/ui-theme",
     "@kbn/shared-ux-utility",
     "@kbn/data-plugin",
-    "@kbn/core-lifecycle-browser-mocks",
+    "@kbn/core-lifecycle-browser",
     "@kbn/palettes",
   ],
   "exclude": [

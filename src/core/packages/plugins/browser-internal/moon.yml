@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/core-base-browser'
   - '@kbn/core-injected-metadata-common-internal'
   - '@kbn/core-lifecycle-browser'
-  - '@kbn/core-lifecycle-browser-internal'
   - '@kbn/core-plugins-browser'
   - '@kbn/logging-mocks'
   - '@kbn/core-analytics-browser'
@@ -45,8 +44,8 @@ dependsOn:
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-di'
   - '@kbn/core-di-browser'
-  - '@kbn/core-di-internal'
-  - '@kbn/core-di-mocks'
+  - '@kbn/config'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package

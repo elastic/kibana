@@ -50,7 +50,6 @@
     "@kbn/data-views-plugin",
     "@kbn/zod",
     "@kbn/safer-lodash-set",
-    "@kbn/core-di-internal",
     "@kbn/i18n",
     "@kbn/ui-ai-components",
     "@kbn/ui-callout",

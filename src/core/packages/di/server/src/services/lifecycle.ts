@@ -17,7 +17,7 @@ import {
   InternalCoreSetup,
   InternalCoreStart,
   InternalPluginInitializer,
-} from '@kbn/core-di-internal';
+} from '@kbn/core-di/internal';
 
 /**
  * The service identifier of {@link PluginInitializerContext}.

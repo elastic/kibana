@@ -7,7 +7,7 @@
 
 import { Container } from 'inversify';
 import { KibanaContainerModule, Logger, PluginSetup, PluginStart } from '@kbn/core-di';
-import { setup, start } from '@kbn/core-di-mocks';
+import { setup, start } from '@kbn/core-di/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { TaskCost } from '@kbn/task-manager-plugin/server';
 import type {

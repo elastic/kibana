@@ -23,7 +23,7 @@ import type {
   OnPostAuthHandler,
 } from '@kbn/core-http-server';
 import type { SecuritySolutionPluginSetupDependencies } from '../../plugin_contract';
-import { coreLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-server/mocks';
 
 jest.mock('./product_features');
 const MockedProductFeatures = ProductFeatures as unknown as jest.MockedClass<

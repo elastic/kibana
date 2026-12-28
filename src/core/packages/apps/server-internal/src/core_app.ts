@@ -27,7 +27,7 @@ import type {
   InternalCorePreboot,
   InternalCoreSetup,
   InternalCoreStart,
-} from '@kbn/core-lifecycle-server-internal';
+} from '@kbn/core-lifecycle-server/internal';
 import type { InternalStaticAssets } from '@kbn/core-http-server-internal';
 import {
   combineLatest,
