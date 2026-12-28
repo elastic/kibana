@@ -46,17 +46,6 @@ const inheritedIdentitySchema = WorkflowExecuteStepInputSchema.pick({
   'run-as-mode': true,
 });
 
-export const getUnsupportedUserIdentityError = (
-  execution: Partial<Pick<EsWorkflowExecution, 'effectiveIdentity'>>
-): Boom.Boom | undefined => {
-  if (execution.effectiveIdentity?.type !== 'user') {
-    return undefined;
-  }
-  return Boom.badRequest(
-    `Workflow execution uses run_as mode "${execution.effectiveIdentity.mode}", which is not supported by this Kibana version.`
-  );
-};
-
 export const getExecutionServiceAccountId = (execution: BindingExecution): string | undefined => {
   const { workflowDefinition, effectiveIdentity } = execution;
   if (getUnsupportedRunAsError(workflowDefinition?.settings, effectiveIdentity)) return;

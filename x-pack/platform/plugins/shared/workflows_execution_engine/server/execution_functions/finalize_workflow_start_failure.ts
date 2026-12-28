@@ -10,6 +10,7 @@ import { type EsWorkflowExecution, ExecutionStatus, isTerminalStatus } from '@kb
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 interface FinalizeParams {
   workflowRunId: string;
@@ -19,6 +20,7 @@ interface FinalizeParams {
   /** On a final task attempt, do not let step-storage failures block terminalizing the execution. */
   bestEffortStepCleanup?: boolean;
   logger?: Logger;
+  signal?: AbortSignal;
 }
 
 export const finalizeWorkflowStartFailure = ({
@@ -39,13 +41,16 @@ async function finalizeWithoutRunner(
     stepExecutionRepository,
     bestEffortStepCleanup = false,
     logger,
+    signal,
   }: FinalizeParams,
   error?: { type: string; message: string }
 ): Promise<EsWorkflowExecution | null> {
   const runStepCleanup = async (cleanup: () => Promise<void>): Promise<void> => {
+    throwIfWorkflowTaskAborted(signal);
     try {
       await cleanup();
     } catch (stepError) {
+      throwIfWorkflowTaskAborted(signal);
       if (!bestEffortStepCleanup) {
         throw stepError;
       }
@@ -62,6 +67,7 @@ async function finalizeWithoutRunner(
       execution.id,
       execution.stepExecutionIds
     );
+    throwIfWorkflowTaskAborted(signal);
     const finishedAt = new Date().toISOString();
     await stepExecutionRepository.bulkUpsert(
       steps
@@ -85,6 +91,7 @@ async function finalizeWithoutRunner(
 
   // Read once more after the last conflict so a winning cancellation repairs stale step writes.
   for (let attempt = 0; attempt <= 3; attempt++) {
+    throwIfWorkflowTaskAborted(signal);
     const current = await workflowExecutionRepository.getWorkflowExecutionWithVersion(
       workflowRunId,
       spaceId
@@ -124,6 +131,7 @@ async function finalizeWithoutRunner(
         )
       );
     }
+    throwIfWorkflowTaskAborted(signal);
     const updated = await workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion(
       {
         id: execution.id,

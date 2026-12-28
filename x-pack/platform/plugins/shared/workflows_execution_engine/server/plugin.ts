@@ -96,7 +96,7 @@ import {
 } from './lib/task_recovery';
 import { WorkflowExecutionTelemetryClient } from './lib/telemetry/workflow_execution_telemetry_client';
 import { getTriggerQuotaUsage, TriggerQuotaAdmission } from './lib/trigger_quotas';
-import { assertRunAsSupported } from './lib/unsupported_run_as_mode';
+import { assertRunAsSupported, getUnsupportedRunAsError } from './lib/unsupported_run_as_mode';
 import { validateWorkflowInputs } from './lib/validate_workflow_inputs';
 import { isWorkflowIdentityTaskError } from './lib/workflow_identity_task_error';
 import {
@@ -123,7 +123,6 @@ import {
   ensureWorkflowCallerAvailable,
   getExecutionTaskRunAs,
   getServiceAccountCallerTaskRunAs,
-  getUnsupportedUserIdentityError,
   getWorkflowOriginalRequest,
   getWorkflowTaskRunAs,
   isPermanentMintFailure,
@@ -179,7 +178,11 @@ import {
   WORKFLOW_WAKE_POLL_INTERVAL_MS,
   WorkflowTaskManager,
 } from './workflow_task_manager/workflow_task_manager';
-import { createWorkflowTaskAbortController } from './workflow_task_shutdown';
+import {
+  createWorkflowTaskAbortController,
+  throwIfWorkflowTaskAborted,
+  WorkflowTaskManagerAbortError,
+} from './workflow_task_shutdown';
 
 /**
  * Max Task Manager attempts for `workflow:run`.
@@ -292,6 +295,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     spaceId,
     taskAttempts,
     maxAttempts,
+    signal,
     setCustomTaskRunEventFields,
   }: {
     core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
@@ -299,65 +303,88 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     spaceId: string;
     taskAttempts: number;
     maxAttempts: number;
+    signal: AbortSignal;
     setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
   }): { run: () => Promise<void>; cancel: () => Promise<void> } {
-    let cancelled = false;
+    const taskAbortController = createWorkflowTaskAbortController(signal);
+    const abortSignal = taskAbortController.signal;
     return {
       run: async () => {
-        if (cancelled) return;
-        const { workflowExecutionRepository, stepExecutionRepository } =
-          this.createScopedRepositories();
-        const finalizedExecution = await failExecutionMissingIdentity({
-          workflowExecutionRepository,
-          stepExecutionRepository,
-          workflowRunId,
-          spaceId,
-          logger: this.logger,
-          bestEffortStepCleanup: taskAttempts >= maxAttempts,
-        });
-        if (cancelled) return;
-        const execution =
-          finalizedExecution ??
-          (await getExecutionForTaskRunEvent(
+        try {
+          throwIfWorkflowTaskAborted(abortSignal);
+          const { workflowExecutionRepository, stepExecutionRepository } =
+            this.createScopedRepositories();
+          const finalizedExecution = await failExecutionMissingIdentity({
             workflowExecutionRepository,
-            workflowRunId,
-            spaceId,
-            this.logger
-          ));
-        if (cancelled) return;
-        if (execution) {
-          const [, pluginsStart] = await core.getStartServices();
-          if (cancelled) return;
-          await completeStartFailureCleanup(execution, {
+            stepExecutionRepository,
             workflowRunId,
             spaceId,
             logger: this.logger,
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-            workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
-            meteringService: this.meteringService,
-            cloudSetup: this.setupDependencies?.cloudSetup,
+            bestEffortStepCleanup: taskAttempts >= maxAttempts,
+            signal: abortSignal,
           });
+          throwIfWorkflowTaskAborted(abortSignal);
+          const execution =
+            finalizedExecution ??
+            (await getExecutionForTaskRunEvent(
+              workflowExecutionRepository,
+              workflowRunId,
+              spaceId,
+              this.logger
+            ));
+          throwIfWorkflowTaskAborted(abortSignal);
+          if (execution) {
+            const [, pluginsStart] = await core.getStartServices();
+            throwIfWorkflowTaskAborted(abortSignal);
+            await completeStartFailureCleanup(execution, {
+              workflowRunId,
+              spaceId,
+              logger: this.logger,
+              workflowExecutionRepository,
+              stepExecutionRepository,
+              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+              workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
+              meteringService: this.meteringService,
+              cloudSetup: this.setupDependencies?.cloudSetup,
+              signal: abortSignal,
+            });
+          }
+          if (abortSignal.aborted) {
+            // Cleanup already completed; preserve cancelled telemetry without scheduling a redundant retry.
+            stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+              workflow_execution_id: workflowRunId,
+              space_id: spaceId,
+              outcome: 'cancelled',
+            });
+            return;
+          }
+          const outcome = execution
+            ? (mapExecutionStatusToOutcome(execution.status) ?? 'failed')
+            : 'failed';
+          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+            workflow_execution_id: workflowRunId,
+            workflow_id: execution?.workflowId,
+            space_id: spaceId,
+            outcome,
+          });
+        } catch (error) {
+          if (abortSignal.aborted) {
+            stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+              workflow_execution_id: workflowRunId,
+              space_id: spaceId,
+              outcome: 'cancelled',
+            });
+          }
+          throw error;
         }
-        if (cancelled) return;
-        const outcome = execution
-          ? (mapExecutionStatusToOutcome(execution.status) ?? 'failed')
-          : 'failed';
-        stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-          workflow_execution_id: workflowRunId,
-          workflow_id: execution?.workflowId,
-          space_id: spaceId,
-          outcome,
-        });
       },
       cancel: async () => {
-        cancelled = true;
         stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
           workflow_execution_id: workflowRunId,
           space_id: spaceId,
           outcome: 'cancelled',
         });
+        taskAbortController.abort(new WorkflowTaskManagerAbortError());
       },
     };
   }
@@ -447,15 +474,18 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               }
               this.logger.warn(logMessage);
             };
-            const unsupportedUserIdentityError = execution
-              ? getUnsupportedUserIdentityError(execution)
+            const unsupportedRunAsError = execution
+              ? getUnsupportedRunAsError(
+                  execution.workflowDefinition?.settings,
+                  execution.effectiveIdentity
+                )
               : undefined;
-            if (execution && unsupportedUserIdentityError) {
+            if (execution && unsupportedRunAsError) {
               await failStart(
                 execution,
-                'UnsupportedRunAsModeError',
-                unsupportedUserIdentityError.message,
-                `Failed workflow execution ${workflowRunId}: ${unsupportedUserIdentityError.message}`
+                unsupportedRunAsError.type,
+                unsupportedRunAsError.message,
+                `Failed workflow execution ${workflowRunId}: ${unsupportedRunAsError.message}`
               );
               return;
             }
@@ -616,6 +646,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               spaceId,
               taskAttempts: taskInstance.attempts,
               maxAttempts: WORKFLOW_RUN_TASK_MAX_ATTEMPTS,
+              signal,
               setCustomTaskRunEventFields,
             });
           }
@@ -843,6 +874,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               spaceId,
               taskAttempts: taskInstance.attempts,
               maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
+              signal,
               setCustomTaskRunEventFields,
             });
           }
@@ -1199,19 +1231,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 const workflow = await workflowRepository.getWorkflow(workflowId, spaceId, {
                   includeGlobal: true,
                 });
-                if (!fakeRequest) {
-                  // A keyless schedule from a newer node must still name the unsupported mode.
-                  assertRunAsSupported(workflow?.definition?.settings);
-                  logger.warn(
-                    `Cannot execute scheduled workflow ${workflowId} in space ${spaceId}: ${MISSING_EXECUTION_IDENTITY_MESSAGE}`
-                  );
-                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                    workflow_id: workflowId,
-                    space_id: spaceId,
-                    outcome: 'failed',
-                  });
-                  return;
-                }
                 if (!workflow) {
                   // Keep this as error for a while to ensure that such message appears only once per workflow
                   logger.error(
@@ -1242,6 +1261,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   return {
                     state: taskInstance.state,
                   };
+                }
+                if (!fakeRequest) {
+                  // A keyless schedule from a newer node must still name the unsupported mode.
+                  assertRunAsSupported(workflow.definition?.settings);
+                  logger.warn(
+                    `Cannot execute scheduled workflow ${workflowId} in space ${spaceId}: ${MISSING_EXECUTION_IDENTITY_MESSAGE}`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'failed',
+                  });
+                  return;
                 }
                 // A workflow whose triggers no longer include a scheduled one has nothing to run on
                 // this schedule, for example after an upgrade by registered code dropped the trigger
@@ -2190,7 +2222,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           refuseDelegatedIdentityWorkflow(item.workflow);
           const spaceId = spaceIdFor(item);
           let workflowForExecution = item.workflow;
-          let storedRunAs: string | undefined;
           if (!item.workflow.isEphemeral) {
             const state = executionStates.get(`${spaceId}:${item.workflow.id}`);
             if (
@@ -2209,25 +2240,21 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 `Workflow is disabled: ${item.workflow.id}. Enable the workflow to run it.`
               );
             }
-            storedRunAs = state.runAs;
+            assertRunAsSupported(state.runAs ? { run_as: state.runAs } : undefined);
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
           }
           const { effectiveIdentity } = await resolveRunRequest({
             starterRequest: request,
             workflow: workflowForExecution,
           });
-          // Saved workflows already loaded definition.settings.run_as in the batched
-          // execution-state lookup above; only ephemeral test runs need a fallback read.
-          if (!effectiveIdentity) {
-            if (!item.workflow.isEphemeral) {
-              assertRunAsSupported(storedRunAs ? { run_as: storedRunAs } : undefined);
-            } else if (item.workflow.isTestRun) {
-              const key = `${spaceId}:${item.workflow.id}`;
-              const check =
-                storedModeChecks.get(key) ?? assertStoredRunAsSupported(item.workflow.id, spaceId);
-              storedModeChecks.set(key, check);
-              await check;
-            }
+          // Saved workflows already checked definition.settings.run_as above; only ephemeral
+          // test runs need a fallback read against the stored workflow.
+          if (!effectiveIdentity && item.workflow.isEphemeral && item.workflow.isTestRun) {
+            const key = `${spaceId}:${item.workflow.id}`;
+            const check =
+              storedModeChecks.get(key) ?? assertStoredRunAsSupported(item.workflow.id, spaceId);
+            storedModeChecks.set(key, check);
+            await check;
           }
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,

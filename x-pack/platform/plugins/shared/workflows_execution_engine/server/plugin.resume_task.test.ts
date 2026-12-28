@@ -94,6 +94,7 @@ import {
   getWorkflowWakeTaskId,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
 } from './workflow_task_manager/workflow_task_manager';
+import { WorkflowTaskManagerAbortError } from './workflow_task_shutdown';
 
 describe('workflow:resume task runner event fields', () => {
   let taskDefinitions: Record<string, TaskRegisterDefinition>;
@@ -1259,7 +1260,7 @@ describe('workflow:resume task runner event fields', () => {
           spaceId: 'default',
           error: {
             type: 'UnsupportedRunAsModeError',
-            message: expect.stringContaining(`run_as mode "${mode}"`),
+            message: `Run as ${mode} isn't supported on this path yet.`,
           },
         })
       );
@@ -1418,19 +1419,20 @@ describe('workflow:resume task runner event fields', () => {
     }
   });
 
-  it('skips cleanup and preserves the cancelled outcome when cancel() fires during missing-identity recovery', async () => {
+  it('throws an abort error so Task Manager retries pending cleanup when cancel() fires during missing-identity recovery', async () => {
     setupPlugin();
     const workflowRunId = 'exec-missing-id-cancelled';
     const spaceId = 'default';
     const setCustomTaskRunEventFields = jest.fn();
 
     let resolveFail!: (value: unknown) => void;
-    mockFailExecutionMissingIdentity.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveFail = resolve;
-        })
-    );
+    let capturedSignal: AbortSignal | undefined;
+    mockFailExecutionMissingIdentity.mockImplementationOnce((params: { signal?: AbortSignal }) => {
+      capturedSignal = params.signal;
+      return new Promise((resolve) => {
+        resolveFail = resolve;
+      });
+    });
 
     const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
       taskManagerMock.createRunContext({
@@ -1455,20 +1457,142 @@ describe('workflow:resume task runner event fields', () => {
 
     const runPromise = runner.run();
     await runner.cancel?.();
+    expect(capturedSignal?.aborted).toBe(true);
     resolveFail({
       id: workflowRunId,
       workflowId: 'wf-1',
       spaceId,
       status: 'failed',
+      context: { serviceAccountFailureCleanupPending: true },
     });
-    await runPromise;
+    await expect(runPromise).rejects.toThrow(WorkflowTaskManagerAbortError);
 
     expect(mockCompleteStartFailureCleanup).not.toHaveBeenCalled();
-    expect(setCustomTaskRunEventFields).toHaveBeenCalledTimes(1);
+    expect(setCustomTaskRunEventFields).toHaveBeenLastCalledWith({
+      workflow_execution_id: workflowRunId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('throws an abort error and stamps cancelled when shutdown aborts signal during missing-identity cleanup', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-shutdown';
+    const spaceId = 'default';
+    const setCustomTaskRunEventFields = jest.fn();
+    const abortController = new AbortController();
+
+    const failedExecution = {
+      id: workflowRunId,
+      workflowId: 'wf-1',
+      spaceId,
+      status: 'failed',
+      context: { serviceAccountFailureCleanupPending: true },
+    };
+    mockFailExecutionMissingIdentity.mockResolvedValueOnce(failedExecution);
+    mockCompleteStartFailureCleanup.mockImplementationOnce(
+      async (_execution: unknown, params: { signal?: AbortSignal }) => {
+        abortController.abort();
+        expect(params.signal?.aborted).toBe(true);
+        throw new WorkflowTaskManagerAbortError();
+      }
+    );
+
+    const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: `workflow-run-${workflowRunId}`,
+          taskType: WORKFLOW_RUN_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          scope: ['kibana'],
+          runAt: new Date('2024-01-01T10:00:00Z'),
+          scheduledAt: new Date('2024-01-01T09:55:00Z'),
+          startedAt: new Date('2024-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        signal: abortController.signal,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow(WorkflowTaskManagerAbortError);
     expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
       workflow_execution_id: workflowRunId,
       space_id: spaceId,
       outcome: 'cancelled',
     });
+  });
+
+  it('fails runAs tasks with unsupported user mode via getUnsupportedRunAsError', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-run-as-unsupported';
+    const workflowId = 'wf-run-as-unsupported';
+    const spaceId = 'default';
+    const setCustomTaskRunEventFields = jest.fn();
+
+    for (const storedExecution of [
+      {
+        id: workflowRunId,
+        workflowId,
+        spaceId,
+        status: 'pending',
+        effectiveIdentity: { type: 'user', mode: 'owner', profileUid: 'u_owner' },
+      },
+      {
+        id: workflowRunId,
+        workflowId,
+        spaceId,
+        status: 'pending',
+        workflowDefinition: { settings: { run_as: 'owner' } },
+      },
+    ]) {
+      mockGetWorkflowExecutionById.mockResolvedValueOnce(storedExecution);
+      mockFinalizeWorkflowStartFailure.mockResolvedValueOnce({
+        ...storedExecution,
+        status: 'failed',
+        context: { serviceAccountFailureCleanupPending: true },
+      });
+
+      const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            id: `workflow-run-${workflowRunId}`,
+            taskType: WORKFLOW_RUN_TASK_TYPE,
+            params: { workflowRunId, spaceId },
+            state: {},
+            attempts: 1,
+            scope: ['kibana'],
+            runAt: new Date('2024-01-01T10:00:00Z'),
+            scheduledAt: new Date('2024-01-01T09:55:00Z'),
+            startedAt: new Date('2024-01-01T10:00:00Z'),
+            retryAt: null,
+            status: TaskStatus.Running,
+            ownerId: 'kibana-instance-id',
+          } as ConcreteTaskInstance,
+          fakeRequest: undefined,
+          runAs: { withScopedRequest: jest.fn() } as never,
+          setCustomTaskRunEventFields,
+        })
+      );
+
+      await runner.run();
+
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          workflowRunId,
+          spaceId,
+          error: {
+            type: 'UnsupportedRunAsModeError',
+            message: "Run as owner isn't supported on this path yet.",
+          },
+        })
+      );
+      expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+    }
   });
 });

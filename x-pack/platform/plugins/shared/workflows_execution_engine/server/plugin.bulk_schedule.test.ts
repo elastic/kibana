@@ -1872,4 +1872,27 @@ describe('bulkScheduleWorkflow', () => {
       },
     ]);
   });
+
+  it('rejects a stale service-account model when the stored workflow uses an unsupported run_as mode', async () => {
+    mockGetWorkflowExecutionStates.mockResolvedValue(
+      new Map([['default:wf-owner', { enabled: true, runAs: 'owner' }]])
+    );
+    const staleWorkflow = createWorkflow('wf-owner');
+    if (staleWorkflow.definition) {
+      staleWorkflow.definition.settings = { run_as: 'sa-1' };
+    }
+
+    const result = await pluginStart.bulkScheduleWorkflow(
+      [{ workflow: staleWorkflow, context: { spaceId: 'default' } }],
+      request
+    );
+
+    expect(result).toEqual([
+      {
+        status: 'error',
+        error: { message: "Run as owner isn't supported on this path yet." },
+      },
+    ]);
+    expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
+  });
 });

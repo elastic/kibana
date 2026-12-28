@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
-import { findRunAsMode, getRunAsServiceAccountId } from '@kbn/workflows';
+import { getRunAsServiceAccountId } from '@kbn/workflows';
 import type { WorkflowEffectiveIdentity, WorkflowExecutionEngineModel } from '@kbn/workflows';
 import { assertRunAsSupported } from './unsupported_run_as_mode';
 
@@ -19,19 +18,6 @@ export interface RunRequests {
   /** Whose identity the run acts as, when it isn't the starter's. */
   effectiveIdentity?: WorkflowEffectiveIdentity;
 }
-
-/** Rejects reserved user `run_as` modes that this Kibana version cannot execute yet. */
-export const assertRunAsModeSupported = (
-  workflow: Pick<WorkflowExecutionEngineModel, 'definition'>
-): void => {
-  const runAs = workflow.definition?.settings?.run_as;
-  const mode = runAs ? findRunAsMode(runAs) : undefined;
-  if (mode) {
-    throw Boom.badRequest(
-      `Workflow run_as mode "${mode}" is not supported by this Kibana version.`
-    );
-  }
-};
 
 /** Resolves who started a run, and which credential and identity it runs with. */
 export const resolveRunRequest = async ({

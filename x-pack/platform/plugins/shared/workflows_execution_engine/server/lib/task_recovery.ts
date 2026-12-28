@@ -22,6 +22,7 @@ import { WorkflowExecutionStorageStoppedError } from '../repositories/data_acces
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 /** Unified error type for executions abandoned after Kibana/Task Manager interruption (fail-fast recovery). */
 export const TASK_RECOVERY_ERROR_TYPE = 'TaskRecoveryError' as const;
@@ -437,6 +438,7 @@ export async function failExecutionMissingIdentity(params: {
   spaceId: string;
   logger: Logger;
   bestEffortStepCleanup?: boolean;
+  signal?: AbortSignal;
 }): Promise<EsWorkflowExecution | null> {
   const {
     workflowExecutionRepository,
@@ -445,8 +447,10 @@ export async function failExecutionMissingIdentity(params: {
     spaceId,
     logger,
     bestEffortStepCleanup = false,
+    signal,
   } = params;
 
+  throwIfWorkflowTaskAborted(signal);
   const execution = await workflowExecutionRepository.getWorkflowExecutionById(
     workflowRunId,
     spaceId
@@ -470,6 +474,7 @@ export async function failExecutionMissingIdentity(params: {
     stepExecutionRepository,
     bestEffortStepCleanup,
     logger,
+    signal,
   });
   if (finalized) {
     logger.warn(
@@ -479,5 +484,6 @@ export async function failExecutionMissingIdentity(params: {
     );
     return finalized;
   }
+  throwIfWorkflowTaskAborted(signal);
   return workflowExecutionRepository.getWorkflowExecutionById(workflowRunId, spaceId);
 }

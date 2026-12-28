@@ -982,6 +982,17 @@ describe('workflow:scheduled task runner', () => {
 
   it('completes without creating an execution when claimed without a Task Manager identity', async () => {
     setupPlugin();
+    mockGetWorkflow.mockResolvedValueOnce({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+      },
+    });
 
     const setCustomTaskRunEventFields = jest.fn();
     const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
@@ -1000,6 +1011,66 @@ describe('workflow:scheduled task runner', () => {
       workflow_id: workflowId,
       space_id: spaceId,
       outcome: 'failed',
+    });
+  });
+
+  it('skips a keyless scheduled tick when the workflow is disabled even if its run_as mode is unsupported', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValueOnce({
+      id: workflowId,
+      enabled: false,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: false,
+        settings: { run_as: 'owner' },
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+      },
+    });
+
+    const taskInstance = createTaskInstance();
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ state: taskInstance.state });
+    expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'skipped',
+    });
+  });
+
+  it('deletes an orphaned keyless scheduled task when the workflow is missing', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValueOnce(null);
+
+    const taskInstance = createTaskInstance();
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ state: taskInstance.state, shouldDeleteTask: true });
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'queued_deleted',
     });
   });
 
