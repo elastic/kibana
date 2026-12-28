@@ -14,7 +14,9 @@ import { isExpirable, isExpired } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
   InstallQueriesError,
+  RULE_INSTALL_CONCURRENCY,
   installQueries,
+  toRuleDefinition,
   uninstallQueries,
   uninstallRuleIds,
 } from './rule_orchestration';
@@ -77,7 +79,19 @@ export class QueryRuleOrchestrator {
     private readonly isSignificantEventsEnabled: boolean,
     private readonly writer: IndicatorWriter,
     private readonly reader: IndicatorReader,
-    private readonly space: string
+    private readonly space: string,
+    /**
+     * False when Discovery is off (`xpack.significantEvents.discovery.enabled: false`): the
+     * detection engine builds its own rules from the query links, so a link marked `rule_backed`
+     * only means the query is watched. Rules that already exist are still removed with their query.
+     */
+    private readonly isRuleCreationEnabled: boolean = true,
+    /**
+     * False once Discovery is retired in this space and the detection engine watches it, so the KI
+     * sync doesn't bring Discovery's rules back, and while the space is paused, since the pause owns
+     * its rules. Temporary, like the handover.
+     */
+    private readonly isDiscoveryActive: () => Promise<boolean> = async () => true
   ) {}
 
   async syncQueries(
@@ -152,11 +166,15 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      ({ createdIds, conflictIds } = await installQueries(
-        this.rulesManagementClient,
-        toCreate,
-        toUpdate
-      ));
+      if (await this.createsRules()) {
+        ({ createdIds, conflictIds } = await installQueries(
+          this.rulesManagementClient,
+          toCreate,
+          toUpdate
+        ));
+      } else if (this.isRuleCreationEnabled && toUpdate.length > 0) {
+        await this.updateExistingRules(toUpdate);
+      }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
       this.logger.error(
@@ -288,6 +306,11 @@ export class QueryRuleOrchestrator {
   }
 
   async setSourceRulesEnabled(sourceId: string, enabled: boolean): Promise<void> {
+    // Once Discovery is retired in the space its rules stay off: enabling a source, or the KI
+    // sync aligning rules with an enabled source, must not undo the retire.
+    if (enabled && !(await this.isDiscoveryStillActive())) {
+      return;
+    }
     const ids = await this.rulesManagementClient.findOwnedRuleIds(sourceId);
     await this.rulesManagementClient.setRulesEnabled(ids, enabled);
   }
@@ -360,11 +383,13 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      ({ createdIds, conflictIds } = await installQueries(
-        this.rulesManagementClient,
-        toPromote,
-        []
-      ));
+      if (await this.createsRules()) {
+        ({ createdIds, conflictIds } = await installQueries(
+          this.rulesManagementClient,
+          toPromote,
+          []
+        ));
+      }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
       this.logger.error(
@@ -583,16 +608,91 @@ export class QueryRuleOrchestrator {
       orphanRulesDeleted = orphans.length;
     }
 
-    // Catches out-of-band rule deletions the orphan sweep above missed (absent from ownedRuleIds).
-    const staleQueryIds = backedLinks
-      .filter((link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id))
-      .map((link) => link.query.id);
+    // A watched query can lose its rule out of band, or have none because rule creation was off
+    // when it was written. The rule id comes from the query, so the rule is created again rather
+    // than the query dropped. Not while rule creation is off, nor once Discovery is retired here.
+    const missingRuleLinks = backedLinks.filter(
+      (link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id)
+    );
+    if (missingRuleLinks.length > 0 && (await this.createsRules())) {
+      await this.recreateMissingRules(sourceId, missingRuleLinks);
+    }
 
-    const { deleted } = await this.deleteQueries(sourceId, [...candidateIds, ...staleQueryIds], {
+    const { deleted } = await this.deleteQueries(sourceId, candidateIds, {
       currentLinks: links,
     });
 
     return { tombstoned: deleted, orphanRulesDeleted };
+  }
+
+  /**
+   * Whether rules are created for watched queries in this space: not while rule creation is off,
+   * nor once Discovery is retired here, so a retire or purge isn't undone by the next KI sync or
+   * KI generation. An unreadable handover state counts as retired.
+   */
+  private async createsRules(): Promise<boolean> {
+    return this.isRuleCreationEnabled && (await this.isDiscoveryStillActive());
+  }
+
+  /** Whether Discovery may create rules in this space now. An unreadable state counts as no. */
+  private async isDiscoveryStillActive(): Promise<boolean> {
+    try {
+      return await this.isDiscoveryActive();
+    } catch (error) {
+      this.logger.warn(
+        `Treating Discovery as retired in space "${this.space}": could not read its handover state: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Keeps the rules that exist in line with their queries while the space allows no new rule
+   * (paused, or Discovery retired). Uses the update that creates nothing, so a rule deleted in the
+   * meantime, by a purge for instance, stays deleted. Fails only once every update has settled,
+   * so none still runs after the source write lease is released.
+   */
+  private async updateExistingRules(links: QueryLink[]): Promise<void> {
+    const limiter = pLimit(RULE_INSTALL_CONCURRENCY);
+    const results = await Promise.allSettled(
+      links.map((link) =>
+        limiter(() =>
+          this.rulesManagementClient.updateExistingRule(link.rule_id, toRuleDefinition(link))
+        )
+      )
+    );
+    const failures = links.flatMap((link, index) => {
+      const result = results[index];
+      return result?.status === 'rejected' ? [{ id: link.rule_id, reason: result.reason }] : [];
+    });
+    const [firstFailure] = failures;
+    if (firstFailure) {
+      const { reason } = firstFailure;
+      throw new InstallQueriesError(
+        reason instanceof Error ? reason : new Error(String(reason)),
+        [],
+        [],
+        failures.map(({ id }) => id)
+      );
+    }
+  }
+
+  private async recreateMissingRules(sourceId: string, links: QueryLink[]): Promise<void> {
+    try {
+      const { createdIds } = await installQueries(this.rulesManagementClient, links, []);
+      this.logger.info(
+        `Recreated ${createdIds.length} of ${links.length} missing rule(s) for watched queries of source "${sourceId}"`
+      );
+    } catch (error) {
+      // The next sync tries again; the queries stay watched meanwhile.
+      this.logger.warn(
+        `Failed to recreate missing rules for watched queries of source "${sourceId}": ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   async demoteQueries(sourceId: string, queryIds: string[]): Promise<{ demoted: number }> {

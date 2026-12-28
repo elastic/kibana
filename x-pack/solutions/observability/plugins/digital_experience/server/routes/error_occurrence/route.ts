@@ -6,6 +6,7 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
+import { getBackendTraceIndices, getBackendTracesOfRequests } from '../../lib/otel/backend_spans';
 import type { JsErrorOccurrenceResponse } from '../../../common/types/errors';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -14,6 +15,7 @@ import {
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import { onCluster } from '../network/otel/with_backend_spans';
 import { getErrorOccurrence, isValidCursor } from './get_error_occurrence';
 
 export const APPLICATION_ERROR_OCCURRENCE_ENDPOINT =
@@ -45,10 +47,42 @@ export const errorOccurrenceRouteRepository = createDigitalExperienceServerRoute
         ),
     })
   ),
-  handler: async (resources): Promise<JsErrorOccurrenceResponse> =>
-    getErrorOccurrence(
-      await toApplicationSearch(resources),
+  handler: async (resources): Promise<JsErrorOccurrenceResponse> => {
+    const search = await toApplicationSearch(resources);
+    const result = await getErrorOccurrence(
+      search,
       resources.params.path.fingerprint,
       resources.params.query
-    ),
+    );
+    const { occurrence } = result;
+    if (!occurrence?.traceId) return result;
+    const { traceId, timestamp, cluster } = occurrence;
+    const traces = await getBackendTracesOfRequests({
+      esClient: search.esClient,
+      logger: resources.logger,
+      getBackendIndices: async () => {
+        const indices = await getBackendTraceIndices(
+          resources.plugins.apmDataAccess,
+          (await resources.context.core).savedObjects.client
+        );
+        // An occurrence read from a remote cluster was traced there, so its spans are too.
+        return cluster ? onCluster(indices, cluster) : indices;
+      },
+      requests: [{ traceId, startTime: timestamp, durationMs: 0 }],
+      description: 'the error trace',
+      cluster,
+    });
+    const backend = traces?.get(traceId);
+    return backend
+      ? {
+          ...result,
+          occurrence: {
+            ...occurrence,
+            backendSpanCount: backend.spanCount,
+            openableInApm: backend.openableInApm,
+            traceIndices: backend.traceIndices,
+          },
+        }
+      : result;
+  },
 });
