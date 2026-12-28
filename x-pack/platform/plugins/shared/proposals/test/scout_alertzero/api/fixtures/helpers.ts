@@ -183,6 +183,15 @@ const ensureProposalsIndex = (esClient: Client): Promise<void> => {
           throw error;
         })
       )
+      // Another suite on the same server may have installed its own copy of the template first,
+      // without the fields a gateless seed writes (the security_solution AlertZero UI suite's has
+      // no `gate`). Adding a field to a strict mapping is allowed, and matches the real type.
+      .then(() =>
+        esClient.indices.putMapping({
+          index: PROPOSALS_INDEX_ALIAS,
+          properties: { gate: { type: 'keyword' } },
+        })
+      )
       .then(() => undefined);
   }
   return indexReady;
