@@ -13,7 +13,7 @@ import { buildCatalogPackage } from './build_catalog_package';
 
 const DEFAULT_OUT_DIR = resolve(REPO_ROOT, 'data/connector_catalog/packages');
 const DEFAULT_KEY_DIR = resolve(REPO_ROOT, 'data/connector_catalog/dev_key');
-const DEFAULT_PACKAGE_NAME = 'kibana_connector_specs';
+const DEFAULT_PACKAGE_NAME = 'kibana_connector_type_catalog';
 
 // The runner gives an empty string for a string flag that is not set.
 const getString = (value: unknown, name: string): string | undefined => {

@@ -102,7 +102,7 @@ function getConfig(overrides = {}) {
     catalog: {
       enabled: false,
       epr: {
-        packageName: 'kibana_connector_specs',
+        packageName: 'kibana_connector_type_catalog',
         maxPackageSize: ByteSizeValue.parse('10mb'),
         includePrerelease: false,
       },
@@ -179,7 +179,7 @@ describe('Actions Plugin', () => {
         catalog: {
           enabled: false,
           epr: {
-            packageName: 'kibana_connector_specs',
+            packageName: 'kibana_connector_type_catalog',
             maxPackageSize: ByteSizeValue.parse('10mb'),
             includePrerelease: false,
           },
@@ -665,7 +665,7 @@ describe('Actions Plugin', () => {
         catalog: {
           enabled: false,
           epr: {
-            packageName: 'kibana_connector_specs',
+            packageName: 'kibana_connector_type_catalog',
             maxPackageSize: ByteSizeValue.parse('10mb'),
             includePrerelease: false,
           },
@@ -850,7 +850,7 @@ describe('Actions Plugin', () => {
             catalog: {
               enabled: catalogEnabled,
               epr: {
-                packageName: 'kibana_connector_specs',
+                packageName: 'kibana_connector_type_catalog',
                 maxPackageSize: ByteSizeValue.parse('10mb'),
                 includePrerelease: false,
               },
@@ -962,7 +962,7 @@ describe('Actions Plugin', () => {
 
           // The registry is read with the package registry plugin's own settings.
           expect(packageRegistry.createClient).toHaveBeenCalledWith();
-          expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_specs', {
+          expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_type_catalog', {
             signal: expect.any(AbortSignal),
             includePrerelease: false,
           });
@@ -1602,7 +1602,7 @@ describe('Actions Plugin', () => {
               catalog: {
                 enabled: false,
                 epr: {
-                  packageName: 'kibana_connector_specs',
+                  packageName: 'kibana_connector_type_catalog',
                   maxPackageSize: ByteSizeValue.parse('10mb'),
                   includePrerelease: false,
                 },

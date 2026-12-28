@@ -46,7 +46,7 @@ describe('config validation', () => {
             "maxPackageSize": ByteSizeValue {
               "valueInBytes": 10485760,
             },
-            "packageName": "kibana_connector_specs",
+            "packageName": "kibana_connector_type_catalog",
           },
         },
         "connectorSigningKeys": Object {
@@ -131,7 +131,7 @@ describe('config validation', () => {
             "maxPackageSize": ByteSizeValue {
               "valueInBytes": 10485760,
             },
-            "packageName": "kibana_connector_specs",
+            "packageName": "kibana_connector_type_catalog",
           },
         },
         "connectorSigningKeys": Object {
@@ -325,7 +325,7 @@ describe('config validation', () => {
             "maxPackageSize": ByteSizeValue {
               "valueInBytes": 10485760,
             },
-            "packageName": "kibana_connector_specs",
+            "packageName": "kibana_connector_type_catalog",
           },
         },
         "connectorSigningKeys": Object {
@@ -546,7 +546,7 @@ describe('config validation', () => {
             "maxPackageSize": ByteSizeValue {
               "valueInBytes": 10485760,
             },
-            "packageName": "kibana_connector_specs",
+            "packageName": "kibana_connector_type_catalog",
           },
         },
         "connectorSigningKeys": Object {

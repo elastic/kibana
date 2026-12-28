@@ -40,7 +40,7 @@ node scripts/build_connector_catalog_package --specs <folder of declarative conn
 
 ```yaml
 xpack.actions.catalog.enabled: true            # dev mode only
-xpack.actions.catalog.epr.packageName: kibana_connector_specs
+xpack.actions.catalog.epr.packageName: kibana_connector_type_catalog
 xpack.actions.catalog.epr.maxPackageSize: 10mb   # unpacked size of the catalog
 xpack.actions.catalog.epr.includePrerelease: false   # also sync versions such as 2.0.0-beta.1 or a dev build
 # Registry and key, shared with other consumers of the package registry plugin:

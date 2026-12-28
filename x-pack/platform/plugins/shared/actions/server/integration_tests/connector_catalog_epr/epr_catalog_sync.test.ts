@@ -30,7 +30,7 @@ import {
 } from '@kbn/package-registry-plugin/server/test_helpers';
 import { buildCatalogPackageZip } from '../../lib/connector_catalog/epr/test_helpers/catalog_package';
 
-const PACKAGE_NAME = 'kibana_connector_specs';
+const PACKAGE_NAME = 'kibana_connector_type_catalog';
 const CATALOG_INDEX = '.kibana_connector_type_catalog';
 // The shipped spec already registers .abuseipdb, and the loader skips ids that exist.
 const CATALOG_TYPE_ID = '.abuseipdb_epr';

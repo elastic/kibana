@@ -812,7 +812,7 @@ const BaseActionsConfig: ActionsConfig = {
   catalog: {
     enabled: false,
     epr: {
-      packageName: 'kibana_connector_specs',
+      packageName: 'kibana_connector_type_catalog',
       maxPackageSize: ByteSizeValue.parse('10mb'),
       includePrerelease: false,
     },

@@ -20,7 +20,7 @@ import { createEprCatalogSource } from './epr_catalog_source';
 import { buildCatalogPackageZip, getIconMetadataYaml } from './test_helpers/catalog_package';
 
 const REGISTRY_URL = 'http://registry.test';
-const PACKAGE_NAME = 'kibana_connector_specs';
+const PACKAGE_NAME = 'kibana_connector_type_catalog';
 
 const icon = Buffer.from('<svg/>');
 const definitionYaml = `id: .abuseipdb\nversion: "1.1"\n${getIconMetadataYaml(icon)}`;

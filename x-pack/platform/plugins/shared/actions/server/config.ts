@@ -406,7 +406,7 @@ export const configSchema = schema.object({
     // registry plugin. Its registry, key and folder come from xpack.packageRegistry.*.
     epr: schema.object({
       packageName: schema.string({
-        defaultValue: 'kibana_connector_specs',
+        defaultValue: 'kibana_connector_type_catalog',
         maxLength: 256,
       }),
       // Bounds the unpacked size of the catalog files read from the package.

@@ -23,7 +23,7 @@ const SPEC_FIXTURE = join(
   REPO_ROOT,
   'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.yaml'
 );
-const PACKAGE_NAME = 'kibana_connector_specs';
+const PACKAGE_NAME = 'kibana_connector_type_catalog';
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 
 describe('buildCatalogPackage', () => {
