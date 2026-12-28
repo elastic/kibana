@@ -142,13 +142,14 @@ describe('HuntBehaviorRequestBody excluded_iocs', () => {
 
 describe('actionable_indices_note durability', () => {
   // Both objects are validated whole. A maxLength on the note would turn a longer note from a
-  // newer node into a failed parse of the entire scope or result.
-  const longNote = 'n'.repeat(2049);
+  // newer node into a failed parse of the entire scope or result. Assert the parsed value, not
+  // only success: non-strict Zod would strip an undeclared key and still return success.
+  const longNote = 'n'.repeat(10_000);
 
   it('accepts a HuntScope note longer than 2048 characters', () => {
     expect(longNote.length).toBeGreaterThan(2048);
     expect(
-      HuntScope.safeParse({
+      HuntScope.parse({
         status: 'ok',
         resolution: 'universe',
         index_patterns: ['logs-*'],
@@ -158,13 +159,13 @@ describe('actionable_indices_note durability', () => {
         actionable_indices: [],
         window: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-31T00:00:00.000Z' },
         row_limit: 25,
-      }).success
-    ).toBe(true);
+      }).actionable_indices_note
+    ).toBe(longNote);
   });
 
   it('accepts a HuntCoordinatorResult note longer than 2048 characters', () => {
     expect(
-      HuntCoordinatorResult.safeParse({
+      HuntCoordinatorResult.parse({
         status: 'tier1_only',
         run_id: 'run-1',
         index_patterns: ['logs-*'],
@@ -197,8 +198,8 @@ describe('actionable_indices_note durability', () => {
         has_confirmed_hit: false,
         completeness: 'complete',
         completed_successfully: true,
-      }).success
-    ).toBe(true);
+      }).actionable_indices_note
+    ).toBe(longNote);
   });
 });
 

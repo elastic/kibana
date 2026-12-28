@@ -359,6 +359,7 @@ describe('classifyActionableIndices', () => {
       indices: [
         '.ds-logs-agent_builder.otel-default-2026.09.30-000001',
         '.ds-logs-agent_builder.otel-my-space-2026.09.30-000001',
+        '.ds-logs-agent_builder.otel.spans-default-2026.09.30-000001',
         'remote:.ds-logs-agent_builder.otel-default-2026.09.30-000001',
         '.ds-traces-agent_builder.otel-default-2026.09.30-000001',
         '.ds-logs-endpoint.events.process-default-2026.09.30-000001',
