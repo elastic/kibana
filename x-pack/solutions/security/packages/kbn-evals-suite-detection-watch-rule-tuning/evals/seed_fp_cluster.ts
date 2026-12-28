@@ -625,12 +625,6 @@ export const seededEvidence = (fixtureId: string, ruleType: string) => ({
   })),
 });
 
-// The worker harvest (tuning_sweep.yaml) dedupes to the latest revision per rule:
-// `INLINE STATS latest_revision = MAX(kibana.alert.rule.revision) BY rule.uuid
-//  | WHERE kibana.alert.rule.revision == latest_revision`. ES|QL's `null == null`
-// comparison drops every doc where this field is missing, so a seeded alert
-// without it is invisible to the worker — the whole cluster gets harvested away
-// and the eval scores a seeding bug as "opened no review children".
 const RULE_SOURCE_INDEX = 'logs-endpoint.events.process-default';
 
 /** Age of the alerts when source events are seeded: past the rule's live `now-10m` lookback. */
@@ -687,6 +681,12 @@ const indexSourceEvents = async (
   }
 };
 
+// The worker harvest (tuning_sweep.yaml) dedupes to the latest revision per rule:
+// `INLINE STATS latest_revision = MAX(kibana.alert.rule.revision) BY rule.uuid
+//  | WHERE kibana.alert.rule.revision == latest_revision`. ES|QL's `null == null`
+// comparison drops every doc where this field is missing, so a seeded alert
+// without it is invisible to the worker — the whole cluster gets harvested away
+// and the eval scores a seeding bug as "opened no review children".
 const baseAlert = (
   ruleUuid: string,
   ruleName: string,
