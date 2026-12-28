@@ -1392,7 +1392,7 @@ export const WorkflowStepExecutionTree = ({
       const contextPackage = buildDiagnosisContextPackage({
         failedStep: stepExecution,
         allStepExecutions: childRun?.stepExecutions ?? execution.stepExecutions,
-        definition: childRun ? childRun.workflowDefinition ?? null : definition,
+        definition: childRun ? (childRun.workflowDefinition ?? null) : definition,
         workflowId: childRun?.workflowId ?? execution.workflowId ?? '',
         executionId: childRun?.executionId ?? execution.id,
       });
