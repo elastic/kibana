@@ -9,11 +9,9 @@
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import { lazyObject } from '@kbn/lazy-object';
-import type {
-  InternalPrebootServicePreboot,
-  PrebootService,
-  PrebootServicePreboot,
-} from './preboot_service';
+import type { PrebootServicePreboot } from './contracts';
+import type { PrebootService } from './preboot_service';
+import type { InternalPrebootServicePreboot } from './types';
 
 export type InternalPrebootServicePrebootMock = jest.Mocked<InternalPrebootServicePreboot>;
 export type PrebootServicePrebootMock = jest.Mocked<PrebootServicePreboot>;

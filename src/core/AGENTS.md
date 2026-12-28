@@ -5,9 +5,8 @@ Code lives in `src/core/packages/`, organized by domain (e.g., `http`, `elastics
 ## Entry points and source layout
 
 See the [source conventions](CONVENTIONS.md#organising-service-code).
-Define contracts in the file that implements them by default. Extract a cohesive
-capability with its types, tests and mocks, not a file of unrelated types.
-Import directly within the package.
+Group contracts, implementations, tests and mocks by service. Preserve existing
+file boundaries when consolidating packages. Import directly within the package.
 
 - `index.ts`: public types and pure runtime exports. Use type-only re-exports so
   reading the API does not load the service.

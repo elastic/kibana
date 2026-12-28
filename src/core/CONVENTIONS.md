@@ -376,14 +376,15 @@ primary objective.
 
 ### Organising service code
 
-Define a contract alongside the behaviour it describes. For example,
-[PrebootService](packages/preboot/server/src/preboot_service.ts) defines both
-its plugin-facing and internal contracts. Use `export type` in the public entry
-point so importing the contract does not load the implementation.
+Group related code by service. For example, Preboot keeps its
+[plugin contract](packages/preboot/server/src/contracts.ts),
+[internal contract](packages/preboot/server/src/types.ts),
+[implementation](packages/preboot/server/src/preboot_service.ts), mock and tests
+in one directory. Use `export type` in the public entry point so importing the
+contract does not load the implementation.
 
-When a service grows, extract a responsibility with its types, tests and mocks
-rather than splitting declarations across files. Keep standalone concepts such
-as [node roles](packages/node/server/src/types.ts) separate when useful.
+When consolidating packages, preserve existing file boundaries. Decide separately
+whether combining files makes the API easier to understand and change.
 A separate project may still be necessary to avoid dependency cycles or keep
 a widely used contract lightweight.
 

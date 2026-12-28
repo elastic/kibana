@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { DataStreamsSetup, DataStreamsStart } from './src/service';
+export type { DataStreamsSetup, DataStreamsStart } from './src/contracts';
 
 /** Re-export some of these types from here */
 export type {

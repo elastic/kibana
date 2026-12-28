@@ -8,7 +8,7 @@
  */
 
 import { lazyObject } from '@kbn/lazy-object';
-import type { DataStreamsStart, DataStreamsSetup } from './src/service';
+import type { DataStreamsStart, DataStreamsSetup } from './src/contracts';
 
 export const dataStreamServiceMock = {
   createSetupContract: (): jest.Mocked<DataStreamsSetup> =>

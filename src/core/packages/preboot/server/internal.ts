@@ -7,5 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { InternalPrebootServicePreboot } from './src/preboot_service';
+export type { InternalPrebootServicePreboot } from './src/types';
 export { PrebootService } from './src/preboot_service';

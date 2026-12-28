@@ -7,4 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { PrebootServicePreboot } from './src/preboot_service';
+export type { PrebootServicePreboot } from './src/contracts';
