@@ -68,7 +68,7 @@ Verification mode
 
 ### Connector networking configuration [check-point-firewall-connector-networking-configuration]
 
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. The host of the management server must be in the {{kib}} allowed hosts list (`xpack.actions.allowedHosts`).
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. {applies_to}`stack: preview 9.7` If you use the `xpack.actions.allowedHosts` setting, add the host of the management server to it.
 
 ### Test connectors [check-point-firewall-connector-test]
 

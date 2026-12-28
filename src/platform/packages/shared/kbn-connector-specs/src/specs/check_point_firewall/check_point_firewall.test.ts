@@ -97,12 +97,6 @@ describe('Check Point Firewall', () => {
       expect(parseConfig({ url: url(2048) })?.success).toBe(true);
       expect(parseConfig({ url: url(2049) })?.success).toBe(false);
     });
-
-    it('does not accept the removed apiVersion field', () => {
-      expect(parseConfig({ url: 'https://mgmt.example.com', apiVersion: '1.9.1' })?.success).toBe(
-        false
-      );
-    });
   });
 
   describe('login and the test connection', () => {

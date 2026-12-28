@@ -11,13 +11,15 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   DETAILS_LEVELS,
   INDICATOR_ACTIONS,
+  INDICATOR_LEVELS,
+  INDICATOR_PRODUCTS,
   LIST_MAX,
   MASK_LENGTH_MAX,
   NAME_MAX,
+  OBSERVABLE_TYPES,
   OFFSET_MAX,
   PAGE_LIMIT_DEFAULT,
   PAGE_LIMIT_MAX,
-  RESERVED_OBSERVABLE_KEYS,
   RULE_ACTIONS,
   TEXT_MAX,
 } from './constants';
@@ -226,15 +228,9 @@ export const AddThreatIndicatorInputSchema = lazySchema(() =>
   z.strictObject({
     name: nameField('Name of the indicator, also used as the observable name.'),
     observableType: z
-      .string()
-      .trim()
-      .max(64)
-      .regex(/^[A-Za-z][A-Za-z0-9-]*$/, 'observableType must be an observable key such as mail-to')
-      .refine((value) => !RESERVED_OBSERVABLE_KEYS.includes(value), {
-        message: `observableType must not be ${RESERVED_OBSERVABLE_KEYS.join(', ')}`,
-      })
+      .enum(OBSERVABLE_TYPES)
       .describe(
-        'Observable key of the IOC type: ip-address, domain, url, md5, sha1, sha256 or mail-to. Sent as given; ip is not a valid key (use ip-address).'
+        'Observable key of the IOC type: ip-address, domain, url, md5, sha1, sha256 or mail-to.'
       ),
     observableValue: z
       .string()
@@ -247,15 +243,18 @@ export const AddThreatIndicatorInputSchema = lazySchema(() =>
       .optional()
       .describe('What threat prevention does with it (default Prevent).'),
     // Without these three the server accepts the call but the task fails and no indicator is created.
-    confidence: nameField(
-      'Confidence: low, medium, high (default) or critical. Sent as given.'
-    ).default('high'),
-    severity: nameField(
-      'Severity: low, medium, high (default) or critical. Sent as given.'
-    ).default('high'),
-    product: nameField(
-      'Blade that uses the observable: AV (Anti-Virus, default) or AB (Anti-Bot). Sent as given.'
-    ).default('AV'),
+    confidence: z
+      .enum(INDICATOR_LEVELS)
+      .default('high')
+      .describe('Confidence: low, medium, high (default) or critical.'),
+    severity: z
+      .enum(INDICATOR_LEVELS)
+      .default('high')
+      .describe('Severity: low, medium, high (default) or critical.'),
+    product: z
+      .enum(INDICATOR_PRODUCTS)
+      .default('AV')
+      .describe('Blade that uses the observable: AV (Anti-Virus, default) or AB (Anti-Bot).'),
     comments: textField('Comments on the indicator.'),
   })
 );

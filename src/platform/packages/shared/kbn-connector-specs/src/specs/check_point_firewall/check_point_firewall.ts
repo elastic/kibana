@@ -96,7 +96,7 @@ export const CheckPointFirewall: ConnectorSpec = {
             }),
             helpText: i18n.translate('connectorSpecs.checkPointFirewall.config.url.helpText', {
               defaultMessage:
-                'Address of your Security Management Server or Multi-Domain Server with https, for example https://management.example.com. Add a port such as :4434 only when the API does not listen on 443. Do not include a path: the connector adds the API path. The host must be in the Kibana allowed hosts list.',
+                'Address of your Security Management Server or Multi-Domain Server with https, for example https://management.example.com. Add a port such as :4434 only when the API does not listen on 443. Do not include a path: the connector adds the API path. If you use the allowed hosts setting, add this host to it.',
             }),
           }),
         domain: z

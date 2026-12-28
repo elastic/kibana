@@ -32,8 +32,8 @@ export const ACTION_DESCRIPTIONS = {
   discardSession:
     'Discard every unpublished change of the session; it cannot be undone. Returns number-of-discarded-changes. A uid discards another session, which drops the edits of that administrator.',
   installPolicy: `Install a policy package on the named gateways, which changes live traffic enforcement. Run publishSession first. ${TASK}`,
-  verifyPolicy: `Verify the access policy of a policy package before installPolicy; changes nothing. ${TASK}`,
+  verifyPolicy: `Verify the access policy of a policy package; changes nothing. ${TASK}`,
   showTask:
     'Read the status and progress of an asynchronous task by task-id. Status is in progress, succeeded, succeeded with warnings, partially succeeded or failed.',
-  listGateways: `List the gateways and servers of the domain, sorted by name; use the names as installPolicy targets. ${PAGE}`,
+  listGateways: `List the gateways and servers of the domain, sorted by name. ${PAGE}`,
 } as const;

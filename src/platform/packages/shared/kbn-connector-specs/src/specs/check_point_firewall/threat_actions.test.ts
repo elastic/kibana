@@ -66,20 +66,42 @@ describe('addThreatIndicator', () => {
     });
   });
 
-  it.each(['name', 'confidence', 'severity', 'product', 'comments'])(
-    'rejects the reserved observable type %s',
+  it.each(['ip-address', 'domain', 'url', 'md5', 'sha1', 'sha256', 'mail-to'])(
+    'accepts the observable type %s',
     (observableType) => {
       expect(
-        parse('addThreatIndicator', { name: 'n', observableType, observableValue: 'v' }).error
-          ?.issues[0].message
-      ).toBe('observableType must not be name, confidence, severity, product, comments');
+        parse('addThreatIndicator', { name: 'n', observableType, observableValue: 'v' }).success
+      ).toBe(true);
     }
   );
 
-  it.each(['mail to', '-x', '', 'a/b'])('rejects the observable type %j', (observableType) => {
-    expect(
-      parse('addThreatIndicator', { name: 'n', observableType, observableValue: 'v' }).success
-    ).toBe(false);
+  it.each(['ip', 'IP-Address', 'name', 'confidence', 'mail to', '', 'a/b'])(
+    'rejects the observable type %j',
+    (observableType) => {
+      expect(
+        parse('addThreatIndicator', { name: 'n', observableType, observableValue: 'v' }).success
+      ).toBe(false);
+    }
+  );
+
+  it('accepts only the documented confidence and severity values', () => {
+    const base = { name: 'n', observableType: 'url', observableValue: 'v' };
+    for (const level of ['low', 'medium', 'high', 'critical']) {
+      expect(parse('addThreatIndicator', { ...base, confidence: level }).success).toBe(true);
+      expect(parse('addThreatIndicator', { ...base, severity: level }).success).toBe(true);
+    }
+    for (const level of ['High', 'urgent', '']) {
+      expect(parse('addThreatIndicator', { ...base, confidence: level }).success).toBe(false);
+      expect(parse('addThreatIndicator', { ...base, severity: level }).success).toBe(false);
+    }
+  });
+
+  it('accepts only AV and AB as the product', () => {
+    const base = { name: 'n', observableType: 'url', observableValue: 'v' };
+    expect(parse('addThreatIndicator', { ...base, product: 'AV' }).success).toBe(true);
+    expect(parse('addThreatIndicator', { ...base, product: 'AB' }).success).toBe(true);
+    expect(parse('addThreatIndicator', { ...base, product: 'av' }).success).toBe(false);
+    expect(parse('addThreatIndicator', { ...base, product: 'IPS' }).success).toBe(false);
   });
 
   it('rejects an action outside Inactive, Ask, Prevent, Detect', () => {

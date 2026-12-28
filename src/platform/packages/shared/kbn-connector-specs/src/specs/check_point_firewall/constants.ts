@@ -40,5 +40,18 @@ export const RULE_ACTIONS = [
 
 export const INDICATOR_ACTIONS = ['Inactive', 'Ask', 'Prevent', 'Detect'] as const;
 
-/** Observable fields the connector sets itself; an observable type must not reuse them. */
-export const RESERVED_OBSERVABLE_KEYS = ['name', 'confidence', 'severity', 'product', 'comments'];
+/** Observable keys of the IOC types the connector supports. */
+export const OBSERVABLE_TYPES = [
+  'ip-address',
+  'domain',
+  'url',
+  'md5',
+  'sha1',
+  'sha256',
+  'mail-to',
+] as const;
+
+export const INDICATOR_LEVELS = ['low', 'medium', 'high', 'critical'] as const;
+
+/** Blades that use an observable: Anti-Virus and Anti-Bot. */
+export const INDICATOR_PRODUCTS = ['AV', 'AB'] as const;
