@@ -6,7 +6,14 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { TriggerFormValues } from '../../automation_form_values';
 import { PillPopover } from '../pills/pill_popover';
@@ -38,6 +45,8 @@ export const AlertTriggerEditor = ({
   const supportedSeverities = getSupportedAlertSeverities(trigger, completeCatalog);
   const severityError = getAlertSeverityError(trigger, completeCatalog);
   const { ruleNamePattern, ruleNames, ruleTags } = trigger;
+  const canPickRules = allowsRuleSelection(trigger);
+  const savedRuleFilters = [ruleNamePattern.trim(), ...ruleNames, ...ruleTags].filter(Boolean);
   const showSeverity = !readOnly || trigger.severities.length > 0;
   const rulesLabel =
     ruleNamePattern.trim() && ruleNames.length === 0 && ruleTags.length === 0
@@ -90,7 +99,7 @@ export const AlertTriggerEditor = ({
           </EuiText>
         ),
         text: (chunks) => <EuiText size="s">{chunks}</EuiText>,
-        hasRules: String(allowsRuleSelection(trigger)),
+        hasRules: String(canPickRules),
         source,
         rules,
         active: <EuiBadge>{triggerLabels.active}</EuiBadge>,
@@ -120,6 +129,33 @@ export const AlertTriggerEditor = ({
               </EuiFlexGroup>
             )}
           </Sentence>
+          {!canPickRules && savedRuleFilters.length > 0 && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiText size="xs">
+                <FormattedMessage
+                  id="xpack.nightshift.automations.flyout.savedRuleFiltersDescription"
+                  defaultMessage="This trigger still applies saved rule filters: {filters}"
+                  values={{ filters: savedRuleFilters.join(', ') }}
+                />
+              </EuiText>
+              {!readOnly && (
+                <EuiButtonEmpty
+                  data-test-subj="nightshiftAlertTriggerEditorClearSavedRuleFiltersButton"
+                  size="xs"
+                  flush="left"
+                  onClick={() =>
+                    onChange({ ...trigger, ruleNamePattern: '', ruleNames: [], ruleTags: [] })
+                  }
+                >
+                  <FormattedMessage
+                    id="xpack.nightshift.automations.flyout.clearSavedRuleFiltersButtonLabel"
+                    defaultMessage="Clear saved rule filters"
+                  />
+                </EuiButtonEmpty>
+              )}
+            </>
+          )}
           {severityError && (
             <>
               <EuiSpacer size="s" />
