@@ -8,13 +8,14 @@
 import type { estypes } from '@elastic/elasticsearch';
 
 import type { KibanaRequest, SavedObjectsAuditScope } from '@kbn/core/server';
-import type {
-  CoreScopedOlsService,
-  OlsFilterVisibleParams,
-  OlsGetPermissionsParams,
-  OlsGetReadFilterParams,
-  OlsObjectAccessParams,
-  OlsValidateInitialAclParams,
+import {
+  type CoreScopedOlsService,
+  HTTPAuthorizationHeader,
+  type OlsFilterVisibleParams,
+  type OlsGetPermissionsParams,
+  type OlsGetReadFilterParams,
+  type OlsObjectAccessParams,
+  type OlsValidateInitialAclParams,
 } from '@kbn/core-security-server';
 import { ALL_SPACES_ID, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
@@ -801,6 +802,10 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * privileges as for {@link hasRecovery}: the recovery action and the login action.
    */
   private checkRecoveryAtSpaces(type: string, spaceIds: string[]) {
+    if (this.hasNoCredentials()) {
+      return;
+    }
+
     const unchecked = [...new Set(spaceIds)].filter(
       (spaceId) =>
         spaceId !== ALL_SPACES_ID && !this.state.recovery.has(getRecoveryKey(type, spaceId))
@@ -829,9 +834,24 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     }
   }
 
+  /**
+   * Tells whether the request is a fake request without an `Authorization` header, such as the one
+   * a plugin builds for a public route or for incoming events. Elasticsearch can't authenticate
+   * it, so a privilege check would fail, and the request holds no privileges, recovery included.
+   *
+   * @returns Whether the request carries no credentials.
+   */
+  private hasNoCredentials() {
+    return this.request.isFakeRequest && !HTTPAuthorizationHeader.parseFromRequest(this.request);
+  }
+
   private async hasRecovery(type: string, spaceId: string) {
     const key = getRecoveryKey(type, spaceId);
     let recovery = this.state.recovery.get(key);
+    if (!recovery && this.hasNoCredentials()) {
+      recovery = Promise.resolve(false);
+      this.state.recovery.set(key, recovery);
+    }
     if (!recovery) {
       const checkPrivileges = this.params.authz.checkPrivilegesWithRequest(this.request);
       const payload = { kibana: [getRecoveryAction(this.params.authz.actions, type)] };

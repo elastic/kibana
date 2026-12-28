@@ -600,6 +600,22 @@ describe('ScopedOlsService', () => {
         expect.objectContaining({ user: { id: OWNER.id, entity: { type: 'user' } } })
       );
     });
+
+    it('hides an object from a fake request without credentials, without a privilege request', async () => {
+      // A public route or incoming events run with a fake request that carries no credentials.
+      // Elasticsearch can't authenticate it, so it holds no recovery, even where a role grants it.
+      grantedActions.add(RECOVERY_ACTION);
+      request = kibanaRequestFactory({ headers: {}, path: '/' });
+      const olsService = createOlsService({
+        getAuthenticatedPrincipal: jest.fn().mockReturnValue(null),
+      });
+
+      await expect(authorize('view', PRIVATE_ACL, olsService)).resolves.toEqual(
+        new Map([['widget-1', { status: 'not_found' }]])
+      );
+      expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+      expect(getAuditActions()).toEqual(['ols_denied']);
+    });
   });
 
   describe('#ensureObjectAccess', () => {
@@ -992,6 +1008,26 @@ describe('ScopedOlsService', () => {
           })
         );
       }
+    });
+
+    it('filters a fake request without credentials by general access, without a privilege request', async () => {
+      grantedActions.add(RECOVERY_ACTION);
+      request = kibanaRequestFactory({ headers: {}, path: '/' });
+      const olsService = createOlsService({
+        getAuthenticatedPrincipal: jest.fn().mockReturnValue(null),
+      });
+
+      await expect(
+        olsService.asScoped(request).getReadFilter({ type: TYPE, spaceIds: ['space-a', 'space-b'] })
+      ).resolves.toEqual(
+        buildAclReadFilter({
+          policy: POLICY,
+          access: 'view',
+          recoverySpaces: [],
+          ordinarySpaces: ['space-a', 'space-b'],
+        })
+      );
+      expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
     });
 
     it('checks recovery globally for a search across all spaces', async () => {
