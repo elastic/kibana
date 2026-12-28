@@ -264,7 +264,8 @@ describe('runWorkflow', () => {
             expect.objectContaining({
               status: ExecutionStatus.FAILED,
               error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
-            })
+            }),
+            { refresh: false }
           );
           expect(mockLoadSecrets).not.toHaveBeenCalled();
           expect(workflowRuntime.start).not.toHaveBeenCalled();
@@ -281,14 +282,20 @@ describe('runWorkflow', () => {
           access_control: { access_mode: 'private', entries: [] },
         });
         dependencies.coreStart.userProfile.getCurrentProfileId.mockResolvedValue(null);
+        mockGetWorkflowExecutionFromState.mockImplementation(() => ({
+          ...defaultRunningExecution(),
+          concurrencyGroupKey: 'g1',
+        }));
 
         await runWorkflowWithDefaults();
 
+        // In a concurrency group the queue drain that follows must see the slot as free.
         expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
           expect.objectContaining({
             status: ExecutionStatus.FAILED,
             error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
-          })
+          }),
+          { refresh: 'wait_for' }
         );
         expect(workflowRuntime.start).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
@@ -338,7 +345,8 @@ describe('runWorkflow', () => {
             expect.objectContaining({
               status: ExecutionStatus.FAILED,
               error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
-            })
+            }),
+            expect.anything()
           );
           expect(workflowRuntime.start).not.toHaveBeenCalled();
         });
@@ -354,7 +362,8 @@ describe('runWorkflow', () => {
             expect.objectContaining({
               status: ExecutionStatus.FAILED,
               error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
-            })
+            }),
+            expect.anything()
           );
           expect(workflowRuntime.start).not.toHaveBeenCalled();
         });
@@ -436,7 +445,8 @@ describe('runWorkflow', () => {
               expect.objectContaining({
                 status: ExecutionStatus.FAILED,
                 error: expect.objectContaining({ type: 'WorkflowAccessDeniedError' }),
-              })
+              }),
+              expect.anything()
             );
           }
         }

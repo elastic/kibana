@@ -466,6 +466,7 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
           status: ExecutionStatus.PENDING,
           triggeredBy: 'scheduled',
           taskRunAt: matchingRunAt,
+          concurrencyGroupKey: 'g1',
         },
       };
 
@@ -508,6 +509,7 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
               }),
             }),
           ],
+          refresh: 'wait_for',
         })
       );
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Found stale execution'));

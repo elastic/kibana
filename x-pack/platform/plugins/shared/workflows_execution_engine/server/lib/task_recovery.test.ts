@@ -238,6 +238,7 @@ describe('resolveInterruptedWorkflowRunTask', () => {
       spaceId: 'default',
       workflowId: 'w',
       status: ExecutionStatus.RUNNING,
+      concurrencyGroupKey: 'g1',
     } as EsWorkflowExecution);
 
     await expect(
@@ -264,6 +265,56 @@ describe('resolveInterruptedWorkflowRunTask', () => {
       type: TASK_RECOVERY_ERROR_TYPE,
       message: taskRecoveryMessages.workflowRunInterrupted,
     });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' })
+    );
+
+    // Outside a concurrency group nothing counts this run's slot, so the write does not wait.
+    mockExecutionLookup(workflowExecutionsDataClient, {
+      id: 'x',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.RUNNING,
+    } as EsWorkflowExecution);
+    await resolveInterruptedWorkflowRunTask({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'x',
+      spaceId: 'default',
+      taskAttempts: 2,
+      logger,
+    });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenLastCalledWith(
+      expect.objectContaining({ refresh: false })
+    );
+  });
+
+  it('lets a retried task expire a queued run past its queue-ttl and leaves a younger one alone', async () => {
+    const resolveQueuedCreatedAt = (createdAt: string) => {
+      mockExecutionLookup(workflowExecutionsDataClient, {
+        id: 'x',
+        spaceId: 'default',
+        workflowId: 'w',
+        status: ExecutionStatus.QUEUED,
+        createdAt,
+        workflowDefinition: { settings: { concurrency: { 'queue-ttl': '5m' } } },
+      } as EsWorkflowExecution);
+      return resolveInterruptedWorkflowRunTask({
+        workflowExecutionRepository: repository,
+        stepExecutionRepository,
+        workflowRunId: 'x',
+        spaceId: 'default',
+        taskAttempts: 2,
+        logger,
+      });
+    };
+
+    await expect(
+      resolveQueuedCreatedAt(new Date(Date.now() - 10 * 60_000).toISOString())
+    ).resolves.toEqual({ action: 'run_workflow' });
+    await expect(resolveQueuedCreatedAt(new Date().toISOString())).resolves.toEqual(
+      expect.objectContaining({ action: 'task_complete', reason: 'noop' })
+    );
   });
 
   it('returns run_workflow when execution is missing on retry and logs a warning', async () => {
@@ -437,6 +488,7 @@ describe('resolveInterruptedWorkflowResumeTask', () => {
       spaceId: 'default',
       workflowId: 'w',
       status: ExecutionStatus.RUNNING,
+      concurrencyGroupKey: 'g1',
     } as EsWorkflowExecution);
 
     await expect(
@@ -461,6 +513,9 @@ describe('resolveInterruptedWorkflowResumeTask', () => {
       type: TASK_RECOVERY_ERROR_TYPE,
       message: taskRecoveryMessages.workflowResumeInterrupted,
     });
+    expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' })
+    );
   });
 
   it('returns resume_workflow when execution is missing on retry and logs a warning', async () => {

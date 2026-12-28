@@ -18,3 +18,10 @@ export const getQueueWaitDeadlineMs = (
   execution: Pick<EsWorkflowExecution, 'createdAt'>,
   concurrencySettings?: ConcurrencySettings
 ): number => new Date(execution.createdAt).getTime() + resolveQueueTtlMs(concurrencySettings);
+
+/** Whether a queued run has waited past the `queue-ttl` of its own workflow definition. */
+export const isQueuedRunOverdue = (
+  execution: Pick<EsWorkflowExecution, 'createdAt' | 'workflowDefinition'>
+): boolean =>
+  Date.now() >=
+  getQueueWaitDeadlineMs(execution, execution.workflowDefinition?.settings?.concurrency);

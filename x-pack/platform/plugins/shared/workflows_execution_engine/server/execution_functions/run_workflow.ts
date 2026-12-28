@@ -155,12 +155,16 @@ async function runWorkflowWithRequest({
       type: 'WorkflowAccessDeniedError',
       message: 'Workflow execution access was removed.',
     };
-    await workflowExecutionRepository.updateWorkflowExecution({
-      id: workflowRunId,
-      status: ExecutionStatus.FAILED,
-      finishedAt,
-      error,
-    });
+    await workflowExecutionRepository.updateWorkflowExecution(
+      {
+        id: workflowRunId,
+        status: ExecutionStatus.FAILED,
+        finishedAt,
+        error,
+      },
+      // In a concurrency group the queue drain that follows counts slots through search.
+      { refresh: execution.concurrencyGroupKey ? 'wait_for' : false }
+    );
     await publishFinishedWorkflowExecution(execution, {
       status: ExecutionStatus.FAILED,
       finishedAt,

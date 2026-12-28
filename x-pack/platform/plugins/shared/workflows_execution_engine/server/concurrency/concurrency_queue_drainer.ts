@@ -23,6 +23,8 @@ import {
   withConcurrencyGroupLock,
   withoutHeldConcurrencyGroupLocks,
 } from './concurrency_group_lock';
+import { skipQueuedRunPastTtl } from './handle_queued_workflow_run_at_task_start';
+import { isQueuedRunOverdue } from './queue_concurrency_utils';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -188,6 +190,65 @@ export async function drainQueuedConcurrencyGroups(
   }
 }
 
+/**
+ * A queued run past its `queue-ttl` must not start. Its own task skips it and wakes its sync parent,
+ * but can be late (e.g. after downtime), so run that task now. The run stays `queued` until then,
+ * unless its task cannot be run, in which case it is skipped here. Returns false when the run
+ * should go through promotion.
+ */
+const handleQueuedRunIfOverdue = async (
+  executionId: string,
+  {
+    workflowExecutionRepository,
+    workflowTaskManager,
+    logger,
+    spaceId,
+  }: Pick<
+    DrainConcurrencyQueueSlotsParams,
+    'workflowExecutionRepository' | 'workflowTaskManager' | 'logger' | 'spaceId'
+  >
+): Promise<boolean> => {
+  const execution = await workflowExecutionRepository.getWorkflowExecutionById(
+    executionId,
+    spaceId
+  );
+  if (execution?.status !== ExecutionStatus.QUEUED) {
+    return false;
+  }
+
+  if (!isQueuedRunOverdue(execution)) {
+    return false;
+  }
+
+  try {
+    // A single attempt: this runs under the group lock, and a task that cannot be run is skipped below.
+    await workflowTaskManager.promoteQueuedRunTask({
+      executionId,
+      triggeredBy: execution.triggeredBy || 'manual',
+    });
+  } catch (error) {
+    if (error instanceof TaskAlreadyRunningError) {
+      return true;
+    }
+    if (!isRecoverablePromoteRunSoonError(error)) {
+      // Its task cannot be run, and promoting it could still start it once the task can.
+      await skipQueuedRunPastTtl({
+        execution,
+        workflowRunId: executionId,
+        workflowExecutionRepository,
+        logger,
+      });
+      return true;
+    }
+    logger.warn(
+      `Failed to run the expiry task of queued workflow execution ${executionId} now: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+  return true;
+};
+
 async function drainConcurrencyQueueSlotsUnlocked(
   params: DrainConcurrencyQueueSlotsParams
 ): Promise<void> {
@@ -205,6 +266,8 @@ async function drainConcurrencyQueueSlotsUnlocked(
   }
 
   const maxConcurrency = concurrencySettings.max ?? 1;
+  // Runs this drain looked at and did not promote. Search can keep returning them as queued.
+  const passedOverExecutionIds: string[] = [];
 
   for (;;) {
     const slotCount =
@@ -221,19 +284,27 @@ async function drainConcurrencyQueueSlotsUnlocked(
     const nextQueuedId =
       await workflowExecutionRepository.getOldestQueuedExecutionIdByConcurrencyGroup(
         concurrencyGroupKey,
-        spaceId
+        spaceId,
+        passedOverExecutionIds
       );
 
     if (!nextQueuedId) {
       return;
     }
 
+    const isOverdue = await handleQueuedRunIfOverdue(nextQueuedId, params);
+
     const promoted =
-      await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
+      !isOverdue &&
+      (await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
         spaceId,
         refresh: getConcurrencyGroupWriteRefresh(spaceId, concurrencyGroupKey),
-      });
+      }));
+
+    if (!promoted) {
+      passedOverExecutionIds.push(nextQueuedId);
+    }
 
     if (promoted) {
       const execution = await workflowExecutionRepository.getWorkflowExecutionById(
