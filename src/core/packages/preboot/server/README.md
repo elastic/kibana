@@ -1,6 +1,6 @@
 # @kbn/core-preboot-server
 
-Contains public types for Core's server-side `preboot` service
+[PrebootService](src/preboot_service.ts) lets preboot plugins hold setup until their work completes.
 
 ## Entry points
 

@@ -1,6 +1,6 @@
 # @kbn/core-mount-utils-browser
 
-This package contains the public type for Core's browser-side mount utilities public types.
+The public API defines mount points and overlay references. Core uses the [mount utilities](src/mount.tsx) to render and unmount content.
 
 ## Entry points
 

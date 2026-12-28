@@ -12,7 +12,7 @@ import type {
   NodeService,
   InternalNodeServicePreboot,
   InternalNodeServiceStart,
-} from '../internal';
+} from './node_service';
 import { lazyObject } from '@kbn/lazy-object';
 
 const createInternalPrebootContractMock = () => {

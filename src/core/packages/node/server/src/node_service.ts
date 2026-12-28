@@ -13,7 +13,7 @@ import type { IConfigService } from '@kbn/config';
 import type { CoreContext } from '@kbn/core-base-server-internal';
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import type { Logger } from '@kbn/logging';
-import type { NodeRoles } from '..';
+import type { NodeRoles } from './types';
 import {
   type NodeConfigType,
   type NodeRolesConfig,

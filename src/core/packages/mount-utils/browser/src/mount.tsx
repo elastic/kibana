@@ -10,7 +10,7 @@
 import React, { useEffect, useRef } from 'react';
 import { render, unmountComponentAtNode } from 'react-dom';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MountPoint } from '..';
+import type { MountPoint } from './mount_point';
 
 const defaultWrapperClass = 'kbnMountWrapper';
 

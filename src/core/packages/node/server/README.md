@@ -1,6 +1,6 @@
 # @kbn/core-node-server
 
-Contains public types for Core's server-side `node` service.
+[NodeService](src/node_service.ts) resolves the configured [node roles](src/types.ts) during preboot.
 
 ## Entry points
 

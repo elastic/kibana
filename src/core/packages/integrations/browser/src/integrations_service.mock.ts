@@ -8,7 +8,7 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { IntegrationsService } from '../internal';
+import type { IntegrationsService } from './integrations_service';
 import { lazyObject } from '@kbn/lazy-object';
 
 export type IntegrationsServiceContract = PublicMethodsOf<IntegrationsService>;

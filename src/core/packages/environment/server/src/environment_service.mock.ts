@@ -12,7 +12,7 @@ import type {
   EnvironmentService,
   InternalEnvironmentServicePreboot,
   InternalEnvironmentServiceSetup,
-} from '../internal';
+} from './environment_service';
 import { lazyObject } from '@kbn/lazy-object';
 
 const createPrebootContractMock = () => {

@@ -20,6 +20,21 @@ describe('Core package entry points', () => {
   it('keeps implementation exports private without hiding the public API', () => {
     expect(classify('index.ts').visibility).toBe('shared');
     expect(classify('internal.ts').visibility).toBe('private');
+    expect(classify('src/node_service.ts').visibility).toBe('private');
+  });
+
+  it('preserves Core-only test doubles when moving them into a shared package', () => {
+    const file = resolve(REPO_ROOT, 'src/core/packages/data-streams/server/internal.mocks.ts');
+    expect(classifier.classify(file)).toMatchObject({
+      visibility: 'private',
+      type: 'tests or mocks',
+    });
+  });
+
+  it('keeps the mock entry shared when the implementation package is private', () => {
+    const dir = resolve(REPO_ROOT, 'src/core/packages/environment/server');
+    expect(classifier.classify(resolve(dir, 'index.ts')).visibility).toBe('private');
+    expect(classifier.classify(resolve(dir, 'mocks.ts')).visibility).toBe('shared');
   });
 
   it('classifies the mocks entry as test code', () => {
