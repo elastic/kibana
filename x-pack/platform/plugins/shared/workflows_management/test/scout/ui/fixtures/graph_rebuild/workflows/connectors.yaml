@@ -62,6 +62,12 @@ steps:
     connector-id: __QUALYS_CONNECTOR_ID__
     with:
       truncationLimit: 100
+  - name: search_cves
+    type: nvd.searchCves
+    connector-id: __NVD_CONNECTOR_ID__
+    with:
+      keywordSearch: log4j
+      resultsPerPage: 3
 
   - name: ban_ip
     type: stormshield_sns.banIp

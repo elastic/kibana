@@ -155,6 +155,13 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
       {
+        placeholder: '__NVD_CONNECTOR_ID__',
+        name: 'scout-rebuild-nvd',
+        connectorTypeId: '.nvd',
+        // Creating a connector does not call out, so NVD is never reached.
+        secrets: { authType: 'none' },
+      },
+      {
         placeholder: '__STORMSHIELD_SNS_CONNECTOR_ID__',
         name: 'scout-rebuild-stormshield-sns',
         connectorTypeId: '.stormshield_sns',
