@@ -52,6 +52,12 @@ steps:
     with:
       name: blk-192.0.2.10
       shared: true
+  - name: block_ip
+    type: juniper_srx.blockIp
+    connector-id: __JUNIPER_SRX_CONNECTOR_ID__
+    with:
+      ipAddress: 192.0.2.10
+      direction: source
   - name: list_mailbox_rules
     type: microsoft_exchange_online.listMailboxRules
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__

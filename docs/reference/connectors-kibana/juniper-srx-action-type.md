@@ -14,7 +14,7 @@ The Juniper SRX Firewall connector connects {{kib}} to the REST service of a Jun
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-Agents can't call `commitConfig`, `rollbackConfig`, `clearSession`, or `executeRpc`. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
+Agents can only call `blockIp` and the read actions (`listSecurityPolicies`, `listApplications`, `listActiveSessions`, `getSystemInformation`). They can't call `unblockIp`, `blockApplication`, `unblockApplication`, `disableSecurityPolicy`, `enableSecurityPolicy`, `commitConfig`, `rollbackConfig`, `clearSession`, or `executeRpc`. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
 Every change this connector makes is staged in the device's candidate configuration. A change takes effect only when `commitConfig` runs. To put what an agent stages into effect, run `commitConfig` in a workflow or with the API.
@@ -23,6 +23,7 @@ Every change this connector makes is staged in the device's candidate configurat
 
 * An Enterprise subscription, or the equivalent {{ecloud}} offering.
 * A Juniper SRX Series firewall that you administer, physical or virtual, running on your own premises or in your own cloud. Tested with Juniper SRX 23.2R2.21.
+* A standalone device. Chassis clusters aren't supported: their operational replies are wrapped per node, so the session and system information actions can read nothing.
 * The device reachable from {{kib}} on the HTTPS port of its REST service.
 
 ## Create connectors in {{kib}} [define-juniper-srx-ui]
@@ -90,29 +91,29 @@ Both actions take a `direction` input. `source`, the default, uses the source-si
 :   Stage a block for an IP address or prefix by adding an address entry to the security address book and making it a member of the containment address set that an existing deny security policy references. The entry name is derived from the address, for example `192_0_2_250_32`, and an existing entry with that name gets the blocked prefix, so don't give other entries such names. Returns the derived address entry name, the address sets, the statements staged, and any warnings from the device.
 
 `unblockIp`
-:   Stage the removal of an IP address or prefix from the containment address set, with the same `direction` input as `blockIp`. Removes the set membership and leaves the address entry on the device, because a policy or a NAT rule can reference that entry. When the address isn't a member, the device returns the warning `statement not found`.
+:   Stage the removal of an IP address or prefix from the containment address set, with the same `direction` input as `blockIp`. Removes the set membership and leaves the address entry on the device, because a policy or a NAT rule can reference that entry. When the address isn't a member, the device returns the warning `statement not found`. Not available to agents.
 
 ### Block and unblock an application [juniper-srx-block-application]
 
 Both actions return the policy, the statement staged, and any warnings from the device.
 
 `blockApplication`
-:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits.
+:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits. Not available to agents.
 
 `unblockApplication`
-:   Stage the removal of an application from the match of a deny security policy. Don't remove the only application a policy matches: a policy with no application match fails the next commit.
+:   Stage the removal of an application from the match of a deny security policy. Don't remove the only application a policy matches: a policy with no application match fails the next commit. Not available to agents.
 
 ### Suspend and restore a policy [juniper-srx-policy-state]
 
 Suspending a policy changes what the firewall matches. Once the configuration is committed, traffic the policy used to match falls through to the next matching policy. Suspending a deny policy can therefore expose traffic that a lower permit policy then allows, and suspending a permit policy can cut traffic the same way. Decide deliberately which policy to suspend, and check what sits below it.
 
-Agents can call `disableSecurityPolicy`. The change is only staged until `commitConfig` runs, and `enableSecurityPolicy` restores the policy unchanged at any time.
+Neither action is available to agents. The change is only staged until `commitConfig` runs, and `enableSecurityPolicy` restores the policy unchanged at any time.
 
 `disableSecurityPolicy`
-:   Stage a security policy as inactive. The device keeps the policy and marks it inactive. Policy name, source zone and destination zone are all required and are not read from the connector configuration.
+:   Stage a security policy as inactive. The device keeps the policy and marks it inactive. Policy name, source zone and destination zone are all required and are not read from the connector configuration. Not available to agents.
 
 `enableSecurityPolicy`
-:   Stage a suspended security policy as active again. The policy returns exactly as it was. Policy name, source zone and destination zone are all required. Traffic matches it again once the configuration is committed.
+:   Stage a suspended security policy as active again. The policy returns exactly as it was. Policy name, source zone and destination zone are all required. Traffic matches it again once the configuration is committed. Not available to agents.
 
 ### Commit and roll back [juniper-srx-commit]
 
@@ -164,7 +165,7 @@ For read-only use, create a second Juniper SRX Firewall connector whose device a
 
 ## Usage notes [juniper-srx-usage-notes]
 
-A refused call is reported with the status and the message the device gave, and you decide whether to run it again.
+A request the device refuses is reported with the device's own message. The device answers most refusals with HTTP 200, so the error carries no HTTP status of its own. Transport failures keep theirs, for example 401 for a wrong password. You decide whether to run the action again.
 
 A successful commit on a shared device can carry warnings about configuration somebody else made. The connector returns them in `warnings` and does not treat them as a failure.
 

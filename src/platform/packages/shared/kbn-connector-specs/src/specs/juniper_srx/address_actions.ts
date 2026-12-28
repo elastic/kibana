@@ -8,8 +8,7 @@
  */
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { loadConfigurationBody, requireSetting, rpcRequest, setting } from './client';
-import { DEFAULT_ADDRESS_BOOK } from './constants';
+import { loadConfigurationBody, requireSetting, rpcRequest } from './client';
 import {
   BlockIpInputSchema,
   canonicalPrefix,
@@ -36,9 +35,7 @@ const targetSets = (
   action: string,
   input: { direction: 'source' | 'destination' | 'both'; addressSetName?: string }
 ): string[] => {
-  const source = () =>
-    input.addressSetName ??
-    requireSetting(ctx, action, 'addressSetName', 'source-side containment address set');
+  const source = () => input.addressSetName ?? String(ctx.config?.addressSetName);
   const destination = () =>
     requireSetting(
       ctx,
@@ -52,7 +49,7 @@ const targetSets = (
 };
 
 const bookName = (ctx: ActionContext, override?: string): string =>
-  override ?? setting(ctx, 'addressBookName') ?? DEFAULT_ADDRESS_BOOK;
+  override ?? String(ctx.config?.addressBookName);
 
 export const addressActions: ConnectorSpec['actions'] = {
   blockIp: {
@@ -79,7 +76,8 @@ export const addressActions: ConnectorSpec['actions'] = {
   },
 
   unblockIp: {
-    isTool: true,
+    // Not an agent tool: lifting a block is left to workflows and operators (review round 7).
+    isTool: false,
     scope: 'destroy',
     description:
       'Stage the removal of an IP address or prefix from the containment address set. Removes the set membership only and leaves the address entry on the device, because a security policy or a NAT rule can still reference it. When the address is not a member, the device answers with a statement not found warning and nothing is staged. Nothing changes until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the address entry name, the address sets, the statements staged and any warnings from the device.',

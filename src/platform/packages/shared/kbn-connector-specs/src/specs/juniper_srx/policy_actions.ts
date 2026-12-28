@@ -60,7 +60,9 @@ const stagePolicyStatement = async (
 
 export const policyActions: ConnectorSpec['actions'] = {
   blockApplication: {
-    isTool: true,
+    // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
+    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    isTool: false,
     scope: 'destroy',
     description:
       'Stage a block for an application by adding it to the match of an existing deny security policy. Name a deny policy: adding an application to a permit policy widens what it permits. The application must exist on the device (use listApplications), or the next commit fails. Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
@@ -77,7 +79,9 @@ export const policyActions: ConnectorSpec['actions'] = {
   },
 
   unblockApplication: {
-    isTool: true,
+    // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
+    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    isTool: false,
     scope: 'destroy',
     description:
       'Stage the removal of an application from the match of a deny security policy. A policy left with no application fails the next commit, so do not remove its only application. When the application is not in the match, the device answers with a statement not found warning. Nothing changes until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
@@ -94,7 +98,9 @@ export const policyActions: ConnectorSpec['actions'] = {
   },
 
   disableSecurityPolicy: {
-    isTool: true,
+    // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
+    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    isTool: false,
     scope: 'destroy',
     description:
       'Stage a security policy as inactive. Suspending a deny policy can EXPOSE traffic that a lower permit policy then allows, and suspending a permit policy can cut traffic, so name the policy deliberately and tell the user what it protects before you call this. The device keeps the policy and only marks it inactive, so enableSecurityPolicy restores it unchanged. Policy name and both zones are required. Nothing changes until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
@@ -104,7 +110,9 @@ export const policyActions: ConnectorSpec['actions'] = {
   },
 
   enableSecurityPolicy: {
-    isTool: true,
+    // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
+    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    isTool: false,
     scope: 'destroy',
     description:
       'Stage a suspended security policy as active again; it returns exactly as it was. Policy name and both zones are required. Nothing changes until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
