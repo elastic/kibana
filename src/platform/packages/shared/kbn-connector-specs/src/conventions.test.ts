@@ -71,7 +71,14 @@ describe('connector specs conventions', () => {
       /\/auth\//,
       /\/\.default\b/,
       /^https?:\/\/(?:www\.)?(?:docs?|developer|developers|support|help)\./,
+      /^https?:\/\/(?:www\.)?elastic\.co\/docs\b/,
+      /^https:\/\/jina\.ai\/reader$/,
       /\bexample\.(?:com|org|net)\b/,
+      /\.example\b/,
+      // OAuth scope that looks like a host.
+      /^https:\/\/mail\.google\.com\/$/,
+      // Google service and metric identifiers (no scheme), such as monitoring.googleapis.com/kubernetes.
+      /^[a-z0-9-]+\.googleapis\.com\//,
       /\.k8s\.io\b/,
       /\{/,
     ];
@@ -96,11 +103,14 @@ describe('connector specs conventions', () => {
 
     const hostLiteralsIn = (directory: string): string[] =>
       sourceFiles(directory)
-        .filter((file) => !/test_helpers?\.ts$/.test(file))
+        .filter((file) => !/test_helpers?(?:\.ts|\/.*)$/.test(file))
         .flatMap((file) => {
           const source = fs.readFileSync(file, 'utf8');
           return [...source.matchAll(HOST_LITERAL)]
-            .filter(([literal]) => !EXEMPT_LITERAL.some((exempt) => exempt.test(literal)))
+            .filter(([literal]) => {
+              const unquoted = literal.slice(1, -1);
+              return !EXEMPT_LITERAL.some((exempt) => exempt.test(unquoted));
+            })
             .filter(({ index }) => {
               // Skip comments, doc blocks and form placeholders.
               const line = source.slice(source.lastIndexOf('\n', index) + 1, index).trimStart();
