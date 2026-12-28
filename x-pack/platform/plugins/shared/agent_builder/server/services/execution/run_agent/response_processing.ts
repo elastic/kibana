@@ -232,7 +232,8 @@ export const processToolNodeResponse = (
       continue;
     }
 
-    const content = stripLangGraphErrorSuffix(extractTextContent(message));
+    const text = extractTextContent(message);
+    const content = message.artifact ? text : stripLangGraphErrorSuffix(text);
     // A malformed artifact is a tool bug: let it fail the run loudly rather than persist a step
     // with no results while the model reads the raw content.
     const results = extractToolReturn({ content, artifact: message.artifact }).results ?? [];

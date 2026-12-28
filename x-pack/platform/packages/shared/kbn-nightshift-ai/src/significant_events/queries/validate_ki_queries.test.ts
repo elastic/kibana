@@ -128,7 +128,7 @@ describe('validateKIQueries full-text argument gate', () => {
     category: 'error',
     severity_score: 60,
     feature_ids: ['feature-1'],
-    esql: `FROM logs-test | WHERE ${where} | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)`,
+    esql: `FROM logs-test | WHERE ${where}`,
   });
 
   const validate = (queries: CandidateKIQuery[]) => {
@@ -170,13 +170,31 @@ describe('validateKIQueries full-text argument gate', () => {
     expect(query).toHaveBeenCalledWith(
       {
         query:
-          'FROM logs-test | WHERE @timestamp >= "2026-11-05T15:50:00.000Z" AND @timestamp <= "2026-11-05T16:00:00.000Z" | WHERE MATCH_PHRASE(exception.message, "i/o timeout") | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)\n| LIMIT 0',
+          'FROM logs-test | WHERE @timestamp >= "2026-11-05T15:50:00.000Z" AND @timestamp <= "2026-11-05T16:00:00.000Z" | WHERE MATCH_PHRASE(exception.message, "i/o timeout")\n| LIMIT 0',
         format: 'json',
       },
       { signal, requestTimeout: 15_000 }
     );
     expect(result.acceptedQueries).toHaveLength(1);
     expect(result.hasNonIntentFailures).toBe(false);
+  });
+
+  it('rejects a query that is not filter-only before the probe', async () => {
+    const base = candidate('log.level == "error"');
+    const { query, run } = validate([
+      { ...base, esql: `${base.esql} | STATS metric_value = COUNT(*)` },
+    ]);
+    const result = await run;
+
+    expect(query).not.toHaveBeenCalled();
+    expect(result.acceptedQueries).toEqual([]);
+    expect(result.hasNonIntentFailures).toBe(true);
+    expect(result.results[0]).toMatchObject({
+      valid: false,
+      status: 'Failed to add',
+      failureReason: 'validation_error',
+      error: expect.stringContaining('must only select documents'),
+    });
   });
 
   it('accepts an exact comparison on a cast field', async () => {

@@ -22,6 +22,7 @@ interface UsePrebuiltRulesUpgradeReviewParams {
   page: number;
   perPage: number;
   filterOptions?: {
+    enabled?: boolean;
     tags?: string[];
     customizationStatus?: RuleCustomizationStatus;
     ruleIds?: string[];

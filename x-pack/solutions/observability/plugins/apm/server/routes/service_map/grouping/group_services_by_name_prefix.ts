@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ServiceGroupingStrategy } from '@kbn/apm-types';
+import type { ServiceGroupingPartition } from '@kbn/apm-types';
 import { MAX_GROUP_SIZE, READABLE_MAX_LARGEST_GROUP_SHARE } from './constants';
 import { groupServicesByAttribute } from './group_services_by_attribute';
 
@@ -49,14 +49,14 @@ export function splitServiceName(name: string): string[] {
  * it's the only such family. Services whose first segment no other service shares have no
  * prefix and share one `noValue` group.
  *
- * Groups are listed in the order their first service appears. Whether the grouping reads well,
- * `passes`, is for the caller to add.
+ * Groups are listed in the order their first service appears. Whether the grouping reads well is
+ * for the caller to judge.
  */
 export function groupServicesByNamePrefix({
   services,
 }: {
   services: readonly string[];
-}): Omit<ServiceGroupingStrategy, 'passes'> {
+}): ServiceGroupingPartition {
   const root = buildTrie(services);
   attachExactNames(root);
   const prefixOf = assignPrefixes({ root, mapServiceCount: services.length });

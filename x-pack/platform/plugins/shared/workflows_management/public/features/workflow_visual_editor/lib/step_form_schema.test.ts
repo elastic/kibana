@@ -163,6 +163,40 @@ describe('step_form_schema', () => {
       });
     });
 
+    describe('the step-level `max-step-size`', () => {
+      it('is a literal byte-size text field, kept out of the step fields', () => {
+        const schema = getStepFormSchema('slack', connectors);
+        expect(schema?.maxStepSize).toMatchObject({
+          path: ['max-step-size'],
+          kind: 'text',
+          format: 'byte-size',
+          required: false,
+          deleteWhenEmpty: true,
+          templatable: false,
+        });
+        expect(schema?.fields.some((f) => f.key === 'max-step-size')).toBe(false);
+      });
+
+      // Every step schema extends the base step, which takes it, so no step type is left out.
+      it.each(['if', 'wait', 'data.set', 'foreach', 'parallel', 'workflow.execute'])(
+        'is offered for %s too',
+        (type) => {
+          expect(getStepFormSchema(type, [])?.maxStepSize).toMatchObject({
+            path: ['max-step-size'],
+          });
+        }
+      );
+
+      it('mirrors what the step schemas take', () => {
+        [BaseConnectorStepSchema, DataSetStepSchema, IfStepSchema, WaitStepSchema].forEach(
+          (stepSchema) => {
+            expect(stepSchema.shape['max-step-size'].safeParse('10mb').success).toBe(true);
+            expect(stepSchema.shape['max-step-size'].safeParse('10').success).toBe(false);
+          }
+        );
+      });
+    });
+
     describe('the step-level `timeout`', () => {
       it('is a duration text field for a connector step, which also takes a template', () => {
         const timeout = getStepFormSchema('slack', connectors)?.timeout;
@@ -956,6 +990,28 @@ describe('step_form_schema', () => {
     });
   });
 
+  describe('waitForInput form', () => {
+    it('reads the schema as the questions of a form, in Configuration, and does not list the layout hints', () => {
+      const fields = getStepFormSchema('waitForInput', [])?.fields ?? [];
+
+      expect(fields.find((field) => field.key === 'schema')).toMatchObject({
+        kind: 'form',
+        path: ['with', 'schema'],
+        advanced: false,
+      });
+      expect(fields.some((field) => field.key === 'ui')).toBe(false);
+    });
+
+    it('takes a mapping, or nothing, as a value of the questions', () => {
+      const schemaField = getStepFormSchema('waitForInput', [])?.fields.find(
+        (field) => field.key === 'schema'
+      ) as StepFormField;
+
+      expect(isFieldValueRepresentable(schemaField, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(schemaField, undefined)).toBe(true);
+    });
+  });
+
   describe('required fields of a choice of shapes', () => {
     const alerts = [SET_ALERTS_STATUS_CONTRACT as unknown as ConnectorContractUnion];
     const missing = (step: Record<string, unknown>, list = alerts) =>
@@ -1164,6 +1220,13 @@ describe('step_form_schema', () => {
       expect(isFieldValueRepresentable({ ...text, kind: 'code' }, { a: 1 })).toBe(true);
     });
 
+    it('takes a mapping in a form control, but not a list or a string', () => {
+      const form = { ...text, kind: 'form' as const };
+      expect(isFieldValueRepresentable(form, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(form, [])).toBe(false);
+      expect(isFieldValueRepresentable(form, '{{ inputs.schema }}')).toBe(false);
+    });
+
     it('takes a string or a list in a list control, but not a map or a number', () => {
       const list = { ...text, kind: 'list' as const };
       expect(isFieldValueRepresentable(list, 'a')).toBe(true);
@@ -1272,6 +1335,26 @@ describe('step_form_schema', () => {
         expect(validateStepField(timeout(false), '{{ inputs.limit }}')).toBe(
           'Must be a duration, e.g. 30s or 1h30m'
         );
+      });
+    });
+
+    describe('byte size', () => {
+      const maxStepSize: StepFormField = {
+        key: 'max-step-size',
+        path: ['max-step-size'],
+        label: 'Size',
+        required: false,
+        kind: 'text',
+        format: 'byte-size',
+        templatable: false,
+      };
+
+      it.each(['10mb', '1gb', '512 KB', '1.5gb', '100b'])('accepts %s', (text) => {
+        expect(validateStepField(maxStepSize, text)).toBeUndefined();
+      });
+
+      it.each(['10', '10xx', 'big', '-1mb', '{{ inputs.size }}'])('rejects %s', (text) => {
+        expect(validateStepField(maxStepSize, text)).toBe('Must be a size, e.g. 10mb or 1gb');
       });
     });
 

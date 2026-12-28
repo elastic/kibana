@@ -147,18 +147,18 @@ function makeQueryKI(opts: {
   title?: string;
   source_id: string;
   backed?: boolean;
-  type?: string;
 }): KnowledgeIndicator {
   return {
     kind: 'query',
     query: {
       id: opts.id,
       title: opts.title ?? opts.id,
-      type: opts.type ?? 'match',
+      esql: { query: 'FROM logs' },
+      description: '',
     },
     rule: { backed: opts.backed ?? false, id: opts.id },
     source_id: opts.source_id,
-  } as KnowledgeIndicator;
+  };
 }
 
 describe('getKnowledgeIndicatorTitle', () => {
@@ -467,7 +467,6 @@ describe('useKnowledgeIndicatorsTable', () => {
       await act(async () => {
         await mockMutationCallbacks.onSuccess?.({
           promoted: 2,
-          skipped_stats: 0,
           skipped_ineligible: 0,
         });
       });
@@ -483,7 +482,6 @@ describe('useKnowledgeIndicatorsTable', () => {
       await act(async () => {
         await mockMutationCallbacks.onSuccess?.({
           promoted: 0,
-          skipped_stats: 0,
           skipped_ineligible: 1,
         });
       });
@@ -501,15 +499,14 @@ describe('useKnowledgeIndicatorsTable', () => {
       await act(async () => {
         await mockMutationCallbacks.onSuccess?.({
           promoted: 1,
-          skipped_stats: 1,
-          skipped_ineligible: 0,
+          skipped_ineligible: 1,
         });
       });
 
       expect(mockToasts.addSuccess).not.toHaveBeenCalled();
       expect(mockToasts.addWarning).toHaveBeenCalledWith({
         title: expect.any(String),
-        text: expect.stringContaining('STATS'),
+        text: expect.stringContaining('filter-only'),
       });
     });
 

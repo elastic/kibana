@@ -14,8 +14,8 @@ import type { UserMessageFile } from './use_user_message_files';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
 import { ImagePreviewModal } from './image_preview_modal';
 
-// Design asks for 10px between the tiles and the message text; no EUI size token matches.
-const bottomSpacingStyles = css`
+// Design asks for 10px between a row of attachments and the message text; no EUI size token matches.
+export const attachmentRowSpacingStyles = css`
   margin-block-end: 10px;
 `;
 
@@ -45,7 +45,7 @@ export const UserMessageAttachmentTiles: React.FC<UserMessageAttachmentTilesProp
   ].sort((a, b) => a.order - b.order);
 
   return (
-    <EuiFlexItem grow={false} css={bottomSpacingStyles}>
+    <EuiFlexItem grow={false} css={attachmentRowSpacingStyles}>
       <EuiFlexGroup direction="row" wrap responsive={false} gutterSize="s">
         {tiles.map((tile) => (
           <EuiFlexItem grow={false} key={tile.key}>

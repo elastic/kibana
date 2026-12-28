@@ -12,6 +12,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClientProvider } from '@kbn/react-query';
 import { WorkflowsUiServicesProvider } from '@kbn/workflows-ui';
 import { WorkflowsContextProvider } from './common/context';
+import { WorkflowsSecretsUiProvider } from './entities/secrets';
 import { WorkflowsRoutes } from './routes';
 import { queryClient } from './shared/lib/query_client';
 import type { WorkflowsServices } from './types';
@@ -26,7 +27,9 @@ export const renderApp = (
         <QueryClientProvider client={queryClient}>
           <WorkflowsContextProvider>
             <WorkflowsUiServicesProvider services={services}>
-              <WorkflowsRoutes history={history} />
+              <WorkflowsSecretsUiProvider>
+                <WorkflowsRoutes history={history} />
+              </WorkflowsSecretsUiProvider>
             </WorkflowsUiServicesProvider>
           </WorkflowsContextProvider>
         </QueryClientProvider>

@@ -42,6 +42,12 @@ const LIST_APPLICATIONS: ReadonlyArray<{ service: string; environment: string | 
  */
 export const SESSIONS_TIME_RANGE = { rangeFrom: 'now-7d', rangeTo: 'now' };
 
+/**
+ * A score is given only when the summaries hold the sessions from the start of the range, and they
+ * are written from the last day: a longer range lists the sessions but cannot score them.
+ */
+export const SCORED_SESSIONS_TIME_RANGE = { rangeFrom: 'now-1d', rangeTo: 'now' };
+
 /** Sessions in `SESSIONS_TIME_RANGE`, more than a page of 10, so the list pages. */
 export const SESSION_COUNT = 12;
 
@@ -67,9 +73,17 @@ export const FRUSTRATED_SESSION = {
 
 export const FRUSTRATED_TARGET = '#pay';
 
+/** Every page load of the summaries, under the default Apdex T of 3 s: each application's Apdex is 1. */
+export const SESSION_LOAD_TIME_MS = 1200;
+
 /** Sessions on Firefox: every third one. */
 export const FIREFOX_SESSIONS = 4;
 
+const REQUEST_INDEX = 'traces-generic.otel-default';
+const TRANSACTION_INDEX = 'traces-apm-dx183';
+const SESSION_TRACE_ID = '00000000000000000000000000000b83';
+const REQUEST_ID = 'dx-session-request';
+const TRANSACTION_ID = 'dx-session-transaction';
 const RAW_EVENTS_INDEX = 'logs-generic.otel-default';
 const SECOND_MS = 1000;
 const DAY_MS = 24 * 60 * 60 * SECOND_MS;
@@ -151,6 +165,11 @@ const summaryOf = (
           .map((value) => value.toLowerCase())
       ),
     ],
+    load_time: {
+      p75: SESSION_LOAD_TIME_MS,
+      count: journey.length,
+      histogram: { values: [SESSION_LOAD_TIME_MS], counts: [journey.length] },
+    },
     web_vitals: { lcp: 1800, cls: 0.05 },
     web_vital_samples: {
       lcp: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
@@ -235,6 +254,40 @@ export const ingestSessionsData = async (esClient: EsClient, kbnClient: KbnClien
         },
         summary,
       ]),
+      { create: { _index: REQUEST_INDEX, _id: REQUEST_ID } },
+      {
+        '@timestamp': at(sessionsStartMs, 110 * SECOND_MS),
+        trace_id: SESSION_TRACE_ID,
+        span_id: '0000000000000b83',
+        kind: 'Client',
+        name: 'POST',
+        duration: 50000000,
+        // No `telemetry.sdk.language`, like the raw events: with it, the summaries task would
+        // summarize this span too, and write a second `dx-session-01` summary.
+        resource: { attributes: { 'service.name': SESSIONS_APP } },
+        attributes: {
+          'session.id': DETAILED_SESSION.id,
+          'http.request.method': 'POST',
+          'http.response.status_code': 500,
+          'url.full': 'https://api.example.com/cart',
+        },
+      },
+      { create: { _index: TRANSACTION_INDEX, _id: TRANSACTION_ID } },
+      {
+        '@timestamp': at(sessionsStartMs, 110 * SECOND_MS + 10),
+        trace: { id: SESSION_TRACE_ID },
+        processor: { event: 'transaction', name: 'transaction' },
+        transaction: {
+          id: '0000000000000c83',
+          name: 'Cart handler',
+          type: 'request',
+          sampled: true,
+          duration: { us: 30000 },
+        },
+        event: { duration: 30000000, outcome: 'failure' },
+        service: { name: 'cart-api' },
+        agent: { name: 'nodejs', version: '4.0.0' },
+      },
       ...rawEventsOfDetailedSession(sessionsStartMs).flatMap((event, index) => [
         { create: { _index: RAW_EVENTS_INDEX, _id: rawEventId(index) } },
         event,
@@ -352,8 +405,8 @@ export const deleteSessionsData = async (esClient: EsClient, kbnClient: KbnClien
   await deleteSessionsIndices(esClient);
   await deleteSessionsTemplate(esClient);
   await esClient.deleteByQuery({
-    index: RAW_EVENTS_INDEX,
-    query: { ids: { values: RAW_EVENT_IDS } },
+    index: [RAW_EVENTS_INDEX, REQUEST_INDEX, TRANSACTION_INDEX],
+    query: { ids: { values: [...RAW_EVENT_IDS, REQUEST_ID, TRANSACTION_ID] } },
     refresh: true,
     ignore_unavailable: true,
   });
@@ -443,6 +496,34 @@ export const ingestOwnedSessions = async (
     esClient,
     ownedSessionIds(sessions).map((id, index) => {
       return summaryOf(sessionsStartMs, index, { id, environment: sessions.environment });
+    })
+  );
+  return sessionsStartMs;
+};
+
+/**
+ * Writes one session of `sessions` for `service` per entry of `fields`, each with those fields in
+ * place of its own, resolving to when the first one starts.
+ */
+export const ingestOwnedSessionsWith = async (
+  esClient: EsClient,
+  sessions: OwnedSessions,
+  service: string,
+  fields: ReadonlyArray<Partial<ReturnType<typeof summaryOf>>>
+): Promise<number> => {
+  const sessionsStartMs = Date.now() - DAY_MS;
+  const ids = ownedSessionIds(sessions);
+  await indexOwnedSessions(
+    esClient,
+    fields.map((overrides, index) => {
+      return {
+        ...summaryOf(sessionsStartMs, index, {
+          id: ids[index],
+          environment: sessions.environment,
+          service,
+        }),
+        ...overrides,
+      };
     })
   );
   return sessionsStartMs;

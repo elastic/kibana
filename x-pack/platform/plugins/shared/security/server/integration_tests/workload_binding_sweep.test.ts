@@ -64,6 +64,7 @@ describe('workload binding sweep', () => {
       encryptedClient,
       isEncryptionError: () => false,
       logger: loggingSystemMock.createLogger(),
+      workloadTypes: { getWorkloadTypeName: () => undefined },
     });
   });
 
@@ -113,7 +114,7 @@ describe('workload binding sweep', () => {
       canary: 'test',
     };
     const getVerifiedVersion = async (): Promise<string> => {
-      const verification = await store.verifyUnchanged(row, row);
+      const verification = await store.verifyUnchanged(row, row, 'reaper');
       if (typeof verification === 'string') {
         throw new Error(`The binding did not verify: ${verification}`);
       }
@@ -134,6 +135,6 @@ describe('workload binding sweep', () => {
     expect(await getVerifiedVersion()).toEqual(currentVersion);
 
     expect(await store.delete(row, currentVersion)).toBe(true);
-    expect(await store.verifyUnchanged(row, row)).toBe('absent');
+    expect(await store.verifyUnchanged(row, row, 'reaper')).toBe('absent');
   });
 });
