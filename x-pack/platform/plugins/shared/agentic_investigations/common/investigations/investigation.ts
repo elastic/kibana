@@ -249,4 +249,5 @@ export interface InvestigationSeverityBucket {
 /** One bucket per step of the range, in ascending time order. Empty buckets are present. */
 export interface InvestigationSeverityBucketsResponse {
   buckets: InvestigationSeverityBucket[];
+  truncated: boolean;
 }
