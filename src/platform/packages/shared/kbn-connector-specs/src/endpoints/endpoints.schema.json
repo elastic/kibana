@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "include": {
+      "description": "Shared server sets, such as microsoft_login, merged into this file.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$"
+      }
+    },
+    "variables": {
+      "description": "Variables used in server URLs.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-zA-Z0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "description": "Form label of a free variable.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "values": {
+            "description": "Listed values; a dropdown of its own unless choices set the variable.",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            }
+          },
+          "labels": {
+            "description": "A free host variable is one DNS label (default) or several.",
+            "type": "string",
+            "enum": [
+              "one",
+              "many"
+            ]
+          },
+          "match": {
+            "description": "Anchored regular expression a free value must also match.",
+            "type": "string",
+            "maxLength": 512
+          },
+          "patterns": {
+            "description": "Host globs (*.vendor.com) a whole-host variable must match.",
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^\\*\\.[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+            }
+          },
+          "from": {
+            "description": "Where a free value comes from: connector config (default) or action input.",
+            "type": "string",
+            "enum": [
+              "config",
+              "input"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by choices."
+      }
+    },
+    "servers": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "https:// URL template. A variable is the whole host, a whole label, part of a label (api-{id}) or a whole path segment."
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "api",
+              "token",
+              "authorize",
+              "mcp",
+              "graphql",
+              "download",
+              "git"
+            ]
+          },
+          "authTypes": {
+            "description": "Only used with these auth types.",
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "sandbox": {
+            "description": "Include the host in sandbox.hosts (default: true for api, mcp and git).",
+            "type": "boolean"
+          },
+          "vendorServed": {
+            "description": "The vendor serves every host of this template, even on a public suffix (S3 buckets).",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "purpose"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every host the connector calls with a fixed or templated URL."
+    },
+    "choices": {
+      "description": "Named combinations of variable values, shown as one dropdown.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-zA-Z0-9]*$",
+          "description": "Config field the chosen option is stored in."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "default": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "options": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "servers": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-zA-Z0-9]*$"
+                }
+              },
+              "values": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-zA-Z0-9]*$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253
+                }
+              }
+            },
+            "required": [
+              "servers",
+              "values"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "custom": {
+          "description": "An extra option that reveals a URL field checked against a pattern variable.",
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "variable": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
+          "required": [
+            "label",
+            "variable"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "field",
+        "label",
+        "default",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "fromConfig": {
+      "description": "Config or auth fields that hold a whole host the user enters.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "in": {
+            "type": "string",
+            "enum": [
+              "config",
+              "secrets"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "url",
+              "url_list",
+              "host",
+              "connection_string"
+            ]
+          },
+          "schemes": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^[a-z][a-z0-9+.-]*$"
+            }
+          },
+          "portField": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "api",
+              "token",
+              "authorize",
+              "mcp",
+              "graphql",
+              "download",
+              "git"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "in",
+          "kind",
+          "purpose"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runtime": {
+      "description": "Hosts that only exist in vendor responses or action input; never shown in the form.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "api",
+              "token",
+              "authorize",
+              "mcp",
+              "graphql",
+              "download",
+              "git"
+            ]
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^\\*\\.[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          },
+          "sameOriginAs": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "source": {
+      "description": "Where the drift check compares this list with the vendor.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "format": "uri"
+        },
+        "extractor": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "accepted": {
+          "type": "object",
+          "properties": {
+            "extra": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253
+              }
+            },
+            "missing": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253
+              }
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "url",
+        "extractor"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "servers"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,30 @@
+{
+  "variables": {
+    "apiHost": {},
+    "loginHost": {},
+    "tenant": { "label": "Directory (tenant) ID" }
+  },
+  "servers": [
+    { "id": "api", "url": "https://{apiHost}", "purpose": "api" },
+    { "id": "token", "url": "https://{loginHost}/{tenant}/oauth2/v2.0/token", "purpose": "token" }
+  ],
+  "choices": {
+    "field": "cloud",
+    "label": "Cloud",
+    "default": "commercial",
+    "options": {
+      "commercial": {
+        "servers": ["api", "token"],
+        "values": { "apiHost": "api.security.microsoft.com", "loginHost": "login.microsoftonline.com" }
+      },
+      "eu": {
+        "servers": ["api", "token"],
+        "values": { "apiHost": "eu.api.security.microsoft.com", "loginHost": "login.microsoftonline.com" }
+      },
+      "gccHigh": {
+        "servers": ["api", "token"],
+        "values": { "apiHost": "api-gov.security.microsoft.us", "loginHost": "login.microsoftonline.us" }
+      }
+    }
+  }
+}

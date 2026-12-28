@@ -1,0 +1,13 @@
+{
+  "servers": [],
+  "fromConfig": [
+    {
+      "field": "host",
+      "in": "config",
+      "kind": "host",
+      "portField": "port",
+      "schemes": ["postgres"],
+      "purpose": "api"
+    }
+  ]
+}
