@@ -12,6 +12,7 @@ import type { DiscoveredPlugin, PluginName } from '@kbn/core-base-common';
 import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { Logger } from '@kbn/logging';
 import { PluginType } from '@kbn/core-base-common';
+import { RuntimePluginContractResolver } from '@kbn/core-plugins-common/internal';
 import type { PluginWrapper } from './plugin';
 import { type PluginDependencies } from './types';
 import {
@@ -24,7 +25,6 @@ import type {
   PluginsServiceSetupDeps,
   PluginsServiceStartDeps,
 } from './plugins_service';
-import { RuntimePluginContractResolver } from './plugin_contract_resolver';
 import { DeferredInitEngine } from './deferred_init';
 import { PluginsTelemetry } from './plugins_telemetry';
 

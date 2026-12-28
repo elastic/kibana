@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { RuntimePluginContractResolver } from './plugin_contract_resolver';
+import { RuntimePluginContractResolver } from '@kbn/core-plugins-common/internal';
 
 const nextTick = () => new Promise((resolve) => setTimeout(resolve, 1));
 const fewTicks = () =>

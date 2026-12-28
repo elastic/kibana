@@ -32,10 +32,8 @@ import { PluginWrapper } from './plugin';
 
 import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import {
-  createCoreContextConfigServiceMock,
-  createRuntimePluginContractResolverMock,
-} from './test_helpers';
+import { createRuntimePluginContractResolverMock } from '@kbn/core-plugins-common/mocks';
+import { createCoreContextConfigServiceMock } from './test_helpers';
 
 const initialization = Promise.withResolvers<void>();
 

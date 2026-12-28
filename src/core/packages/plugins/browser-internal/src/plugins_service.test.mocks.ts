@@ -9,7 +9,7 @@
 
 import type { PluginName } from '@kbn/core-base-common';
 import type { PluginDefinition } from './plugin_reader';
-import { createRuntimePluginContractResolverMock } from './test_helpers';
+import { createRuntimePluginContractResolverMock } from '@kbn/core-plugins-common/mocks';
 
 export const mockPluginInitializerProvider: jest.Mock<PluginDefinition, [PluginName]> = jest
   .fn()
@@ -23,7 +23,7 @@ jest.mock('./plugin_reader', () => ({
 
 export const runtimeResolverMock = createRuntimePluginContractResolverMock();
 
-jest.doMock('./plugin_contract_resolver', () => {
+jest.doMock('@kbn/core-plugins-common/internal', () => {
   return {
     RuntimePluginContractResolver: jest.fn().mockImplementation(() => runtimeResolverMock),
   };

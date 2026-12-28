@@ -12,13 +12,13 @@ import type { PluginName, PluginOpaqueId } from '@kbn/core-base-common';
 import type { InjectedMetadataPlugin } from '@kbn/core-injected-metadata-common-internal';
 import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-browser/internal';
 import type { InternalChromeStart } from '@kbn/core-chrome-browser-internal-types';
+import { RuntimePluginContractResolver } from '@kbn/core-plugins-common/internal';
 import { PluginWrapper } from './plugin';
 import {
   createPluginInitializerContext,
   createPluginSetupContext,
   createPluginStartContext,
 } from './plugin_context';
-import { RuntimePluginContractResolver } from './plugin_contract_resolver';
 
 /** @internal */
 export type PluginsServiceSetupDeps = InternalCoreSetup;

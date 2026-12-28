@@ -346,7 +346,7 @@ export type {
   PluginContractMap,
   PluginContractResolverResponse,
   PluginContractResolver,
-} from '@kbn/core-plugins-contracts-server';
+} from '@kbn/core-plugins-common';
 
 export type { PluginName, DiscoveredPlugin } from '@kbn/core-base-common';
 

@@ -20,7 +20,7 @@ import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { CoreDiServiceStart } from '@kbn/core-di';
 import type { CoreUsageDataStart } from '@kbn/core-usage-data-server';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-server';
-import type { PluginsServiceStart } from '@kbn/core-plugins-contracts-server';
+import type { PluginsServiceStart } from '@kbn/core-plugins-common';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { PricingServiceStart } from '@kbn/core-pricing-server';

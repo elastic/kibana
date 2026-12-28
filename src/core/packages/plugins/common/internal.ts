@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-module.exports = {
-  preset: '@kbn/jest/jest_node',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/plugins/contracts-server'],
-};
+export {
+  RuntimePluginContractResolver,
+  type IRuntimePluginContractResolver,
+} from './src/plugin_contract_resolver';

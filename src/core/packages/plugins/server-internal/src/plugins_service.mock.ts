@@ -8,7 +8,7 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { PluginsServiceSetup, PluginsServiceStart } from '@kbn/core-plugins-contracts-server';
+import type { PluginsServiceSetup, PluginsServiceStart } from '@kbn/core-plugins-common';
 import type {
   PluginsService,
   InternalPluginsServiceSetup,

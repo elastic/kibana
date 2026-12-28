@@ -20,6 +20,7 @@ import type {
 } from '@kbn/core-http-request-handler-context-server';
 import { CoreRouteHandlerContext } from '@kbn/core-http-request-handler-context-server/internal';
 import type { InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
+import type { IRuntimePluginContractResolver } from '@kbn/core-plugins-common/internal';
 import type { PluginWrapper } from './plugin';
 import type {
   PluginsServicePrebootSetupDeps,
@@ -27,7 +28,6 @@ import type {
   PluginsServiceStartDeps,
 } from './plugins_service';
 import { getGlobalConfig, getGlobalConfig$ } from './legacy_config';
-import type { IRuntimePluginContractResolver } from './plugin_contract_resolver';
 
 /** @internal */
 export interface InstanceInfo {

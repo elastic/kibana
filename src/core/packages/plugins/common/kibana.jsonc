@@ -1,6 +1,6 @@
 {
-  "type": "shared-server",
-  "id": "@kbn/core-plugins-contracts-server",
+  "type": "shared-common",
+  "id": "@kbn/core-plugins-common",
   "owner": [
     "@elastic/kibana-core"
   ],
