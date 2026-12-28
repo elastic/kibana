@@ -111,6 +111,7 @@
     ".postgresql",
     ".posthog",
     ".prometheus",
+    ".qualys",
     ".redis",
     ".resilient",
     ".rootly",
@@ -1654,6 +1655,20 @@
     "proposals.getProposal",
     "proposals.settleIncompleteProposal",
     "proposals.updateProposal",
+    "qualys.addAsset",
+    "qualys.cancelScan",
+    "qualys.editRemediationTicket",
+    "qualys.fetchReport",
+    "qualys.getScanResults",
+    "qualys.launchReport",
+    "qualys.launchScan",
+    "qualys.listAssetGroups",
+    "qualys.listAssetHosts",
+    "qualys.listHostDetections",
+    "qualys.listRemediationTickets",
+    "qualys.listReports",
+    "qualys.listScans",
+    "qualys.listVulnerabilities",
     "redis.executeCommand",
     "redis.getKey",
     "redis.listKeys",
@@ -2225,11 +2240,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "eb697bb1baeb929cf0d6d82d89274cbb6ba2f86e44b1da7f7928f426e6c23d4e"
+      "sha256": "7d0cff5510a7f57d52e91010a8d40ac406d339492d8d46bf25d3da01ea314669"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "583cf5cbb28a6c1abf68b4c2063e95bcb7e46eb11b424d6a103b424afca8eba9"
+      "sha256": "c9fe9d13a6cec8bd8ccc25b7f25775c5c82b488c7c522f92b9f9a70e8f45bc0e"
     }
   }
 }
