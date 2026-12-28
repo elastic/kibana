@@ -450,7 +450,7 @@ export const ProtectionUpdatesLayout = React.memo<ProtectionUpdatesLayoutProps>(
     return (
       <>
         <EuiPanel
-          data-test-subject="protection-updates-layout"
+          data-test-subj="protection-updates-layout"
           hasBorder
           hasShadow={false}
           paddingSize="none"

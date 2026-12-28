@@ -32,6 +32,7 @@ const row = {
   start_time: '2026-11-10T10:00:00.000Z',
   end_time: '2026-11-10T10:05:00.000Z',
   event_count: 40,
+  replay_start_count: 1,
   crash_count: 2,
   exception_count: 3,
   native_crash_count: 1,
@@ -75,6 +76,7 @@ describe('toMobileSessionDocuments', () => {
         end_time: row.end_time,
         duration_ms: 5 * 60 * 1000,
         event_count: 40,
+        has_replay: true,
         crash_count: 2,
         exception_count: 3,
         native_crash_count: 1,
@@ -90,6 +92,7 @@ describe('toMobileSessionDocuments', () => {
         http_request_count: 9,
         http_failed_request_count: 2,
         http_request_duration: { sum_ms: 1800, count: 2 },
+        background_only: false,
         platform: 'ios',
         environment: 'production',
         user: { key: 'ana@example.com' },
@@ -101,6 +104,7 @@ describe('toMobileSessionDocuments', () => {
         search: [
           'session-1',
           'ana@example.com',
+          'install-1',
           '2.3.0',
           'iphone15,2',
           'ios',
@@ -110,6 +114,32 @@ describe('toMobileSessionDocuments', () => {
         ],
       },
     ]);
+  });
+
+  it('marks background-only sessions only when positive background evidence exists without foreground activity', () => {
+    const base = {
+      service: 'shop-android',
+      session: 'bg-1',
+      start_time: row.start_time,
+      end_time: row.end_time,
+    };
+    expect(
+      toMobileSessionDocuments([{ ...base, background_lifecycle_count: 1 }])[0].background_only
+    ).toBe(true);
+    expect(
+      toMobileSessionDocuments([{ ...base, anr_count: 1, perceived_anr_count: 0 }])[0]
+        .background_only
+    ).toBe(true);
+    // Foreground activity wins even if background lifecycle events also fired.
+    expect(
+      toMobileSessionDocuments([
+        { ...base, background_lifecycle_count: 2, foreground_lifecycle_count: 1 },
+      ])[0].background_only
+    ).toBe(false);
+    // Older SDKs without lifecycle or screen events are never falsely hidden.
+    expect(toMobileSessionDocuments([{ ...base, http_request_count: 3 }])[0].background_only).toBe(
+      false
+    );
   });
 
   it('maps every field of the summary, and maps the request duration as app starts are', () => {

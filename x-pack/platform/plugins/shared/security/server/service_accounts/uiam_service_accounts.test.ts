@@ -1757,6 +1757,93 @@ describe('UiamServiceAccounts', () => {
       });
     });
 
+    describe('renewal metrics', () => {
+      const workload = { pluginId: 'alerting', workloadType: 'rule' };
+      let recordCredentialRefresh: jest.SpyInstance;
+      let recordExchangeAttempts: jest.SpyInstance;
+
+      beforeEach(() => {
+        recordCredentialRefresh = jest.spyOn(serviceAccountsMetrics, 'recordCredentialRefresh');
+        recordExchangeAttempts = jest.spyOn(serviceAccountsMetrics, 'recordExchangeAttempts');
+      });
+
+      afterEach(() => {
+        recordCredentialRefresh.mockRestore();
+        recordExchangeAttempts.mockRestore();
+      });
+
+      it('counts a malformed answer as a refusal, then the calls that hit it, as the UIAM backend', async () => {
+        const request = await serviceAccounts.createFakeRequest({
+          serviceAccountId: 'service-account-id',
+          workload,
+        });
+        mockUiam.exchangeServiceAccountToken.mockResolvedValueOnce({ token: '' });
+        jest.advanceTimersByTime(SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS);
+
+        await expect(serviceAccounts.reauthenticateFakeRequest(request)).resolves.toBeNull();
+        await expect(serviceAccounts.reauthenticateFakeRequest(request)).resolves.toBeNull();
+
+        expect(recordCredentialRefresh.mock.calls).toEqual([
+          [
+            {
+              backend: 'uiam',
+              workload,
+              trigger: 'reauthenticate',
+              result: 'refused',
+              errorType: 'exchange_rejected',
+            },
+          ],
+          [{ backend: 'uiam', workload, trigger: 'reauthenticate', result: 'latched' }],
+        ]);
+      });
+
+      it('counts a renewal whose connection failed once as one mint, and every exchange it started', async () => {
+        const request = await serviceAccounts.createFakeRequest({
+          serviceAccountId: 'service-account-id',
+          workload,
+        });
+        mockUiam.exchangeServiceAccountToken.mockRejectedValueOnce(
+          new TypeError('fetch failed', {
+            cause: Object.assign(new Error('connect timeout'), { code: 'UND_ERR_CONNECT_TIMEOUT' }),
+          })
+        );
+        jest.advanceTimersByTime(SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS);
+
+        await expect(serviceAccounts.reauthenticateFakeRequest(request)).resolves.toEqual({
+          authorization: 'Bearer essu_token_2',
+        });
+        serviceAccounts.releaseFakeRequest(request);
+        serviceAccounts.releaseFakeRequest(request);
+
+        expect(recordCredentialRefresh.mock.calls).toEqual([
+          [{ backend: 'uiam', workload, trigger: 'reauthenticate', result: 'minted' }],
+        ]);
+        expect(recordExchangeAttempts.mock.calls).toEqual([
+          [{ backend: 'uiam', workload, attempts: 3 }],
+        ]);
+      });
+
+      it('counts a self call that reuses the token and one that replaces it under self_call', async () => {
+        mockUiam.exchangeServiceAccountToken.mockImplementation(async () => ({
+          token: 'essu_token',
+          expires_in: 'PT5M',
+        }));
+        const request = await serviceAccounts.createFakeRequest({
+          serviceAccountId: 'service-account-id',
+          workload,
+        });
+
+        await serviceAccounts.refreshFakeRequestBeforeUse(request, 60_000);
+        jest.advanceTimersByTime(5 * 60 * 1000);
+        await serviceAccounts.refreshFakeRequestBeforeUse(request, 60_000);
+
+        expect(recordCredentialRefresh.mock.calls).toEqual([
+          [{ backend: 'uiam', workload, trigger: 'self_call', result: 'reused' }],
+          [{ backend: 'uiam', workload, trigger: 'self_call', result: 'minted' }],
+        ]);
+      });
+    });
+
     describe('#getFakeRequestPrincipal', () => {
       it('describes a request this backend minted as a UIAM service account', async () => {
         const request = await serviceAccounts.createFakeRequest({

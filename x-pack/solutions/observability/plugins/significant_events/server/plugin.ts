@@ -21,9 +21,13 @@ import type { AlertActionsClientApi, AlertEventsClientApi } from '@kbn/alerting-
 import { combineLatest, distinctUntilChanged, filter, skip, switchMap } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
-import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import {
+  NIGHTSHIFT_ENABLED_FLAG,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
+} from '@kbn/nightshift-shared';
 import { SIGNIFICANT_EVENTS_SOURCE_RECONCILIATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
 import {
   createSourceKnowledgeStateClient,
   sourceKnowledgeStateSavedObjectType,
@@ -61,7 +65,11 @@ import { EbtTelemetryService } from './lib/telemetry/ebt';
 import {
   getDetectionSnapshotKnowledgeCounts,
   getSlackSnapshotCounts,
+  getSpaceSettingsSnapshot,
 } from './lib/telemetry/detection_snapshot_contributor';
+import { createMaintenanceStateStore } from './lib/maintenance/state_store';
+import { createMaintenanceSystemRequest } from './lib/maintenance/system_request';
+import { mayDiscoveryCreateRules } from './lib/maintenance/discovery_handover';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -132,6 +140,7 @@ import { WorkflowExecutionService } from './lib/workflows/workflow_execution_ser
 import { createSourceChangeListener } from './routes/internal/knowledge_indicators/reconcile_source_catalog';
 import { syncContinuousOnboarding } from './lib/continuous_onboarding/sync_continuous_onboarding';
 import { syncScheduledDiscovery } from './lib/scheduled_discovery/sync_scheduled_discovery';
+import type { SignificantEventsConfig } from './config';
 
 const SIGNIFICANT_EVENTS_MANAGED_WORKFLOW_OWNER = 'significantEvents';
 const RULE_CREATION_APP = 'nightshift';
@@ -145,6 +154,7 @@ export class SignificantEventsPlugin implements Plugin<
   public logger: Logger;
   public server?: SignificantEventsServer;
   private isDev: boolean;
+  private readonly config: SignificantEventsConfig;
   private ebtTelemetryService = new EbtTelemetryService();
   private getScopedClients?: GetScopedClients;
   private subscriptions: Subscription[] = [];
@@ -156,6 +166,7 @@ export class SignificantEventsPlugin implements Plugin<
   private knowledgeIndicatorService?: KnowledgeIndicatorService;
   constructor(context: PluginInitializerContext) {
     this.isDev = context.env.mode.dev;
+    this.config = context.config.get<SignificantEventsConfig>();
     this.logger = context.logger.get();
   }
 
@@ -163,8 +174,18 @@ export class SignificantEventsPlugin implements Plugin<
     core: CoreSetup<SignificantEventsPluginStartDependencies>,
     plugins: SignificantEventsPluginSetupDependencies
   ): void {
+    const isDiscoveryEnabled = this.config.discovery.enabled;
+    if (!isDiscoveryEnabled) {
+      // significant_events can't read the engine's config, so it can only remind whoever sets this.
+      this.logger.warn(
+        'Discovery is off (xpack.significantEvents.discovery.enabled: false): scheduled discovery ' +
+          "can't be turned on and no rule is created for knowledge indicator queries. Detection " +
+          'runs only where xpack.nightshiftDetection.enabled is true and the engine is set up.'
+      );
+    }
     this.server = {
       logger: this.logger,
+      isDiscoveryEnabled,
       workflowsManagement: plugins.workflowsManagement,
       cloud: plugins.cloud,
       severitySync: createSeveritySync({
@@ -195,6 +216,7 @@ export class SignificantEventsPlugin implements Plugin<
       AbortSignal,
       Promise<Partial<Awaited<ReturnType<typeof getSlackSnapshotCounts>>>>
     >();
+    const maintenanceStateStore = createMaintenanceStateStore(this.server);
     plugins.nightshiftInvestigations?.registerDetectionSnapshotContributor(
       async ({ spaceId, request, signal }) => {
         const readSlackCountsOncePerRun = () => {
@@ -211,7 +233,7 @@ export class SignificantEventsPlugin implements Plugin<
           return counts;
         };
         const [coreStart, pluginsStart] = await core.getStartServices();
-        const [knowledgeCounts, slackCounts] = await Promise.all([
+        const [knowledgeCounts, slackCounts, spaceSettings] = await Promise.all([
           getDetectionSnapshotKnowledgeCounts({
             signal,
             esClient: coreStart.elasticsearch.client.asInternalUser,
@@ -223,8 +245,19 @@ export class SignificantEventsPlugin implements Plugin<
             logger: this.logger.get('knowledge_indicators'),
           }),
           readSlackCountsOncePerRun(),
+          getSpaceSettingsSnapshot({
+            uiSettingsClient: coreStart.uiSettings.asScopedToClient(
+              coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId)
+            ),
+            readState: maintenanceStateStore.readState,
+            spaceId: asSpaceId(spaceId),
+          }).catch((error: Error) => {
+            if (signal.aborted) throw error;
+            this.logger.warn(`Failed to read the space settings snapshot: ${error.message}`);
+            return {};
+          }),
         ]);
-        return { ...knowledgeCounts, ...slackCounts };
+        return { ...knowledgeCounts, ...slackCounts, ...spaceSettings };
       }
     );
 
@@ -246,7 +279,13 @@ export class SignificantEventsPlugin implements Plugin<
     );
 
     const significantEventsServices = createSignificantEventsServices();
-    const knowledgeIndicatorService = new KnowledgeIndicatorService(core, this.logger);
+    const knowledgeIndicatorService = new KnowledgeIndicatorService(
+      core,
+      this.logger,
+      isDiscoveryEnabled,
+      async (space) =>
+        mayDiscoveryCreateRules(await maintenanceStateStore.readState(asSpaceId(space)))
+    );
     this.knowledgeIndicatorService = knowledgeIndicatorService;
     this.getScopedClients = async ({
       request,
@@ -626,6 +665,13 @@ export class SignificantEventsPlugin implements Plugin<
           return rulesClient.bulkDisableRules(params);
         },
       },
+      uninstallScheduledDiscovery: async (spaceId) => {
+        // Without workflows management no per-space workflow can exist, so there is nothing to remove.
+        await significantEventsScheduledWorkflowsService?.uninstall({
+          request: createMaintenanceSystemRequest(),
+          spaceId,
+        });
+      },
     });
 
     const sourceReconciliation = plugins.workflowsManagement?.management
@@ -680,6 +726,7 @@ export class SignificantEventsPlugin implements Plugin<
         syncScheduledDiscovery: (event) =>
           syncScheduledDiscovery({
             event,
+            isDiscoveryEnabled,
             workflowService: significantEventsScheduledWorkflowsService,
             maintenanceService: this.maintenanceService,
             getStartServices: async () => {
@@ -728,6 +775,9 @@ export class SignificantEventsPlugin implements Plugin<
     core: CoreStart,
     plugins: SignificantEventsPluginStartDependencies
   ): SignificantEventsServerStart {
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      core.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     if (this.server) {
       this.server.core = core;
       this.server.isServerless = this.server.cloud?.isServerlessEnabled ?? false;
@@ -898,7 +948,16 @@ export class SignificantEventsPlugin implements Plugin<
       });
     };
 
+    const getMaintenanceService = (): SignificantEventsMaintenanceService => {
+      if (!this.maintenanceService) {
+        throw new Error('Discovery is handed over only after the plugin is set up');
+      }
+      return this.maintenanceService;
+    };
+
     return {
+      retireDiscovery: (params) => getMaintenanceService().retireDiscovery(params),
+      purgeDiscovery: (params) => getMaintenanceService().purgeDiscovery(params),
       getKnowledgeIndicatorReader: ({ spaceId }) =>
         createKnowledgeIndicatorReader({ indicatorReader: getIndicatorReader(spaceId) }),
       getTopologySnapshotReader: ({ spaceId }) =>

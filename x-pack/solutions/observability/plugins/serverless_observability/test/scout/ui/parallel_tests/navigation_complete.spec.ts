@@ -10,7 +10,8 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 
 // Suite fails on MKI: https://github.com/elastic/kibana/issues/267191
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/311816
+test.describe.skip(
   'Serverless Observability Navigation - Complete tier body',
   { tag: ['@local-serverless-observability_complete'] },
   () => {

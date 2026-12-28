@@ -14,6 +14,5 @@
     "@kbn/core",
     "@kbn/features-plugin",
     "@kbn/alerting-plugin",
-    "@kbn/config-schema",
   ]
 }

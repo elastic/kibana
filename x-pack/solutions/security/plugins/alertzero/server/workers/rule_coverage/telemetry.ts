@@ -27,6 +27,7 @@ import {
   ENVELOPE_SCHEMA,
   flagField,
   optionalInvestigationIdField,
+  optionalProposalIdField,
   optionalVocabularyField,
   vocabularyField,
   type AlertZeroEnvelope,
@@ -46,6 +47,7 @@ export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEn
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
   ki_processed: boolean;
+  proposal_id?: string;
   proposal_kind: RuleCoverageProposalKind;
   rule_created: boolean;
   rule_source?: DetectionRuleSource;
@@ -84,6 +86,9 @@ export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<Alert
         'The Investigation the review opened; joins to its close. Absent only when `check_failed` is true, because the review opens none when the indicator is not found'
       ),
       ki_processed: flagField('Whether the knowledge indicator was marked processed'),
+      proposal_id: optionalProposalIdField(
+        'The coverage proposal the review asked about: an enable, install, confirm, report or create-rule proposal. Absent when the review made none, including when the entry gate ended it'
+      ),
       proposal_kind: vocabularyField('What the review proposed', RULE_COVERAGE_PROPOSAL_KINDS),
       rule_created: flagField('Whether a new rule was created for the gap'),
       rule_source: optionalVocabularyField(

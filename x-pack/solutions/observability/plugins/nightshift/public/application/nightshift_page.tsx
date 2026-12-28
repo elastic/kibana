@@ -19,6 +19,7 @@ import {
   getNightshiftCapabilities,
   NIGHTSHIFT_ENABLED_FLAG,
   SETTINGS_TAB_IDS,
+  type SettingsTabId,
 } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
 import { getNightshiftPageBackground } from '../common/page_background';
@@ -174,6 +175,7 @@ export function NightshiftPage(): React.ReactElement | null {
     serverless,
     observabilityShared,
     nightshiftInvestigations,
+    hidesSectionLinks$,
   } = useKibana().services;
   const { PageTemplate: ObservabilityPageTemplate } = observabilityShared.navigation;
   const { pathname, search } = useLocation();
@@ -182,15 +184,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const { canShow, canManage, canManageAndConfigure } = getNightshiftCapabilities(
     application.capabilities.nightshift
   );
-  const settingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: '/settings',
-  });
-  const detectionSettingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: '/settings/detections?origin=detections',
-  });
-  const investigationSettingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: '/settings/investigations?origin=automations',
-  });
   const knowledgeHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: '/knowledge',
   });
@@ -203,25 +196,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const automationsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: '/automations',
   });
-  const detectionsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-    path: '/detections/events',
-  });
-  const navigateToDetections = useCallback(
-    () => application.navigateToUrl(detectionsHref),
-    [application, detectionsHref]
-  );
-  const navigateToSettings = useCallback(
-    () => application.navigateToUrl(settingsHref),
-    [application, settingsHref]
-  );
-  const navigateToDetectionSettings = useCallback(
-    () => application.navigateToUrl(detectionSettingsHref),
-    [application, detectionSettingsHref]
-  );
-  const navigateToInvestigationSettings = useCallback(
-    () => application.navigateToUrl(investigationSettingsHref),
-    [application, investigationSettingsHref]
-  );
   const navigateToKnowledge = useCallback(
     () => application.navigateToUrl(knowledgeHref),
     [application, knowledgeHref]
@@ -239,6 +213,22 @@ export function NightshiftPage(): React.ReactElement | null {
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
   const canUseAutomationsPage = canUseAutomations && pathname.startsWith('/automations');
+  const settingsTab: SettingsTabId =
+    isDetectionPage || isKnowledgePage
+      ? 'detections'
+      : canUseAutomationsPage
+        ? 'investigations'
+        : 'general';
+  const settingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+    path: `/settings/${settingsTab}`,
+  });
+  const navigateToSettings = useCallback(
+    () => application.navigateToUrl(settingsHref),
+    [application, settingsHref]
+  );
+  const settingsHeaderProps = canManageAndConfigure
+    ? { onSettingsClick: navigateToSettings, settingsHref }
+    : {};
   const isAutomationDetailRoute = pathname.startsWith('/automations/');
 
   // The custom context API is disabled (404) unless the nightshift.enabled flag is on.
@@ -277,9 +267,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const onboardingFinishedThisLoad =
     onboardingFinishedSpace === spaceBasePath ||
     onboardingFinishedSpacesThisLoad.has(spaceBasePath);
-  // All five onboarding steps replace the usual header actions, including First automation.
-  const hidesHeaderActions = isOnboarding || onboarding.isLoading;
-
   // The landing page owns the start investigation modal so the header's primary action can toggle it.
   const [isStartInvestigationOpen, setIsStartInvestigationOpen] = useState(false);
   const toggleStartInvestigation = useCallback(
@@ -303,6 +290,12 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSetupPending = requiresSetup && serviceAccount.isLoading;
   const needsSetup =
     requiresSetup && serviceAccount.isSuccess && !isNightshiftSetUp(serviceAccount.data);
+  const isSetupStateSettled = !isSetupPending && !onboarding.isLoading;
+  const hidesSectionLinks = needsSetup || onboarding.showOnboarding;
+  useEffect(() => {
+    if (!isSetupStateSettled) return;
+    hidesSectionLinks$.next(hidesSectionLinks);
+  }, [isSetupStateSettled, hidesSectionLinks, hidesSectionLinks$]);
   useBreadcrumbs(
     [
       {
@@ -463,8 +456,7 @@ export function NightshiftPage(): React.ReactElement | null {
                 sourcesHref,
                 onKnowledgeClick: navigateToKnowledge,
                 knowledgeHref,
-                onSettingsClick: canManageAndConfigure ? navigateToDetectionSettings : undefined,
-                settingsHref: canManageAndConfigure ? detectionSettingsHref : undefined,
+                ...settingsHeaderProps,
               }}
             />
           </Route>
@@ -478,44 +470,15 @@ export function NightshiftPage(): React.ReactElement | null {
       ) : isKnowledgePage ? (
         <Routes>
           <Route path="/knowledge/:tab?">
-            <KnowledgePage headerProps={{}} />
+            <KnowledgePage headerProps={settingsHeaderProps} />
           </Route>
         </Routes>
       ) : (
         <>
           <NightshiftAppHeader
             page={canUseAutomationsPage ? 'automations' : 'landing'}
-            onKnowledgeClick={navigateToKnowledge}
-            knowledgeHref={knowledgeHref}
-            onSettingsClick={
-              canManageAndConfigure
-                ? canUseAutomationsPage
-                  ? navigateToInvestigationSettings
-                  : navigateToSettings
-                : undefined
-            }
-            settingsHref={
-              canManageAndConfigure
-                ? canUseAutomationsPage
-                  ? investigationSettingsHref
-                  : settingsHref
-                : undefined
-            }
-            onAutomationsClick={
-              canUseAutomations && !hidesHeaderActions ? navigateToAutomations : undefined
-            }
-            automationsHref={canUseAutomations && !hidesHeaderActions ? automationsHref : undefined}
-            onDetectionsClick={!hidesHeaderActions ? navigateToDetections : undefined}
-            detectionsHref={!hidesHeaderActions ? detectionsHref : undefined}
+            {...settingsHeaderProps}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
-            back={
-              canUseAutomationsPage
-                ? {
-                    href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
-                    label: 'nightshift',
-                  }
-                : undefined
-            }
           />
           <EuiPageTemplate.Section
             component="div"

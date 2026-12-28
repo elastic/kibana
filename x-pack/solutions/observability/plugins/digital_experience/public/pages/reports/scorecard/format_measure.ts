@@ -68,6 +68,6 @@ export const formatMeasureValue = (
  */
 export const formatMeasureChange = (
   { value, previous, changeUnit }: Pick<ScorecardMeasure, 'value' | 'previous' | 'changeUnit'>,
-  formatters: Pick<Formatters, 'formatSignedNumber' | 'formatSignedPercent'>
+  formatters: Pick<Formatters, 'formatDecimal' | 'formatSignedNumber' | 'formatSignedPercent'>
 ): string | undefined =>
   formatChange(toComparedValue(value, previous), changeUnit, formatters)?.label;
