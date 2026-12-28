@@ -43,7 +43,8 @@ import type { TraceSelection } from './trace_selection';
 export type BucketKey = Record<typeof TRANSACTION_NAME | typeof SERVICE_NAME, string>;
 
 const COMPOSITE_PAGE_SIZE = 10000;
-const MAX_COMPOSITE_PAGES = 20;
+// Each bucket of a selection runs a histogram rank: the pages read in a request are bounded.
+const MAX_COMPOSITE_PAGES = 5;
 
 interface TopTracesParams {
   environment: string;
@@ -240,7 +241,9 @@ export async function getTopTracesPrimaryStats({
       return { bucket, count, avg, sum: avg === null ? null : avg * count, isEstimated: true };
     });
     // A group of the window with no transaction inside the selection is not of the selection.
-    const selected = estimatePoints ? groups.filter(({ count }) => count > 0) : groups;
+    const selected = estimatePoints
+      ? groups.filter(({ count }) => count > 0).slice(0, COMPOSITE_PAGE_SIZE)
+      : groups;
 
     const calculateImpact = calculateImpactBuilder(selected.map(({ sum }) => sum));
     const window = getSelectionWindow({ start, end }, selection);
