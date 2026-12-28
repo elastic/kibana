@@ -47,7 +47,7 @@ An action fails with HTTP 403 or an `unauthorized` message when the service user
 Idira Identity Security Platform connectors have the following configuration properties:
 
 Token URL
-:   Your Identity tenant's platform token endpoint, `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`. Replace `your-tenant-id` with your tenant ID. The URL must be an `https` address on `id.cyberark.cloud`. You can't save the connector with any other token URL, because {{kib}} sends the client secret to it. The connector sends every API call to the same tenant host, so there is no separate tenant URL.
+:   Your Identity tenant's platform token endpoint, `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`. Replace `your-tenant-id` with your tenant ID. The URL must be an `https` address on `id.cyberark.cloud`, without a port or embedded credentials. You can't save the connector with any other token URL, because {{kib}} sends the client secret to it. There is no separate tenant URL field. The connector sends every API call to the same tenant host.
 
 Client ID
 :   The user name of the service user, for example `kibana-svc@cyberark.cloud.12345`.
@@ -58,6 +58,8 @@ Client secret
 ### Connector networking configuration [idira-identity-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
+
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add your tenant host to it, for example `your-tenant-id.id.cyberark.cloud`. Without it, the connector test and every action fail.
 
 ### Test connectors [idira-identity-action-configuration]
 
@@ -70,7 +72,7 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 ### Investigate a user [idira-identity-investigate]
 
 `getUser`
-:   Get one user by ID, with `Uuid`, `Name`, `DisplayName`, `Mail`, `MobileNumber`, `State` (`None` for an enabled user, `Disabled` for a disabled one; it doesn't show a lock), `CreateDate`, `LastModifiedDate`, and `LastPasswordChangeDate`.
+:   Get one user by ID, with `Uuid`, `Name`, `DisplayName`, `Mail`, `MobileNumber`, `State`, `CreateDate`, `LastModifiedDate`, and `LastPasswordChangeDate`. `State` is `None` for an enabled user and `Disabled` for a disabled one, and it doesn't show a lock. To check for a lock, use `getUserLockState`. The action fails with a `not found` error when no user has the ID.
     - `userId` (required): The user's unique ID.
 
 `searchUsers`
@@ -86,7 +88,7 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 ### Contain a compromised account [idira-identity-contain]
 
 `closeUserSessions` _(Not exposed to agents)_
-:   Sign a user out of every application and portal. All of the user's sessions and cookies are deleted, and the user must sign in again. It doesn't stop a new sign-in: add `disableUser` or `lockUser` for that. Identity answers success for an ID that doesn't exist, so `closed: true` doesn't prove that the user exists: read the user with `getUser` first. Returns `userId` and `closed: true`.
+:   Sign a user out of every application and portal. Every session and cookie of the user is deleted, and the user must sign in again. This doesn't stop a new sign-in. To stop one, also run `disableUser` or `lockUser`. `closed: true` doesn't prove that the user exists, because Identity answers success for an ID that doesn't exist. To check, read the user with `getUser` first. Returns `userId` and `closed: true`.
     - `userId` (required): The user's unique ID.
 
 `disableUser` _(Not exposed to agents)_
@@ -98,11 +100,11 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
     - `userId` (required): The user's unique ID.
 
 `expirePassword` _(Not exposed to agents)_
-:   Make a Cloud Directory user change their password at the next sign-in. It doesn't end open sessions. Returns `userId` and `expired: true`.
+:   Make a Cloud Directory user change their password at the next sign-in. Don't rely on it to end open sessions. To end them, also run `closeUserSessions`. Returns `userId` and `expired: true`.
     - `userId` (required): The user's unique ID.
 
 `addUserToRole` _(Not exposed to agents)_
-:   Add a user to a role. Adding the user to a restricted role, one that a sign-in policy blocks, stops future sign-ins without disabling the account. Identity answers success for a user ID that doesn't exist, and when the user is already in the role: read the user with `getUser` first. Returns `userId` and `roleId`.
+:   Add a user to a role. Adding the user to a restricted role, one that a sign-in policy blocks, stops future sign-ins without disabling the account. Identity answers success for a user ID that doesn't exist, and when the user is already in the role. Read the user with `getUser` first. Returns `userId` and `roleId`.
     - `userId` (required): The user's unique ID.
     - `roleId` (required): The role's unique ID.
 
@@ -117,7 +119,7 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
     - `userId` (required): The user's unique ID.
 
 `removeUserFromRole` _(Not exposed to agents)_
-:   Remove a user from a role, which restores access after a restriction or removes standing access. Identity answers success for a user ID that doesn't exist or that isn't in the role. Returns `userId` and `roleId`.
+:   Remove a user from a role to restore access after a restriction, or to remove standing access. Identity answers success for a user ID that doesn't exist or that isn't in the role. Returns `userId` and `roleId`.
     - `userId` (required): The user's unique ID.
     - `roleId` (required): The role's unique ID.
 
@@ -125,17 +127,17 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 
 `listRoles`
 :   List the roles of the tenant. Returns one page: the roles in `value` (each with `ID`, `Name`, and `Description`), `count`, and `nextPage` when another page follows.
-    - `search` (optional): Text matched anywhere in the role name.
+    - `search` (optional): Text matched anywhere in the role name, up to 100 characters, without quotes or backslashes. Omit it to list all roles.
     - `page` (optional): The page number, starting at 1. Defaults to 1.
     - `pageSize` (optional): Page size, 1–1,000. Defaults to 50.
 
 `listRoleMembers`
-:   List who holds a role. Returns every member in `value` and their number in `count`; the API doesn't page this list.
+:   List who holds a role. Returns every member in `value` and their number in `count`. The API doesn't page this list.
     - `roleId` (required): The role's unique ID.
 
 ## Usage notes [idira-identity-usage-notes]
 
 - Identity answers a failed call with HTTP 200 and `success: false`. The action fails with the message that Identity returned.
 - When Identity rate-limits a request (HTTP 429), the action fails with the `Retry-After` wait when Identity sends one. Run the action again after that wait. The connector doesn't retry any request.
-- `disableUser` and `lockUser` don't end sessions that are already open. Run `closeUserSessions` as well to cut off a session that may be stolen.
+- Don't rely on `disableUser` or `lockUser` to end sessions that are already open. Run `closeUserSessions` as well to cut off a session that might be stolen.
 - `expirePassword` applies to Cloud Directory users. A user who signs in through another identity provider isn't changed by it.

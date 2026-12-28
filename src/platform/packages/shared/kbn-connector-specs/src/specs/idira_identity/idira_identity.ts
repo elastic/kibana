@@ -197,7 +197,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Disable an Identity user account so it cannot sign in, to contain a compromised or offboarded identity. Existing sessions are not ended: run closeUserSessions too. Do not disable the service user the connector signs in with: the call succeeds and the connector loses access. Returns userId and enabled: false. Reverse with enableUser.',
+        'Disable an Identity user account so it cannot sign in, to contain a compromised or offboarded identity. Do not rely on it to end open sessions: run closeUserSessions too. Do not disable the service user the connector signs in with: the call succeeds and the connector loses access. Returns userId and enabled: false. Reverse with enableUser.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => setUserState(ctx, input.userId, false),
     },
@@ -217,7 +217,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Lock an Identity user account so the user cannot sign in until it is unlocked. A lock is separate from a disabled account and is lifted by unlockUser. Returns userId and locked: true. Run closeUserSessions to end the sessions that are already open.',
+        'Lock an Identity user account so the user cannot sign in until it is unlocked. A lock is separate from a disabled account and is lifted by unlockUser. Returns userId and locked: true. Do not rely on it to end open sessions: run closeUserSessions too.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => setUserLock(ctx, input.userId, true),
     },
@@ -237,7 +237,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Make an Identity Cloud Directory user change the password at the next sign-in, to force a reset after a suspected credential leak. It does not end open sessions or block the current password until then. Returns userId and expired: true.',
+        'Make an Identity Cloud Directory user change the password at the next sign-in, to force a reset after a suspected credential leak. Do not rely on it to end open sessions or to block the current password before then: run closeUserSessions too. Returns userId and expired: true.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => {
         await identityPost(ctx, '/CDirectoryService/ChangeUser', {
@@ -307,7 +307,7 @@ export const IdiraIdentity: ConnectorSpec = {
   skill: [
     '## Idira Identity Security Platform',
     '',
-    'Identity-directory response (formerly CyberArk Identity): find a user and read their state, lock state and roles held. Vaulted privileged accounts and privileged sessions are in the Idira PAM SaaS connector.',
+    'Identity-directory response (formerly CyberArk Identity): find a user, read their state and lock state, and list roles and their members. Vaulted privileged accounts and privileged sessions are in the Idira PAM SaaS connector.',
     '',
     '### Finding IDs',
     '- An alert carries a user name or email, not an ID. Call `searchUsers` with it as `search`, then use `value[].ID` with the other actions.',
@@ -315,7 +315,7 @@ export const IdiraIdentity: ConnectorSpec = {
     '- `listRoles` returns role IDs; `listRoleMembers` lists who holds a role.',
     '',
     '### Reading state',
-    '- `getUser` returns `State` (locked, enabled or expired); `getUserLockState` returns `locked`. A disabled account and a locked one are separate.',
+    '- `getUser` returns `State`: `None` for an enabled user, `Disabled` for a disabled one. It never shows a lock: call `getUserLockState`, which returns `locked`. A disabled account and a locked one are separate.',
     '- `searchUsers` and `listRoles` return one page: continue with `page` set to `nextPage` until `nextPage` is absent.',
     '',
     '### Gotchas',
