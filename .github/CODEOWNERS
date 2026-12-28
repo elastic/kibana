@@ -2849,6 +2849,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/polyswarm/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
+src/platform/packages/shared/kbn-connector-specs/src/specs/qualys/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/redis/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/salesforce/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/sentinelone/** @elastic/workflows-eng

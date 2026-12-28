@@ -8,6 +8,13 @@
 /** Scales a median absolute deviation to a standard deviation for normally distributed values. */
 export const MAD_SCALE = 1.4826;
 
+/** The middle count, or the mean of the two middle ones, as Elasticsearch's `MEDIAN` gives it. */
+export const medianOf = (counts: readonly number[]): number => {
+  const sorted = [...counts].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+
 /**
  * The noise a count series has on its own: the mean plus `noiseK` standard deviations of
  * Poisson-like noise, widened by the series' dispersion (variance over mean, at least 1 and at most
