@@ -11,17 +11,21 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { ConnectorTypeInfo, WorkflowYaml } from '@kbn/workflows';
 import type { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowContextRegistry, YamlValidationResult } from '@kbn/workflows-yaml';
+import type { z } from '@kbn/zod/v4';
 import { collectAllConnectorIds } from './collect_all_connector_ids';
 import { collectAllStepPropertyItems } from './collect_all_step_property_items';
 import { runWorkflowYamlValidations } from './run_workflow_yaml_validations';
 import { validateConnectorIds } from './validate_connector_ids';
 import { validateGraphBuild } from './validate_graph_build';
+import { validateSchemaRefinements } from './validate_schema_refinements';
+import { validateSecrets } from './validate_secrets';
 import { validateStepExposure } from './validate_step_exposure';
 import { validateStepProperties } from './validate_step_properties';
 import { validateWorkflowExecutionIdentity } from './validate_workflow_execution_identity';
 import { validateWorkflowInputs } from './validate_workflow_inputs';
 import type { ServiceAccountLookup } from '../../../../common/lib/validate_service_account_reference';
 import { validateServiceAccountReference } from '../../../../common/lib/validate_service_account_reference';
+import type { EditorSecrets } from '../../../entities/secrets';
 import type { WorkflowsResponse } from '../../../entities/workflows/model/types';
 import type { GraphBuildErrorInfo } from '../../../entities/workflows/store/workflow_detail/types';
 import type { WorkflowLookup } from '../../../entities/workflows/store/workflow_detail/utils/build_workflow_lookup';
@@ -35,6 +39,7 @@ export type ConnectorTypesValidationState =
 
 export interface WorkflowYamlValidationContext {
   registry: WorkflowContextRegistry;
+  workflowZodSchema: z.ZodType;
   connectorTypes: ConnectorTypesValidationState;
   connectorsManagementUrl: string;
   modelSettingsUrl?: string;
@@ -45,6 +50,8 @@ export interface WorkflowYamlValidationContext {
   isManaged: boolean;
   /** Omitted where no service account directory is available; the `run_as` check then skips. */
   lookupServiceAccount?: ServiceAccountLookup;
+  /** Omitted while secrets are disabled: secrets are then not checked, like any unknown variable. */
+  secrets?: EditorSecrets;
 }
 
 export interface CollectFullWorkflowYamlValidationResultsParams {
@@ -99,7 +106,14 @@ export async function collectFullWorkflowYamlValidationResults({
     workflowLookup,
     workflowGraph,
     workflowDefinition,
+    secretsEnabled: context.secrets !== undefined,
   });
+
+  if (context.secrets) {
+    results.push(
+      ...validateSecrets({ yamlString, yamlDocument, lineCounter, secrets: context.secrets })
+    );
+  }
 
   const asyncValidations: Array<Promise<YamlValidationResult[]>> = [];
 
@@ -113,7 +127,10 @@ export async function collectFullWorkflowYamlValidationResults({
       )
     );
   }
-  results.push(...validateGraphBuild(graphBuildError, workflowLookup, lineCounter));
+  results.push(
+    ...validateGraphBuild(graphBuildError, workflowLookup, lineCounter),
+    ...validateSchemaRefinements(yamlString, lineCounter, context.workflowZodSchema)
+  );
 
   if (context.lookupServiceAccount) {
     asyncValidations.push(

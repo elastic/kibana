@@ -21,6 +21,7 @@ import { getSuggestions as mockGetSuggestions } from './suggestions/get_suggesti
 import { createMockWorkflowContextRegistry } from '../../../../../common/lib/create_workflow_context_registry.mock';
 
 import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
+import { createSecretMetadataMock } from '../../../../entities/secrets/model/secret_metadata.mock';
 import { createStepInfo } from '../../../../shared/test_utils/step_info_factory';
 import {
   createStepFragmentModelUri,
@@ -854,10 +855,11 @@ describe('getCompletionItemProvider', () => {
       expect(result).toEqual({ suggestions: [], incomplete: false });
     });
 
-    it('resolves against the shadow model at the mapped position, with the target computed data', async () => {
+    it('resolves against the shadow model at the mapped position, with the target computed data and the secrets', async () => {
       const fragmentUri = createStepFragmentModelUri();
       const fragmentModel = { uri: fragmentUri } as unknown as monaco.editor.ITextModel;
       const target = buildTarget();
+      const secrets = [createSecretMetadataMock('token')];
       const registration = registerStepFragmentModel(fragmentModel, () => target);
 
       jest.mocked(buildContext).mockReturnValueOnce({
@@ -866,7 +868,14 @@ describe('getCompletionItemProvider', () => {
       } as unknown as ExtendedAutocompleteContext);
 
       try {
-        const provider = getCompletionItemProvider(emptyRegistry, getState);
+        const provider = getCompletionItemProvider(
+          emptyRegistry,
+          getState,
+          undefined,
+          undefined,
+          undefined,
+          () => secrets
+        );
         await provider.provideCompletionItems!(
           fragmentModel,
           new monaco.Position(1, 5),
@@ -879,6 +888,7 @@ describe('getCompletionItemProvider', () => {
             model: target.model,
             position: expect.objectContaining({ lineNumber: 3, column: 9 }),
             editorState: expect.objectContaining({ computed: target.computed }),
+            secrets,
           })
         );
       } finally {

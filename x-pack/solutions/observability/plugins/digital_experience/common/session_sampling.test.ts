@@ -6,7 +6,12 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { extrapolatedCount, sessionRateEval } from './session_sampling';
+import {
+  extrapolatedCount,
+  SESSION_SAMPLING_RATE,
+  sessionRateEval,
+  sessionWeightEval,
+} from './session_sampling';
 
 describe('sessionRateEval', () => {
   it('reads the rate a document reports, and 1 for none or one out of range', () => {
@@ -19,6 +24,19 @@ describe('sessionRateEval', () => {
   it('is valid ES|QL', () => {
     const { errors } = Parser.parse(`FROM logs-*.otel-*\n| EVAL ${sessionRateEval()}`);
     expect(errors).toEqual([]);
+  });
+});
+
+describe('sessionWeightEval', () => {
+  it('computes 1 / rate for valid rates on both raw events and session summaries', () => {
+    const rawEval = sessionWeightEval();
+    const summaryEval = sessionWeightEval(SESSION_SAMPLING_RATE);
+
+    expect(rawEval).toContain('attributes.session.sampling_rate');
+    expect(summaryEval).toContain('session.sampling_rate');
+    expect(summaryEval).not.toContain('attributes.session.sampling_rate');
+    expect(Parser.parse(`FROM logs-*.otel-*\n| EVAL ${rawEval}`).errors).toEqual([]);
+    expect(Parser.parse(`FROM browser-sessions\n| EVAL ${summaryEval}`).errors).toEqual([]);
   });
 });
 

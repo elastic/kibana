@@ -22,8 +22,10 @@ jest.mock('./use_workflow_yaml_validation_context', () => {
   const { createMockWorkflowContextRegistry: createRegistry } = jest.requireActual(
     '../../../../common/lib/create_workflow_context_registry.mock'
   );
+  const { z: zod } = jest.requireActual('@kbn/zod/v4');
   const mockValidationContext = {
     registry: createRegistry(),
+    workflowZodSchema: zod.object({}),
     connectorTypes: { status: 'ready', value: {} },
     connectorsManagementUrl: 'http://test/connectors',
     workflows: { workflows: {}, totalWorkflows: 0 },
@@ -45,6 +47,7 @@ jest.mock(
 );
 
 import type { WorkflowLookup } from '@kbn/workflows-yaml';
+import { z as zod } from '@kbn/zod/v4';
 import type { WorkflowYamlValidationContext } from './collect_full_workflow_yaml_validation_results';
 import { useWorkflowYamlValidationContext } from './use_workflow_yaml_validation_context';
 import { useYamlValidation } from './use_yaml_validation';
@@ -64,6 +67,7 @@ const emptyRegistry = createMockWorkflowContextRegistry();
 const mockKibanaValue = createUseKibanaMockValue();
 const readyValidationContext: WorkflowYamlValidationContext = {
   registry: emptyRegistry,
+  workflowZodSchema: zod.object({}),
   isManaged: false,
   connectorTypes: { status: 'ready', value: {} },
   connectorsManagementUrl: 'http://test/connectors',

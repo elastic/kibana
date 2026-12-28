@@ -38,6 +38,7 @@ import {
   GRAPH_TAG_TEXT_ID,
   GRAPH_TAG_COUNT_ID,
 } from '../test_ids';
+import { EntityCardAiSummary } from './ai_summary/entity_card_ai_summary';
 import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
 import { showStackedShape } from '../utils';
@@ -955,6 +956,12 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                 euiTheme={euiTheme}
               />
             </EntityCardHeader>
+
+            {/* AI summary panel — same visibility rules as the metadata panel */}
+            <EntityCardAiSummary
+              node={{ interactive, count, documentsData }}
+              toolbarItems={toolbarItems}
+            />
 
             {/* Metadata panel — hidden in preview (non-interactive) mode and for grouped nodes */}
             {interactive && !isGrouped && (
