@@ -1,0 +1,98 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import fs from 'fs/promises';
+import path from 'path';
+import type { EndpointsFile } from '@kbn/connector-specs/server';
+import { addOption, endpointsFileSchema } from '@kbn/connector-specs/server';
+import { errorMessage } from '../../emulator/schema/error_message';
+import type { EndpointsDrift } from './compare_endpoints';
+import { compareEndpoints } from './compare_endpoints';
+import { ENDPOINT_EXTRACTORS } from './extractors';
+
+export const ENDPOINTS_FILE = 'endpoints.json';
+
+/** A connector's `endpoints.json`, next to its `vendor_api` folder; undefined when it has none. */
+export const readEndpointsFile = async (
+  vendorApiDirectory: string
+): Promise<EndpointsFile | undefined> => {
+  const file = path.join(path.dirname(vendorApiDirectory), ENDPOINTS_FILE);
+  let text: string;
+  try {
+    text = await fs.readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  return endpointsFileSchema.parse(JSON.parse(text));
+};
+
+/**
+ * Compares a connector's declared hosts with the vendor's published ones. Undefined when the file
+ * has no `source` to compare with. A source that fails to load or parse is a result, not an
+ * error: it needs a person, as the vendor may have moved the page.
+ */
+export const detectEndpointsDrift = async ({
+  vendorApiDirectory,
+  fetchText,
+}: {
+  readonly vendorApiDirectory: string;
+  readonly fetchText: (url: string) => Promise<string>;
+}): Promise<EndpointsDrift | undefined> => {
+  const file = await readEndpointsFile(vendorApiDirectory);
+  const { source } = file ?? {};
+  if (!file || !source) return undefined;
+  const { url, extractor, accepted } = source;
+  const failed = (status: 'unparsable' | 'unreachable', error: string): EndpointsDrift => ({
+    status,
+    url,
+    added: [],
+    review: [],
+    error,
+  });
+  const extract = ENDPOINT_EXTRACTORS[extractor];
+  if (!extract) return failed('unparsable', `No extractor named "${extractor}".`);
+  let text: string;
+  try {
+    text = await fetchText(url);
+  } catch (error) {
+    return failed('unreachable', errorMessage(error));
+  }
+  const extracted = extract(text);
+  if ('error' in extracted) return failed('unparsable', extracted.error);
+  return compareEndpoints(file, extracted.hosts, url, accepted);
+};
+
+/**
+ * Writes the hosts the vendor added into the connector's `endpoints.json`. Differences that need
+ * a person are left alone. Returns the options added, by name.
+ */
+export const refreshEndpoints = async ({
+  vendorApiDirectory,
+  fetchText,
+}: {
+  readonly vendorApiDirectory: string;
+  readonly fetchText: (url: string) => Promise<string>;
+}): Promise<readonly string[]> => {
+  const drift = await detectEndpointsDrift({ vendorApiDirectory, fetchText });
+  const file = await readEndpointsFile(vendorApiDirectory);
+  if (!drift || !file || drift.added.length === 0) return [];
+  const updated = drift.added.reduce(
+    (current, { key, plan }) => addOption(current, key, plan),
+    file
+  );
+  const target = path.join(path.dirname(vendorApiDirectory), ENDPOINTS_FILE);
+  const original = JSON.parse(await fs.readFile(target, 'utf8')) as Record<string, unknown>;
+  // Keep the file's own keys ($schema, comments of structure): only choices and variables change.
+  await fs.writeFile(
+    target,
+    `${JSON.stringify({ ...original, variables: updated.variables, choices: updated.choices }, null, 2)}\n`
+  );
+  return drift.added.map(({ key }) => key);
+};

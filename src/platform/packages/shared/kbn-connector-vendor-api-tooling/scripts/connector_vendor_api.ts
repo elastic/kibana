@@ -21,6 +21,13 @@ import {
 import type { DriftReportEntry } from '../src/drift_checking/drift_types';
 import { detectDrift } from '../src/drift_checking/detect_drift';
 import {
+  detectEndpointsDrift,
+  refreshEndpoints,
+} from '../src/drift_checking/endpoints/check_endpoints';
+import type { EndpointsDriftEntry } from '../src/drift_checking/handle_detected_drift/surface_endpoints_drift';
+import { surfaceEndpointsDrift } from '../src/drift_checking/handle_detected_drift/surface_endpoints_drift';
+import { describeEndpointsDrift } from '../src/drift_checking/endpoints/describe_endpoints_drift';
+import {
   findConnector,
   findVendorApiDirectory,
   listConnectors,
@@ -235,6 +242,73 @@ run(
       return;
     }
 
+    if (flagsReader.boolean('endpoints')) {
+      const endpointsId = flagsReader.string('connector');
+      const connectors = endpointsId ? [await findConnector(endpointsId)] : await listConnectors();
+      const entries: Array<Record<string, unknown>> = [];
+      const surfaced: EndpointsDriftEntry[] = [];
+      for (const { connector, directory } of connectors) {
+        const id = connector.metadata.id;
+        try {
+          const drift = await detectEndpointsDrift({ vendorApiDirectory: directory, fetchText });
+          if (!drift) continue;
+          // Uncached, so the vendor's current page is compared.
+          const written = refresh
+            ? await refreshEndpoints({ vendorApiDirectory: directory, fetchText })
+            : [];
+          log.info(`${id}: ${describeEndpointsDrift(drift, written)}`);
+          entries.push({ connector: id, endpoints: drift, written });
+          surfaced.push({
+            connector: id,
+            displayName: connector.metadata.displayName,
+            folder: path.relative(REPO_ROOT, path.dirname(directory)),
+            endpoints: drift,
+          });
+        } catch (error) {
+          log.error(`${id}: ${errorMessage(error)}`);
+          entries.push({ connector: id, error: errorMessage(error) });
+        }
+      }
+      const reportPath = flagsReader.string('report');
+      if (reportPath) {
+        await writeJson(path.resolve(reportPath), entries);
+        log.success(`Wrote the endpoints report to ${path.resolve(reportPath)}`);
+      }
+      if (flagsReader.boolean('surface-endpoints')) {
+        const owners = getCodeOwnersEntries();
+        const specModules = new Map(
+          connectors.map(({ connector, specModule }) => [connector.metadata.id, specModule])
+        );
+        const ownersOf = (connector: string): readonly string[] => {
+          const specModule = specModules.get(connector);
+          return specModule ? getOwningTeamsForPath(specModule, owners) : [];
+        };
+        const actions = await surfaceEndpointsDrift({
+          entries: surfaced,
+          tracker: createGhIssueTracker(flagsReader.requiredString('github-repo')),
+          dryRun: flagsReader.boolean('dry-run'),
+          ownersOf,
+          teamLabelsOf: (connector) => [
+            ...new Set(
+              ownersOf(connector).flatMap((team) => getTeamByGithubHandle(team)?.github.label ?? [])
+            ),
+          ],
+          checkedAt: now().toISOString(),
+          buildUrl: process.env.BUILDKITE_BUILD_URL,
+          log,
+        });
+        const failed = actions.filter(({ action }) => action === 'failed');
+        if (failed.length > 0) {
+          throw createFailError(
+            `${failed.length} connector(s) failed:\n${failed
+              .map(({ connector, error }) => `  - ${connector}: ${error}`)
+              .join('\n')}`
+          );
+        }
+      }
+      return;
+    }
+
     if (flagsReader.boolean('drift')) {
       const sourceFlagsGiven = [sources, formats, pages, endpoints, tools].some(
         (flags) => Object.keys(flags).length > 0
@@ -410,10 +484,21 @@ run(
         'not-moved',
         'left-out',
       ],
-      boolean: ['refresh', 'check', 'inspect', 'drift', 'surface', 'coverage', 'json', 'dry-run'],
+      boolean: [
+        'refresh',
+        'check',
+        'inspect',
+        'drift',
+        'endpoints',
+        'surface-endpoints',
+        'surface',
+        'coverage',
+        'json',
+        'dry-run',
+      ],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
-                     --drift, --surface, --coverage or --refresh-pr-body)
+                     --drift, --endpoints, --surface, --coverage or --refresh-pr-body)
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
@@ -436,6 +521,13 @@ run(
                      by hand. Records against it, replaces the source's snapshot and marks the
                      source captured, so it is never fetched; needs a note
         --note       name=text of the source's note in manifest.json, such as what capturing it took
+        --endpoints  Compare the hosts in each connector's endpoints.json with the vendor page or
+                     document its \`source\` names, and print what differs. With --refresh, also
+                     write the hosts the vendor added into endpoints.json; with --report, write
+                     the result as JSON. Differences that need a person are only reported.
+        --surface-endpoints  With --endpoints: file, update and close a GitHub issue per connector
+                     whose hosts differ in a way only a person can settle (--github-repo,
+                     --dry-run); hosts the vendor added need none.
         --refresh    Fetch every source URL again, instead of using the specs fetched before
         --check     Write nothing; fail if artifacts would change or problems are found
         --inspect    List the operations of the --source specs, or of the connector's manifest

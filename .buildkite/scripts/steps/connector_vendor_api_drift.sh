@@ -130,14 +130,34 @@ if [[ ! -f "$SUMMARY_PATH" ]]; then
 fi
 buildkite-agent artifact upload "$SUMMARY_PATH"
 
+# The hosts in each connector's endpoints.json against the vendor's published ones. A host the vendor
+# added is written into the file here, and goes in the refresh PR below; a difference only a person
+# can settle (a host removed or moved, a new domain, a page that no longer parses) gets an issue,
+# kept apart from the connector's vendor spec issue.
+echo "+++ Check the hosts of the connectors"
+ENDPOINTS_REPORT_PATH="$REPORT_DIR/endpoints.json"
+endpoints_args=(--endpoints --refresh --surface-endpoints --github-repo "$GITHUB_REPO" --report "$ENDPOINTS_REPORT_PATH")
+if [[ -n "$CONNECTOR" ]]; then
+  endpoints_args+=(--connector "$CONNECTOR")
+fi
+if [[ ${#DRY_RUN_ARGS[@]} -gt 0 ]]; then
+  endpoints_args+=("${DRY_RUN_ARGS[@]}")
+fi
+node scripts/connector_vendor_api "${endpoints_args[@]}" || exit_code=$?
+if [[ -f "$ENDPOINTS_REPORT_PATH" ]]; then
+  buildkite-agent artifact upload "$ENDPOINTS_REPORT_PATH"
+fi
+# Staged now, so a refresh that fails and is undone below leaves the hosts alone
+git add -- "$SPECS_DIR"/*/endpoints.json
+
 refresh_pr=""
 mapfile -t refresh_connectors < <(jq -r '.refresh[]' "$SUMMARY_PATH")
-if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
-  echo "+++ Refresh the artifacts of ${refresh_connectors[*]}"
+if [[ ${#refresh_connectors[@]} -gt 0 ]] || ! git diff --cached --quiet -- "$SPECS_DIR"; then
+  echo "+++ Refresh the artifacts of ${refresh_connectors[*]:-the connectors with new hosts}"
   # The PR description is rendered from how each refresh went
   body_args=(--refresh-pr-body "$REPORT_DIR/refresh_pr_body.md" --report "$REPORT_PATH")
   # Each refresh is staged, so a failing one is undone without undoing the others
-  for connector in "${refresh_connectors[@]}"; do
+  for connector in ${refresh_connectors[@]+"${refresh_connectors[@]}"}; do
     # `--source name=url` for each source moving to a newer version the connector passes against
     mapfile -t move_args < <(jq -r --arg connector "$connector" \
       '.adopt[$connector] // {} | to_entries[] | "--source", "\(.key)=\(.value)"' "$SUMMARY_PATH")
@@ -174,6 +194,15 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
     git config --global user.name kibanamachine
     git config --global user.email '42973632+kibanamachine@users.noreply.github.com'
     node scripts/connector_vendor_api "${body_args[@]}"
+    # The hosts the vendor added, which the report of the drift check doesn't describe
+    if [[ -f "$ENDPOINTS_REPORT_PATH" ]] && jq -e 'any(.[]; (.written // []) | length > 0)' "$ENDPOINTS_REPORT_PATH" > /dev/null; then
+      {
+        echo
+        echo "### Hosts added to \`endpoints.json\`"
+        echo
+        jq -r '.[] | select((.written // []) | length > 0) | "- `\(.connector)`: \(.written | join(", "))"' "$ENDPOINTS_REPORT_PATH"
+      } >> "$REPORT_DIR/refresh_pr_body.md"
+    fi
 
     # One bot PR, rebuilt from main on every run
     git checkout -B "$REFRESH_BRANCH"

@@ -173,3 +173,120 @@ export const sandboxFromEndpoints = (file: EndpointsFile): ConnectorSandbox => {
     ...(custom ? { hostsFromConfig: [custom.field] } : {}),
   };
 };
+
+/** Each listed option with the host of its first server, or each fixed API host when the file has no choices. */
+export const optionHosts = (file: EndpointsFile): Array<{ key: string; host: string }> => {
+  const { choices } = file;
+  if (!choices) {
+    return [
+      ...new Set(
+        expandServers(file)
+          .filter(({ server }) => server.purpose === 'api')
+          .map(({ url }) => hostOf(url))
+      ),
+    ].map((host) => ({ key: host, host }));
+  }
+  return Object.entries(choices.options).flatMap(([key, { servers, values }]) => {
+    const server = file.servers.find(({ id }) => id === servers[0]);
+    return server ? [{ key, host: hostOf(fill(server.url, values)) }] : [];
+  });
+};
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Whether the host is under one of the host globs of a pattern variable of the file. */
+export const hostInPatterns = (file: EndpointsFile, host: string): boolean =>
+  Object.values(file.variables ?? {}).some(
+    ({ patterns }) => patterns && new RegExp(hostPatternSource(patterns), 'i').test(host)
+  );
+
+export type OptionPlan =
+  | { readonly servers: readonly string[]; readonly values: Values }
+  | { readonly reason: 'new-domain' | 'no-template' | 'multi-server' };
+
+/**
+ * The choice option that would give a vendor host: the server template it fits, with the variable
+ * values it implies. A value that no option uses yet is only accepted as one new label under a
+ * domain the file already knows (a fixed one, or one a host pattern covers); a new domain is
+ * left for a person.
+ */
+export const planOption = (file: EndpointsFile, host: string): OptionPlan => {
+  const { choices } = file;
+  const variables = file.variables ?? {};
+  if (!choices || Object.values(choices.options).some(({ servers }) => servers.length !== 1)) {
+    return { reason: 'multi-server' };
+  }
+  const known = new Map<string, Set<string>>();
+  for (const { values } of Object.values(choices.options)) {
+    for (const [name, value] of Object.entries(values)) {
+      known.set(name, (known.get(name) ?? new Set()).add(value));
+    }
+  }
+  let newDomain = false;
+  const used = new Set(Object.values(choices.options).map(({ servers }) => servers[0]));
+  for (const server of file.servers.filter(({ id }) => used.has(id))) {
+    const parsed = parseUrlTemplate(server.url);
+    const authority = /^https:\/\/([^/:]+)/.exec(server.url)?.[1];
+    if (!('parts' in parsed) || !authority) continue;
+    const names = usedVariables(server);
+    // Only variables a choice sets (chosen or listed ones) can be inferred from a host.
+    const settable = names.every((name) => {
+      const { patterns, label, from } = variables[name] ?? {};
+      return !patterns && label === undefined && from !== 'input';
+    });
+    if (names.length === 0 || !settable) continue;
+    const captures: string[] = [];
+    const source = authority
+      .split(/(\{[a-z][a-zA-Z0-9]*\})/)
+      .map((piece) => {
+        const name = /^\{([a-z][a-zA-Z0-9]*)\}$/.exec(piece)?.[1];
+        if (!name) return escapeRegExp(piece);
+        captures.push(name);
+        return '(.+?)';
+      })
+      .join('');
+    const match = new RegExp(`^${source}$`).exec(host);
+    if (!match) continue;
+    const values: Record<string, string> = {};
+    captures.forEach((name, index) => {
+      values[name] = match[index + 1];
+    });
+    const covered = parsed.fixedDomain || hostInPatterns(file, host);
+    const acceptable = names.every(
+      (name) => known.get(name)?.has(values[name]) || (!values[name].includes('.') && covered)
+    );
+    if (acceptable) return { servers: [server.id], values };
+    newDomain = true;
+  }
+  return { reason: newDomain ? 'new-domain' : 'no-template' };
+};
+
+/** The file with one more choice option. */
+export const addOption = (
+  file: EndpointsFile,
+  key: string,
+  option: { readonly servers: readonly string[]; readonly values: Values }
+): EndpointsFile => {
+  const { choices } = file;
+  if (!choices) throw new Error('The endpoints file has no choices.');
+  // A listed variable gains the new value.
+  const variables = Object.fromEntries(
+    Object.entries(file.variables ?? {}).map(([name, variable]) => [
+      name,
+      variable.values && name in option.values && !variable.values.includes(option.values[name])
+        ? { ...variable, values: [...variable.values, option.values[name]] }
+        : variable,
+    ])
+  );
+  return defineEndpoints({
+    ...file,
+    ...(file.variables ? { variables } : {}),
+    choices: {
+      ...choices,
+      options: {
+        ...choices.options,
+        [key]: { servers: [...option.servers], values: { ...option.values } },
+      },
+    },
+  });
+};

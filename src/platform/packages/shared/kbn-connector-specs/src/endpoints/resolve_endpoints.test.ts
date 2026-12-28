@@ -10,10 +10,13 @@
 import newRelicJson from '../specs/new_relic/endpoints.json';
 import qualysJson from '../specs/qualys/endpoints.json';
 import {
+  addOption,
   choiceOptionKeys,
   customHostPattern,
   defineEndpoints,
   describeOptions,
+  optionHosts,
+  planOption,
   expandServers,
   resolveServerUrl,
   sandboxFromEndpoints,
@@ -118,5 +121,49 @@ describe('resolve_endpoints', () => {
         hosts: ['api.newrelic.com', 'api.eu.newrelic.com', 'api.jp.newrelic.com'],
       });
     });
+  });
+});
+
+describe('planOption', () => {
+  it('infers the pod and domain of a host on a known domain', () => {
+    expect(planOption(qualys, 'qualysapi.qg5.apps.qualys.co.uk')).toEqual({
+      servers: ['shared'],
+      values: { pod: 'qg5', domain: 'qualys.co.uk' },
+    });
+  });
+
+  it('infers a host without a pod', () => {
+    expect(planOption(qualys, 'qualysapi.qualys.in')).toEqual({
+      servers: ['primary'],
+      values: { domain: 'qualys.in' },
+    });
+  });
+
+  it('leaves a host on a new domain for a person', () => {
+    expect(planOption(qualys, 'qualysapi.qg1.apps.qualys.sa')).toEqual({ reason: 'new-domain' });
+    expect(planOption(qualys, 'qualysapi.qualys.sa')).toEqual({ reason: 'new-domain' });
+  });
+
+  it('leaves a host that fits no template', () => {
+    expect(planOption(qualys, 'api.example.org')).toEqual({ reason: 'no-template' });
+  });
+
+  it('accepts a new region label under a fixed domain', () => {
+    expect(planOption(newRelic, 'api.au.newrelic.com')).toEqual({
+      servers: ['regional'],
+      values: { region: 'au' },
+    });
+  });
+
+  it('adds an option that resolves to the host', () => {
+    const plan = planOption(qualys, 'qualysapi.qg5.apps.qualys.co.uk');
+    if (!('servers' in plan)) throw new Error('expected a plan');
+    const next = addOption(qualys, 'UK2', plan);
+    expect(resolveServerUrl(next, { region: 'UK2' })).toBe(
+      'https://qualysapi.qg5.apps.qualys.co.uk'
+    );
+    expect(optionHosts(next).find(({ key }) => key === 'UK2')?.host).toBe(
+      'qualysapi.qg5.apps.qualys.co.uk'
+    );
   });
 });
