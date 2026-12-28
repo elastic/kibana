@@ -73,9 +73,9 @@
     "@kbn/cloud-connect-plugin",
     "@kbn/shared-ux-column-presets",
     "@kbn/index-lifecycle-management-common-shared",
-    "@kbn/core-chrome-layout-constants",
+    "@kbn/core-chrome-layout",
     "@kbn/streams-schema",
-    "@kbn/core-chrome-app-menu-components",
+    "@kbn/app-menu",
     "@kbn/app-header",
     "@kbn/ui-callout",
     "@kbn/kibana-utils-server"

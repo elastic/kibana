@@ -16,7 +16,7 @@ import type {
   WaterfallGetErrorMarkerHref,
   WaterfallGetServiceBadgeHref,
 } from '@kbn/apm-types';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ListImperativeAPI, RowRendererParams } from 'react-virtualized';
 import { CellMeasurer, CellMeasurerCache, List } from 'react-virtualized';

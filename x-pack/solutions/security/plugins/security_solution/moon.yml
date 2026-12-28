@@ -264,7 +264,7 @@ dependsOn:
   - '@kbn/ml-common-types'
   - '@kbn/control-group-renderer'
   - '@kbn/react-query'
-  - '@kbn/core-chrome-layout-constants'
+  - '@kbn/core-chrome-layout'
   - '@kbn/response-ops-rule-form'
   - '@kbn/connector-schemas'
   - '@kbn/deeplinks-analytics'

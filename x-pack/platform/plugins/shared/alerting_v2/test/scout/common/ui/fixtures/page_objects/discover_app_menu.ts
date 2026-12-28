@@ -20,7 +20,7 @@ const OPTIONAL_ELEMENT_TIMEOUT_MS = 5_000;
  * Discover's app-menu places its items either directly on the top bar or inside
  * the overflow popover, depending on the available viewport width. The Alerts
  * trigger keeps the same `data-test-subj` in both render paths because
- * `core-chrome-app-menu-components/src/utils.tsx` propagates `item.testId` to
+ * `src/platform/kbn-ui/app-menu/src/utils.tsx` propagates `item.testId` to
  * the popover panel item.
  */
 export class DiscoverAppMenu {

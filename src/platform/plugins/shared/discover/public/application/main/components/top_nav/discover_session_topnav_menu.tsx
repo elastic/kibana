@@ -9,7 +9,7 @@
 
 import React, { useMemo } from 'react';
 import useObservable from 'react-use/lib/useObservable';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import type { DiscoverAppMenuItemType } from '@kbn/discover-utils';
 import { DISCOVER_APP_ID } from '@kbn/deeplinks-analytics';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';

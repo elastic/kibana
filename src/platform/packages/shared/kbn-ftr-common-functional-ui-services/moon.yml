@@ -24,7 +24,7 @@ dependsOn:
   - '@kbn/ftr-common-functional-services'
   - '@kbn/std'
   - '@kbn/expect'
-  - '@kbn/core-chrome-layout-constants'
+  - '@kbn/core-chrome-layout'
 tags:
   - test-helper
   - package

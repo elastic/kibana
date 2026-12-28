@@ -9,7 +9,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 
-import type { AppMenuPopoverItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuPopoverItem } from '@kbn/app-menu';
 import type { ShareActionIntents } from '@kbn/share-plugin/public/types';
 import { openLazyFlyout } from '@kbn/presentation-util';
 

@@ -6,7 +6,7 @@
  */
 
 import type { IconType } from '@elastic/eui';
-import type { AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuItemType } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import { AnomalyDetectionSetupState } from '../../../../../common/anomaly_detection/get_anomaly_detection_setup_state';
 import { getEnvironmentLabel } from '../../../../../common/environment_filter_values';

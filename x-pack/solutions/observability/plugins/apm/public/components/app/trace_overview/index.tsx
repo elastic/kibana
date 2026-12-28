@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { ApmMainTemplate } from '../../routing/templates/apm_main_template';

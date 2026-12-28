@@ -9,7 +9,7 @@
 
 import type { MutableRefObject } from 'react';
 import { useEffect, useRef } from 'react';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import type { ElementRegistry } from './element_registry';
 import { setImportant } from '../lib/dom/set_important';
 

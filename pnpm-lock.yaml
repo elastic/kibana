@@ -1184,9 +1184,6 @@ importers:
       '@kbn/core-chrome-app-menu':
         specifier: workspace:*
         version: link:src/core/packages/chrome/app-menu/core-chrome-app-menu
-      '@kbn/core-chrome-app-menu-components':
-        specifier: workspace:*
-        version: link:src/core/packages/chrome/app-menu/core-chrome-app-menu-components
       '@kbn/core-chrome-browser':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser
@@ -1211,12 +1208,6 @@ importers:
       '@kbn/core-chrome-layout':
         specifier: workspace:*
         version: link:src/core/packages/chrome/layout/core-chrome-layout
-      '@kbn/core-chrome-layout-constants':
-        specifier: workspace:*
-        version: link:src/core/packages/chrome/layout/core-chrome-layout-constants
-      '@kbn/core-chrome-layout-utils':
-        specifier: workspace:*
-        version: link:src/core/packages/chrome/layout/core-chrome-layout-utils
       '@kbn/core-chrome-navigation-customization':
         specifier: workspace:*
         version: link:src/core/packages/chrome/navigation-customization
@@ -6991,8 +6982,6 @@ importers:
 
   src/core/packages/chrome/app-menu/core-chrome-app-menu: {}
 
-  src/core/packages/chrome/app-menu/core-chrome-app-menu-components: {}
-
   src/core/packages/chrome/browser: {}
 
   src/core/packages/chrome/browser-components: {}
@@ -7008,10 +6997,6 @@ importers:
   src/core/packages/chrome/browser-mocks: {}
 
   src/core/packages/chrome/layout/core-chrome-layout: {}
-
-  src/core/packages/chrome/layout/core-chrome-layout-constants: {}
-
-  src/core/packages/chrome/layout/core-chrome-layout-utils: {}
 
   src/core/packages/chrome/navigation-customization: {}
 

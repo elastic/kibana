@@ -8,7 +8,7 @@
  */
 
 import { euiThemeVars } from '@kbn/ui-theme';
-import { getScrollDimensions, isAtBottomOfPage } from '@kbn/core-chrome-layout-utils';
+import { getScrollDimensions, isAtBottomOfPage } from '@kbn/core-chrome-layout';
 
 import type { ActivePanelEvent, GridPanelData } from '../../grid_panel';
 import type { GridLayoutStateManager, RuntimeGridSettings } from '../../types';

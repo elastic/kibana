@@ -20,7 +20,7 @@
     "@kbn/charts-theme",
     "@kbn/code-editor",
     "@kbn/core",
-    "@kbn/core-chrome-app-menu-components",
+    "@kbn/app-menu",
     "@kbn/core-http-browser",
     "@kbn/cps",
     "@kbn/cps-utils",

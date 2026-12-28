@@ -163,7 +163,7 @@
     "@kbn/expressions-plugin",
     "@kbn/core-spaces-common",
     "@kbn/app-header",
-    "@kbn/core-chrome-app-menu-components",
+    "@kbn/app-menu",
     "@kbn/global-search-plugin",
     "@kbn/nightshift-investigations-plugin",
     "@kbn/ui-callout",

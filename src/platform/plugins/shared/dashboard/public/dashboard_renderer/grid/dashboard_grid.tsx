@@ -12,7 +12,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { getScrollContainer, getScrollPosition } from '@kbn/core-chrome-layout-utils';
+import { getScrollContainer, getScrollPosition } from '@kbn/core-chrome-layout';
 import { useAppFixedViewport } from '@kbn/core-rendering-browser';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import type { GridLayoutData, GridPanelData } from '@kbn/grid-layout';

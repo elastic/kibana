@@ -18,7 +18,7 @@ import {
   EuiSkeletonRectangle,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 
 import type { IntegrationCardItem } from '../../screens/home';
 

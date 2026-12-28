@@ -27,7 +27,7 @@ import {
 
 import type { IndexManagementLocatorParams } from '@kbn/index-management-shared-types';
 import { InspectIlmPolicyFlyout } from '@kbn/data-lifecycle-phases';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import { Streams, isIlmLifecycle as isStreamsIlmLifecycle } from '@kbn/streams-schema';
 import { SectionLoading } from '../../../../../shared_imports';
 import { SectionError } from '../../../../components';

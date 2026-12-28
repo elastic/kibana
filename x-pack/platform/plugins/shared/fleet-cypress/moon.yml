@@ -21,7 +21,7 @@ dependsOn:
   - '@kbn/axe-config'
   - '@kbn/rison'
   - '@kbn/actions-plugin'
-  - '@kbn/core-chrome-layout-constants'
+  - '@kbn/core-chrome-layout'
   - '@kbn/fleet-plugin'
   - '@kbn/cypress-config'
 tags:

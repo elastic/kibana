@@ -29,7 +29,7 @@ import type {
   AppMenuItemType,
   AppMenuPrimaryActionItem,
   AppMenuRunActionParams,
-} from '@kbn/core-chrome-app-menu-components';
+} from '@kbn/app-menu';
 import type { ShareActionIntents } from '@kbn/share-plugin/public/types';
 import moment from 'moment';
 import { LENS_APP_LOCATOR } from '@kbn/deeplinks-analytics';

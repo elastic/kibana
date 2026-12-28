@@ -30,7 +30,7 @@
     "@kbn/scout-info",
     "@kbn/test-suites-xpack-platform",
     "@kbn/es-query",
-    "@kbn/core-chrome-layout-constants",
+    "@kbn/core-chrome-layout",
     "@kbn/core-spaces-common",
     "@kbn/core-saved-objects-server",
   ]

@@ -9,7 +9,7 @@
 
 import { EuiThemeProvider } from '@elastic/eui';
 import type { TraceItem } from '@kbn/apm-types';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { TraceWaterfall } from '.';

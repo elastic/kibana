@@ -55,7 +55,7 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/dashboard-plugin'
-  - '@kbn/core-chrome-layout-constants'
+  - '@kbn/core-chrome-layout'
   - '@kbn/zod'
   - '@kbn/test-jest-helpers'
   - '@kbn/es-errors'

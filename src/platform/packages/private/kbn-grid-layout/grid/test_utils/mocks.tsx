@@ -11,7 +11,7 @@ import React from 'react';
 import { BehaviorSubject, Subject } from 'rxjs';
 import type { ObservedSize } from 'use-resize-observer/polyfilled';
 
-import type { ScrollContainer } from '@kbn/core-chrome-layout-utils';
+import type { ScrollContainer } from '@kbn/core-chrome-layout';
 import {
   DASHBOARD_GRID_COLUMN_COUNT,
   DASHBOARD_GRID_MARGIN_SIZE,

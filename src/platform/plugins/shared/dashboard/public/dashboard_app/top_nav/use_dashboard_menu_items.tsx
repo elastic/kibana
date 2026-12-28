@@ -20,7 +20,7 @@ import type {
   AppMenuItemType,
   AppMenuPrimaryActionItem,
   AppMenuRunActionParams,
-} from '@kbn/core-chrome-app-menu-components';
+} from '@kbn/app-menu';
 import { useChangeHistoryModal } from '@kbn/change-history-ui';
 import type { AppHeaderShareAction } from '@kbn/app-header';
 import { useDashboardExportItems } from './share/use_dashboard_export_items';

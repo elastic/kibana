@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuEbtAttrs } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuEbtAttrs } from '@kbn/app-menu';
 import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
 
 /**

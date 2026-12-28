@@ -134,7 +134,6 @@ src/core/packages/capabilities/server @elastic/kibana-core
 src/core/packages/chrome/app-header @elastic/appex-sharedux
 src/core/packages/chrome/app-menu/app-menu @elastic/appex-sharedux
 src/core/packages/chrome/app-menu/core-chrome-app-menu @elastic/appex-sharedux
-src/core/packages/chrome/app-menu/core-chrome-app-menu-components @elastic/appex-sharedux
 src/core/packages/chrome/browser @elastic/appex-sharedux
 src/core/packages/chrome/browser-components @elastic/appex-sharedux
 src/core/packages/chrome/browser-context @elastic/appex-sharedux
@@ -143,8 +142,6 @@ src/core/packages/chrome/browser-internal @elastic/appex-sharedux
 src/core/packages/chrome/browser-internal-types @elastic/appex-sharedux
 src/core/packages/chrome/browser-mocks @elastic/appex-sharedux
 src/core/packages/chrome/layout/core-chrome-layout @elastic/appex-sharedux
-src/core/packages/chrome/layout/core-chrome-layout-constants @elastic/appex-sharedux
-src/core/packages/chrome/layout/core-chrome-layout-utils @elastic/appex-sharedux
 src/core/packages/chrome/navigation-customization @elastic/appex-sharedux
 src/core/packages/chrome/navigation-utils @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar @elastic/appex-sharedux

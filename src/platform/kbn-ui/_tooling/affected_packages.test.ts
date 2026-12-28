@@ -129,7 +129,7 @@ describe('topologicallySortPackages', () => {
     tmpDir = createMockKbnUiRoot({
       alpha: {
         id: '@kbn/ui-alpha',
-        dependsOn: ['@kbn/i18n', '@kbn/core-chrome-layout-constants'],
+        dependsOn: ['@kbn/i18n', '@kbn/core-chrome-layout'],
       },
       beta: { id: '@kbn/ui-beta' },
     });

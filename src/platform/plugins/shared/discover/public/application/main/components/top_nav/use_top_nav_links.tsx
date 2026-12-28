@@ -11,7 +11,7 @@ import { useCallback, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { getInitialESQLQuery } from '@kbn/esql-utils';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import type { DiscoverAppMenuItemType } from '@kbn/discover-utils';
 import {
   AppMenuActionId,

@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import type {
-  AppMenuConfig,
-  AppMenuItemType,
-  AppMenuPrimaryActionItem,
-} from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig, AppMenuItemType, AppMenuPrimaryActionItem } from '@kbn/app-menu';
 
 /**
  * Moves a primary action into the overflow ("More") item list.

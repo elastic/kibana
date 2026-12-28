@@ -39,7 +39,7 @@ import type {
   AppHeaderShareAction,
 } from '@kbn/app-header';
 import { useFavorite } from '@kbn/content-management-favorites-public';
-import { AppMenuComponent, type AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import { AppMenuComponent, type AppMenuConfig } from '@kbn/app-menu';
 import { DASHBOARD_APP_ID, LANDING_PAGE_PATH } from '../../common/page_bundle_constants';
 import { useDashboardApi } from '../dashboard_api/use_dashboard_api';
 import { useDashboardInternalApi } from '../dashboard_api/use_dashboard_internal_api';

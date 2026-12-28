@@ -47,7 +47,7 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/ingest-pipelines-shared'
   - '@kbn/licensing-types'
-  - '@kbn/core-chrome-layout-constants'
+  - '@kbn/core-chrome-layout'
   - '@kbn/code-editor-mock'
   - '@kbn/scout'
   - '@kbn/ui-callout'

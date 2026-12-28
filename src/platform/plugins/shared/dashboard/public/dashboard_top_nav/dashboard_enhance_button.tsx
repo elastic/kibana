@@ -11,7 +11,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import React from 'react';
 import { EuiToolTip, useCurrentEuiBreakpoint } from '@elastic/eui';
 import type { AppHeaderExperimentalDashboardAiAction } from '@kbn/app-header';
-import { useCurrentChromeApplicationBreakpoint } from '@kbn/core-chrome-layout-utils';
+import { useCurrentChromeApplicationBreakpoint } from '@kbn/core-chrome-layout';
 import { i18n } from '@kbn/i18n';
 import { AiButton } from '@kbn/ui-ai-components';
 

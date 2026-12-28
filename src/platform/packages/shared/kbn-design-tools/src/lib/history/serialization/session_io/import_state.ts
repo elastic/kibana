@@ -8,7 +8,7 @@
  */
 
 import type { ReactElement } from 'react';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import { EUI_LIBRARY } from '../../../../components/edit/library/library_entries';
 import type { ElementRegistry, ElementSession } from '../../../../edit_engine/element_registry';
 import { fromPath } from '../element_path';

@@ -10,7 +10,7 @@
 import { css } from '@emotion/react';
 import { useEuiTheme, useEuiBreakpoint } from '@elastic/eui';
 
-import { layoutVar, layoutLevels } from '@kbn/core-chrome-layout-constants';
+import { layoutVar, layoutLevels } from '@kbn/core-chrome-layout/constants';
 import { useEmbeddableConsoleContentStyles, useEmbeddableConsoleStyleVariables } from './styles';
 
 export const useStyles = () => {

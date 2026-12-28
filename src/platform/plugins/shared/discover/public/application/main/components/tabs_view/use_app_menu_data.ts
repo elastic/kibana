@@ -9,7 +9,7 @@
 
 import { useCallback } from 'react';
 import type { UnifiedTabsProps } from '@kbn/unified-tabs';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { useInternalStateSelector, selectAllTabs } from '../../state_management/redux';

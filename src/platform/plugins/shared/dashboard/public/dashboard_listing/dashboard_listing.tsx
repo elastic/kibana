@@ -18,7 +18,7 @@ import type { EmbeddableEditorBreadcrumb } from '@kbn/embeddable-plugin/public';
 
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderTab } from '@kbn/app-header';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { KibanaContentListPage } from '@kbn/content-list-page';
 import { KibanaSectionErrorBoundary } from '@kbn/shared-ux-error-boundary';
 import { coreServices } from '../services/kibana_services';

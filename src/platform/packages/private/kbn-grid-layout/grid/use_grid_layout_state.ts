@@ -23,7 +23,7 @@ import {
 import useResizeObserver, { type ObservedSize } from 'use-resize-observer/polyfilled';
 
 import { useEuiTheme } from '@elastic/eui';
-import { getScrollContainer } from '@kbn/core-chrome-layout-utils';
+import { getScrollContainer } from '@kbn/core-chrome-layout';
 
 import type { GridAccessMode } from '../common/types';
 import type { ActivePanelEvent } from './grid_panel';

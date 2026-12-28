@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { HttpSetup } from '@kbn/core-http-browser';
-import type { AppMenuPopoverItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuPopoverItem } from '@kbn/app-menu';
 
 import type { Index } from '../../../../../../common';
 import {

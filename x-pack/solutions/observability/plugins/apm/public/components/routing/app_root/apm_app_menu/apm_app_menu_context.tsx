@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import React, { createContext, useContext } from 'react';
 
 const ApmAppMenuContext = createContext<AppMenuConfig | undefined>(undefined);

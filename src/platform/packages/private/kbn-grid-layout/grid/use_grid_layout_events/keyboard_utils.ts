@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getScrollPosition, type ScrollContainer, scrollTo } from '@kbn/core-chrome-layout-utils';
+import { getScrollPosition, type ScrollContainer, scrollTo } from '@kbn/core-chrome-layout';
 
 export const updateClientY = (
   currentY: number,

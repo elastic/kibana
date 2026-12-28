@@ -25,7 +25,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { APP_WRAPPER_CLASS } from '@kbn/core-application-common';
-import { euiIncludeSelectorInFocusTrap } from '@kbn/core-chrome-layout-constants';
+import { euiIncludeSelectorInFocusTrap } from '@kbn/core-chrome-layout/constants';
 import { dynamic } from '@kbn/shared-ux-utility';
 
 import { Global } from '@emotion/react';

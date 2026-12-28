@@ -17,7 +17,7 @@ import React, {
 } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import useUnmount from 'react-use/lib/useUnmount';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import type { AppHeaderShareAction } from '@kbn/app-header';
 import type { ChromeBreadcrumbsBadge } from '@kbn/core-chrome-browser';
 import useObservable from 'react-use/lib/useObservable';

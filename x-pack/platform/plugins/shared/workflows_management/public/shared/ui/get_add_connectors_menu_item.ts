@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import type { AppMenuItemType } from '@kbn/app-menu';
 import type { CoreStart } from '@kbn/core/public';
-import type { AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { i18n } from '@kbn/i18n';
 
 export const getAddConnectorsMenuItem = (

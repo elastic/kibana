@@ -52,10 +52,6 @@ The renderer only uses declared fields, and only as real strings. A non-string b
 omitted if optional); leftover keys are dropped. In development this logs a one-time `console.warn`.
 Do not pass `FormattedMessage` or other nodes.
 
-## Compatibility
-
-`@kbn/core-chrome-app-menu-components` re-exports this package for existing consumers.
-
 ## Standalone package
 
 This package is also built as a standalone npm package for applications outside Kibana (e.g. Cloud UI, design prototypes), so they can use the real app menu instead of re-creating it. The publish pipeline builds and publishes it to the internal Artifactory registry on merge to `main` whenever this package changes.
