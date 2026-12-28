@@ -8,10 +8,12 @@
     "public/**/*",
     "server/**/*",
     "scripts/**/*",
+    "test/scout/**/*",
     "../../../../../typings/**/*"
   ],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/scout",
     // optionalPlugins from ./kibana.json
     "@kbn/lens-plugin",
     "@kbn/lens-common",
@@ -131,6 +133,7 @@
     "@kbn/workflows-ui",
     "@kbn/kibana-utils-browser",
     "@kbn/kibana-utils-common",
+    "@kbn/ui-callout",
   ],
   "exclude": ["target/**/*"]
 }

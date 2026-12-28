@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { sampleLatencyMs } from './latency';
+import { sampleLatencyMs, splitStreamDelay } from './latency';
 import { createRandomSource } from './random';
 
 const percentile = (values: number[], share: number) => {
@@ -33,5 +33,18 @@ describe('sampleLatencyMs', () => {
     expect(percentile(samples, 0.95)).toBeGreaterThan(7_300);
     expect(percentile(samples, 0.95)).toBeLessThan(8_700);
     expect(Math.max(...samples)).toBeLessThanOrEqual(32_000);
+  });
+});
+
+describe('splitStreamDelay', () => {
+  it('spends the whole delay across the first chunk and the gaps between chunks', () => {
+    const { firstChunkDelayMs, chunkDelayMs } = splitStreamDelay(1_000, 5);
+
+    expect(firstChunkDelayMs).toBe(300);
+    expect(firstChunkDelayMs + chunkDelayMs * 4).toBe(1_000);
+  });
+
+  it('spends the whole delay before a single chunk', () => {
+    expect(splitStreamDelay(1_000, 1)).toEqual({ firstChunkDelayMs: 1_000, chunkDelayMs: 0 });
   });
 });

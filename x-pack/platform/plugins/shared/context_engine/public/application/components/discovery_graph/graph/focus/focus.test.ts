@@ -8,7 +8,7 @@
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import { getNodeId } from '../../helpers';
 import { packTypeLayout } from '../layout/pack_layout';
-import { getFocusPath, isZoomingOut } from './focus';
+import { getFocusPath, isShownAtFocus, isZoomingOut } from './focus';
 
 const layout = packTypeLayout([
   { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
@@ -34,6 +34,32 @@ describe('getFocusPath', () => {
   it('returns ancestors outermost first for a type focus', () => {
     const path = getFocusPath(layout, factQueryTypeId);
     expect(path.map(({ id }) => id)).toEqual([factGroupId, factQueryTypeId]);
+  });
+});
+
+describe('isShownAtFocus', () => {
+  it('shows top-level nodes even when the path is empty', () => {
+    const factGroup = layout.byId.get(factGroupId);
+    if (factGroup === undefined) {
+      throw new Error('fixture layout incomplete');
+    }
+    expect(isShownAtFocus(factGroup, new Set())).toBe(true);
+  });
+
+  it('shows a node whose parent is on the path', () => {
+    const factQueryType = layout.byId.get(factQueryTypeId);
+    if (factQueryType === undefined) {
+      throw new Error('fixture layout incomplete');
+    }
+    expect(isShownAtFocus(factQueryType, new Set([factGroupId]))).toBe(true);
+  });
+
+  it('hides a node whose parent is not on the path', () => {
+    const factQueryType = layout.byId.get(factQueryTypeId);
+    if (factQueryType === undefined) {
+      throw new Error('fixture layout incomplete');
+    }
+    expect(isShownAtFocus(factQueryType, new Set())).toBe(false);
   });
 });
 

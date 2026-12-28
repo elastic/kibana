@@ -142,6 +142,8 @@ describe('ES FLS allowlist cross-repo sync', () => {
       // before user-credentialed queries can read it.
       'executionChain.*',
       'concurrencyGroupKey',
+      // Quota usage reads this field through the engine, not user-credentialed queries.
+      'quotaKey',
       'version',
       'stepType',
       'workflowRunId',
@@ -211,6 +213,21 @@ describe('WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS', () => {
         executionId: { type: 'keyword', ignore_above: 1024 },
         workflowId: { type: 'keyword', ignore_above: 1024 },
         invocation: { type: 'keyword', ignore_above: 1024 },
+      },
+    });
+  });
+
+  it('indexes the effective identity under the field-level security grant for effectiveIdentity.*', () => {
+    const properties = WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS.properties ?? {};
+    expect(properties.effectiveIdentity).toEqual({
+      type: 'object',
+      dynamic: false,
+      properties: {
+        type: { type: 'keyword', ignore_above: 1024 },
+        id: { type: 'keyword', ignore_above: 1024 },
+        mode: { type: 'keyword', ignore_above: 1024 },
+        profileUid: { type: 'keyword', ignore_above: 1024 },
+        activationId: { type: 'keyword', ignore_above: 1024 },
       },
     });
   });

@@ -12,6 +12,7 @@ import { OTEL_TRACES_INDEX } from '../../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
 import type {
   MobileEndpoint,
+  MobileHostCoverageResponse,
   MobileNetworkResponse,
   MobileRequestEnvironmentsResponse,
   MobileRequestFilterOptionsResponse,
@@ -41,6 +42,7 @@ const {
   COMMON_HEADERS,
   TIME_RANGE,
   createRole,
+  mobileNetworkCoveragePath,
   mobileNetworkEnvironmentsPath,
   mobileNetworkFilterOptionsPath,
   mobileNetworkPath,
@@ -254,6 +256,96 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
       expect(reportsRow.timeSpentMs).toBeCloseTo(reports.timeSpentMs);
       expect(searchRow.timeSpentMs ?? 0).toBeGreaterThan(reportsRow.timeSpentMs ?? 0);
       expect(reportsRow.p95Ms).toBeGreaterThan(searchRow.p95Ms ?? Infinity);
+    }
+  );
+
+  // The traces by request host
+  const getCoverage = async (
+    apiClient: ApiClientFixture,
+    cookieHeader: Record<string, string>,
+    query: Record<string, string> = {}
+  ): Promise<MobileHostCoverageResponse> => {
+    const response = await apiClient.get(
+      mobileNetworkCoveragePath(MOBILE_NETWORK_APP, { ...fixtureRange(), ...query }),
+      { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+    );
+    expect(response).toHaveStatusCode(200);
+    return response.body as MobileHostCoverageResponse;
+  };
+
+  // Each request is a trace of its own, and none has a backend span: the spans of the other apps
+  // are on traces of their own.
+  const REQUESTS = search.count + reports.count + orders.count;
+
+  apiTest(
+    'counts the traces of the requests by host, as the endpoints count them',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      expect(await getCoverage(apiClient, cookieHeader)).toStrictEqual({
+        isTruncated: false,
+        hosts: [{ host: MOBILE_NETWORK_HOST, checked: REQUESTS, reached: 0, unchecked: 0 }],
+      });
+    }
+  );
+
+  apiTest('narrows the traces with the page filters', async ({ apiClient, samlAuth }) => {
+    const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+    const { hosts } = await getCoverage(apiClient, cookieHeader, {
+      filters: mobileFilters({ os: ['iOS'] }),
+    });
+
+    expect(hosts).toStrictEqual([
+      {
+        host: MOBILE_NETWORK_HOST,
+        checked: search.iosCount + orders.iosCount,
+        reached: 0,
+        unchecked: 0,
+      },
+    ]);
+  });
+
+  apiTest(
+    'counts a trace with a span of a backend service as reached',
+    async ({ apiClient, samlAuth, esClient }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      const index = 'traces-apm-dxmobilecoverage';
+      const id = 'dx-mobile-coverage-transaction';
+      await esClient.create({
+        index,
+        id,
+        refresh: 'wait_for',
+        document: {
+          '@timestamp': mobileNetworkSlowestStart(startMs),
+          trace: { id: mobileNetworkSlowestTraceId('api') },
+          processor: { event: 'transaction', name: 'transaction' },
+          transaction: {
+            id: '0000000000000d01',
+            name: 'GET /api/orders/{id}/items',
+            type: 'request',
+            sampled: true,
+            duration: { us: 30000 },
+          },
+          event: { duration: 30000000, outcome: 'success' },
+          service: { name: 'orders-api' },
+          agent: { name: 'nodejs', version: '4.0.0' },
+        },
+      });
+      try {
+        const { hosts } = await getCoverage(apiClient, cookieHeader);
+
+        expect(hosts).toStrictEqual([
+          { host: MOBILE_NETWORK_HOST, checked: REQUESTS, reached: 1, unchecked: 0 },
+        ]);
+      } finally {
+        await esClient.deleteByQuery({
+          index,
+          query: { ids: { values: [id] } },
+          ignore_unavailable: true,
+          refresh: true,
+        });
+      }
     }
   );
 

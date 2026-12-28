@@ -84,29 +84,19 @@ test.describe(
         );
       });
 
-      // The chunks of the icons that are fetched while the categories are hovered.
-      let scriptsInFlight = 0;
-      page.on('request', (request) => {
-        if (request.resourceType() === 'script') scriptsInFlight += 1;
-      });
-      const settled = (request: { resourceType: () => string }) => {
-        if (request.resourceType() === 'script') scriptsInFlight -= 1;
-      };
-      page.on('requestfinished', settled);
-      page.on('requestfailed', settled);
-
       const categories = await page.getByRole('option').all();
       for (const category of categories.slice(0, HOVERED_CATEGORIES)) {
+        const categoryId = await category.evaluate((el) => el.id);
         await category.hover();
+        // The hovered category becomes the active option in the same render that previews its steps.
+        await expect(authoring.actionsMenuSearch).toHaveAttribute(
+          'aria-activedescendant',
+          categoryId
+        );
       }
-      // The icons that were not there yet are fetched while the categories are hovered: wait until every chunk has
-      // arrived and every icon has replaced its placeholder, which is when the modal would flash if it was going to.
-      await expect
-        .poll(async () => ({
-          scriptsInFlight,
-          placeholders: await modal.locator(ICON_FETCH_PLACEHOLDER).count(),
-        }))
-        .toStrictEqual({ scriptsInFlight: 0, placeholders: 0 });
+      // The icons that were not there yet are fetched while the categories are hovered: wait until every icon has
+      // replaced its placeholder, which is when the modal would flash if it was going to.
+      await expect(modal.locator(ICON_FETCH_PLACEHOLDER)).toHaveCount(0);
 
       expect(
         await page.evaluate(() => (window as unknown as FlashWindow).__menuFlashes)

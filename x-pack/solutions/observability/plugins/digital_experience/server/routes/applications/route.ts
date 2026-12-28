@@ -66,8 +66,6 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
     // APMEventClient cancels its own searches; the sessions one and the access checks get this signal.
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
-    const apdexThresholdOf = await getApdexThresholds(savedObjects.client);
-
     const { apmDataAccess } = plugins;
     // Classic RUM is APM data shown with the ux plugin: stateful only, with both plugins enabled, as
     // the browser only offers the source with ux. Its fetch and access check share one read of the
@@ -127,7 +125,8 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           environment,
           histogram,
           indices,
-          apdexThresholdOf,
+          getApdexThresholds: (serviceNames) =>
+            getApdexThresholds(savedObjects.client, serviceNames, logger),
           summaries: getSummariesReachFor({ indices, getSessionsServices, logger }),
         }),
       getClassicApplications: getClassic,

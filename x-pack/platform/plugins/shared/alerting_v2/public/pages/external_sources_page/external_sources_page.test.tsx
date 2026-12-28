@@ -25,15 +25,9 @@ jest.mock('../../components/external_sources/external_sources_table', () => ({
   ExternalSourcesTable: () => <div data-test-subj="mockExternalSourcesTable" />,
 }));
 
-jest.mock('../../components/external_source_form/create_external_source_flyout', () => ({
-  CreateExternalSourceFlyout: ({
-    onClose,
-    onDone,
-  }: {
-    onClose: () => void;
-    onDone: () => void;
-  }) => (
-    <div data-test-subj="mockCreateExternalSourceFlyout">
+jest.mock('../../components/external_source_form/external_source_flyout', () => ({
+  ExternalSourceFlyout: ({ onClose, onDone }: { onClose: () => void; onDone: () => void }) => (
+    <div data-test-subj="mockExternalSourceFlyout">
       <button type="button" data-test-subj="mockFlyoutClose" onClick={onClose}>
         close
       </button>
@@ -67,7 +61,7 @@ describe('ExternalSourcesPage', () => {
     expect(screen.getByTestId('appHeaderTitle')).toHaveTextContent('External sources');
     expect(screen.getByTestId('alertingV2ExperimentalBadge')).toHaveTextContent('Experimental');
     expect(screen.getByTestId('connectExternalSourceButton')).toHaveTextContent('Connect source');
-    expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
   });
 
   it('opens the flyout from the Connect source button', () => {
@@ -75,7 +69,7 @@ describe('ExternalSourcesPage', () => {
 
     fireEvent.click(screen.getByTestId('connectExternalSourceButton'));
 
-    expect(screen.getByTestId('mockCreateExternalSourceFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('mockExternalSourceFlyout')).toBeInTheDocument();
   });
 
   it('closes the flyout when it is dismissed', () => {
@@ -84,7 +78,7 @@ describe('ExternalSourcesPage', () => {
     fireEvent.click(screen.getByTestId('connectExternalSourceButton'));
     fireEvent.click(screen.getByTestId('mockFlyoutClose'));
 
-    expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
   });
 
   it('closes the flyout when a source was connected', () => {
@@ -93,7 +87,7 @@ describe('ExternalSourcesPage', () => {
     fireEvent.click(screen.getByTestId('connectExternalSourceButton'));
     fireEvent.click(screen.getByTestId('mockFlyoutDone'));
 
-    expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
   });
 
   describe('without the privileges to connect a source', () => {
@@ -110,7 +104,7 @@ describe('ExternalSourcesPage', () => {
       expect(button).toBeDisabled();
 
       fireEvent.click(button);
-      expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
     });
 
     it.each([
