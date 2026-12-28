@@ -9,7 +9,7 @@
 
 import type { ConnectorSpec } from '../../connector_spec';
 import { apiUrl, buildTql, namedList, ownerParams, tcRequest, tqlString } from './client';
-import { FILE_HASH_FIELD, INDICATOR_VALUE_FIELD } from './constants';
+import { FILE_HASH, FILE_HASH_FIELD, FILE_HASH_TQL, INDICATOR_VALUE_FIELD } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
   AddIndicatorAttributeInput,
@@ -55,6 +55,14 @@ const createIndicatorBody = (input: CreateIndicatorInput) => {
   };
 };
 
+/** Matches the summary, and for a hash also a File indicator that holds it with other hashes. */
+const valueClause = (value: string) => {
+  const literal = tqlString(value);
+  return FILE_HASH.test(value)
+    ? `(summary EQ ${literal} OR ${FILE_HASH_TQL[value.length]} EQ ${literal})`
+    : `summary EQ ${literal}`;
+};
+
 export const indicatorActions: ConnectorSpec['actions'] = {
   lookupIndicator: {
     isTool: true,
@@ -67,9 +75,7 @@ export const indicatorActions: ConnectorSpec['actions'] = {
         url: apiUrl(ctx, 'indicators'),
         params: {
           tql: buildTql(undefined, [
-            input.value !== undefined
-              ? `summary EQ ${tqlString(input.value)}`
-              : `id EQ ${input.indicatorId}`,
+            input.value !== undefined ? valueClause(input.value) : `id EQ ${input.indicatorId}`,
             ...(input.type ? [`typeName EQ ${tqlString(input.type)}`] : []),
           ]),
           fields: ['tags', 'attributes', 'associatedGroups'],

@@ -18,6 +18,7 @@ import {
   CASE_SEVERITIES,
   CASE_STATUSES,
   EVENT_STATUSES,
+  FILE_HASH,
   GROUP_NAME_MAX,
   GROUP_STATUSES,
   GROUP_TYPES,
@@ -112,8 +113,6 @@ const atLeastOne =
   (input: Record<string, unknown>): boolean =>
     keys.some((key) => input[key] !== undefined);
 
-const FILE_HASH = /^([0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
-
 // ---------- Indicators ----------
 
 export const LookupIndicatorInputSchema = lazySchema(() =>
@@ -121,7 +120,7 @@ export const LookupIndicatorInputSchema = lazySchema(() =>
     .strictObject({
       value: text(
         INDICATOR_VALUE_MAX,
-        'Indicator value as ThreatConnect shows it, for example 1.2.3.4, bad.example.com, a URL or a hash. Give value or indicatorId.'
+        'Indicator value as ThreatConnect shows it, for example 1.2.3.4, bad.example.com, a URL or one MD5, SHA1 or SHA256 file hash. Give value or indicatorId.'
       ).optional(),
       indicatorId: idField('indicator. Give value or indicatorId').optional(),
       type: indicatorType('Indicator type to narrow the match.').optional(),

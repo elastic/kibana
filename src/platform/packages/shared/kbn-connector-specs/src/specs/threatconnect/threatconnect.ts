@@ -34,7 +34,7 @@ export const ThreatConnect: ConnectorSpec = {
     displayName: 'ThreatConnect',
     description: i18n.translate('connectorSpecs.threatconnect.metadata.description', {
       defaultMessage:
-        'Look up and manage ThreatConnect indicators and groups, and create and update cases with notes, artifacts and tasks.',
+        'Look up and manage ThreatConnect indicators, create groups, and create and update cases with notes, artifacts and tasks.',
     }),
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
@@ -74,6 +74,7 @@ export const ThreatConnect: ConnectorSpec = {
         .max(2048)
         .default(DEFAULT_URL)
         .refine((value) => {
+          if (!URL.canParse(value)) return false;
           const parsed = new URL(value);
           return (
             parsed.protocol === 'https:' &&

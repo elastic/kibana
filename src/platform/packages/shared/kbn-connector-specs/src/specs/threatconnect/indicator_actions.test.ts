@@ -40,6 +40,24 @@ describe('indicator actions', () => {
       expect(sent().params.tql).toBe('summary EQ "a\\"b\\\\c\\\'d\\`e"');
     });
 
+    it.each([
+      ['a'.repeat(32), 'value1'],
+      ['B'.repeat(40), 'value2'],
+      ['c'.repeat(64), 'value3'],
+    ])('matches one hash of a File with several hashes, case %#', async (hash, parameter) => {
+      ok({ data: [] });
+      await run('lookupIndicator', { value: hash, type: 'File' });
+      expect(sent().params.tql).toBe(
+        `(summary EQ "${hash}" OR ${parameter} EQ "${hash}") AND typeName EQ "File"`
+      );
+    });
+
+    it.each(['a'.repeat(33), 'z'.repeat(32)])('matches only the summary for %s', async (value) => {
+      ok({ data: [] });
+      await run('lookupIndicator', { value });
+      expect(sent().params.tql).toBe(`summary EQ "${value}"`);
+    });
+
     it('refuses both or neither of value and indicatorId', () => {
       const both = parse('lookupIndicator', { value: 'x', indicatorId: 1 });
       expect(both.error?.issues[0].message).toBe(

@@ -48,6 +48,15 @@ export const INDICATOR_VALUE_FIELD: Record<Exclude<IndicatorType, 'File'>, strin
 /** MD5, SHA1 and SHA256 hex lengths and the File indicator field each one fills. */
 export const FILE_HASH_FIELD: Record<number, string> = { 32: 'md5', 40: 'sha1', 64: 'sha256' };
 
+/**
+ * The TQL parameter of each File hash, by hex length. The summary of a File indicator with more than
+ * one hash is `MD5 : SHA1 : SHA256`, so only these parameters match a single hash.
+ */
+export const FILE_HASH_TQL: Record<number, string> = { 32: 'value1', 40: 'value2', 64: 'value3' };
+
+/** One MD5, SHA1 or SHA256 hex hash. */
+export const FILE_HASH = /^([0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
+
 export const REGISTRY_VALUE_TYPES = [
   'REG_NONE',
   'REG_BINARY',

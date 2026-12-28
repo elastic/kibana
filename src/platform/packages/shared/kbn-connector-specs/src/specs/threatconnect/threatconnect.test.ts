@@ -45,6 +45,10 @@ describe('ThreatConnect', () => {
       expect(ThreatConnect.schema?.safeParse({ url }).success).toBe(accepted);
     });
 
+    it.each(['foo', 'https://'])('refuses the malformed URL %s without throwing', (url) => {
+      expect(ThreatConnect.schema?.safeParse({ url }).success).toBe(false);
+    });
+
     it('takes a URL of up to 2048 characters', () => {
       const url = (length: number) => `https://tc.example.com/${'a'.repeat(length - 23)}`;
       expect(url(2048)).toHaveLength(2048);
