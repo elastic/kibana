@@ -266,9 +266,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).toHaveBeenCalledWith([
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
@@ -303,9 +301,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).toHaveBeenCalledWith([
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
@@ -339,9 +335,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).toHaveBeenCalledWith([
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
@@ -382,9 +376,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).toHaveBeenCalledWith([
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
@@ -457,9 +449,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).toHaveBeenCalledWith([
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
@@ -496,9 +486,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).toHaveBeenCalledWith([
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).toHaveBeenCalledWith([
         {
           migration_id: 'mig-1',
           original_workflow: {
@@ -537,9 +525,7 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.create
-      ).not.toHaveBeenCalled();
+      expect(clients.siemWorkflowMigrationsClient.data.items.create).not.toHaveBeenCalled();
       expect(response.noContent).toHaveBeenCalled();
     });
 
