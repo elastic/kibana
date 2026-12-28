@@ -113,6 +113,55 @@ describe('resolveScope, evidence scope', () => {
     });
   });
 
+  it('reads the lines of an item planned with its series, and its series for the digest', async () => {
+    const { resolve } = setup();
+    const withSeries = caseData();
+    withSeries.case.evidence[0] = {
+      ...withSeries.case.evidence[0],
+      series: { query: SERIES_QUERY, split_at: '2026-12-01T10:25:00.000Z' },
+    };
+
+    expect(await resolve({ type: 'evidence', evidence_id: 'E1' }, [withSeries])).toMatchObject({
+      kind: 'lines',
+      population: `FROM logs-* | WHERE MATCH_PHRASE(message, "boom") | ${TIME_RANGE}`,
+      seriesQuery: SERIES_QUERY,
+      seriesSplitAt: '2026-12-01T10:25:00.000Z',
+    });
+  });
+
+  it('hands on the history and the data start queries of an item planned with them', async () => {
+    const { resolve } = setup();
+    const withHistory = caseData();
+    withHistory.case.evidence[0] = {
+      ...withHistory.case.evidence[0],
+      history: { query: SERIES_QUERY, data_start_query: 'FROM logs-* | LIMIT 1' },
+    };
+
+    expect(await resolve({ type: 'evidence', evidence_id: 'E1' }, [withHistory])).toMatchObject({
+      history: { query: SERIES_QUERY, dataStartQuery: 'FROM logs-* | LIMIT 1' },
+    });
+  });
+
+  it('keeps the planned series and history of E1 when its evidence is a count query', async () => {
+    const { resolve } = setup();
+    const plannedSeries =
+      'FROM logs-* | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
+    const counted = caseData();
+    counted.case.evidence[0] = {
+      ...counted.case.evidence[0],
+      query: SERIES_QUERY,
+      series: { query: plannedSeries, split_at: '2026-12-01T10:25:00.000Z' },
+      history: { query: SERIES_QUERY, data_start_query: 'FROM logs-* | LIMIT 1' },
+    };
+
+    expect(await resolve({ type: 'evidence', evidence_id: 'E1' }, [counted])).toMatchObject({
+      kind: 'series',
+      seriesQuery: plannedSeries,
+      seriesSplitAt: '2026-12-01T10:25:00.000Z',
+      history: { query: SERIES_QUERY, dataStartQuery: 'FROM logs-* | LIMIT 1' },
+    });
+  });
+
   it.each([
     ['an item the case does not have', { type: 'evidence', evidence_id: 'E9' }, 'unknown_evidence'],
     [
@@ -178,13 +227,79 @@ describe('resolveScope, source scope', () => {
     expect(population).toContain('MV_CONTAINS(labels.`app/name`, "cart")');
   });
 
+  it('resolves the failing pairs as the where pairs match, by the types of the view', async () => {
+    const { resolve } = setup();
+
+    const resolved = await resolve(
+      source({
+        failing: [
+          { field: 'labels.app/name', value: 'cart' },
+          { field: 'client.ip', value: '10.0.0.1' },
+          { field: 'http.status', value: 500 },
+        ],
+      })
+    );
+
+    expect(resolved).toMatchObject({
+      reachPopulation: {
+        source_id: 'source-2',
+        from: '2026-12-01T10:00:00.000Z',
+        to: '2026-12-01T10:30:00.000Z',
+        where: [{ field: 'service.name', value: 'checkout', match: 'value' }],
+      },
+      failing: [
+        { field: 'labels.app/name', value: 'cart', match: 'value' },
+        { field: 'client.ip', value: '10.0.0.1', match: 'equals' },
+        { field: 'http.status', value: 500, match: 'equals' },
+      ],
+    });
+  });
+
+  it('uses the requested phrase and substring match modes', async () => {
+    const { resolve } = setup();
+
+    const resolved = await resolve(
+      source({
+        where: [{ field: 'labels.app/name', value: 'POST /checkout', match: 'phrase' }],
+        failing: [
+          { field: 'labels.app/name', value: 500, match: 'phrase' },
+          { field: 'service.name', value: 'check', match: 'substring' },
+        ],
+      })
+    );
+
+    expect(resolved).toMatchObject({
+      population: expect.stringContaining('MATCH_PHRASE(labels.`app/name`, "POST /checkout")'),
+      failing: [
+        { field: 'labels.app/name', value: '500', match: 'phrase' },
+        { field: 'service.name', value: 'check', match: 'substring' },
+      ],
+    });
+  });
+
+  it.each([
+    ['a keyword column', 'service.name', { status: 'not_readable' }],
+    ['a column that is not text', 'client.ip', { status: 'not_readable' }],
+    ['a name that is not a column', 'nope', { status: 'unknown_field', field: 'nope' }],
+  ])('refuses a phrase on %s', async (_name, field, refusal) => {
+    const { resolve } = setup();
+
+    expect(
+      await resolve(source({ where: [{ field, value: 'x', match: 'phrase' }] }))
+    ).toMatchObject(refusal);
+  });
+
   it('keeps `==` for a string on a column that is not text, and reads the types of the view', async () => {
     const { resolve, queries } = setup();
 
     const resolved = await resolve(source({ where: [{ field: 'client.ip', value: '10.0.0.1' }] }));
 
     expect((resolved as { population: string }).population).toContain('client.ip == "10.0.0.1"');
-    expect(queries).toEqual([expect.stringMatching(/^FROM \$\.nightshift-view \| LIMIT 0$/)]);
+    expect(queries).toEqual([
+      expect.stringMatching(
+        /^FROM \$\.nightshift-view \| WHERE @timestamp >= "[^"]+" AND @timestamp < "[^"]+" \| LIMIT 0$/
+      ),
+    ]);
   });
 
   it('returns an error when the column types cannot be read', async () => {
