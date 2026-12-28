@@ -99,7 +99,7 @@ Use this option in current Dynatrace environments. Dynatrace recommends workflow
 
 This payload sends the fields that the {{kib}} workflow reads. It converts the Dynatrace `CLOSED` status to `RESOLVED`, and sends an empty entity list for problems that are not tied to an entity, such as a custom alert for the environment. It does not send `Tags`.
 
-```jinja2
+```text
 {
   "State": {{ ('RESOLVED' if event().get('event.status') == 'CLOSED' else 'OPEN') | to_json }},
   "PID": {{ event().get('event.id') | to_json }},
