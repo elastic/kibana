@@ -56,6 +56,38 @@ describe('benign background events', () => {
     expect(behaviourValues(BACKGROUND_DOCS).filter((v) => planted.has(v))).toEqual([]);
   });
 
+  // No exception list: an ordinary parent that also appears in planted data would need one here.
+  it('use no process name that appears in a planted step, as process or parent', () => {
+    const processNames = (docs: readonly SampleDoc[]) =>
+      docs.flatMap(({ doc }) => {
+        const { process } = doc as { process?: { name?: string; parent?: { name?: string } } };
+        return [process?.name, process?.parent?.name]
+          .filter((name): name is string => name !== undefined)
+          .map((name) => name.toLowerCase());
+      });
+    const planted = new Set(processNames(positives));
+    expect(planted).toContain('powershell.exe');
+    expect(processNames(BACKGROUND_DOCS).filter((name) => planted.has(name))).toEqual([]);
+  });
+
+  it('carry a process identity no planted event uses', () => {
+    const identities = (docs: readonly SampleDoc[]) =>
+      docs.map(({ doc }) => (doc as { process?: { entity_id?: string; pid?: number } }).process);
+    const background = identities(BACKGROUND_DOCS);
+    const planted = identities(
+      Object.values(samples).flatMap((s) => [
+        ...(s.positive?.docs ?? []),
+        ...(s.negative?.docs ?? []),
+      ]) as SampleDoc[]
+    );
+    for (const key of ['entity_id', 'pid'] as const) {
+      const values = background.map((process) => process?.[key]);
+      expect(values).not.toContain(undefined);
+      expect(new Set(values).size).toBe(values.length);
+      expect(values.filter((v) => planted.some((p) => p?.[key] === v))).toEqual([]);
+    }
+  });
+
   it('give the clean arm process and network events to hunt', () => {
     const { docs, buckets } = buildPhasePlan('E0', samples, NOW);
     const indices = new Set(docs.filter((d) => buckets.noise.includes(d.id)).map((d) => d.index));
@@ -122,7 +154,10 @@ describe('planted data', () => {
         },
       })
     );
-    // Mapped by the endpoint integration, but not among the fields it documents as recorded.
+    // The endpoint integration maps `process.parent.pe.*`, but the public field list in
+    // elastic/endpoint-package for Windows process creation
+    // (custom_documentation/src/endpoint/data_stream/process/windows/windows_process_create_and_exit.yaml)
+    // does not record it. That is documentation, not a captured event.
     expect(parent.pe).toBeUndefined();
   });
 });

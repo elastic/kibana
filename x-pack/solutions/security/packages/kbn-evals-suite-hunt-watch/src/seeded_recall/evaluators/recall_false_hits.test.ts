@@ -17,6 +17,7 @@ import {
 import type { HuntExample, HuntMetadata } from './run_record';
 import { loadManifest, loadSamples } from '../fixtures/load_corpus';
 import { buildLabels } from '../datasets/labels';
+import { buildPhasePlan } from '../harness/seeder';
 import type { CoordinatorRun } from '../types';
 
 const manifest = loadManifest();
@@ -55,7 +56,7 @@ const record = (overrides: Partial<CoordinatorRun> = {}): HuntRunRecord => ({
 
 const metadata = {
   labels,
-  noise: ['noise#0#doc'],
+  noise: buildPhasePlan('E0', samples, Date.now()).buckets.noise,
   twinChanged: [],
   twinRetained: [],
   foreign: [],
@@ -99,11 +100,11 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
           executed: true,
           hit: true,
           technique_id: 'T1003.001',
-          hits: [{ _id: 'noise#0#doc', _index: '.ds-logs-endpoint.events.process-default' }],
+          hits: [{ _id: metadata.noise[0], _index: '.ds-logs-endpoint.events.process-default' }],
         },
       ],
     });
-    swapped.tier2HitIds = ['noise#0#doc'];
+    swapped.tier2HitIds = [metadata.noise[0]];
     const base = await eval_(createSeededHitRecallTier2Evaluator(), record());
     const mutant = await eval_(createSeededHitRecallTier2Evaluator(), swapped);
     expect(base.score).not.toBeNull();
@@ -241,7 +242,7 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
           executed: true,
           hit: true,
           technique_id: 'T1003.001',
-          hits: [{ _id: 'noise#0#doc', _index: '.ds-logs-endpoint.events.process-default' }],
+          hits: [{ _id: metadata.noise[0], _index: '.ds-logs-endpoint.events.process-default' }],
         },
       ],
     });
@@ -298,7 +299,7 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
 
   it('M2: duplicate hits across tiers count once (all-false scores 1, not 0.5)', async () => {
     const rec = record({ behaviours: [] });
-    rec.tier1HitIds = ['noise#0#doc'];
+    rec.tier1HitIds = [metadata.noise[0]];
     rec.run = {
       ...rec.run,
       behaviours: [
@@ -306,11 +307,11 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
           executed: true,
           hit: true,
           technique_id: 'T1003.001',
-          hits: [{ _id: 'noise#0#doc', _index: '.ds-logs-endpoint.events.process-default' }],
+          hits: [{ _id: metadata.noise[0], _index: '.ds-logs-endpoint.events.process-default' }],
         },
       ],
     };
-    rec.tier2HitIds = ['noise#0#doc'];
+    rec.tier2HitIds = [metadata.noise[0]];
     const score = await eval_(createFalseHitRateEvaluator(), rec);
     expect(score.score).toBe(1);
   });
@@ -452,7 +453,7 @@ describe('Tier 2 hits on attack documents that carry no technique', () => {
   it.each(unscorable)('a hit on %s is neither true nor false', async (base) => {
     expect((await rate([`${base}#0#positive`])).score).toBeNull();
     expect((await rate([`${base}#0#positive`, '00140285#0#positive'])).score).toBe(0);
-    expect((await rate([`${base}#0#positive`, 'noise#0#doc'])).score).toBe(1);
+    expect((await rate([`${base}#0#positive`, metadata.noise[0]])).score).toBe(1);
   });
 
   it('still counts an off-technique hit on a planted document that has techniques', async () => {
