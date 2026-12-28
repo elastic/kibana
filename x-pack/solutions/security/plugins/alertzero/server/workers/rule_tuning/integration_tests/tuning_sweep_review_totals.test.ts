@@ -12,6 +12,7 @@ import {
   ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID,
   getManagedWorkflowDefinition,
 } from '@kbn/workflows/managed';
+import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
 
 jest.setTimeout(120_000);
@@ -40,6 +41,11 @@ const HARVEST_ROWS = [
   ['rule-b', 11, '2026-12-20T10:00:00.000Z', ['alert-b'], revisionKey('rule-b')],
   ['rule-a', 12, '2026-12-20T11:00:00.000Z', ['alert-a'], revisionKey('rule-a')],
 ];
+
+/** The fixture exposes the engine mock untyped. */
+const executeWorkflowMock = (fixture: WorkflowRunFixture) =>
+  (fixture.workflowsExecutionEngineMock as jest.Mocked<WorkflowsExecutionEnginePluginStart>)
+    .executeWorkflow;
 
 /** Runs the shipped sweep through the real engine, with two noisy rules in the space. */
 const runSweep = async (): Promise<WorkflowRunFixture> => {
@@ -88,9 +94,7 @@ const runSweep = async (): Promise<WorkflowRunFixture> => {
       async (id: string) =>
         ({ id, enabled: true, valid: true, definition: { steps: [] } }) as unknown as EsWorkflow
     );
-  jest
-    .mocked(fixture.workflowsExecutionEngineMock.executeWorkflow)
-    .mockResolvedValue({ workflowExecutionId: 'child-execution' });
+  executeWorkflowMock(fixture).mockResolvedValue({ workflowExecutionId: 'child-execution' });
 
   await fixture.runWorkflow({ workflowYaml: sweepYaml(), inputs: {} });
   return fixture;
@@ -107,8 +111,7 @@ describe('Rule Tuning sweep review totals', () => {
     const execution = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(EXECUTION_ID);
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
 
-    const reviewInputs = jest
-      .mocked(fixture.workflowsExecutionEngineMock.executeWorkflow)
+    const reviewInputs = executeWorkflowMock(fixture)
       .mock.calls.filter(([workflow]) => workflow.id === ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID)
       .map(([, context]) => context.inputs);
 
