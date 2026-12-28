@@ -19,7 +19,6 @@ import {
   run,
   sent,
   SHA1,
-  SHA256,
   UPLOAD_URL,
 } from './test_helpers';
 
@@ -127,22 +126,13 @@ describe('scanFile', () => {
     expect(mockClient.request).toHaveBeenCalledTimes(2);
   });
 
-  it('fails when PolySwarm returns no upload link, without uploading', async () => {
-    mockClient.request.mockResolvedValueOnce(ok({ id: BIG_ID }));
-    await expect(run('scanFile', FILE)).rejects.toThrow(
-      'scanFile: PolySwarm did not return the id and upload link of the new submission'
-    );
-    expect(mockClient.request).toHaveBeenCalledTimes(1);
-  });
-
-  it('names a bad key or the plan on a 401 of the start request', async () => {
+  it('throws a refused start request as the original error', async () => {
+    const error = httpError(401);
     mockClient.request
       .mockResolvedValueOnce(ok({ id: BIG_ID, upload_url: UPLOAD_URL }))
       .mockResolvedValueOnce({ status: 200, data: '' })
-      .mockRejectedValueOnce(httpError(401));
-    await expect(run('scanFile', FILE)).rejects.toThrow(
-      'scanFile: PolySwarm refused the request (401/403): the API key is invalid, or your plan does not include this feature'
-    );
+      .mockRejectedValueOnce(error);
+    await expect(run('scanFile', FILE)).rejects.toBe(error);
   });
 });
 
@@ -220,15 +210,6 @@ describe('rescanHash', () => {
       },
     ]);
   });
-
-  it('fails instead of returning a null scanId when PolySwarm answers without a digit id', async () => {
-    mockClient.request.mockResolvedValueOnce(ok({ id: 'abc' })).mockResolvedValueOnce(ok(null));
-    for (let i = 0; i < 2; i++) {
-      await expect(run('rescanHash', { hash: SHA256 })).rejects.toThrow(
-        'rescanHash: PolySwarm did not return the scan id'
-      );
-    }
-  });
 });
 
 describe('rescanById', () => {
@@ -253,13 +234,10 @@ describe('rescanById', () => {
     expect(sent()[0].params).not.toHaveProperty('scan_config');
   });
 
-  it('throws a 404 unchanged and fails on an answer without the scan id', async () => {
+  it('throws a 404 unchanged', async () => {
     const error = httpError(404);
-    mockClient.request.mockRejectedValueOnce(error).mockResolvedValueOnce(ok({}));
+    mockClient.request.mockRejectedValueOnce(error);
     await expect(run('rescanById', { scanId: '1' })).rejects.toBe(error);
-    await expect(run('rescanById', { scanId: '1' })).rejects.toThrow(
-      'rescanById: PolySwarm did not return the scan id'
-    );
   });
 });
 

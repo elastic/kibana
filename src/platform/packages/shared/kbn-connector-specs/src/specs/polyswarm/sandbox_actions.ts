@@ -8,15 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import {
-  apiUrl,
-  communityOf,
-  compactSandboxTask,
-  resultOf,
-  send,
-  startedId,
-  submit,
-} from './client';
+import { apiUrl, communityOf, send, submit, withoutUploadUrl } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
   SandboxArtifactInput,
@@ -44,11 +36,11 @@ export const sandboxActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.listSandboxProviders,
     input: EmptyInputSchema,
     handler: async (ctx) => {
-      const { data } = await send(ctx, 'listSandboxProviders', {
+      const { result } = await send(ctx, {
         method: 'GET',
         url: apiUrl('/sandbox/provider/list'),
       });
-      return { providers: resultOf(data) ?? null };
+      return { providers: result };
     },
   },
 
@@ -111,7 +103,7 @@ export const sandboxActions: ConnectorSpec['actions'] = {
     input: SandboxArtifactInputSchema,
     handler: async (ctx, input: SandboxArtifactInput) => {
       const community = communityOf(ctx, input.community);
-      const { data } = await send(ctx, 'sandboxArtifact', {
+      const { result } = await send<{ id: string }>(ctx, {
         method: 'POST',
         url: SANDBOX_TASK,
         data: {
@@ -122,18 +114,18 @@ export const sandboxActions: ConnectorSpec['actions'] = {
           community,
         },
       });
-      const result = resultOf(data) ?? null;
-      return { sandboxTaskId: startedId(result, 'sandboxArtifact', 'sandbox task id'), result };
+      return { sandboxTaskId: result?.id, result: withoutUploadUrl(result) };
     },
   },
 
   sandboxTaskStatus: {
-    isTool: true,
+    // A finished file report is several MB: too large for an agent.
+    isTool: false,
     scope: 'read',
     description: ACTION_DESCRIPTIONS.sandboxTaskStatus,
     input: SandboxTaskStatusInputSchema,
     handler: async (ctx, input: SandboxTaskStatusInput) => {
-      const { data } = await send(ctx, 'sandboxTaskStatus', {
+      const { result } = await send(ctx, {
         method: 'GET',
         url: SANDBOX_TASK,
         params: {
@@ -141,17 +133,18 @@ export const sandboxActions: ConnectorSpec['actions'] = {
           community: communityOf(ctx, input.community),
         },
       });
-      return compactSandboxTask(resultOf(data) ?? null);
+      return withoutUploadUrl(result);
     },
   },
 
   sandboxTaskLatest: {
-    isTool: true,
+    // A finished file report is several MB: too large for an agent.
+    isTool: false,
     scope: 'read',
     description: ACTION_DESCRIPTIONS.sandboxTaskLatest,
     input: SandboxTaskLatestInputSchema,
     handler: async (ctx, input: SandboxTaskLatestInput) => {
-      const { data } = await send(ctx, 'sandboxTaskLatest', {
+      const { result } = await send(ctx, {
         method: 'GET',
         url: apiUrl('/sandbox/sandboxtask/latest'),
         params: {
@@ -160,7 +153,7 @@ export const sandboxActions: ConnectorSpec['actions'] = {
           community: communityOf(ctx, input.community),
         },
       });
-      return compactSandboxTask(resultOf(data) ?? null);
+      return withoutUploadUrl(result);
     },
   },
 };

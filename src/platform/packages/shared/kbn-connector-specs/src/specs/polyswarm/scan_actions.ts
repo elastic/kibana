@@ -9,16 +9,7 @@
 
 import type { ConnectorSpec } from '../../connector_spec';
 import { isRecord } from '../../lib/is_record';
-import {
-  apiUrl,
-  communityOf,
-  hashType,
-  resultOf,
-  send,
-  startedId,
-  submit,
-  withoutUploadUrl,
-} from './client';
+import { apiUrl, communityOf, hashType, send, submit, withoutUploadUrl } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
   GetScanResultInput,
@@ -34,11 +25,6 @@ import {
   ScanFileInputSchema,
   ScanUrlInputSchema,
 } from './types';
-
-const started = (data: unknown, action: string) => {
-  const result = withoutUploadUrl(resultOf(data));
-  return { scanId: startedId(result, action, 'scan id'), result };
-};
 
 export const scanActions: ConnectorSpec['actions'] = {
   scanFile: {
@@ -97,12 +83,12 @@ export const scanActions: ConnectorSpec['actions'] = {
     input: GetScanResultInputSchema,
     handler: async (ctx, input: GetScanResultInput) => {
       const community = communityOf(ctx, input.community);
-      const { data } = await send(ctx, 'getScanResult', {
+      const { result } = await send(ctx, {
         method: 'GET',
         url: apiUrl(`/consumer/submission/${community}/${encodeURIComponent(input.scanId)}`),
       });
-      const scan = withoutUploadUrl(resultOf(data));
-      if (!isRecord(scan)) return scan ?? null;
+      const scan = withoutUploadUrl(result);
+      if (!isRecord(scan)) return scan;
       // One state for the caller: a failed scan is never read as finished, a scan without either flag is running.
       const scanState =
         scan.failed === true ? 'failed' : scan.window_closed === true ? 'finished' : 'running';
@@ -116,7 +102,7 @@ export const scanActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.rescanHash,
     input: RescanHashInputSchema,
     handler: async (ctx, input: RescanHashInput) => {
-      const { data } = await send(ctx, 'rescanHash', {
+      const { result } = await send<{ id: string }>(ctx, {
         method: 'POST',
         // PolySwarm documents the literal community segment "default" here; the community goes in the query.
         url: apiUrl(
@@ -127,7 +113,7 @@ export const scanActions: ConnectorSpec['actions'] = {
         // The name follows the endpoint table and the PolySwarm client library (scan-config).
         params: { community: communityOf(ctx, input.community), 'scan-config': input.scanConfig },
       });
-      return started(data, 'rescanHash');
+      return { scanId: result?.id, result: withoutUploadUrl(result) };
     },
   },
 
@@ -138,12 +124,12 @@ export const scanActions: ConnectorSpec['actions'] = {
     input: RescanByIdInputSchema,
     handler: async (ctx, input: RescanByIdInput) => {
       const community = communityOf(ctx, input.community);
-      const { data } = await send(ctx, 'rescanById', {
+      const { result } = await send<{ id: string }>(ctx, {
         method: 'POST',
         url: apiUrl(`/consumer/submission/${community}/rescan/${encodeURIComponent(input.scanId)}`),
         params: { 'scan-config': input.scanConfig },
       });
-      return started(data, 'rescanById');
+      return { scanId: result?.id, result: withoutUploadUrl(result) };
     },
   },
 };

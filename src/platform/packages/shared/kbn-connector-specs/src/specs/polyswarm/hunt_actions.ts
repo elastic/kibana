@@ -8,9 +8,8 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { isRecord } from '../../lib/is_record';
 import { DEFAULT_PAGE_SIZE } from './constants';
-import { apiUrl, listOf, pageOf, resultOf, send, startedId } from './client';
+import { apiUrl, pageOf, send } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
   CreateRulesetInput,
@@ -49,13 +48,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.createRuleset,
     input: CreateRulesetInputSchema,
     handler: async (ctx, input: CreateRulesetInput) => {
-      const { data } = await send(ctx, 'createRuleset', {
+      const { result } = await send<{ id: string }>(ctx, {
         method: 'POST',
         url: RULESET,
         data: { name: input.name, yara: input.yara, description: input.description },
       });
-      const result = resultOf(data) ?? null;
-      return { rulesetId: startedId(result, 'createRuleset', 'ruleset id'), result };
+      return { rulesetId: result?.id, result };
     },
   },
 
@@ -65,12 +63,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.getRuleset,
     input: GetRulesetInputSchema,
     handler: async (ctx, input: GetRulesetInput) => {
-      const { data } = await send(ctx, 'getRuleset', {
+      const { result } = await send(ctx, {
         method: 'GET',
         url: RULESET,
         params: { id: input.rulesetId },
       });
-      return resultOf(data) ?? null;
+      return result;
     },
   },
 
@@ -80,7 +78,7 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.listRulesets,
     input: ListRulesetsInputSchema,
     handler: async (ctx, input: ListRulesetsInput) => {
-      const { data } = await send(ctx, 'listRulesets', {
+      const answer = await send(ctx, {
         method: 'GET',
         url: apiUrl('/hunt/rule/list'),
         params: {
@@ -91,7 +89,7 @@ export const huntActions: ConnectorSpec['actions'] = {
           offset: input.offset,
         },
       });
-      return { rulesets: listOf(data, 'listRulesets'), ...pageOf(data) };
+      return { rulesets: answer.result ?? [], ...pageOf(answer) };
     },
   },
 
@@ -101,13 +99,13 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.updateRuleset,
     input: UpdateRulesetInputSchema,
     handler: async (ctx, input: UpdateRulesetInput) => {
-      const { data } = await send(ctx, 'updateRuleset', {
+      const { result } = await send(ctx, {
         method: 'PUT',
         url: RULESET,
         params: { id: input.rulesetId },
         data: { name: input.name, yara: input.yara, description: input.description },
       });
-      return { rulesetId: input.rulesetId, result: resultOf(data) ?? null };
+      return { rulesetId: input.rulesetId, result };
     },
   },
 
@@ -117,12 +115,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.deleteRuleset,
     input: RulesetIdInputSchema,
     handler: async (ctx, input: RulesetIdInput) => {
-      const { data } = await send(ctx, 'deleteRuleset', {
+      const { result } = await send(ctx, {
         method: 'DELETE',
         url: RULESET,
         params: { id: input.rulesetId },
       });
-      return { rulesetId: input.rulesetId, result: resultOf(data) ?? null };
+      return { rulesetId: input.rulesetId, result };
     },
   },
 
@@ -133,21 +131,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.startLiveHunt,
     input: RulesetIdInputSchema,
     handler: async (ctx, input: RulesetIdInput) => {
-      const { data } = await send(ctx, 'startLiveHunt', {
+      const { result } = await send<{ livescan_id: string }>(ctx, {
         method: 'POST',
         url: LIVE_HUNT,
         data: { rule_id: input.rulesetId },
       });
-      const result = resultOf(data) ?? null;
-      return {
-        rulesetId: input.rulesetId,
-        liveHuntId: startedId(
-          isRecord(result) ? result.livescan_id : undefined,
-          'startLiveHunt',
-          'live hunt id (livescan_id)'
-        ),
-        result,
-      };
+      return { rulesetId: input.rulesetId, liveHuntId: result?.livescan_id, result };
     },
   },
 
@@ -157,12 +146,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.stopLiveHunt,
     input: RulesetIdInputSchema,
     handler: async (ctx, input: RulesetIdInput) => {
-      const { data } = await send(ctx, 'stopLiveHunt', {
+      const { result } = await send(ctx, {
         method: 'DELETE',
         url: LIVE_HUNT,
         data: { rule_id: input.rulesetId },
       });
-      return { rulesetId: input.rulesetId, result: resultOf(data) ?? null };
+      return { rulesetId: input.rulesetId, result };
     },
   },
 
@@ -172,7 +161,7 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.getLiveHuntResults,
     input: GetLiveHuntResultsInputSchema,
     handler: async (ctx, input: GetLiveHuntResultsInput) => {
-      const { data } = await send(ctx, 'getLiveHuntResults', {
+      const answer = await send(ctx, {
         method: 'GET',
         url: LIVE_RESULTS,
         params: {
@@ -183,7 +172,7 @@ export const huntActions: ConnectorSpec['actions'] = {
           offset: input.offset,
         },
       });
-      return { results: listOf(data, 'getLiveHuntResults'), ...pageOf(data) };
+      return { results: answer.result ?? [], ...pageOf(answer) };
     },
   },
 
@@ -193,12 +182,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.deleteLiveFeed,
     input: DeleteLiveFeedInputSchema,
     handler: async (ctx, input: DeleteLiveFeedInput) => {
-      const { data } = await send(ctx, 'deleteLiveFeed', {
+      const { result } = await send(ctx, {
         method: 'DELETE',
         url: LIVE_RESULTS,
         data: { result_ids: input.resultIds },
       });
-      return { resultIds: input.resultIds, result: resultOf(data) ?? null };
+      return { resultIds: input.resultIds, result };
     },
   },
 
@@ -208,7 +197,7 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.startHistoricalHunt,
     input: StartHistoricalHuntInputSchema,
     handler: async (ctx, input: StartHistoricalHuntInput) => {
-      const { data } = await send(ctx, 'startHistoricalHunt', {
+      const { result } = await send<{ id: string }>(ctx, {
         method: 'POST',
         url: HISTORICAL,
         data: {
@@ -216,8 +205,7 @@ export const huntActions: ConnectorSpec['actions'] = {
           window_days: input.windowDays === undefined ? undefined : Number(input.windowDays),
         },
       });
-      const result = resultOf(data) ?? null;
-      return { huntId: startedId(result, 'startHistoricalHunt', 'historical hunt id'), result };
+      return { huntId: result?.id, result };
     },
   },
 
@@ -227,12 +215,12 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.getHistoricalHunt,
     input: GetHistoricalHuntInputSchema,
     handler: async (ctx, input: GetHistoricalHuntInput) => {
-      const { data } = await send(ctx, 'getHistoricalHunt', {
+      const { result } = await send(ctx, {
         method: 'GET',
         url: HISTORICAL,
         params: { id: input.huntId },
       });
-      return resultOf(data) ?? null;
+      return result;
     },
   },
 
@@ -242,7 +230,7 @@ export const huntActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.getHistoricalHuntResults,
     input: GetHistoricalHuntResultsInputSchema,
     handler: async (ctx, input: GetHistoricalHuntResultsInput) => {
-      const { data } = await send(ctx, 'getHistoricalHuntResults', {
+      const answer = await send(ctx, {
         method: 'GET',
         url: apiUrl('/hunt/historical/results/list'),
         params: {
@@ -255,7 +243,7 @@ export const huntActions: ConnectorSpec['actions'] = {
           offset: input.offset,
         },
       });
-      return { results: listOf(data, 'getHistoricalHuntResults'), ...pageOf(data) };
+      return { results: answer.result ?? [], ...pageOf(answer) };
     },
   },
 };

@@ -9,7 +9,6 @@
 
 export const POLYSWARM_CONNECTOR_TYPE_ID = '.polyswarm';
 export const VENDOR = 'PolySwarm';
-export const PLAN_MESSAGE = `${VENDOR} refused the request (401/403): the API key is invalid, or your plan does not include this feature; run getAccountFeatures to check the key and see the plan's features and quotas`;
 
 /** The PolySwarm API has one public host (https://docs.polyswarm.io/customers/polyswarm-rest-api-v3/). */
 export const API_URL = 'https://api.polyswarm.network/v3';
@@ -30,15 +29,8 @@ export const HISTORICAL_WINDOW_DAYS = ['30', '60', '90', '180'] as const;
  */
 export const MAX_BASE64_LENGTH = 10_485_760;
 
-/**
- * PolySwarm documents no length limit for names, YARA text, queries or filters.
- * Inputs are bounded by the default workflow step input limit only, so no value
- * the platform can carry is refused before PolySwarm sees it.
- */
-export const MAX_TEXT_LENGTH = MAX_BASE64_LENGTH;
-/** Same bound for id lists: the shortest id ("1", quoted, with a comma) takes 4 characters. */
-export const MAX_IDS = MAX_TEXT_LENGTH / 4;
-/** PolySwarm documents no page size limit; the bound keeps the value a safe integer. */
-export const MAX_SAFE_NUMBER = Number.MAX_SAFE_INTEGER;
+/** Longest YARA text of a ruleset (1 MiB of ASCII): a limit of this connector, not of PolySwarm. */
+export const MAX_YARA_LENGTH = 1_048_576;
+
 /** Page size the list actions ask for when the caller sets none: a default of this connector, not a PolySwarm limit. */
 export const DEFAULT_PAGE_SIZE = 25;

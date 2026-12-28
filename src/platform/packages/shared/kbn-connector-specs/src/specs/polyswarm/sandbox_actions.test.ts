@@ -152,13 +152,6 @@ describe('sandboxArtifact', () => {
     );
     expect(mockClient.request).toHaveBeenCalledTimes(1);
   });
-
-  it('fails instead of returning a null sandbox task id', async () => {
-    mockClient.request.mockResolvedValueOnce(ok({ status: 'PENDING' }));
-    await expect(
-      run('sandboxArtifact', { artifactId: '11', providerSlug: 'cape' })
-    ).rejects.toThrow('sandboxArtifact: PolySwarm did not return the sandbox task id');
-  });
 });
 
 describe('sandbox task reads', () => {
@@ -188,44 +181,16 @@ describe('sandbox task reads', () => {
     expect(parse('sandboxTaskLatest', { sha256: MD5, sandbox: 'cape' }).success).toBe(false);
   });
 
-  it('returns a summary of the task without the upload link', async () => {
+  it('returns the report as PolySwarm sends it, without the upload link', async () => {
     const report = {
-      signatures: [{ name: 's', description: 'd', data: [{ cid: 1 }] }],
-      behavior: { processes: [{ pid: 1 }, { pid: 2 }], summary: { keys: ['a'] } },
+      signatures: [{ name: 's', description: 'd'.repeat(400), data: [{ cid: 1 }] }],
+      behavior: { processes: Array.from({ length: 60 }, (_, pid) => ({ pid })) },
     };
-    mockClient.request
-      .mockResolvedValueOnce(ok({ id: '555', upload_url: UPLOAD_URL, report }))
-      .mockResolvedValueOnce(ok({ id: '556', upload_url: UPLOAD_URL, report }));
-    const compact = {
-      id: '555',
-      report: {
-        signatures: [{ name: 's', description: 'd' }],
-        signaturesTotal: 1,
-        behavior: { processCount: 2, processesOmitted: true, summary: { keysTotal: 1 } },
-      },
-    };
-    await expect(run('sandboxTaskStatus', { sandboxTaskId: '555' })).resolves.toEqual(compact);
-    await expect(run('sandboxTaskLatest', { sha256: SHA256, sandbox: 'cape' })).resolves.toEqual({
-      ...compact,
-      id: '556',
-    });
-  });
-});
-
-describe('answers above the Kibana response limit', () => {
-  const tooLarge = () =>
-    Object.assign(new Error('maxContentLength size of 1048576 exceeded'), {
-      isAxiosError: true,
-      code: 'ERR_BAD_RESPONSE',
-    });
-  const message = (action: string) =>
-    `${action}: the answer from PolySwarm is larger than the 1048576-byte limit that Kibana sets for responses (xpack.actions.maxResponseContentLength, 1 MB by default); ask a Kibana administrator to raise it`;
-
-  it.each([
-    ['sandboxTaskStatus', { sandboxTaskId: BIG_ID }],
-    ['sandboxTaskLatest', { sha256: SHA256, sandbox: 'cape' }],
-  ])('names the setting to raise for %s', async (action, input) => {
-    mockClient.request.mockRejectedValueOnce(tooLarge());
-    await expect(run(action, input)).rejects.toThrow(message(action));
+    mockClient.request.mockResolvedValue(ok({ id: '555', upload_url: UPLOAD_URL, report }));
+    const task = { id: '555', report };
+    await expect(run('sandboxTaskStatus', { sandboxTaskId: '555' })).resolves.toEqual(task);
+    await expect(run('sandboxTaskLatest', { sha256: SHA256, sandbox: 'cape' })).resolves.toEqual(
+      task
+    );
   });
 });

@@ -8,16 +8,16 @@
  */
 
 const PAGE =
-  'One page per call (limit sets the page size, 25 when not set): pass the returned offset back to read the next page.';
+  'One page per call (limit sets the page size, 25 when not set and at most 100): pass the returned offset back to read the next page.';
 const SCAN_ID = 'Returns scanId for getScanResult.';
 const SANDBOX_ID =
   'providerSlug and vmSlug come from listSandboxProviders. Returns sandboxTaskId for sandboxTaskStatus. Uses sandbox quota.';
 
 export const ACTION_DESCRIPTIONS = {
   getAccountFeatures:
-    'Return the features and quotas of the PolySwarm plan behind the API key (download, hunting, sandbox, metadata search and their limits). Use it before a plan-gated action or when an action fails with a 401 or 403 message (invalid API key, or a feature the plan lacks).',
+    'Return the features and quotas of the PolySwarm plan behind the API key (download, hunting, sandbox, metadata search and their limits). Use it before a plan-gated action or when an action fails with a 401 or 403 (invalid API key, or a feature the plan lacks).',
   searchHash:
-    'Look up the existing multi-engine verdict of a file by sha256, sha1 or md5 (no new scan). Returns found and the artifact records as PolySwarm sends them: PolyScore (0.0 only for known-good), detections, malware family, first and last seen. found is false, not an error, when PolySwarm has no record. A sha1 or md5 matching several samples is refused as ambiguous: use the sha256. The answer for a sample that was detonated in a sandbox can be several MB: above the Kibana response limit (xpack.actions.maxResponseContentLength, 1 MB by default) the action fails with an error that names the setting.',
+    'Look up the existing multi-engine verdict of a file by sha256, sha1 or md5 (no new scan). Returns found and the artifact records as PolySwarm sends them: PolyScore (0.0 only for known-good), detections, malware family, first and last seen. found is false, not an error, when PolySwarm has no record. A sha1 or md5 matching several samples is refused with a 400 that lists the candidate sha256 values: use one of them. The answer for a sample that was detonated in a sandbox can be several MB and fails above the Kibana response limit (xpack.actions.maxResponseContentLength, 1 MB by default).',
   searchUrl:
     'Look up the existing verdict of a URL (no new scan). Send the plain URL: defanged values (hxxp, [.]) do not match. Returns found and the records as PolySwarm sends them; found is false, not an error, when PolySwarm has no record.',
   scanFile: `Upload a file (standard base64, about 7.5 MB at most) for a new multi-engine scan. A single-file zip or 7zip archive, or a protected PDF, is opened first with archiveType and archivePassword. Uses scan quota: try searchHash first. ${SCAN_ID}`,
@@ -29,9 +29,9 @@ export const ACTION_DESCRIPTIONS = {
   searchIoc: `Search the sandbox indicator index by ip, domain, imphash or MITRE ttp (at least one) and return the matching sample sha256 values, or artifact records with withArtifacts. Send plain (refanged) indicators. ${PAGE}`,
   searchMetadata: `Search the metadata index with a field:value query in Elasticsearch query string syntax (boolean logic, ranges, wildcards), for example polyunite.malware_family:Emotet. Field names are case-sensitive and unknown fields are ignored. include and exclude pick the returned fields. ${PAGE}`,
   getIocsByHash:
-    'Return the indicators PolySwarm sandboxes saw for a sample by sha256, sha1 or md5, in iocs: ips, urls, ttps (MITRE techniques) and imphash (the import hash, an empty string when there is none). An empty result is normal for a sample never detonated. A sha1 or md5 matching several samples is refused as ambiguous: use the sha256.',
+    'Return the indicators PolySwarm sandboxes saw for a sample by sha256, sha1 or md5, in iocs: ips, urls, ttps (MITRE techniques) and imphash (the import hash, an empty string when there is none). An empty result is normal for a sample never detonated. A sha1 or md5 matching several samples is refused with a 400 that lists the candidate sha256 values: use one of them.',
   downloadArtifact:
-    'Download a sample by sha256, sha1 or md5 and return it as base64 (inert text, never run) with its size in bytes. A sample larger than the Kibana connector response limit (xpack.actions.maxResponseContentLength, 1 MB by default) fails with an error that names the setting. PolySwarm withholds known-good files.',
+    'Download a sample by sha256, sha1 or md5 and return it as base64 (inert text, never run) with its size in bytes. A sample larger than the Kibana connector response limit (xpack.actions.maxResponseContentLength, 1 MB by default) fails. PolySwarm withholds known-good files.',
   createRuleset:
     'Create a YARA ruleset from a name, the YARA rules text and an optional description. Returns rulesetId for startLiveHunt, startHistoricalHunt and getRuleset. PolySwarm does not check the name for duplicates: two rulesets can have the same name.',
   getRuleset:
@@ -59,7 +59,7 @@ export const ACTION_DESCRIPTIONS = {
   sandboxUrl: `Detonate a URL (plain, refanged) in a PolySwarm sandbox; browser edge is the only browser offered. ${SANDBOX_ID}`,
   sandboxArtifact: `Detonate a sample PolySwarm already holds, without uploading it, by artifactId: the id of a record returned by searchHash (artifacts[].id). Starts the sandbox task in the sandbox given by providerSlug and vmSlug. networkEnabled turns internet access in the VM on or off. ${SANDBOX_ID}`,
   sandboxTaskStatus:
-    'Return a summary of a sandbox task by sandboxTaskId: status (PENDING, STARTED, DELAYED, COLLECTING_DATA, SUCCEEDED, FAILED, TIMEDOUT, FAILED_REIMBURSED or TIMEDOUT_REIMBURSED), ids, hashes, configuration and, once finished, a summary of the report: signatures (name, description, severity), dropped files, a flat list of the first 50 processes, counts of the behavior summary and of the network lists, and the first hosts and domains. Texts are cut to 300 characters and lists to 25 entries, each list with its real total (for example droppedTotal); these cuts are limits of this connector. PolySwarm suggests asking every 30 seconds; the connector never waits. A finished file detonation is about 7.5 MB at PolySwarm: a Kibana administrator must raise xpack.actions.maxResponseContentLength (1 MB by default) to at least 10 MB, otherwise the action fails with an error that names the setting.',
+    'Return a sandbox task by sandboxTaskId as PolySwarm sends it: status (PENDING, STARTED, DELAYED, COLLECTING_DATA, SUCCEEDED, FAILED, TIMEDOUT, FAILED_REIMBURSED or TIMEDOUT_REIMBURSED), ids, hashes, configuration and, once finished, the whole report. PolySwarm suggests asking every 30 seconds; the connector never waits. A finished file report can be several MB: a Kibana administrator must raise xpack.actions.maxResponseContentLength (1 MB by default) to at least 10 MB to read it.',
   sandboxTaskLatest:
-    'Return a summary of the most recent sandbox task for a sha256 in a named sandbox (for example cape), with its status and, once finished, the same report summary as sandboxTaskStatus (texts cut to 300 characters, lists to 25 entries with their real totals). A finished file detonation is about 7.5 MB at PolySwarm: a Kibana administrator must raise xpack.actions.maxResponseContentLength (1 MB by default) to at least 10 MB, otherwise the action fails with an error that names the setting.',
+    'Return the most recent sandbox task for a sha256 in a named sandbox (for example cape) as PolySwarm sends it, with its status and, once finished, the whole report. A finished file report can be several MB: a Kibana administrator must raise xpack.actions.maxResponseContentLength (1 MB by default) to at least 10 MB to read it.',
 };

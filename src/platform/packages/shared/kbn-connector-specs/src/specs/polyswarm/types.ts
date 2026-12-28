@@ -12,9 +12,7 @@ import {
   COMMUNITIES,
   HISTORICAL_WINDOW_DAYS,
   MAX_BASE64_LENGTH,
-  MAX_IDS,
-  MAX_SAFE_NUMBER,
-  MAX_TEXT_LENGTH,
+  MAX_YARA_LENGTH,
   SANDBOX_ARCHIVE_TYPES,
   SCAN_ARCHIVE_TYPES,
   SCAN_CONFIGS,
@@ -22,8 +20,10 @@ import {
 
 // ---- shared fields ----
 
-const text = (description: string) =>
-  z.string().trim().min(1).max(MAX_TEXT_LENGTH).describe(description);
+// PolySwarm documents no limits for its inputs: the maximums here are limits of this connector.
+
+const text = (max: number, description: string) =>
+  z.string().trim().min(1).max(max).describe(description);
 
 const hash = () =>
   z
@@ -39,7 +39,7 @@ const digits = (description: string) =>
   z
     .string()
     .trim()
-    .max(MAX_TEXT_LENGTH)
+    .max(20)
     .regex(/^[0-9]+$/, { message: 'must contain digits only' })
     .describe(description);
 
@@ -51,7 +51,7 @@ const community = () =>
       'PolySwarm community: default (public) or private. Empty uses the connector setting.'
     );
 
-const url = (description: string) => z.url().max(MAX_TEXT_LENGTH).describe(description);
+const url = (description: string) => z.url().max(2048).describe(description);
 
 const scanConfig = () =>
   z
@@ -64,14 +64,14 @@ const limit = () =>
     .number()
     .int()
     .min(1)
-    .max(MAX_SAFE_NUMBER)
+    .max(100)
     .optional()
-    .describe('Page size; when not set the connector asks for 25.');
+    .describe('Page size, 1 to 100; when not set the connector asks for 25.');
 
 const offset = () =>
   z
     .string()
-    .max(MAX_TEXT_LENGTH)
+    .max(2048)
     .optional()
     .describe('The offset returned by the previous page, passed back unchanged.');
 
@@ -79,19 +79,19 @@ const polyscoreBounds = () => ({
   polyscoreLower: z
     .number()
     .min(0)
-    .max(MAX_SAFE_NUMBER)
+    .max(1)
     .optional()
-    .describe('Lowest PolyScore of the results.'),
+    .describe('Lowest PolyScore of the results, 0 to 1.'),
   polyscoreUpper: z
     .number()
     .min(0)
-    .max(MAX_SAFE_NUMBER)
+    .max(1)
     .optional()
-    .describe('Highest PolyScore of the results.'),
+    .describe('Highest PolyScore of the results, 0 to 1.'),
 });
 
 const fileContent = () => ({
-  fileName: text('File name shown in PolySwarm.'),
+  fileName: text(255, 'File name shown in PolySwarm.'),
   contentBase64: z
     .base64({ message: 'contentBase64 must be standard padded base64' })
     .min(1, { message: 'contentBase64 is empty' })
@@ -103,7 +103,7 @@ const fileContent = () => ({
   archivePassword: z
     .string()
     .min(1)
-    .max(MAX_TEXT_LENGTH)
+    .max(256)
     .optional()
     .describe(
       'Password of the archive or PDF (an Elastic Defend quarantine zip uses its own password). Only with archiveType; not returned in the result.'
@@ -147,7 +147,7 @@ export const SearchIocInputSchema = lazySchema(() =>
         .union([z.ipv4().max(15), z.ipv6().max(45)])
         .optional()
         .describe('IPv4 or IPv6 address, plain'),
-      domain: text('Domain name, plain (refanged), for example example.com').optional(),
+      domain: text(253, 'Domain name, plain (refanged), for example example.com').optional(),
       imphash: z
         .string()
         .trim()
@@ -179,10 +179,11 @@ export type SearchIocInput = z.infer<typeof SearchIocInputSchema>;
 export const SearchMetadataInputSchema = lazySchema(() =>
   z.object({
     query: text(
+      4096,
       'Metadata query in Elasticsearch query string syntax, for example polyunite.malware_family:Emotet. Field names are case-sensitive.'
     ),
-    include: text('Field to include in each record').optional(),
-    exclude: text('Field to leave out of each record').optional(),
+    include: text(128, 'Field to include in each record').optional(),
+    exclude: text(128, 'Field to leave out of each record').optional(),
     limit: limit(),
     offset: offset(),
   })
@@ -243,9 +244,9 @@ const rulesetId = () => digits('Ruleset id');
 
 export const CreateRulesetInputSchema = lazySchema(() =>
   z.strictObject({
-    name: text('Ruleset name'),
-    yara: text('YARA rules text'),
-    description: text('Ruleset description').optional(),
+    name: text(255, 'Ruleset name'),
+    yara: text(MAX_YARA_LENGTH, 'YARA rules text'),
+    description: text(2000, 'Ruleset description').optional(),
   })
 );
 export type CreateRulesetInput = z.infer<typeof CreateRulesetInputSchema>;
@@ -258,7 +259,7 @@ export type GetRulesetInput = z.infer<typeof GetRulesetInputSchema>;
 
 export const ListRulesetsInputSchema = lazySchema(() =>
   z.object({
-    name: text('Part of the ruleset name (case-insensitive)').optional(),
+    name: text(255, 'Part of the ruleset name (case-insensitive)').optional(),
     status: z
       .enum(['active'])
       .optional()
@@ -274,9 +275,9 @@ export const UpdateRulesetInputSchema = lazySchema(() =>
   z
     .strictObject({
       rulesetId: rulesetId(),
-      name: text('New name').optional(),
-      yara: text('New YARA rules text').optional(),
-      description: text('New description').optional(),
+      name: text(255, 'New name').optional(),
+      yara: text(MAX_YARA_LENGTH, 'New YARA rules text').optional(),
+      description: text(2000, 'New description').optional(),
     })
     .refine((v) => [v.name, v.yara, v.description].some((x) => x !== undefined), {
       message: 'Give at least one of name, yara or description',
@@ -291,10 +292,12 @@ export const GetLiveHuntResultsInputSchema = lazySchema(() =>
       .number()
       .int()
       .min(0)
-      .max(MAX_SAFE_NUMBER)
+      .max(31_536_000)
       .optional()
-      .describe('Seconds back from now; 0 or empty returns all retained results'),
-    family: text('Malware family').optional(),
+      .describe(
+        'Seconds back from now, at most 31536000 (365 days); 0 or empty returns all retained results'
+      ),
+    family: text(128, 'Malware family').optional(),
     limit: limit(),
     offset: offset(),
   })
@@ -306,8 +309,8 @@ export const DeleteLiveFeedInputSchema = lazySchema(() =>
     resultIds: z
       .array(digits('Result id'))
       .min(1)
-      .max(MAX_IDS)
-      .describe('id values of rows from getLiveHuntResults'),
+      .max(100)
+      .describe('id values of rows from getLiveHuntResults, at most 100'),
   })
 );
 export type DeleteLiveFeedInput = z.infer<typeof DeleteLiveFeedInputSchema>;
@@ -331,8 +334,8 @@ export type GetHistoricalHuntInput = z.infer<typeof GetHistoricalHuntInputSchema
 export const GetHistoricalHuntResultsInputSchema = lazySchema(() =>
   z.object({
     huntId: digits('Historical hunt id'),
-    ruleName: text('Name of one rule of the ruleset').optional(),
-    family: text('Malware family').optional(),
+    ruleName: text(128, 'Name of one rule of the ruleset').optional(),
+    family: text(128, 'Malware family').optional(),
     ...polyscoreBounds(),
     limit: limit(),
     offset: offset(),
@@ -343,8 +346,11 @@ export type GetHistoricalHuntResultsInput = z.infer<typeof GetHistoricalHuntResu
 // ---- sandbox ----
 
 const providerSlug = () =>
-  text('Sandbox provider slug from listSandboxProviders, for example cape or polyswarm-sandbox');
-const vmSlug = () => text('Virtual machine slug of that provider from listSandboxProviders');
+  text(
+    128,
+    'Sandbox provider slug from listSandboxProviders, for example cape or polyswarm-sandbox'
+  );
+const vmSlug = () => text(128, 'Virtual machine slug of that provider from listSandboxProviders');
 
 export const SandboxFileInputSchema = lazySchema(() =>
   z
@@ -405,7 +411,7 @@ export const SandboxTaskLatestInputSchema = lazySchema(() =>
       .max(64)
       .regex(/^[A-Fa-f0-9]{64}$/, { message: 'sha256 must be 64 hex characters' })
       .describe('sha256 of the sample (64 hex)'),
-    sandbox: text('Sandbox provider slug, for example cape or polyswarm-sandbox'),
+    sandbox: text(128, 'Sandbox provider slug, for example cape or polyswarm-sandbox'),
     community: community(),
   })
 );

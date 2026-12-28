@@ -8,7 +8,7 @@
  */
 
 import { PolySwarm } from './polyswarm';
-import { API, ctx, httpError, mockClient, ok, SHA256, UPLOAD_URL } from './test_helpers';
+import { API, ctx, httpError, mockClient, ok, parse, SHA256, UPLOAD_URL } from './test_helpers';
 
 const AGENT_TOOLS = [
   'getAccountFeatures',
@@ -20,8 +20,6 @@ const AGENT_TOOLS = [
   'getScanResult',
   'listRulesets',
   'listSandboxProviders',
-  'sandboxTaskLatest',
-  'sandboxTaskStatus',
   'searchHash',
   'searchIoc',
   'searchMetadata',
@@ -117,22 +115,61 @@ describe('PolySwarm connector', () => {
       });
     });
 
-    it('fails on a body without a result, such as an HTML page', async () => {
-      mockClient.request.mockResolvedValueOnce({ data: '<html>login</html>' });
-      await expect(test?.(ctx)).rejects.toThrow(
-        'PolySwarm answered the account check with an unexpected body'
-      );
-    });
-
     it('fails on an invalid key', async () => {
       const error = httpError(401);
       mockClient.request.mockRejectedValueOnce(error);
-      const thrown = await test?.(ctx).catch((e) => e);
-      expect(thrown.message).toBe(
-        "test: PolySwarm refused the request (401/403): the API key is invalid, or your plan does not include this feature; run getAccountFeatures to check the key and see the plan's features and quotas"
-      );
-      expect(thrown.cause).toBeUndefined();
+      await expect(test?.(ctx)).rejects.toBe(error);
     });
+  });
+
+  // The longest accepted value of each bounded field and the first refused one.
+  const chars = (max: number) => ['a'.repeat(max), 'a'.repeat(max + 1)];
+  const digits = (max: number) => ['1'.repeat(max), '1'.repeat(max + 1)];
+  const url = (max: number) => chars(max).map((v) => `https://${v.slice('https://'.length)}`);
+  it.each<[string, string, unknown[]]>([
+    ['createRuleset', 'name', chars(255)],
+    ['createRuleset', 'description', chars(2000)],
+    ['createRuleset', 'yara', chars(1_048_576)],
+    ['updateRuleset', 'name', chars(255)],
+    ['updateRuleset', 'description', chars(2000)],
+    ['updateRuleset', 'yara', chars(1_048_576)],
+    ['listRulesets', 'name', chars(255)],
+    ['listRulesets', 'offset', chars(2048)],
+    ['getRuleset', 'rulesetId', digits(20)],
+    ['deleteLiveFeed', 'resultIds', [Array(100).fill('1'), Array(101).fill('1')]],
+    ['getLiveHuntResults', 'since', [31_536_000, 31_536_001]],
+    ['getLiveHuntResults', 'family', chars(128)],
+    ['getHistoricalHuntResults', 'family', chars(128)],
+    ['getHistoricalHuntResults', 'ruleName', chars(128)],
+    ['getHistoricalHuntResults', 'polyscoreLower', [1, 1.1]],
+    ['getHistoricalHuntResults', 'polyscoreUpper', [1, 1.1]],
+    ['searchMetadata', 'query', chars(4096)],
+    ['searchMetadata', 'include', chars(128)],
+    ['searchMetadata', 'exclude', chars(128)],
+    ['searchMetadata', 'limit', [100, 101]],
+    ['searchIoc', 'domain', chars(253)],
+    ['searchUrl', 'url', url(2048)],
+    ['scanFile', 'fileName', chars(255)],
+    ['sandboxUrl', 'providerSlug', chars(128)],
+    ['sandboxUrl', 'vmSlug', chars(128)],
+    ['sandboxTaskLatest', 'sandbox', chars(128)],
+  ])('%s bounds %s', (name, field, [longest, tooLong]) => {
+    const issuesOf = (value: unknown) =>
+      parse(name, { ...ACTION_INPUTS[name], [field]: value }).error?.issues;
+    expect(issuesOf(longest)).toBeUndefined();
+    expect(issuesOf(tooLong)).toEqual([
+      expect.objectContaining({ code: 'too_big', path: [field] }),
+    ]);
+  });
+
+  it('bounds archivePassword', () => {
+    const input = (length: number) => ({
+      ...FILE,
+      archiveType: 'zip',
+      archivePassword: 'a'.repeat(length),
+    });
+    expect(parse('scanFile', input(256)).success).toBe(true);
+    expect(parse('scanFile', input(257)).success).toBe(false);
   });
 
   describe('requests per action', () => {
