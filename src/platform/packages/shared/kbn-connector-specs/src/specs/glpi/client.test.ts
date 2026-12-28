@@ -69,6 +69,14 @@ describe('GLPI client', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['<html>Sign in</html>', '', null])('refuses the answer %j', async (data) => {
+    const request = jest.fn().mockResolvedValue({ status: 200, data });
+    await expect(
+      glpiRequest(makeCtx(request), { method: 'POST', path: TICKETS_PATH, data: {} })
+    ).rejects.toThrow('GLPI did not return an API response');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('rethrows an error without a response unchanged', async () => {
     const error = new Error('connect ECONNREFUSED');
     await expect(

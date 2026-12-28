@@ -9,6 +9,7 @@
 
 import { isAxiosError } from 'axios';
 import type { AxiosResponse } from 'axios';
+import { isObject } from 'lodash';
 import type { ActionContext } from '../../connector_spec';
 import type { GlpiConfig } from './types';
 
@@ -58,15 +59,23 @@ export const glpiRequest = async <T = unknown>(
 ): Promise<AxiosResponse<T>> => {
   const { method, path, params, data } = request;
   try {
-    return await ctx.client.request<T>({
+    const response = await ctx.client.request<T>({
       method,
       url: apiUrl(ctx, path),
       params,
       data,
-      // A followed redirect can end on a sign-in page or turn a POST into a GET. Both would look like
-      // a success.
+      // The answers have no common envelope, so the JSON of another address could read as an answer
+      // of GLPI, and a redirect can turn a POST into a GET.
       maxRedirects: 0,
     });
+    // Every answer is a JSON object or list. A portal or a proxy can answer 200 with a page, which
+    // would read as a ticket that was created or changed.
+    if (!isObject(response.data)) {
+      throw new Error(
+        'GLPI did not return an API response. Check that the configured URL points at GLPI and not at a portal or a proxy.'
+      );
+    }
+    return response;
   } catch (error) {
     return withGlpiMessage(error);
   }
