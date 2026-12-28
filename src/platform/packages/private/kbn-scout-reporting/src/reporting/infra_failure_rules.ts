@@ -63,6 +63,14 @@ export const INFRA_FAILURE_RULES: readonly InfraFailureRule[] = [
       'The test runner could not connect to the target host. Check that the deployment was reachable during the run.',
   },
   {
+    category: 'network',
+    sources: ['error'],
+    appliesTo: { scout: 'cloud', ftr: 'cloud' },
+    substrings: ['read ECONNRESET'],
+    message:
+      'The connection was reset while the test runner was reading a response. Check the Cloud deployment health and proxy logs before investigating the test.',
+  },
+  {
     category: 'es_timeout',
     sources: ['error'],
     appliesTo: { ftr: 'cloud' },

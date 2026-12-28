@@ -43,6 +43,8 @@ const ALL_CLASSIFICATIONS = FLAKY_TEST_CLASSIFICATIONS.join(',');
 const DEFAULT_MIN_BUILDS = defaults.thresholds.minBuilds;
 const DEFAULT_MIN_FAILED_BUILDS = defaults.thresholds.minFailedBuilds;
 const DEFAULT_MIN_FAIL_RATE = defaults.thresholds.minFailRate;
+const DEFAULT_RECENT_BUILDS = defaults.thresholds.recentBuilds ?? 0;
+const DEFAULT_MIN_RECENT_FAILED_BUILDS = defaults.thresholds.minRecentFailedBuilds ?? 0;
 const DEFAULT_MAX_TESTS = defaults.thresholds.maxTests;
 const DEFAULT_SAMPLES_PER_TEST = defaults.samplesPerTest;
 // Only affects the printed summary; the JSON report is bounded by --maxTests
@@ -150,6 +152,8 @@ export const discoverFlakyTests: Command<void> = {
       'minBuilds',
       'minFailedBuilds',
       'minFailRate',
+      'recentBuilds',
+      'minRecentFailedBuilds',
       'maxTests',
       'samplesPerTest',
       'outputPath',
@@ -168,6 +172,8 @@ export const discoverFlakyTests: Command<void> = {
       minBuilds: String(DEFAULT_MIN_BUILDS),
       minFailedBuilds: String(DEFAULT_MIN_FAILED_BUILDS),
       minFailRate: String(DEFAULT_MIN_FAIL_RATE),
+      recentBuilds: String(DEFAULT_RECENT_BUILDS),
+      minRecentFailedBuilds: String(DEFAULT_MIN_RECENT_FAILED_BUILDS),
       maxTests: String(DEFAULT_MAX_TESTS),
       samplesPerTest: String(DEFAULT_SAMPLES_PER_TEST),
       outputPath: SCOUT_FLAKY_TESTS_PATH,
@@ -187,6 +193,8 @@ export const discoverFlakyTests: Command<void> = {
     --minBuilds          (optional)  Builds a branch must have run the test in to qualify it [default: ${DEFAULT_MIN_BUILDS}]
     --minFailedBuilds    (optional)  Builds a branch must have failed the test in to qualify it [default: ${DEFAULT_MIN_FAILED_BUILDS}]
     --minFailRate        (optional)  Fraction (0-1) of its builds a branch must have failed the test in to qualify it; 0 disables [default: ${DEFAULT_MIN_FAIL_RATE}, i.e. 3%]
+    --recentBuilds       (optional)  Newest builds of a branch that qualify the test on their own, whatever its rate; 0 disables [default: ${DEFAULT_RECENT_BUILDS}]
+    --minRecentFailedBuilds (optional)  Builds of --recentBuilds the test must have failed in [default: ${DEFAULT_MIN_RECENT_FAILED_BUILDS}]
     --maxTests           (optional)  Maximum tests per list in the report [default: ${DEFAULT_MAX_TESTS}]
     --samplesPerTest     (optional)  Recent failure messages per test [default: ${DEFAULT_SAMPLES_PER_TEST}]
     --outputPath         (optional)  Where to write the flaky test report [default: ${SCOUT_FLAKY_TESTS_PATH}]
@@ -213,6 +221,15 @@ export const discoverFlakyTests: Command<void> = {
     const minFailRate = flagsReader.requiredNumber('minFailRate');
     if (!(minFailRate >= 0 && minFailRate <= 1)) {
       throw createFlagError('--minFailRate must be a number between 0 and 1');
+    }
+    const recentBuilds = flagsReader.requiredNumber('recentBuilds');
+    const minRecentFailedBuilds = flagsReader.requiredNumber('minRecentFailedBuilds');
+    if (
+      ![recentBuilds, minRecentFailedBuilds].every((value) => Number.isInteger(value) && value >= 0)
+    ) {
+      throw createFlagError(
+        '--recentBuilds and --minRecentFailedBuilds must be non-negative integers'
+      );
     }
     const summaryLimit = flagsReader.requiredNumber('summaryLimit');
     if (!Number.isInteger(summaryLimit) || summaryLimit < 0) {
@@ -256,6 +273,8 @@ export const discoverFlakyTests: Command<void> = {
           minBuilds: flagsReader.requiredNumber('minBuilds'),
           minFailedBuilds: flagsReader.requiredNumber('minFailedBuilds'),
           minFailRate,
+          recentBuilds,
+          minRecentFailedBuilds,
           maxTests: flagsReader.requiredNumber('maxTests'),
         },
         samplesPerTest: flagsReader.requiredNumber('samplesPerTest'),

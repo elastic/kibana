@@ -5,98 +5,172 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
-import type { DependencyGraph, IDependencyMap } from '../../../common/dependency_map';
-import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
-import { EXECUTION_ID, caseRunState, runContextOf } from '../../test_utils/triager_case';
-import { createLookupServiceTopologyTool } from './tool';
+import type { DependencyGraph, DependencyGraphEdge } from '../../../common/dependency_map';
+import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import {
+  attachmentsOf,
+  detectionBatchData,
+  detectionCaseData,
+} from '../../test_utils/triager_case';
+import { createLookupServiceTopologyTool, readDependenciesInputSchema } from './tool';
+
+const request = {} as KibanaRequest;
+
+const edge = (
+  source: string,
+  target: string,
+  direction: DependencyGraphEdge['direction'] = 'downstream'
+): DependencyGraphEdge => ({
+  source,
+  target,
+  kind: 'calls',
+  corroborated: true,
+  observed_at: 1,
+  direction,
+});
 
 const graph = (overrides: Partial<DependencyGraph> = {}): DependencyGraph => ({
   root: 'checkout',
-  edges: [
-    {
-      source: 'checkout',
-      target: 'payment',
-      kind: 'calls',
-      corroborated: true,
-      observed_at: 1,
-      direction: 'downstream',
-    },
-  ],
+  edges: [edge('checkout', 'payment')],
   coverage: 'complete',
   in_topology: true,
   ...overrides,
 });
 
 const setup = ({
-  result,
-  withMap = true,
-}: { result?: DependencyGraph; withMap?: boolean } = {}) => {
-  const neighborhoodOf = jest.fn().mockResolvedValue(result ?? graph());
-  const dependencyMap = { neighborhoodOf, edgesOf: jest.fn() } as unknown as IDependencyMap;
-  const registry = new CaseRunRegistry();
-  const state = caseRunState(withMap ? { dependencyMap } : {});
-  registry.register(EXECUTION_ID, state);
-  const tool = createLookupServiceTopologyTool({ registry });
-  const read = async (name: string) => {
-    const output = await tool.handler({ name }, {
-      runContext: runContextOf(),
-    } as unknown as ToolHandlerContext);
+  graphs = {},
+  batch = detectionBatchData(),
+}: { graphs?: Record<string, DependencyGraph>; batch?: unknown } = {}) => {
+  const neighborhoodOf = jest.fn(
+    async ({ service }: { service: string }) => graphs[service] ?? graph()
+  );
+  const builder = { neighborhoodOf } as unknown as DetectionCaseBuilder;
+  const tool = createLookupServiceTopologyTool({ getBuilder: () => builder });
+  const read = async (input: { names: string[]; source_id?: string; depth?: number }) => {
+    const output = await tool.handler(
+      readDependenciesInputSchema.parse({ source_id: 'source-1', ...input }),
+      {
+        attachments: attachmentsOf(batch),
+        request,
+        spaceId: 'space-1',
+      } as unknown as ToolHandlerContext
+    );
     return 'results' in output ? output.results[0].data : undefined;
   };
-  return { state, read, neighborhoodOf };
+  return { read, neighborhoodOf };
 };
 
 describe('lookup_service_topology', () => {
-  it('returns the edges, coverage and in_topology of a name, and records the lookup', async () => {
-    const { read, state, neighborhoodOf } = setup();
+  it("reads a name's own edges in the source, as the caller, in the caller's space", async () => {
+    const { read, neighborhoodOf } = setup();
 
-    expect(await read(' checkout ')).toEqual({
+    expect(await read({ names: [' checkout '] })).toEqual({
       status: 'read',
-      in_topology: true,
+      source_id: 'source-1',
       coverage: 'complete',
-      edges: [{ from: 'checkout', to: 'payment', kind: 'calls', direction: 'downstream' }],
+      names: [{ name: 'checkout', in_topology: true }],
+      edges: [{ from: 'checkout', to: 'payment', kind: 'calls' }],
       omitted_edges: 0,
     });
     expect(neighborhoodOf).toHaveBeenCalledWith({
-      service: 'checkout',
+      request,
+      spaceId: 'space-1',
       sourceId: 'source-1',
-      depth: 5,
+      service: 'checkout',
+      depth: 1,
     });
-    expect(state.dependencyLookups).toEqual({ checkout: true });
   });
 
-  it('returns an empty result with in_topology false for a name that matches nothing', async () => {
-    const { read, state } = setup({ result: graph({ edges: [], in_topology: false }) });
-
-    expect(await read('nowhere')).toMatchObject({ in_topology: false, edges: [] });
-    expect(state.dependencyLookups).toEqual({ nowhere: false });
-  });
-
-  it('returns in_topology null, not false, when the map cannot say', async () => {
-    const { read, state } = setup({
-      result: graph({ edges: [], coverage: 'unavailable', in_topology: undefined }),
+  it('answers several names in one result, each shared edge once', async () => {
+    const { read, neighborhoodOf } = setup({
+      graphs: {
+        checkout: graph({ edges: [edge('checkout', 'payment'), edge('checkout', 'cart')] }),
+        payment: graph({ edges: [edge('checkout', 'payment', 'upstream')] }),
+        unmapped: graph({ edges: [], in_topology: false }),
+      },
     });
 
-    expect(await read('checkout')).toMatchObject({ in_topology: null, coverage: 'unavailable' });
-    expect(state.dependencyLookups).toEqual({ checkout: null });
+    expect(await read({ names: ['checkout', 'payment', 'unmapped', 'checkout'] })).toMatchObject({
+      names: [
+        { name: 'checkout', in_topology: true },
+        { name: 'payment', in_topology: true },
+        { name: 'unmapped', in_topology: false },
+      ],
+      edges: [
+        { from: 'checkout', to: 'payment' },
+        { from: 'checkout', to: 'cart' },
+      ],
+    });
+    expect(neighborhoodOf).toHaveBeenCalledTimes(3);
   });
 
-  it('returns not read when the run has no map', async () => {
-    const { read } = setup({ withMap: false });
+  it('follows more hops only when asked, up to the limit of the map', async () => {
+    const { read, neighborhoodOf } = setup();
 
-    expect(await read('checkout')).toMatchObject({
-      status: 'read',
-      in_topology: null,
+    await read({ names: ['checkout'], depth: 3 });
+
+    expect(neighborhoodOf).toHaveBeenCalledWith(expect.objectContaining({ depth: 3 }));
+    expect(
+      readDependenciesInputSchema.safeParse({ source_id: 's', names: ['a'], depth: 6 }).success
+    ).toBe(false);
+  });
+
+  it('keeps the nearest edges of every name when the result is cut, and counts the rest', async () => {
+    const far = 'x'.repeat(1_600);
+    const { read } = setup({
+      graphs: {
+        a: graph({ edges: [edge('a', 'near-a'), edge('a', `${far}1`)], omitted_edges: 7 }),
+        b: graph({ edges: [edge('b', 'near-b'), edge('b', `${far}2`)] }),
+      },
+    });
+
+    const result = await read({ names: ['a', 'b'] });
+
+    expect(result).toMatchObject({
+      edges: [{ to: 'near-a' }, { to: 'near-b' }, { to: `${far}1` }],
+      omitted_edges: 8,
+    });
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(3_000);
+  });
+
+  it('claims no more than the weakest read, with in_topology null when the map cannot say', async () => {
+    const { read } = setup({
+      graphs: {
+        payment: graph({ edges: [], coverage: 'unavailable', in_topology: undefined }),
+      },
+    });
+
+    expect(await read({ names: ['checkout', 'payment'] })).toMatchObject({
       coverage: 'unavailable',
-      edges: [],
+      names: [{ in_topology: true }, { in_topology: null }],
     });
   });
 
-  it('returns capped after the per-case tool call cap', async () => {
-    const { read, state } = setup();
-    state.toolCallsLeft = 0;
+  it.each([
+    ['a conversation with no detection case', null],
+    ['a source no attached case names', detectionBatchData()],
+  ])('refuses %s, without reading the map', async (_name, batch) => {
+    const { read, neighborhoodOf } = setup({ batch });
 
-    expect(await read('checkout')).toEqual({ status: 'capped', cap: 'case_tool_calls' });
+    expect(await read({ names: ['checkout'], source_id: 'source-9' })).toEqual({
+      status: 'unknown_source',
+      source_id: 'source-9',
+    });
+    expect(neighborhoodOf).not.toHaveBeenCalled();
+  });
+
+  it('reads the map of the source it names in a batch over several', async () => {
+    const { read, neighborhoodOf } = setup({
+      batch: detectionBatchData([
+        detectionCaseData({ detection_id: 'detection-1', source_id: 'source-1' }),
+        detectionCaseData({ detection_id: 'detection-2', source_id: 'source-2' }),
+      ]),
+    });
+
+    await read({ names: ['checkout'], source_id: 'source-2' });
+
+    expect(neighborhoodOf).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'source-2' }));
   });
 });
