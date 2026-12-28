@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { LOG_RATE_ANALYSIS_TYPE } from '@kbn/aiops-log-rate-analysis';
+import { LOG_RATE_ANALYSIS_TYPE } from '@kbn/aiops-log-rate-analysis/log_rate_analysis_type';
 
 import type { TestData } from '../../types';
 
@@ -206,6 +206,8 @@ export const farequoteDataViewTestDataWithQuery: TestData = {
         },
       },
     },
-    prompt: 'change-point',
+    // With the airline filter applied, the 100 extra docs at 2016-02-09T16:19:59 only add
+    // ~100 to a 2h bucket of ~1,000, which the `change_point` aggregation reports as `stationary`.
+    prompt: 'empty',
   },
 };

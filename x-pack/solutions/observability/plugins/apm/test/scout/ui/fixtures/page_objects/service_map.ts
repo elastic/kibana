@@ -31,7 +31,8 @@ export class ServiceMapPage {
   public serviceMapPopoverContent: Locator;
   public serviceMapPopoverTitle: Locator;
   public serviceMapDependencyDetailsButton: Locator;
-  public serviceMapEdgeExploreTracesButton: Locator;
+  public requestFlyout: Locator;
+  public requestFlyoutTitle: Locator;
   public serviceMapOptionsPanel: Locator;
   public serviceMapHideControlsButton: Locator;
   public serviceMapShowControlsButton: Locator;
@@ -53,7 +54,10 @@ export class ServiceMapPage {
   private readonly serviceMapEditorServiceNameComboBoxLoading: Locator;
   private readonly serviceMapEditorEnvironmentComboBoxLoading: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.serviceMap = page.testSubj.locator('serviceMap');
     this.serviceMapGraph = page.testSubj.locator('serviceMapGraph');
     this.serviceMapViewport = this.serviceMapGraph.locator('.react-flow__viewport');
@@ -64,16 +68,15 @@ export class ServiceMapPage {
     this.zoomInBtnControl = this.zoomInBtn;
     this.zoomOutBtnControl = this.zoomOutBtn;
     this.fitViewBtn = this.centerServiceMapBtn;
-    this.noServicesPlaceholder = page.locator('.euiEmptyPrompt__content .euiTitle');
+    this.noServicesPlaceholder = page.getByRole('heading', { name: 'No services available' });
     this.serviceMapPopover = page.testSubj.locator('serviceMapPopover');
     this.serviceMapPopoverContent = page.testSubj.locator('serviceMapPopoverContent');
     this.serviceMapPopoverTitle = page.testSubj.locator('serviceMapPopoverTitle');
     this.serviceMapDependencyDetailsButton = page.testSubj.locator(
       'apmDependencyContentsDependencyDetailsButton'
     );
-    this.serviceMapEdgeExploreTracesButton = page.testSubj.locator(
-      'apmEdgeContentsOpenInDiscoverButton'
-    );
+    this.requestFlyout = page.testSubj.locator('requestFlyout');
+    this.requestFlyoutTitle = page.testSubj.locator('requestFlyoutHeader');
     this.serviceMapOptionsPanel = page.testSubj.locator('serviceMapOptionsPanel');
     this.serviceMapHideControlsButton = page.testSubj.locator('serviceMapHideControlsButton');
     this.serviceMapShowControlsButton = page.testSubj.locator('serviceMapShowControlsButton');
@@ -246,10 +249,10 @@ export class ServiceMapPage {
     await this.serviceMapPopoverContent.waitFor({ state: 'visible', timeout: EXTENDED_TIMEOUT });
   }
 
-  async openEdgePopover(edgeId: string) {
+  async openEdgeFlyout(edgeId: string) {
     await this.settleServiceMapLayout();
     await this.clickEdge(edgeId);
-    await this.serviceMapPopoverContent.waitFor({ state: 'visible', timeout: EXTENDED_TIMEOUT });
+    await this.requestFlyout.waitFor({ state: 'visible', timeout: EXTENDED_TIMEOUT });
   }
 
   getNodeById(nodeId: string) {
@@ -281,6 +284,11 @@ export class ServiceMapPage {
 
   getServiceNodeAlertsBadge(serviceName: string) {
     return this.getServiceNodeRoot(serviceName).getByTestId('serviceMapNodeAlertsBadge');
+  }
+
+  /** Compact requests / failure / latency line under the service circle when node stats are on. */
+  getServiceNodeStats(serviceName: string) {
+    return this.getServiceNodeRoot(serviceName).getByTestId('serviceMapNodeStats');
   }
 
   async waitForNodeToLoad(nodeId: string) {

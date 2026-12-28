@@ -21,16 +21,13 @@ import type { LayoutDirection } from '@elastic/charts';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { PaletteRegistry } from '@kbn/coloring';
-import {
-  CustomizablePalette,
-  DEFAULT_MAX_STOP,
-  DEFAULT_MIN_STOP,
-  applyPaletteParams,
-} from '@kbn/coloring';
+import { DEFAULT_MAX_STOP, DEFAULT_MIN_STOP, applyPaletteParams } from '@kbn/coloring';
+import { CustomizablePalette } from '@kbn/coloring-components';
 import { getDataBoundsForPalette } from '@kbn/expression-metric-vis-plugin/public';
 import { DebouncedInput, IconSelect } from '@kbn/visualization-ui-components';
 import { useDebouncedValue } from '@kbn/visualization-utils';
-import { KbnPalette, useKbnPalettes } from '@kbn/palettes';
+import { KbnPalette } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 import type { KbnPaletteId } from '@kbn/palettes';
 import type {
   VisualizationDimensionEditorProps,
@@ -44,8 +41,13 @@ import {
   LENS_METRIC_GROUP_ID,
   LENS_METRIC_STATE_DEFAULTS,
   LENS_LEGACY_METRIC_STATE_DEFAULTS,
+  LENS_METRIC_DEFAULT_COLOR_STEPS,
 } from '@kbn/lens-common';
-import { PalettePanelContainer, getAccessorType } from '../../shared_components';
+import {
+  PalettePanelContainer,
+  getAccessorType,
+  LENS_PALETTE_MAX_COLOR_RANGES,
+} from '../../shared_components';
 import { defaultNumberPaletteParams, defaultPercentagePaletteParams } from './palette_config';
 import { DEFAULT_MAX_COLUMNS, getDefaultColor, showingBar } from './visualization';
 import { CollapseSetting } from '../../shared_components/collapse_setting';
@@ -885,11 +887,11 @@ export function DimensionEditorAdditionalSection({
   const hasDefaultTimeField = datasource?.hasDefaultTimeField();
   const metricHasReducedTimeRange = Boolean(
     state.metricAccessor &&
-      datasource?.getOperationForColumnId(state.metricAccessor)?.hasReducedTimeRange
+    datasource?.getOperationForColumnId(state.metricAccessor)?.hasReducedTimeRange
   );
   const secondaryMetricHasReducedTimeRange = Boolean(
     state.secondaryMetricAccessor &&
-      datasource?.getOperationForColumnId(state.secondaryMetricAccessor)?.hasReducedTimeRange
+    datasource?.getOperationForColumnId(state.secondaryMetricAccessor)?.hasReducedTimeRange
   );
 
   const supportingVisHelpTexts: string[] = [];
@@ -905,16 +907,16 @@ export function DimensionEditorAdditionalSection({
               'Line visualizations require use of a data view with a default time field.',
           })
         : metricHasReducedTimeRange
-        ? i18n.translate('xpack.lens.metric.supportingVis.metricHasReducedTimeRange', {
-            defaultMessage:
-              'Line visualizations cannot be used when a reduced time range is applied to the primary metric.',
-          })
-        : secondaryMetricHasReducedTimeRange
-        ? i18n.translate('xpack.lens.metric.supportingVis.secondaryMetricHasReducedTimeRange', {
-            defaultMessage:
-              'Line visualizations cannot be used when a reduced time range is applied to the secondary metric.',
-          })
-        : ''
+          ? i18n.translate('xpack.lens.metric.supportingVis.metricHasReducedTimeRange', {
+              defaultMessage:
+                'Line visualizations cannot be used when a reduced time range is applied to the primary metric.',
+            })
+          : secondaryMetricHasReducedTimeRange
+            ? i18n.translate('xpack.lens.metric.supportingVis.secondaryMetricHasReducedTimeRange', {
+                defaultMessage:
+                  'Line visualizations cannot be used when a reduced time range is applied to the secondary metric.',
+              })
+            : ''
     );
   }
 
@@ -932,8 +934,8 @@ export function DimensionEditorAdditionalSection({
 
   const supportsPercentPalette = Boolean(
     state.maxAccessor ||
-      (state.breakdownByAccessor && !state.collapseFn) ||
-      state.palette?.params?.rangeType === 'percent'
+    (state.breakdownByAccessor && !state.collapseFn) ||
+    state.palette?.params?.rangeType === 'percent'
   );
 
   const activePalette = state.palette || {
@@ -1248,6 +1250,8 @@ export function DimensionEditorAdditionalSection({
                   activePalette={activePalette}
                   dataBounds={currentMinMax}
                   showRangeTypeSelector={supportsPercentPalette}
+                  maxSteps={LENS_PALETTE_MAX_COLOR_RANGES}
+                  defaultBandCount={LENS_METRIC_DEFAULT_COLOR_STEPS}
                   setPalette={(newPalette) => {
                     setState({
                       ...state,

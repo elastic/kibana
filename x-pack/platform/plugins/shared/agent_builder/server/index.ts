@@ -23,7 +23,7 @@ export type {
   ConversationPublicClient,
 } from './types';
 
-export type { ConversationListOptions } from '@kbn/agent-builder-common';
+export type { ConversationGetOptions, ConversationListOptions } from '@kbn/agent-builder-common';
 
 export const plugin: PluginInitializer<
   AgentBuilderPluginSetup,
@@ -42,3 +42,8 @@ export type {
   ConversationExecutionParams,
   ConversationAgentExecution,
 } from '@kbn/agent-builder-server/execution';
+export {
+  loadTracingPrivacySettings,
+  withAgentBuilderContext,
+  type TracingPrivacySettings,
+} from './tracing';

@@ -1,0 +1,8 @@
+{
+  "callTool": {
+    "input": {
+      "name": "get_me",
+      "arguments": {}
+    }
+  }
+}

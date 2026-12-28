@@ -7,12 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
-import { EuiSpacer, EuiTitle } from '@elastic/eui';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { css } from '@emotion/react';
+import { EuiSpacer, EuiTitle, type UseEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import type { UiCounterMetricType } from '@kbn/analytics';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
-import { Draggable } from '@kbn/dom-drag-drop';
+import {
+  Draggable,
+  Droppable,
+  useDragDropContext,
+  type DragDropIdentifier,
+  type DropType,
+} from '@kbn/dom-drag-drop';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
 import type { Filter } from '@kbn/es-query';
 import { fieldSupportsBreakdown } from '@kbn/field-utils';
@@ -33,8 +41,8 @@ import {
 import type {
   UnifiedFieldListSidebarContainerStateService,
   AddFieldFilterHandler,
+  AddOtherFilterHandler,
 } from '../../types';
-import { canProvideStatsForEsqlField } from '../../utils/can_provide_stats';
 
 interface GetCommonFieldItemButtonPropsParams {
   stateService: UnifiedFieldListSidebarContainerStateService;
@@ -113,6 +121,127 @@ const MultiFields: React.FC<MultiFieldsProps> = memo(
   )
 );
 
+export interface UnifiedFieldListItemReorderGroup {
+  items: Array<{ id: string }>; // in their visual order
+  itemGap: number; // vertical gap between the items in px
+  label: string; // for screen reader announcements
+  onReorder: (sourceFieldName: string, targetFieldName: string) => void;
+}
+
+const REORDER_DROP_TYPES: DropType[] = ['reorder'];
+
+const DRAG_DROP_ITEM_GAP = 8;
+
+/**
+ * Returns by how many positions the drag and drop library shifts the item while an item of its group is reordered.
+ */
+const getReorderShift = (
+  items: UnifiedFieldListItemReorderGroup['items'],
+  itemId: string,
+  draggingId: string | undefined,
+  hoveredDropTargetId: string | undefined
+): number => {
+  const draggingIndex = items.findIndex((item) => item.id === draggingId);
+  const droppingIndex = items.findIndex((item) => item.id === hoveredDropTargetId);
+
+  if (draggingIndex === -1 || droppingIndex === -1 || draggingIndex === droppingIndex) {
+    return 0;
+  }
+
+  const itemIndex = items.findIndex((item) => item.id === itemId);
+
+  if (itemIndex === draggingIndex) {
+    return droppingIndex - draggingIndex;
+  }
+
+  if (draggingIndex < droppingIndex) {
+    return itemIndex > draggingIndex && itemIndex <= droppingIndex ? -1 : 0;
+  }
+
+  return itemIndex >= droppingIndex && itemIndex < draggingIndex ? 1 : 0;
+};
+
+interface ReorderableFieldWrapperProps {
+  value: DragDropIdentifier;
+  reorderGroup: UnifiedFieldListItemReorderGroup;
+  dataTestSubj: string;
+  children: JSX.Element;
+}
+
+/**
+ * Keeps the field aligned with its position while its group is reordered via keyboard: the drag and drop library
+ * shifts the fields as if they were `DRAG_DROP_ITEM_GAP` apart, so this compensates the difference to the actual gap.
+ * It wraps `Draggable` so that the focus ring of the library stays aligned with the field too.
+ */
+const ReorderableFieldWrapper: React.FC<ReorderableFieldWrapperProps> = memo(
+  ({ value, reorderGroup, dataTestSubj, children }) => {
+    const [{ dragging, hoveredDropTarget, keyboardMode }] = useDragDropContext();
+    const styles = useMemoCss(componentStyles);
+    const { items, itemGap } = reorderGroup;
+    const shift = keyboardMode
+      ? getReorderShift(items, value.id, dragging?.id, hoveredDropTarget?.id)
+      : 0;
+    const offset = shift * (itemGap - DRAG_DROP_ITEM_GAP);
+
+    return (
+      <div
+        data-test-subj={dataTestSubj}
+        css={styles.reorderableFieldWrapper}
+        style={offset ? { transform: `translateY(${offset}px)` } : undefined}
+      >
+        {children}
+      </div>
+    );
+  }
+);
+
+interface ReorderableFieldDropTargetProps {
+  value: DragDropIdentifier;
+  order: number[];
+  reorderGroup: UnifiedFieldListItemReorderGroup;
+  onDragStart: () => void;
+  children: JSX.Element;
+}
+
+/**
+ * Makes the field a drop target while another field of its group is dragged.
+ */
+const ReorderableFieldDropTarget: React.FC<ReorderableFieldDropTargetProps> = memo(
+  ({ value, order, reorderGroup, onDragStart, children }) => {
+    const [{ dragging }] = useDragDropContext();
+    const { items, onReorder } = reorderGroup;
+    const isDragged = dragging?.id === value.id;
+    const isDropTargetActive =
+      !isDragged && Boolean(dragging && items.some((item) => item.id === dragging.id));
+
+    // `Draggable` ignores `onDragStart` of reorderable items
+    useEffect(() => {
+      if (isDragged) {
+        onDragStart();
+      }
+    }, [isDragged, onDragStart]);
+
+    const onDrop = useCallback(
+      (source: DragDropIdentifier) => onReorder(source.id, value.id),
+      [onReorder, value.id]
+    );
+
+    return (
+      <Droppable
+        order={order}
+        value={value}
+        isDisabled={!isDropTargetActive}
+        dropTypes={REORDER_DROP_TYPES}
+        reorderableGroup={items}
+        onDrop={onDrop}
+      >
+        {/* `Droppable` decorates its child element while the field is an active drop target */}
+        <div>{children}</div>
+      </Droppable>
+    );
+  }
+);
+
 export interface UnifiedFieldListItemProps {
   /**
    * Service for managing the state
@@ -139,9 +268,9 @@ export interface UnifiedFieldListItemProps {
    */
   field: DataViewField;
   /**
-   * The currently selected data view
+   * The currently selected data view. Text-based queries don't need one.
    */
-  dataView: DataView;
+  dataView?: DataView;
   /**
    * Callback to update breakdown field
    */
@@ -159,6 +288,10 @@ export interface UnifiedFieldListItemProps {
    * Callback to add a filter to filter bar
    */
   onAddFilter?: AddFieldFilterHandler;
+  /**
+   * Callback to add a filter for the "Other" top values bucket to filter bar
+   */
+  onAddOtherFilter?: AddOtherFilterHandler;
   /**
    * Determines whether the field is empty
    */
@@ -215,6 +348,10 @@ export interface UnifiedFieldListItemProps {
    * Optional stream name to fetch stream-specific field descriptions
    */
   streamNames?: string[];
+  /**
+   * When provided, the field can be reordered within this group via drag and drop
+   */
+  reorderGroup?: UnifiedFieldListItemReorderGroup;
 }
 
 function UnifiedFieldListItemComponent({
@@ -229,6 +366,7 @@ function UnifiedFieldListItemComponent({
   onAddFieldToWorkspace,
   onRemoveFieldFromWorkspace,
   onAddFilter,
+  onAddOtherFilter,
   isEmpty,
   isSelected,
   trackUiMetric,
@@ -241,6 +379,7 @@ function UnifiedFieldListItemComponent({
   size,
   additionalFilters,
   streamNames,
+  reorderGroup,
 }: UnifiedFieldListItemProps) {
   const [infoIsOpen, setOpen] = useState(false);
 
@@ -256,6 +395,17 @@ function UnifiedFieldListItemComponent({
           }
         : undefined,
     [setOpen, onAddFilter]
+  );
+
+  const addOtherFilterAndClosePopover: typeof onAddOtherFilter | undefined = useMemo(
+    () =>
+      onAddOtherFilter
+        ? (...params) => {
+            setOpen(false);
+            onAddOtherFilter?.(...params);
+          }
+        : undefined,
+    [setOpen, onAddOtherFilter]
   );
 
   const togglePopover = useCallback(() => {
@@ -299,39 +449,41 @@ function UnifiedFieldListItemComponent({
     };
   }, [field.name, stateService.creationOptions]);
 
-  const renderPopover = () => {
-    return (
-      <>
-        <UnifiedFieldListItemStats
-          stateService={stateService}
-          services={services}
-          field={field}
-          multiFields={multiFields}
-          dataView={dataView}
-          onAddFilter={addFilterAndClosePopover}
-          additionalFilters={additionalFilters}
-        />
-
-        {searchMode === 'documents' && multiFields && (
+  const renderPopover =
+    dataView && searchMode === 'documents'
+      ? () => (
           <>
-            <EuiSpacer size="m" />
-            <MultiFields
+            <UnifiedFieldListItemStats
               stateService={stateService}
+              services={services}
+              field={field}
               multiFields={multiFields}
-              alwaysShowActionButton={alwaysShowActionButton}
-              toggleDisplay={toggleDisplay}
-              size={size}
+              dataView={dataView}
+              onAddFilter={addFilterAndClosePopover}
+              onAddOtherFilter={addOtherFilterAndClosePopover}
+              additionalFilters={additionalFilters}
             />
+
+            {multiFields && (
+              <>
+                <EuiSpacer size="m" />
+                <MultiFields
+                  stateService={stateService}
+                  multiFields={multiFields}
+                  alwaysShowActionButton={alwaysShowActionButton}
+                  toggleDisplay={toggleDisplay}
+                  size={size}
+                />
+              </>
+            )}
           </>
-        )}
-      </>
-    );
-  };
+        )
+      : undefined;
 
   const renderFooter = useMemo(() => {
     const uiActions = services.uiActions;
 
-    if (searchMode !== 'documents' || !uiActions) {
+    if (searchMode !== 'documents' || !uiActions || !dataView) {
       return;
     }
 
@@ -357,53 +509,85 @@ function UnifiedFieldListItemComponent({
     workspaceSelectedFieldNames,
   ]);
 
+  const isDragDisabled =
+    alwaysShowActionButton || stateService.creationOptions.disableFieldListItemDragAndDrop;
+
   const value = useMemo(
     () => ({
       id: field.name,
       humanData: {
         label: field.displayName,
         position: itemIndex + 1,
+        groupLabel: reorderGroup?.label,
       },
     }),
-    [field, itemIndex]
+    [field, itemIndex, reorderGroup?.label]
   );
   const order = useMemo(() => [0, groupIndex, itemIndex], [groupIndex, itemIndex]);
-  const isDragDisabled =
-    alwaysShowActionButton || stateService.creationOptions.disableFieldListItemDragAndDrop;
+  const dndDataTestSubjPrefix =
+    stateService.creationOptions.dataTestSubj?.fieldListItemDndDataTestSubjPrefix ??
+    'unifiedFieldListItemDnD';
+
+  const fieldItemButton = (
+    <FieldItemButton
+      fieldSearchHighlight={highlight}
+      isEmpty={isEmpty}
+      isActive={infoIsOpen}
+      withDragIcon={!isDragDisabled}
+      flush={alwaysShowActionButton ? 'both' : undefined}
+      shouldAlwaysShowAction={alwaysShowActionButton}
+      onClick={field.type !== '_source' ? togglePopover : undefined}
+      {...getCommonFieldItemButtonProps({
+        stateService,
+        field,
+        isSelected,
+        toggleDisplay,
+        size,
+      })}
+    />
+  );
+
+  const draggableFieldItemButton = (
+    <Draggable
+      dragType={reorderGroup ? 'move' : 'copy'}
+      dragClassName="unifiedFieldListItemButton__dragging"
+      order={order}
+      value={value}
+      onDragStart={closePopover}
+      isDisabled={isDragDisabled}
+      reorderableGroup={reorderGroup?.items}
+      dataTestSubj={`${dndDataTestSubjPrefix}-${field.name}`}
+    >
+      {reorderGroup ? (
+        <ReorderableFieldDropTarget
+          order={order}
+          value={value}
+          reorderGroup={reorderGroup}
+          onDragStart={closePopover}
+        >
+          {fieldItemButton}
+        </ReorderableFieldDropTarget>
+      ) : (
+        fieldItemButton
+      )}
+    </Draggable>
+  );
 
   return (
     <FieldPopover
       isOpen={infoIsOpen}
       button={
-        <Draggable
-          dragType="copy"
-          dragClassName="unifiedFieldListItemButton__dragging"
-          order={order}
-          value={value}
-          onDragStart={closePopover}
-          isDisabled={isDragDisabled}
-          dataTestSubj={`${
-            stateService.creationOptions.dataTestSubj?.fieldListItemDndDataTestSubjPrefix ??
-            'unifiedFieldListItemDnD'
-          }-${field.name}`}
-        >
-          <FieldItemButton
-            fieldSearchHighlight={highlight}
-            isEmpty={isEmpty}
-            isActive={infoIsOpen}
-            withDragIcon={!isDragDisabled}
-            flush={alwaysShowActionButton ? 'both' : undefined}
-            shouldAlwaysShowAction={alwaysShowActionButton}
-            onClick={field.type !== '_source' ? togglePopover : undefined}
-            {...getCommonFieldItemButtonProps({
-              stateService,
-              field,
-              isSelected,
-              toggleDisplay,
-              size,
-            })}
-          />
-        </Draggable>
+        reorderGroup ? (
+          <ReorderableFieldWrapper
+            value={value}
+            reorderGroup={reorderGroup}
+            dataTestSubj={`${dndDataTestSubjPrefix}-${field.name}-reorderable`}
+          >
+            {draggableFieldItemButton}
+          </ReorderableFieldWrapper>
+        ) : (
+          draggableFieldItemButton
+        )
       }
       closePopover={closePopover}
       data-test-subj={stateService.creationOptions.dataTestSubj?.fieldListItemPopoverDataTestSubj}
@@ -421,15 +605,16 @@ function UnifiedFieldListItemComponent({
           {...customPopoverHeaderProps}
         />
       )}
-      renderContent={
-        (searchMode === 'text-based' && canProvideStatsForEsqlField(field)) ||
-        searchMode === 'documents'
-          ? renderPopover
-          : undefined
-      }
+      renderContent={renderPopover}
       renderFooter={renderFooter}
     />
   );
 }
 
 export const UnifiedFieldListItem = memo(UnifiedFieldListItemComponent);
+
+const componentStyles = {
+  // the same transition as `@kbn/dom-drag-drop` uses for shifting the reordered items
+  reorderableFieldWrapper: ({ euiTheme }: UseEuiTheme) =>
+    css({ transition: `transform ${euiTheme.animation.fast} ease-in-out` }),
+};

@@ -27,7 +27,7 @@ describe('AnimatedSearchBarContainer', () => {
     // the viewport instead of wrapping inside the chip (see security-team#17288).
     const { getByTestId } = renderContainer();
 
-    expect(getByTestId('container')).toHaveStyleRule('grid-template-columns', 'minmax(0, 1fr)');
+    expect(getByTestId('container')).toHaveStyleRule('grid-template-columns', /minmax\(0,\s?1fr\)/);
   });
 
   it('keeps a single grid row so the toggle-search collapse/expand animation is preserved', () => {
@@ -36,5 +36,17 @@ describe('AnimatedSearchBarContainer', () => {
     const { getByTestId } = renderContainer();
 
     expect(getByTestId('container')).toHaveStyleRule('grid-template-rows', '1fr');
+  });
+
+  it('does not draw its own top border, the flyout header already provides the divider', () => {
+    const { getByTestId } = renderContainer();
+
+    expect(getByTestId('container')).not.toHaveStyleRule('border-top', expect.anything());
+  });
+
+  it('only pads below, the flyout body already provides the space above and at the sides', () => {
+    const { getByTestId } = renderContainer();
+
+    expect(getByTestId('container')).toHaveStyleRule('padding', '0 0 16px');
   });
 });

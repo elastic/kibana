@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse, Logger, KibanaRequest } from '@kbn/core/server';
@@ -17,13 +18,13 @@ import { WatchlistDataSources } from '../../../../../../../common/api/entity_ana
 import type { EntityAnalyticsRoutesDeps } from '../../../../types';
 import { withMinimumLicense } from '../../../../utils/with_minimum_license';
 import { WatchlistConfigClient } from '../../watchlist_config';
-import { createEntitySourcesService } from '../../../entity_sources/entity_sources_service';
+import { syncWatchlistInBackground } from '../../../entity_sources/entity_sources_service';
 import {
   WatchlistEntitySourceClient,
   getStreamPatternFor,
   INTEGRATION_TYPES,
   integrationsSourceIndex,
-  oktaLastFullSyncMarkersIndex,
+  getLastFullSyncMarkersIndex,
 } from '../../../entity_sources/infra';
 import { getWatchlistSavedObjectClient } from '../../../shared/utils';
 import type { IntegrationType } from '../../../entity_sources/infra';
@@ -87,27 +88,16 @@ export const createEntitySourceRoute = (
             await watchlistClient.addEntitySourceReference(request.params.watchlist_id, body.id);
 
             // Fire-and-forget sync after new source is linked
-            void (async () => {
-              try {
-                const entitySourcesService = createEntitySourcesService({
-                  esClient: core.elasticsearch.client.asCurrentUser,
-                  soClient,
-                  logger,
-                  namespace,
-                  getStartServices,
-                  hasEncryptionKey,
-                });
-                await entitySourcesService.syncWatchlist(request.params.watchlist_id);
-                logger.info(
-                  `[WatchlistEntitySourceCreate] Background sync completed for watchlist ${request.params.watchlist_id}`
-                );
-              } catch (syncError) {
-                const errorMsg = syncError instanceof Error ? syncError.message : String(syncError);
-                logger.warn(
-                  `[WatchlistEntitySourceCreate] Background sync failed for watchlist ${request.params.watchlist_id}: ${errorMsg}`
-                );
-              }
-            })();
+            void syncWatchlistInBackground({
+              watchlistId: request.params.watchlist_id,
+              logContext: 'WatchlistEntitySourceCreate',
+              esClient: core.elasticsearch.client.asCurrentUser,
+              soClient,
+              logger,
+              namespace,
+              getStartServices,
+              hasEncryptionKey,
+            });
 
             return response.ok({ body });
           } catch (e) {
@@ -139,18 +129,7 @@ const createSourceForType = async (
     return createIntegrationSource(client, source.integrationName, namespace);
   }
 
-  if (source.type === 'store' && !source.queryRule) {
-    throw new Error('queryRule is required for store-type sources');
-  }
-
-  return client.create(source, request);
-};
-
-const getLastFullSyncMarkersIndex = (namespace: string, integration: IntegrationType): string => {
-  if (integration === 'entityanalytics_ad') {
-    return getStreamPatternFor(integration, namespace);
-  }
-  return oktaLastFullSyncMarkersIndex(namespace);
+  return client.create(uuidv4(), source, request);
 };
 
 const buildIntegrationSourceAttributes = (
@@ -180,7 +159,7 @@ const createIntegrationSource = async (
 
   return (
     sources[0] ??
-    client.create({
+    client.create(uuidv4(), {
       ...sourceAttrs,
       integrations: {
         syncMarkerIndex: getLastFullSyncMarkersIndex(namespace, integrationName),

@@ -13,7 +13,11 @@ import {
   AttachmentType,
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
 } from '@kbn/agent-builder-common/attachments';
-import type { ImageAttachmentData, UnknownAttachment } from '@kbn/agent-builder-common/attachments';
+import type {
+  ImageAttachmentData,
+  BinaryAttachmentData,
+  UnknownAttachment,
+} from '@kbn/agent-builder-common/attachments';
 import type {
   AttachmentUIDefinition,
   ConversationEventUIDefinition,
@@ -40,6 +44,11 @@ export const storyAgent: AgentDefinition = {
 
 let fileIdCounter = 0;
 const storybookFileBlobUrls = new Map<string, string>();
+
+/** Makes an image attachment with this `file_id` show `url` as its thumbnail. */
+export const registerStorybookImage = (fileId: string, url: string): void => {
+  storybookFileBlobUrls.set(fileId, url);
+};
 const storybookFilesClient = {
   create: () => Promise.resolve({ file: { id: `storybook-file-${++fileIdCounter}` } }),
   upload: ({ id, body }: { id: string; body: Blob }) =>
@@ -80,6 +89,16 @@ const storybookImageAttachmentDefinition: AttachmentUIDefinition<StorybookImageA
 storybookAttachmentsService.addAttachmentType(
   AttachmentType.image,
   storybookImageAttachmentDefinition
+);
+
+type StorybookBinaryAttachment = UnknownAttachment & { data?: Partial<BinaryAttachmentData> };
+const storybookBinaryAttachmentDefinition: AttachmentUIDefinition<StorybookBinaryAttachment> = {
+  getLabel: ({ data, description }) => data?.name ?? description ?? 'File',
+  getIcon: () => 'document',
+};
+storybookAttachmentsService.addAttachmentType(
+  AttachmentType.binary,
+  storybookBinaryAttachmentDefinition
 );
 
 /**
@@ -172,6 +191,7 @@ storybookConversationEventsService.register(storyNoteWithHeaderEventDefinition);
 
 const defaultServices: AgentBuilderInternalService = {
   filesClient: storybookFilesClient,
+  binaryFilesClient: storybookFilesClient,
   agentService: {
     list: () =>
       Promise.resolve([
@@ -216,7 +236,8 @@ const defaultServices: AgentBuilderInternalService = {
   eventsService: { track: noOp } as never,
   isEarsEnabled: false,
   isEarsExperimentalEnabled: false,
-  openSidebarConversation: () => ({} as never),
+  isServerless: false,
+  openSidebarConversation: () => ({}) as never,
 };
 
 export const createStorybookAgentBuilderServices = (

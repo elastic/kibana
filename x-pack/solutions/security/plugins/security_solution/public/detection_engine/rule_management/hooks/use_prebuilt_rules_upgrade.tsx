@@ -63,6 +63,7 @@ const RULE_UPGRADE_FLYOUT_OPEN_EVENT_VERSION = 2;
 export const PREBUILT_RULE_UPDATE_FLYOUT_ANCHOR = 'updatePrebuiltRulePreview';
 
 export interface UsePrebuiltRulesUpgradeFilterOptions {
+  enabled?: boolean;
   tags?: string[];
   customizationStatus?: RuleCustomizationStatus;
   ruleIds?: string[];
@@ -105,6 +106,9 @@ export function usePrebuiltRulesUpgrade({
   const performUpgradeFilter: PrebuiltRulesFilter | undefined = useMemo(() => {
     const nameTerm = searchTerm?.trim();
     const entries: PrebuiltRulesFilter = {};
+    if (filterOptions?.enabled !== undefined) {
+      entries.enabled = filterOptions.enabled;
+    }
     if (nameTerm) {
       entries.name = nameTerm;
     }
@@ -131,6 +135,7 @@ export function usePrebuiltRulesUpgrade({
       perPage: pagination.perPage,
       sortingOptions: sort,
       filterOptions: {
+        enabled: filterOptions?.enabled,
         tags: filterOptions?.tags,
         customizationStatus: filterOptions?.customizationStatus,
         ruleIds: filterOptions?.ruleIds,
@@ -174,6 +179,11 @@ export function usePrebuiltRulesUpgrade({
           fields: constructRuleFieldsToUpgrade(rulesUpgradeState[ruleId]),
         }));
 
+      // All selected rules may have gone stale; the API rejects an empty rules list
+      if (ruleUpgradeSpecifiers.length === 0) {
+        return;
+      }
+
       setLoadingRules((prev) => [...prev, ...ruleIds]);
 
       try {
@@ -211,6 +221,11 @@ export function usePrebuiltRulesUpgrade({
           version: rulesUpgradeState[ruleId].target_rule.version,
           revision: rulesUpgradeState[ruleId].revision,
         }));
+
+      // All selected rules may have gone stale; the API rejects an empty rules list
+      if (ruleUpgradeSpecifiers.length === 0) {
+        return;
+      }
 
       setLoadingRules((prev) => [...prev, ...ruleIds]);
 

@@ -10,6 +10,7 @@
     "public/**/*.json",
   ],
   "kbn_references": [
+    "@kbn/data-source",
     "@kbn/core",
     "@kbn/i18n",
     "@kbn/analytics",
@@ -22,11 +23,12 @@
     "@kbn/test-jest-helpers",
     "@kbn/ui-theme",
     "@kbn/react-kibana-mount",
-    "@kbn/kibana-utils-plugin",
     "@kbn/utility-types-jest",
     "@kbn/config-schema",
     "@kbn/css-utils",
     "@kbn/config",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-server",
   ],
   "exclude": [
     "target/**/*",

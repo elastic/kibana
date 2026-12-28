@@ -75,7 +75,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
     const coreStart = coreMock.createStart();
     const logger = loggingSystemMock.createLogger();
     const mockUiam = {
-      grant: jest.fn(),
+      grantOrClone: jest.fn(),
       invalidate: jest.fn(),
       convert: jest.fn(),
     };
@@ -349,6 +349,49 @@ describe('EsAndUiamApiKeyStrategy', () => {
         { apiKeyId: 'uiam-key-id', uiamApiKey: 'essu_uiam-key' },
       ]);
     });
+
+    test('returns the UIAM target for a UIAM key stored as base64(id:secret)', () => {
+      const { strategy, logger } = createStrategy();
+      const uiamApiKey = Buffer.from('uiam-key-id:essu_uiam-key').toString('base64');
+      const task = mockTaskInstance({
+        apiKey: 'es-key',
+        uiamApiKey,
+        userScope: {
+          apiKeyId: 'es-key-id',
+          uiamApiKeyId: 'uiam-key-id',
+          spaceId: asSpaceId('default'),
+          apiKeyCreatedByUser: false,
+        },
+      });
+
+      expect(strategy.getApiKeyIdsForInvalidation(task)).toEqual([
+        { apiKeyId: 'es-key-id' },
+        { apiKeyId: 'uiam-key-id', uiamApiKey },
+      ]);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    test('returns only ES target and logs when the UIAM key is not a UIAM credential', () => {
+      const { strategy, logger } = createStrategy();
+      const task = mockTaskInstance({
+        // What a task carries when its API keys could not be decrypted.
+        apiKey: 'ZW5jcnlwdGVkLWVzLWtleQ==',
+        uiamApiKey: 'ZW5jcnlwdGVkLXVpYW0ta2V5',
+        userScope: {
+          apiKeyId: 'es-key-id',
+          uiamApiKeyId: 'uiam-key-id',
+          spaceId: asSpaceId('default'),
+          apiKeyCreatedByUser: false,
+        },
+      });
+
+      expect(strategy.getApiKeyIdsForInvalidation(task)).toEqual([{ apiKeyId: 'es-key-id' }]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'UIAM API key "uiam-key-id" will not be invalidated because its stored value is not a UIAM credential.',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+    });
   });
 
   describe('grantApiKeys', () => {
@@ -365,7 +408,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
         username: 'testuser',
       });
 
-      mockUiam.grant.mockResolvedValueOnce({
+      mockUiam.grantOrClone.mockResolvedValueOnce({
         id: 'fresh-uiam-id',
         name: 'test',
         api_key: 'essu_fresh-secret',
@@ -379,7 +422,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       const fields = result.get('task-1');
       // No ES API key is created/cloned for a cloned UIAM request.
       expect(createApiKeyMock).not.toHaveBeenCalled();
-      expect(mockUiam.grant).toHaveBeenCalledTimes(1);
+      expect(mockUiam.grantOrClone).toHaveBeenCalledTimes(1);
       expect(fields?.apiKey).toBeUndefined();
       expect(fields?.uiamApiKey).toBe('essu_fresh-secret');
       expect(fields?.userScope.apiKeyId).toBe('fresh-uiam-id');
@@ -390,6 +433,324 @@ describe('EsAndUiamApiKeyStrategy', () => {
       expect(strategy.getApiKeyForFakeRequest(mockTaskInstance({ ...fields }))).toBe(
         'essu_fresh-secret'
       );
+    });
+
+    test.each([
+      ['with the user name', { username: 'testuser' }, ' - testuser'],
+      ['without a user', null, ''],
+    ])(
+      'asks UIAM to copy the request once per task type, named after the task type %s',
+      async (_, user, nameSuffix) => {
+        const { strategy, coreStart, mockUiam } = createStrategy();
+        const request = httpServerMock.createKibanaRequest({
+          headers: { authorization: 'ApiKey essu_uiam-credential' },
+        });
+        shouldCloneApiKeyFromRequestMock.mockReturnValue(true);
+        hasApiKeyMock.mockReturnValue(true);
+        (coreStart.security.authc.getCurrentUser as jest.Mock).mockReturnValue(user);
+        mockUiam.grantOrClone.mockResolvedValue({
+          id: 'copy-id',
+          name: 'copy',
+          api_key: 'essu_copy',
+        });
+
+        const tasks = [
+          { id: 'task-1', taskType: 'report', params: {}, state: {} },
+          { id: 'task-2', taskType: 'report', params: {}, state: {} },
+          { id: 'task-3', taskType: 'alerting', params: {}, state: {} },
+        ];
+        await strategy.grantApiKeys(tasks, request, coreStart.security, { cloneApiKey: true });
+
+        expect(mockUiam.grantOrClone).toHaveBeenCalledTimes(2);
+        expect(mockUiam.grantOrClone).toHaveBeenCalledWith(request, {
+          name: `TaskManager-UIAM: report${nameSuffix}`,
+        });
+        expect(mockUiam.grantOrClone).toHaveBeenCalledWith(request, {
+          name: `TaskManager-UIAM: alerting${nameSuffix}`,
+        });
+      }
+    );
+
+    test('grants a single fresh UIAM key for the fake request Task Manager builds at run time (ApiKey essu_, no cloneApiKey option)', async () => {
+      const { strategy, coreStart, mockUiam } = createStrategy(ApiKeyType.ES);
+      const request = httpServerMock.createFakeKibanaRequest({
+        headers: { authorization: 'ApiKey essu_other-task-key' },
+      });
+      // What `api_key_utils` answers for this request: it carries an API key, and a fake request's
+      // key is always cloned because it belongs to another task.
+      hasApiKeyMock.mockReturnValue(true);
+      shouldCloneApiKeyFromRequestMock.mockReturnValue(true);
+      (coreStart.security.authc.getCurrentUser as jest.Mock).mockReturnValue(null);
+      (coreStart.security.authc.getPrincipal as jest.Mock).mockReturnValue(null);
+      mockUiam.grantOrClone.mockResolvedValueOnce({
+        id: 'runtime-uiam-id',
+        name: 'test',
+        api_key: 'essu_runtime-secret',
+      });
+
+      const tasks = [{ id: 'task-1', taskType: 'report', params: {}, state: {} }];
+      const result = await strategy.grantApiKeys(tasks, request, coreStart.security);
+
+      expect(createApiKeyMock).not.toHaveBeenCalled();
+      expect(mockUiam.grantOrClone).toHaveBeenCalledTimes(1);
+      expect(result.get('task-1')).toEqual({
+        uiamApiKey: 'essu_runtime-secret',
+        userScope: expect.objectContaining({
+          apiKeyId: 'runtime-uiam-id',
+          uiamApiKeyId: 'runtime-uiam-id',
+          apiKeyCreatedByUser: false,
+        }),
+      });
+    });
+
+    describe('fake request carrying a UIAM bearer token, without a principal', () => {
+      // The Actions inbound events route schedules workflows from a fake request it builds
+      // itself from Relay's UIAM service-account token. The route has authc disabled, so the
+      // request has no user and no principal, and `cloneApiKey` is no longer implied by the
+      // request being fake once clone vs grant follows the authorization scheme.
+      const tasks = [{ id: 'task-1', taskType: 'report', params: {}, state: {} }];
+      const relayRequest = () =>
+        httpServerMock.createFakeKibanaRequest({
+          headers: {
+            authorization: 'Bearer essu_service_account_token',
+            'x-client-authentication': 'relay-shared-secret',
+          },
+        });
+
+      const setUpRelay = () => {
+        const strategyAndMocks = createStrategy(ApiKeyType.ES);
+        const { coreStart } = strategyAndMocks;
+        (coreStart.security.authc.getCurrentUser as jest.Mock).mockReturnValue(null);
+        (coreStart.security.authc.getPrincipal as jest.Mock).mockReturnValue(null);
+        // A Bearer scheme is neither an API key nor cloneable, whatever the caller asked for.
+        hasApiKeyMock.mockReturnValue(false);
+        shouldCloneApiKeyFromRequestMock.mockReturnValue(false);
+        return strategyAndMocks;
+      };
+
+      test('grants only a UIAM key, even though the request cannot be cloned', async () => {
+        const { strategy, coreStart, mockUiam } = setUpRelay();
+        mockUiam.grantOrClone.mockResolvedValueOnce({
+          id: 'relay-uiam-id',
+          name: 'test',
+          api_key: 'essu_relay-secret',
+        });
+
+        const result = await strategy.grantApiKeys(tasks, relayRequest(), coreStart.security, {
+          cloneApiKey: true,
+        });
+
+        expect(createApiKeyMock).not.toHaveBeenCalled();
+        expect(mockUiam.grantOrClone).toHaveBeenCalledTimes(1);
+        expect(result.get('task-1')).toEqual({
+          uiamApiKey: 'essu_relay-secret',
+          userScope: expect.objectContaining({
+            apiKeyId: 'relay-uiam-id',
+            uiamApiKeyId: 'relay-uiam-id',
+            apiKeyCreatedByUser: false,
+          }),
+        });
+      });
+
+      test('fails the schedule with the UIAM error when the grant is refused, without falling back to an ES key', async () => {
+        const { strategy, coreStart, mockUiam } = setUpRelay();
+        const refusal = new Error('Unable to grant an API key for service account [relay]');
+        mockUiam.grantOrClone.mockRejectedValueOnce(refusal);
+
+        await expect(
+          strategy.grantApiKeys(tasks, relayRequest(), coreStart.security, { cloneApiKey: true })
+        ).rejects.toBe(refusal);
+        expect(createApiKeyMock).not.toHaveBeenCalled();
+      });
+
+      test('does not widen the branch to a real request with the same bearer token', async () => {
+        const { strategy, coreStart, mockUiam } = setUpRelay();
+        createApiKeyMock.mockResolvedValueOnce(
+          new Map([['task-1', { apiKey: 'es-key', apiKeyId: 'es-id' }]])
+        );
+        mockUiam.grantOrClone.mockResolvedValueOnce({
+          id: 'session-uiam-id',
+          name: 'test',
+          api_key: 'essu_session-secret',
+        });
+
+        const result = await strategy.grantApiKeys(
+          tasks,
+          httpServerMock.createKibanaRequest({
+            headers: { authorization: 'Bearer essu_session_token' },
+          }),
+          coreStart.security
+        );
+
+        // A real UIAM session request without `cloneApiKey` keeps the ES grant plus UIAM copy.
+        expect(createApiKeyMock).toHaveBeenCalledTimes(1);
+        expect(mockUiam.grantOrClone).toHaveBeenCalledTimes(1);
+        expect(result.get('task-1')).toEqual(
+          expect.objectContaining({ apiKey: 'es-key', uiamApiKey: 'essu_session-secret' })
+        );
+      });
+
+      test('still honours an explicit request for an ES key only', async () => {
+        const { strategy, coreStart, mockUiam } = setUpRelay();
+        createApiKeyMock.mockResolvedValueOnce(
+          new Map([['task-1', { apiKey: 'es-key', apiKeyId: 'es-id' }]])
+        );
+
+        await strategy.grantApiKeys(tasks, relayRequest(), coreStart.security, {
+          onEsKey: true,
+        });
+
+        expect(createApiKeyMock).toHaveBeenCalledTimes(1);
+        expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
+      });
+
+      test('sends a fake request with a non-UIAM bearer token through the ES grant', async () => {
+        const { strategy, coreStart, mockUiam } = setUpRelay();
+        createApiKeyMock.mockResolvedValueOnce(
+          new Map([['task-1', { apiKey: 'es-key', apiKeyId: 'es-id' }]])
+        );
+
+        const result = await strategy.grantApiKeys(
+          tasks,
+          httpServerMock.createFakeKibanaRequest({
+            headers: { authorization: 'Bearer es-access-token' },
+          }),
+          coreStart.security
+        );
+
+        expect(createApiKeyMock).toHaveBeenCalledTimes(1);
+        expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
+        expect(result.get('task-1')?.apiKey).toBe('es-key');
+      });
+    });
+
+    describe('UIAM service account principals', () => {
+      const serviceAccountRequest = () =>
+        httpServerMock.createKibanaRequest({
+          headers: { authorization: 'Bearer essu_service_account_token' },
+        });
+      const tasks = [{ id: 'task-1', taskType: 'report', params: {}, state: {} }];
+
+      const setUp = (typeToUse: ApiKeyType) => {
+        const strategyAndMocks = createStrategy(typeToUse);
+        const { coreStart } = strategyAndMocks;
+        (coreStart.security.authc.getCurrentUser as jest.Mock).mockReturnValue({
+          username: 'sa-id',
+          authentication_type: 'token',
+        });
+        (coreStart.security.authc.getPrincipal as jest.Mock).mockReturnValue({
+          type: 'service_account',
+          serviceAccountId: 'sa-id',
+          variant: 'uiam',
+        });
+        hasApiKeyMock.mockReturnValue(false);
+        return strategyAndMocks;
+      };
+
+      test('grants only a UIAM key for a request that is not cloned, even when typeToUse is ES', async () => {
+        const { strategy, coreStart, mockUiam } = setUp(ApiKeyType.ES);
+        mockUiam.grantOrClone.mockResolvedValueOnce({
+          id: 'sa-uiam-id',
+          name: 'test',
+          api_key: 'essu_sa-secret',
+        });
+
+        const result = await strategy.grantApiKeys(
+          tasks,
+          serviceAccountRequest(),
+          coreStart.security
+        );
+
+        expect(createApiKeyMock).not.toHaveBeenCalled();
+        expect(mockUiam.grantOrClone).toHaveBeenCalledTimes(1);
+        expect(result.get('task-1')).toEqual({
+          uiamApiKey: 'essu_sa-secret',
+          userScope: expect.objectContaining({
+            apiKeyId: 'sa-uiam-id',
+            uiamApiKeyId: 'sa-uiam-id',
+            apiKeyCreatedByUser: false,
+            userName: 'sa-id',
+          }),
+        });
+      });
+
+      test('rethrows the UIAM copy error, even when typeToUse is ES', async () => {
+        const { strategy, coreStart, mockUiam } = setUp(ApiKeyType.ES);
+        const refusal = new Error('Unable to grant an API key for service account [sa-id]');
+        mockUiam.grantOrClone.mockRejectedValueOnce(refusal);
+
+        await expect(
+          strategy.grantApiKeys(tasks, serviceAccountRequest(), coreStart.security)
+        ).rejects.toBe(refusal);
+        expect(createApiKeyMock).not.toHaveBeenCalled();
+      });
+
+      test('names the cause when UIAM is not enabled', async () => {
+        const { strategy, coreStart } = setUp(ApiKeyType.ES);
+        coreStart.security.authc.apiKeys.uiam = null;
+
+        await expect(
+          strategy.grantApiKeys(tasks, serviceAccountRequest(), coreStart.security)
+        ).rejects.toThrow('Failed to create UIAM API key for task: UIAM is not enabled');
+        expect(createApiKeyMock).not.toHaveBeenCalled();
+      });
+
+      test('names the cause when the request has no UIAM credential', async () => {
+        const { strategy, coreStart, mockUiam } = setUp(ApiKeyType.ES);
+
+        await expect(
+          strategy.grantApiKeys(
+            tasks,
+            httpServerMock.createKibanaRequest({ headers: { authorization: 'Bearer not-uiam' } }),
+            coreStart.security
+          )
+        ).rejects.toThrow(
+          'Failed to create UIAM API key for task: Invalid or missing UIAM credentials'
+        );
+        expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
+        expect(createApiKeyMock).not.toHaveBeenCalled();
+      });
+
+      test('keeps the ES path when the caller asks for an ES key only', async () => {
+        const { strategy, coreStart, mockUiam } = setUp(ApiKeyType.ES);
+        createApiKeyMock.mockResolvedValueOnce(
+          new Map([['task-1', { apiKey: 'es-key', apiKeyId: 'es-id' }]])
+        );
+
+        const result = await strategy.grantApiKeys(
+          tasks,
+          serviceAccountRequest(),
+          coreStart.security,
+          { onEsKey: true }
+        );
+
+        expect(createApiKeyMock).toHaveBeenCalledTimes(1);
+        expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
+        expect(result.get('task-1')?.apiKey).toBe('es-key');
+      });
+
+      test('keeps the ES path for an Elasticsearch service account', async () => {
+        const { strategy, coreStart, mockUiam } = setUp(ApiKeyType.ES);
+        (coreStart.security.authc.getPrincipal as jest.Mock).mockReturnValue({
+          type: 'service_account',
+          serviceAccountId: 'elastic/sa',
+          variant: 'stack',
+        });
+        createApiKeyMock.mockResolvedValueOnce(
+          new Map([['task-1', { apiKey: 'es-key', apiKeyId: 'es-id' }]])
+        );
+
+        const result = await strategy.grantApiKeys(
+          tasks,
+          httpServerMock.createKibanaRequest({ headers: { authorization: 'Bearer es-token' } }),
+          coreStart.security
+        );
+
+        expect(createApiKeyMock).toHaveBeenCalledTimes(1);
+        expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
+        expect(result.get('task-1')?.apiKey).toBe('es-key');
+        expect(result.get('task-1')).not.toHaveProperty('uiamApiKey');
+      });
     });
 
     test('reports UIAM keys created before a later cloned grant fails', async () => {
@@ -404,7 +765,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       (coreStart.security.authc.getCurrentUser as jest.Mock).mockReturnValue({
         username: 'testuser',
       });
-      mockUiam.grant
+      mockUiam.grantOrClone
         .mockResolvedValueOnce({
           id: 'first-uiam-id',
           name: 'test',
@@ -453,7 +814,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       const fields = result.get('task-1');
       // No keys are minted: the user's raw key is reused directly, UIAM-only.
       expect(createApiKeyMock).not.toHaveBeenCalled();
-      expect(mockUiam.grant).not.toHaveBeenCalled();
+      expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
       expect(fields?.apiKey).toBeUndefined();
       expect(fields?.uiamApiKey).toBe('essu_user_created_key');
       // User-created keys carry no key id.
@@ -487,7 +848,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       const result = await strategy.grantApiKeys(tasks, request, coreStart.security);
 
       const fields = result.get('task-1');
-      expect(mockUiam.grant).not.toHaveBeenCalled();
+      expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
       expect(fields?.uiamApiKey).toBe('essu_user_created_key');
       expect(fields?.userScope.uiamApiKeyExternal).toBe(true);
       expect(fields?.userScope.apiKeyCreatedByUser).toBe(true);
@@ -511,7 +872,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
         profile_uid: 'u_profile_123',
       });
 
-      mockUiam.grant.mockResolvedValueOnce({
+      mockUiam.grantOrClone.mockResolvedValueOnce({
         id: 'uiamId',
         name: 'test',
         api_key: 'essu_uiam-secret',
@@ -576,7 +937,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       expect(result.get('task-1')?.userScope.userProfileId).toBeUndefined();
     });
 
-    test('skips UIAM grant when opts.onEsKey is true', async () => {
+    test('skips UIAM copy when opts.onEsKey is true', async () => {
       const { strategy, coreStart, mockUiam } = createStrategy();
       const request = httpServerMock.createKibanaRequest({
         headers: { authorization: 'ApiKey essu_uiam-credential' },
@@ -602,7 +963,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       expect(fields?.apiKey).toBe(Buffer.from('esId:esSecret').toString('base64'));
       expect(fields?.uiamApiKey).toBeUndefined();
       expect(fields?.userScope.uiamApiKeyId).toBeUndefined();
-      expect(mockUiam.grant).not.toHaveBeenCalled();
+      expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
     });
 
     test('grants only ES keys when request credential is not UIAM-compatible', async () => {
@@ -626,7 +987,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       expect(fields?.apiKey).toBe(Buffer.from('esId:esSecret').toString('base64'));
       expect(fields?.uiamApiKey).toBeUndefined();
       expect(fields?.userScope.uiamApiKeyId).toBeUndefined();
-      expect(mockUiam.grant).not.toHaveBeenCalled();
+      expect(mockUiam.grantOrClone).not.toHaveBeenCalled();
       expect(logger.debug).toHaveBeenCalledWith(
         'Request credential is not UIAM-compatible, skipping UIAM API key grant. Only ES API keys will be used.',
         { tags: ['serverless', 'task-manager', 'uiam', 'uiam-api-key-invalid-credentials'] }
@@ -657,7 +1018,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       expect(fields?.userScope.uiamApiKeyId).toBe('uiam-req-id');
     });
 
-    test('throws when typeToUse is UIAM and the UIAM grant fails with a generic error', async () => {
+    test('throws when typeToUse is UIAM and the UIAM copy fails with a generic error', async () => {
       const { strategy, coreStart, mockUiam } = createStrategy(ApiKeyType.UIAM);
       const request = httpServerMock.createKibanaRequest({
         headers: { authorization: 'ApiKey essu_uiam-credential' },
@@ -671,7 +1032,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       createApiKeyMock.mockResolvedValueOnce(esKeyMap);
       hasApiKeyMock.mockReturnValue(false);
 
-      mockUiam.grant.mockRejectedValueOnce(new Error('UIAM service unavailable'));
+      mockUiam.grantOrClone.mockRejectedValueOnce(new Error('UIAM service unavailable'));
 
       const tasks = [{ id: 'task-1', taskType: 'report', params: {}, state: {} }];
       await expect(strategy.grantApiKeys(tasks, request, coreStart.security)).rejects.toThrow(
@@ -679,7 +1040,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       );
     });
 
-    test('throws when typeToUse is UIAM and the UIAM grant returns null', async () => {
+    test('throws when typeToUse is UIAM and the UIAM copy returns null', async () => {
       const { strategy, coreStart, mockUiam } = createStrategy(ApiKeyType.UIAM);
       const request = httpServerMock.createKibanaRequest({
         headers: { authorization: 'ApiKey essu_uiam-credential' },
@@ -693,7 +1054,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       createApiKeyMock.mockResolvedValueOnce(esKeyMap);
       hasApiKeyMock.mockReturnValue(false);
 
-      mockUiam.grant.mockResolvedValueOnce(null);
+      mockUiam.grantOrClone.mockResolvedValueOnce(null);
 
       const tasks = [{ id: 'task-1', taskType: 'report', params: {}, state: {} }];
       await expect(strategy.grantApiKeys(tasks, request, coreStart.security)).rejects.toThrow(
@@ -701,7 +1062,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       );
     });
 
-    test('logs and falls back to ES keys when typeToUse is ES and the UIAM grant fails', async () => {
+    test('logs and falls back to ES keys when typeToUse is ES and the UIAM copy fails', async () => {
       const { strategy, coreStart, mockUiam, logger } = createStrategy(ApiKeyType.ES);
       const request = httpServerMock.createKibanaRequest({
         headers: { authorization: 'ApiKey essu_uiam-credential' },
@@ -715,7 +1076,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
       createApiKeyMock.mockResolvedValueOnce(esKeyMap);
       hasApiKeyMock.mockReturnValue(false);
 
-      mockUiam.grant.mockRejectedValueOnce(new Error('UIAM service unavailable'));
+      mockUiam.grantOrClone.mockRejectedValueOnce(new Error('UIAM service unavailable'));
 
       const tasks = [{ id: 'task-1', taskType: 'report', params: {}, state: {} }];
       const result = await strategy.grantApiKeys(tasks, request, coreStart.security);

@@ -31,13 +31,11 @@ const UPDATE_REQUEST_BODY = {
   ],
 };
 
-// TODO: Add the ECH cloud tag once support for custom roles is implemented.
-// See related issue: https://github.com/elastic/kibana/issues/259284
 apiTest.describe(
   'ML Calendar - update',
   {
     tag: [
-      '@local-stateful-classic',
+      ...tags.stateful.classic,
       ...tags.serverless.observability.complete,
       ...tags.serverless.security.complete,
     ],
@@ -73,9 +71,8 @@ apiTest.describe(
         const actualJobIds = [...calendar.job_ids].sort();
         expect(actualJobIds).toStrictEqual(expectedJobIds);
 
-        const { events } = await apiServices.ml.anomalyDetection.calendars.getCalendarEvents(
-          CALENDAR_ID
-        );
+        const { events } =
+          await apiServices.ml.anomalyDetection.calendars.getCalendarEvents(CALENDAR_ID);
         expect(events).toHaveLength(UPDATE_REQUEST_BODY.events.length);
         assertAllEventsExistInCalendar(UPDATE_REQUEST_BODY.events, { events });
       }

@@ -9,7 +9,7 @@
 
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
 import { isFilterPinned, isOfAggregateQueryType } from '@kbn/es-query';
-import type { setStateToKbnUrl as setStateToKbnUrlCommon } from '@kbn/kibana-utils-plugin/common';
+import type { setStateToKbnUrl as setStateToKbnUrlCommon } from '@kbn/kibana-utils-common';
 import type {
   DiscoverAppLocatorGetLocation,
   DiscoverAppLocatorParams,
@@ -113,6 +113,7 @@ export const parseAppLocatorParams = (
     esqlApproximation,
     profileState,
     expandedDoc,
+    docViewerState,
   } = params;
 
   const appState: Partial<DiscoverAppState> = {};
@@ -147,6 +148,7 @@ export const parseAppLocatorParams = (
       ...(expandedDoc.routing !== undefined ? { routing: expandedDoc.routing } : {}),
     };
   }
+  if (docViewerState) appState.docViewerState = docViewerState;
 
   const state: MainHistoryLocationState = {};
 

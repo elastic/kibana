@@ -19,18 +19,21 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/actions-plugin'
+  - '@kbn/actions-utils'
+  - '@kbn/connector-topics'
   - '@kbn/workflows-extensions'
   - '@kbn/core-http-server-mocks'
+  - '@kbn/core-spaces-common'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
 fileGroups:
   src:
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

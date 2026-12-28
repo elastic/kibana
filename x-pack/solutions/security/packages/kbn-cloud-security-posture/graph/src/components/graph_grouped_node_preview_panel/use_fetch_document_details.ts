@@ -9,17 +9,22 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { lastValueFrom } from 'rxjs';
 import { number } from 'io-ts';
+import { flattenObject } from '@kbn/object-utils';
 import type { EsHitRecord } from '@kbn/discover-utils/types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import type { CspClientPluginStartDeps } from '@kbn/cloud-security-posture/src/types';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
+import type { EntityStoreEuidApi } from '@kbn/entity-store/public';
 import {
   DOCUMENT_TYPE_EVENT,
   DOCUMENT_TYPE_ALERT,
 } from '@kbn/cloud-security-posture-common/schema/graph/v1';
+import { ENTITY_NAMESPACE_SOURCE_FIELDS } from '@kbn/cloud-security-posture-common/constants';
 import { showDetailsErrorToast } from '../utils';
 import type { EventItem, AlertItem } from './components/grouped_item/types';
+import { resolveActorAndTargets } from './resolve_actor_and_targets';
 
 // Minimal shape of an ES hit we care about. (Avoid pulling large shared types until needed.)
 export interface DocumentHit<_Source = unknown> {
@@ -64,6 +69,16 @@ export interface UseFetchDocumentDetailsResult {
   refresh: () => void;
 }
 
+/** Fields requested through the fields API, so the response stays small on wide alert indices. */
+const ITEM_FIELDS = [
+  '@timestamp',
+  'event.id',
+  'event.action',
+  'source.ip',
+  'source.geo.country_iso_code',
+  ...ENTITY_NAMESPACE_SOURCE_FIELDS,
+];
+
 /** Build a search request for the provided ids */
 export const buildDocumentsRequest = (
   dataViewId: DataView['id'],
@@ -76,12 +91,17 @@ export const buildDocumentsRequest = (
   from: pageIndex * pageSize,
   ignore_unavailable: true,
   track_total_hits: true,
+  // `_source` is kept: it is the only place unmapped fields live (alert indices map with
+  // `dynamic: false`). The fields response adds what `_source` can lack in logsdb_columnar, the
+  // constant_keyword values such as event.module and data_stream.dataset, so it only asks for the
+  // namespace fields and the ones the item reads.
+  fields: ITEM_FIELDS,
   query: {
     bool: {
       filter: [
         {
-          terms: {
-            'event.id': ids,
+          ids: {
+            values: ids,
           },
         },
       ],
@@ -89,34 +109,62 @@ export const buildDocumentsRequest = (
   },
 });
 
+type FlatDocument = Record<string, unknown>;
+
+/** The fields response wraps every value in an array: unwrap single values to match `_source`. */
+const unwrapFieldValues = (fields: Record<string, unknown>): FlatDocument =>
+  Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [
+      key,
+      Array.isArray(value) && value.length === 1 ? value[0] : value,
+    ])
+  );
+
+/**
+ * Reads a hit as one flat map of dotted keys. `_source` can be nested (standard index mode) or flat
+ * (logsdb_columnar, and alerts built from it); the fields response is added on top because it also
+ * carries the values `_source` omits in logsdb_columnar.
+ */
+const buildFlatDocument = (hit: EsHitRecord): FlatDocument => ({
+  ...flattenObject(hit._source ?? {}),
+  ...unwrapFieldValues((hit.fields ?? {}) as Record<string, unknown>),
+});
+
+const asString = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+
 /**
  * Normalizes a value to an array of strings.
  * - undefined/null → undefined
- * - string → [string] (single element array)
- * - string[] → string[] (pass through)
+ * - single value → [string] (single element array)
+ * - array → array of strings
  */
-const normalizeToArray = (value?: string | string[]): string[] | undefined => {
+const normalizeToArray = (value: unknown): string[] | undefined => {
   if (value === undefined || value === null) return undefined;
-  return Array.isArray(value) ? value : [value];
+  return (Array.isArray(value) ? value : [value]).map(String);
 };
 
-const buildItemFromHit = (hit: EsHitRecord): EventItem | AlertItem => {
-  // TODO Fix typing issue and replace `any`
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const hitSource = hit._source as Record<string, any>;
+export const buildItemFromHit = (
+  hit: EsHitRecord,
+  euidApi: EntityStoreEuidApi | undefined
+): EventItem | AlertItem => {
+  const doc = buildFlatDocument(hit);
+  const { actorId, targetIds } = euidApi
+    ? resolveActorAndTargets(doc, euidApi)
+    : { actorId: undefined, targetIds: [] };
   return {
     itemType: hit._index?.includes('alerts-security.alerts-')
       ? DOCUMENT_TYPE_ALERT
       : DOCUMENT_TYPE_EVENT,
-    id: hitSource.event?.id,
+    id: asString(doc['event.id']) ?? '',
     docId: hit._id,
     index: hit._index,
-    timestamp: hitSource['@timestamp'],
-    action: hitSource.event?.action,
-    actor: { id: hitSource.actor?.entity?.id },
-    target: { id: hitSource.target?.entity?.id },
-    ips: normalizeToArray(hitSource.source?.ip),
-    countryCodes: normalizeToArray(hitSource.source?.geo?.country_iso_code),
+    timestamp: asString(doc['@timestamp']),
+    action: asString(doc['event.action']),
+    actor: actorId ? { id: actorId } : undefined,
+    target: targetIds.length > 0 ? { ids: targetIds } : undefined,
+    ips: normalizeToArray(doc['source.ip']),
+    countryCodes: normalizeToArray(doc['source.geo.country_iso_code']),
   };
 };
 
@@ -155,11 +203,15 @@ export const useFetchDocumentDetails = <_Source = unknown>({
 
   const queryClient = useQueryClient();
 
+  // Async-hydrated: `undefined` until the EUID chunk loads. Items are built from the raw hits
+  // below, so rows gain their actor/targets when it arrives without refetching.
+  const euidApi = useEntityStoreEuidApi() ?? undefined;
+
   const { isLoading, isFetching, isError, error, data } = useQuery(
     queryKey,
     async () => {
       if (missingDataView || normalizedIds.length === 0) {
-        return { page: [], total: 0 };
+        return { hits: [] as EsHitRecord[], total: 0 };
       }
       const search$ = dataService.search.search({
         params: buildDocumentsRequest(
@@ -172,12 +224,12 @@ export const useFetchDocumentDetails = <_Source = unknown>({
       const response = await lastValueFrom(search$);
       const { hits } = response?.rawResponse;
       return {
-        page: hits.hits.map((hit) => buildItemFromHit(hit as EsHitRecord)),
+        hits: hits.hits as EsHitRecord[],
         total: number.is(hits.total)
           ? hits.total
           : hits.total && number.is(hits.total.value)
-          ? hits.total.value
-          : 0,
+            ? hits.total.value
+            : 0,
       };
     },
     {
@@ -186,6 +238,11 @@ export const useFetchDocumentDetails = <_Source = unknown>({
       keepPreviousData: options.keepPreviousData ?? false,
       onError: (e: unknown) => showDetailsErrorToast(toasts, e),
     }
+  );
+
+  const page = useMemo(
+    () => (data?.hits ?? []).map((hit) => buildItemFromHit(hit, euidApi)),
+    [data?.hits, euidApi]
   );
 
   if (missingDataView) {
@@ -200,7 +257,7 @@ export const useFetchDocumentDetails = <_Source = unknown>({
   }
 
   return {
-    data: data ?? { page: [], total: 0 },
+    data: { page, total: data?.total ?? 0 },
     isLoading,
     isFetching,
     isError,

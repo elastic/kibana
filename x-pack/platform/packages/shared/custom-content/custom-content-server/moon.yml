@@ -22,7 +22,9 @@ dependsOn:
   - '@kbn/core-elasticsearch-server'
   - '@kbn/logging'
   - '@kbn/esql-utils'
+  - '@kbn/esql-types'
   - '@kbn/custom-content-common'
+  - '@kbn/liquid-engine'
 tags:
   - shared-server
   - package
@@ -34,6 +36,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

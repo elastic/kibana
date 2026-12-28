@@ -19,8 +19,12 @@ import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
-import { stringify as stringifyQuery } from 'query-string';
+import queryString from 'query-string';
 
+import type {
+  BulkCreateAlertNotesRequestBodyInput,
+  BulkCreateAlertNotesResponse,
+} from '@kbn/security-solution-plugin/common/api/timeline/bulk_create_alert_notes/bulk_create_alert_notes_route.gen';
 import type {
   CleanDraftTimelinesRequestBodyInput,
   CleanDraftTimelinesResponse,
@@ -95,11 +99,11 @@ export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
  */
 export type ScoutResponseBody<
   TResponseType extends ScoutResponseType,
-  TJsonBody = ApiClientResponse['body']
+  TJsonBody = ApiClientResponse['body'],
 > = TResponseType extends 'text' ? string : TResponseType extends 'buffer' ? Buffer : TJsonBody;
 
 export interface ScoutApiRequestOptions<
-  TResponseType extends ScoutResponseType = ScoutResponseType
+  TResponseType extends ScoutResponseType = ScoutResponseType,
 > {
   /** Extra headers merged on top of the defaults, e.g. an API key or a SAML cookie for auth */
   headers?: Record<string, string>;
@@ -119,6 +123,37 @@ export interface ScoutApiRequestOptions<
 }
 
 const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => ({
+  /**
+      * Creates one independent note on each alert. Send either `notes`, or `query` with `note`, not both.
+Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
+A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
+Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+An alert that already has 100 notes that are not attached to a timeline gets no note and is reported in `errors` with status code 403.
+A failure on one alert does not fail the request.
+
+Requires the **Timeline and Notes** write privilege (`notes_write`).
+
+      */
+  async bulkCreateAlertNotes<TResponseType extends ScoutResponseType = 'json'>(
+    props: BulkCreateAlertNotesProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, BulkCreateAlertNotesResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/note/alerts/_bulk_create`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, BulkCreateAlertNotesResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
   /**
       * Create a clean draft Timeline or Timeline template for the current user.
 > info
@@ -250,7 +285,7 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
     const path = `${basePath}/api/timeline/_export`;
 
     return apiClient.post<ScoutResponseBody<TResponseType>>(
-      `${path}?${stringifyQuery(props.query, { arrayFormat: 'none' })}`,
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
       {
         headers: {
           'kbn-xsrf': 'true',
@@ -275,7 +310,7 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
     const path = `${basePath}/api/timeline/_draft`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetDraftTimelinesResponse>>(
-      `${path}?${stringifyQuery(props.query, { arrayFormat: 'none' })}`,
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
       {
         headers: {
           'kbn-xsrf': 'true',
@@ -311,7 +346,7 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
     const path = `${basePath}/api/note`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetNotesResponse>>(
-      `${path}?${stringifyQuery(props.query, { arrayFormat: 'none' })}`,
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
       {
         headers: {
           'kbn-xsrf': 'true',
@@ -336,7 +371,7 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
     const path = `${basePath}/api/timeline`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetTimelineResponse>>(
-      `${path}?${stringifyQuery(props.query, { arrayFormat: 'none' })}`,
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
       {
         headers: {
           'kbn-xsrf': 'true',
@@ -361,7 +396,7 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
     const path = `${basePath}/api/timelines`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetTimelinesResponse>>(
-      `${path}?${stringifyQuery(props.query, { arrayFormat: 'none' })}`,
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
       {
         headers: {
           'kbn-xsrf': 'true',
@@ -533,7 +568,7 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
     const path = `${basePath}/api/timeline/resolve`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, ResolveTimelineResponse>>(
-      `${path}?${stringifyQuery(props.query, { arrayFormat: 'none' })}`,
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
       {
         headers: {
           'kbn-xsrf': 'true',
@@ -552,6 +587,9 @@ export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixt
   return securitySolutionScoutApiServiceFactory(apiClient);
 }
 
+export interface BulkCreateAlertNotesProps {
+  body: BulkCreateAlertNotesRequestBodyInput;
+}
 export interface CleanDraftTimelinesProps {
   body: CleanDraftTimelinesRequestBodyInput;
 }

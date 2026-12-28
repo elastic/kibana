@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import { withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { getPlaceholderFor } from '@kbn/xstate-utils';
 import {
   type ActionArgs,
@@ -39,8 +39,8 @@ export const createEntityTableMachine = <TItem>() =>
     },
     actors: {
       initializeUrl: getPlaceholderFor(createUrlInitializerActor),
-      fetchItems: getPlaceholderFor(
-        (): PromiseActorLogic<TItem[]> => fromPromise(() => Promise.resolve<TItem[]>([]))
+      fetchItems: getPlaceholderFor((): PromiseActorLogic<TItem[]> =>
+        fromPromise(() => Promise.resolve<TItem[]>([]))
       ),
     },
     actions: {

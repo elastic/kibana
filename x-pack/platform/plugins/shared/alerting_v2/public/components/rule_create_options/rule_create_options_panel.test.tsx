@@ -9,12 +9,11 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { RuleCreateOptionsPanel, getCreateWithAgentTooltipText } from './rule_create_options_panel';
+import { applyRuleBuilderRegistrations } from '../../rule_builder_registration';
 
 let mockAreAgentBuilderSkillsAvailable = true;
-let mockAlertingV2ExperimentalFeaturesEnabled = true;
 let mockAgentBuilderSkillsRequirements = {
   hasAgentBuilderCapability: true,
-  isExperimentalFeaturesEnabled: true,
 };
 
 jest.mock('../../hooks/use_are_agent_builder_skills_available', () => ({
@@ -22,13 +21,10 @@ jest.mock('../../hooks/use_are_agent_builder_skills_available', () => ({
   useAgentBuilderSkillsRequirements: () => mockAgentBuilderSkillsRequirements,
 }));
 
-jest.mock('../../hooks/use_alerting_v2_experimental_features', () => ({
-  useAlertingV2ExperimentalFeatures: () => mockAlertingV2ExperimentalFeaturesEnabled,
-}));
-
 const onCreateEsqlRule = jest.fn();
 const onCreateWithAgent = jest.fn();
-const onCreateThresholdRule = jest.fn();
+const onCreateBuilderRule = jest.fn();
+const onBuildSequence = jest.fn();
 
 const renderPanel = () =>
   render(
@@ -36,19 +32,21 @@ const renderPanel = () =>
       <RuleCreateOptionsPanel
         onCreateEsqlRule={onCreateEsqlRule}
         onCreateWithAgent={onCreateWithAgent}
-        onCreateThresholdRule={onCreateThresholdRule}
+        onCreateBuilderRule={onCreateBuilderRule}
       />
     </I18nProvider>
   );
 
 describe('RuleCreateOptionsPanel', () => {
+  beforeAll(async () => {
+    await applyRuleBuilderRegistrations();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockAreAgentBuilderSkillsAvailable = true;
-    mockAlertingV2ExperimentalFeaturesEnabled = true;
     mockAgentBuilderSkillsRequirements = {
       hasAgentBuilderCapability: true,
-      isExperimentalFeaturesEnabled: true,
     };
   });
 
@@ -56,7 +54,10 @@ describe('RuleCreateOptionsPanel', () => {
     renderPanel();
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /no rules yet\. let's get started!/i })
+      screen.getByRole('heading', {
+        level: 2,
+        name: /no universal rules yet\. let's get started!/i,
+      })
     ).toBeInTheDocument();
   });
 
@@ -76,19 +77,11 @@ describe('RuleCreateOptionsPanel', () => {
     expect(onCreateWithAgent).toHaveBeenCalledTimes(1);
   });
 
-  it('renders an experimental badge with the enabled agent card', () => {
+  it('renders the agent card without an experimental badge', () => {
     renderPanel();
 
-    expect(screen.getByTestId('createWithAgentExperimentalBadge')).toHaveTextContent(
-      'Experimental'
-    );
-  });
-
-  it('does not render the agent card when Alerting V2 experimental features are disabled', () => {
-    mockAlertingV2ExperimentalFeaturesEnabled = false;
-    renderPanel();
-
-    expect(screen.queryByTestId('createWithAgentCard')).not.toBeInTheDocument();
+    expect(screen.getByTestId('createWithAgentCard')).toBeInTheDocument();
+    expect(screen.queryByTestId('createWithAgentExperimentalBadge')).not.toBeInTheDocument();
   });
 
   it('renders the rule builder divider between the second and third options', () => {
@@ -104,19 +97,18 @@ describe('RuleCreateOptionsPanel', () => {
     expect(screen.getByText('Threshold rule')).toBeInTheDocument();
   });
 
-  it('calls onCreateThresholdRule when the "Threshold rule" card is clicked', () => {
+  it('calls onCreateBuilderRule when the "Threshold rule" card is clicked', () => {
     renderPanel();
 
     fireEvent.click(screen.getByTestId('createThresholdRuleCard'));
 
-    expect(onCreateThresholdRule).toHaveBeenCalledTimes(1);
+    expect(onCreateBuilderRule).toHaveBeenCalledWith('threshold');
   });
 
   it('renders the agent card disabled and does not fire onCreateWithAgent when agent builder is unavailable', () => {
     mockAreAgentBuilderSkillsAvailable = false;
     mockAgentBuilderSkillsRequirements = {
       hasAgentBuilderCapability: false,
-      isExperimentalFeaturesEnabled: true,
     };
     renderPanel();
 
@@ -132,7 +124,6 @@ describe('RuleCreateOptionsPanel', () => {
     mockAreAgentBuilderSkillsAvailable = false;
     mockAgentBuilderSkillsRequirements = {
       hasAgentBuilderCapability: false,
-      isExperimentalFeaturesEnabled: true,
     };
     renderPanel();
 
@@ -145,7 +136,6 @@ describe('RuleCreateOptionsPanel', () => {
     mockAreAgentBuilderSkillsAvailable = false;
     mockAgentBuilderSkillsRequirements = {
       hasAgentBuilderCapability: false,
-      isExperimentalFeaturesEnabled: true,
     };
     render(
       <I18nProvider>
@@ -153,7 +143,7 @@ describe('RuleCreateOptionsPanel', () => {
           layout="vertical"
           onCreateEsqlRule={onCreateEsqlRule}
           onCreateWithAgent={onCreateWithAgent}
-          onCreateThresholdRule={onCreateThresholdRule}
+          onCreateBuilderRule={onCreateBuilderRule}
         />
       </I18nProvider>
     );
@@ -167,46 +157,55 @@ describe('RuleCreateOptionsPanel', () => {
     fireEvent.mouseOver(agentCard);
     expect(await screen.findByText(/Agent Builder: Read/)).toBeInTheDocument();
   });
+
+  describe('vertical (flyout) layout sequence card', () => {
+    const renderVertical = (withSequence: boolean) =>
+      render(
+        <I18nProvider>
+          <RuleCreateOptionsPanel
+            layout="vertical"
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateWithAgent={onCreateWithAgent}
+            onCreateBuilderRule={onCreateBuilderRule}
+            onBuildSequence={withSequence ? onBuildSequence : undefined}
+          />
+        </I18nProvider>
+      );
+
+    it('renders the card with an Experimental badge and calls onBuildSequence on click', () => {
+      renderVertical(true);
+
+      expect(screen.getByTestId('createSequenceRuleExperimentalBadge')).toHaveTextContent(
+        'Experimental'
+      );
+      fireEvent.click(screen.getByTestId('createSequenceRuleCard'));
+
+      expect(onBuildSequence).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not render the card when onBuildSequence is not provided', () => {
+      renderVertical(false);
+
+      expect(screen.queryByTestId('createSequenceRuleCard')).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('getCreateWithAgentTooltipText', () => {
-  it('returns undefined when both prerequisites are met', () => {
+  it('returns undefined when the agent builder capability is present', () => {
     expect(
       getCreateWithAgentTooltipText({
         hasAgentBuilderCapability: true,
-        isExperimentalFeaturesEnabled: true,
       })
     ).toBeUndefined();
   });
 
-  it('names only the privilege when only the capability is missing', () => {
+  it('names the privilege when the capability is missing', () => {
     const tooltip = getCreateWithAgentTooltipText({
       hasAgentBuilderCapability: false,
-      isExperimentalFeaturesEnabled: true,
     });
 
     expect(tooltip).toContain('Agent Builder: Read');
     expect(tooltip).not.toContain('advanced setting');
-  });
-
-  it('names only the advanced setting when only the experimental feature is missing', () => {
-    const tooltip = getCreateWithAgentTooltipText({
-      hasAgentBuilderCapability: true,
-      isExperimentalFeaturesEnabled: false,
-    });
-
-    expect(tooltip).toContain('Elastic Agent Builder: Experimental Features');
-    expect(tooltip).toContain('advanced setting');
-    expect(tooltip).not.toContain('Agent Builder: Read');
-  });
-
-  it('names both prerequisites when neither is met', () => {
-    const tooltip = getCreateWithAgentTooltipText({
-      hasAgentBuilderCapability: false,
-      isExperimentalFeaturesEnabled: false,
-    });
-
-    expect(tooltip).toContain('Agent Builder: Read');
-    expect(tooltip).toContain('Elastic Agent Builder: Experimental Features');
   });
 });

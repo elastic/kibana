@@ -12,7 +12,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apmEnableTableSearchBar } from '@kbn/observability-plugin/common';
 import type { APIReturnType } from '@kbn/apm-api-shared';
-import { ALL_VALUE } from '@kbn/slo-schema';
+import { ALL_VALUE } from '@kbn/slo-constants';
 import type { ApmRuleType } from '@kbn/rule-data-utils';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { ApmDocumentType } from '../../../../common/document_type';
@@ -234,7 +234,7 @@ export function TransactionsTable({
   const CreateSloFlyout = useMemo(
     () =>
       sloIndicatorType && sloTransactionName
-        ? sloPlugin?.getCreateSLOFormFlyout({
+        ? (sloPlugin?.getCreateSLOFormFlyout({
             initialValues: {
               name: `APM SLO for ${serviceName} - ${sloTransactionName}`,
               indicator: {
@@ -250,7 +250,7 @@ export function TransactionsTable({
             formSettings: {
               allowedIndicatorTypes: [...APM_SLO_INDICATOR_TYPES],
             },
-          }) ?? null
+          }) ?? null)
         : null,
     [sloPlugin, sloIndicatorType, sloTransactionName, serviceName, sloEnvironment, closeFlyout]
   );

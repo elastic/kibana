@@ -5,9 +5,28 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
+import { nodeBuilder } from '@kbn/es-query';
 import { mockCaseUnifiedAttachments } from '../../mocks';
-import { createCasesClientMockArgs } from '../mocks';
-import { find, get } from './get';
+import { SECURITY_TIMELINE_ATTACHMENT_TYPE } from '../../../common';
+import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
+import { find, get, getAttachedUnifiedOnlyIds } from './get';
+import type { GetAttachedUnifiedOnlyIdsArgs } from './types';
+
+const toLegacyShaped = (so: (typeof mockCaseUnifiedAttachments)[number], id = so.id) => {
+  return {
+    ...so,
+    id,
+    attributes: {
+      ...omit(so.attributes, 'data'),
+      type: 'externalReference',
+      externalReferenceId: 'ref-1',
+      externalReferenceStorage: { type: 'elasticSearchDoc' },
+      externalReferenceAttachmentTypeId: 'unknown-third-party-type',
+      externalReferenceMetadata: null,
+    },
+  };
+};
 
 describe('get', () => {
   describe('find', () => {
@@ -53,12 +72,27 @@ describe('get', () => {
       await expect(
         find({ caseID: 'mock-id', findQueryParams: { type: [] } }, clientArgs)
       ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Failed to find attachments case id: mock-id: Error: Invalid value \\"[]\\" supplied to \\"type\\",The length of the field type is too short. Array must be of length >= 1."`
+        `"Failed to find attachments case id: mock-id: Error: type: The length of the field type is too short. Array must be of length >= 1."`
       );
     });
 
     // Type-resolution precision (leftover bucket/subtype mapping) is covered by
     // `type_filter.test.ts`; these tests only check `find` wires the filter through.
+
+    it('skips rows with no unified shape and logs a warning', async () => {
+      const [unifiedSO] = mockCaseUnifiedAttachments;
+      const legacyShapedSO = toLegacyShaped(unifiedSO, 'legacy-shaped');
+      clientArgs.services.attachmentService.find.mockResolvedValue({
+        ...emptyFindResponse,
+        total: 2,
+        saved_objects: [legacyShapedSO, unifiedSO],
+      } as never);
+
+      const res = await find({ caseID: 'mock-id-1', findQueryParams: {} }, clientArgs);
+
+      expect(res.data.map(({ id }) => id)).toEqual([unifiedSO.id]);
+      expect(clientArgs.logger.warn).toHaveBeenCalledWith(expect.stringContaining('legacy-shaped'));
+    });
 
     it('Invalid total items results in error', async () => {
       await expect(() =>
@@ -84,7 +118,7 @@ describe('get', () => {
           clientArgs
         )
       ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Failed to find attachments case id: mock-id: Error: invalid keys \\"foo\\""`
+        `"Failed to find attachments case id: mock-id: Error: Excess keys are not allowed"`
       );
     });
   });
@@ -111,6 +145,72 @@ describe('get', () => {
       ).rejects.toThrowErrorMatchingInlineSnapshot(
         `"Failed to get attachment case id: other-case attachment id: mock-attachment-1: Error: This attachment mock-attachment-1 does not exist in case other-case."`
       );
+    });
+
+    it('404s when the attachment has no unified shape', async () => {
+      clientArgs.services.attachmentService.getter.get.mockResolvedValue(
+        toLegacyShaped(attachmentSO) as never
+      );
+
+      await expect(
+        get({ caseID: 'mock-id-1', savedObjectId: attachmentSO.id }, clientArgs)
+      ).rejects.toMatchObject({
+        wrappedError: expect.objectContaining({
+          message: 'Attachment mock-attachment-1 could not be read.',
+          output: expect.objectContaining({ statusCode: 404 }),
+        }),
+      });
+    });
+  });
+
+  describe('getAttachedUnifiedOnlyIds', () => {
+    const clientArgs = createCasesClientMockArgs();
+    const casesClient = createCasesClientMock();
+    const args: GetAttachedUnifiedOnlyIdsArgs = {
+      caseId: 'case-id',
+      type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+      attachmentIds: ['timeline-1', 'timeline-2'],
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      casesClient.cases.get.mockResolvedValue({ id: 'case-id' } as never);
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValue(
+        new Set(['timeline-1'])
+      );
+    });
+
+    it('checks access to the case and returns the attached ids', async () => {
+      const res = await getAttachedUnifiedOnlyIds(args, clientArgs, casesClient);
+
+      expect(casesClient.cases.get).toHaveBeenCalledWith({ id: 'case-id', includeComments: false });
+      expect(res).toEqual(new Set(['timeline-1']));
+    });
+
+    it('limits the lookup to cases-attachments the user owns', async () => {
+      clientArgs.authorization.getAuthorizationFilter.mockResolvedValue({
+        filter: nodeBuilder.is('cases-comments.attributes.owner', 'securitySolution'),
+        ensureSavedObjectsAreAuthorized: () => {},
+        authorizedOwners: ['securitySolution'],
+      });
+
+      await getAttachedUnifiedOnlyIds(args, clientArgs, casesClient);
+
+      const [[{ filter }]] =
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mock.calls;
+      expect(JSON.stringify(filter)).toContain('cases-attachments.attributes.owner');
+      expect(JSON.stringify(filter)).not.toContain('cases-comments');
+    });
+
+    it('throws when the user cannot access the case', async () => {
+      casesClient.cases.get.mockRejectedValue(new Error('Unauthorized'));
+
+      await expect(getAttachedUnifiedOnlyIds(args, clientArgs, casesClient)).rejects.toThrow(
+        'Failed to get attached security.timeline ids for case id: case-id'
+      );
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
+      ).not.toHaveBeenCalled();
     });
   });
 });

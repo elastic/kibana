@@ -7,12 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ElasticsearchClient } from '@kbn/core/server';
+import type { IScopedClusterClient, Logger } from '@kbn/core/server';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import { EsqlService } from './esql_service';
+import { getSourcesScope } from './sources_scope';
 
 export interface BuildServerESQLCallbacksOptions {
-  client: ElasticsearchClient;
+  esClient: Pick<IScopedClusterClient, 'asCurrentUser' | 'asInternalUser'>;
+  logger: Logger;
+  /**
+   * CPS project routing for listing sources, e.g. the `SET project_routing` of the query being
+   * validated, so sources that exist only in the routed projects are known.
+   */
+  projectRouting?: string;
 }
 
 /**
@@ -23,13 +30,25 @@ export interface BuildServerESQLCallbacksOptions {
  * Kibana HTTP routes, unlike the client-side callbacks in @kbn/esql-utils.
  */
 export const buildServerESQLCallbacks = ({
-  client,
+  esClient,
+  logger,
+  projectRouting,
 }: BuildServerESQLCallbacksOptions): ESQLCallbacks => {
-  const service = new EsqlService({ client });
+  const service = new EsqlService({ client: esClient.asCurrentUser });
 
   return {
     getSources: async () => {
-      return service.getAllIndices('all');
+      return service.getAllIndices(
+        await getSourcesScope(esClient.asInternalUser, logger),
+        projectRouting
+      );
+    },
+
+    getSourcesByName: async (names) => {
+      return service.getSourcesByName(names, {
+        scope: await getSourcesScope(esClient.asInternalUser, logger),
+        projectRouting,
+      });
     },
 
     getColumnsFor: async ({ query } = { query: '' }) => {
@@ -50,11 +69,11 @@ export const buildServerESQLCallbacks = ({
     },
 
     getJoinIndices: async () => {
-      return service.getIndicesByIndexMode('lookup');
+      return service.getIndicesByIndexMode('lookup', undefined, projectRouting);
     },
 
     getTimeseriesIndices: async () => {
-      return service.getIndicesByIndexMode('time_series');
+      return service.getIndicesByIndexMode('time_series', undefined, projectRouting);
     },
 
     getViews: async () => {

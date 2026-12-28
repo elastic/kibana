@@ -24,13 +24,12 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { StepInfo } from '@kbn/workflows-yaml';
 import { deslugifyStepName } from './deslugify_step_name';
-import { getStepChipPalette } from './step_chip_palette';
+import { NodeIconChip, NodeStepIcon } from './node_icon_chip';
+import { resolveNodeChipStyle } from './resolve_node_chip_style';
 import type { RenderStepIcon } from './workflow_graph_actions_context';
-import {
-  useWorkflowsMonacoTheme,
-  WORKFLOWS_MONACO_EDITOR_THEME,
-} from '../../hooks/use_workflows_monaco_theme';
-import { getStepFamily, TypeIcon } from '../step_icons';
+import { workflowsEditorChromeOverrides } from '../../lib/workflow_monaco_layout_options';
+import { TypeIcon } from '../step_icons';
+import { getStepIconType } from '../step_icons/get_step_icon_type';
 
 export type WorkflowVisualEditorFlyoutTarget =
   | {
@@ -78,9 +77,6 @@ export function WorkflowVisualEditorFlyout({
   onMoreMenuOpen,
   renderStepIcon,
 }: WorkflowVisualEditorFlyoutProps) {
-  // Register the workflows Monaco theme so the CodeEditor below renders with
-  // the same colors as the main YAML editor.
-  useWorkflowsMonacoTheme();
   const { euiTheme } = useEuiTheme();
   const isTrigger = target.kind === 'trigger';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -92,19 +88,27 @@ export function WorkflowVisualEditorFlyout({
 
   // Display-only, mirrors workflow_graph_node.tsx: `target.stepName`/`stepInfo.stepId`
   // are raw step names and must stay untouched elsewhere (e.g. YAML lookups).
-  // Trigger labels are already human-readable (getTriggerLabel), so left as-is.
+  // Trigger labels are already human-readable (getTriggerName), so left as-is.
   const title =
     target.kind === 'step'
       ? deslugifyStepName(target.stepInfo?.stepId ?? target.stepName)
       : target.triggerLabel;
   const subtitle =
     target.kind === 'step'
-      ? target.stepInfo?.stepType ?? target.stepType
-      : `trigger / ${target.triggerType}`;
+      ? (target.stepInfo?.stepType ?? target.stepType)
+      : i18n.translate('workflowsUi.visualEditor.flyout.triggerSubtitle', {
+          defaultMessage: 'trigger / {triggerType}',
+          values: { triggerType: target.triggerType },
+        });
   const iconStepType =
     target.kind === 'step'
-      ? target.stepInfo?.stepType ?? target.stepType ?? 'package'
+      ? (target.stepInfo?.stepType ?? target.stepType ?? 'package')
       : target.triggerType;
+  const chip = resolveNodeChipStyle(euiTheme, iconStepType, isTrigger, {
+    isSuccess: false,
+    isFailed: false,
+  });
+  const iconType = getStepIconType(iconStepType);
 
   const yamlSlice = useMemo(() => {
     if (target.kind === 'trigger') return target.yamlSnippet;
@@ -119,27 +123,27 @@ export function WorkflowVisualEditorFlyout({
   const hasMoreActions = Boolean(renderMoreMenuItems);
   const hasHeaderActions = hasRunAction || hasMoreActions;
   const runDisabled = isTrigger || !canExecuteWorkflow || !isYamlValid;
-  const moreActionsLabel = i18n.translate('workflows.visualEditor.flyout.more', {
+  const moreActionsLabel = i18n.translate('workflowsUi.visualEditor.flyout.more', {
     defaultMessage: 'More actions',
   });
-  const closeLabel = i18n.translate('workflows.visualEditor.flyout.close', {
+  const closeLabel = i18n.translate('workflowsUi.visualEditor.flyout.close', {
     defaultMessage: 'Close',
   });
   const runDisabledReason = isTrigger
-    ? i18n.translate('workflows.visualEditor.flyout.runDisabledTrigger', {
+    ? i18n.translate('workflowsUi.visualEditor.flyout.runDisabledTrigger', {
         defaultMessage: 'Triggers cannot be run individually.',
       })
     : !canExecuteWorkflow
-    ? i18n.translate('workflows.visualEditor.flyout.runDisabledNoCapability', {
-        defaultMessage: 'You do not have permission to run workflows.',
-      })
-    : !isYamlValid
-    ? i18n.translate('workflows.visualEditor.flyout.runDisabledInvalidYaml', {
-        defaultMessage: 'Fix YAML errors to run this step.',
-      })
-    : i18n.translate('workflows.visualEditor.flyout.runStep', {
-        defaultMessage: 'Run step',
-      });
+      ? i18n.translate('workflowsUi.visualEditor.flyout.runDisabledNoCapability', {
+          defaultMessage: 'You do not have permission to run workflows.',
+        })
+      : !isYamlValid
+        ? i18n.translate('workflowsUi.visualEditor.flyout.runDisabledInvalidYaml', {
+            defaultMessage: 'Fix YAML errors to run this step.',
+          })
+        : i18n.translate('workflowsUi.visualEditor.flyout.runStep', {
+            defaultMessage: 'Run step',
+          });
 
   return (
     <div
@@ -149,9 +153,9 @@ export function WorkflowVisualEditorFlyout({
         display: 'flex',
         flexDirection: 'column',
         background: euiTheme.colors.backgroundBasePlain,
-        borderRadius: 8,
+        borderRadius: euiTheme.border.radius.panel,
         overflow: 'hidden',
-        border: `1px solid ${euiTheme.colors.borderBasePlain}`,
+        border: euiTheme.border.thin,
       }}
     >
       <div
@@ -161,7 +165,7 @@ export function WorkflowVisualEditorFlyout({
           display: 'flex',
           alignItems: 'center',
           gap: 16,
-          borderBottom: `1px solid ${euiTheme.colors.borderBasePlain}`,
+          borderBottom: euiTheme.border.thin,
           flexShrink: 0,
         }}
       >
@@ -172,42 +176,26 @@ export function WorkflowVisualEditorFlyout({
           css={{ minWidth: 0, flex: '1 1 auto' }}
         >
           <EuiFlexItem grow={false}>
-            {(() => {
-              // Flyout is the editor context — no execution status, always idle.
-              const flyoutChip = getStepChipPalette(
-                euiTheme,
-                getStepFamily(iconStepType, isTrigger),
-                'none'
-              );
-              return (
-                <div
-                  css={{
-                    width: 40,
-                    height: 40,
-                    // Echoes the idle chip colours from the graph node so the
-                    // flyout header reads as the same step that was clicked.
-                    background: flyoutChip.fill,
-                    border: `1px solid ${flyoutChip.border}`,
-                    borderRadius: euiTheme.border.radius.small,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  {renderStepIcon ? (
-                    renderStepIcon({
-                      stepType: iconStepType,
-                      isTrigger,
-                      size: 'm',
-                      color: flyoutChip.icon,
-                    })
-                  ) : (
-                    <TypeIcon type={iconStepType} kind={isTrigger ? 'trigger' : 'step'} size="m" />
-                  )}
-                </div>
-              );
-            })()}
+            <NodeIconChip
+              background={chip.background}
+              border={chip.border}
+              borderRadius={euiTheme.border.radius.control}
+              useAiGradient={chip.useAiGradient}
+              size={28}
+              color={chip.iconColor}
+            >
+              <NodeStepIcon
+                iconType={iconType}
+                iconColor={chip.iconColor}
+                renderStepIcon={renderStepIcon}
+                stepType={iconStepType}
+                isTrigger={isTrigger}
+                useAiGradient={chip.useAiGradient}
+                fallback={
+                  <TypeIcon type={iconStepType} kind={isTrigger ? 'trigger' : 'step'} size="m" />
+                }
+              />
+            </NodeIconChip>
           </EuiFlexItem>
           <EuiFlexItem css={{ minWidth: 0 }}>
             <div
@@ -260,7 +248,7 @@ export function WorkflowVisualEditorFlyout({
                   size="s"
                   onClick={onRunStep}
                   isDisabled={runDisabled}
-                  aria-label={i18n.translate('workflows.visualEditor.flyout.runStep.aria', {
+                  aria-label={i18n.translate('workflowsUi.visualEditor.flyout.runStep.aria', {
                     defaultMessage: 'Run step',
                   })}
                   data-test-subj="workflowVisualEditorFlyoutRunStep"
@@ -331,6 +319,7 @@ export function WorkflowVisualEditorFlyout({
         {yamlSlice ? (
           <CodeEditor
             languageId="yaml"
+            chromeOverrides={workflowsEditorChromeOverrides}
             value={yamlSlice}
             height="100%"
             width="100%"
@@ -342,7 +331,6 @@ export function WorkflowVisualEditorFlyout({
               folding: false,
               fontSize: 12,
               renderLineHighlight: 'none',
-              theme: WORKFLOWS_MONACO_EDITOR_THEME,
               padding: { top: 12, bottom: 12 },
             }}
           />
@@ -350,7 +338,7 @@ export function WorkflowVisualEditorFlyout({
           <div css={{ padding: 16 }}>
             <EuiText size="s" color="subdued">
               <FormattedMessage
-                id="workflows.visualEditor.flyout.unavailable"
+                id="workflowsUi.visualEditor.flyout.unavailable"
                 defaultMessage="Step details unavailable. The YAML may have errors."
               />
             </EuiText>
@@ -365,7 +353,7 @@ export function WorkflowVisualEditorFlyout({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            borderTop: `1px solid ${euiTheme.colors.borderBasePlain}`,
+            borderTop: euiTheme.border.thin,
             flexShrink: 0,
             background: euiTheme.colors.backgroundBasePlain,
           }}
@@ -377,7 +365,7 @@ export function WorkflowVisualEditorFlyout({
             data-test-subj="workflowVisualEditorFlyoutOpenInYaml"
           >
             <FormattedMessage
-              id="workflows.visualEditor.flyout.openInYaml"
+              id="workflowsUi.visualEditor.flyout.openInYaml"
               defaultMessage="Open in YAML editor"
             />
           </EuiButtonEmpty>

@@ -18,11 +18,11 @@ import {
 import { type ISuggestionItem, type ICommandContext } from '../types';
 import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
-import { findAutocompleteAstPosition } from '../../../language/shared/parse_for_autocomplete_query';
+import { findNodeInCommand } from '../../definitions/utils/ast';
 import { endsWithWhitespace } from '../../definitions/utils/regex';
 
 const appendSeparatorCompletionItem: ISuggestionItem = withAutoSuggest({
-  detail: i18n.translate('kbn-esql-language.esql.definitions.appendSeparatorDoc', {
+  detail: i18n.translate('esqlLanguage.esql.definitions.appendSeparatorDoc', {
     defaultMessage:
       'The character(s) that separate the appended fields. Default to empty string ("").',
   }),
@@ -42,7 +42,7 @@ export async function autocomplete(
   const commandArgs = command.args.filter((arg) => !Array.isArray(arg) && arg.type !== 'unknown');
 
   // If cursor is inside a string literal, don't suggest anything
-  const { node } = findAutocompleteAstPosition(query, cursorPosition);
+  const { node } = findNodeInCommand(command, cursorPosition);
 
   if (node?.type === 'literal' && node.literalType === 'keyword') {
     return [];
@@ -52,7 +52,7 @@ export async function autocomplete(
   if (commandArgs.length === 1 && endsWithWhitespace(innerText)) {
     return buildConstantsDefinitions(
       ['"%{firstWord}"'],
-      i18n.translate('kbn-esql-language.esql.autocomplete.aPatternString', {
+      i18n.translate('esqlLanguage.esql.autocomplete.aPatternString', {
         defaultMessage: 'A pattern string',
       }),
       {

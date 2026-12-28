@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type {
@@ -30,7 +30,13 @@ export interface ResponseMessageProps {
   conversationAttachments?: VersionedAttachment[];
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
+  executionId?: string;
   executionTerminatedEvent?: ExecutionTerminatedEvent;
+  /** Keeps the action icons visible; otherwise they show while `isActive`. */
+  isLatest: boolean;
+  /** True while the reply is hovered or has keyboard focus. */
+  isActive: boolean;
+  startedAt: string;
 }
 
 export const ResponseMessage: React.FC<ResponseMessageProps> = ({
@@ -40,9 +46,15 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
   conversationAttachments,
   attachmentRefs,
   conversationId,
+  executionId,
   executionTerminatedEvent,
+  isLatest,
+  isActive,
+  startedAt,
 }) => {
+  const { euiTheme } = useEuiTheme();
   const hasMessage = Boolean(response.message);
+  const hasContent = hasMessage || Boolean(response.structured_output);
 
   const showStreamingText = isLoading && hasMessage && !response.structured_output;
   const showCompletedAnswer = !isLoading || Boolean(response.structured_output);
@@ -50,7 +62,7 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
   return (
     <EuiFlexGroup
       direction="column"
-      gutterSize="s"
+      gutterSize="xs"
       aria-label={i18n.translate('xpack.agentBuilder.response.assistantResponse', {
         defaultMessage: 'Assistant response',
       })}
@@ -82,17 +94,26 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
           )
         ) : null}
       </EuiFlexItem>
-      {!isLoading && hasMessage && (
-        <EuiFlexItem grow={false}>
+      {!isLoading && hasContent && (
+        <EuiFlexItem
+          grow={false}
+          css={css`
+            margin-block-start: ${euiTheme.size.s};
+            margin-inline-start: -${euiTheme.size.xs};
+          `}
+        >
           <ResponseActions
             content={
               response.structured_output
                 ? JSON.stringify(response.structured_output, null, 2)
                 : response.message
             }
-            isVisible
+            isVisible={isLatest || isActive}
+            startedAt={startedAt}
+            isTimeVisible={isActive}
             executionTerminatedEvent={executionTerminatedEvent}
             steps={steps}
+            executionId={executionId}
           />
         </EuiFlexItem>
       )}

@@ -15,6 +15,7 @@ import type { LogsOverviewApi, LogsOverviewProps } from './logs_overview';
 import { LogsOverview } from './logs_overview';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { buildDataTableRecord } from '@kbn/discover-utils';
+import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { setUnifiedDocViewerServices } from '../../plugin';
 import { mockUnifiedDocViewerServices } from '../../__mocks__';
 import { merge } from 'lodash';
@@ -150,6 +151,16 @@ const getCustomUnifedDocViewerServices = (params?: { showApm: boolean }) => ({
 setUnifiedDocViewerServices(
   merge(mockUnifiedDocViewerServices, getCustomUnifedDocViewerServices())
 );
+
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = mockDataGridLayout();
+});
+
+afterEach(() => {
+  restoreLayout();
+});
 
 const indexes: ObservabilityIndexes = {
   apm: {
@@ -437,6 +448,24 @@ describe('LogsOverview content breakdown', () => {
     const codeBlock = screen.queryByTestId('codeBlock');
     expect(codeBlock).toBeInTheDocument();
     expect(codeBlock?.textContent).toBe(JSON.stringify(json, null, 2));
+  });
+});
+
+describe('LogsOverview with OTel severity_text', () => {
+  it('should display the log level badge from severity_text when log.level is missing', async () => {
+    await act(async () => {
+      renderLogsOverview({
+        hit: buildHit({
+          log: { file: { path: '/logs.overview.log' } },
+          severity_text: 'ERROR',
+          'body.text': 'Payment failed',
+        }),
+      });
+    });
+
+    const badge = screen.getByTestId(/^unifiedDocViewLogsOverviewLogLevel/);
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveTextContent('ERROR');
   });
 });
 

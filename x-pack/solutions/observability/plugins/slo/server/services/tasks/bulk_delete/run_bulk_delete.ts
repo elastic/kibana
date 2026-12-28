@@ -36,7 +36,11 @@ export async function runBulkDelete(
   const promises = params.list.map(async (sloId) => {
     return limiter(async () => {
       try {
-        await deleteSLO.execute(sloId, { skipRuleDeletion: true, skipDataDeletion: true });
+        await deleteSLO.execute(sloId, {
+          skipRuleDeletion: true,
+          skipDataDeletion: true,
+          bulk: true,
+        });
       } catch (err) {
         return {
           id: sloId,
@@ -54,6 +58,11 @@ export async function runBulkDelete(
   const itemsDeletedSuccessfully = results
     .filter((result) => result.success === true)
     .map((result) => result.id);
+
+  if (itemsDeletedSuccessfully.length === 0) {
+    logger.debug('No SLO deleted successfully, skipping data and rules deletion');
+    return results;
+  }
 
   try {
     await Promise.all([

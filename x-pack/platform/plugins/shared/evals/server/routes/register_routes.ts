@@ -20,6 +20,7 @@ import { registerGetExperimentTracesRoute } from './experiments/get_experiment_t
 import { registerGetExperimentScoresRoute } from './experiments/get_experiment_scores';
 import { registerGetExperimentDatasetExamplesRoute } from './experiments/get_experiment_dataset_examples';
 import { registerGetExperimentExampleDetailsRoute } from './experiments/get_experiment_example_details';
+import { registerGetExperimentExampleTranscriptRoute } from './experiments/get_experiment_example_transcript';
 import { registerCompareExperimentsRoute } from './experiments/compare_experiments';
 import { registerGetExampleScoresRoute } from './examples/get_example_scores';
 import { registerGetTraceRoute } from './traces/get_trace';
@@ -39,6 +40,7 @@ import { registerRemoteConfigsRoutes } from './remotes/register_routes';
 import { registerGetTracingProjectsRoute } from './tracing/get_projects';
 import { registerGetProjectTracesRoute } from './tracing/get_project_traces';
 import { registerIngestScoresRoute } from './scores/ingest_scores';
+import { registerRefreshScoresRoute } from './scores/refresh_scores';
 import { registerIngestOnlineScoresRoute } from './online_scores/ingest_online_scores';
 import { registerListOnlineScoresRoute } from './online_scores/list_online_scores';
 import { registerListEvaluatorsRoute } from './evaluators/list_evaluators';
@@ -49,6 +51,7 @@ import { registerDeleteEvaluatorRoute } from './evaluators/delete_evaluator';
 import { registerEvaluateRoute } from './evaluators/evaluate';
 import { registerResolveInstrumentationRoute } from './evaluators/resolve_instrumentation';
 import { registerValidateRoute } from './evaluators/validate';
+import { registerTestEvaluatorRoute } from './evaluators/test_evaluator';
 import { registerRunExperimentRoute } from './experiments/run_experiment';
 import { registerSaveExperimentWorkflowRoute } from './experiments/save_experiment_workflow';
 import { registerPreviewExperimentRoute } from './experiments/preview_experiment';
@@ -79,6 +82,7 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerGetExperimentScoresRoute(dependencies);
   registerGetExperimentDatasetExamplesRoute(dependencies);
   registerGetExperimentExampleDetailsRoute(dependencies);
+  registerGetExperimentExampleTranscriptRoute(dependencies);
   registerCompareExperimentsRoute(dependencies);
   registerGetExampleScoresRoute(dependencies);
   registerGetTraceRoute(dependencies);
@@ -86,6 +90,7 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerGetTracingProjectsRoute(dependencies);
   registerGetProjectTracesRoute(dependencies);
   registerIngestScoresRoute(dependencies);
+  registerRefreshScoresRoute(dependencies);
   registerIngestOnlineScoresRoute(dependencies);
   registerListOnlineScoresRoute(dependencies);
   registerListDatasetsRoute(dependencies);
@@ -106,6 +111,7 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerEvaluateRoute(dependencies);
   registerResolveInstrumentationRoute(dependencies);
   registerValidateRoute(dependencies);
+  registerTestEvaluatorRoute(dependencies);
   registerGetEvaluatorRoute(dependencies);
   registerUpdateEvaluatorRoute(dependencies);
   registerDeleteEvaluatorRoute(dependencies);

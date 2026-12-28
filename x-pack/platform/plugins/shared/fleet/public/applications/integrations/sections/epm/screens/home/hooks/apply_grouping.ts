@@ -12,7 +12,7 @@ import type { PackageListItem } from '../../../../../types';
 import type { StaticPage, DynamicPage, DynamicPagePathValues } from '../../../../../constants';
 import { mapToCard } from '../card_utils';
 import type { IntegrationCardItem } from '../card_utils';
-import { INTEGRATION_GROUPS } from '../integration_groups';
+import { groupIntegrations } from '../../../../../../../services/integration_groups';
 
 interface ApplyGroupingParams {
   items: Array<PackageListItem | CustomIntegration>;
@@ -20,6 +20,7 @@ interface ApplyGroupingParams {
   getAbsolutePath: (path: string) => string;
   addBasePath: (url: string) => string;
   packageVerificationKeyId?: string;
+  canAddIntegration?: boolean;
 }
 
 interface ApplyGroupingResult {
@@ -36,46 +37,22 @@ export const applyGrouping = ({
   getAbsolutePath,
   addBasePath,
   packageVerificationKeyId,
+  canAddIntegration,
 }: ApplyGroupingParams): ApplyGroupingResult => {
-  const byGroup = new Map<string, PackageListItem[]>();
-  const ungroupedItems: Array<PackageListItem | CustomIntegration> = [];
-
-  for (const item of items) {
-    if (!isEprPackage(item)) {
-      ungroupedItems.push(item);
-      continue;
-    }
-    const groupId = item.group;
-    if (groupId && INTEGRATION_GROUPS[groupId]) {
-      const existing = byGroup.get(groupId) ?? [];
-      existing.push(item);
-      byGroup.set(groupId, existing);
-    } else {
-      ungroupedItems.push(item);
-    }
-  }
+  const eprPackages = items.filter(isEprPackage);
+  const { groups, ungrouped } = groupIntegrations(eprPackages);
+  // Custom integrations (UI links) are never grouped. Keep the input order.
+  const ungroupedEpr = new Set<PackageListItem | CustomIntegration>(ungrouped);
+  const ungroupedItems = items.filter((item) => !isEprPackage(item) || ungroupedEpr.has(item));
 
   const collectionCards: IntegrationCardItem[] = [];
 
-  for (const [groupId, groupItems] of byGroup.entries()) {
-    // Deduplicate by package name so that multi-policy-template packages count as one member.
-    const seenNames = new Set<string>();
-    const representativeItems: PackageListItem[] = [];
-    for (const item of groupItems) {
-      if (!seenNames.has(item.name)) {
-        representativeItems.push(item);
-        seenNames.add(item.name);
-      }
-    }
-
-    if (representativeItems.length < 2) {
-      // Singleton group — render as normal tiles.
-      ungroupedItems.push(...groupItems);
-      continue;
-    }
-
-    const groupConfig = INTEGRATION_GROUPS[groupId];
-
+  for (const {
+    id: groupId,
+    group: groupConfig,
+    packages: representativeItems,
+    namedPackage,
+  } of groups) {
     const memberCards = representativeItems.map((item) => ({
       ...mapToCard({
         getAbsolutePath,
@@ -83,6 +60,7 @@ export const applyGrouping = ({
         item,
         addBasePath,
         packageVerificationKeyId,
+        canAddIntegration,
       }),
       fromCollection: { groupId, title: groupConfig.title },
     }));
@@ -99,17 +77,22 @@ export const applyGrouping = ({
       ...new Set(representativeItems.flatMap((m) => (m.categories ?? []) as string[])),
     ];
 
+    // Groups without their own icon use the icon of the member named after the group (the ECS
+    // package). The card's name and version resolve the icon path, so the version must match it.
+    const iconMember =
+      groupConfig.icons.length || !namedPackage?.icons?.length ? undefined : namedPackage;
+
     const collectionCard: IntegrationCardItem = {
       id: `collection:${groupId}`,
       name: groupId,
       title: groupConfig.title,
       description: groupConfig.description,
-      icons: groupConfig.icons,
+      icons: iconMember?.icons ?? groupConfig.icons,
       // Point to the browse page: the collection detail route has been removed and both browse
       // pages override onCardClick to open the flyout. This URL acts as a safe fallback.
       url: getHref('integrations_all'),
       integration: '',
-      version: '',
+      version: iconMember?.version ?? '',
       categories,
       isCollectionCard: true,
       groupMembers: memberCards,

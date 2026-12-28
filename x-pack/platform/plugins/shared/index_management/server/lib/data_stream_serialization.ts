@@ -142,8 +142,8 @@ export function deserializeDataStream(
         Array.isArray(enabledSetting) && enabledSetting.every((p) => typeof p === 'string')
           ? enabledSetting
           : typeof enabledSetting === 'string'
-          ? [enabledSetting]
-          : [];
+            ? [enabledSetting]
+            : [];
 
       matchesFailureStoreClusterPattern = patterns.some((pattern) =>
         wildcardToRegExp(pattern).test(name)
@@ -166,8 +166,8 @@ export function deserializeDataStream(
   const resolvedIndexMode: IndexMode = isIndexMode(indexMode)
     ? indexMode
     : isLogsdbEnabled && /^logs-[^-]+-[^-]+$/.test(name)
-    ? LOGSDB_INDEX_MODE
-    : STANDARD_INDEX_MODE;
+      ? LOGSDB_INDEX_MODE
+      : STANDARD_INDEX_MODE;
 
   const resolvedFailureStoreDefaultRetentionPeriod =
     failureStoreLifecycle?.retention_determined_by === 'default_failures_retention' &&
@@ -184,16 +184,24 @@ export function deserializeDataStream(
         index_uuid: indexUuid,
         prefer_ilm: preferILM = false,
         managed_by: managedBy,
+        ilm_policy: backingIndexIlmPolicyName,
+        index_mode: backingIndexMode,
       }: {
         index_name: string;
         index_uuid: string;
         prefer_ilm?: boolean;
         managed_by?: string;
+        ilm_policy?: string;
+        index_mode?: string;
       }) => ({
         name: indexName,
         uuid: indexUuid,
         preferILM,
         managedBy,
+        ...(backingIndexIlmPolicyName !== undefined
+          ? { ilmPolicyName: backingIndexIlmPolicyName }
+          : {}),
+        ...(backingIndexMode !== undefined ? { indexMode: backingIndexMode } : {}),
       })
     ),
     generation,

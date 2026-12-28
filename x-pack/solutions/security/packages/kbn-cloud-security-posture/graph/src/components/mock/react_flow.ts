@@ -19,7 +19,20 @@ class ResizeObserver {
   }
 
   observe(target: Element) {
-    this.callback([{ target } as globalThis.ResizeObserverEntry], this);
+    const contentRect = target.getBoundingClientRect();
+    const boxSize = [{ inlineSize: contentRect.width, blockSize: contentRect.height }];
+    this.callback(
+      [
+        {
+          target,
+          contentRect,
+          borderBoxSize: boxSize,
+          contentBoxSize: boxSize,
+          devicePixelContentBoxSize: boxSize,
+        } as globalThis.ResizeObserverEntry,
+      ],
+      this
+    );
   }
 
   unobserve() {}

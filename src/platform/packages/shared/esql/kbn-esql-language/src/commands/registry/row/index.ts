@@ -10,13 +10,13 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import type { ICommandContext } from '../types';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { columnsAfter } from './columns_after';
 import { summary } from './summary';
 
 const rowCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
-  validate,
+  validate: validateCommandArguments,
   columnsAfter,
   summary,
 };
@@ -27,7 +27,7 @@ export const rowCommand = {
   metadata: {
     type: 'source' as const,
     subquerySource: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.rowDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.rowDoc', {
       defaultMessage:
         'Produces a row with one or more columns with values that you specify. This can be useful for testing.',
     }),

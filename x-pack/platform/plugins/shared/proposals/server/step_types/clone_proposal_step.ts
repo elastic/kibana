@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { cloneProposalStepCommonDefinition } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
@@ -14,9 +15,11 @@ import { toStepError } from './to_step_error';
 
 export const getCloneProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
   privileges,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   privileges: ProposalPrivilegesChecker;
 }) =>
   createServerStepDefinition({
@@ -24,16 +27,18 @@ export const getCloneProposalStepDefinition = ({
     handler: async (context) => {
       try {
         const input = parseStepInput(cloneProposalStepCommonDefinition.inputSchema, context.input);
-        const spaceId = context.contextManager.getContext().workflow.spaceId;
+        const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
 
-        await privileges.assertCanManage(context.contextManager.getFakeRequest());
+        await privileges.assertCanManage(request);
 
         const proposalId = await getProposalsService().clone(
           {
             id: input.proposalId,
             executionError: input.executionError,
           },
-          spaceId
+          spaceId,
+          context.contextManager.getFakeRequest()
         );
 
         context.logger.debug(`Proposal ${input.proposalId} was superseded by ${proposalId}`);

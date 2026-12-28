@@ -40,7 +40,7 @@ const makeRow = (id: string): AlertEpisode =>
     first_timestamp: '2024-01-01T00:00:00Z',
     last_timestamp: '2024-01-01T00:01:00Z',
     duration: 60000,
-  } as AlertEpisode);
+  }) as AlertEpisode;
 
 describe('RelatedAlertEpisodesList', () => {
   it('renders one row per episode', () => {
@@ -75,7 +75,7 @@ describe('RelatedAlertEpisodesList', () => {
     );
 
     // Short id instead of the full uuid, since there is no rule name to show.
-    expect(screen.getByText('Episode')).toBeInTheDocument();
+    expect(screen.getByText('Alert')).toBeInTheDocument();
     expect(screen.getByTestId('relatedAlertEpisodeShortId')).toHaveTextContent('ep-miss');
   });
 

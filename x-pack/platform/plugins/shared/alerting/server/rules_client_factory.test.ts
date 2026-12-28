@@ -195,6 +195,7 @@ describe('RulesClientFactory', () => {
         spaceId: 'default',
         namespace: 'default',
         getUserName: expect.any(Function),
+        getProfileUid: expect.any(Function),
         changeTrackingService: scopedChangeTrackingService,
         getActionsClient: expect.any(Function),
         getEventLogClient: expect.any(Function),
@@ -277,6 +278,7 @@ describe('RulesClientFactory', () => {
         spaceId: 'default',
         namespace: 'default',
         getUserName: expect.any(Function),
+        getProfileUid: expect.any(Function),
         changeTrackingService: scopedChangeTrackingService,
         createAPIKey: expect.any(Function),
         internalSavedObjectsRepository: rulesClientFactoryParams.internalSavedObjectsRepository,
@@ -323,6 +325,33 @@ describe('RulesClientFactory', () => {
     } as unknown as AuthenticatedUser);
     const userNameResult = await constructorCall.getUserName();
     expect(userNameResult).toEqual('bob');
+  });
+
+  test('getProfileUid() returns null when security is disabled', async () => {
+    const factory = new RulesClientFactory();
+    factory.initialize(rulesClientFactoryParams);
+    await factory.create(mockRouter.createKibanaRequest(), savedObjectsService);
+    const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+
+    const profileUidResult = await constructorCall.getProfileUid();
+    expect(profileUidResult).toEqual(null);
+  });
+
+  test('getProfileUid() returns the profile uid when security is enabled', async () => {
+    const factory = new RulesClientFactory();
+    factory.initialize({
+      ...rulesClientFactoryParams,
+      securityService,
+    });
+    await factory.create(mockRouter.createKibanaRequest(), savedObjectsService);
+    const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+
+    securityService.authc.getCurrentUser.mockReturnValueOnce({
+      username: 'bob',
+      profile_uid: 'u_profile_1',
+    } as unknown as AuthenticatedUser);
+    const profileUidResult = await constructorCall.getProfileUid();
+    expect(profileUidResult).toEqual('u_profile_1');
   });
 
   test('getActionsClient() returns ActionsClient', async () => {
@@ -376,7 +405,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn().mockResolvedValueOnce({
+      grantOrClone: jest.fn().mockResolvedValueOnce({
         api_key: 'uiam-key',
         id: 'uiam-id',
         name: 'uiam-name',
@@ -389,7 +418,7 @@ describe('RulesClientFactory', () => {
     const createAPIKeyResult = await constructorCall.createAPIKey('test');
 
     expect(createAPIKeyResult).toEqual({ apiKeysEnabled: false });
-    expect(uiamApiKeys.grant).toHaveBeenCalledWith(expect.any(Object), {
+    expect(uiamApiKeys.grantOrClone).toHaveBeenCalledWith(expect.any(Object), {
       name: 'uiam-test',
     });
     expect(uiamApiKeys.invalidate).toHaveBeenCalledWith(expect.any(Object), {
@@ -397,7 +426,7 @@ describe('RulesClientFactory', () => {
     });
   });
 
-  test('createAPIKey() returns { apiKeysEnabled: false } when UIAM grant returns null and ES grant returns null', async () => {
+  test('createAPIKey() returns { apiKeysEnabled: false } when UIAM copy returns null and ES grant returns null', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -413,7 +442,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn().mockResolvedValueOnce(null),
+      grantOrClone: jest.fn().mockResolvedValueOnce(null),
       invalidate: jest.fn(),
     };
     securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -422,14 +451,14 @@ describe('RulesClientFactory', () => {
     const createAPIKeyResult = await constructorCall.createAPIKey('test');
 
     expect(createAPIKeyResult).toEqual({ apiKeysEnabled: false });
-    expect(uiamApiKeys.grant).toHaveBeenCalledWith(expect.any(Object), {
+    expect(uiamApiKeys.grantOrClone).toHaveBeenCalledWith(expect.any(Object), {
       name: 'uiam-test',
     });
     expect(securityService.authc.apiKeys.grantAsInternalUser).toHaveBeenCalled();
     expect(uiamApiKeys.invalidate).not.toHaveBeenCalled();
   });
 
-  test('createAPIKey() logs an error and returns ES API key when uiam.grant returns null but grantAsInternalUser succeeds', async () => {
+  test('createAPIKey() logs an error and returns ES API key when uiam.grantOrClone returns null but grantAsInternalUser succeeds', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -445,7 +474,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn().mockResolvedValueOnce(null),
+      grantOrClone: jest.fn().mockResolvedValueOnce(null),
       invalidate: jest.fn(),
     };
     securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -466,12 +495,12 @@ describe('RulesClientFactory', () => {
       'Failed to create UIAM API key for alerting rule : test: Failed to create a Cloud API key for alerting rule : test',
       expect.objectContaining({ tags: expect.any(Array) })
     );
-    expect(uiamApiKeys.grant).toHaveBeenCalledWith(expect.any(Object), {
+    expect(uiamApiKeys.grantOrClone).toHaveBeenCalledWith(expect.any(Object), {
       name: 'uiam-test',
     });
   });
 
-  test('createAPIKey() logs an error and returns ES API key when uiam.grant throws but grantAsInternalUser succeeds', async () => {
+  test('createAPIKey() logs an error and returns ES API key when uiam.grantOrClone throws but grantAsInternalUser succeeds', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -488,7 +517,7 @@ describe('RulesClientFactory', () => {
 
     const uiamError = new Error('UIAM service unavailable');
     const uiamApiKeys = {
-      grant: jest.fn().mockRejectedValueOnce(uiamError),
+      grantOrClone: jest.fn().mockRejectedValueOnce(uiamError),
       invalidate: jest.fn(),
     };
     securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -512,12 +541,12 @@ describe('RulesClientFactory', () => {
         error: expect.objectContaining({ stack_trace: uiamError.stack }),
       })
     );
-    expect(uiamApiKeys.grant).toHaveBeenCalledWith(expect.any(Object), {
+    expect(uiamApiKeys.grantOrClone).toHaveBeenCalledWith(expect.any(Object), {
       name: 'uiam-test',
     });
   });
 
-  test('createAPIKey() logs an error and does not call uiam.grant when shouldGrantUiam is true but request has no authorization header', async () => {
+  test('createAPIKey() logs an error and does not call uiam.grantOrClone when shouldGrantUiam is true but request has no authorization header', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -531,7 +560,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn(),
+      grantOrClone: jest.fn(),
       invalidate: jest.fn(),
     };
     securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -552,10 +581,10 @@ describe('RulesClientFactory', () => {
       'Failed to create UIAM API key for alerting rule : test: Invalid or missing UIAM credentials',
       expect.objectContaining({ tags: expect.any(Array) })
     );
-    expect(uiamApiKeys.grant).not.toHaveBeenCalled();
+    expect(uiamApiKeys.grantOrClone).not.toHaveBeenCalled();
   });
 
-  test('createAPIKey() logs an error and does not call uiam.grant when shouldGrantUiam is true but request has non-UIAM credentials', async () => {
+  test('createAPIKey() logs an error and does not call uiam.grantOrClone when shouldGrantUiam is true but request has non-UIAM credentials', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -573,7 +602,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn(),
+      grantOrClone: jest.fn(),
       invalidate: jest.fn(),
     };
     securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -594,7 +623,7 @@ describe('RulesClientFactory', () => {
       'Failed to create UIAM API key for alerting rule : test: Invalid or missing UIAM credentials',
       expect.objectContaining({ tags: expect.any(Array) })
     );
-    expect(uiamApiKeys.grant).not.toHaveBeenCalled();
+    expect(uiamApiKeys.grantOrClone).not.toHaveBeenCalled();
   });
 
   describe('createAPIKey() when apiKeyType is uiam', () => {
@@ -614,14 +643,14 @@ describe('RulesClientFactory', () => {
       return jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
     };
 
-    test('throws when uiam.grant throws a generic error', async () => {
+    test('throws when uiam.grantOrClone throws a generic error', async () => {
       const requestWithUiam = mockRouter.createKibanaRequest({
         headers: { authorization: 'ApiKey essu_uiam_api_key' },
       });
       const constructorCall = await initializeUiamFactory(requestWithUiam);
 
       const uiamApiKeys = {
-        grant: jest.fn().mockRejectedValueOnce(new Error('UIAM service unavailable')),
+        grantOrClone: jest.fn().mockRejectedValueOnce(new Error('UIAM service unavailable')),
         invalidate: jest.fn(),
       };
       securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -632,14 +661,14 @@ describe('RulesClientFactory', () => {
       expect(securityService.authc.apiKeys.grantAsInternalUser).not.toHaveBeenCalled();
     });
 
-    test('throws when uiam.grant returns null', async () => {
+    test('throws when uiam.grantOrClone returns null', async () => {
       const requestWithUiam = mockRouter.createKibanaRequest({
         headers: { authorization: 'ApiKey essu_uiam_api_key' },
       });
       const constructorCall = await initializeUiamFactory(requestWithUiam);
 
       const uiamApiKeys = {
-        grant: jest.fn().mockResolvedValueOnce(null),
+        grantOrClone: jest.fn().mockResolvedValueOnce(null),
         invalidate: jest.fn(),
       };
       securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -659,7 +688,7 @@ describe('RulesClientFactory', () => {
       const constructorCall = await initializeUiamFactory(requestWithNonUiamAuth);
 
       const uiamApiKeys = {
-        grant: jest.fn(),
+        grantOrClone: jest.fn(),
         invalidate: jest.fn(),
       };
       securityService.authc.apiKeys.uiam = uiamApiKeys as never;
@@ -676,7 +705,120 @@ describe('RulesClientFactory', () => {
         result: { api_key: '123', id: 'abc', name: '' },
       });
       expect(createAPIKeyResult).not.toHaveProperty('uiamResult');
-      expect(uiamApiKeys.grant).not.toHaveBeenCalled();
+      expect(uiamApiKeys.grantOrClone).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createAPIKey() for a UIAM service account', () => {
+    const serviceAccountRequest = () =>
+      mockRouter.createKibanaRequest({
+        headers: { authorization: 'Bearer essu_service_account_token' },
+      });
+
+    const initializeFactory = async (
+      request: ReturnType<typeof mockRouter.createKibanaRequest>,
+      shouldGrantUiam = true
+    ) => {
+      const factory = new RulesClientFactory();
+      factory.initialize({
+        ...rulesClientFactoryParams,
+        securityService,
+        securityPluginSetup,
+        securityPluginStart,
+        shouldGrantUiam,
+        apiKeyType: ApiKeyType.ES,
+      });
+      await factory.create(request, savedObjectsService);
+      return jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+    };
+
+    beforeEach(() => {
+      securityService.authc.getPrincipal.mockReturnValue({
+        type: 'service_account',
+        serviceAccountId: 'sa-id',
+        variant: 'uiam',
+      });
+    });
+
+    test('grants only a UIAM API key, even when apiKeyType is es', async () => {
+      const constructorCall = await initializeFactory(serviceAccountRequest());
+      const uiamApiKeys = {
+        grantOrClone: jest
+          .fn()
+          .mockResolvedValueOnce({ id: 'uiam-id', name: 'uiam-test', api_key: 'essu_key' }),
+        invalidate: jest.fn(),
+      };
+      securityService.authc.apiKeys.uiam = uiamApiKeys as never;
+
+      const createAPIKeyResult = await constructorCall.createAPIKey('test');
+
+      expect(createAPIKeyResult).toEqual({
+        apiKeysEnabled: true,
+        uiamResult: { id: 'uiam-id', name: 'uiam-test', api_key: 'essu_key' },
+      });
+      expect(createAPIKeyResult).not.toHaveProperty('result');
+      expect(uiamApiKeys.grantOrClone).toHaveBeenCalledWith(expect.anything(), {
+        name: 'uiam-test',
+      });
+      expect(securityService.authc.apiKeys.grantAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    test('rethrows the UIAM copy error instead of falling back to an ES API key', async () => {
+      const constructorCall = await initializeFactory(serviceAccountRequest());
+      const refusal = new Error('Unable to grant an API key for service account [sa-id]');
+      securityService.authc.apiKeys.uiam = {
+        grantOrClone: jest.fn().mockRejectedValueOnce(refusal),
+        invalidate: jest.fn(),
+      } as never;
+
+      await expect(constructorCall.createAPIKey('test')).rejects.toBe(refusal);
+      expect(securityService.authc.apiKeys.grantAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    test('throws when uiam.grantOrClone returns null', async () => {
+      const constructorCall = await initializeFactory(serviceAccountRequest());
+      securityService.authc.apiKeys.uiam = {
+        grantOrClone: jest.fn().mockResolvedValueOnce(null),
+        invalidate: jest.fn(),
+      } as never;
+
+      await expect(constructorCall.createAPIKey('test')).rejects.toThrowErrorMatchingInlineSnapshot(
+        `"Failed to create a Cloud API key for alerting rule : test"`
+      );
+      expect(securityService.authc.apiKeys.grantAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    test('throws when UIAM is not enabled', async () => {
+      const constructorCall = await initializeFactory(serviceAccountRequest(), false);
+
+      await expect(constructorCall.createAPIKey('test')).rejects.toThrowErrorMatchingInlineSnapshot(
+        `"Failed to create UIAM API key for alerting rule : test: UIAM is not enabled"`
+      );
+      expect(securityService.authc.apiKeys.grantAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    test('keeps the ES grant for an Elasticsearch service account', async () => {
+      securityService.authc.getPrincipal.mockReturnValue({
+        type: 'service_account',
+        serviceAccountId: 'elastic/sa',
+        variant: 'stack',
+      });
+      const constructorCall = await initializeFactory(
+        mockRouter.createKibanaRequest({ headers: { authorization: 'Bearer es_token' } })
+      );
+      const uiamApiKeys = { grantOrClone: jest.fn(), invalidate: jest.fn() };
+      securityService.authc.apiKeys.uiam = uiamApiKeys as never;
+      securityService.authc.apiKeys.grantAsInternalUser.mockResolvedValueOnce({
+        api_key: '123',
+        id: 'abc',
+        name: '',
+      });
+
+      await expect(constructorCall.createAPIKey('test')).resolves.toEqual({
+        apiKeysEnabled: true,
+        result: { api_key: '123', id: 'abc', name: '' },
+      });
+      expect(uiamApiKeys.grantOrClone).not.toHaveBeenCalled();
     });
   });
 
@@ -775,7 +917,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn().mockResolvedValueOnce({
+      grantOrClone: jest.fn().mockResolvedValueOnce({
         api_key: 'uiam-key',
         id: 'uiam-id',
         name: 'uiam-name',
@@ -1234,7 +1376,7 @@ describe('RulesClientFactory', () => {
     });
   });
 
-  test('cloneAPIKey grants a fresh UIAM key (no ES clone) when the request carries a UIAM credential', async () => {
+  test('cloneAPIKey copies the UIAM key (no ES clone) when the request carries a UIAM credential', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -1251,7 +1393,7 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn().mockResolvedValueOnce({
+      grantOrClone: jest.fn().mockResolvedValueOnce({
         api_key: 'uiam-key',
         id: 'uiam-id',
         name: 'uiam-name',
@@ -1262,7 +1404,9 @@ describe('RulesClientFactory', () => {
 
     const result = await constructorCall.cloneAPIKey('test');
 
-    expect(uiamApiKeys.grant).toHaveBeenCalledWith(expect.any(Object), { name: 'uiam-test' });
+    expect(uiamApiKeys.grantOrClone).toHaveBeenCalledWith(expect.any(Object), {
+      name: 'uiam-test',
+    });
     expect(securityService.authc.apiKeys.cloneAsInternalUser).not.toHaveBeenCalled();
     expect(result).toEqual({
       apiKeysEnabled: true,
@@ -1271,7 +1415,7 @@ describe('RulesClientFactory', () => {
     expect(result).not.toHaveProperty('result');
   });
 
-  test('cloneAPIKey throws when the UIAM grant returns no key for a UIAM request', async () => {
+  test('cloneAPIKey throws when the UIAM copy returns no key for a UIAM request', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
       ...rulesClientFactoryParams,
@@ -1288,13 +1432,13 @@ describe('RulesClientFactory', () => {
     const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
 
     const uiamApiKeys = {
-      grant: jest.fn().mockResolvedValueOnce(null),
+      grantOrClone: jest.fn().mockResolvedValueOnce(null),
       invalidate: jest.fn(),
     };
     securityService.authc.apiKeys.uiam = uiamApiKeys as never;
 
     await expect(constructorCall.cloneAPIKey('test')).rejects.toThrow(
-      'Failed to grant UIAM API key for cloned alerting rule'
+      'Failed to copy UIAM API key for cloned alerting rule'
     );
     expect(securityService.authc.apiKeys.cloneAsInternalUser).not.toHaveBeenCalled();
   });
@@ -1427,7 +1571,7 @@ describe('RulesClientFactory', () => {
       const constructorCall = await setupFactory({ shouldGrantUiam: true });
       const uiamInvalidate = jest.fn().mockResolvedValueOnce({});
       securityService.authc.apiKeys.uiam = {
-        grant: jest.fn(),
+        grantOrClone: jest.fn(),
         invalidate: uiamInvalidate,
       } as never;
 
@@ -1444,7 +1588,7 @@ describe('RulesClientFactory', () => {
       const constructorCall = await setupFactory({ shouldGrantUiam: true });
       const uiamInvalidate = jest.fn();
       securityService.authc.apiKeys.uiam = {
-        grant: jest.fn(),
+        grantOrClone: jest.fn(),
         invalidate: uiamInvalidate,
       } as never;
 

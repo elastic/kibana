@@ -1,14 +1,14 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Uncommon Process Table Component rendering it renders the default Uncommon process table 1`] = `
+.c0 {
+  position: relative;
+}
+
 .c1 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c0 {
-  position: relative;
 }
 
 .c2 tbody th,
@@ -174,7 +174,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
     data-test-subj="paginated-basic-table"
   >
     <div
-      class="emotion-euiContainerCSS"
+      class="euiTable__wrapper emotion-euiContainerCSS"
     >
       <table
         class="euiTable emotion-euiTable-fixed-uncompressed-hasBackground-desktop"
@@ -371,7 +371,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         root
@@ -429,11 +429,11 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         <a
-                          class="euiLink emotion-euiLink-primary"
+                          class="euiLink emotion-euiLink-text"
                           data-test-subj="host-details-button"
                           href="/name/hello-world/events?identityFields=(host.name:hello-world)"
                           rel="noreferrer"
@@ -472,7 +472,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         root
@@ -530,11 +530,11 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         <a
-                          class="euiLink emotion-euiLink-primary"
+                          class="euiLink emotion-euiLink-text"
                           data-test-subj="host-details-button"
                           href="/name/hello-world/events?identityFields=(host.name:hello-world)"
                           rel="noreferrer"
@@ -550,11 +550,11 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         <a
-                          class="euiLink emotion-euiLink-primary"
+                          class="euiLink emotion-euiLink-text"
                           data-test-subj="host-details-button"
                           href="/name/hello-world-2/events?identityFields=(host.name:hello-world-2)"
                           rel="noreferrer"
@@ -593,7 +593,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         Evan
@@ -678,7 +678,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         Evan
@@ -736,11 +736,11 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         <a
-                          class="euiLink emotion-euiLink-primary"
+                          class="euiLink emotion-euiLink-text"
                           data-test-subj="host-details-button"
                           href="/name/hello-world/events?identityFields=(host.name:hello-world)"
                           rel="noreferrer"
@@ -756,11 +756,11 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         <a
-                          class="euiLink emotion-euiLink-primary"
+                          class="euiLink emotion-euiLink-text"
                           data-test-subj="host-details-button"
                           href="/name/hello-world-2/events?identityFields=(host.name:hello-world-2)"
                           rel="noreferrer"
@@ -799,7 +799,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
                 >
                   <div>
                     <div
-                      class="euiPopover emotion-euiPopover-inline-block"
+                      style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                     >
                       <div>
                         Evan
@@ -839,6 +839,7 @@ exports[`Uncommon Process Table Component rendering it renders the default Uncom
               Rows per page: 10
             </span>
             <span
+              aria-hidden="true"
               color="inherit"
               data-euiicon-type="chevronSingleDown"
             />

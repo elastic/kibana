@@ -8,8 +8,11 @@
  */
 
 export type {
+  ChangePointGridAggregationFunction,
+  ChangePointGridConfiguration,
+  ChangePointGridEsqlConfiguration,
+  ChangePointGridFormConfiguration,
   DataTableRecord,
-  DataTableColumnsMeta,
   EsHitRecord,
   IgnoredReason,
   ShouldShowFieldInTableHandler,

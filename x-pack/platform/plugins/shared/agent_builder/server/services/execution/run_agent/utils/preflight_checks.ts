@@ -6,18 +6,22 @@
  */
 
 import { createBadRequestError } from '@kbn/agent-builder-common/base/errors';
-import type { ConverseInput, TimelineEvent } from '@kbn/agent-builder-common';
+import type { ConverseInput } from '@kbn/agent-builder-common';
 import { pendingPromptRequest } from '@kbn/agent-builder-common';
+import type { ContextTimelineEvent } from './context_timeline';
 
 export const ensureValidInput = ({
   input,
   timeline,
+  allowResume = true,
 }: {
   input: ConverseInput;
-  timeline: TimelineEvent[];
+  timeline: ContextTimelineEvent[];
+  /** When false, a paused conversation takes standard input: the run does not resume it. */
+  allowResume?: boolean;
 }) => {
   // The single definition of "paused": an unanswered prompt_requested as the last terminal.
-  const pending = pendingPromptRequest(timeline);
+  const pending = allowResume ? pendingPromptRequest(timeline) : undefined;
   const pendingPrompts =
     pending?.data.outcome.type === 'prompt_requested' ? pending.data.outcome.prompts : [];
 
@@ -39,9 +43,13 @@ export const ensureValidInput = ({
   }
 };
 
-const hasStandardInput = (input: ConverseInput): boolean => {
-  return input.message !== undefined || (input.attachments?.length ?? 0) > 0;
-};
+/** Whether the input opens a round: a non-blank message, or at least one attachment. */
+export const hasStandardInput = ({ message, attachments }: ConverseInput): boolean =>
+  Boolean(message?.trim()) || (attachments?.length ?? 0) > 0;
+
+/** Whether the input answers at least one prompt. */
+export const hasPromptResponses = ({ prompts }: ConverseInput): boolean =>
+  prompts !== undefined && Object.keys(prompts).length > 0;
 
 const hasPromptResponse = (promptId: string, input: ConverseInput): boolean => {
   return input.prompts !== undefined && Object.keys(input.prompts).includes(promptId);

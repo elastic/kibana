@@ -6,8 +6,7 @@
  */
 
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, screen } from '@testing-library/react';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 
 import type { UseGetCase } from '../../containers/use_get_case';
@@ -20,18 +19,18 @@ import { useGetCase } from '../../containers/use_get_case';
 import { CaseViewTabs } from './case_view_tabs';
 import { caseData, defaultGetCase } from './mocks';
 import { useGetCaseFileStats } from '../../containers/use_get_case_file_stats';
-import { useCaseObservables } from './use_case_observables';
+import { useGetSimilarCases } from '../../containers/use_get_similar_cases';
 
 jest.mock('../../containers/use_get_case');
+jest.mock('../../containers/use_get_similar_cases');
 jest.mock('../../common/navigation/hooks');
 jest.mock('../../common/hooks');
 jest.mock('../../containers/use_get_case_file_stats');
-jest.mock('./use_case_observables');
 
 const useFetchCaseMock = useGetCase as jest.Mock;
 const useCaseViewNavigationMock = useCaseViewNavigation as jest.Mock;
 const useGetCaseFileStatsMock = useGetCaseFileStats as jest.Mock;
-const useGetCaseObservablesMock = useCaseObservables as jest.Mock;
+const useGetSimilarCasesMock = useGetSimilarCases as jest.Mock;
 
 const mockGetCase = (props: Partial<UseGetCase> = {}) => {
   const data = {
@@ -67,8 +66,8 @@ describe('CaseViewTabs', () => {
   });
 
   beforeEach(() => {
-    useGetCaseObservablesMock.mockReturnValue({ isLoading: false, observables: [] });
     useGetCaseFileStatsMock.mockReturnValue({ data });
+    useGetSimilarCasesMock.mockReturnValue({ data: undefined });
     mockGetCase();
   });
 
@@ -98,19 +97,17 @@ describe('CaseViewTabs', () => {
     );
   });
 
-  it('navigates to the activity tab when the activity tab is clicked', async () => {
+  it('navigates to the activity tab when the activity tab is clicked', () => {
     const navigateToCaseViewMock = useCaseViewNavigationMock().navigateToCaseView;
     renderWithTestingProviders(<CaseViewTabs {...caseProps} />, {
       wrapperProps: { license: basicLicense },
     });
 
-    await userEvent.click(await screen.findByTestId('case-view-tab-title-activity'));
+    fireEvent.click(screen.getByTestId('case-view-tab-title-activity'));
 
-    await waitFor(() => {
-      expect(navigateToCaseViewMock).toHaveBeenCalledWith({
-        detailName: caseData.id,
-        tabId: CASE_VIEW_PAGE_TABS.ACTIVITY,
-      });
+    expect(navigateToCaseViewMock).toHaveBeenCalledWith({
+      detailName: caseData.id,
+      tabId: CASE_VIEW_PAGE_TABS.ACTIVITY,
     });
   });
 
@@ -130,20 +127,33 @@ describe('CaseViewTabs', () => {
       expect(await screen.findByTestId('case-view-tab-title-similar_cases')).toBeInTheDocument();
     });
 
-    it('navigates to the similar cases tab when the similar cases tab is clicked', async () => {
+    it('navigates to the similar cases tab when the similar cases tab is clicked', () => {
       const navigateToCaseViewMock = useCaseViewNavigationMock().navigateToCaseView;
       renderWithTestingProviders(<CaseViewTabs {...caseProps} />, {
         wrapperProps: { license: platinumLicense },
       });
 
-      await userEvent.click(await screen.findByTestId('case-view-tab-title-similar_cases'));
+      fireEvent.click(screen.getByTestId('case-view-tab-title-similar_cases'));
 
-      await waitFor(() => {
-        expect(navigateToCaseViewMock).toHaveBeenCalledWith({
-          detailName: caseData.id,
-          tabId: CASE_VIEW_PAGE_TABS.SIMILAR_CASES,
-        });
+      expect(navigateToCaseViewMock).toHaveBeenCalledWith({
+        detailName: caseData.id,
+        tabId: CASE_VIEW_PAGE_TABS.SIMILAR_CASES,
       });
+    });
+
+    it.each([
+      ['an exact count as it is', { total: 12, totalRelation: 'eq' }, /^12$/],
+      ['a count that is a minimum as "N+"', { total: 10000, totalRelation: 'gte' }, /^10000\+$/],
+    ])('shows %s on the similar cases tab', async (_, similarCases, expected) => {
+      useGetSimilarCasesMock.mockReturnValue({ data: similarCases });
+
+      renderWithTestingProviders(<CaseViewTabs {...caseProps} />, {
+        wrapperProps: { license: platinumLicense },
+      });
+
+      expect(await screen.findByTestId('case-view-similar-cases-badge')).toHaveTextContent(
+        expected
+      );
     });
   });
 });

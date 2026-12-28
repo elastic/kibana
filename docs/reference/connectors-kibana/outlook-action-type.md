@@ -11,6 +11,8 @@ applies_to:
 
 The Outlook connector connects to the Microsoft Graph API and enables federated search and browsing of email in Microsoft Outlook. It uses OAuth Authorization Code flow to access the authenticated user's mailbox on their behalf.
 
+You can use this connector in **Agent Builder** and **Workflows**.
+
 ## Create connectors in {{kib}} [define-outlook-ui]
 
 You can create an Outlook connector in **{{stack-manage-app}} > {{connectors-ui}}** or when adding an Outlook data source.
@@ -61,7 +63,7 @@ Lists email messages from a mailbox folder. Supports OData filters for finer con
 Parameters:
 
 - `folderId` (optional): Folder name or ID. Well-known names: `inbox`, `sentitems`, `drafts`, `deleteditems`, `junkemail`. If not specified, fetches the full mailbox.
-- `top` (optional): Maximum number of messages (1–100, default 20).
+- `top` (optional): Maximum number of messages (1–1000, default 20).
 - `filter` (optional): OData `$filter` expression, for example `isRead eq false` or `receivedDateTime ge 2024-01-01T00:00:00Z`.
 - `orderby` (optional): OData sort expression, for example `receivedDateTime desc` (default).
 

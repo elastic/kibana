@@ -9,6 +9,7 @@
  * Get all actions with in-memory connectors
  */
 import type * as estypes from '@elastic/elasticsearch/lib/api/types';
+import { getConnectorAuthType } from '@kbn/connector-specs';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { omit } from 'lodash';
@@ -19,11 +20,16 @@ import { connectorWithExtraFindDataSchema } from '../../schemas';
 import { findConnectorsSo, searchConnectorsSo } from '../../../../data/connector';
 import type { GetAllParams, InjectExtraFindDataParams } from './types';
 import { ConnectorAuditAction, connectorAuditEvent } from '../../../../lib/audit_events';
-import { connectorFromSavedObject, isConnectorDeprecated } from '../../lib';
+import {
+  connectorFromSavedObject,
+  isConnectorDeprecated,
+  isSandboxCapableConnector,
+} from '../../lib';
 import { getAuthMode } from '../../lib/get_auth_mode';
 import type { ConnectorWithExtraFindData } from '../../types';
 import { hasInboundEventIdentityAttributes } from '../../../../inbound/event_identity';
 import { attachInboundEventsEnabled } from '../../../../inbound/inbound_events_enabled';
+import { attachOutboundActionsEnabled } from '../../../../lib/outbound_actions_enabled';
 import type { GetAllUnsecuredParams } from './types/params';
 
 interface GetAllHelperOpts {
@@ -35,11 +41,13 @@ interface GetAllHelperOpts {
   namespace?: string;
   savedObjectsClient: SavedObjectClientForFind;
   connectorTypeRegistry: ActionTypeRegistry;
+  sandboxCapableOnly?: boolean;
 }
 
 export async function getAll({
   context,
   includeSystemActions = false,
+  sandboxCapableOnly = false,
 }: GetAllParams): Promise<ConnectorWithExtraFindData[]> {
   try {
     await context.authorization.ensureAuthorized({ operation: 'get' });
@@ -63,6 +71,7 @@ export async function getAll({
     logger: context.logger,
     savedObjectsClient: context.unsecuredSavedObjectsClient,
     connectorTypeRegistry: context.actionTypeRegistry,
+    sandboxCapableOnly,
   });
 }
 
@@ -99,8 +108,14 @@ async function getAllHelper({
   namespace,
   savedObjectsClient,
   connectorTypeRegistry,
+  sandboxCapableOnly = false,
 }: GetAllHelperOpts): Promise<ConnectorWithExtraFindData[]> {
   const connectorIdsWithIdentity = new Set<string>();
+  const connectorIdsWithEventsEnabled = new Set(
+    inMemoryConnectors
+      .filter((connector) => connector.isInboundEventsEnabled === true)
+      .map((connector) => connector.id)
+  );
   const savedObjectsActions = (
     await findConnectorsSo({ savedObjectsClient, namespace })
   ).saved_objects.map((rawAction) => {
@@ -127,20 +142,47 @@ async function getAllHelper({
   }
 
   const mergedResult = [
-    ...savedObjectsActions,
-    ...(await filterInferenceConnectors(esClient, inMemoryConnectors)).map((connector) => {
-      return {
-        id: connector.id,
-        actionTypeId: connector.actionTypeId,
-        name: connector.name,
-        isPreconfigured: connector.isPreconfigured,
-        isDeprecated: isConnectorDeprecated(connector),
-        isSystemAction: connector.isSystemAction,
-        isConnectorTypeDeprecated: connectorTypeRegistry.isDeprecated(connector.actionTypeId),
-        authMode: getAuthMode(connector.authMode),
-        ...(connector.exposeConfig ? { config: connector.config } : {}),
-      };
-    }),
+    ...savedObjectsActions.filter((connector) =>
+      sandboxCapableOnly
+        ? isSandboxCapableConnector({
+            actionTypeId: connector.actionTypeId,
+            specVersion: connector.specVersion,
+            connectorId: connector.id,
+            config: connector.config,
+            actionTypeRegistry: connectorTypeRegistry,
+            logger,
+          })
+        : true
+    ),
+    ...(await filterInferenceConnectors(esClient, inMemoryConnectors))
+      // Capability uses the raw config and secrets, before exposeConfig hides the config.
+      .filter((connector) =>
+        sandboxCapableOnly
+          ? isSandboxCapableConnector({
+              actionTypeId: connector.actionTypeId,
+              connectorId: connector.id,
+              config: connector.config,
+              secrets: connector.secrets,
+              actionTypeRegistry: connectorTypeRegistry,
+              logger,
+            })
+          : true
+      )
+      .map((connector) => {
+        const authType = getConnectorAuthType(connector);
+        return {
+          id: connector.id,
+          actionTypeId: connector.actionTypeId,
+          name: connector.name,
+          isPreconfigured: connector.isPreconfigured,
+          isDeprecated: isConnectorDeprecated(connector),
+          isSystemAction: connector.isSystemAction,
+          isConnectorTypeDeprecated: connectorTypeRegistry.isDeprecated(connector.actionTypeId),
+          authMode: getAuthMode(connector.authMode),
+          ...(authType !== undefined ? { authType } : {}),
+          ...(connector.exposeConfig ? { config: connector.config } : {}),
+        };
+      }),
   ].sort((a, b) => a.name.localeCompare(b.name));
 
   const connectors = await injectExtraFindData({
@@ -151,10 +193,14 @@ async function getAllHelper({
 
   validateConnectors(connectors, logger);
 
-  return attachInboundEventsEnabled({
-    connectors,
-    connectorIdsWithIdentity,
-  });
+  return attachOutboundActionsEnabled(
+    attachInboundEventsEnabled({
+      connectors,
+      connectorIdsWithIdentity,
+      connectorIdsWithEventsEnabled,
+    }),
+    new Map(inMemoryConnectors.map((connector) => [connector.id, connector.config]))
+  );
 }
 
 const validateConnectors = (connectors: ConnectorWithExtraFindData[], logger: Logger) => {

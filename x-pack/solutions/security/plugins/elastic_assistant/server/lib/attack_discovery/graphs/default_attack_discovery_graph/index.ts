@@ -9,8 +9,10 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { Replacements } from '@kbn/elastic-assistant-common';
 import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
 import type { BaseLLM } from '@langchain/core/language_models/llms';
+import type { Document } from '@langchain/core/documents';
 import { END, START, StateGraph } from '@langchain/langgraph';
 
+import type { AttackDiscoveryTemplateCompletion } from '@kbn/discoveries';
 import {
   getGenerateNode,
   getGenerateOrEndEdge,
@@ -40,6 +42,13 @@ export interface GetDefaultAttackDiscoveryGraphParams {
   replacements?: Replacements;
   size: number;
   start?: string;
+  /** Applied to the retrieved alert documents before the graph uses them. */
+  transformRetrievedDocuments?: (documents: Document[]) => Document[];
+  /**
+   * Set when the selected connector requires an EIS prompt template.
+   * Generate and refine then send `{ template }` and skip the messages chain.
+   */
+  completeWithTemplate?: AttackDiscoveryTemplateCompletion;
 }
 
 export type DefaultAttackDiscoveryGraph = ReturnType<typeof getDefaultAttackDiscoveryGraph>;
@@ -64,6 +73,8 @@ export const getDefaultAttackDiscoveryGraph = ({
   replacements,
   size,
   start,
+  completeWithTemplate,
+  transformRetrievedDocuments,
 }: GetDefaultAttackDiscoveryGraphParams) => {
   try {
     const graphState = getDefaultGraphAnnotation({ end, filter, prompts, start });
@@ -77,6 +88,7 @@ export const getDefaultAttackDiscoveryGraph = ({
       onNewReplacements,
       replacements,
       size,
+      transformDocuments: transformRetrievedDocuments,
     });
 
     const generationSchema = getAttackDiscoveriesGenerationSchema(prompts);
@@ -87,13 +99,16 @@ export const getDefaultAttackDiscoveryGraph = ({
       getCombinedPromptFn: getCombinedAttackDiscoveryPrompt,
       generationSchema,
       responseIsHallucinated,
+      completeWithTemplate,
     });
 
     const refineNode = getRefineNode({
       llm,
       logger,
+      onRefusal: 'useUnrefined', // a refusal in refine must not discard the finished generate results
       generationSchema,
       responseIsHallucinated,
+      completeWithTemplate,
     });
 
     // get edges:

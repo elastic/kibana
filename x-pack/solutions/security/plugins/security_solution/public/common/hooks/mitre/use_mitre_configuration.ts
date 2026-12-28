@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { DEFAULT_MITRE_FRAMEWORK } from '@kbn/security-mitre-attack-common';
 import type {
   MitreEntitySummaryBuckets,
   MitreEntitySummaryCollection,
@@ -33,6 +34,13 @@ export const useMitreConfiguration = (
   // Feature flag from the mitreAttack plugin start contract: true → use managed API.
   const isManagedSourceEnabled = services.mitreAttack?.isEnabled ?? false;
 
+  // The bundled legacy blob is ATT&CK Enterprise only; refuse other frameworks rather than
+  // serving Enterprise data under another framework's name.
+  const isUnsupportedLegacyFramework =
+    !isManagedSourceEnabled &&
+    params?.framework !== undefined &&
+    params.framework !== DEFAULT_MITRE_FRAMEWORK;
+
   // Exactly one of the two queries below is enabled at a time.
   // Both produce the same MitreEntitySummaryBuckets shape, so consumers don't branch.
   const managedQuery = useFetchMitreEntitiesQuery(services.http, params ?? {}, {
@@ -42,33 +50,20 @@ export const useMitreConfiguration = (
   // Legacy path: loads the bundled blob via lazy import. Goes away when the blob is removed.
   // Only `types` is meaningful here; the blob is one framework/version with no revoked/deprecated data.
   const legacyQuery = useFetchLegacyMitreQuery(params?.types, {
-    enabled: !isManagedSourceEnabled,
+    enabled: !isManagedSourceEnabled && !isUnsupportedLegacyFramework,
   });
 
   const activeQuery = isManagedSourceEnabled ? managedQuery : legacyQuery;
 
-  // Bucket order follows the data source and is not guaranteed. Consumers that
-  // display entities must sort them explicitly for their own presentation needs.
+  // Bucket order is guaranteed by both sources: tactics ascending by position (matrix
+  // order), techniques and subtechniques ascending by name. Consumers render as-is.
 
-  // On the managed path, framework_version is undefined when the index has no documents
-  // (e.g. ES wasn't ready at startup and population hasn't run). This signal is
-  // independent of the types filter, so it remains correct even for technique- or
-  // subtechnique-only requests where the tactics bucket is intentionally empty.
-  // Treat a missing framework_version as a failure so consumers get the same error
-  // behavior (inline callout, mitreReady: false) without having to guard for this
-  // edge case themselves.
-  const isEmptyManagedResponse =
-    isManagedSourceEnabled &&
-    !managedQuery.isLoading &&
-    !managedQuery.isError &&
-    managedQuery.data?.framework_version === undefined;
-
-  if (activeQuery.isError || !activeQuery.data || isEmptyManagedResponse) {
+  if (activeQuery.isError || !activeQuery.data || isUnsupportedLegacyFramework) {
     return {
       ...EMPTY_BUCKETS,
       frameworkVersion: undefined,
-      isLoading: activeQuery.isLoading,
-      isError: activeQuery.isError || isEmptyManagedResponse,
+      isLoading: isUnsupportedLegacyFramework ? false : activeQuery.isLoading,
+      isError: activeQuery.isError || isUnsupportedLegacyFramework,
     };
   }
 

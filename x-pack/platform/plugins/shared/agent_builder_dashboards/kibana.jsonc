@@ -13,11 +13,13 @@
       "agentBuilder",
       "dashboard",
       "dashboardMarkdown",
+      "embeddable",
       "data",
       "agentBuilderSml",
       "share",
       "uiActions",
       "unifiedSearch"
-    ]
+    ],
+    "requiredBundles": ["lens"]
   }
 }

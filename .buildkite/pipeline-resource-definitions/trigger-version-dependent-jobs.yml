@@ -24,7 +24,7 @@ spec:
     spec:
       env:
         SLACK_NOTIFICATIONS_CHANNEL: '#kibana-operations-alerts'
-        KIBANA_SLACK_NOTIFICATIONS_ENABLED: 'true'
+        ELASTIC_SLACK_NOTIFICATIONS_ENABLED: 'true'
 
       allow_rebuilds: false
       branch_configuration: main
@@ -58,7 +58,7 @@ spec:
             TRIGGER_PIPELINE_SET: artifacts-staging
             MESSAGE: Daily staging build
         Trigger artifact snapshot builds:
-          cronline: 0 7 * * * America/New_York
+          cronline: 0 23 * * *
           message: Trigger artifact snapshot builds
           env:
               TRIGGER_PIPELINE_SET: artifacts-snapshot

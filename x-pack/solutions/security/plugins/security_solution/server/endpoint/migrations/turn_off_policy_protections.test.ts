@@ -10,7 +10,11 @@ import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { EndpointInternalFleetServicesInterface } from '../services/fleet';
 
-import { ALL_PRODUCT_FEATURE_KEYS } from '@kbn/security-solution-features/keys';
+import type { UpdatePackagePolicyWithId } from '@kbn/fleet-plugin/common';
+import {
+  ALL_PRODUCT_FEATURE_KEYS,
+  ProductFeatureSecurityKey,
+} from '@kbn/security-solution-features/keys';
 import { turnOffPolicyProtectionsIfNotSupported } from './turn_off_policy_protections';
 import { FleetPackagePolicyGenerator } from '../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import type { PolicyData } from '../../../common/endpoint/types';
@@ -20,10 +24,15 @@ import {
 } from '../../../common/endpoint/models/policy_config_helpers';
 import type { ProductFeaturesService } from '../../lib/product_features_service/product_features_service';
 import { createProductFeaturesServiceMock } from '../../lib/product_features_service/mocks';
-import { merge } from 'lodash';
-import { DefaultPolicyNotificationMessage } from '../../../common/endpoint/models/policy_config';
+import { cloneDeep, merge } from 'lodash';
+import {
+  DefaultPolicyNotificationMessage,
+  DefaultPolicyRuleNotificationMessage,
+} from '../../../common/endpoint/models/policy_config';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createEndpointFleetServicesFactoryMock } from '../services/fleet/endpoint_fleet_services_factory.mocks';
+import { setExportProviders } from '../../../common/endpoint/models/export_providers';
+import { validatePolicyAgainstProductFeatures } from '../../fleet_integration/handlers/validate_policy_against_product_features';
 
 describe('Turn Off Policy Protections Migration', () => {
   let esClient: ElasticsearchClient;
@@ -68,13 +77,13 @@ describe('Turn Off Policy Protections Migration', () => {
       policy.inputs[0].config.policy.value = merge(
         {},
         policy.inputs[0].config.policy.value,
-        resetCustomNotifications()
+        resetCustomNotifications(policy.inputs[0].config.policy.value)
       );
     } else if (withCustomNotifications) {
       policy.inputs[0].config.policy.value = merge(
         {},
         policy.inputs[0].config.policy.value,
-        resetCustomNotifications('custom test')
+        resetCustomNotifications(policy.inputs[0].config.policy.value, 'custom test')
       );
     }
     return policy;
@@ -113,13 +122,13 @@ describe('Turn Off Policy Protections Migration', () => {
                     }),
                     popup: expect.objectContaining({
                       behavior_protection: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       memory_protection: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       malware: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                     }),
                   }),
@@ -135,13 +144,13 @@ describe('Turn Off Policy Protections Migration', () => {
                     }),
                     popup: expect.objectContaining({
                       behavior_protection: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       memory_protection: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       malware: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                     }),
                   }),
@@ -160,16 +169,16 @@ describe('Turn Off Policy Protections Migration', () => {
                     }),
                     popup: expect.objectContaining({
                       behavior_protection: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       memory_protection: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       malware: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                       ransomware: expect.objectContaining({
-                        message: defaultNotes ? DefaultPolicyNotificationMessage : 'custom test',
+                        message: defaultNotes ? '' : 'custom test',
                       }),
                     }),
                   }),
@@ -357,10 +366,10 @@ describe('Turn Off Policy Protections Migration', () => {
         );
         expect(
           mockArguments[0].inputs[0].config.policy.value.windows.popup.memory_protection.message
-        ).toBe(DefaultPolicyNotificationMessage);
+        ).toBe('');
         expect(
           mockArguments[1].inputs[0].config.policy.value.windows.popup.memory_protection.message
-        ).toBe(DefaultPolicyNotificationMessage);
+        ).toBe('');
       });
     });
 
@@ -460,6 +469,205 @@ describe('Turn Off Policy Protections Migration', () => {
           }),
           { user: { username: 'elastic' } }
         );
+      });
+    });
+
+    describe('Registry credential hardening', () => {
+      const generatePolicyWithRegistryCredentialHardening = (
+        enabled: boolean | undefined
+      ): PolicyData => {
+        const policy = new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy();
+        const attackSurfaceReduction =
+          policy.inputs[0].config.policy.value.windows.attack_surface_reduction;
+
+        if (enabled === undefined) {
+          delete attackSurfaceReduction.registry_credential_hardening;
+        } else {
+          attackSurfaceReduction.registry_credential_hardening = { enabled };
+        }
+
+        return policy;
+      };
+
+      it('should update a policy with registry credential hardening enabled when the product feature is disabled', async () => {
+        productFeatureService = createFilteredProductFeaturesServiceMock([
+          'endpoint_registry_credential_hardening',
+        ]);
+        const policy = generatePolicyWithRegistryCredentialHardening(true);
+
+        mockPolicyListResponse({ total: 1, items: [policy] });
+
+        await callTurnOffPolicyProtections();
+
+        const mockCalls = (fleetServices.packagePolicy.bulkUpdate as jest.Mock).mock.calls;
+        expect(mockCalls.length).toBeGreaterThan(0);
+        const mockArguments = mockCalls[0][2];
+        expect(mockArguments.length).toBe(1);
+        expect(
+          mockArguments[0].inputs[0].config.policy.value.windows.attack_surface_reduction
+            .registry_credential_hardening
+        ).toEqual({ enabled: false });
+      });
+
+      it('should not update a policy with no registry credential hardening key when the product feature is disabled', async () => {
+        productFeatureService = createFilteredProductFeaturesServiceMock([
+          'endpoint_registry_credential_hardening',
+        ]);
+        const policy = generatePolicyWithRegistryCredentialHardening(undefined);
+
+        mockPolicyListResponse({ total: 1, items: [policy] });
+
+        await callTurnOffPolicyProtections();
+
+        expect(fleetServices.packagePolicy.bulkUpdate).not.toHaveBeenCalled();
+      });
+
+      it('should not update a policy with registry credential hardening disabled when the product feature is disabled', async () => {
+        productFeatureService = createFilteredProductFeaturesServiceMock([
+          'endpoint_registry_credential_hardening',
+        ]);
+        const policy = generatePolicyWithRegistryCredentialHardening(false);
+
+        mockPolicyListResponse({ total: 1, items: [policy] });
+
+        await callTurnOffPolicyProtections();
+
+        expect(fleetServices.packagePolicy.bulkUpdate).not.toHaveBeenCalled();
+      });
+
+      it('should not update a policy with registry credential hardening enabled when all features are enabled', async () => {
+        productFeatureService = createProductFeaturesServiceMock();
+        const policy = generatePolicyWithRegistryCredentialHardening(true);
+
+        mockPolicyListResponse({ total: 1, items: [policy] });
+
+        await callTurnOffPolicyProtections();
+
+        expect(fleetServices.packagePolicy.bulkUpdate).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('Essentials tier (endpointCustomNotification disabled, endpointTrustedDevices disabled)', () => {
+      beforeEach(() => {
+        productFeatureService = createProductFeaturesServiceMock(
+          ALL_PRODUCT_FEATURE_KEYS.filter(
+            (key) => key !== 'endpoint_trusted_devices' && key !== 'endpoint_custom_notification'
+          )
+        );
+      });
+
+      const generateStrippedEssentialsPolicy = () => {
+        const policy = new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy();
+        delete policy.inputs[0].config.policy.value.windows.popup.device_control;
+        delete policy.inputs[0].config.policy.value.mac.popup.device_control;
+        return policy;
+      };
+
+      it('does not update a stripped policy holding the templates the policy details UI saves', async () => {
+        const policy = generateStrippedEssentialsPolicy();
+        const policyValue = policy.inputs[0].config.policy.value;
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          policyValue[os].popup.malware.message = DefaultPolicyNotificationMessage;
+          policyValue[os].popup.memory_protection.message = DefaultPolicyRuleNotificationMessage;
+          policyValue[os].popup.behavior_protection.message = DefaultPolicyRuleNotificationMessage;
+        }
+
+        mockPolicyListResponse({ items: [policy] });
+
+        await callTurnOffPolicyProtections();
+
+        expect(fleetServices.packagePolicy.bulkUpdate).not.toHaveBeenCalled();
+      });
+
+      it('resets a custom memory message to the factory default without recreating popup.device_control', async () => {
+        const policy = generateStrippedEssentialsPolicy();
+        policy.inputs[0].config.policy.value.windows.popup.memory_protection.message = 'custom';
+
+        mockPolicyListResponse({ items: [policy] });
+
+        await callTurnOffPolicyProtections();
+
+        const mockCalls = (fleetServices.packagePolicy.bulkUpdate as jest.Mock).mock.calls;
+        expect(mockCalls).toHaveLength(1);
+        const updatedPolicyValue = mockCalls[0][2][0].inputs[0].config.policy.value;
+
+        expect(updatedPolicyValue.windows.popup.memory_protection.message).toBe('');
+        expect(updatedPolicyValue.windows.popup).not.toHaveProperty('device_control');
+        expect(updatedPolicyValue.mac.popup).not.toHaveProperty('device_control');
+      });
+    });
+
+    describe('Export providers', () => {
+      const addExportProviders = (policy: PolicyData): PolicyData => {
+        policy.inputs[0].config.policy.value = setExportProviders(
+          policy.inputs[0].config.policy.value,
+          [{ id: 'azure-1', type: 'azure_blob', account_name: 'acct', container: 'dumps' }]
+        );
+        return policy;
+      };
+
+      const getUpdatedPolicies = (): UpdatePackagePolicyWithId[] => {
+        const mockCalls = (fleetServices.packagePolicy.bulkUpdate as jest.Mock).mock.calls;
+        expect(mockCalls).toHaveLength(1);
+        return mockCalls[0][2];
+      };
+
+      it('removes export providers and the pinned manifest on a Complete to Essentials downgrade', async () => {
+        productFeatureService = createFilteredProductFeaturesServiceMock([
+          ProductFeatureSecurityKey.endpointResponseActions,
+          ProductFeatureSecurityKey.endpointProtectionUpdates,
+          ProductFeatureSecurityKey.endpointCustomNotification,
+          ProductFeatureSecurityKey.endpointRegistryCredentialHardening,
+          ProductFeatureSecurityKey.endpointTrustedDevices,
+        ]);
+        mockPolicyListResponse({
+          items: [addExportProviders(generatePolicyMock(false, true, false))],
+        });
+
+        await callTurnOffPolicyProtections();
+
+        const [update] = getUpdatedPolicies();
+        const updatedPolicyValue = update.inputs[0].config?.policy.value;
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(updatedPolicyValue[os]).not.toHaveProperty('response_actions');
+        }
+        expect(updatedPolicyValue.global_manifest_version).toBe('latest');
+        // The package policy update callback must accept the update, or Fleet rejects all of it
+        expect(() =>
+          validatePolicyAgainstProductFeatures(update.inputs, productFeatureService)
+        ).not.toThrow();
+      });
+
+      it('removes export providers when they are the only unsupported setting', async () => {
+        productFeatureService = createFilteredProductFeaturesServiceMock([
+          ProductFeatureSecurityKey.endpointResponseActions,
+        ]);
+        const policy = generatePolicyMock(false, false, false);
+        const policyValueWithoutProviders = cloneDeep(policy.inputs[0].config.policy.value);
+        mockPolicyListResponse({ items: [addExportProviders(policy)] });
+
+        await callTurnOffPolicyProtections();
+
+        const [update] = getUpdatedPolicies();
+        expect(update.inputs[0].config?.policy.value).toEqual(policyValueWithoutProviders);
+      });
+
+      it('keeps export providers when endpointResponseActions is enabled', async () => {
+        productFeatureService = createFilteredProductFeaturesServiceMock([
+          ProductFeatureSecurityKey.endpointProtectionUpdates,
+        ]);
+        mockPolicyListResponse({
+          items: [addExportProviders(generatePolicyMock(false, true, false))],
+        });
+
+        await callTurnOffPolicyProtections();
+
+        const [update] = getUpdatedPolicies();
+        const updatedPolicyValue = update.inputs[0].config?.policy.value;
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(updatedPolicyValue[os].response_actions.export_providers).toHaveLength(1);
+        }
+        expect(updatedPolicyValue.global_manifest_version).toBe('latest');
       });
     });
   });

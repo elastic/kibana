@@ -15,6 +15,7 @@ import { EmbeddableConversationHeader } from '../application/components/conversa
 import { conversationBackgroundStyles } from '../application/components/conversations/conversation.styles';
 import { EmbeddableWelcomeMessage } from './embeddable_welcome_message';
 import { EmbeddableAccessBoundary } from './embeddable_access_boundary';
+import { fileDropScopeProps } from '../application/components/conversations/conversation_input/file_drop/use_file_drop';
 
 const EMBEDDABLE_HEADER_HEIGHT = 64;
 
@@ -68,7 +69,7 @@ export const EmbeddableConversationInternal: React.FC<EmbeddableConversationInte
             <EmbeddableConversationHeader onClose={onClose} ariaLabelledBy={ariaLabelledBy} />
           </EuiFlyoutHeader>
           <EmbeddableWelcomeMessage />
-          <EuiFlyoutBody css={bodyStyles}>
+          <EuiFlyoutBody css={bodyStyles} {...fileDropScopeProps}>
             <Conversation />
           </EuiFlyoutBody>
         </EmbeddableAccessBoundary>

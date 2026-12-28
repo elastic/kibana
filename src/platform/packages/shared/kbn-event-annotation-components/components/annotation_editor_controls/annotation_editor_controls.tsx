@@ -31,36 +31,53 @@ import {
 } from '@kbn/visualization-ui-components';
 import type { FieldOptionValue, FieldOption } from '@kbn/visualization-ui-components';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import { useExistingFieldsReader } from '@kbn/unified-field-list/src/hooks/use_existing_fields';
 import moment from 'moment';
 import { htmlIdGenerator } from '@elastic/eui';
 import type {
   AvailableAnnotationIcon,
   EventAnnotationConfig,
+  EsqlEventAnnotationConfig,
   PointInTimeEventAnnotationConfig,
   QueryPointEventAnnotationConfig,
 } from '@kbn/event-annotation-common';
-import { getResolvedAnnotationColor, isAutoAnnotationColor } from '@kbn/event-annotation-common';
-import { isQueryAnnotationConfig, isRangeAnnotationConfig } from '../..';
 import {
-  defaultAnnotationLabel,
-  defaultRangeAnnotationLabel,
-  toLineAnnotationColor,
-} from './helpers';
+  getResolvedAnnotationColor,
+  isAutoAnnotationColor,
+  isEsqlAnnotationConfig,
+} from '@kbn/event-annotation-common';
+import { isQueryAnnotationConfig, isRangeAnnotationConfig } from '../..';
+import { defaultAnnotationLabel, getColumnFieldOptions, getRangeToPointOverrides } from './helpers';
 import { annotationsIconSet } from './icon_set';
 import { sanitizeProperties } from './helpers';
-import { TooltipSection } from './tooltip_annotation_panel';
+import { TooltipFieldsEditor, TooltipSection } from './tooltip_annotation_panel';
 import { ConfigPanelManualAnnotation } from './manual_annotation_panel';
 import { ConfigPanelQueryAnnotation } from './query_annotation_panel';
 
 export interface Props {
   annotation: EventAnnotationConfig;
   onAnnotationChange: (annotation: EventAnnotationConfig) => void;
-  dataView: DataView;
+  /** Required unless `hideQueryBasedControls` is set — only query-based annotations read from the data view */
+  dataView?: DataView;
   getDefaultRangeEnd: (rangeStart: string) => string;
   calendarClassName?: string;
   queryInputServices: QueryInputServices;
   appName: string;
+  /**
+   * Hides data-view-dependent controls. ES|QL controls can be supplied separately.
+   */
+  hideQueryBasedControls?: boolean;
+  esql?: {
+    /** Result columns of the annotation query, offered when text decoration is set to Field. */
+    columns: DatatableColumn[];
+    /** True until the columns of the saved query are known; bound fields are not flagged as missing meanwhile. */
+    isLoadingColumns?: boolean;
+    renderControls: (
+      annotation: EsqlEventAnnotationConfig,
+      onChange: (annotation: EsqlEventAnnotationConfig) => void
+    ) => React.ReactNode;
+  };
 }
 
 export const idPrefix = htmlIdGenerator()();
@@ -73,12 +90,17 @@ const AnnotationEditorControls = ({
   calendarClassName,
   queryInputServices,
   appName,
+  hideQueryBasedControls,
+  esql,
 }: Props) => {
   const { hasFieldData } = useExistingFieldsReader();
   const { colorMode } = useEuiTheme();
 
   const isQueryBased = isQueryAnnotationConfig(currentAnnotation);
-  const isRange = isRangeAnnotationConfig(currentAnnotation);
+  const isEsqlBased = isEsqlAnnotationConfig(currentAnnotation);
+  const isRange =
+    isRangeAnnotationConfig(currentAnnotation) ||
+    (isEsqlBased && 'endTimeColumn' in currentAnnotation);
   const isDarkMode = colorMode === 'DARK';
   const defaultColor = getResolvedAnnotationColor({
     color: currentAnnotation.color,
@@ -117,90 +139,118 @@ const AnnotationEditorControls = ({
           defaultMessage: 'Placement',
         })}
       >
-        <EuiFormRow
-          label={i18n.translate('eventAnnotationComponents.xyChart.annotationDate.placementType', {
-            defaultMessage: 'Placement type',
-          })}
-          display="rowCompressed"
-          fullWidth
-        >
-          <EuiButtonGroup
-            legend={i18n.translate(
+        {(!hideQueryBasedControls || esql) && (
+          <EuiFormRow
+            label={i18n.translate(
               'eventAnnotationComponents.xyChart.annotationDate.placementType',
               {
                 defaultMessage: 'Placement type',
               }
             )}
-            data-test-subj="lns-xyAnnotation-placementType"
-            name="placementType"
-            buttonSize="compressed"
-            options={[
-              {
-                id: `lens_xyChart_annotation_manual`,
-                label: i18n.translate('eventAnnotationComponents.xyChart.annotation.manual', {
-                  defaultMessage: 'Static date',
-                }),
-                'data-test-subj': 'lnsXY_annotation_manual',
-              },
-              {
-                id: `lens_xyChart_annotation_query`,
-                label: i18n.translate('eventAnnotationComponents.xyChart.annotation.query', {
-                  defaultMessage: 'Custom query',
-                }),
-                'data-test-subj': 'lnsXY_annotation_query',
-              },
-            ]}
-            idSelected={`lens_xyChart_annotation_${currentAnnotation?.type}`}
-            onChange={(id) => {
-              const typeFromId = id.replace(
-                'lens_xyChart_annotation_',
-                ''
-              ) as EventAnnotationConfig['type'];
-              if (currentAnnotation?.type === typeFromId) {
-                return;
-              }
-              if (typeFromId === 'query') {
-                // If coming from a range type, it requires some additional resets
-                const additionalRangeResets = isRangeAnnotationConfig(currentAnnotation)
+            display="rowCompressed"
+            fullWidth
+          >
+            <EuiButtonGroup
+              legend={i18n.translate(
+                'eventAnnotationComponents.xyChart.annotationDate.placementType',
+                {
+                  defaultMessage: 'Placement type',
+                }
+              )}
+              data-test-subj="lns-xyAnnotation-placementType"
+              name="placementType"
+              buttonSize="compressed"
+              options={[
+                {
+                  id: `lens_xyChart_annotation_manual`,
+                  label: i18n.translate('eventAnnotationComponents.xyChart.annotation.manual', {
+                    defaultMessage: 'Static date',
+                  }),
+                  'data-test-subj': 'lnsXY_annotation_manual',
+                },
+                esql
                   ? {
-                      label:
-                        currentAnnotation.label === defaultRangeAnnotationLabel
-                          ? defaultAnnotationLabel
-                          : currentAnnotation.label,
-                      color: toLineAnnotationColor(currentAnnotation.color),
+                      id: 'lens_xyChart_annotation_esql',
+                      label: i18n.translate(
+                        'eventAnnotationComponents.esqlAnnotation.placementLabel',
+                        {
+                          defaultMessage: 'ES|QL',
+                        }
+                      ),
+                      'data-test-subj': 'lnsXY_annotation_esql',
                     }
-                  : {};
-                return update({
-                  type: typeFromId,
-                  timeField:
-                    (dataView.timeFieldName ||
-                      // fallback to the first avaiable date field in the dataView
-                      dataView.fields
-                        .filter(isFieldLensCompatible)
-                        .find(({ type: fieldType }) => fieldType === 'date')?.displayName) ??
-                    '',
-                  key: { type: 'point_in_time' },
-                  ...additionalRangeResets,
+                  : {
+                      id: `lens_xyChart_annotation_query`,
+                      label: i18n.translate('eventAnnotationComponents.xyChart.annotation.query', {
+                        defaultMessage: 'Custom query',
+                      }),
+                      'data-test-subj': 'lnsXY_annotation_query',
+                    },
+              ]}
+              idSelected={`lens_xyChart_annotation_${currentAnnotation?.type}`}
+              onChange={(id) => {
+                const typeFromId = id.replace(
+                  'lens_xyChart_annotation_',
+                  ''
+                ) as EventAnnotationConfig['type'];
+                if (currentAnnotation?.type === typeFromId) {
+                  return;
+                }
+                if (typeFromId === 'esql' && esql) {
+                  return onAnnotationChange(
+                    sanitizeProperties({
+                      ...currentAnnotation,
+                      type: 'esql',
+                      query: { esql: '' },
+                      timeColumn: '',
+                      key: { type: 'point_in_time' },
+                      ...(isRange ? getRangeToPointOverrides(currentAnnotation) : {}),
+                    })
+                  );
+                }
+                if (typeFromId === 'query') {
+                  // If coming from a range type, it requires some additional resets
+                  const additionalRangeResets = isRangeAnnotationConfig(currentAnnotation)
+                    ? getRangeToPointOverrides(currentAnnotation)
+                    : {};
+                  return update({
+                    type: typeFromId,
+                    timeField:
+                      (dataView?.timeFieldName ||
+                        // fallback to the first avaiable date field in the dataView
+                        dataView?.fields
+                          .filter(isFieldLensCompatible)
+                          .find(({ type: fieldType }) => fieldType === 'date')?.displayName) ??
+                      '',
+                    key: { type: 'point_in_time' },
+                    ...additionalRangeResets,
+                  });
+                }
+                // From query to manual annotation
+                return update<PointInTimeEventAnnotationConfig>({
+                  type: 'manual',
+                  key: { type: 'point_in_time', timestamp: moment().toISOString() },
                 });
-              }
-              // From query to manual annotation
-              return update<PointInTimeEventAnnotationConfig>({
-                type: typeFromId,
-                key: { type: 'point_in_time', timestamp: moment().toISOString() },
-              });
-            }}
-            isFullWidth
-          />
-        </EuiFormRow>
-        {isQueryBased ? (
-          <ConfigPanelQueryAnnotation
-            annotation={currentAnnotation}
-            onChange={update}
-            dataView={dataView}
-            queryInputShouldOpen={queryInputShouldOpen}
-            queryInputServices={queryInputServices}
-            appName={appName}
-          />
+              }}
+              isFullWidth
+            />
+          </EuiFormRow>
+        )}
+        {isEsqlBased ? (
+          esql?.renderControls(currentAnnotation, (annotation) =>
+            onAnnotationChange(sanitizeProperties(annotation))
+          )
+        ) : isQueryBased ? (
+          dataView ? (
+            <ConfigPanelQueryAnnotation
+              annotation={currentAnnotation}
+              onChange={update}
+              dataView={dataView}
+              queryInputShouldOpen={queryInputShouldOpen}
+              queryInputServices={queryInputServices}
+              appName={appName}
+            />
+          ) : null
         ) : (
           <ConfigPanelManualAnnotation
             annotation={currentAnnotation}
@@ -222,6 +272,43 @@ const AnnotationEditorControls = ({
             update({ label: value });
           }}
         />
+        {isRange &&
+          isEsqlBased && (
+            // Ranges have no text decoration, so their label comes straight from a result column
+            <EuiFormRow
+              label={i18n.translate('eventAnnotationComponents.esqlAnnotation.labelFieldLabel', {
+                defaultMessage: 'Label field',
+              })}
+              display="columnCompressed"
+              fullWidth
+            >
+              <FieldPicker
+                activeField={
+                  currentAnnotation.textColumn
+                    ? {
+                        label: currentAnnotation.textColumn,
+                        value: { type: 'field', field: currentAnnotation.textColumn },
+                      }
+                    : undefined
+                }
+                options={getColumnFieldOptions(
+                  esql?.columns ?? [],
+                  'lnsXY-annotation-fieldOption-'
+                )}
+                onChoose={(choice: FieldOptionValue | undefined) => {
+                  if (choice) update<EsqlEventAnnotationConfig>({ textColumn: choice.field });
+                }}
+                onDelete={() => update<EsqlEventAnnotationConfig>({ textColumn: undefined })}
+                isClearable
+                fieldIsInvalid={Boolean(
+                  !esql?.isLoadingColumns &&
+                  currentAnnotation.textColumn &&
+                  !(esql?.columns ?? []).some(({ name }) => name === currentAnnotation.textColumn)
+                )}
+                data-test-subj="lnsXY-annotation-esql-range-label-field-picker"
+              />
+            </EuiFormRow>
+          )}
         {!isRange && (
           <>
             <IconSelectSetting<AvailableAnnotationIcon>
@@ -232,12 +319,66 @@ const AnnotationEditorControls = ({
             />
             <TextDecorationSetting
               idPrefix={idPrefix}
-              setConfig={update}
-              currentConfig={currentAnnotation}
-              isQueryBased={isQueryBased}
+              setConfig={
+                isEsqlBased
+                  ? (config) =>
+                      update<EsqlEventAnnotationConfig>({
+                        textVisibility: config.textVisibility,
+                        // Selecting "Field" sends no textField: keep the bound column
+                        ...('textField' in config ? { textColumn: config.textField } : {}),
+                      })
+                  : update
+              }
+              currentConfig={
+                isEsqlBased
+                  ? {
+                      textVisibility: currentAnnotation.textVisibility,
+                      textField: currentAnnotation.textColumn,
+                    }
+                  : currentAnnotation
+              }
+              isQueryBased={isQueryBased || isEsqlBased}
             >
               {(textDecorationSelected) => {
                 if (textDecorationSelected !== 'field') {
+                  return null;
+                }
+                if (isEsqlBased) {
+                  const selectedColumn = currentAnnotation.textColumn;
+                  const columns = esql?.columns ?? [];
+                  return (
+                    <>
+                      <EuiSpacer size="xs" />
+                      <FieldPicker
+                        activeField={
+                          selectedColumn
+                            ? {
+                                label: selectedColumn,
+                                value: { type: 'field', field: selectedColumn },
+                              }
+                            : undefined
+                        }
+                        options={getColumnFieldOptions(columns, 'lnsXY-annotation-fieldOption-')}
+                        onChoose={(choice: FieldOptionValue | undefined) => {
+                          if (choice) {
+                            update<EsqlEventAnnotationConfig>({
+                              textColumn: choice.field,
+                              textVisibility: true,
+                            });
+                          }
+                        }}
+                        fieldIsInvalid={Boolean(
+                          !esql?.isLoadingColumns &&
+                          selectedColumn &&
+                          !columns.some(({ name }) => name === selectedColumn)
+                        )}
+                        data-test-subj="lnsXY-annotation-esql-text-decoration-field-picker"
+                        autoFocus={!selectedColumn}
+                      />
+                    </>
+                  );
+                }
+                if (!dataView) {
                   return null;
                 }
                 const options = dataView.fields
@@ -255,7 +396,7 @@ const AnnotationEditorControls = ({
                         exists: hasFieldData(dataView.id!, field.name),
                         compatible: true,
                         'data-test-subj': `lnsXY-annotation-fieldOption-${field.name}`,
-                      } as FieldOption<FieldOptionValue>)
+                      }) as FieldOption<FieldOptionValue>
                   );
                 const selectedField = (currentAnnotation as QueryPointEventAnnotationConfig)
                   .textField;
@@ -366,7 +507,7 @@ const AnnotationEditorControls = ({
           onChange={(ev) => update({ isHidden: ev.target.checked })}
         />
       </DimensionEditorSection>
-      {isQueryBased && currentAnnotation && (
+      {isQueryBased && currentAnnotation && dataView && (
         <DimensionEditorSection
           title={i18n.translate('eventAnnotationComponents.xyChart.tooltip', {
             defaultMessage: 'Tooltip',
@@ -383,6 +524,31 @@ const AnnotationEditorControls = ({
               currentConfig={currentAnnotation}
               setConfig={update}
               dataView={dataView}
+            />
+          </EuiFormRow>
+        </DimensionEditorSection>
+      )}
+      {isEsqlBased && esql && currentAnnotation && (
+        <DimensionEditorSection
+          title={i18n.translate('eventAnnotationComponents.xyChart.tooltip', {
+            defaultMessage: 'Tooltip',
+          })}
+        >
+          <EuiFormRow
+            display="rowCompressed"
+            fullWidth
+            label={i18n.translate('eventAnnotationComponents.xyChart.annotation.tooltip', {
+              defaultMessage: 'Show additional fields',
+            })}
+          >
+            <TooltipFieldsEditor
+              extraFields={currentAnnotation.extraColumns}
+              onChange={(extraColumns) => update<EsqlEventAnnotationConfig>({ extraColumns })}
+              options={getColumnFieldOptions(esql.columns, 'lnsXY-annotation-tooltip-fieldOption-')}
+              isFieldValid={(fieldName) =>
+                Boolean(esql.isLoadingColumns) ||
+                esql.columns.some(({ name }) => name === fieldName)
+              }
             />
           </EuiFormRow>
         </DimensionEditorSection>

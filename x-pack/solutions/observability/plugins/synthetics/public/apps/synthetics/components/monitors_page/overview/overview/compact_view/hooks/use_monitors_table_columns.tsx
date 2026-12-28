@@ -20,6 +20,8 @@ import { MonitorBarSeries } from '../components/monitor_bar_series';
 import { useMonitorHistogram } from '../../../../hooks/use_monitor_histogram';
 import type { OverviewStatusMetaData } from '../../../../../../../../../common/runtime_types';
 import { MonitorTypeBadge } from '../../../../../common/components/monitor_type_badge';
+import { describeCronSchedule } from '../../../../../common/components/cron_schedule_summary';
+import { DEFAULT_CRON_TIMEZONE } from '../../../../../../../../../common/lib/cron_schedule';
 import { SyntheticsRemoteBadge } from '../../../../../common/components/synthetics_remote_badge';
 import { SyntheticsHeartbeatBadge } from '../../../../../common/components/synthetics_heartbeat_badge';
 import type { FlyoutParamProps } from '../../types';
@@ -53,10 +55,12 @@ export const useMonitorsTableColumns = ({
   setFlyoutConfigCallback,
   items,
   isFlyoutOpen,
+  isInteractive = true,
 }: {
   items: OverviewStatusMetaData[];
   setFlyoutConfigCallback: (params: FlyoutParamProps) => void;
   isFlyoutOpen?: boolean;
+  isInteractive?: boolean;
 }) => {
   const history = useHistory();
   // Skip the histogram fetch while the flyout is open — the column it feeds
@@ -137,9 +141,13 @@ export const useMonitorsTableColumns = ({
         field: 'overallStatus',
         name: STATUS,
         width: '160px',
-        sortable: true,
+        sortable: isInteractive,
         render: (_overallStatus: string, monitor: OverviewStatusMetaData) => (
-          <MonitorStatusCol monitor={monitor} openFlyout={openFlyout} />
+          <MonitorStatusCol
+            monitor={monitor}
+            openFlyout={openFlyout}
+            isInteractive={isInteractive}
+          />
         ),
       },
       {
@@ -150,7 +158,7 @@ export const useMonitorsTableColumns = ({
         // ellipsis. The URL column it replaced was 15% wide on its own.
         // Reclaimed budget comes from the Tags column (15% → 12%).
         width: '25%',
-        sortable: true,
+        sortable: isInteractive,
         render: (name: OverviewStatusMetaData['name'], monitor) => (
           <EuiFlexGroup
             direction="column"
@@ -166,7 +174,11 @@ export const useMonitorsTableColumns = ({
                 <EuiFlexItem grow={false}>
                   <MonitorTypeBadge
                     monitorType={monitor.type}
-                    onClick={() => onClickMonitorFilter('monitorTypes', monitor.type)}
+                    onClick={
+                      isInteractive
+                        ? () => onClickMonitorFilter('monitorTypes', monitor.type)
+                        : undefined
+                    }
                   />
                 </EuiFlexItem>
                 {monitor.remote && (
@@ -181,10 +193,15 @@ export const useMonitorsTableColumns = ({
                 )}
                 <EuiFlexItem grow={false}>
                   <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }}>
-                    {i18n.translate('xpack.synthetics.overview.compactView.scheduleInline', {
-                      defaultMessage: 'Every {schedule}m',
-                      values: { schedule: monitor.schedule },
-                    })}
+                    {monitor.cron
+                      ? describeCronSchedule({
+                          cron: monitor.cron,
+                          timezone: monitor.timezone || DEFAULT_CRON_TIMEZONE,
+                        })
+                      : i18n.translate('xpack.synthetics.overview.compactView.scheduleInline', {
+                          defaultMessage: 'Every {schedule}m',
+                          values: { schedule: monitor.schedule },
+                        })}
                   </EuiText>
                 </EuiFlexItem>
               </EuiFlexGroup>
@@ -208,25 +225,29 @@ export const useMonitorsTableColumns = ({
                     className="eui-textTruncate"
                     css={{ display: 'block', width: '100%' }}
                   >
-                    <EuiLink
-                      data-test-subj="syntheticsCompactViewUrl"
-                      href={monitor.urls}
-                      target="_blank"
-                      color="subdued"
-                      external={false}
-                      // `display: block` + `width: 100%` ensure the anchor
-                      // (inline by default) inherits the truncation box from
-                      // its EuiText parent rather than overflowing it.
-                      css={{
-                        display: 'block',
-                        width: '100%',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {monitor.urls}
-                    </EuiLink>
+                    {isInteractive ? (
+                      <EuiLink
+                        data-test-subj="syntheticsCompactViewUrl"
+                        href={monitor.urls}
+                        target="_blank"
+                        color="subdued"
+                        external={false}
+                        // `display: block` + `width: 100%` ensure the anchor
+                        // (inline by default) inherits the truncation box from
+                        // its EuiText parent rather than overflowing it.
+                        css={{
+                          display: 'block',
+                          width: '100%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {monitor.urls}
+                      </EuiLink>
+                    ) : (
+                      monitor.urls
+                    )}
                   </EuiText>
                 </EuiToolTip>
               </EuiFlexItem>
@@ -240,7 +261,11 @@ export const useMonitorsTableColumns = ({
         width: '120px',
         render: (monitor: OverviewStatusMetaData) => {
           return (
-            <MonitorLocations configId={monitor.configId} locationsWithStatus={monitor.locations} />
+            <MonitorLocations
+              configId={monitor.configId}
+              locationsWithStatus={monitor.locations}
+              isInteractive={isInteractive}
+            />
           );
         },
       },
@@ -305,7 +330,7 @@ export const useMonitorsTableColumns = ({
               render: (monitor: OverviewStatusMetaData) => (
                 <TagsList
                   tags={monitor.tags}
-                  onClick={(tag) => onClickMonitorFilter('tags', tag)}
+                  onClick={isInteractive ? (tag) => onClickMonitorFilter('tags', tag) : undefined}
                 />
               ),
             },
@@ -375,12 +400,16 @@ export const useMonitorsTableColumns = ({
           <MonitorTimestamp timestamp={updatedAt} absolute={absoluteTimestamps} />
         ),
       },
-      {
-        name: ACTIONS,
-        render: (monitor: OverviewStatusMetaData) => <MonitorsActions monitor={monitor} />,
-        align: 'right',
-        width: '40px',
-      },
+      ...(isInteractive
+        ? [
+            {
+              name: ACTIONS,
+              render: (monitor: OverviewStatusMetaData) => <MonitorsActions monitor={monitor} />,
+              align: 'right',
+              width: '40px',
+            } as EuiBasicTableColumn<OverviewStatusMetaData>,
+          ]
+        : []),
     ];
 
     return allColumns
@@ -397,6 +426,7 @@ export const useMonitorsTableColumns = ({
     minInterval,
     onClickMonitorFilter,
     openFlyout,
+    isInteractive,
     showFromAllSpaces,
     // Depending on the resolved space id (a string) instead of the whole
     // `space` object keeps the columns array referentially stable: the hook

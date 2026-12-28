@@ -14,7 +14,7 @@ import type { ICommandCallbacks } from '../types';
 import type { ISuggestionItem, ICommandContext } from '../types';
 import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
-import { findAutocompleteAstPosition } from '../../../language/shared/parse_for_autocomplete_query';
+import { findNodeInCommand } from '../../definitions/utils/ast';
 import {
   endsWithComma as textEndsWithComma,
   endsWithWhitespace,
@@ -31,7 +31,7 @@ export async function autocomplete(
   const commandArgs = command.args.filter((arg) => !Array.isArray(arg) && arg.type !== 'unknown');
 
   // If cursor is inside a string literal, don't suggest anything
-  const { node } = findAutocompleteAstPosition(query, cursorPosition);
+  const { node } = findNodeInCommand(command, cursorPosition);
 
   if (node?.type === 'literal' && node.literalType === 'keyword') {
     return [];
@@ -55,7 +55,7 @@ export async function autocomplete(
   if (hasField && !hasPatterns && endsWithSpace) {
     return buildConstantsDefinitions(
       ['"%{WORD:firstWord}"'],
-      i18n.translate('kbn-esql-language.esql.autocomplete.aPatternString', {
+      i18n.translate('esqlLanguage.esql.autocomplete.aPatternString', {
         defaultMessage: 'A pattern string',
       }),
       {
@@ -67,7 +67,7 @@ export async function autocomplete(
   if (endsWithComma) {
     return buildConstantsDefinitions(
       ['"%{WORD:nextWord}"'],
-      i18n.translate('kbn-esql-language.esql.autocomplete.aPatternString', {
+      i18n.translate('esqlLanguage.esql.autocomplete.aPatternString', {
         defaultMessage: 'A pattern string',
       }),
       {

@@ -14,7 +14,24 @@ export type {
   MitreEntity,
 } from './src/schema';
 
-export { mitreEntitySchema, mitreEntitiesSchema } from './src/schema';
+export {
+  MITRE_FRAMEWORKS,
+  mitreFrameworkSchema,
+  mitreEntitySchema,
+  mitreEntitiesSchema,
+} from './src/schema';
+
+export {
+  THREAT_FRAMEWORK_NAME,
+  THREAT_FRAMEWORK_DISPLAY_NAME,
+  getMitreFrameworkByThreatName,
+  isMitreFrameworkEnabledInConsumers,
+  isAtlasEntityId,
+  buildMitreReferenceUrl,
+  MITRE_ATTACK_FRAMEWORK,
+  MITRE_ATLAS_FRAMEWORK,
+  MITRE_ICS_FRAMEWORK,
+} from './src/threat_framework';
 
 export type {
   MitreEntityStatus,
@@ -32,12 +49,19 @@ export type {
 export {
   DEFAULT_MITRE_FRAMEWORK,
   DEFAULT_MITRE_ENTITY_STATUS,
+  MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS,
   MITRE_INTERNAL_URL,
   GET_MITRE_ENTITIES_URL,
   MITRE_ATTACK_ENTITY_SO_TYPE,
 } from './src/constants';
 
+export { groupThreatsByFramework } from './src/group_threats_by_framework';
+export type { ThreatFrameworkGroup } from './src/group_threats_by_framework';
+
 export { buildSoId, getMitreEntityDisplayName } from './src/utils';
+
+export { MitreDataUnavailableError } from './src/mitre_data_unavailable_error';
+export type { MitreDataUnavailableReason } from './src/mitre_data_unavailable_error';
 
 export { GetMitreEntitiesRequestQuery } from './src/api';
 

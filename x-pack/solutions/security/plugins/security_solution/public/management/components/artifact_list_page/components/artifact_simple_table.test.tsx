@@ -28,6 +28,10 @@ import { buildPerPolicyTag } from '../../../../../common/endpoint/service/artifa
 import { NO_PRIVILEGE_FOR_MANAGEMENT_OF_GLOBAL_ARTIFACT_MESSAGE } from '../../../common/translations';
 import type { MenuItemPropsByPolicyId } from '../../artifact_entry_card';
 import { useArtifactAssignedPolicies as _useArtifactAssignedPolicies } from '../hooks/use_artifact_assigned_policies';
+import {
+  GLOBAL_EFFECT_SCOPE,
+  POLICY_EFFECT_SCOPE,
+} from '../../artifact_entry_card/components/translations';
 
 jest.mock('../../../../common/components/user_privileges');
 jest.mock('../hooks/use_artifact_assigned_policies');
@@ -108,18 +112,29 @@ describe('ArtifactSimpleTable', () => {
     ]);
   });
 
-  it('renders the artifact name', () => {
+  it('renders the artifact name as a button', () => {
     render();
 
+    expect(renderResult.getByRole('button', { name: 'YARA rule one' })).toBeInTheDocument();
     expect(renderResult.getByTestId('testTable-columnName')).toHaveTextContent('YARA rule one');
+  });
+
+  it('invokes onAction when the name is clicked', () => {
+    render({ allowCardEditAction: false, allowCardDeleteAction: false });
+
+    fireEvent.click(renderResult.getByTestId('testTable-columnName'));
+
+    expect(onAction).toHaveBeenCalledWith({ type: 'view', item });
   });
 
   it('renders operating system badges with human-readable labels', () => {
     render();
 
-    expect(renderResult.getByTestId('testTable-osBadge-windows')).toHaveTextContent('Windows');
-    expect(renderResult.getByTestId('testTable-osBadge-linux')).toHaveTextContent('Linux');
-    expect(renderResult.getByTestId('testTable-osBadge-macos')).toHaveTextContent('Mac');
+    expect(renderResult.getByTestId('testTable-columnOs-osBadge-windows')).toHaveTextContent(
+      'Windows'
+    );
+    expect(renderResult.getByTestId('testTable-columnOs-osBadge-linux')).toHaveTextContent('Linux');
+    expect(renderResult.getByTestId('testTable-columnOs-osBadge-macos')).toHaveTextContent('Mac');
   });
 
   it('renders the updated by avatar and name', () => {
@@ -203,6 +218,14 @@ describe('ArtifactSimpleTable', () => {
     expect(renderResult.getByTestId('testTable-noResults')).toHaveTextContent('No items found');
   });
 
+  it('names the row actions menu button after the artifact of that row', () => {
+    render();
+
+    expect(renderResult.getByTestId('testTable-rowActions-button')).toHaveAccessibleName(
+      `Open actions for ${item.name}`
+    );
+  });
+
   it('opens the row actions menu with edit and delete', async () => {
     render();
 
@@ -279,6 +302,12 @@ describe('ArtifactSimpleTable', () => {
     });
 
     fireEvent.click(renderResult.getByTestId('pagination-button-next'));
+
+    expect(onChange).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 10 });
+  });
+
+  it('invokes onChange with the last page when the current page is out of range', () => {
+    render({ items: [], pagination: { ...pagination, pageIndex: 2, totalItemCount: 20 } });
 
     expect(onChange).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 10 });
   });
@@ -365,7 +394,7 @@ describe('ArtifactSimpleTable', () => {
       });
 
       expect(renderResult.getByTestId('testTable-columnPolicyAssignment-global')).toHaveTextContent(
-        'Global'
+        GLOBAL_EFFECT_SCOPE
       );
     });
 
@@ -375,7 +404,7 @@ describe('ArtifactSimpleTable', () => {
       });
 
       expect(renderResult.getByTestId('testTable-columnPolicyAssignment-none')).toHaveTextContent(
-        'None'
+        POLICY_EFFECT_SCOPE(0)
       );
     });
 
@@ -512,14 +541,46 @@ describe('ArtifactSimpleTable', () => {
       expect(renderResult.getByTestId('policyMenuItem-2')).toHaveTextContent('Policy two');
     });
 
-    it('shows the policy id when the policy is not in the policies map', () => {
+    it('shows the policy id as not accessible when the policy is not in the policies map', async () => {
       render({
         items: [generator.generate({ ...item, tags: [buildPerPolicyTag('policy-unknown')] })],
       });
 
+      const firstPolicy = renderResult.getByTestId('testTable-columnPolicyAssignment-firstPolicy');
+      expect(firstPolicy).toHaveTextContent('policy-unknown');
+      expect(firstPolicy).not.toHaveAttribute('href');
+      expect(firstPolicy.style.color).not.toBe('');
+
+      fireEvent.mouseOver(firstPolicy);
+
+      await waitFor(() => {
+        expect(
+          renderResult.getByText('Policy is not accessible from the current space')
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('does not show the policy as not accessible while policies are loading', async () => {
+      useArtifactAssignedPoliciesMock.mockReturnValue({
+        policies: {},
+        isLoading: true,
+      });
+
+      render({
+        items: [generator.generate({ ...item, tags: [buildPerPolicyTag('policy-1')] })],
+      });
+
+      const firstPolicy = renderResult.getByTestId('testTable-columnPolicyAssignment-firstPolicy');
+      expect(firstPolicy.style.color).toBe('');
+
+      fireEvent.mouseOver(firstPolicy);
+
+      await waitFor(() => {
+        expect(renderResult.getByRole('tooltip')).toHaveTextContent('policy-1');
+      });
       expect(
-        renderResult.getByTestId('testTable-columnPolicyAssignment-firstPolicy')
-      ).toHaveTextContent('policy-unknown');
+        renderResult.queryByText('Policy is not accessible from the current space')
+      ).not.toBeInTheDocument();
     });
   });
 });

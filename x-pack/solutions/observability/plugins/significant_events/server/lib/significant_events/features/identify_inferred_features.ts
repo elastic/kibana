@@ -6,10 +6,14 @@
  */
 
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import {
+  AgentExecutionErrorCode,
+  isAgentExecutionError,
+  isRequestAbortedError,
+} from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
-import type { StreamType, Streams } from '@kbn/streams-schema';
 import {
   type Feature,
   type FeatureUpsert,
@@ -24,17 +28,17 @@ import {
   type ExcludedFeatureSummary,
   type IgnoredFeature,
 } from '@kbn/nightshift-ai';
-import {
-  DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG,
-  type SignificantEventsTuningConfig,
-} from '@kbn/significant-events-schema';
 import type { KnowledgeIndicatorClient } from '../../knowledge_indicators';
 import {
   reconcileInferredFeatures,
   toFeatureSummary,
   toFeatureProjection,
 } from './reconcile_features';
-import { executeFeatureIdentificationAgent } from './identify_features_via_agent';
+import {
+  executeFeatureIdentificationAgent,
+  FeatureIdentificationAgentError,
+} from './identify_features_via_agent';
+import type { KnowledgeIndicatorFeaturesIdentificationFailureCode } from '../../telemetry/ebt';
 import { FeatureNotEnabledError } from '../../errors/feature_not_enabled_error';
 
 export { findSimilarFeatures } from './feature_similarity_search';
@@ -149,22 +153,22 @@ export const buildKnownFeatureIds = (
 // Tuning params type (subset of SignificantEventsTuningConfig)
 // ---------------------------------------------------------------------------
 
-type IterationTuningParams = Partial<
-  Pick<SignificantEventsTuningConfig, 'max_excluded_features_in_prompt'>
-> & {
+interface IterationTuningParams {
+  maxExcludedFeaturesInPrompt: number;
   maxPreviouslyIdentifiedFeatures?: number;
-};
+}
 
 // ---------------------------------------------------------------------------
 // Telemetry
 // ---------------------------------------------------------------------------
 
 export interface FeaturesIdentifiedTelemetry {
+  workflow_execution_id?: string;
+  parent_workflow_execution_id?: string;
   run_id: string;
   connector_id: string;
   iteration: number;
-  stream_name: string;
-  stream_type: StreamType;
+  source_id: string;
   docs_count: number;
   excluded_features_count: number;
   total_filters: number;
@@ -172,6 +176,7 @@ export interface FeaturesIdentifiedTelemetry {
   has_filtered_documents: boolean;
   duration_ms: number;
   state: 'success' | 'failure' | 'canceled';
+  error_code?: KnowledgeIndicatorFeaturesIdentificationFailureCode;
   features_new: number;
   features_updated: number;
   features_remapped: number;
@@ -187,8 +192,7 @@ export interface TelemetryContext {
   run_id: string;
   connector_id: string;
   iteration: number;
-  stream_name: string;
-  stream_type: StreamType;
+  source_id: string;
   docs_count: number;
   excluded_features_count: number;
   total_filters: number;
@@ -196,11 +200,33 @@ export interface TelemetryContext {
   has_filtered_documents: boolean;
 }
 
+type FeatureIdentificationFailureCode = Exclude<
+  KnowledgeIndicatorFeaturesIdentificationFailureCode,
+  'aborted'
+>;
+
+export const isFeatureIdentificationCanceled = (error: unknown, signal: AbortSignal): boolean =>
+  signal.aborted || isRequestAbortedError(error);
+
+// Agent Builder rewraps a provider error that carries an HTTP status as connector_error.
+const isConnectorError = (error: unknown): boolean =>
+  isAgentExecutionError(error) && error.meta.errCode === AgentExecutionErrorCode.connectorError;
+
+export const toFeatureIdentificationFailureCode = (
+  error: unknown
+): FeatureIdentificationFailureCode => {
+  if (error instanceof FeatureIdentificationAgentError) {
+    return error.reason;
+  }
+  return isConnectorError(error) ? 'connector_error' : 'internal_error';
+};
+
 export function buildTelemetry(
   ctx: TelemetryContext,
   durationMs: number,
   outcome:
-    | { state: 'failure' | 'canceled' }
+    | { state: 'canceled' }
+    | { state: 'failure'; errorCode: FeatureIdentificationFailureCode }
     | {
         state: 'success';
         tokensUsed: ChatCompletionTokenCount;
@@ -216,6 +242,7 @@ export function buildTelemetry(
       ...ctx,
       duration_ms: durationMs,
       state: outcome.state,
+      error_code: outcome.state === 'canceled' ? 'aborted' : outcome.errorCode,
       features_new: 0,
       features_updated: 0,
       features_remapped: 0,
@@ -250,7 +277,7 @@ export function buildTelemetry(
 
 interface RunInferredIterationOptions {
   kiClient: KnowledgeIndicatorClient;
-  streamName: string;
+  sourceId: string;
   runId: string;
   allFeatures: Feature[];
   discoveredFeatures: Feature[];
@@ -275,7 +302,7 @@ interface InferredIterationResult {
   filtersCapped: boolean;
   hasFilteredDocuments: boolean;
   outcome:
-    | { state: 'failure' }
+    | { state: 'failure'; errorCode: FeatureIdentificationFailureCode }
     | {
         state: 'success';
         tokensUsed: ChatCompletionTokenCount;
@@ -289,7 +316,7 @@ interface InferredIterationResult {
 
 async function runInferredIteration({
   kiClient,
-  streamName,
+  sourceId,
   runId,
   allFeatures,
   discoveredFeatures,
@@ -307,8 +334,7 @@ async function runInferredIteration({
   iteration,
 }: RunInferredIterationOptions): Promise<InferredIterationResult> {
   const {
-    max_excluded_features_in_prompt:
-      maxExcludedFeaturesInPrompt = DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG.max_excluded_features_in_prompt,
+    maxExcludedFeaturesInPrompt,
     maxPreviouslyIdentifiedFeatures = DEFAULT_MAX_PREVIOUSLY_IDENTIFIED_FEATURES,
   } = tuning;
 
@@ -324,7 +350,7 @@ async function runInferredIteration({
     buildKnownFeatureIds(allKnownFeatures);
   if (knownFeatureIdsDropped > 0) {
     logger.debug(
-      `known_feature_ids inventory for stream "${streamName}" exceeded its budget; dropped the ${knownFeatureIdsDropped} stalest ids`
+      `known_feature_ids inventory for source "${sourceId}" exceeded its budget; dropped the ${knownFeatureIdsDropped} stalest ids`
     );
   }
   const excludedSummaries: ExcludedFeatureSummary[] = excludedFeatures
@@ -340,7 +366,7 @@ async function runInferredIteration({
       agentBuilder,
       request,
       connectorId,
-      streamName,
+      sourceId,
       sampleDocuments: documents,
       excludedFeatures: excludedSummaries,
       previouslyIdentifiedFeatures: topRanked.map(toFeatureProjection),
@@ -353,7 +379,7 @@ async function runInferredIteration({
     ignoredFeatures = result.ignoredFeatures;
     tokensUsed = result.tokensUsed;
   } catch (error) {
-    if (signal.aborted) {
+    if (isFeatureIdentificationCanceled(error, signal)) {
       throw error;
     }
     const errorMsg = error instanceof Error ? error.message : String(error);
@@ -364,7 +390,7 @@ async function runInferredIteration({
       totalFilters,
       filtersCapped,
       hasFilteredDocuments,
-      outcome: { state: 'failure' },
+      outcome: { state: 'failure', errorCode: toFeatureIdentificationFailureCode(error) },
     };
   }
 
@@ -409,16 +435,14 @@ export interface IdentifyInferredFeaturesOptions {
   connectorId: string;
   logger: Logger;
   signal: AbortSignal;
-  streamName: string;
-  streamType: StreamType;
-  definition: Streams.all.Definition;
+  sourceId: string;
   runId: string;
   documents: InferenceDocument[];
   totalFilters: number;
   filtersCapped: boolean;
   hasFilteredDocuments: boolean;
   iteration?: number;
-  tuning?: IterationTuningParams;
+  tuning: IterationTuningParams;
   trackFeaturesIdentified?: (data: FeaturesIdentifiedTelemetry) => void;
 }
 
@@ -438,15 +462,14 @@ export async function identifyInferredFeatures({
   connectorId,
   logger,
   signal,
-  streamName,
-  streamType,
+  sourceId,
   runId,
   documents,
   totalFilters,
   filtersCapped,
   hasFilteredDocuments,
   iteration = 1,
-  tuning = {},
+  tuning,
   trackFeaturesIdentified,
 }: IdentifyInferredFeaturesOptions): Promise<IdentifyInferredFeaturesResult> {
   if (!agentBuilder) {
@@ -456,8 +479,8 @@ export async function identifyInferredFeatures({
   }
 
   const [{ hits: allFeatures }, { hits: excludedFeatures }] = await Promise.all([
-    kiClient.getFeatures(streamName),
-    kiClient.getExcludedFeatures(streamName),
+    kiClient.getFeatures(sourceId),
+    kiClient.getExcludedFeatures(sourceId),
   ]);
 
   const discoveredFeatures = allFeatures.filter((f) => !isComputedFeature(f) && f.run_id === runId);
@@ -466,7 +489,7 @@ export async function identifyInferredFeatures({
 
   const iterationResult = await runInferredIteration({
     kiClient,
-    streamName,
+    sourceId,
     runId,
     allFeatures,
     discoveredFeatures,
@@ -492,8 +515,7 @@ export async function identifyInferredFeatures({
     run_id: runId,
     connector_id: connectorId,
     iteration,
-    stream_name: streamName,
-    stream_type: streamType,
+    source_id: sourceId,
     docs_count: docsCount,
     excluded_features_count: excludedFeatures.length,
     total_filters: totalFilters,
@@ -512,7 +534,7 @@ export async function identifyInferredFeatures({
       updatedFeatures: [],
     };
 
-    trackFeaturesIdentified?.(buildTelemetry(telemetryCtx, durationMs, { state: 'failure' }));
+    trackFeaturesIdentified?.(buildTelemetry(telemetryCtx, durationMs, outcome));
 
     return {
       hasDocuments: true,
@@ -536,7 +558,7 @@ export async function identifyInferredFeatures({
   if (allChanged.length > 0) {
     const priorBySlug = new Map(allFeatures.map((f) => [normalizeFeatureSlug(f.id), f]));
     await kiClient.bulk(
-      streamName,
+      sourceId,
       allChanged.map((feature) => {
         const prior = priorBySlug.get(normalizeFeatureSlug(feature.id));
         const expiresAt = !prior || prior.expires_at ? kiClient.getDefaultExpiresAt() : undefined;

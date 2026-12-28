@@ -5,6 +5,7 @@ info:
 paths:
   /api/endpoint_list/items/_find:
     get:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       x-codegen-enabled: true
       operationId: FindEndpointListItems

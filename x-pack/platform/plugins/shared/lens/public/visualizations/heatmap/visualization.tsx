@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { Ast } from '@kbn/interpreter';
@@ -15,6 +16,7 @@ import type { PaletteRegistry, CustomPaletteParams, PaletteOutput } from '@kbn/c
 import { CUSTOM_PALETTE, getOverridePaletteColors } from '@kbn/coloring';
 import type { ThemeServiceStart } from '@kbn/core/public';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
+import { LENS_DEFAULT_LEGEND_SIZE } from '@kbn/chart-expressions-common';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type {
   HeatmapExpressionFunctionDefinition,
@@ -40,6 +42,7 @@ import {
   HEATMAP_GRID_FUNCTION,
   LEGEND_FUNCTION,
   LENS_HEATMAP_ID,
+  NUMERIC_DATA_TYPES,
 } from './constants';
 import { HeatmapDimensionEditor } from './dimension_editor';
 import { getSafePaletteParams } from './utils';
@@ -81,7 +84,7 @@ function isTimeBasedXAxisSortingDisabled(
   return isTimeSeriesOperation(operation);
 }
 
-export const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
+const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
 const isNumericMetric = (op: OperationMetadata) => op.dataType === 'number' && !op.isStaticValue;
 
 export const filterOperationsAxis = (op: OperationMetadata) =>
@@ -190,7 +193,6 @@ export const getHeatmapVisualization = ({
       state || {
         layerId: addNewLayer(),
         layerType: LayerTypes.DATA,
-        title: 'Empty Heatmap chart',
         ...getInitialState(),
       }
     );
@@ -285,7 +287,11 @@ export const getHeatmapVisualization = ({
       update.yAccessor = columnId;
       const datasource = frame.datasourceLayers[layerId];
       const operation = datasource?.getOperationForColumnId(columnId);
-      if (operation?.dataType === 'number' && !prevState.gridConfig.ySortPredicate) {
+      if (
+        operation &&
+        NUMERIC_DATA_TYPES.includes(operation.dataType) &&
+        !prevState.gridConfig.ySortPredicate
+      ) {
         update.gridConfig = {
           ...prevState.gridConfig,
           ySortPredicate: 'desc',
@@ -307,11 +313,14 @@ export const getHeatmapVisualization = ({
     if (prevState.valueAccessor === columnId) {
       delete update.valueAccessor;
     }
+    // A custom axis title belongs to the dimension, so drop it together with the accessor
     if (prevState.xAccessor === columnId) {
       delete update.xAccessor;
+      update.gridConfig = omit(update.gridConfig, 'xTitle');
     }
     if (prevState.yAccessor === columnId) {
       delete update.yAccessor;
+      update.gridConfig = omit(update.gridConfig, 'yTitle');
     }
 
     return update;
@@ -380,7 +389,7 @@ export const getHeatmapVisualization = ({
       {
         isVisible: state.legend.isVisible,
         position: state.legend.position,
-        legendSize: state.legend.legendSize,
+        legendSize: state.legend.legendSize ?? LENS_DEFAULT_LEGEND_SIZE,
         shouldTruncate: state.legend.shouldTruncate,
         maxLines: state.legend.maxLines,
       }

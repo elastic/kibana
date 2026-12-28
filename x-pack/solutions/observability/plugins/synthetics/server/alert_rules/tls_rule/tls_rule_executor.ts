@@ -103,6 +103,7 @@ export class TLSRuleExecutor {
     const configIds = await queryFilterMonitors({
       spaceId: this.spaceId,
       esClient: this.esClient,
+      soClient: this.soClient,
       ruleParams: this.params,
     });
 

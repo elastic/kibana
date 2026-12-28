@@ -25,7 +25,7 @@ const impact: Impact = {
 const ownerConversations = () =>
   ({
     get: jest.fn().mockResolvedValue({ permissions: { update_access_control: true } }),
-  } as unknown as ConversationPublicClient & { get: jest.Mock });
+  }) as unknown as ConversationPublicClient & { get: jest.Mock };
 
 const run = ({
   attachments,
@@ -71,6 +71,7 @@ describe('attachImpactToInvestigation', () => {
       type: IMPACT_ATTACHMENT_TYPE,
       origin: 'impact-1',
       data: impact,
+      hidden: true,
     });
     expect(writeImpact.mock.invocationCallOrder[0]).toBeLessThan(
       create.mock.invocationCallOrder[0]

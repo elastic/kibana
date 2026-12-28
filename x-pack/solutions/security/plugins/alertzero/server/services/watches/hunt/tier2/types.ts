@@ -9,21 +9,25 @@ import type {
   HuntBehaviorArticleContext,
   HuntBehaviorIoc,
   HuntBehaviorStatus,
+  HostOrigin,
   HuntForThreatHit,
   HuntIncompleteness,
   HuntIncompleteReason,
+  HuntUnlinkedMatch,
 } from '@kbn/alertzero-common';
 
-/** Severity level for a proposed behavioral rule. */
+/** Severity level for a hunted behavior. */
 export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low';
 
 export interface BehaviorExecution {
   /** Dry-run passed and an execute call was attempted. */
   executed: boolean;
-  /** Rows after the required-index filter. */
+  /** Required-index rows tied to the report. Under `unlinked_to_report`, the rows that matched and were not. */
   row_count: number;
-  /** True when at least one required-index row was returned. */
+  /** True when at least one required-index row is tied to the report. */
   hit: boolean;
+  /** The query returned as many rows as it may, so `row_count` is a floor. */
+  row_limit_reached?: boolean;
   /**
    * Why this behavior's result is not a statement about the environment. Absent
    * means it is one: `executed: true` ran and classified its rows, `executed:
@@ -39,6 +43,8 @@ export interface HuntBehaviorParams {
   report_id?: string;
   llm_confidence_threshold?: number;
   iocs?: HuntBehaviorIoc[];
+  /** IOCs the run must not search: adjudicated out, deferred, or a non-routable `ip` / `cidr`. */
+  excluded_iocs?: HuntBehaviorIoc[];
   article_context?: HuntBehaviorArticleContext;
   /**
    * Hunt window. When present (and dry-run passed), grounded queries execute
@@ -49,11 +55,36 @@ export interface HuntBehaviorParams {
   size?: number;
   /** Scope row bound when `size` is absent. */
   row_limit?: number;
-  /** Required index patterns that set the Tier 2 hit bar. */
-  required_indices?: string[];
+  /**
+   * The index patterns Tier 2 may read: the FROM target, the probe and publish/execute allowlist,
+   * and the hit bar. Empty allows nothing, so every generated query is refused.
+   */
+  allowed_indices?: string[];
+  /**
+   * Cross-project search is on: an unqualified source fans out to every routed project, so the
+   * source gate checks that reach against the allowlist's project-qualified exclusions.
+   */
+  cross_project_search?: boolean;
+  /**
+   * Index patterns the hunt universe excludes by name without a project. Appended to every
+   * generated `FROM` as `-pattern` so the read itself drops them, local or linked.
+   */
+  excluded_indices?: string[];
+  /**
+   * Technique ids an earlier run on this report already searched. Candidates with these ids are
+   * dropped before the generation budget is spent, so a rerun covers what the earlier one did not
+   * rather than the same highest-confidence techniques again. They take no slot and leave no gap.
+   */
+  already_searched_technique_ids?: string[];
+  /**
+   * Technique ids earlier runs left for a later one. One this run's extraction does not return, and
+   * that nothing searched, is reported as a gap, so the run does not read as complete because the
+   * model happened to name different techniques. It gets this one run and no more.
+   */
+  pending_technique_ids?: string[];
 }
 
-/** A candidate behavior that passed ATT&CK catalog validation. No `finding_id` — that is Hub surface, dropped on lift. */
+/** A candidate behavior that passed ATT&CK catalog validation. */
 export interface ValidatedBehavior {
   technique_id: string;
   evidence_quote: string;
@@ -63,17 +94,23 @@ export interface ValidatedBehavior {
   reference: string;
   tactic_ids: string[];
   parent_technique_id?: string;
-  proposed_esql_rule: string;
-  rule_name: string;
+  /** The query Tier 2 generated and validated (and, when grounded, executed) to hunt this technique. */
+  validated_esql: string;
+  /** Display title for this finding, e.g. `Hunt: Cloud Accounts (T1078.004) [abcd1234]`. */
+  title: string;
   severity: SeverityLevel;
   risk_score: number;
   execution?: BehaviorExecution;
   affected_hosts?: string[];
   affected_users?: string[];
+  /** Where each `affected_hosts` entry was seen, from its rows' `_index`. */
+  affected_host_origins?: HostOrigin[];
   affected_hosts_truncated?: boolean;
   affected_users_truncated?: boolean;
   /** Required-index execute rows; same Discover-ref shape as Tier 1 `hits[]`. */
   hits?: HuntForThreatHit[];
+  /** The rows of an `unlinked_to_report` execution. */
+  unlinked_match?: HuntUnlinkedMatch;
 }
 
 export interface HuntBehaviorResult {
@@ -96,10 +133,7 @@ export interface HuntBehaviorResult {
   incomplete?: HuntIncompleteness[];
   message?: string;
   next_step: string;
-  /**
-   * True when any behavior's execute path found ≥1 row in a required index.
-   * Independent of Tier 1: a technique-only report can set this without IOC hits.
-   */
+  /** True when any behavior's `execution.hit` is. */
   has_hit: boolean;
 }
 

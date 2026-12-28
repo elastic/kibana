@@ -36,6 +36,8 @@ import { AppWrapper } from '../../app_containers';
 import { APP_FIXED_VIEWPORT_ID } from '../../app_fixed_viewport';
 import { KibanaGridLayoutGlobalStyles } from './kibana_grid_global_styles';
 
+const PROJECT_APPLICATION_MARGIN = 8;
+
 const layoutConfigs: {
   classic: ChromeLayoutConfig;
   project: ChromeLayoutConfig;
@@ -54,8 +56,6 @@ const layoutConfigs: {
     bannerHeight: 32,
     /** Start at 0; ChromeAppHeaderRenderer measures and updates this when the slot is used. */
     applicationTopBarHeight: 0,
-    applicationMarginRight: 8,
-    applicationMarginBottom: 8,
     sidebarWidth: 0,
     footerHeight: 0,
     navigationWidth: 0,
@@ -72,7 +72,7 @@ export class GridLayout implements LayoutService {
    * Returns a layout component with the provided dependencies
    */
   public getComponent(): React.ComponentType {
-    const { application, overlays, http, docLinks, customBranding } = this.deps;
+    const { application, overlays, http, docLinks, customBranding, notifications } = this.deps;
 
     const appComponent = application.getComponent();
     const appBannerComponent = overlays.banners.getComponent();
@@ -82,6 +82,7 @@ export class GridLayout implements LayoutService {
       http,
       docLinks,
       customBranding,
+      notifications,
     };
 
     const GridLayoutContent = React.memo(() => {
@@ -93,14 +94,6 @@ export class GridLayout implements LayoutService {
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
-
-      const layoutConfigKey = chromeStyle === 'classic' ? 'classic' : 'project';
-
-      const layoutConfig = {
-        ...layoutConfigs[layoutConfigKey],
-        sidebarWidth,
-        navigationWidth,
-      };
 
       // Assign main layout parts first
       let header: ReactNode;
@@ -124,6 +117,21 @@ export class GridLayout implements LayoutService {
       if (hasHeaderBanner) {
         banner = <HeaderTopBanner position="static" />;
       }
+
+      const layoutConfigKey = chromeStyle === 'classic' ? 'classic' : 'project';
+      const frameMargin = chromeStyle === 'classic' ? 0 : PROJECT_APPLICATION_MARGIN;
+
+      // Project chrome gets top/left spacing from the header and side nav; when either slot is
+      // absent, keep the 8px frame margin on that exposed edge.
+      const layoutConfig: ChromeLayoutConfig = {
+        ...layoutConfigs[layoutConfigKey],
+        applicationMarginTop: header ? 0 : frameMargin,
+        applicationMarginLeft: navigation ? 0 : frameMargin,
+        applicationMarginRight: frameMargin,
+        applicationMarginBottom: frameMargin,
+        sidebarWidth,
+        navigationWidth,
+      };
 
       return (
         <>

@@ -10,19 +10,21 @@
 import * as Fs from 'fs';
 
 import { minimatch } from 'minimatch';
-import { getAffectedPackages } from '../../affected-packages/index.ts';
 import type { BuildkiteStep } from '../../buildkite/index.ts';
 import { BuildkiteClient } from '../../buildkite/index.ts';
 import { getTrackedBranch } from '../../utils.ts';
 import { CiStatsClient } from '../client.ts';
 
 import { buildCiStatsGroups, buildCiStatsSources } from './ci_stats_sources.ts';
-import { AGENT_DISK_GIB, DURATION_PERCENTILE, STEP_KEYS } from './const.ts';
+import { AGENT_DISK_GIB, DURATION_PERCENTILE, JEST_AGENTS, STEP_KEYS } from './const.ts';
 import { loadRunOrderConfig } from './env_config.ts';
 import { ftrManifest } from './ftr_manifests.ts';
 import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs.ts';
+import { recordOnMergeShadow } from './on_merge_shadow.ts';
+import { queryMoonTestSelections } from '../../affected-packages/moon_test_tasks.ts';
+import type { MoonTestSelection, MoonTestTag } from '../../affected-packages/moon_test_tasks.ts';
 import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups.ts';
-import { shouldSkipFtrTests } from './selective_ftr.ts';
+import { getFtrSkipModules } from './selective_ftr.ts';
 import { isScoutPathOnlyDiff } from './selective_scout.ts';
 import { resolveSelectiveTestingChanges } from './selective_changes.ts';
 import {
@@ -30,7 +32,12 @@ import {
   filterJestUnitConfigsByAffected,
   resolveSelectiveTestingContext,
 } from './selective_testing.ts';
-import { buildFunctionalStepGroup, buildJestStep, registerCancelKeys } from './steps.ts';
+import {
+  buildFunctionalAggregateWaitStep,
+  buildFunctionalStepGroups,
+  buildJestStep,
+  registerCancelKeys,
+} from './steps.ts';
 import type { FtrRunOrder, FunctionalGroup } from './types.ts';
 
 /**
@@ -47,11 +54,12 @@ export async function pickTestGroupRunOrder() {
   const config = loadRunOrderConfig();
 
   const selectiveChangedFiles = config.useSelectiveTesting
-    ? resolveSelectiveTestingChanges(config.selectionBase, config.isMergeQueue)
+    ? resolveSelectiveTestingChanges(
+        config.selectionBase,
+        config.isMergeQueue ? 'merge-queue' : 'pr'
+      )
     : null;
 
-  // A diff containing only Scout test files cannot affect any Jest unit/integration
-  // or FTR config, so skip those steps.
   if (selectiveChangedFiles !== null && isScoutPathOnlyDiff(selectiveChangedFiles)) {
     console.log('Scout-test-tree-only diff detected — skipping Jest/FTR test steps');
     bk.setAnnotation(
@@ -78,6 +86,7 @@ export async function pickTestGroupRunOrder() {
         if (config.ftrConfigPatterns === undefined) return true;
         return config.ftrConfigPatterns.some((pattern) => minimatch(entry.path, pattern));
       })
+      .filter((entry) => !config.statefulTestsOnly || entry.arch === 'stateful')
       .filter((entry) => {
         if (config.limitSolutions === undefined) return true;
         return ['base', 'platform', ...config.limitSolutions].some(
@@ -90,21 +99,23 @@ export async function pickTestGroupRunOrder() {
 
   if (!ftrConfigsIncluded) ftrManifestEntriesByQueue.clear();
 
-  if (selectiveChangedFiles !== null) {
-    const directlyAffected = await getAffectedPackages(undefined, {
-      changedFiles: selectiveChangedFiles,
-      strategy: 'git',
-      includeDownstream: false,
-      ignoreUncategorizedChanges: true,
-    }).catch((error) => {
-      console.error('Error getting affected packages for FTR skip check', error);
-      return null;
+  if (config.isOnMerge && config.onMergeSelectiveMode === 'shadow') {
+    await recordOnMergeShadow(bk, {
+      jestUnitConfigs,
+      jestIntegrationConfigs,
+      ftrConfigCount: [...ftrManifestEntriesByQueue.values()].reduce(
+        (count, entries) => count + entries.length,
+        0
+      ),
     });
+  }
 
-    if (directlyAffected !== null && shouldSkipFtrTests(directlyAffected, selectiveChangedFiles)) {
+  if (selectiveChangedFiles !== null) {
+    const ftrSkipModules = await getFtrSkipModules(selectiveChangedFiles);
+    if (ftrSkipModules !== null) {
       console.log(
         `Skipping FTR configs — diff cannot affect FTR: ${
-          directlyAffected.size ? [...directlyAffected].join(', ') : '(irrelevant paths only)'
+          ftrSkipModules.length ? ftrSkipModules.join(', ') : '(irrelevant paths only)'
         }`
       );
       bk.setAnnotation(
@@ -117,13 +128,20 @@ export async function pickTestGroupRunOrder() {
 
     const selectiveCtx = await resolveSelectiveTestingContext(selectiveChangedFiles);
     if (selectiveCtx !== null) {
+      const queryMoon = createMoonJestQuery(selectiveChangedFiles, [
+        ...(unitIncluded ? (['jest-unit-tests'] as const) : []),
+        ...(integrationIncluded ? (['jest-integration-tests'] as const) : []),
+      ]);
       if (unitIncluded) {
-        jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx);
+        jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx, () =>
+          queryMoon('jest-unit-tests')
+        );
       }
       if (integrationIncluded) {
         jestIntegrationConfigs = filterJestIntegrationConfigsByAffected(
           jestIntegrationConfigs,
-          selectiveCtx
+          selectiveCtx,
+          () => queryMoon('jest-integration-tests')
         );
       }
     }
@@ -202,6 +220,7 @@ export async function pickTestGroupRunOrder() {
         label: 'Jest Tests',
         parallelism: unit.count,
         key: STEP_KEYS.JEST_UNIT,
+        agent: JEST_AGENTS.UNIT,
         agentDiskSize: AGENT_DISK_GIB.JEST_UNIT,
         envFromLabels: config.envFromLabels,
         dependsOn: config.jestConfigsDeps,
@@ -213,13 +232,16 @@ export async function pickTestGroupRunOrder() {
         label: 'Jest Integration Tests',
         parallelism: integration.count,
         key: STEP_KEYS.JEST_INTEGRATION,
+        agent: JEST_AGENTS.INTEGRATION,
         agentDiskSize: AGENT_DISK_GIB.JEST_INTEGRATION,
         envFromLabels: config.envFromLabels,
         dependsOn: config.jestConfigsDeps,
         retryCount: config.jestConfigsRetryCount,
       }),
-    functionalGroups.length > 0 &&
-      buildFunctionalStepGroup({
+  ].filter((s): s is BuildkiteStep => Boolean(s));
+
+  const functionalStepGroups = functionalGroups.length
+    ? buildFunctionalStepGroups({
         command: requireVariable(config.ftrConfigsScript, 'FTR_CONFIGS_SCRIPT'),
         functionalGroups,
         defaultQueue: ftrManifest.default.queue,
@@ -227,8 +249,8 @@ export async function pickTestGroupRunOrder() {
         envFromLabels: config.envFromLabels,
         dependsOn: config.ftrConfigsDeps,
         retryCount: config.ftrConfigsRetryCount,
-      }),
-  ].filter((s): s is BuildkiteStep => Boolean(s));
+      })
+    : [];
 
   registerCancelKeys(bk, {
     unitCount: unit.count,
@@ -236,7 +258,37 @@ export async function pickTestGroupRunOrder() {
     functionalGroups,
   });
 
-  bk.uploadSteps(steps);
+  if (steps.length) bk.uploadSteps(steps);
+  for (const group of functionalStepGroups) bk.uploadSteps([group]);
+  const aggregateWaitStep = buildFunctionalAggregateWaitStep(functionalStepGroups);
+  if (aggregateWaitStep) bk.uploadSteps([aggregateWaitStep]);
+}
+
+/** Queries every requested Moon Jest tag once, on first use, and logs how long it took. */
+function createMoonJestQuery(
+  changedFiles: string[],
+  tags: readonly MoonTestTag[]
+): (tag: MoonTestTag) => MoonTestSelection {
+  let selections: Map<MoonTestTag, MoonTestSelection> | undefined;
+  // Remember a failed query so later tags rethrow instead of waiting on Moon again.
+  let failure: Error | undefined;
+  return (tag) => {
+    if (failure) throw failure;
+    if (!selections) {
+      const start = Date.now();
+      try {
+        selections = queryMoonTestSelections(changedFiles, tags);
+      } catch (error) {
+        failure = error instanceof Error ? error : new Error(String(error));
+        throw failure;
+      } finally {
+        console.log(`Moon Jest shadow query took ${((Date.now() - start) / 1000).toFixed(1)}s`);
+      }
+    }
+    const selection = selections.get(tag);
+    if (!selection) throw new Error(`Moon returned no selection for ${tag}`);
+    return selection;
+  };
 }
 
 /**
@@ -268,7 +320,7 @@ function collectFunctionalGroups(
     for (const group of groups) {
       if (!group.names.length) continue;
 
-      const key = `ftr_configs_${configCounter++}`;
+      const key = `${STEP_KEYS.FTR_CONFIG_PREFIX}${configCounter++}`;
       const isSingle = group.names.length === 1;
       const sortBy = isSingle ? group.names[0] : ++groupCounter;
       const title = isSingle ? group.names[0] : `FTR Configs #${sortBy}`;

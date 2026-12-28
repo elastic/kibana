@@ -183,6 +183,28 @@ export default function executionStatusAlertTests({ getService }: FtrProviderCon
       await ensureAlertUpdatedAtHasNotChanged(alertId, alertUpdatedAt);
     });
 
+    it('should eventually have error reason "configuration" when the rule reports a user error', async () => {
+      const response = await supertest
+        .post(`${getUrlPrefix(Spaces.space1.id)}/api/alerting/rule`)
+        .set('kbn-xsrf', 'foo')
+        .send(
+          getTestRuleData({
+            rule_type_id: 'test.reportUserError',
+            schedule: { interval: '1s' },
+          })
+        );
+      expect(response.status).to.eql(200);
+      const alertId = response.body.id;
+      const alertUpdatedAt = response.body.updated_at;
+      objectRemover.add(Spaces.space1.id, alertId, 'rule', 'alerting');
+
+      const executionStatus = await waitForStatus(alertId, new Set(['error']));
+      expect(executionStatus.error).to.be.ok();
+      expect(executionStatus.error.reason).to.be('configuration');
+      expect(executionStatus.error.message).to.be('this rule is intended to be misconfigured');
+      await ensureAlertUpdatedAtHasNotChanged(alertId, alertUpdatedAt);
+    });
+
     describe('eventually have error reason "validate" when appropriate', function () {
       this.tags('skipFIPS');
       it('should eventually have error reason "validate" when appropriate', async () => {

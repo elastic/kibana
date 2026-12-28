@@ -25,6 +25,7 @@ import { useBooleanUrlState } from '@kbn/shared-url-state';
 import { FlyoutTemplate } from '@kbn/flyout-template';
 
 import {
+  bodyCallouts,
   createChildFlyoutDescriptionItems,
   createMainFlyoutDescriptionItems,
   FLYOUT_MIN_WIDTH,
@@ -178,6 +179,7 @@ const ChildFlyoutTriggers: React.FC<ChildFlyoutTriggersProps> = ({
       {
         id,
         session: 'inherit',
+        flyoutMenuProps: { title: `Child flyout ${label} of ${title}` },
         historyKey,
         size: childSize,
         hasChildBackground: true,
@@ -314,6 +316,7 @@ const SessionFlyout: React.FC<SessionFlyoutProps> = React.memo((props) => {
       overlayRef.current = overlays.openFlyoutTemplate(
         {
           id: `mainFlyout-${title}`,
+          flyoutMenuProps: { title },
           type: flyoutType,
           ownFocus: flyoutOwnFocus,
           size: mainSize,
@@ -345,6 +348,7 @@ const SessionFlyout: React.FC<SessionFlyoutProps> = React.memo((props) => {
               {headerBlocks()}
             </FlyoutTemplate.Header>
             <FlyoutTemplate.Body>
+              {bodyCallouts()}
               {/* Put all interactive parts in the first tab to simplify tests. */}
               <FlyoutTemplate.Body.TabPanel tabId="overview">
                 <FlyoutTemplate.Body.Accordion

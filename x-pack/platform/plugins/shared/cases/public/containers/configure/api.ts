@@ -125,7 +125,9 @@ const convertConfigureResponseToCasesConfigure = (
     connector,
     owner,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
+    workflowTags,
   } = configuration;
 
   return {
@@ -138,6 +140,8 @@ const convertConfigureResponseToCasesConfigure = (
     connector,
     owner,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
+    workflowTags,
   };
 };

@@ -7,6 +7,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import type { ruleParamsSchema } from '@kbn/response-ops-rule-params';
+import type { Schedule as RuleSchedule } from '@kbn/response-ops-scheduling-types';
 import type {
   ruleNotifyWhen,
   ruleLastRunOutcomeValues,
@@ -58,7 +59,7 @@ export interface Rule<Params extends RuleParams = never> {
   tags: RuleSchemaType['tags'];
   alertTypeId: RuleSchemaType['alertTypeId'];
   consumer: RuleSchemaType['consumer'];
-  schedule: RuleSchemaType['schedule'];
+  schedule: RuleSchedule;
   actions: RuleSchemaType['actions'];
   systemActions?: RuleSchemaType['systemActions'];
   params: Params;
@@ -66,9 +67,12 @@ export interface Rule<Params extends RuleParams = never> {
   scheduledTaskId?: RuleSchemaType['scheduledTaskId'];
   createdBy: RuleSchemaType['createdBy'];
   updatedBy: RuleSchemaType['updatedBy'];
+  createdByProfileUid?: RuleSchemaType['createdByProfileUid'];
+  updatedByProfileUid?: RuleSchemaType['updatedByProfileUid'];
   createdAt: Date;
   updatedAt: Date;
   apiKeyOwner: RuleSchemaType['apiKeyOwner'];
+  apiKeyOwnerProfileUid?: RuleSchemaType['apiKeyOwnerProfileUid'];
   apiKeyCreatedByUser?: RuleSchemaType['apiKeyCreatedByUser'];
   throttle?: RuleSchemaType['throttle'];
   muteAll: RuleSchemaType['muteAll'];
@@ -99,7 +103,7 @@ export interface RuleDomain<Params extends RuleParams = never> {
   tags: RuleDomainSchemaType['tags'];
   alertTypeId: RuleDomainSchemaType['alertTypeId'];
   consumer: RuleDomainSchemaType['consumer'];
-  schedule: RuleDomainSchemaType['schedule'];
+  schedule: RuleSchedule;
   actions: RuleDomainSchemaType['actions'];
   systemActions?: RuleDomainSchemaType['systemActions'];
   params: Params;
@@ -107,10 +111,13 @@ export interface RuleDomain<Params extends RuleParams = never> {
   scheduledTaskId?: RuleDomainSchemaType['scheduledTaskId'];
   createdBy: RuleDomainSchemaType['createdBy'];
   updatedBy: RuleDomainSchemaType['updatedBy'];
+  createdByProfileUid?: RuleDomainSchemaType['createdByProfileUid'];
+  updatedByProfileUid?: RuleDomainSchemaType['updatedByProfileUid'];
   createdAt: Date;
   updatedAt: Date;
   apiKey: RuleDomainSchemaType['apiKey'];
   apiKeyOwner: RuleDomainSchemaType['apiKeyOwner'];
+  apiKeyOwnerProfileUid?: RuleDomainSchemaType['apiKeyOwnerProfileUid'];
   apiKeyCreatedByUser?: RuleDomainSchemaType['apiKeyCreatedByUser'];
   uiamApiKey?: RuleDomainSchemaType['uiamApiKey'];
   uiamApiKeyExternal?: RuleDomainSchemaType['uiamApiKeyExternal'];

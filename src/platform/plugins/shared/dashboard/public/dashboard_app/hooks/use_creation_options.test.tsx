@@ -8,7 +8,7 @@
  */
 
 import type { ScopedHistory } from '@kbn/core-application-browser';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { renderHook } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { BehaviorSubject } from 'rxjs';
@@ -95,6 +95,32 @@ describe('useCreationOptions', () => {
         state: undefined,
       })
     );
+    expect(history.location.state).toBeUndefined();
+  });
+
+  it('passes allowed locator change sources to the creation options and clears them from history.state', async () => {
+    const history = createMemoryHistory();
+    history.replace({
+      pathname: '/',
+      search: '',
+      hash: '',
+      state: { changedBy: ['agent', 'unknown', 42] },
+    });
+
+    const { result } = renderHook(() =>
+      useCreationOptions({
+        history,
+        getScopedHistory: () => history as unknown as ScopedHistory,
+        kbnUrlStateStorage: mockKbnUrlStateStorage,
+        validateOutcome,
+        incomingEmbeddables: undefined,
+      })
+    );
+
+    const creationOptions = await result.current();
+    creationOptions.getInitialInput?.();
+
+    expect(creationOptions.changedBy).toEqual(['agent']);
     expect(history.location.state).toBeUndefined();
   });
 

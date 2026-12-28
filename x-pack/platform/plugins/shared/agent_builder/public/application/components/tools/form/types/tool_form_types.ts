@@ -40,7 +40,11 @@ export interface ToolConfirmationFormData {
   confirmation_ask_user?: ToolConfirmationPolicyMode;
 }
 
-export interface EsqlToolFormData extends BaseToolFormData {
+export interface IncludeFrozenFormData {
+  includeFrozen: boolean;
+}
+
+export interface EsqlToolFormData extends BaseToolFormData, IncludeFrozenFormData {
   type: ToolType.esql;
   esql: string;
   params: EsqlParamFormData[];
@@ -50,7 +54,7 @@ export interface BuiltinToolFormData extends BaseToolFormData {
   type: ToolType.builtin;
 }
 
-export interface IndexSearchToolFormData extends BaseToolFormData {
+export interface IndexSearchToolFormData extends BaseToolFormData, IncludeFrozenFormData {
   type: ToolType.index_search;
   pattern: string;
   rowLimit?: number;
@@ -67,6 +71,7 @@ export interface McpToolFormData extends BaseToolFormData, ToolConfirmationFormD
   type: ToolType.mcp;
   connectorId: string;
   mcpToolName: string;
+  includeMetadata: boolean;
 }
 
 export type ToolFormData =

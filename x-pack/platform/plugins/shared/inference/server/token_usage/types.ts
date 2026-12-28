@@ -9,8 +9,11 @@ import type { ChatCompletionTokenCount, Model } from '@kbn/inference-common';
 
 export interface TokenUsageContext {
   connectorId: string;
+  spaceId: string;
   featureId?: string;
   parentFeatureId?: string;
+  /** The inference feature the call was bound to, which picked the endpoint. */
+  endpointFeatureId?: string;
   modelId?: string;
   modelCreator?: string;
   modelName?: string;
@@ -19,26 +22,32 @@ export interface TokenUsageContext {
 
 export interface TokenUsageContextInput {
   connectorId: string;
+  spaceId: string;
   model?: Partial<Model>;
   modelName?: string;
   featureId?: string;
   parentFeatureId?: string;
+  endpointFeatureId?: string;
 }
 
 export const buildTokenUsageContext = ({
   connectorId,
+  spaceId,
   model,
   modelName,
   featureId,
   parentFeatureId,
+  endpointFeatureId,
 }: TokenUsageContextInput): TokenUsageContext => ({
   connectorId,
+  spaceId,
   modelId: modelName ?? model?.id,
   modelCreator: model?.creator ?? model?.provider,
   provider: model?.platform ?? 'unknown',
   modelName: model?.name ?? model?.id ?? 'unknown',
   featureId,
   parentFeatureId,
+  endpointFeatureId,
 });
 
 export interface TokenUsageDocument {
@@ -49,6 +58,7 @@ export interface TokenUsageDocument {
     thinking_tokens?: number;
     total_tokens: number;
     cached_tokens?: number;
+    cache_write_tokens?: number;
   };
   model: {
     model_id?: string;
@@ -58,8 +68,10 @@ export interface TokenUsageDocument {
   };
   inference: {
     connector_id: string;
+    space_id: string;
     feature_id?: string;
     parent_feature_id?: string;
+    endpoint_feature_id?: string;
   };
 }
 
@@ -80,6 +92,7 @@ export const mapTokenCountToDocument = ({
       ...(tokens.thinking !== undefined ? { thinking_tokens: tokens.thinking } : {}),
       total_tokens: tokens.total,
       ...(tokens.cached !== undefined ? { cached_tokens: tokens.cached } : {}),
+      ...(tokens.cacheWrite !== undefined ? { cache_write_tokens: tokens.cacheWrite } : {}),
     },
     model: {
       model_id: model ?? context.modelId,
@@ -89,8 +102,12 @@ export const mapTokenCountToDocument = ({
     },
     inference: {
       connector_id: context.connectorId,
+      space_id: context.spaceId,
       feature_id: context.featureId,
       parent_feature_id: context.parentFeatureId,
+      ...(context.endpointFeatureId !== undefined
+        ? { endpoint_feature_id: context.endpointFeatureId }
+        : {}),
     },
   };
 };

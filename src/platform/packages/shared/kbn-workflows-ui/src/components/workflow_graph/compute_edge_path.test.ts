@@ -8,15 +8,18 @@
  */
 
 import { Position } from '@xyflow/react';
-import { buildForkBusPath, buildMergeBusPath, computeEdgePath } from './compute_edge_path';
+import {
+  buildFailureLanePath,
+  buildForkBusPath,
+  buildMergeBusPath,
+  computeEdgePath,
+} from './compute_edge_path';
 
 const TRUNK = 20;
 
 // Constants mirrored from compute_edge_path.ts so tests are self-documenting.
 const FORK_BUS_TRUNK = 20;
 const MERGE_BUS_TRUNK = 20;
-const TB_LABEL_Y_OFFSET = 30;
-const TRUNK_LENGTH_TO_TARGET = 14;
 
 describe('buildMergeBusPath', () => {
   describe('TB (top-to-bottom)', () => {
@@ -221,6 +224,41 @@ describe('computeEdgePath', () => {
       const busY = 100 + FORK_BUS_TRUNK;
       expect(r.path).toContain(String(busY));
     });
+
+    it('switch case targeting a bypass-lane node (hideEndMarker=true) also routes via fork bus', () => {
+      // Empty switch cases produce bypass-lane nodes (hideEndMarker=true). Previously
+      // `!hideEndMarker` suppressed fork-bus for these edges, causing all empty-case
+      // labels to stack at the same (sourceX, sourceY + 30) coordinate.
+      const r = computeEdgePath({
+        sourceX: 200,
+        sourceY: 100,
+        targetX: 350,
+        targetY: 280,
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        branchType: 'switch',
+        hideEndMarker: true,
+      });
+      const busY = 100 + FORK_BUS_TRUNK;
+      expect(r.path).toContain(String(busY));
+      // Label must be at targetX (spread per branch), not sourceX (overlapping).
+      expect(r.labelX).toBe(350);
+    });
+
+    it('then-branch targeting a bypass-lane node (empty then, non-empty else) also uses fork bus', () => {
+      const r = computeEdgePath({
+        sourceX: 200,
+        sourceY: 100,
+        targetX: 100,
+        targetY: 250,
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        branchType: 'then',
+        hideEndMarker: true,
+      });
+      const busY = 100 + FORK_BUS_TRUNK;
+      expect(r.path).toContain(String(busY));
+    });
   });
 
   describe('merge-bus routing (isMerge + gap > trunk)', () => {
@@ -295,76 +333,7 @@ describe('computeEdgePath', () => {
     });
   });
 
-  describe('dagre-waypoints TB routing', () => {
-    it('effectively-straight chain: path starts and ends on the source X', () => {
-      // xSpread = 0 < STRAIGHT_X_THRESHOLD(100) → straight path
-      const r = computeEdgePath({
-        sourceX: 200,
-        sourceY: 100,
-        targetX: 200,
-        targetY: 300,
-        sourcePosition: Position.Bottom,
-        targetPosition: Position.Top,
-        points: [
-          { x: 200, y: 100 },
-          { x: 200, y: 300 },
-        ],
-      });
-      expect(r.path).toMatch(/^M 200 /);
-      expect(r.path).toContain('L 200 300');
-      expect(r.labelX).toBe(200);
-      expect(r.labelY).toBe(100 + TB_LABEL_Y_OFFSET);
-    });
-
-    it('branching chain: trunkTargetY appears in the path', () => {
-      // xSpread = 200 >= STRAIGHT_X_THRESHOLD(100) → branching trunk-stub path
-      const r = computeEdgePath({
-        sourceX: 200,
-        sourceY: 100,
-        targetX: 400,
-        targetY: 400,
-        sourcePosition: Position.Bottom,
-        targetPosition: Position.Top,
-        points: [
-          { x: 200, y: 100 },
-          { x: 200, y: 200 },
-          { x: 400, y: 200 },
-          { x: 400, y: 400 },
-        ],
-      });
-      // trunkTargetY = targetY - TRUNK_LENGTH_TO_TARGET = 400 - 14 = 386
-      const trunkTargetY = 400 - TRUNK_LENGTH_TO_TARGET;
-      expect(r.path).toContain(String(trunkTargetY));
-      expect(r.labelX).toBe(400); // targetX
-      expect(r.labelY).toBe(100 + TB_LABEL_Y_OFFSET);
-    });
-  });
-
-  describe('dagre-waypoints LR routing', () => {
-    it('LR chain: trunkTargetX appears in the path and label lands at (mid, targetY)', () => {
-      const r = computeEdgePath({
-        sourceX: 100,
-        sourceY: 200,
-        targetX: 400,
-        targetY: 400,
-        sourcePosition: Position.Right,
-        targetPosition: Position.Left,
-        points: [
-          { x: 100, y: 200 },
-          { x: 100, y: 200 },
-          { x: 100, y: 400 },
-          { x: 400, y: 400 },
-        ],
-      });
-      // trunkTargetX = targetX - TRUNK_LENGTH_TO_TARGET = 400 - 14 = 386
-      const trunkTargetX = 400 - TRUNK_LENGTH_TO_TARGET;
-      expect(r.path).toContain(String(trunkTargetX));
-      expect(r.labelX).toBe((100 + 400) / 2); // (sourceX + targetX) / 2
-      expect(r.labelY).toBe(400); // targetY
-    });
-  });
-
-  describe('smooth-step fallback (no points, no fork/merge)', () => {
+  describe('smooth-step fallback (no fork/merge)', () => {
     it('returns a non-empty path with labelX between source and target', () => {
       const r = computeEdgePath({
         sourceX: 200,
@@ -396,5 +365,129 @@ describe('computeEdgePath', () => {
       // Path should not contain the fork busY
       expect(r.path).not.toContain(` ${forkBusY} `);
     });
+
+    it('fallback owner spine edge is NOT fork-bus routed (no branchType, no isFailure)', () => {
+      // Before the fix, the spine edge of a fallback owner carried isFork: true
+      // and was routed via buildForkBusPath. After the fix, it carries neither
+      // branchType nor isFailure, so it routes via smooth-step.
+      // The fork busY = sourceY + FORK_BUS_TRUNK = 100 + 20 = 120.
+      const r = computeEdgePath({
+        sourceX: 200,
+        sourceY: 100,
+        targetX: 200,
+        targetY: 300,
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        // No branchType, no isFailure — this is the spine edge.
+      });
+      const forkBusY = 100 + FORK_BUS_TRUNK;
+      expect(r.path).not.toContain(` ${forkBusY} `);
+    });
+  });
+});
+
+// ─── buildFailureLanePath ─────────────────────────────────────────────────────
+
+describe('buildFailureLanePath', () => {
+  it('TB: produces an orthogonal path from source to target with intermediate bus', () => {
+    // Owner at (200,100), failure head at (400,300). TB layout.
+    // Expected shape: source → trunk down (busY=120) → across to tx=400 → down to ty=300.
+    const trunk = 20;
+    const r = buildFailureLanePath(
+      { sourceX: 200, sourceY: 100, targetX: 400, targetY: 300 },
+      false, // isLR
+      trunk
+    );
+    expect(r.path.length).toBeGreaterThan(0);
+    // Path must pass through the bus Y = sourceY + trunk = 120
+    expect(r.path).toContain('120');
+    // Path must reach targetX = 400
+    expect(r.path).toContain('400');
+    // Label should be near the target column, just below the bus.
+    expect(r.labelX).toBe(400);
+    expect(r.labelY).toBeGreaterThan(100);
+    expect(r.labelY).toBeLessThan(300);
+  });
+
+  it('LR: drops from bottom edge then runs right — no horizontal bus stub', () => {
+    // LR failure handle is on the bottom edge (Position.Bottom), so the path
+    // must leave perpendicularly downward, reach the lane head's row, then run
+    // right into the lane head. The old shape (horizontal stub busX = sx+trunk)
+    // would draw a segment along the node's bottom border — wrong.
+    // Source: bottom of node at (200,150). Target: lane head at (400,300).
+    const trunk = 20;
+    const r = buildFailureLanePath(
+      { sourceX: 200, sourceY: 150, targetX: 400, targetY: 300 },
+      true, // isLR
+      trunk
+    );
+    expect(r.path.length).toBeGreaterThan(0);
+    // Path must reach the lane head's row (ty = 300).
+    expect(r.path).toContain('300');
+    // Path must reach the target column (tx = 400).
+    expect(r.path).toContain('400');
+    // Old horizontal-stub busX = 220 must NOT appear — the route drops first.
+    expect(r.path).not.toContain('220');
+  });
+
+  it('computeEdgePath routes LR isFailure:true as LR even with bottom source handle', () => {
+    // Regression gate for the `isLR` check — after moving the failure handle to
+    // Position.Bottom unconditionally, `sourcePosition === Right` is no longer
+    // sufficient to detect LR. This test ensures that `targetPosition === Left`
+    // (LR's target side) still triggers the LR path.
+    const r = computeEdgePath({
+      sourceX: 200,
+      sourceY: 150,
+      targetX: 400,
+      targetY: 300,
+      sourcePosition: Position.Bottom, // the new unconditional handle position
+      targetPosition: Position.Left, // LR target side — the direction signal
+      isFailure: true,
+    });
+    expect(r.path.length).toBeGreaterThan(0);
+    // In LR the path drops to ty=300, so the path must contain 300.
+    expect(r.path).toContain('300');
+    // Old horizontal busX (200 + FORK_BUS_TRUNK = 220) must not appear.
+    // If it does, the TB branch was taken and the route is wrong.
+    expect(r.path).not.toContain('220');
+  });
+
+  it('computeEdgePath routes isFailure:true edges via buildFailureLanePath (not fork bus)', () => {
+    // The failure edge must use the failure-lane path, not the fork bus.
+    // Fork bus shape has sourceY - 2 at start and busY = sourceY + FORK_BUS_TRUNK.
+    // Failure lane path has the same busY but different semantic (not a shared trunk).
+    // Key assertion: isFailure:true triggers the failure-lane path regardless of branchType.
+    const r = computeEdgePath({
+      sourceX: 200,
+      sourceY: 100,
+      targetX: 400,
+      targetY: 300,
+      sourcePosition: Position.Bottom,
+      targetPosition: Position.Top,
+      isFailure: true,
+    });
+    expect(r.path.length).toBeGreaterThan(0);
+    // The failure lane path's busY = 100 + 20 = 120 should appear in the path.
+    expect(r.path).toContain('120');
+    // The targetX (400) should appear — the path crosses to the target column.
+    expect(r.path).toContain('400');
+  });
+
+  it('computeEdgePath spine edge (no flags) does NOT route via failure-lane path', () => {
+    // The spine edge carries no isFailure, no branchType — it should route via
+    // smooth-step, never via buildFailureLanePath.
+    const r = computeEdgePath({
+      sourceX: 200,
+      sourceY: 100,
+      targetX: 200,
+      targetY: 300,
+      sourcePosition: Position.Bottom,
+      targetPosition: Position.Top,
+      // No isFailure, no branchType — pure spine edge.
+    });
+    // Spine edge is aligned → smooth-step renders the midpoint path.
+    // The failure-lane busY (120) should NOT be in the path for an aligned edge.
+    const forkBusY = 100 + FORK_BUS_TRUNK;
+    expect(r.path).not.toContain(` ${forkBusY} `);
   });
 });

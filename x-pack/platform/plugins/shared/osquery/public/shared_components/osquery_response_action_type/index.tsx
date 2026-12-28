@@ -19,6 +19,7 @@ import { usePack } from '../../packs/use_pack';
 import { QueryPackSelectable } from '../../live_queries/form/query_pack_selectable';
 import { useKibana } from '../../common/lib/kibana';
 import LiveQueryQueryField from '../../live_queries/form/live_query_query_field';
+import { canRunStoredQueries } from '../../common/permissions';
 import { PackFieldWrapper } from './pack_field_wrapper';
 
 /**
@@ -179,8 +180,7 @@ const OsqueryResponseActionParamsFormComponent = ({
   const permissions = useKibana().services.application.capabilities.osquery;
 
   const canRunPacks = useMemo(
-    () =>
-      !!((permissions.runSavedQueries || permissions.writeLiveQueries) && permissions.readPacks),
+    () => canRunStoredQueries(permissions) && !!permissions.readPacks,
     [permissions]
   );
 
@@ -207,9 +207,7 @@ const OsqueryResponseActionParamsFormComponent = ({
         <QueryPackSelectable canRunPacks={canRunPacks} canRunSingleQuery={canRunSingleQuery} />
         <EuiSpacer size="m" />
         {queryType === 'query' && <LiveQueryQueryField />}
-        {queryType === 'pack' && (
-          <PackFieldWrapper liveQueryDetails={queries && !packData ? queryDetails : undefined} />
-        )}
+        {queryType === 'pack' && <PackFieldWrapper liveQueryDetails={queryDetails} />}
       </FormProvider>
     </>
   );

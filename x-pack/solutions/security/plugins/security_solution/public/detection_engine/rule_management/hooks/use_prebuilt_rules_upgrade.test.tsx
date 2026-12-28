@@ -190,6 +190,42 @@ describe('usePrebuiltRulesUpgrade', () => {
     );
   });
 
+  it('issues no request when every selected rule id is stale on upgradeRulesToTarget', async () => {
+    const onUpgrade = jest.fn();
+    const { result } = renderHook(() => usePrebuiltRulesUpgrade({ onUpgrade }), {
+      wrapper: TestProviders,
+    });
+
+    await act(async () => {
+      await result.current.upgradeRulesToTarget(['ghost-rule-1', 'ghost-rule-2']);
+    });
+
+    expect(confirmLegacyMLJobs).not.toHaveBeenCalled();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(onUpgrade).not.toHaveBeenCalled();
+    expect(result.current.loadingRules).toEqual([]);
+  });
+
+  it('issues no request when every selected rule id is stale on upgradeRules with customization enabled', async () => {
+    mockUsePrebuiltRulesCustomizationStatus.mockReturnValue({
+      isRulesCustomizationEnabled: true,
+    });
+
+    const onUpgrade = jest.fn();
+    const { result } = renderHook(() => usePrebuiltRulesUpgrade({ onUpgrade }), {
+      wrapper: TestProviders,
+    });
+
+    await act(async () => {
+      await result.current.upgradeRules(['ghost-rule-1', 'ghost-rule-2']);
+    });
+
+    expect(confirmLegacyMLJobs).not.toHaveBeenCalled();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(onUpgrade).not.toHaveBeenCalled();
+    expect(result.current.loadingRules).toEqual([]);
+  });
+
   describe('upgradeAllRulesToTarget', () => {
     it('issues one ALL_RULES/TARGET request with no filter when no search term or filters are supplied', async () => {
       const { result } = renderHook(() => usePrebuiltRulesUpgrade({}), {
@@ -216,6 +252,7 @@ describe('usePrebuiltRulesUpgrade', () => {
             filterOptions: {
               tags: ['tag-a'],
               customizationStatus: RuleCustomizationStatus.CUSTOMIZED,
+              enabled: false,
             },
           }),
         { wrapper: TestProviders }
@@ -232,7 +269,26 @@ describe('usePrebuiltRulesUpgrade', () => {
           name: 'windows',
           tags: ['tag-a'],
           customization_status: RuleCustomizationStatus.CUSTOMIZED,
+          enabled: false,
         },
+      });
+    });
+
+    it('does not restrict by status, so enabled and disabled rules are both upgraded, when no status filter is active', async () => {
+      const { result } = renderHook(
+        () => usePrebuiltRulesUpgrade({ filterOptions: { tags: ['tag-a'] } }),
+        { wrapper: TestProviders }
+      );
+
+      await act(async () => {
+        await result.current.upgradeAllRulesToTarget();
+      });
+
+      // No `enabled` key means no status restriction; toStrictEqual also rejects `enabled: undefined`
+      expect(mutateAsync.mock.calls[0][0]).toStrictEqual({
+        mode: 'ALL_RULES',
+        pick_version: 'TARGET',
+        filter: { tags: ['tag-a'] },
       });
     });
 
@@ -359,6 +415,28 @@ describe('usePrebuiltRulesUpgrade', () => {
       ).resolves.not.toThrow();
 
       expect(result.current.loadingRules).toEqual([]);
+    });
+  });
+
+  describe('upgradeAllRules', () => {
+    it('scopes the MERGED dry run to the active filters', async () => {
+      const { result } = renderHook(
+        () => usePrebuiltRulesUpgrade({ filterOptions: { enabled: false } }),
+        { wrapper: TestProviders }
+      );
+
+      await act(async () => {
+        await result.current.upgradeAllRules();
+      });
+
+      expect(mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'ALL_RULES',
+          pick_version: 'MERGED',
+          dry_run: true,
+          filter: { enabled: false },
+        })
+      );
     });
   });
 

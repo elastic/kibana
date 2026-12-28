@@ -14,6 +14,7 @@
     "target/**/*"
   ],
   "kbn_references": [
+    "@kbn/ols",
     "@kbn/core-security-server",
     "@kbn/logging",
     "@kbn/core-base-server-internal",
@@ -24,5 +25,7 @@
     "@kbn/config",
     "@kbn/core-logging-server-mocks",
     "@kbn/config-mocks",
+    "@kbn/core-spaces-common",
+    "@kbn/std",
   ]
 }

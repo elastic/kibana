@@ -9,6 +9,15 @@ import {
   ATTACK_DISCOVERY_AD_HOC_RULE_ID,
   ATTACK_DISCOVERY_AD_HOC_RULE_TYPE_ID,
   replaceAnonymizedValuesWithOriginalValues,
+  ALERT_ATTACK_DISCOVERY_DETAILS_MARKDOWN_WITH_REPLACEMENTS,
+  ALERT_ATTACK_DISCOVERY_ENTITY_SUMMARY_MARKDOWN_WITH_REPLACEMENTS,
+  ALERT_ATTACK_DISCOVERY_REPLACEMENTS,
+  ALERT_ATTACK_DISCOVERY_USER_ID,
+  ALERT_ATTACK_DISCOVERY_USER_NAME,
+  ALERT_ATTACK_DISCOVERY_USERS,
+  ALERT_RISK_SCORE,
+  ALERT_ATTACK_DISCOVERY_ALERT_IDS,
+  ALERT_ATTACK_DISCOVERY_ALERTS_CONTEXT_COUNT,
   type CreateAttackDiscoveryAlertsParams,
 } from '@kbn/elastic-assistant-common';
 import {
@@ -19,17 +28,6 @@ import {
   ALERT_RULE_UUID,
   ALERT_UUID,
 } from '@kbn/rule-data-utils';
-import {
-  ALERT_ATTACK_DISCOVERY_DETAILS_MARKDOWN_WITH_REPLACEMENTS,
-  ALERT_ATTACK_DISCOVERY_ENTITY_SUMMARY_MARKDOWN_WITH_REPLACEMENTS,
-  ALERT_ATTACK_DISCOVERY_REPLACEMENTS,
-  ALERT_ATTACK_DISCOVERY_USER_ID,
-  ALERT_ATTACK_DISCOVERY_USER_NAME,
-  ALERT_ATTACK_DISCOVERY_USERS,
-  ALERT_RISK_SCORE,
-  ALERT_ATTACK_DISCOVERY_ALERT_IDS,
-  ALERT_ATTACK_DISCOVERY_ALERTS_CONTEXT_COUNT,
-} from '@kbn/elastic-assistant-common';
 
 import { transformToAlertDocuments } from '.';
 import { mockAuthenticatedUser } from '../../../../../__mocks__/mock_authenticated_user';
@@ -42,6 +40,7 @@ describe('Transform attack discoveries to alert documents', () => {
       authenticatedUser: mockAuthenticatedUser,
       connectorId: 'test-connector-1',
       createAttackDiscoveryAlertsParams: mockCreateAttackDiscoveryAlertsParams,
+      index: '.adhoc.alerts-security.attack.discovery.alerts-test-space-1',
       now: mockNow,
       spaceId: 'test-space-1',
     };

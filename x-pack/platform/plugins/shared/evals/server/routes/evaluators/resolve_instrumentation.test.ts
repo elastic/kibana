@@ -319,7 +319,7 @@ describe('POST /internal/evals/traces/_resolve_instrumentation', () => {
       logger,
       canEncrypt: false,
       evaluatorRegistry,
-      getInferenceStart: async () => ({ getClient: jest.fn() } as unknown as InferenceServerStart),
+      getInferenceStart: async () => ({ getClient: jest.fn() }) as unknown as InferenceServerStart,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
     });
@@ -336,13 +336,14 @@ describe('POST /internal/evals/traces/_resolve_instrumentation', () => {
       core: Promise.resolve({
         elasticsearch: {
           client: {
-            asInternalUser: {
-              search: searchMock,
-            },
+            // The probe returns samples of the trace, so it reads under the caller's
+            // privileges. An internal-user search here would be a bug.
+            asCurrentUser: { search: searchMock },
+            asInternalUser: { search: jest.fn() },
           },
         },
       }),
-    } as const);
+    }) as const;
 
   it('registers manage privilege authz requirement', () => {
     const { routeConfig } = setup();
@@ -544,7 +545,7 @@ describe('POST /internal/evals/traces/_resolve_instrumentation', () => {
 
     expect(response.status).toBe(404);
     expect(response.payload).toEqual({
-      message: `Error: Trace ${ABSENT_TRACE_ID} is not ready: no documents indexed in traces-* or logs-* yet`,
+      message: `Trace ${ABSENT_TRACE_ID} is not ready: no documents indexed in traces-* or logs-* yet`,
     });
   });
 });

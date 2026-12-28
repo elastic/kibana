@@ -72,3 +72,13 @@ export const shouldSwallowFetchError = (error: unknown): boolean =>
   isAbortError(error) ||
   isPrivilegeFetchError(error) ||
   getHttpStatus(error) === SERVICE_UNAVAILABLE_HTTP_STATUS;
+
+/**
+ * True when a section should show a fetch error: the whole query failed, or a source
+ * failed with an error that is not swallowed.
+ */
+export const hasFetchError = (
+  queryError: unknown,
+  sourceErrors: ReadonlyArray<{ error: unknown }>
+): boolean =>
+  queryError != null || sourceErrors.some(({ error }) => !shouldSwallowFetchError(error));

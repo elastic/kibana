@@ -8,9 +8,10 @@
 import { ExecutionError } from '@kbn/workflows/server';
 import {
   ProposalConflictError,
-  ProposalExpiredError,
   ProposalForbiddenError,
   ProposalInvalidActionInputError,
+  ProposalInvalidGateError,
+  ProposalInvalidIdError,
   ProposalNotFoundError,
 } from '../services/errors';
 
@@ -26,9 +27,10 @@ import {
 const ERROR_TYPES: ReadonlyArray<[new (...args: never[]) => Error, string]> = [
   [ProposalForbiddenError, 'PermissionError'],
   [ProposalConflictError, 'ConflictError'],
-  [ProposalExpiredError, 'ExpiredError'],
   [ProposalNotFoundError, 'NotFoundError'],
   [ProposalInvalidActionInputError, 'ValidationError'],
+  [ProposalInvalidGateError, 'ValidationError'],
+  [ProposalInvalidIdError, 'ValidationError'],
 ];
 
 export const toStepError = (error: unknown, fallbackMessage: string): ExecutionError => {

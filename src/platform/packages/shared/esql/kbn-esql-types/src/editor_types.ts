@@ -71,6 +71,7 @@ export const esqlFieldTypes: readonly string[] = [
   'exponential_histogram',
   'tdigest',
   'flattened',
+  'nested',
 ] as const;
 
 export type EsqlFieldType = (typeof esqlFieldTypes)[number];
@@ -105,6 +106,14 @@ export interface PartialFieldsMetadataClient {
   }>;
 }
 
+/**
+ * Marks a column that a full-text condition of an earlier WHERE targets, so that a HIGHLIGHT
+ * without a query can reuse it. `field`: a condition targets this text column. `all`: a
+ * condition that names no field (QSTR, KQL) applies, so every text column is a target; every
+ * column carries it, so it survives while any of them does.
+ */
+export type ESQLFullTextMatch = 'field' | 'all';
+
 export interface ESQLFieldWithMetadata {
   name: string;
   type: EsqlFieldType;
@@ -113,6 +122,7 @@ export interface ESQLFieldWithMetadata {
   hasConflict?: boolean;
   originalTypes?: string[];
   isUnmappedField?: boolean;
+  fullTextMatch?: ESQLFullTextMatch;
   metadata?: {
     description?: string;
   };
@@ -140,6 +150,17 @@ interface KQLInESQLSuggestion {
 
 export interface ESQLCallbacks {
   getSources?: CallbackFn<{}, ESQLSourceResult>;
+  /**
+   * Returns existing sources, including at least every one of the given names that exists.
+   * Validation uses it when it is provided, so that checking a query does not need the list of
+   * every source.
+   */
+  getSourcesByName?: (names: string[]) => Promise<ESQLSourceResult[]>;
+  /**
+   * Whether the last `getSources` call returned before every source was loaded. The editor then
+   * asks for suggestions again as the user types, so the sources that arrive later show up.
+   */
+  hasPendingSources?: () => boolean;
   getColumnsFor?: CallbackFn<{ query: string }, ESQLFieldWithMetadata>;
   getPolicies?: CallbackFn<
     {},

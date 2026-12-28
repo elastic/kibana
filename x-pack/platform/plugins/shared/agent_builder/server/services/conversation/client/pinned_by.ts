@@ -52,32 +52,33 @@ export const migratePinnedBy = (source: ConversationProperties): ConversationPin
   return [];
 };
 
+export const isPinnedByUser = (
+  pinnedBy: ConversationPinnedByEntry[] | undefined,
+  { id }: { id?: string }
+): boolean => id !== undefined && (pinnedBy ?? []).some(({ userId }) => userId === id);
+
 /**
- * Adds or removes `userId` from `pinnedBy`, leaving every other entry untouched, and
- * projects the resulting `pinned` boolean alongside it in the same step. A caller
- * with no stable id (e.g. an API key with no profile) is a silent no-op: both
- * `pinnedBy` and the previously projected `currentPinned` pass through unchanged.
+ * Adds or removes `userId` from `pinnedBy`, leaving every other entry untouched. A caller with no
+ * stable id (e.g. an API key with no profile) is a silent no-op.
  */
 export const updatePinnedBy = ({
   userId,
   pinnedBy = [],
-  currentPinned,
-  nextPinned,
+  pinned,
 }: {
   userId?: string;
   pinnedBy?: ConversationPinnedByEntry[];
-  currentPinned: boolean;
-  nextPinned: boolean;
-}): { pinned: boolean; pinned_by: ConversationPinnedByEntry[] } => {
+  pinned: boolean;
+}): { pinned_by: ConversationPinnedByEntry[] } => {
   if (userId === undefined) {
-    return { pinned: currentPinned, pinned_by: pinnedBy };
+    return { pinned_by: pinnedBy };
   }
 
-  if (nextPinned) {
+  if (pinned) {
     const containsUserId = pinnedBy.some((entry) => entry.userId === userId);
 
-    return { pinned: true, pinned_by: containsUserId ? pinnedBy : [...pinnedBy, { userId }] };
+    return { pinned_by: containsUserId ? pinnedBy : [...pinnedBy, { userId }] };
   }
 
-  return { pinned: false, pinned_by: pinnedBy.filter((entry) => entry.userId !== userId) };
+  return { pinned_by: pinnedBy.filter((entry) => entry.userId !== userId) };
 };

@@ -5,15 +5,14 @@
  * 2.0.
  */
 
-import type { ScoutPage } from '@kbn/scout';
+import { KibanaCodeEditorWrapper, type ScoutPage } from '@kbn/scout';
 import { normalizeComputedColor, WAIT_FOR_FUNCTION_TIMEOUT_MS } from './lens_editor_helpers';
 
 /**
  * Lens style flyout, palette details, gauge/heatmap settings, reference lines, and annotations.
  */
 export class LensStyle {
-  /** Style flyout title — Lens uses a DOM id, not a data-test-subj (FTR parity). */
-  private readonly dimensionContainerTitle;
+  private readonly styleSettingsFlyout;
   private readonly styleSettingsButton;
   private readonly flyoutBackButton;
   private readonly closeDimensionEditorButton;
@@ -27,9 +26,10 @@ export class LensStyle {
   private readonly curveStyleSelect;
   private readonly missingValuesSuperSelect;
   readonly missingValuesSelect;
+  private readonly esqlCodeEditor;
 
   constructor(private readonly page: ScoutPage) {
-    this.dimensionContainerTitle = this.page.locator('#lnsDimensionContainerTitle');
+    this.styleSettingsFlyout = this.page.testSubj.locator('lnsStyleSettingsFlyout');
     this.styleSettingsButton = this.page.locator('button[data-test-subj="style"]');
     this.flyoutBackButton = this.page.testSubj.locator('lns-indexPattern-dimensionContainerBack');
     this.closeDimensionEditorButton = this.page.testSubj.locator(
@@ -48,6 +48,7 @@ export class LensStyle {
     this.curveStyleSelect = this.page.components.superSelect('lnsCurveStyleSelect');
     this.missingValuesSuperSelect = this.page.components.superSelect('lnsMissingValuesSelect');
     this.missingValuesSelect = this.page.testSubj.locator('lnsMissingValuesSelect');
+    this.esqlCodeEditor = new KibanaCodeEditorWrapper(this.page);
   }
 
   /**
@@ -56,7 +57,7 @@ export class LensStyle {
    */
   async openStyleSettingsFlyout() {
     await this.styleSettingsButton.click();
-    await this.dimensionContainerTitle.waitFor({ state: 'visible' });
+    await this.styleSettingsFlyout.waitFor({ state: 'visible' });
   }
 
   /**
@@ -117,6 +118,7 @@ export class LensStyle {
     await this.openPalettePanelFlyout();
     const palettePicker = isLegacy ? this.legacyPalettePicker : this.colorMappingPalettePicker;
     await palettePicker.click();
+    // eslint-disable-next-line playwright/prefer-native-locators, playwright/no-raw-locators -- chained [role][aria-selected] is auto-fixed to an invalid getByRole string; a page-wide getByRole('option', { selected: true }) matches other comboboxes
     const selected = this.page.locator('[role=option][aria-selected=true]');
     await selected.waitFor({ state: 'visible' });
     const paletteId = await selected.getAttribute('id');
@@ -404,7 +406,74 @@ export class LensStyle {
     }
   }
 
-  /** Sets the text-decoration mode in the currently open annotation dimension editor. */
+  /**
+   * Switches the open annotation dimension editor to ES|QL placement, submits the query, and
+   * binds result columns. Column options only exist once the submitted query has returned.
+   */
+  async configureEsqlAnnotation(opts: {
+    query: string;
+    timeColumn: string;
+    endTimeColumn?: string;
+    textColumn?: string;
+    tooltipColumns?: string[];
+  }) {
+    const placement = this.page.testSubj.locator('lnsXY_annotation_esql');
+    await placement.click();
+    await this.page
+      .locator('[data-test-subj="lnsXY_annotation_esql"][aria-pressed="true"]')
+      .waitFor({ state: 'visible' });
+
+    await this.esqlCodeEditor.setCodeEditorValueByTestSubj(
+      'lnsXY-annotation-esql-editor',
+      opts.query
+    );
+    await this.page.testSubj
+      .locator('lnsXY-annotation-esql-query')
+      .getByTestId('ESQLEditor-run-query-button')
+      .click();
+
+    await this.selectEsqlAnnotationColumn('lnsXY-annotation-esql-timeColumn', opts.timeColumn);
+    if (opts.endTimeColumn) {
+      const timeRange = this.page.testSubj.locator('lnsXY-annotation-esql-timeRange');
+      await timeRange.click();
+      await this.page
+        .locator('[data-test-subj="lnsXY-annotation-esql-timeRange"][aria-checked="true"]')
+        .waitFor({ state: 'visible' });
+      await this.selectEsqlAnnotationColumn(
+        'lnsXY-annotation-esql-endTimeColumn',
+        opts.endTimeColumn
+      );
+    }
+    if (opts.textColumn && opts.endTimeColumn) {
+      // Ranges have no text decoration: their label field is picked in Appearance, below Name
+      await this.page.components
+        .comboBox('lnsXY-annotation-esql-range-label-field-picker')
+        .setSelectedOptions([opts.textColumn]);
+    } else if (opts.textColumn) {
+      // Points choose their text under Text decoration -> Field
+      await this.setAnnotationTextVisibility('field');
+      await this.page.components
+        .comboBox('lnsXY-annotation-esql-text-decoration-field-picker')
+        .setSelectedOptions([opts.textColumn]);
+    }
+    // ES|QL annotations share the DSL tooltip section, which allows up to three fields
+    for (const tooltipColumn of opts.tooltipColumns ?? []) {
+      await this.addFieldToTooltip(tooltipColumn);
+    }
+  }
+
+  private async selectEsqlAnnotationColumn(testSubj: string, column: string) {
+    const select = this.page.testSubj.locator(testSubj);
+    await select.getByRole('option', { name: column, exact: true }).waitFor({ state: 'attached' });
+    await select.selectOption(column);
+  }
+
+  /** Sets the marker icon in the open reference-line dimension editor. */
+  async setReferenceLineIcon(icon: string) {
+    await this.page.components.comboBox('lns-icon-select').setSelectedOptions([icon]);
+  }
+
+  /** Sets text decoration in the open annotation or reference-line dimension editor. */
   async setAnnotationTextVisibility(mode: 'none' | 'name' | 'field') {
     await this.page.testSubj.click(`lnsXY_textVisibility_${mode}`);
   }

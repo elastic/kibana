@@ -42,7 +42,7 @@ const createOsqueryContext = (): OsqueryAppContext =>
     config: jest.fn(),
     telemetryEventsSender: {},
     licensing: {},
-  } as unknown as OsqueryAppContext);
+  }) as unknown as OsqueryAppContext;
 
 const buildSearchMock = (
   queries?: Array<{ action_id: string; query: string; ecs_mapping?: Record<string, string> }>
@@ -123,6 +123,7 @@ describe('exportLiveQueryResultsRoute', () => {
       request,
       response,
       expect.objectContaining({
+        actionId: 'action-abc',
         baseFilter: 'action_id: "action-abc"',
         metadata: expect.objectContaining({ action_id: 'action-abc' }),
         fileNamePrefix: 'osquery-results-action-abc',

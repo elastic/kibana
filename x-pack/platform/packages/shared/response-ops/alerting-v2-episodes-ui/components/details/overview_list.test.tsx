@@ -70,19 +70,32 @@ describe('AlertEpisodeOverviewList', () => {
     expect(screen.getByTestId('mockAssigneeCell')).toHaveTextContent('user-1');
   });
 
-  it('renders a Tags row with a badge per tag when the group has tags', () => {
+  it('bounds the description column so long values truncate instead of shrinking the titles', () => {
+    render(
+      <I18nProvider>
+        <AlertEpisodeOverviewList {...baseProps} />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('alertingV2EpisodeDetailsOverviewList')).toHaveStyle({
+      gridTemplateColumns: 'auto minmax(0, 1fr)',
+    });
+  });
+
+  it('renders a Tags row with a badge per tag when the alert has tags', () => {
     render(
       <I18nProvider>
         <AlertEpisodeOverviewList
           {...baseProps}
-          groupAction={{
-            groupHash: 'gh-1',
+          episodeAction={{
+            episodeId: 'ep-1',
             ruleId: 'rule-1',
+            groupHash: 'gh-1',
+            lastAckAction: null,
+            lastAssigneeUid: null,
+            lastAckActor: null,
             lastDeactivateAction: null,
             lastDeactivateActor: null,
-            lastSnoozeAction: null,
-            lastSnoozeActor: null,
-            snoozedUntil: null,
             tags: ['tag-a', 'tag-b'],
           }}
         />
@@ -93,6 +106,44 @@ describe('AlertEpisodeOverviewList', () => {
     const tagsRow = screen.getByTestId('alertingV2EpisodeDetailsOverviewListTags');
     expect(tagsRow).toHaveTextContent('tag-a');
     expect(tagsRow).toHaveTextContent('tag-b');
+  });
+
+  it('renders the reason row', () => {
+    render(
+      <I18nProvider>
+        <AlertEpisodeOverviewList {...baseProps} reason="Carrier ES-Air averaged 41.6 min" />
+      </I18nProvider>
+    );
+
+    expect(screen.getByText('Reason')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeDetailsOverviewListReason')).toHaveTextContent(
+      'Carrier ES-Air averaged 41.6 min'
+    );
+  });
+
+  it('renders the reason as text, never as HTML', () => {
+    render(
+      <I18nProvider>
+        <AlertEpisodeOverviewList {...baseProps} reason="<img src=x onerror=alert(1)>" />
+      </I18nProvider>
+    );
+
+    const reasonRow = screen.getByTestId('alertingV2EpisodeDetailsOverviewListReason');
+    expect(reasonRow).toHaveTextContent('<img src=x onerror=alert(1)>');
+    expect(reasonRow.querySelector('img')).toBeNull();
+  });
+
+  it('hides the reason row when there is no reason', () => {
+    render(
+      <I18nProvider>
+        <AlertEpisodeOverviewList {...baseProps} />
+      </I18nProvider>
+    );
+
+    expect(screen.queryByText('Reason')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('alertingV2EpisodeDetailsOverviewListReason')
+    ).not.toBeInTheDocument();
   });
 
   it('hides the grouping row and keeps other rows when grouping is forbidden', () => {
@@ -194,7 +245,6 @@ describe('AlertEpisodeOverviewList', () => {
             lastDeactivateActor: null,
             lastSnoozeAction: null,
             snoozedUntil: null,
-            tags: [],
             lastSnoozeActor: null,
           }}
         />
@@ -245,7 +295,6 @@ describe('AlertEpisodeOverviewList', () => {
             snoozedUntil: '2030-01-01T00:00:00.000Z',
             lastDeactivateAction: null,
             lastDeactivateActor: null,
-            tags: [],
           }}
         />
       </I18nProvider>
@@ -273,7 +322,6 @@ describe('AlertEpisodeOverviewList', () => {
             snoozedUntil: null,
             lastDeactivateAction: null,
             lastDeactivateActor: null,
-            tags: [],
           }}
         />
       </I18nProvider>
@@ -297,7 +345,6 @@ describe('AlertEpisodeOverviewList', () => {
             snoozedUntil: '2020-01-01T00:00:00.000Z',
             lastDeactivateAction: null,
             lastDeactivateActor: null,
-            tags: [],
           }}
         />
       </I18nProvider>
@@ -307,14 +354,14 @@ describe('AlertEpisodeOverviewList', () => {
     expect(screen.queryByText('Snoozed until')).not.toBeInTheDocument();
   });
 
-  it('renders View in source system for an absolute http(s) data.alert_url', () => {
+  it('renders View in source system for an absolute http(s) data.source_alert_url', () => {
     render(
       <I18nProvider>
         <AlertEpisodeOverviewList
           {...baseProps}
           groupingData={{
             ...baseProps.groupingData,
-            alert_url: 'https://monitoring.example/alerts/1',
+            source_alert_url: 'https://monitoring.example/alerts/1',
           }}
         />
       </I18nProvider>
@@ -324,7 +371,7 @@ describe('AlertEpisodeOverviewList', () => {
     expect(link).toHaveAttribute('href', 'https://monitoring.example/alerts/1');
   });
 
-  it('does not render a link for javascript: or data: alert_url values', () => {
+  it('does not render a link for javascript: or data: source_alert_url values', () => {
     // Built dynamically so eslint no-script-url does not flag the XSS fixture string.
     const javascriptAlertUrl = ['java', 'script:alert(document.domain)'].join('');
     const { rerender } = render(
@@ -333,7 +380,7 @@ describe('AlertEpisodeOverviewList', () => {
           {...baseProps}
           groupingData={{
             ...baseProps.groupingData,
-            alert_url: javascriptAlertUrl,
+            source_alert_url: javascriptAlertUrl,
           }}
         />
       </I18nProvider>
@@ -348,7 +395,7 @@ describe('AlertEpisodeOverviewList', () => {
           {...baseProps}
           groupingData={{
             ...baseProps.groupingData,
-            alert_url: 'data:text/html,<script>alert(1)</script>',
+            source_alert_url: 'data:text/html,<script>alert(1)</script>',
           }}
         />
       </I18nProvider>

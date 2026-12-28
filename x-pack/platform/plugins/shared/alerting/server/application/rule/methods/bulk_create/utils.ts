@@ -31,10 +31,12 @@ export const prepareRule = async <Params extends RuleParams>({
   context,
   actionsClient,
   username,
+  profileUid,
   id,
   rule,
   apiKeys,
   invalidKeys,
+  connectorsById,
 }: PrepareRuleArgs<Params>): Promise<{ prepared?: PreparedRule; error?: BulkOperationError }> => {
   const { allowMissingConnectorSecrets } = rule;
 
@@ -52,13 +54,14 @@ export const prepareRule = async <Params extends RuleParams>({
       request: context.request,
     });
 
-    await validateActions(context, ruleType, data, allowMissingConnectorSecrets);
+    await validateActions(context, ruleType, data, allowMissingConnectorSecrets, connectorsById);
     await validateAndAuthorizeSystemActions({
       actionsClient,
       actionsAuthorization: context.actionsAuthorization,
       connectorAdapterRegistry: context.connectorAdapterRegistry,
       systemActions: data.systemActions ?? [],
       rule: { consumer: data.consumer, producer: ruleType.producer },
+      connectors: connectorsById,
     });
 
     let apiKeyProps:
@@ -66,13 +69,15 @@ export const prepareRule = async <Params extends RuleParams>({
       | Awaited<ReturnType<typeof createNewAPIKeySet>> = apiKeyAsRuleDomainProperties(
       null,
       username,
-      false
+      false,
+      profileUid
     );
     if (data.enabled) {
       apiKeyProps = await createNewAPIKeySet(context, {
         id: ruleType.id,
         ruleName: data.name,
         username,
+        profileUid,
         shouldUpdateApiKey: true,
         errorMessage: 'Error creating rule: could not create API key',
         refresh: false,
@@ -91,7 +96,14 @@ export const prepareRule = async <Params extends RuleParams>({
       params: updatedParams,
       actions: actionsWithRefs,
       artifacts: artifactsWithRefs,
-    } = await extractReferences(context, ruleType, allActions, validatedRuleTypeParams, artifacts);
+    } = await extractReferences(
+      context,
+      ruleType,
+      allActions,
+      validatedRuleTypeParams,
+      artifacts,
+      connectorsById
+    );
 
     const createTime = Date.now();
     const lastRunTimestamp = new Date();
@@ -110,6 +122,8 @@ export const prepareRule = async <Params extends RuleParams>({
         id,
         createdBy: username,
         updatedBy: username,
+        createdByProfileUid: profileUid,
+        updatedByProfileUid: profileUid,
         createdAt: new Date(createTime),
         updatedAt: new Date(createTime),
         snoozeSchedule: [],

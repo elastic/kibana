@@ -13,6 +13,7 @@ import React from 'react';
 import { History } from '.';
 import { ATTACK_DISCOVERY_PATH, SECURITY_FEATURE_ID } from '../../../../../common/constants';
 import { TestProviders } from '../../../../common/mock';
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { mockHistory } from '../../../../common/utils/route/mocks';
 import { getMockAttackDiscoveryAlerts } from '../../mock/mock_attack_discovery_alerts';
 import { useFindAttackDiscoveries } from '../../use_find_attack_discoveries';
@@ -49,6 +50,7 @@ jest.mock('../../../../common/lib/kibana', () => ({
         navigateToUrl: jest.fn(),
       },
       cases: {
+        config: { attachmentsEnabled: false },
         helpers: {
           canUseCases: jest.fn().mockReturnValue({
             all: true,
@@ -88,6 +90,9 @@ jest.mock('../../../../common/lib/kibana', () => ({
   })),
 }));
 jest.mock('../../../../flyout_v2/use_flyout_api');
+jest.mock('../../../../common/hooks/use_space_id', () => ({
+  useSpaceId: jest.fn(),
+}));
 
 jest.mock(
   '../attack_discovery_markdown_formatter/field_markdown_renderer/use_entity_euid_from_alerts',
@@ -113,6 +118,7 @@ jest.mock(
       navigateToUrl: jest.fn(),
     },
     cases: {
+      config: { attachmentsEnabled: false },
       helpers: {
         canUseCases: jest.fn().mockReturnValue({
           all: true,
@@ -218,6 +224,8 @@ const defaultProps = {
 describe('History', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
+    (useSpaceId as jest.Mock).mockReturnValue('default');
     jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
 
     // Reset mocks to their default state
@@ -300,6 +308,37 @@ describe('History', () => {
 
     await waitFor(() => {
       expect(refetchMock).toHaveBeenCalled();
+    });
+  });
+
+  describe('space isolation', () => {
+    const defaultSpaceKey = 'elasticAssistantDefault.attackDiscovery.historyQuery.default';
+    const customSpaceKey = 'elasticAssistantDefault.attackDiscovery.historyQuery.custom-space';
+
+    it('does not write the default space history query into a custom space once the space id resolves', () => {
+      localStorage.setItem(defaultSpaceKey, JSON.stringify('default-space-query'));
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+
+      const { rerender } = render(
+        <TestProviders>
+          <Router history={historyMock}>
+            <History {...defaultProps} />
+          </Router>
+        </TestProviders>
+      );
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender(
+        <TestProviders>
+          <Router history={historyMock}>
+            <History {...defaultProps} />
+          </Router>
+        </TestProviders>
+      );
+
+      fireEvent.click(screen.getByTestId('superDatePickerApplyTimeButton'));
+
+      expect(JSON.parse(localStorage.getItem(customSpaceKey) ?? '""')).toBe('');
     });
   });
 

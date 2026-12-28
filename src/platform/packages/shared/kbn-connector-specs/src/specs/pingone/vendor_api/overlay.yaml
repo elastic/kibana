@@ -1,0 +1,22 @@
+overlay: 1.0.0
+info:
+  title: PingOne API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/environments/{environmentID}/users/{userID}/devices'].get.parameters
+    description: >-
+      PingOne documents `expand=accessingDevices` (remembered browsers) and the `limit` page size on the
+      devices list (https://developer.pingidentity.com/pingone-api/mfa/mfa-user-devices/read-all-mfa-user-devices.html),
+      but the legacy SDK spec declares neither.
+    update:
+      - in: query
+        name: expand
+        required: false
+        schema:
+          type: string
+          enum: [accessingDevices]
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer

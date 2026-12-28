@@ -6,17 +6,7 @@
  */
 
 import { isEmpty } from 'lodash/fp';
-import type {
-  Datum,
-  ElementClickListener,
-  FlameElementEvent,
-  HeatmapElementEvent,
-  MetricElementEvent,
-  PartialTheme,
-  PartitionElementEvent,
-  WordCloudElementEvent,
-  XYChartElementEvent,
-} from '@elastic/charts';
+import type { Datum, ElementClickListener, PartialTheme } from '@elastic/charts';
 import { Chart, Partition, PartitionLayout, Settings } from '@elastic/charts';
 import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import React, { useCallback, useMemo } from 'react';
@@ -79,14 +69,7 @@ interface GetGroupByFieldsResult {
 }
 
 export const getGroupByFieldsOnClick = (
-  elements: Array<
-    | FlameElementEvent
-    | HeatmapElementEvent
-    | MetricElementEvent
-    | PartitionElementEvent
-    | WordCloudElementEvent
-    | XYChartElementEvent
-  >
+  elements: Parameters<ElementClickListener>[0]
 ): GetGroupByFieldsResult => {
   const flattened = elements.flat(2);
 
@@ -232,7 +215,7 @@ const StorageTreemapComponent: React.FC<Props> = ({
           {legendItems.map(({ color, ilmPhase, index, pattern, sizeInBytes, docsCount }) => (
             <ChartLegendItem
               color={color}
-              count={valueFormatter(accessor === 'sizeInBytes' ? sizeInBytes ?? 0 : docsCount)}
+              count={valueFormatter(accessor === 'sizeInBytes' ? (sizeInBytes ?? 0) : docsCount)}
               dataTestSubj={`chart-legend-item-${ilmPhase}${pattern}${index}`}
               key={`${ilmPhase}${pattern}${index}`}
               onClick={

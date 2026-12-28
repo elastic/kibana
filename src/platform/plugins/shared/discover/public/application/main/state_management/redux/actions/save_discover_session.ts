@@ -19,8 +19,12 @@ import { i18n } from '@kbn/i18n';
 import { cloneDeep, isObject } from 'lodash';
 import { ESQL_TYPE } from '@kbn/data-view-utils';
 import { selectAllTabs } from '../selectors';
-import { createInternalStateAsyncThunk } from '../utils';
-import { selectTabRuntimeState, selectTabTypeForPersistence } from '../runtime_state';
+import { createInternalStateAsyncThunk, serializeSessionError } from '../utils';
+import {
+  getTabDataView,
+  selectTabRuntimeState,
+  selectTabTypeForPersistence,
+} from '../runtime_state';
 import { fromTabStateToSavedObjectTab } from '../tab_mapping_utils';
 import { appendAdHocDataViews, replaceAdHocDataViewWithId } from './data_views';
 import { rememberDiscoverSession } from '../../../../../services/discover_recently_accessed_service';
@@ -66,7 +70,7 @@ export const saveDiscoverSession = createInternalStateAsyncThunk(
     const updatedTabs: DiscoverSessionTab[] = await Promise.all(
       currentTabs.map(async (tab) => {
         const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, tab.id);
-        const currentDataView = tabRuntimeState?.currentDataView$.getValue();
+        const currentDataView = getTabDataView(tabRuntimeState);
         const overriddenVisContextAfterInvalidation = tab.overriddenVisContextAfterInvalidation;
 
         const updatedTab = cloneDeep(
@@ -206,7 +210,7 @@ export const saveDiscoverSession = createInternalStateAsyncThunk(
       copyOnSave: newCopyOnSave,
     };
 
-    const discoverSession = await services.savedSearch.saveDiscoverSession(saveParams, saveOptions);
+    const discoverSession = await services.discoverSessionService.save(saveParams, saveOptions);
 
     if (discoverSession) {
       if (customizationContext.displayMode === 'standalone' && discoverSession.id) {
@@ -218,5 +222,8 @@ export const saveDiscoverSession = createInternalStateAsyncThunk(
     }
 
     return { discoverSession, nextSelectedTabId };
-  }
+  },
+  // Redux drops the HTTP response by default. Keep the server message for the error dialog.
+  // TODO: Consider making this serializer the default for Discover session thunks.
+  { serializeError: serializeSessionError }
 );

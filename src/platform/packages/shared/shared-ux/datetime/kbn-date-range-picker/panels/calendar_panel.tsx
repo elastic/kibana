@@ -27,9 +27,19 @@ import { useDateRangePickerContext } from '../date_range_picker_context';
 
 /** Calendar-based date selection panel. */
 export function CalendarPanel() {
-  const { applyRange, onPresetSave, setText, text, timeRange, calendarOptions, transformOptions } =
-    useDateRangePickerContext();
+  const {
+    applyRange,
+    onPresetSave,
+    setText,
+    text,
+    timeRange,
+    calendarOptions,
+    transformOptions,
+    timeZone,
+  } = useDateRangePickerContext();
+  const calendarTimeZone = timeZone === 'Browser' ? undefined : timeZone;
   const timePrecision = transformOptions.timePrecision ?? 's';
+  const { dateFormat } = transformOptions;
   const saveAsPresetCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });
 
   const [pendingFrom, setPendingFrom] = useState<Date | null>(null);
@@ -56,29 +66,38 @@ export function CalendarPanel() {
   // On mount: convert to absolute format so user sees resolved dates
   useEffect(() => {
     if (timeSourceRef.current.startDate && timeSourceRef.current.endDate) {
-      setText(formatInputDateRange(timeSourceRef.current.startDate, timeSourceRef.current.endDate));
+      setText(
+        formatInputDateRange(
+          timeSourceRef.current.startDate,
+          timeSourceRef.current.endDate,
+          dateFormat
+        )
+      );
     }
-  }, [setText]);
+  }, [setText, dateFormat]);
 
   const restoreOriginalText = useCallback(() => {
     setText(originalTextRef.current);
   }, [setText]);
 
-  const getOrderedDates = useCallback((from: Date, to: Date): { start: Date; end: Date } => {
-    const startDate = getStartDate(from);
-    const endDate = getEndDate(to);
+  const getOrderedDates = useCallback(
+    (from: Date, to: Date): { start: Date; end: Date } => {
+      const startDate = getStartDate(from, calendarTimeZone);
+      const endDate = getEndDate(to, calendarTimeZone);
 
-    return startDate <= endDate
-      ? { start: startDate, end: endDate }
-      : { start: endDate, end: startDate };
-  }, []);
+      return startDate <= endDate
+        ? { start: startDate, end: endDate }
+        : { start: endDate, end: startDate };
+    },
+    [calendarTimeZone]
+  );
 
   const formatRangeText = useCallback(
     (from: Date, to: Date): string => {
       const { start, end } = getOrderedDates(from, to);
-      return formatInputDateRange(start, end);
+      return formatInputDateRange(start, end, dateFormat);
     },
-    [getOrderedDates]
+    [getOrderedDates, dateFormat]
   );
 
   const handleRangeChange = useCallback(
@@ -175,6 +194,7 @@ export function CalendarPanel() {
           range={calendarRange}
           onRangeChange={handleRangeChange}
           firstDayOfWeek={calendarOptions?.firstDayOfWeek}
+          timeZone={calendarTimeZone}
         />
       </PanelBody>
       <PanelFooter primaryAction={applyButton}>

@@ -7,7 +7,11 @@
 
 import expect from 'expect';
 import type { CasesTelemetry } from '@kbn/cases-plugin/server/telemetry/types';
-import { getPostCaseRequest, postCommentAlertReq } from '../../../common/lib/mock';
+import {
+  buildUnifiedAlertReq,
+  getPostCaseRequest,
+  postCommentAlertReq,
+} from '../../../common/lib/mock';
 import {
   deleteAllCaseItems,
   createCase,
@@ -74,12 +78,10 @@ export default ({ getService }: FtrProviderContext): void => {
         supertest,
         caseId: firstCase.id,
         params: [
-          {
-            ...postCommentAlertReq,
+          buildUnifiedAlertReq('securitySolution', {
             alertId: firstCaseAlerts,
             index: firstCaseAlerts,
-            owner: 'securitySolution',
-          },
+          }),
         ],
         expectedHttpCode: 200,
       });
@@ -88,12 +90,10 @@ export default ({ getService }: FtrProviderContext): void => {
         supertest,
         caseId: firstCase.id,
         params: [
-          {
-            ...postCommentAlertReq,
+          buildUnifiedAlertReq('securitySolution', {
             alertId: secondCaseAlerts,
             index: secondCaseAlerts,
-            owner: 'securitySolution',
-          },
+          }),
         ],
         expectedHttpCode: 200,
       });
@@ -117,6 +117,30 @@ export default ({ getService }: FtrProviderContext): void => {
       });
     });
 
+    it('should count user actions by source and type per owner', async () => {
+      await createCase(supertest, getPostCaseRequest({ owner: 'securitySolution' }), 200, {
+        user: superUser,
+        space: 'space1',
+      });
+
+      await createCase(supertest, getPostCaseRequest({ owner: 'securitySolution' }), 200, {
+        user: superUser,
+        space: 'space2',
+      });
+
+      await retry.try(async () => {
+        await runTelemetryTask(supertest);
+        const res = await getTelemetry(supertest);
+        const { userActions } = getCasesTelemetry(res);
+        const createdByUser = { source: 'user', type: 'create_case', total: 2 };
+
+        expect(userActions.all.bySource).toContainEqual(createdByUser);
+        expect(userActions.sec.bySource).toContainEqual(createdByUser);
+        expect(userActions.obs.bySource).toEqual([]);
+        expect(userActions.main.bySource).toEqual([]);
+      });
+    });
+
     it('should return the correct telemetry for cases with observables', async () => {
       await createCase(supertest, getPostCaseRequest({ owner: 'securitySolution' }), 200, {
         user: superUser,
@@ -136,9 +160,11 @@ export default ({ getService }: FtrProviderContext): void => {
         const securityCasesTelemetry = casesTelemetry.cases.sec;
 
         for (const telemetry of [allCasesTelemetry, securityCasesTelemetry]) {
-          expect(telemetry.observables.manual.default).toBe(0);
-          expect(telemetry.observables.auto.default).toBe(0);
-          expect(telemetry.observables.total).toBe(0);
+          expect(telemetry.observables).toEqual({
+            manual: { default: 0, custom: 0 },
+            auto: { default: 0, custom: 0 },
+            total: 0,
+          });
           expect(telemetry.totalWithMaxObservables).toBe(0);
         }
       });

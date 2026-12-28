@@ -49,12 +49,14 @@ export const useHeaderButtonStyleVars = () => {
     '--header-btn-border': euiTheme.colors.borderBasePlain,
     '--header-btn-hover': euiTheme.colors.backgroundBaseInteractiveHover,
     '--header-btn-focus': euiTheme.colors.primary,
-    borderRadius: euiTheme.border.radius.medium,
+    borderRadius: euiTheme.border.radius.control,
   } as React.CSSProperties;
 };
 
-export interface HeaderActionButtonProps
-  extends Pick<React.AriaAttributes, 'aria-expanded' | 'aria-haspopup'> {
+export interface HeaderActionButtonProps extends Pick<
+  React.AriaAttributes,
+  'aria-expanded' | 'aria-haspopup'
+> {
   variant: 'bordered' | 'plain';
   children: ReactNode;
   onClick: () => void;

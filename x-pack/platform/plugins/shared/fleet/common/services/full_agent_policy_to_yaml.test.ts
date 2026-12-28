@@ -169,4 +169,33 @@ describe('fullAgentPolicyToYaml', () => {
     expect(result).toContain('assessment_api_version: "2021-06-01"');
     expect(result).toContain('sub_assessment_api_version: 2019-01-01-preview');
   });
+
+  it('should replace API key placeholders in outputs and OTel exporters', () => {
+    const policy = {
+      id: 'test-policy',
+      outputs: { default: { type: 'elasticsearch', api_key: '${API_KEY}' } },
+      exporters: { 'elasticsearch/default': { api_key: '${ENCODED_API_KEY}' } },
+      inputs: [],
+    } as unknown as FullAgentPolicy;
+
+    const result = fullAgentPolicyToYaml(policy, yaml, 'key-id:key-secret', 'encoded-key');
+
+    expect(result).toContain(`api_key: 'key-id:key-secret'`);
+    expect(result).toContain(`api_key: 'encoded-key'`);
+    expect(result).not.toContain('API_KEY}');
+  });
+
+  it('should keep API key placeholders when no API key is passed', () => {
+    const policy = {
+      id: 'test-policy',
+      outputs: { default: { type: 'elasticsearch', api_key: '${API_KEY}' } },
+      exporters: { 'elasticsearch/default': { api_key: '${ENCODED_API_KEY}' } },
+      inputs: [],
+    } as unknown as FullAgentPolicy;
+
+    const result = fullAgentPolicyToYaml(policy, yaml);
+
+    expect(result).toContain('${API_KEY}');
+    expect(result).toContain('${ENCODED_API_KEY}');
+  });
 });

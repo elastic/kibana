@@ -8,6 +8,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { cloneDeep } from 'lodash';
 import type { Logger } from '@kbn/logging';
 import type { SavedObjectsMigrationVersion } from '@kbn/core-saved-objects-common';
 import type {
@@ -19,7 +20,10 @@ import type {
   DocumentMigrateOptions,
   IsDowngradeRequiredOptions,
 } from '@kbn/core-saved-objects-base-server-internal';
-import { modelVersionToVirtualVersion } from '@kbn/core-saved-objects-base-server-internal';
+import {
+  modelVersionToVirtualVersion,
+  readAclFromRawSource,
+} from '@kbn/core-saved-objects-base-server-internal';
 import type { ActiveMigrations } from './types';
 import { maxVersion } from './pipelines/utils';
 import { buildActiveMigrations } from './build_active_migrations';
@@ -27,10 +31,27 @@ import { DocumentUpgradePipeline, DocumentDowngradePipeline } from './pipelines'
 import { downgradeRequired } from './utils';
 import { TransformType } from './types';
 
+/**
+ * Puts the stored ACL back when a transform dropped it, set it to `null`, or set one with no values.
+ * Transforms, such as migrations and encrypted saved object wrappers, often rebuild a document
+ * without knowing about the ACL, so a rewrite would otherwise remove it. A model version can still
+ * set a new ACL, but it cannot clear one. No model version may set one until the ACL it writes is
+ * validated (https://github.com/elastic/kibana/issues/308416). The check uses the serializer's
+ * reader, so an ACL counts as removed when a reread of the written document would find none.
+ */
+const keepAcl = <R extends { document: SavedObjectUnsanitizedDoc }>(
+  storedAcl: SavedObjectUnsanitizedDoc['acl'],
+  result: R
+): R =>
+  storedAcl != null && readAclFromRawSource({ acl: result.document.acl }) === undefined
+    ? { ...result, document: { ...result.document, acl: storedAcl } }
+    : result;
+
 interface TransformOptions {
   convertNamespaceTypes?: boolean;
   allowDowngrade?: boolean;
   targetTypeVersion?: string;
+  allowSkipClone?: boolean;
 }
 
 interface DocumentMigratorOptions {
@@ -122,11 +143,16 @@ export class DocumentMigrator implements IDocumentMigrator {
    */
   public migrate(
     doc: SavedObjectUnsanitizedDoc,
-    { allowDowngrade = false, targetTypeVersion }: DocumentMigrateOptions = {}
+    {
+      allowDowngrade = false,
+      targetTypeVersion,
+      allowSkipClone = false,
+    }: DocumentMigrateOptions = {}
   ): SavedObjectUnsanitizedDoc {
     const { document } = this.transform(doc, {
       allowDowngrade,
       targetTypeVersion,
+      allowSkipClone,
     });
     return document;
   }
@@ -164,12 +190,16 @@ export class DocumentMigrator implements IDocumentMigrator {
       convertNamespaceTypes = false,
       allowDowngrade = false,
       targetTypeVersion,
+      allowSkipClone = false,
     }: TransformOptions = {}
   ) {
     if (!this.migrations) {
       throw new Error('Migrations are not ready. Make sure prepareMigrations is called first.');
     }
     const typeMigrations = this.migrations[doc.type];
+    // Copied before the pipeline runs, because a pipeline that skips cloning lets a transform change
+    // `doc.acl` in place.
+    const storedAcl = doc.acl == null ? doc.acl : cloneDeep(doc.acl);
 
     // When the document has no typeMigrationVersion (e.g. created via the deprecated SO HTTP API),
     // use the type's version guesser—if one was registered—to synthesize a starting version so
@@ -197,9 +227,22 @@ export class DocumentMigrator implements IDocumentMigrator {
           `Document "${effectiveDoc.id}" belongs to a more recent version of Kibana [${currentVersion}] when the last known version is [${latestVersion}].`
         );
       }
-      return this.transformDown(effectiveDoc, { targetTypeVersion: latestVersion! });
+      return keepAcl(
+        storedAcl,
+        this.transformDown(effectiveDoc, {
+          targetTypeVersion: latestVersion!,
+          allowSkipClone,
+        })
+      );
     } else {
-      return this.transformUp(effectiveDoc, { convertNamespaceTypes, targetTypeVersion });
+      return keepAcl(
+        storedAcl,
+        this.transformUp(effectiveDoc, {
+          convertNamespaceTypes,
+          targetTypeVersion,
+          allowSkipClone,
+        })
+      );
     }
   }
 
@@ -208,7 +251,8 @@ export class DocumentMigrator implements IDocumentMigrator {
     {
       convertNamespaceTypes,
       targetTypeVersion,
-    }: { convertNamespaceTypes: boolean; targetTypeVersion?: string }
+      allowSkipClone,
+    }: { convertNamespaceTypes: boolean; targetTypeVersion?: string; allowSkipClone?: boolean }
   ) {
     if (!this.migrations) {
       throw new Error('Migrations are not ready. Make sure prepareMigrations is called first.');
@@ -220,6 +264,7 @@ export class DocumentMigrator implements IDocumentMigrator {
       migrations: this.migrations,
       kibanaVersion: this.options.kibanaVersion,
       convertNamespaceTypes,
+      allowSkipClone,
     });
     const { document, additionalDocs } = pipeline.run();
 
@@ -228,7 +273,7 @@ export class DocumentMigrator implements IDocumentMigrator {
 
   private transformDown = (
     doc: SavedObjectUnsanitizedDoc,
-    { targetTypeVersion }: { targetTypeVersion: string }
+    { targetTypeVersion, allowSkipClone }: { targetTypeVersion: string; allowSkipClone?: boolean }
   ) => {
     if (!this.migrations) {
       throw new Error('Migrations are not ready. Make sure prepareMigrations is called first.');
@@ -238,6 +283,7 @@ export class DocumentMigrator implements IDocumentMigrator {
       document: doc,
       targetTypeVersion,
       typeTransforms: this.migrations[doc.type],
+      allowSkipClone,
       kibanaVersion: this.options.kibanaVersion,
     });
     const { document } = pipeline.run();

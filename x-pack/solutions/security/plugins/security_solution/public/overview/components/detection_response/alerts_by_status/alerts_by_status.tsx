@@ -24,7 +24,7 @@ import type { EntityType } from '@kbn/entity-store/public';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { useUiSetting } from '../../../../common/lib/kibana';
 import { useInvestigateInTimeline } from '../../../../common/hooks/timeline/use_investigate_in_timeline';
-import type { EntityStoreRecord } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { FILTER_ACKNOWLEDGED, FILTER_CLOSED, FILTER_OPEN } from '../../../../../common/types';
 import { useNavigateToAlertsPageWithFilters } from '../../../../common/hooks/use_navigate_to_alerts_page_with_filters';
 import type { ESBoolQuery } from '../../../../../common/typed_json';
@@ -132,12 +132,12 @@ export const AlertsByStatus = ({
         : null;
     } else {
       kqlFilter = euidApi.euid.kql.getEuidFilterBasedOnDocument(
-        entityType as EntityType,
+        euidApi.getBuiltInEntityDefinition(entityType as EntityType),
         entityRecord
       );
     }
     return kqlFilter && kqlFilter.length > 0 ? `(${kqlFilter}) AND event.kind: "signal"` : '';
-  }, [euidApi?.euid, entityType, entityRecord, entityIdentifiersResolved, entityStoreV2Enabled]);
+  }, [euidApi, entityType, entityRecord, entityIdentifiersResolved, entityStoreV2Enabled]);
 
   const { toggleStatus, setToggleStatus } = useQueryToggle(DETECTION_RESPONSE_ALERTS_BY_STATUS_ID);
   const { investigateInTimeline } = useInvestigateInTimeline();

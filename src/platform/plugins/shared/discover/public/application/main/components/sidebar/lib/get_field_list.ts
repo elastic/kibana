@@ -11,7 +11,7 @@ import { difference } from 'lodash';
 import { type DataView, DataViewField } from '@kbn/data-views-plugin/public';
 import { convertDatatableColumnToDataViewFieldSpec } from '@kbn/data-view-utils';
 import type { DatatableColumn } from '@kbn/expressions-plugin/common';
-import { fieldWildcardFilter } from '@kbn/kibana-utils-plugin/public';
+import { fieldWildcardFilter } from '@kbn/kibana-utils-browser';
 import { isNestedFieldParent } from '@kbn/discover-utils';
 
 export function getDataViewFieldList(
@@ -63,7 +63,9 @@ export function getDataViewFieldList(
   return [...dataViewFields, ...unknownFields];
 }
 
-export function getEsqlQueryFieldList(esqlQueryColumns?: DatatableColumn[]): DataViewField[] {
+export function getEsqlQueryFieldList(
+  esqlQueryColumns?: readonly DatatableColumn[]
+): DataViewField[] {
   if (!esqlQueryColumns) {
     return [];
   }

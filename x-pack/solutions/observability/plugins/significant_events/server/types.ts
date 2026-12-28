@@ -5,18 +5,16 @@
  * 2.0.
  */
 
-import type { StreamsPluginSetup, StreamsPluginStart } from '@kbn/streams-plugin/server';
+import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
 import type {
   NightshiftInvestigationsServerSetup,
   NightshiftInvestigationsServerStart,
 } from '@kbn/nightshift-investigations-plugin/server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { AlertingServerStart as AlertingV2ServerStart } from '@kbn/alerting-v2-plugin/server';
-import type {
-  PluginStartContract as ActionsPluginStart,
-  RelayClientContract,
-} from '@kbn/actions-plugin/server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { CoreStart, Logger } from '@kbn/core/server';
+import type { SpaceId } from '@kbn/core-spaces-common';
 import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type {
   AgentBuilderSmlPluginSetup,
@@ -31,6 +29,11 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type {
+  ElasticAppsPluginSetup,
+  ElasticAppsPluginStart,
+} from '@kbn/elastic-apps-plugin/server';
+import type { CPSServerSetup, CPSServerStart } from '@kbn/cps/server';
+import type {
   FieldsMetadataServerSetup,
   FieldsMetadataServerStart,
 } from '@kbn/fields-metadata-plugin/server';
@@ -41,9 +44,30 @@ import type {
   WorkflowsExtensionsServerPluginStart,
 } from '@kbn/workflows-extensions/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
-} from '@kbn/search-inference-endpoints/server';
+  NightshiftSourcesServerSetup,
+  NightshiftSourcesServerStart,
+} from '@kbn/nightshift-sources-plugin/server';
+import type { KnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
+import type { TopologySnapshotReader } from './lib/knowledge_indicators/contract/topology_snapshot_reader';
+import type { SeveritySync } from './lib/significant_events/events/severity';
+
+/** What other plugins get at start. Read-only knowledge indicator access. */
+export interface SignificantEventsServerStart {
+  /**
+   * Reads the knowledge indicators of one space as the internal user. It takes a space, not a
+   * request, because no user's privileges are checked: the caller decides which sources it may
+   * read. Brand the space with `asSpaceId` so an empty or wildcard id never reads as a space with
+   * no knowledge indicators. To hear about changes, subscribe a workflow to the
+   * `significant-events.knowledgeIndicatorsChanged` trigger.
+   */
+  getKnowledgeIndicatorReader: (params: { spaceId: SpaceId }) => KnowledgeIndicatorReader;
+  /**
+   * The service topology of one space: its entity and dependency features as nodes and edges, built
+   * as `GET /internal/.../topology` builds it. Read as the internal user, like
+   * {@link SignificantEventsServerStart.getKnowledgeIndicatorReader}, so the same caller rules apply.
+   */
+  getTopologySnapshotReader: (params: { spaceId: SpaceId }) => TopologySnapshotReader;
+}
 
 export interface SignificantEventsPluginSetupDependencies {
   agentBuilder?: AgentBuilderPluginSetup;
@@ -59,11 +83,12 @@ export interface SignificantEventsPluginSetupDependencies {
   alertingVTwo: void;
   fieldsMetadata: FieldsMetadataServerSetup;
   cloud?: CloudSetup;
+  cps?: CPSServerSetup;
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   workflowsManagement?: WorkflowsServerPluginSetup;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
-  streams: StreamsPluginSetup;
+  nightshiftSources: NightshiftSourcesServerSetup;
   nightshiftInvestigations?: NightshiftInvestigationsServerSetup;
+  elasticApps: ElasticAppsPluginSetup;
 }
 
 export interface SignificantEventsPluginStartDependencies {
@@ -78,30 +103,33 @@ export interface SignificantEventsPluginStartDependencies {
   agentBuilder?: AgentBuilderPluginStart;
   agentBuilderSml?: AgentBuilderSmlPluginStart;
   spaces?: SpacesPluginStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
-  streams: StreamsPluginStart;
+  nightshiftSources: NightshiftSourcesServerStart;
   nightshiftInvestigations?: NightshiftInvestigationsServerStart;
+  agenticInvestigations?: AgenticInvestigationsPluginStart;
+  cps?: CPSServerStart;
+  elasticApps: ElasticAppsPluginStart;
 }
 
 export interface SignificantEventsServer {
   core: CoreStart;
   logger: Logger;
+  /** `xpack.significantEvents.discovery.enabled`: whether scheduled discovery may be turned on. */
+  isDiscoveryEnabled: boolean;
   security: SecurityPluginStart;
   actions: ActionsPluginStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
   inference: InferenceServerStart;
   licensing: LicensingPluginStart;
   isServerless: boolean;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
   workflowsManagement?: WorkflowsServerPluginSetup;
   agentBuilder?: AgentBuilderPluginStart;
   spaces?: SpacesPluginStart;
   cloud?: CloudSetup;
-  /** The running Kibana's version, e.g. `9.2.0`. Used to identify the deployment to the Relay service. */
-  kibanaVersion: string;
-  /** Singleton client for the Relay service, owned by the Actions plugin. */
-  relayClient?: RelayClientContract;
   nightshiftInvestigations?: NightshiftInvestigationsServerStart;
+  /** Reads investigations (status of the ones a significant event lists). */
+  agenticInvestigations?: AgenticInvestigationsPluginStart;
+  /** Keeps an event's stored severity in step with its investigation. */
+  severitySync: SeveritySync;
 }

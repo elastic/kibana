@@ -13,6 +13,7 @@ import { errors } from '@elastic/elasticsearch';
 import { esql } from '@elastic/esql';
 import type { StorageClientBulkRequest, StorageTransportOptions } from '../..';
 import { StorageIndexAdapter, type StorageSettings } from '../..';
+import { MAX_RETRIES } from './retry_transient_es_errors';
 
 const createLoggerMock = (): jest.Mocked<Logger> => {
   const logger = {
@@ -661,18 +662,18 @@ describe('StorageIndexAdapter - esql method', () => {
   });
 
   it('awaits ensureMappingsBeforeReading before issuing the ES|QL query', async () => {
-    // Defer the alias lookup that updateMappingsIfNeeded awaits so the
+    // Defer the write index lookup that updateMappingsIfNeeded awaits so the
     // ensureMappingsBeforeReading promise stays pending until we release it.
-    let releaseGetAlias!: () => void;
-    const getAliasPromise = new Promise<{
+    let releaseGetIndices!: () => void;
+    const getIndicesPromise = new Promise<{
       'test_index-000001': { aliases: { test_index: { is_write_index: true } } };
     }>((resolve) => {
-      releaseGetAlias = () =>
+      releaseGetIndices = () =>
         resolve({
           'test_index-000001': { aliases: { test_index: { is_write_index: true } } },
         });
     });
-    (esClient.indices.getAlias as jest.Mock).mockReturnValueOnce(getAliasPromise);
+    (esClient.indices.get as jest.Mock).mockReturnValueOnce(getIndicesPromise);
 
     const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
     const client = adapter.getClient();
@@ -685,9 +686,286 @@ describe('StorageIndexAdapter - esql method', () => {
     await Promise.resolve();
     expect(esqlQuery).not.toHaveBeenCalled();
 
-    releaseGetAlias();
+    releaseGetIndices();
     await esqlPromise;
 
     expect(esqlQuery).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StorageIndexAdapter - write index resolution', () => {
+  let esClient: jest.Mocked<ElasticsearchClient>;
+  let loggerMock: jest.Mocked<Logger>;
+
+  beforeEach(() => {
+    esClient = createMockEsClient();
+    loggerMock = createLoggerMock();
+  });
+
+  it('resolves the write index from a single indices.get on the alias', async () => {
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await adapter
+      .getClient()
+      .search({ track_total_hits: false, size: 1, query: { match_all: {} } });
+
+    expect(esClient.indices.get).toHaveBeenCalledWith({ index: 'test_index' });
+    expect(esClient.indices.getAlias).not.toHaveBeenCalled();
+  });
+
+  it('does not throw on read when the alias does not exist yet', async () => {
+    (esClient.indices.get as jest.Mock).mockRejectedValue(
+      new errors.ResponseError({
+        statusCode: 404,
+        body: { error: { type: 'index_not_found_exception' } },
+      } as unknown as TransportResult<unknown, unknown>)
+    );
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(
+      adapter.getClient().search({ track_total_hits: false, size: 1, query: { match_all: {} } })
+    ).resolves.toBeDefined();
+
+    expect(esClient.indices.putMapping).not.toHaveBeenCalled();
+  });
+
+  it('creates the index on write when the alias does not exist yet', async () => {
+    (esClient.indices.get as jest.Mock).mockResolvedValue({});
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(
+      adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } })
+    ).resolves.toBeDefined();
+
+    expect(esClient.indices.create).toHaveBeenCalledWith({ index: 'test_index-000001' });
+  });
+
+  it('ignores indices the alias does not point to as write index', async () => {
+    (esClient.indices.get as jest.Mock).mockResolvedValue({
+      'test_index-000001': {
+        mappings: { _meta: { version: 'current' } },
+        aliases: { test_index: { is_write_index: false } },
+      },
+    });
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } });
+
+    expect(esClient.indices.create).toHaveBeenCalledWith({ index: 'test_index-000001' });
+  });
+});
+
+describe('StorageIndexAdapter - transient error retries', () => {
+  let esClient: jest.Mocked<ElasticsearchClient>;
+  let loggerMock: jest.Mocked<Logger>;
+
+  const retryableError = () =>
+    new errors.ResponseError({
+      statusCode: 503,
+      body: { error: { type: 'no_shard_available_action_exception' } },
+    } as unknown as TransportResult<unknown, unknown>);
+
+  const writeIndexState = {
+    'test_index-000001': {
+      mappings: { _meta: { version: 'current' } },
+      aliases: { test_index: { is_write_index: true } },
+    },
+  };
+
+  beforeEach(() => {
+    esClient = createMockEsClient();
+    loggerMock = createLoggerMock();
+  });
+
+  it('retries the write index lookup when Elasticsearch is not ready yet', async () => {
+    (esClient.indices.get as jest.Mock)
+      .mockRejectedValueOnce(retryableError())
+      .mockResolvedValue(writeIndexState);
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(
+      adapter.getClient().search({ track_total_hits: false, size: 1, query: { match_all: {} } })
+    ).resolves.toBeDefined();
+
+    expect(esClient.indices.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries index creation when the cluster is busy', async () => {
+    (esClient.indices.get as jest.Mock).mockResolvedValue({});
+    (esClient.indices.create as jest.Mock)
+      .mockRejectedValueOnce(
+        new errors.ResponseError({
+          statusCode: 503,
+          body: { error: { type: 'process_cluster_event_timeout_exception' } },
+        } as unknown as TransportResult<unknown, unknown>)
+      )
+      .mockResolvedValue({});
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(
+      adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } })
+    ).resolves.toBeDefined();
+
+    expect(esClient.indices.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after the retry budget and rethrows the Elasticsearch error', async () => {
+    jest.useFakeTimers();
+    (esClient.indices.get as jest.Mock).mockRejectedValue(retryableError());
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    const search = adapter
+      .getClient()
+      .search({ track_total_hits: false, size: 1, query: { match_all: {} } });
+    // Attach the rejection handler before the backoff runs out, so the rejection is never floating.
+    const assertion = expect(search).rejects.toThrow('no_shard_available_action_exception');
+    await jest.advanceTimersByTimeAsync(60_000);
+    await assertion;
+
+    expect(esClient.indices.get).toHaveBeenCalledTimes(MAX_RETRIES + 1);
+    jest.useRealTimers();
+  });
+
+  it('does not retry a non-transient error', async () => {
+    (esClient.indices.get as jest.Mock).mockRejectedValue(
+      new errors.ResponseError({
+        statusCode: 400,
+        body: { error: { type: 'illegal_argument_exception' } },
+      } as unknown as TransportResult<unknown, unknown>)
+    );
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(
+      adapter.getClient().search({ track_total_hits: false, size: 1, query: { match_all: {} } })
+    ).rejects.toThrow('illegal_argument_exception');
+
+    expect(esClient.indices.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits at least 500ms before retrying an incomplete template simulation', async () => {
+    jest.useFakeTimers();
+    const minimumDelayMs = 500;
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    (esClient.indices.get as jest.Mock).mockResolvedValue({
+      'test_index-000001': {
+        mappings: { _meta: { version: 'old' } },
+        aliases: { test_index: { is_write_index: true } },
+      },
+    });
+    (esClient.indices.simulateIndexTemplate as jest.Mock)
+      .mockResolvedValueOnce({})
+      .mockResolvedValue({
+        template: {
+          mappings: { dynamic: 'strict' },
+        },
+      });
+
+    try {
+      const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+      const write = adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } });
+      const assertion = expect(write).resolves.toBeDefined();
+      await jest.advanceTimersByTimeAsync(minimumDelayMs - 1);
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(2);
+      await assertion;
+
+      expect(esClient.indices.putMapping).toHaveBeenCalledWith({
+        index: 'test_index-000001',
+        dynamic: 'strict',
+      });
+      expect(esClient.index).toHaveBeenCalledTimes(1);
+    } finally {
+      randomSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it('fails after the retry budget when index template simulation has no mappings', async () => {
+    jest.useFakeTimers();
+    (esClient.indices.get as jest.Mock).mockResolvedValue({
+      'test_index-000001': {
+        mappings: { _meta: { version: 'old' } },
+        aliases: { test_index: { is_write_index: true } },
+      },
+    });
+    (esClient.indices.simulateIndexTemplate as jest.Mock).mockResolvedValue({});
+
+    try {
+      const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+      const write = adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } });
+      const assertion = expect(write).rejects.toThrow(
+        /index template simulation returned an incomplete response after 4 attempts: template simulation for storage \[test_index\] did not include mappings/
+      );
+      await jest.advanceTimersByTimeAsync(60_000);
+      await assertion;
+
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(MAX_RETRIES + 1);
+      expect(esClient.indices.putMapping).not.toHaveBeenCalled();
+      expect(esClient.index).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not retry document reads and writes', async () => {
+    (esClient.search as jest.Mock).mockRejectedValue(retryableError());
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(
+      adapter.getClient().search({ track_total_hits: false, size: 1, query: { match_all: {} } })
+    ).rejects.toThrow('no_shard_available_action_exception');
+
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StorageIndexAdapter - clean', () => {
+  let esClient: jest.Mocked<ElasticsearchClient>;
+  let loggerMock: jest.Mocked<Logger>;
+
+  beforeEach(() => {
+    esClient = createMockEsClient();
+    loggerMock = createLoggerMock();
+    esClient.indices.delete = jest.fn().mockResolvedValue({ acknowledged: true });
+    esClient.indices.deleteIndexTemplate = jest.fn().mockResolvedValue({ acknowledged: true });
+  });
+
+  it('deletes a hidden backing index', async () => {
+    // Elasticsearch omits hidden indices unless the wildcard expansion asks for them.
+    (esClient.indices.get as jest.Mock).mockImplementation(
+      (params: { expand_wildcards?: string | string[] }) => {
+        const wildcards = Array.isArray(params.expand_wildcards)
+          ? params.expand_wildcards
+          : (params.expand_wildcards?.split(',') ?? []);
+        const includesHidden = wildcards.includes('hidden') || wildcards.includes('all');
+        if (!includesHidden) {
+          return Promise.resolve({});
+        }
+        return Promise.resolve({
+          'test_index-000001': {
+            settings: { index: { hidden: 'true' } },
+            aliases: { test_index: { is_write_index: true } },
+          },
+        });
+      }
+    );
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+
+    await expect(adapter.getClient().clean()).resolves.toEqual({
+      acknowledged: true,
+      result: 'deleted',
+    });
+
+    expect(esClient.indices.delete).toHaveBeenCalledWith({ index: 'test_index-000001' });
   });
 });

@@ -9,7 +9,7 @@
 import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { columnsAfter } from './columns_after';
 import { summary } from './summary';
 import type { ICommandContext } from '../types';
@@ -17,7 +17,7 @@ import { Commands } from '../../definitions/keywords';
 
 const evalCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
-  validate,
+  validate: validateCommandArguments,
   columnsAfter,
   summary,
 };
@@ -26,7 +26,8 @@ export const evalCommand = {
   name: Commands.EVAL,
   methods: evalCommandMethods,
   metadata: {
-    description: i18n.translate('kbn-esql-language.esql.definitions.evalDoc', {
+    docPreserving: true,
+    description: i18n.translate('esqlLanguage.esql.definitions.evalDoc', {
       defaultMessage:
         'Calculates an expression and puts the resulting value into a search results field.',
     }),

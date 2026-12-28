@@ -9,6 +9,8 @@ import { createReadStream } from 'fs';
 import Fs from 'fs/promises';
 import Os from 'os';
 import Path from 'path';
+import { pipeline } from 'stream/promises';
+import { createWriteStream } from '@kbn/fs';
 import { ProxyAgent } from 'undici';
 import { ArtifactNotFoundError, checkArtifactAvailable, downloadToDisk } from './download';
 
@@ -72,6 +74,7 @@ describe('downloadToDisk', () => {
   });
 
   it('should download a file from a remote URL', async () => {
+    const { signal } = new AbortController();
     // Create a proper ReadableStream for the mock response body
     // Readable.fromWeb() requires an actual ReadableStream instance
     const mockResponseBody = new ReadableStream({
@@ -87,17 +90,22 @@ describe('downloadToDisk', () => {
       body: mockResponseBody,
     } as unknown as Response);
 
-    await downloadToDisk(mockFileUrl, mockFilePathAtVolume);
+    await downloadToDisk(mockFileUrl, mockFilePathAtVolume, undefined, signal);
 
-    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, {});
+    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, { signal });
+    expect(pipeline).toHaveBeenCalledWith(expect.anything(), expect.anything(), { signal });
   });
 
-  it('should copy a file from a local file URL', async () => {
+  it('returns the path of a local file URL in place instead of copying it', async () => {
     const mockLocalFileUrl = 'file:///local/path/to/file.txt';
 
-    await downloadToDisk(mockLocalFileUrl, mockFilePathAtVolume);
+    await expect(downloadToDisk(mockLocalFileUrl, mockFilePathAtVolume)).resolves.toBe(
+      mockLocalPath
+    );
 
-    expect(createReadStream).toHaveBeenCalledWith(mockLocalPath);
+    expect(createReadStream).not.toHaveBeenCalled();
+    expect(createWriteStream).not.toHaveBeenCalled();
+    expect(pipeline).not.toHaveBeenCalled();
   });
 
   it('should handle errors during the download process', async () => {
@@ -143,11 +151,12 @@ describe('checkArtifactAvailable', () => {
   });
 
   it('issues a HEAD request and resolves when the artifact exists', async () => {
+    const { signal } = new AbortController();
     fetchMock.mockResolvedValue({ ok: true, status: 200 } as unknown as Response);
 
-    await checkArtifactAvailable(mockFileUrl);
+    await checkArtifactAvailable(mockFileUrl, undefined, signal);
 
-    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, { method: 'HEAD' });
+    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, { method: 'HEAD', signal });
   });
 
   it('passes the proxy dispatcher along with the HEAD method', async () => {

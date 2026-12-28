@@ -7,14 +7,12 @@
 
 import { useQuery } from '@kbn/react-query';
 import type { GetKiResponse } from '../../../common/http_api/knowledge_indicators';
-import { getKi } from '../api/knowledge_indicators';
-import { contextEngineQueryKeys } from './query_keys';
+import { createKiQueryOptions } from './ki_query_options';
 import { useKibana } from './use_kibana';
 
 interface UseKiArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
   enabled?: boolean;
 }
 
@@ -24,15 +22,14 @@ interface UseKiResult {
   error: Error | undefined;
 }
 
-export const useKi = ({ aiIndexId, kiId, index, enabled = true }: UseKiArgs): UseKiResult => {
+export const useKi = ({ aiIndexId, kiId, enabled = true }: UseKiArgs): UseKiResult => {
   const {
     services: { http },
   } = useKibana();
 
   const { data, isLoading, error } = useQuery<GetKiResponse, Error>({
-    queryKey: contextEngineQueryKeys.aiIndex.ki(aiIndexId, index, kiId),
-    queryFn: ({ signal }) => getKi(http, { aiIndexId, kiId, index, signal }),
-    enabled: enabled && index.length > 0,
+    ...createKiQueryOptions(http, { aiIndexId, kiId }),
+    enabled,
   });
 
   return {

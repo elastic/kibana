@@ -6,10 +6,15 @@
  */
 
 import type { AvailabilityConfig, AvailabilityResult } from '@kbn/agent-builder-server';
-import { isInvestigationAvailable } from './is_investigation_available';
+import {
+  isInvestigationInfrastructureAvailable,
+  type InvestigationInfrastructureAvailabilityDependencies,
+} from './is_investigation_available';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
+import { getUnsupportedSpaceMessage } from './routes/error_messages';
 
 type InvestigationAvailabilityDeps = Omit<
-  Parameters<typeof isInvestigationAvailable>[0],
+  InvestigationInfrastructureAvailabilityDependencies,
   'request' | 'spaceId'
 >;
 
@@ -20,12 +25,12 @@ const UNAVAILABLE: AvailabilityResult = {
 
 /**
  * Agent Builder availability for the investigation agent and its tools. Without it these
- * surfaces stay listed after `nightshift.enabled` is turned off: agent documents are persisted,
- * and a registered tool is only filtered out of the catalog when it declares availability.
+ * surfaces stay listed after `nightshift.enabled` is turned off, or in a space Nightshift no longer
+ * runs in once `nightshift.multiSpace.enabled` is turned off: agent documents are persisted, and a
+ * registered tool is only filtered out of the catalog when it declares availability.
  *
- * Uses the same check as the investigations client, so a surface is hidden exactly when an
- * investigation cannot be started. Dependencies are read through `getDeps` because the tool is
- * registered at setup while availability is only evaluated once a request arrives.
+ * This checks infrastructure only. Model availability is evaluated per run, so an explicit model
+ * can still start an investigation when the code-owned default is unavailable.
  */
 export const createInvestigationAvailability = ({
   getDeps,
@@ -34,12 +39,15 @@ export const createInvestigationAvailability = ({
 }): AvailabilityConfig => ({
   cacheMode: 'none',
   handler: async ({ request, spaceId }) => {
+    if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
+      return { status: 'unavailable', reason: getUnsupportedSpaceMessage() };
+    }
     const deps = getDeps();
     if (!deps) {
       return UNAVAILABLE;
     }
 
-    const available = await isInvestigationAvailable({ ...deps, request, spaceId });
+    const available = await isInvestigationInfrastructureAvailable({ ...deps, request, spaceId });
     return available ? { status: 'available' } : UNAVAILABLE;
   },
 });

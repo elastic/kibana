@@ -32,7 +32,8 @@ const POLICY_KEYS_ORDER = [
 export const fullAgentPolicyToYaml = (
   policy: FullAgentPolicy,
   yaml: YamlModule,
-  apiKey?: string
+  apiKey?: string,
+  encodedApiKey?: string
 ): string => {
   const sortYamlKeys = createYamlKeysSorter(POLICY_KEYS_ORDER, yaml);
   // The assembled policy can reuse the same object by reference (e.g. an ES
@@ -50,7 +51,7 @@ export const fullAgentPolicyToYaml = (
     },
     yaml
   );
-  const formattedYml = apiKey ? replaceApiKey(yamlText, apiKey) : yamlText;
+  const formattedYml = apiKey ? replaceApiKey(yamlText, apiKey, encodedApiKey) : yamlText;
 
   if (!policy?.secret_references?.length) return formattedYml;
 
@@ -72,7 +73,9 @@ function _formatSecrets(
   return formattedText;
 }
 
-function replaceApiKey(ymlText: string, apiKey: string) {
-  const regex = new RegExp(/\$\{API_KEY}/, 'g');
-  return ymlText.replace(regex, `'${apiKey}'`);
+// `apiKey` is in `id:api_key` form, which Elasticsearch outputs take as is. The OTel
+// Elasticsearch exporter takes `encodedApiKey`, the base64 encoded form.
+function replaceApiKey(ymlText: string, apiKey: string, encodedApiKey?: string) {
+  const replaced = ymlText.replace(/\$\{API_KEY}/g, `'${apiKey}'`);
+  return encodedApiKey ? replaced.replace(/\$\{ENCODED_API_KEY}/g, `'${encodedApiKey}'`) : replaced;
 }

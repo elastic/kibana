@@ -7,7 +7,7 @@
 
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen, screen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen, screen } from '@elastic/eui/es/test/rtl';
 import {
   render,
   forNearestButton,
@@ -27,6 +27,7 @@ describe('ToggleAlertFlyoutButtonComponent', () => {
       expect(
         forNearestButton(getByText)(ToggleFlyoutTranslations.openAlertContextPanelLabel)
       ).toBeEnabled();
+      expect(getByText('Manage rules')).toBeInTheDocument();
     });
 
     it("does not contain a tooltip explaining why the user can't create alerts", async () => {

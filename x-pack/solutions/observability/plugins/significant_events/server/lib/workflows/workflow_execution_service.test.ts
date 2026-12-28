@@ -124,11 +124,12 @@ describe('WorkflowExecutionService', () => {
       });
     });
 
-    it('returns Completed with executionId for a completed execution', async () => {
+    it('returns Completed with the execution id and finish time', async () => {
+      const finishedAt = '2026-01-01T00:00:00.000Z';
       const { service } = createService({
-        getWorkflowExecutions: jest
-          .fn()
-          .mockResolvedValue({ results: [{ id: 'exec-1', status: ExecutionStatus.COMPLETED }] }),
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.COMPLETED, finishedAt }],
+        }),
       });
 
       const result = await service.getStatus({ request: statusRequest, spaceId: 'space-a' });
@@ -136,6 +137,7 @@ describe('WorkflowExecutionService', () => {
       expect(result).toEqual({
         status: SignificantEventsWorkflowStatus.Completed,
         executionId: 'exec-1',
+        finishedAt,
       });
     });
 
@@ -281,6 +283,36 @@ describe('WorkflowExecutionService', () => {
           request: httpServerMock.createKibanaRequest(),
         })
       ).rejects.toThrow(new RegExp(`Workflow ${WORKFLOW_ID} not found`));
+    });
+  });
+
+  describe('cancelActive', () => {
+    it('cancels active executions even when a newer duplicate was skipped', async () => {
+      const { service, managementApi } = createService({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [
+            { id: 'duplicate', status: ExecutionStatus.SKIPPED },
+            { id: 'running', status: ExecutionStatus.RUNNING },
+            { id: 'waiting', status: ExecutionStatus.WAITING_FOR_CHILD },
+          ],
+          total: 3,
+        }),
+      });
+      const request = httpServerMock.createKibanaRequest();
+      await expect(
+        service.cancelActive({ spaceId: 'space-a', request, concurrencyGroupKey: 'source' })
+      ).resolves.toBe('running');
+      expect(managementApi.cancelWorkflowExecution.mock.calls.map((call) => call[0])).toEqual([
+        'running',
+        'waiting',
+      ]);
+      expect(managementApi.getWorkflowExecutions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          concurrencyGroupKey: 'source',
+          statuses: expect.not.arrayContaining([ExecutionStatus.SKIPPED]),
+        }),
+        'space-a'
+      );
     });
   });
 

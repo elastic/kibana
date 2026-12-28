@@ -24,6 +24,7 @@ import type {
 import type { ICommandContext, ISuggestionItem } from '../../../../registry/types';
 import { getFunctionDefinition } from '../../functions';
 import { getBinaryExpressionOperand, resolveArgumentTypes } from '../../expressions';
+import { applyTimeSeriesAggregateArgTypes } from '../../time_series_aggregate_args';
 import type { SupportedDataType } from '../../../types';
 import {
   getMatchingSignatures,
@@ -33,7 +34,7 @@ import {
 } from '../../signatures';
 import type { PreferredExpressionType } from './types';
 
-export type SpecialFunctionName = 'case' | 'count' | 'bucket';
+type SpecialFunctionName = 'case' | 'count' | 'bucket';
 export type IncompleteOperatorReason = 'tooFewArgs' | 'wrongTypes';
 
 export const isTupleExpression = (
@@ -42,7 +43,7 @@ export const isTupleExpression = (
   Boolean(expression && isList(expression) && expression.subtype === 'tuple');
 
 /** Checks whether the source text wraps an AST expression in closed parentheses. */
-export const isExpressionParenthesized = (
+const isExpressionParenthesized = (
   innerText: string,
   expressionRoot?: ESQLSingleAstItem
 ): boolean => {
@@ -70,7 +71,7 @@ export const getParenthesizedExpressionPosition = (
 };
 
 /** IN, NOT IN, IS NULL, IS NOT NULL operators requiring special autocomplete handling */
-export const specialOperators = [...inOperators, ...nullCheckOperators];
+const specialOperators = [...inOperators, ...nullCheckOperators];
 
 /** Returns the deepest function expression along the rightmost binary or prefix-unary path. */
 export function getRightmostOperator(expression: ESQLFunction): ESQLFunction {
@@ -97,7 +98,7 @@ export function isNullCheckOperator(name: string) {
 }
 
 /** Checks if operator is IN or NOT IN */
-export function isInOperator(name: string) {
+function isInOperator(name: string) {
   const lowerName = name.toLowerCase();
 
   return inOperators.some((operator) => operator.name.toLowerCase() === lowerName);
@@ -130,10 +131,18 @@ export function buildExpressionFunctionParameterContext(
     return null;
   }
 
-  const { argTypes, literalMask } = resolveArgumentTypes(fn.args, {
+  const resolved = resolveArgumentTypes(fn.args, {
     columns: context?.columns,
     unmappedFieldsStrategy: context?.unmappedFieldsStrategy,
+    isTimeseriesSource: context?.isTimeseriesSource === true,
   });
+  const argTypes = applyTimeSeriesAggregateArgTypes(
+    fn.args,
+    resolved.argTypes,
+    context?.isTimeseriesSource === true,
+    fnDefinition.type
+  );
+  const { literalMask } = resolved;
 
   let argIndex = Math.max(fn.args.length, 0);
   if (!shouldGetNextArgument && argIndex) {

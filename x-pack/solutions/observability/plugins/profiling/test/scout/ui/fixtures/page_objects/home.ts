@@ -9,7 +9,10 @@ import type { KibanaUrl, ScoutPage } from '@kbn/scout-oblt';
 import { EXTENDED_TIMEOUT } from '..';
 
 export class ProfilingHomePage {
-  constructor(public readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    public readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async goto() {
     await this.page.goto(`${this.kbnUrl.app('profiling')}`);
@@ -50,23 +53,21 @@ export class ProfilingHomePage {
     await this.page.getByText('Top 1').waitFor({ state: 'visible' });
   }
 
+  async getStackTracesCharts() {
+    return this.page.getByTestId('profilingSubChartLink');
+  }
+
+  async getStackTracesChart(label: string) {
+    return (await this.getStackTracesCharts()).filter({ hasText: label });
+  }
+
   // URL verification methods
   async expectUrlToInclude(path: string) {
     await this.page.waitForURL(`**${path}**`);
   }
 
-  // Setup status methods
-  async getSetupStatus() {
-    return this.page.testSubj.locator('profilingSetupStatus');
-  }
-
-  async isSetupComplete() {
-    const status = await this.getSetupStatus();
-    return (await status.getAttribute('data-status')) === 'complete';
-  }
-
   // Error state methods
   async getErrorState() {
-    return this.page.testSubj.locator('profilingErrorState');
+    return this.page.getByTestId('profilingErrorState');
   }
 }

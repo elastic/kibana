@@ -83,7 +83,7 @@ export const PageTemplate: FC<PropsWithChildren<PageTemplateProps>> = ({
   };
   const hasCloudConnectPermission = Boolean(
     services.application.capabilities.cloudConnect?.show ||
-      services.application.capabilities.cloudConnect?.configure
+    services.application.capabilities.cloudConnect?.configure
   );
   const trackStat = useUiTracker();
   const alertsEnableModalProvider = useAlertsModal();
@@ -283,7 +283,7 @@ export const PageTemplate: FC<PropsWithChildren<PageTemplateProps>> = ({
           tabs={headerTabs}
           back={back}
           menu={menu}
-          spacing="bleed"
+          spacing="largeBleed"
         />
         <EuiSpacer size="m" />
         <MonitoringToolbar onRefresh={onRefresh} />

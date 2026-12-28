@@ -10,7 +10,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { AlertTimelineViewAllButton } from './alert_timeline_view_all_button';
 
-const VIEW_ALL_HREF = '/app/alerting/episodes?ruleId=abc';
+const VIEW_ALL_HREF = '/app/observability/alerting/alerts?ruleId=abc';
 const DISCOVER_HREF = '/app/discover#/?_g=()';
 
 const wrap = (props: React.ComponentProps<typeof AlertTimelineViewAllButton>) =>
@@ -25,17 +25,15 @@ describe('AlertTimelineViewAllButton', () => {
     it('renders a plain button linking to viewAllHref', () => {
       wrap({ viewAllHref: VIEW_ALL_HREF });
 
-      const btn = screen.getByTestId('alertTimelineViewAllEpisodes');
+      const btn = screen.getByTestId('alertTimelineViewAllAlerts');
       expect(btn).toBeInTheDocument();
       expect(btn).toHaveAttribute('href', VIEW_ALL_HREF);
     });
 
-    it('displays "View all episodes" label', () => {
+    it('displays "View all alerts" label', () => {
       wrap({ viewAllHref: VIEW_ALL_HREF });
 
-      expect(screen.getByTestId('alertTimelineViewAllEpisodes')).toHaveTextContent(
-        'View all episodes'
-      );
+      expect(screen.getByTestId('alertTimelineViewAllAlerts')).toHaveTextContent('View all alerts');
     });
 
     it('does not render the split button or dropdown toggle', () => {
@@ -56,9 +54,9 @@ describe('AlertTimelineViewAllButton', () => {
     it('primary action links to viewAllHref', () => {
       wrap({ viewAllHref: VIEW_ALL_HREF, discoverHref: DISCOVER_HREF });
 
-      const primary = screen.getByTestId('alertTimelineViewAllEpisodes');
+      const primary = screen.getByTestId('alertTimelineViewAllAlerts');
       expect(primary).toHaveAttribute('href', VIEW_ALL_HREF);
-      expect(primary).toHaveTextContent('View all episodes');
+      expect(primary).toHaveTextContent('View all alerts');
     });
 
     it('secondary toggle button is rendered', () => {

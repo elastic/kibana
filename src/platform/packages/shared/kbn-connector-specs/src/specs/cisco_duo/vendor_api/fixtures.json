@@ -1,0 +1,104 @@
+{
+  "_test": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "addUserToGroup": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "authenticate": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "createBypassCode": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "deleteUser": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "deleteUserPhone": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "getAdministratorLogs": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "getAuthenticationLogs": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "getPhone": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "getTelephonyLogs": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "getUser": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "listGroups": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "listUserGroups": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "listUserPhones": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "listUserTokens": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "listUsers": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "preauthUser": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    },
+    "queries": [
+      {
+        "source": "auth",
+        "method": "POST",
+        "path": "/auth/v2/preauth"
+      }
+    ]
+  },
+  "removeUserFromGroup": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  },
+  "updateUser": {
+    "config": {
+      "apiUrl": "https://api-12345678.duosecurity.com"
+    }
+  }
+}

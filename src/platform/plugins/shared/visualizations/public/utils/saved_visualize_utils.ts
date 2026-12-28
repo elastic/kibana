@@ -10,7 +10,7 @@
 import _ from 'lodash';
 import { asyncMap } from '@kbn/std';
 import type { Reference } from '@kbn/content-management-utils';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import {
   extractSearchSourceReferences,
@@ -154,12 +154,15 @@ export async function findListItems(
   const extensions = visAliases
     .map((v) => v.appExtensions?.visualizations)
     .filter(Boolean) as VisualizationsAppExtension[];
-  const extensionByType = extensions.reduce((acc, m) => {
-    return m!.docTypes.reduce((_acc, type) => {
-      acc[type] = m;
-      return acc;
-    }, acc);
-  }, {} as { [visType: string]: VisualizationsAppExtension });
+  const extensionByType = extensions.reduce(
+    (acc, m) => {
+      return m!.docTypes.reduce((_acc, type) => {
+        acc[type] = m;
+        return acc;
+      }, acc);
+    },
+    {} as { [visType: string]: VisualizationsAppExtension }
+  );
   const searchOption = (field: string, ...defaults: string[]) =>
     _(extensions).map(field).concat(defaults).compact().flatten().uniq().value() as string[];
 
@@ -375,25 +378,25 @@ export async function saveVisualization(
           services
         )
       : savedObject.id
-      ? await visualizationsClient.update({
-          id: savedObject.id,
-          data: {
-            ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
-          },
-          options: {
-            overwrite: true,
-            references: extractedRefs.references,
-          },
-        })
-      : await visualizationsClient.create({
-          data: {
-            ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
-          },
-          options: {
-            overwrite: true,
-            references: extractedRefs.references,
-          },
-        });
+        ? await visualizationsClient.update({
+            id: savedObject.id,
+            data: {
+              ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
+            },
+            options: {
+              overwrite: true,
+              references: extractedRefs.references,
+            },
+          })
+        : await visualizationsClient.create({
+            data: {
+              ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
+            },
+            options: {
+              overwrite: true,
+              references: extractedRefs.references,
+            },
+          });
 
     savedObject.id = resp.item.id;
     savedObject.lastSavedTitle = savedObject.title;

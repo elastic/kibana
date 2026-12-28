@@ -225,10 +225,10 @@ describe('useMitreConfiguration', () => {
   });
 
   describe('empty managed response', () => {
-    it('surfaces isError:true and empty buckets when managed returns no framework_version', () => {
-      // framework_version is undefined when the index has no documents — population has
-      // not run (e.g. ES was not ready at startup). This signal is independent of the
-      // types filter and is the correct uninitialized indicator.
+    it('treats a managed 200 with no framework_version as valid data', () => {
+      // With the 503 architecture, unavailable data (population not run, storage lost)
+      // returns 503 at the API layer. A 200 with framework_version undefined is a valid
+      // response (e.g. querying a framework with no versioned data yet).
       setupKibanaMock(true);
       mockUseFetchMitreEntitiesQuery.mockReturnValue(
         makeQueryResult({ ...mockManagedData, framework_version: undefined })
@@ -236,10 +236,11 @@ describe('useMitreConfiguration', () => {
 
       const { result } = renderHook(() => useMitreConfiguration());
 
-      expect(result.current.isError).toBe(true);
-      expect(result.current.tactics).toEqual([]);
-      expect(result.current.techniques).toEqual([]);
-      expect(result.current.subtechniques).toEqual([]);
+      expect(result.current.isError).toBe(false);
+      expect(result.current.tactics).toEqual(mockManagedData.tactics);
+      expect(result.current.techniques).toEqual(mockManagedData.techniques);
+      expect(result.current.subtechniques).toEqual(mockManagedData.subtechniques);
+      expect(result.current.frameworkVersion).toBeUndefined();
       expect(result.current.isLoading).toBe(false);
     });
 
@@ -279,6 +280,59 @@ describe('useMitreConfiguration', () => {
 
       expect(result.current.isError).toBe(false);
       expect(result.current.tactics).toEqual(mockManagedData.tactics);
+    });
+  });
+
+  describe('framework param', () => {
+    it('returns an error with empty buckets for a non-default framework when managed is off', () => {
+      setupKibanaMock(false);
+      mockUseFetchLegacyMitreQuery.mockReturnValue(makeQueryResult(mockLegacyData));
+
+      const { result } = renderHook(() => useMitreConfiguration({ framework: 'atlas' }));
+
+      expect(result.current.isError).toBe(true);
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.tactics).toEqual([]);
+      expect(result.current.techniques).toEqual([]);
+      expect(result.current.subtechniques).toEqual([]);
+      expect(result.current.frameworkVersion).toBeUndefined();
+      expect(mockUseFetchLegacyMitreQuery).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({ enabled: false })
+      );
+    });
+
+    it('returns bundled data for framework enterprise when managed is off', () => {
+      setupKibanaMock(false);
+      mockUseFetchLegacyMitreQuery.mockReturnValue(makeQueryResult(mockLegacyData));
+
+      const { result } = renderHook(() => useMitreConfiguration({ framework: 'enterprise' }));
+
+      expect(result.current.isError).toBe(false);
+      expect(result.current.tactics).toEqual(mockLegacyData.tactics);
+      expect(result.current.frameworkVersion).toBe(LEGACY_FRAMEWORK_VERSION);
+    });
+
+    it('returns bundled data when no framework is given and managed is off', () => {
+      setupKibanaMock(false);
+      mockUseFetchLegacyMitreQuery.mockReturnValue(makeQueryResult(mockLegacyData));
+
+      const { result } = renderHook(() => useMitreConfiguration({ types: ['tactic'] }));
+
+      expect(result.current.isError).toBe(false);
+      expect(result.current.tactics).toEqual(mockLegacyData.tactics);
+      expect(result.current.frameworkVersion).toBe(LEGACY_FRAMEWORK_VERSION);
+    });
+
+    it('returns the managed result for framework atlas when managed is on', () => {
+      setupKibanaMock(true);
+      mockUseFetchMitreEntitiesQuery.mockReturnValue(makeQueryResult(mockManagedData));
+
+      const { result } = renderHook(() => useMitreConfiguration({ framework: 'atlas' }));
+
+      expect(result.current.isError).toBe(false);
+      expect(result.current.tactics).toEqual(mockManagedData.tactics);
+      expect(result.current.frameworkVersion).toBe('16.1');
     });
   });
 

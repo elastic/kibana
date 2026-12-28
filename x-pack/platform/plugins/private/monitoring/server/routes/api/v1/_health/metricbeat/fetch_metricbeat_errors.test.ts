@@ -14,9 +14,9 @@ const getMockLogger = () =>
   ({
     warn: sinon.spy(),
     error: sinon.spy(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
-describe(__filename, () => {
+describe('fetch_metricbeat_errors', () => {
   describe('fetchMetricbeatErrors', () => {
     test('it fetch and build metricbeat errors response', async () => {
       const response = {

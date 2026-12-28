@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
 import type { ChangePointDetectionUrlState } from '@kbn/ml-common-types/locator';
 

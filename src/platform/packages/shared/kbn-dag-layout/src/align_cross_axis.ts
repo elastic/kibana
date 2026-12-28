@@ -8,6 +8,7 @@
  */
 
 import type { graphlib } from '@dagrejs/dagre';
+import { RANK_OVERLAP_EPSILON } from './constants';
 
 export type CrossAxis = 'x' | 'y';
 
@@ -29,10 +30,10 @@ interface AlignHelpers {
 
 const getNode = (g: graphlib.Graph, id: string): DagreLayoutNode => g.node(id) as DagreLayoutNode;
 
-const getFilteredSuccessors = (g: graphlib.Graph, node: string): string[] =>
+const getSuccessors = (g: graphlib.Graph, node: string): string[] =>
   (g.successors(node) ?? []).map((s) => s.toString());
 
-const getFilteredPredecessors = (g: graphlib.Graph, node: string): string[] =>
+const getPredecessors = (g: graphlib.Graph, node: string): string[] =>
   (g.predecessors(node) ?? []).map((p) => p.toString());
 
 const roundCross = (value: number): number => Math.round(value);
@@ -60,10 +61,10 @@ const findSiblingsWithSharedChildren = (
   const siblingsWithSharedChildren: string[] = [];
 
   for (const parent of parents) {
-    const allSiblings = getFilteredSuccessors(g, parent);
+    const allSiblings = getSuccessors(g, parent);
     for (const sibling of allSiblings) {
       if (!siblingsWithSharedChildren.includes(sibling)) {
-        const siblingChildren = getFilteredSuccessors(g, sibling);
+        const siblingChildren = getSuccessors(g, sibling);
         if (children.some((child) => siblingChildren.includes(child))) {
           siblingsWithSharedChildren.push(sibling);
         }
@@ -123,7 +124,7 @@ const handleMultipleChildren = (
 ): void => {
   const { g, cross, crossSpan, setCross, prevCross, nodeSep } = helpers;
   const currCross = cross(currNode);
-  const parents = getFilteredPredecessors(g, currNode);
+  const parents = getPredecessors(g, currNode);
   const siblingsWithSharedChildren = findSiblingsWithSharedChildren(
     helpers,
     currNode,
@@ -134,7 +135,7 @@ const handleMultipleChildren = (
   if (siblingsWithSharedChildren.length > 1) {
     const allChildrenSet = new Set<string>();
     for (const sibling of siblingsWithSharedChildren) {
-      getFilteredSuccessors(g, sibling).forEach((child) => allChildrenSet.add(child));
+      getSuccessors(g, sibling).forEach((child) => allChildrenSet.add(child));
     }
     const allChildren = Array.from(allChildrenSet);
     const commonCenter = calculateCenterCross(allChildren, cross);
@@ -156,7 +157,7 @@ const handleMultipleChildren = (
 const handleSingleChild = (helpers: AlignHelpers, currNode: string, child: string): void => {
   const { g, cross, crossSpan, setCross, prevCross } = helpers;
   const currCross = cross(currNode);
-  const siblings = getFilteredPredecessors(g, child);
+  const siblings = getPredecessors(g, child);
 
   if (siblings.length > 1) {
     const { lastSiblingInfo, firstSiblingInfo } = analyzeSiblings(
@@ -177,6 +178,13 @@ const handleSingleChild = (helpers: AlignHelpers, currNode: string, child: strin
     const newCross = currCross - (prevCross[child] - cross(child));
     prevCross[currNode] = currCross;
     setCross(currNode, newCross);
+  } else {
+    // Child has exactly one alignment parent (me) and was not moved during its
+    // own processing — handleSingleParent left prevCross[child] unset so that
+    // we land here. Align me directly to the child's dagre column. This is the
+    // correct direction: the parent centres over its only child, not the reverse.
+    prevCross[currNode] = currCross;
+    setCross(currNode, roundCross(cross(child)));
   }
 };
 
@@ -187,7 +195,7 @@ const handleMultipleParents = (
 ): void => {
   const { g, cross, crossSpan, setCross, prevCross } = helpers;
   const currCross = cross(currNode);
-  const hasSiblings = parents.some((parent) => getFilteredSuccessors(g, parent).length > 1);
+  const hasSiblings = parents.some((parent) => getSuccessors(g, parent).length > 1);
 
   if (hasSiblings) {
     prevCross[currNode] = currCross;
@@ -207,27 +215,25 @@ const handleMultipleParents = (
 };
 
 const handleSingleParent = (helpers: AlignHelpers, currNode: string, parent: string): void => {
-  const { g, cross, setCross, prevCross } = helpers;
+  const { g, cross, prevCross } = helpers;
   const currCross = cross(currNode);
-  const siblings = getFilteredSuccessors(g, parent);
+  const siblings = getSuccessors(g, parent);
 
   if (siblings.length > 1) {
     prevCross[currNode] = currCross;
-  } else {
-    // dagre coords are centers — a single child aligns center-to-center under
-    // its only parent. (Previously `- crossSpan/2`, which drifted every chain
-    // link left by half its width and desynced it from adjacent leaf lanes,
-    // causing sibling subtrees to overlap.)
-    const newCross = cross(parent);
-    prevCross[currNode] = currCross;
-    setCross(currNode, roundCross(newCross));
   }
+  // When siblings.length === 1 (I am the parent's only alignment child), the
+  // barycenter rule says the parent should centre over me — not the other way
+  // around. Leave this node untouched and do NOT record prevCross: the undefined
+  // prevCross triggers the direct-align else-branch in handleSingleChild when
+  // the parent is processed next, pulling it to my column. For symmetric chains
+  // where dagre already aligns parent and child, both behaviours are no-ops.
 };
 
 const handleNoChildren = (helpers: AlignHelpers, currNode: string): void => {
   const { g, cross, setCross, prevCross } = helpers;
   const currCross = cross(currNode);
-  const parents = getFilteredPredecessors(g, currNode);
+  const parents = getPredecessors(g, currNode);
 
   if (parents.length > 1) {
     handleMultipleParents(helpers, currNode, parents);
@@ -239,25 +245,44 @@ const handleNoChildren = (helpers: AlignHelpers, currNode: string): void => {
   }
 };
 
+/**
+ * Post-order DFS over predecessors, started from the sinks, so every node is
+ * emitted after all of its predecessors. Iterative: recursion depth would grow
+ * with the longest path. Throws on a cycle, including components with no sink.
+ */
 const topsort = (g: graphlib.Graph): string[] => {
-  const visited: Record<string, boolean> = {};
-  const stack: Record<string, boolean> = {};
+  const visited = new Set<string>();
+  const onStack = new Set<string>();
   const results: string[] = [];
 
-  const visit = (node: string): void => {
-    if (Object.hasOwn(stack, node)) {
-      throw new Error('CycleException');
-    }
-    if (!Object.hasOwn(visited, node)) {
-      stack[node] = true;
-      visited[node] = true;
-      g.predecessors(node)?.forEach((preNode) => visit(preNode.toString()));
-      delete stack[node];
-      results.push(node);
+  const visit = (root: string): void => {
+    if (visited.has(root)) return;
+    visited.add(root);
+    onStack.add(root);
+    const frames = [{ node: root, preds: g.predecessors(root) ?? [], next: 0 }];
+    while (frames.length > 0) {
+      const frame = frames[frames.length - 1];
+      if (frame.next === frame.preds.length) {
+        frames.pop();
+        onStack.delete(frame.node);
+        results.push(frame.node);
+        continue;
+      }
+      const pred = frame.preds[frame.next++];
+      if (onStack.has(pred)) {
+        throw new Error(`Layout graph contains a cycle at node "${pred}"`);
+      }
+      if (visited.has(pred)) continue;
+      visited.add(pred);
+      onStack.add(pred);
+      frames.push({ node: pred, preds: g.predecessors(pred) ?? [], next: 0 });
     }
   };
 
-  g.sinks().forEach((node) => visit(node.toString()));
+  g.sinks().forEach(visit);
+  // A component whose nodes all have outgoing edges has no sink, so the pass
+  // above never reaches it; visiting the rest surfaces its cycle.
+  g.nodes().forEach(visit);
   return results;
 };
 
@@ -289,7 +314,7 @@ export const alignDagreCrossAxisInPlace = (
 
   const topo = topsort(g);
   for (const currNode of topo.reverse()) {
-    const children = getFilteredSuccessors(g, currNode);
+    const children = getSuccessors(g, currNode);
     if (children.length > 1) {
       handleMultipleChildren(helpers, currNode, children);
     } else if (children.length === 1) {
@@ -337,7 +362,7 @@ const resolveCrossAxisOverlaps = (
 
   let overlaps = false;
   for (let i = 0; i < n - 1; i++) {
-    if (centers[i + 1] - centers[i] < overlapGap(i) - 1e-6) {
+    if (centers[i + 1] - centers[i] < overlapGap(i) - RANK_OVERLAP_EPSILON) {
       overlaps = true;
       break;
     }
@@ -352,10 +377,12 @@ const resolveCrossAxisOverlaps = (
   const shifted = centers.map((c, i) => c - prefix[i]);
 
   const blocks: PavaBlock[] = [];
-  for (const value of shifted) {
+  for (let i = 0; i < n; i++) {
+    const value = shifted[i];
     let current: PavaBlock = { sum: value, count: 1, value };
+
     while (blocks.length > 0 && blocks[blocks.length - 1].value > current.value) {
-      const prev = blocks.pop() as PavaBlock;
+      const prev = blocks.pop()!;
       const sum = prev.sum + current.sum;
       const count = prev.count + current.count;
       current = { sum, count, value: sum / count };
@@ -375,11 +402,11 @@ const resolveCrossAxisOverlaps = (
 };
 
 /**
- * Restore dagre's non-overlap guarantee after the barycenter pass. The barycenter
- * recentring only edits the cross axis and can pull a wide subtree's head across
- * its rank until it overlaps a sibling; it never changes the main-axis (rank)
- * coordinate, so grouping by main-axis centre and separating within each rank on
- * the cross axis is sufficient. No-op when nothing overlaps.
+ * Restore dagre's non-overlap guarantee after the barycenter pass. The
+ * barycenter recentring only edits the cross axis and can pull a wide subtree's
+ * head across its rank until it overlaps a sibling; it never changes the
+ * main-axis (rank) coordinate, so grouping by main-axis centre and separating
+ * within each rank on the cross axis is sufficient. No-op when nothing overlaps.
  */
 export const separateRankOverlapsInPlace = (
   g: graphlib.Graph,
@@ -423,63 +450,3 @@ export const separateRankOverlapsInPlace = (
     }
   }
 };
-
-export const snapshotDagreNodeCenters = (
-  g: graphlib.Graph,
-  nodeIds: string[]
-): Map<string, { x: number; y: number }> => {
-  const snapshot = new Map<string, { x: number; y: number }>();
-  for (const id of nodeIds) {
-    const node = getNode(g, id);
-    snapshot.set(id, { x: node.x, y: node.y });
-  }
-  return snapshot;
-};
-
-export const shiftEdgePointsOnCrossAxis = (
-  points: Array<{ x: number; y: number }>,
-  crossAxis: CrossAxis,
-  delta: number
-): Array<{ x: number; y: number }> =>
-  points.map((p) => (crossAxis === 'x' ? { x: p.x + delta, y: p.y } : { x: p.x, y: p.y + delta }));
-
-export interface ShiftEdgePointsInterpolatedParams {
-  points: Array<{ x: number; y: number }>;
-  crossAxis: CrossAxis;
-  mainAxis: CrossAxis;
-  sourceMain: number;
-  targetMain: number;
-  sourceDelta: number;
-  targetDelta: number;
-}
-
-/**
- * Shifts each waypoint's cross-axis coordinate by an amount interpolated between
- * sourceDelta and targetDelta along the edge's main axis (Y for TB, X for LR).
- */
-export const shiftEdgePointsInterpolated = ({
-  points,
-  crossAxis,
-  mainAxis,
-  sourceMain,
-  targetMain,
-  sourceDelta,
-  targetDelta,
-}: ShiftEdgePointsInterpolatedParams): Array<{ x: number; y: number }> => {
-  const mainSpan = targetMain - sourceMain;
-  return points.map((p) => {
-    const mainCoord = mainAxis === 'x' ? p.x : p.y;
-    const t =
-      Math.abs(mainSpan) < 0.001
-        ? 0.5
-        : Math.max(0, Math.min(1, (mainCoord - sourceMain) / mainSpan));
-    const delta = sourceDelta + t * (targetDelta - sourceDelta);
-    return crossAxis === 'x' ? { x: p.x + delta, y: p.y } : { x: p.x, y: p.y + delta };
-  });
-};
-
-export const translateEdgePoints = (
-  points: ReadonlyArray<{ x: number; y: number }>,
-  dx: number,
-  dy: number
-): Array<{ x: number; y: number }> => points.map((p) => ({ x: p.x + dx, y: p.y + dy }));

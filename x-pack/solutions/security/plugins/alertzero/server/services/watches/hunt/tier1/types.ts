@@ -5,15 +5,15 @@
  * 2.0.
  */
 
-import type { HuntForThreatResult, HuntIoc, ResolvedIndexScope } from '@kbn/alertzero-common';
+import type { HuntForThreatResult, HuntIoc, HuntScope } from '@kbn/alertzero-common';
 
 export interface HuntForThreatParams {
   /**
-   * The resolved index scope from A2 (required and optional patterns, plus
-   * row_limit/window defaults). Accepts a single-technology scope or the merged
-   * multi-technology hunt scope; Tier 1 never reads the technology itself.
+   * What Tier 1 searches: a list of index patterns and nothing else. Every searched
+   * index counts towards the hit bar. `window` and `row_limit` are the defaults the
+   * run's `time_range` and `size` override.
    */
-  scope: Omit<ResolvedIndexScope, 'technology'>;
+  scope: Pick<HuntScope, 'window' | 'row_limit'> & { search_patterns: string[] };
   iocs?: HuntIoc[];
   techniques?: string[];
   /** Overrides the scope's window when the caller wants a narrower/wider range for this run. */
@@ -29,5 +29,10 @@ export interface HuntForThreatParams {
  * responses omit this field (not in the OpenAPI schema).
  */
 export type HuntForThreatServiceResult = HuntForThreatResult & {
+  /**
+   * Deduped indicators IOC Hunt queried. Optional on the wire, required here so every
+   * Tier 1 result says whether an indicator was searched; `0` when none was.
+   */
+  searched_ioc_count: number;
   sample_event_summaries?: string[];
 };

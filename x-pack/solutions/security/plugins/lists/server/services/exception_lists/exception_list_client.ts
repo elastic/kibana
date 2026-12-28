@@ -18,7 +18,9 @@ import type {
   ExceptionListSummarySchema,
   FoundExceptionListItemSchema,
   FoundExceptionListSchema,
+  IdOrUndefined,
   ImportExceptionsResponseSchema,
+  ItemIdOrUndefined,
 } from '@kbn/securitysolution-io-ts-list-types';
 import {
   createExceptionListItemSchema,
@@ -28,12 +30,14 @@ import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { createPromiseFromStreams } from '@kbn/utils';
 
 import type {
+  ExceptionListPreDeleteListBlocker,
   ExtensionPointStorageClientInterface,
   ServerExtensionCallbackContext,
 } from '../extension_points';
 
 import type {
   BulkDeleteExceptionListItemsOptions,
+  BulkDeleteExceptionListOptions,
   ClosePointInTimeOptions,
   ConstructorOptions,
   CreateEndpointListItemOptions,
@@ -75,6 +79,14 @@ import { createExceptionListItem } from './create_exception_list_item';
 import { updateExceptionList } from './update_exception_list';
 import { updateExceptionListItem } from './update_exception_list_item';
 import { deleteExceptionList } from './delete_exception_list';
+import type {
+  BulkDeleteExceptionListResult,
+  PreDeleteListHook,
+} from './bulk_delete_exception_list';
+import {
+  bulkDeleteExceptionList,
+  validatePreDeleteListResponse,
+} from './bulk_delete_exception_list';
 import { deleteExceptionListItem, deleteExceptionListItemById } from './delete_exception_list_item';
 import { findExceptionListItem } from './find_exception_list_item';
 import { findExceptionList } from './find_exception_list';
@@ -417,6 +429,14 @@ export class ExceptionListClient {
       );
     }
 
+    const existingItem = await this.getItemIfEndpointException({
+      id: updatedItem.id,
+      itemId: updatedItem.itemId,
+    });
+    if (existingItem == null) {
+      return null;
+    }
+
     return updateExceptionListItem({
       ...updatedItem,
       savedObjectsClient,
@@ -435,8 +455,6 @@ export class ExceptionListClient {
     itemId,
     id,
   }: GetEndpointListItemOptions): Promise<ExceptionListItemSchema | null> => {
-    const { savedObjectsClient } = this;
-
     if (this.enableServerExtensionPoints) {
       await this.serverExtensionsClient.pipeRun(
         'exceptionsListPreGetOneItem',
@@ -445,7 +463,31 @@ export class ExceptionListClient {
       );
     }
 
-    return getExceptionListItem({ id, itemId, namespaceType: 'agnostic', savedObjectsClient });
+    return this.getItemIfEndpointException({ id, itemId });
+  };
+
+  /**
+   * Looks up an agnostic exception list item and returns it only when it belongs to the endpoint
+   * list. The endpoint list APIs must not read, change or delete items of other lists (for example
+   * the endpoint artifact lists), so such items are treated as not found.
+   */
+  private getItemIfEndpointException = async ({
+    id,
+    itemId,
+  }: {
+    id: IdOrUndefined;
+    itemId: ItemIdOrUndefined;
+  }): Promise<ExceptionListItemSchema | null> => {
+    const item = await getExceptionListItem({
+      id,
+      itemId,
+      namespaceType: 'agnostic',
+      savedObjectsClient: this.savedObjectsClient,
+    });
+
+    return item != null && item.list_id === ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id
+      ? item
+      : null;
   };
 
   /**
@@ -554,6 +596,33 @@ export class ExceptionListClient {
       id,
       listId,
       namespaceType,
+      savedObjectsClient,
+    });
+  };
+
+  public bulkDeleteExceptionList = async ({
+    ids,
+    namespaceType,
+  }: BulkDeleteExceptionListOptions): Promise<BulkDeleteExceptionListResult> => {
+    const { savedObjectsClient } = this;
+
+    const preDeleteListHook: PreDeleteListHook = async (
+      lists
+    ): Promise<ExceptionListPreDeleteListBlocker[]> => {
+      const listIds = lists.map(({ id }) => id);
+      const { blockedLists } = await this.serverExtensionsClient.pipeRun(
+        'exceptionsListPreDeleteList',
+        { blockedLists: [], lists, namespaceType },
+        this.getServerExtensionCallbackContext(),
+        (returnedData) => validatePreDeleteListResponse(listIds, returnedData)
+      );
+      return blockedLists;
+    };
+
+    return bulkDeleteExceptionList({
+      ids,
+      namespaceType,
+      preDeleteListHook: this.enableServerExtensionPoints ? preDeleteListHook : undefined,
       savedObjectsClient,
     });
   };
@@ -857,7 +926,7 @@ export class ExceptionListClient {
       }
     }
 
-    return bulkDeleteExceptionListItems({ ids, namespaceType, savedObjectsClient });
+    await bulkDeleteExceptionListItems({ ids, namespaceType, savedObjectsClient });
   };
 
   /**
@@ -880,6 +949,11 @@ export class ExceptionListClient {
         { id, itemId, namespaceType: 'agnostic' },
         this.getServerExtensionCallbackContext()
       );
+    }
+
+    const existingItem = await this.getItemIfEndpointException({ id, itemId });
+    if (existingItem == null) {
+      return null;
     }
 
     return deleteExceptionListItem({

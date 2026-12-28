@@ -24,7 +24,7 @@ const storageMock = <T>() =>
     get: jest.fn(),
     index: jest.fn(),
     delete: jest.fn(),
-  } as unknown as jest.Mocked<T>);
+  }) as unknown as jest.Mocked<T>;
 
 const searchResponse = (hits: Array<{ _id: string; _source: object }>, total = hits.length) => ({
   hits: { total: { value: total, relation: 'eq' }, hits },
@@ -266,6 +266,19 @@ describe('CommentsClient', () => {
       expect(comments.search).toHaveBeenCalledWith(
         expect.objectContaining({ size: MAX_COMMENTS, sort: [{ createdAt: 'asc' }] })
       );
+    });
+  });
+
+  describe('get', () => {
+    it('reads the one comment, if there is one', async () => {
+      expect(await client().get('a')).toEqual({ ...stored, id: 'a' });
+      expect(comments.get).toHaveBeenCalledWith({ id: 'a' });
+
+      comments.get.mockRejectedValueOnce(responseError(404));
+      expect(await client().get('none')).toBeUndefined();
+
+      comments.get.mockRejectedValueOnce(responseError(500));
+      await expect(client().get('a')).rejects.toThrow(errors.ResponseError);
     });
   });
 

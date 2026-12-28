@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -33,7 +33,7 @@ import {
 import { CellActionsProvider } from '@kbn/cell-actions';
 import { asDuration } from '@kbn/alerts-ui-shared';
 import { useAlertingRulesCache } from '@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache';
-import type { RuleExecutionOutcome } from '@kbn/alerting-v2-schemas';
+import type { RuleExecutionOutcome, RuleExecutionView } from '@kbn/alerting-v2-schemas';
 import { EXECUTION_HISTORY_MAX_RESULT_WINDOW } from '@kbn/alerting-v2-schemas';
 import { UserCapabilities } from '../../../services/user_capabilities';
 import { useFetchRuleExecutions } from '../../../hooks/use_fetch_rule_executions';
@@ -42,10 +42,13 @@ import {
   ruleExecutionToDataTableRecord,
   useRuleExecutionsDataView,
 } from '../data_view';
+import { useRuleDiagnoseButton } from '../../../hooks/use_rule_diagnose_button';
 import { useExecutionHistoryTableConfig } from '../hooks/use_execution_history_table_config';
 import { useUnifiedDataTableServices } from '../hooks/use_unified_data_table_services';
 import { FilteredEmptyState, RulesEmptyState } from './empty_state';
 import { ExecutionHistoryErrorState } from './error_state';
+import { ExecutionHistorySearchField } from './execution_history_search_field';
+import { TruncatedCallout } from './truncated_callout';
 
 const DEFAULT_PER_PAGE = 10;
 const PAGE_SIZE_OPTIONS = [10, 50, 100];
@@ -185,15 +188,32 @@ const RuleDurationCell = ({ row }: DataGridCellValueElementProps) => (
   <>{asDuration(Number(row.flattened[RULE_EXECUTION_FIELDS.duration]) * MS_TO_US)}</>
 );
 
-const RuleResponseCell = ({ row }: DataGridCellValueElementProps) => {
+const RuleResponseCell = ({
+  row,
+  executionsById,
+  renderDiagnoseButton,
+}: DataGridCellValueElementProps & {
+  executionsById: ReadonlyMap<string, RuleExecutionView>;
+  renderDiagnoseButton: ((execution: RuleExecutionView) => React.ReactNode) | null;
+}) => {
   const outcome = row.flattened[RULE_EXECUTION_FIELDS.outcome] as RuleExecutionOutcome;
-  return (
+  const badge = (
     <EuiBadge
       color={outcome === 'success' ? 'success' : 'danger'}
       iconType={outcome === 'success' ? 'check' : 'cross'}
     >
       {outcome}
     </EuiBadge>
+  );
+  const execution = executionsById.get(row.id);
+  if (outcome !== 'failure' || execution == null || renderDiagnoseButton == null) {
+    return badge;
+  }
+  return (
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+      <EuiFlexItem grow={false}>{badge}</EuiFlexItem>
+      <EuiFlexItem grow={false}>{renderDiagnoseButton(execution)}</EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
 
@@ -204,13 +224,18 @@ interface Props {
 export const RulesTabContent = ({ onRuleClick }: Props) => {
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
+  const [search, setSearch] = useState('');
   const [outcomeFilter, setOutcomeFilter] = useState<RuleOutcomeFilter>('all');
   const [sortField, setSortField] = useState<RuleSortField>(DEFAULT_SORT_FIELD);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
+  const trimmedSearch = search.trim();
+  const searchParam = trimmedSearch.length > 0 ? trimmedSearch : undefined;
+
   const { data, isFetching, isError, refetch } = useFetchRuleExecutions({
     page: page + 1,
     perPage,
+    search: searchParam,
     outcomes: toOutcomesParam(outcomeFilter),
     sortField: sortField === RULE_EXECUTION_FIELDS.startedAt ? 'startedAt' : 'duration',
     sortOrder: sortDirection,
@@ -235,6 +260,7 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const rows = useMemo(() => items.map(ruleExecutionToDataTableRecord), [items]);
+  const executionsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
   const ruleIds = useMemo(
     () => (canReadRules ? [...new Set(items.map((item) => item.rule.id))] : []),
@@ -246,6 +272,12 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
     services: { http },
   });
 
+  const getRuleName = useCallback(
+    (ruleId: string) => rulesCache[ruleId]?.metadata?.name,
+    [rulesCache]
+  );
+  const renderDiagnoseButton = useRuleDiagnoseButton({ getRuleName });
+
   const externalCustomRenderers = useMemo<CustomCellRenderer>(
     () => ({
       [RULE_EXECUTION_FIELDS.startedAt]: (props) => (
@@ -255,9 +287,15 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
         <RuleNameCell {...props} rulesCache={rulesCache} onRuleClick={onRuleClick} />
       ),
       [RULE_EXECUTION_FIELDS.duration]: RuleDurationCell,
-      [RULE_EXECUTION_FIELDS.outcome]: RuleResponseCell,
+      [RULE_EXECUTION_FIELDS.outcome]: (props) => (
+        <RuleResponseCell
+          {...props}
+          executionsById={executionsById}
+          renderDiagnoseButton={renderDiagnoseButton}
+        />
+      ),
     }),
-    [dateTimeFormat, rulesCache, onRuleClick]
+    [dateTimeFormat, rulesCache, onRuleClick, executionsById, renderDiagnoseButton]
   );
 
   const sort = useMemo<SortOrder[]>(() => [[sortField, sortDirection]], [sortField, sortDirection]);
@@ -278,6 +316,11 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
     }
   };
 
+  const onSearchChange = useCallback((value: string) => {
+    setSearch(value);
+    setPage(0);
+  }, []);
+
   const onOutcomeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setOutcomeFilter(e.target.value as RuleOutcomeFilter);
     setPage(0);
@@ -292,7 +335,7 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
   // Clamp the total to the API's max result window so pagination can't page past it.
   const total = Math.min(data?.total ?? 0, EXECUTION_HISTORY_MAX_RESULT_WINDOW);
   const pageCount = Math.ceil(total / perPage);
-  const isFiltered = outcomeFilter !== 'all';
+  const isFiltered = searchParam !== undefined || outcomeFilter !== 'all';
   const showEmptyState = !isFetching && items.length === 0;
 
   const renderContent = () => {
@@ -371,6 +414,28 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
   return (
     <div css={rootCss}>
       <EuiFlexGroup gutterSize="s" direction="row" responsive={false} css={noFlexGrowCss}>
+        <EuiFlexItem grow>
+          <ExecutionHistorySearchField
+            data-test-subj="ruleExecutionHistorySearch"
+            onSearchChange={onSearchChange}
+            placeholder={
+              canReadRules
+                ? i18n.translate('xpack.alertingV2.executionHistory.rulesTab.searchPlaceholder', {
+                    defaultMessage: 'Search by rule name or ID',
+                  })
+                : i18n.translate(
+                    'xpack.alertingV2.executionHistory.rulesTab.searchByIdPlaceholder',
+                    { defaultMessage: 'Search by rule ID' }
+                  )
+            }
+            ariaLabel={i18n.translate(
+              'xpack.alertingV2.executionHistory.rulesTab.searchAriaLabel',
+              {
+                defaultMessage: 'Search rule execution history',
+              }
+            )}
+          />
+        </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiSelect
             compressed
@@ -389,6 +454,7 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
+      <TruncatedCallout data={data} searchParam={searchParam} />
       {renderContent()}
     </div>
   );

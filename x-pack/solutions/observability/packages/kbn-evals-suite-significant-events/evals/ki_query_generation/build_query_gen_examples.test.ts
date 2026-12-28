@@ -26,7 +26,7 @@ const scenario = (
 ): KIQueryGenerationScenario => ({
   input: {
     scenario_id: 'ledger-db-disconnect',
-    stream_name: 'logs',
+    source_id: 'logs',
     stream_description: 'Bank of Anthos ledger-db disconnect',
   },
   output: {
@@ -47,7 +47,6 @@ const rerunBlock = {
     {
       id: 'seed-1',
       title: 'JDBC connection failure',
-      type: 'match',
       description: 'Seeded JDBC detection',
       esql: 'FROM logs | WHERE message LIKE "%SQLState: 08001%"',
     },

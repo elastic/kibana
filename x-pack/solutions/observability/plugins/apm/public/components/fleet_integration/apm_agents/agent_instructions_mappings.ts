@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { DocLinksStart } from '@kbn/core/public';
 import {
   createDotNetAgentInstructions,
   createDjangoAgentInstructions,
@@ -22,7 +23,8 @@ import type { AgentName } from '../../../../typings/es_schemas/ui/fields/agent';
 
 export type CreateAgentInstructions = (
   apmServerUrl?: string,
-  secretToken?: string
+  secretToken?: string,
+  docLinks?: DocLinksStart
 ) => Array<{
   title: string;
   textPre?: string;
@@ -47,7 +49,8 @@ export const ApmAgentInstructionsMappings: Array<{
     agentName: 'rum-js',
     title: 'JavaScript (Real User Monitoring)',
     variantId: 'js',
-    createAgentInstructions: createJsAgentInstructions,
+    createAgentInstructions: (apmServerUrl, _secretToken, docLinks) =>
+      createJsAgentInstructions(apmServerUrl, docLinks?.links.apm.rumConfiguration),
   },
   {
     agentName: 'nodejs',

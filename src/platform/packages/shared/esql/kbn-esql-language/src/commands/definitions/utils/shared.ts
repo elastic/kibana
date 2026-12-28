@@ -10,15 +10,13 @@ import { i18n } from '@kbn/i18n';
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
 import type { ESQLColumn, ESQLIdentifier } from '@elastic/esql/types';
 import type { ESQLUserDefinedColumn, ICommandContext } from '../../registry/types';
+import { getFlattenedKeyColumn } from './columns';
 
 export { getTrailingIdentifier } from './regex';
 
-export const techPreviewLabel = i18n.translate(
-  'kbn-esql-language.esql.autocomplete.techPreviewLabel',
-  {
-    defaultMessage: `Technical Preview`,
-  }
-);
+export const techPreviewLabel = i18n.translate('esqlLanguage.esql.autocomplete.techPreviewLabel', {
+  defaultMessage: `Technical Preview`,
+});
 
 /**
  * Checks the suggestion text for overlap with the current query.
@@ -150,7 +148,7 @@ export function getColumnByName(
   { columns }: ICommandContext
 ): ESQLFieldWithMetadata | ESQLUserDefinedColumn | undefined {
   const unescaped = unescapeColumnName(columnName);
-  return columns.get(unescaped);
+  return columns.get(unescaped) ?? getFlattenedKeyColumn(unescaped, columns);
 }
 
 /**
@@ -181,7 +179,7 @@ function getMatcher(name: string, position: 'start' | 'end' | 'middle' | 'multip
     // make sure to remove the * at the beginning of the name if present
     const safeName = name.startsWith('*') ? name.slice(1) : name;
     // replace 2 ore more consecutive wildcards with a single one
-    const setOfChars = safeName.replace(/\*{2+}/g, '*').split('*');
+    const setOfChars = safeName.replace(/\*{2,}/g, '*').split('*');
     return (resource: string) => {
       let index = -1;
       return setOfChars.every((char) => {
@@ -210,11 +208,6 @@ function getWildcardPosition(name: string) {
   }
   return 'middle';
 }
-
-/**
- * Type guard to check if the type is 'param'
- */
-export const isParamExpressionType = (type: string): type is 'param' => type === 'param';
 
 /** Counts commas at the top nesting level, respecting parens/brackets/braces/strings. */
 export function countTopLevelCommas(text: string, start: number, end: number): number {

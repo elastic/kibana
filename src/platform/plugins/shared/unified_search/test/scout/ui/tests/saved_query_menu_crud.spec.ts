@@ -15,12 +15,11 @@ import { spaceTest, testData } from '../fixtures';
  * with `savedQueryManagement: all`. Replaces the per-app `shouldAllowSavingQueries`
  * blocks from the FTR (3 `it` blocks across 8 CI lanes) with one consolidated
  * test using `test.step` to keep app setup costs low.
- *
- * Custom-role auth is local-stateful only (no ECH support yet for `loginWithCustomRole`).
  */
 spaceTest.describe('Saved query menu — CRUD (Discover)', { tag: testData.SQM_UI_TAG }, () => {
   spaceTest.beforeAll(async ({ scoutSpace }) => {
     await scoutSpace.savedObjects.load(testData.KBN_ARCHIVES.SAVED_QUERY_BUNDLE);
+    await scoutSpace.uiSettings.setDefaultIndex('logstash-*');
   });
 
   spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {
@@ -29,6 +28,7 @@ spaceTest.describe('Saved query menu — CRUD (Discover)', { tag: testData.SQM_U
   });
 
   spaceTest.afterAll(async ({ scoutSpace }) => {
+    await scoutSpace.uiSettings.unset('defaultIndex');
     await scoutSpace.savedObjects.cleanStandardList();
   });
 

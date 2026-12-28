@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { isNonLocalIndexName } from '@kbn/es-query';
-import { ALERT_WORKFLOW_STATUS, EVENT_KIND } from '@kbn/rule-data-utils';
+import { ALERT_RULE_UUID, ALERT_WORKFLOW_STATUS, EVENT_KIND } from '@kbn/rule-data-utils';
 import type { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import { EventKind } from '../constants/event_kinds';
@@ -25,6 +25,7 @@ import { useInvestigateInTimeline } from '../../../../detections/components/aler
 import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app';
 import { useRunAlertWorkflowPanel } from '../../../../detections/components/alerts_table/timeline_actions/use_run_alert_workflow_panel';
 import { useRunDocumentWorkflowPanel } from '../../../../detections/components/alerts_table/timeline_actions/use_run_document_workflow_panel';
+import { toDocumentSelections } from '../../../../detections/components/alerts_table/timeline_actions/to_document_selections';
 import type { HostIsolationAction } from '../../../../common/components/endpoint/host_isolation/from_alerts/use_host_isolation_action';
 import { useHostIsolationAction } from '../../../../common/components/endpoint/host_isolation/from_alerts/use_host_isolation_action';
 import { HostIsolationFlyout } from '../../../../common/components/endpoint/host_isolation/from_alerts/host_isolation_flyout';
@@ -183,16 +184,15 @@ export const TakeActionButton = memo(
       closePopover: closePopoverHandler,
     });
 
+    const documentIds = useMemo(
+      () => toDocumentSelections([{ _id: documentId, _index: hit.raw._index }]),
+      [documentId, hit.raw._index]
+    );
+
     const { runWorkflowMenuItem: documentWorkflowMenuItem, runDocumentWorkflowPanel } =
       useRunDocumentWorkflowPanel({
         closePopover: closePopoverHandler,
-        documents: [
-          {
-            _id: documentId,
-            _index: hit.raw._index ?? '',
-            ...hit.flattened,
-          },
-        ],
+        documentIds,
       });
 
     const { exploreActionItems } = useExploreActions({
@@ -270,6 +270,7 @@ export const TakeActionButton = memo(
     );
     const { exceptionActionItems } = useAlertExceptionActions({
       isEndpointAlert,
+      ruleId: getFieldValue(hit, ALERT_RULE_UUID) as string | undefined,
       onAddExceptionTypeClick: handleOpenAddRuleException,
     });
 
@@ -355,6 +356,7 @@ export const TakeActionButton = memo(
           closePopover={closePopoverHandler}
           panelPaddingSize="none"
           anchorPosition="downLeft"
+          panelStyle={{ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}
           repositionOnScroll
         >
           <ActionMenu

@@ -101,8 +101,33 @@ describe('Sentry', () => {
 
       const result = await Sentry.actions.getIssue.handler(mockContext, { issueId: '123' });
 
-      expect(mockClient.get).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/');
-      expect(result).toEqual(expect.objectContaining({ id: '123', title: 'TypeError' }));
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/'
+      );
+      expect(result).toEqual(
+        expect.objectContaining({ found: true, id: '123', title: 'TypeError' })
+      );
+    });
+
+    it('should return found: false when Sentry has no such issue', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 404, data: { detail: 'Not found' } },
+      });
+
+      await expect(
+        Sentry.actions.getIssue.handler(mockContext, { issueId: '999' })
+      ).resolves.toEqual({ found: false, issueId: '999' });
+    });
+
+    it('should throw for other error statuses', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 401, data: { detail: 'Invalid token' } },
+        message: 'Request failed',
+      });
+
+      await expect(
+        Sentry.actions.getIssue.handler(mockContext, { issueId: '123' })
+      ).rejects.toThrow('Sentry getIssue failed (status 401): Invalid token');
     });
 
     it('should URL-encode an issue ID containing reserved characters', async () => {
@@ -110,7 +135,9 @@ describe('Sentry', () => {
 
       await Sentry.actions.getIssue.handler(mockContext, { issueId: 'a/b#c' });
 
-      expect(mockClient.get).toHaveBeenCalledWith('https://sentry.io/api/0/issues/a%2Fb%23c/');
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/a%2Fb%23c/'
+      );
     });
   });
 
@@ -120,9 +147,12 @@ describe('Sentry', () => {
 
       await Sentry.actions.resolveIssue.handler(mockContext, { issueId: '123' });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        status: 'resolved',
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          status: 'resolved',
+        }
+      );
     });
 
     it('should resolve in next release when requested', async () => {
@@ -133,9 +163,12 @@ describe('Sentry', () => {
         inNextRelease: true,
       });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        status: 'resolvedInNextRelease',
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          status: 'resolvedInNextRelease',
+        }
+      );
     });
   });
 
@@ -145,9 +178,12 @@ describe('Sentry', () => {
 
       await Sentry.actions.ignoreIssue.handler(mockContext, { issueId: '123' });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        status: 'ignored',
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          status: 'ignored',
+        }
+      );
     });
 
     it('should pass ignoreDuration when provided', async () => {
@@ -155,10 +191,13 @@ describe('Sentry', () => {
 
       await Sentry.actions.ignoreIssue.handler(mockContext, { issueId: '123', ignoreDuration: 60 });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        status: 'ignored',
-        statusDetails: { ignoreDuration: 60 },
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          status: 'ignored',
+          statusDetails: { ignoreDuration: 60 },
+        }
+      );
     });
   });
 
@@ -168,9 +207,12 @@ describe('Sentry', () => {
 
       await Sentry.actions.unresolveIssue.handler(mockContext, { issueId: '123' });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        status: 'unresolved',
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          status: 'unresolved',
+        }
+      );
     });
   });
 
@@ -183,9 +225,12 @@ describe('Sentry', () => {
         assignedTo: 'a@b.com',
       });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        assignedTo: 'a@b.com',
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          assignedTo: 'a@b.com',
+        }
+      );
     });
 
     it('should assign to a team', async () => {
@@ -196,9 +241,12 @@ describe('Sentry', () => {
         assignedTo: 'team:backend-team',
       });
 
-      expect(mockClient.put).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/', {
-        assignedTo: 'team:backend-team',
-      });
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/',
+        {
+          assignedTo: 'team:backend-team',
+        }
+      );
     });
   });
 
@@ -208,9 +256,12 @@ describe('Sentry', () => {
 
       const result = await Sentry.actions.listIssueEvents.handler(mockContext, { issueId: '123' });
 
-      expect(mockClient.get).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/events/', {
-        params: {},
-      });
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/events/',
+        {
+          params: {},
+        }
+      );
       expect(result).toEqual({ events: [{ id: 'e1' }, { id: 'e2' }] });
     });
 
@@ -223,9 +274,12 @@ describe('Sentry', () => {
         full: true,
       });
 
-      expect(mockClient.get).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/events/', {
-        params: { cursor: 'abc', full: true },
-      });
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/events/',
+        {
+          params: { cursor: 'abc', full: true },
+        }
+      );
     });
   });
 
@@ -324,7 +378,9 @@ describe('Sentry', () => {
 
       const result = await Sentry.actions.deleteIssue.handler(mockContext, { issueId: '123' });
 
-      expect(mockClient.delete).toHaveBeenCalledWith('https://sentry.io/api/0/issues/123/');
+      expect(mockClient.delete).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/issues/123/'
+      );
       expect(result).toEqual({ deleted: true, issueId: '123' });
     });
 
@@ -368,153 +424,292 @@ describe('Sentry', () => {
     });
   });
 
-  describe('listIssueAlertRules action', () => {
-    it('should list rules for a project', async () => {
-      mockClient.get.mockResolvedValue({ data: [{ id: 'r1', name: 'Notify on new issue' }] });
+  describe('listAlerts action', () => {
+    it('should list the alerts of a project', async () => {
+      mockClient.get.mockResolvedValue({ data: [{ id: '1', name: 'New issues' }] });
 
-      const result = await Sentry.actions.listIssueAlertRules.handler(mockContext, {
+      const result = await Sentry.actions.listAlerts.handler(mockContext, {
         project: 'backend',
+        cursor: '0:100:0',
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://sentry.io/api/0/projects/my-org/backend/rules/',
-        { params: {} }
+        'https://sentry.io/api/0/organizations/my-org/workflows/',
+        { params: { project: 'backend', cursor: '0:100:0' } }
       );
-      expect(result).toEqual({ rules: [{ id: 'r1', name: 'Notify on new issue' }] });
+      expect(result).toEqual({ alerts: [{ id: '1', name: 'New issues' }] });
     });
   });
 
-  describe('createIssueAlertRule action', () => {
-    it('should create a rule with default frequency', async () => {
-      mockClient.post.mockResolvedValue({ data: { id: 'r1' } });
-
-      await Sentry.actions.createIssueAlertRule.handler(mockContext, {
-        project: 'backend',
-        name: 'Notify on new issue',
-        actionMatch: 'all',
-        conditions: [{ id: 'sentry.rules.conditions.first_seen_event.FirstSeenEventCondition' }],
-        actions: [{ id: 'sentry.rules.actions.notify_event.NotifyEventAction' }],
+  describe('createAlert action', () => {
+    const emailIssueOwners = {
+      type: 'email' as const,
+      config: { targetType: 'issue_owners' },
+      data: { fallthroughType: 'ActiveMembers' },
+    };
+    const parse = (input: Record<string, unknown>) =>
+      Sentry.actions.createAlert.input.parse({
+        name: 'New issues',
+        triggers: ['first_seen_event'],
+        actions: [emailIssueOwners],
+        ...input,
       });
 
+    it("should alert on a project's issue stream monitor", async () => {
+      mockClient.get.mockResolvedValue({ data: [{ id: '5', type: 'issue_stream' }] });
+      mockClient.post.mockResolvedValue({ data: { id: '1' } });
+
+      const result = await Sentry.actions.createAlert.handler(
+        mockContext,
+        parse({ project: 'backend' })
+      );
+
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/detectors/',
+        { params: { project: 'backend', query: 'type:issue_stream' } }
+      );
       expect(mockClient.post).toHaveBeenCalledWith(
-        'https://sentry.io/api/0/projects/my-org/backend/rules/',
+        'https://sentry.io/api/0/organizations/my-org/workflows/',
         {
-          name: 'Notify on new issue',
-          actionMatch: 'all',
-          conditions: [{ id: 'sentry.rules.conditions.first_seen_event.FirstSeenEventCondition' }],
-          actions: [{ id: 'sentry.rules.actions.notify_event.NotifyEventAction' }],
-          frequency: 30,
+          name: 'New issues',
+          enabled: true,
+          detectorIds: [5],
+          config: { frequency: 30 },
+          triggers: {
+            logicType: 'any-short',
+            conditions: [{ type: 'first_seen_event', comparison: true, conditionResult: true }],
+          },
+          actionFilters: [{ logicType: 'all', conditions: [], actions: [emailIssueOwners] }],
         }
       );
-    });
-  });
-
-  describe('updateIssueAlertRule action', () => {
-    it('should backfill unset required fields from the current rule before PUT', async () => {
-      mockClient.get.mockResolvedValue({
-        data: {
-          name: 'Existing rule',
-          actionMatch: 'any',
-          conditions: [{ id: 'condition-a' }],
-          actions: [{ id: 'action-a' }],
-          frequency: 30,
-        },
-      });
-      mockClient.put.mockResolvedValue({ data: { id: 'r1', name: 'Updated' } });
-
-      await Sentry.actions.updateIssueAlertRule.handler(mockContext, {
-        project: 'backend',
-        ruleId: 'r1',
-        name: 'Updated',
-      });
-
-      expect(mockClient.get).toHaveBeenCalledWith(
-        'https://sentry.io/api/0/projects/my-org/backend/rules/r1/'
-      );
-      expect(mockClient.put).toHaveBeenCalledWith(
-        'https://sentry.io/api/0/projects/my-org/backend/rules/r1/',
-        {
-          name: 'Updated',
-          actionMatch: 'any',
-          conditions: [{ id: 'condition-a' }],
-          actions: [{ id: 'action-a' }],
-          frequency: 30,
-          filters: undefined,
-          filterMatch: undefined,
-          environment: undefined,
-          owner: undefined,
-        }
-      );
+      expect(result).toEqual({ id: '1' });
     });
 
-    it('should preserve filters, filterMatch, environment, and owner on a partial update', async () => {
-      mockClient.get.mockResolvedValue({
-        data: {
-          name: 'Existing rule',
-          actionMatch: 'any',
-          conditions: [{ id: 'condition-a' }],
-          actions: [{ id: 'action-a' }],
-          frequency: 30,
-          filters: [{ id: 'sentry.rules.filters.age_comparison.AgeComparisonFilter' }],
-          filterMatch: 'all',
-          environment: 'production',
-          owner: 'team:1',
-        },
-      });
-      mockClient.put.mockResolvedValue({ data: { id: 'r1' } });
+    it('should alert on the given monitors, with filters and an environment', async () => {
+      mockClient.post.mockResolvedValue({ data: { id: '1' } });
 
-      await Sentry.actions.updateIssueAlertRule.handler(mockContext, {
-        project: 'backend',
-        ruleId: 'r1',
-        frequency: 60,
-      });
-
-      expect(mockClient.put).toHaveBeenCalledWith(
-        'https://sentry.io/api/0/projects/my-org/backend/rules/r1/',
-        expect.objectContaining({
+      await Sentry.actions.createAlert.handler(
+        mockContext,
+        parse({
+          monitorIds: ['7', '8'],
+          filterMatch: 'any',
+          filters: [{ type: 'issue_priority_greater_or_equal', comparison: 75 }],
           frequency: 60,
-          filters: [{ id: 'sentry.rules.filters.age_comparison.AgeComparisonFilter' }],
-          filterMatch: 'all',
           environment: 'production',
-          owner: 'team:1',
+        })
+      );
+
+      expect(mockClient.get).not.toHaveBeenCalled();
+      expect(mockClient.post).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/workflows/',
+        expect.objectContaining({
+          detectorIds: [7, 8],
+          config: { frequency: 60 },
+          environment: 'production',
+          actionFilters: [
+            {
+              logicType: 'any',
+              conditions: [
+                { type: 'issue_priority_greater_or_equal', comparison: 75, conditionResult: true },
+              ],
+              actions: [emailIssueOwners],
+            },
+          ],
         })
       );
     });
 
-    it('should throw a formatted error when the current rule cannot be fetched', async () => {
-      mockClient.get.mockRejectedValue({
-        response: { status: 404, data: { detail: 'Rule not found' } },
+    it('should throw when the project has no issue stream monitor', async () => {
+      mockClient.get.mockResolvedValue({ data: [] });
+
+      await expect(
+        Sentry.actions.createAlert.handler(mockContext, parse({ project: 'backend' }))
+      ).rejects.toThrow('Sentry project backend has no issue stream monitor');
+      expect(mockClient.post).not.toHaveBeenCalled();
+    });
+
+    it('should take either a project or monitor IDs', () => {
+      expect(() => parse({})).toThrow('Give either project or monitorIds');
+      expect(() => parse({ project: 'backend', monitorIds: ['7'] })).toThrow(
+        'Give either project or monitorIds'
+      );
+    });
+  });
+
+  describe('updateAlert action', () => {
+    const current = {
+      id: '1',
+      name: 'New issues',
+      enabled: true,
+      detectorIds: ['5'],
+      config: { frequency: 30 },
+      environment: 'production',
+      owner: 'team:2',
+      triggers: {
+        id: '10',
+        logicType: 'any-short',
+        conditions: [
+          { id: '11', type: 'first_seen_event', comparison: true, conditionResult: true },
+        ],
+      },
+      actionFilters: [
+        {
+          id: '20',
+          logicType: 'all',
+          conditions: [
+            {
+              id: '21',
+              type: 'issue_priority_greater_or_equal',
+              comparison: 75,
+              conditionResult: true,
+            },
+          ],
+          actions: [{ id: '30', type: 'email', config: { targetType: 'issue_owners' }, data: {} }],
+        },
+      ],
+    };
+
+    it('should keep every field the caller leaves out, with integer IDs', async () => {
+      mockClient.get.mockResolvedValue({ data: current });
+      mockClient.put.mockResolvedValue({ data: { id: '1' } });
+
+      await Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', name: 'Renamed' });
+
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/workflows/1/'
+      );
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/workflows/1/',
+        {
+          name: 'Renamed',
+          enabled: true,
+          detectorIds: [5],
+          config: { frequency: 30 },
+          environment: 'production',
+          owner: 'team:2',
+          triggers: {
+            id: 10,
+            logicType: 'any-short',
+            conditions: [
+              { id: 11, type: 'first_seen_event', comparison: true, conditionResult: true },
+            ],
+          },
+          actionFilters: [
+            {
+              id: 20,
+              logicType: 'all',
+              conditions: [
+                {
+                  id: 21,
+                  type: 'issue_priority_greater_or_equal',
+                  comparison: 75,
+                  conditionResult: true,
+                },
+              ],
+              actions: [
+                { id: '30', type: 'email', config: { targetType: 'issue_owners' }, data: {} },
+              ],
+            },
+          ],
+        }
+      );
+    });
+
+    it('should replace the triggers, frequency and filters, keeping the actions', async () => {
+      mockClient.get.mockResolvedValue({ data: current });
+      mockClient.put.mockResolvedValue({ data: { id: '1' } });
+
+      await Sentry.actions.updateAlert.handler(mockContext, {
+        alertId: '1',
+        triggers: ['regression_event'],
+        frequency: 60,
+        filters: [],
+        environment: null,
+      });
+
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/workflows/1/',
+        expect.objectContaining({
+          config: { frequency: 60 },
+          environment: null,
+          triggers: {
+            logicType: 'any-short',
+            conditions: [{ type: 'regression_event', comparison: true, conditionResult: true }],
+          },
+          actionFilters: [
+            {
+              logicType: 'all',
+              conditions: [],
+              actions: [
+                { id: '30', type: 'email', config: { targetType: 'issue_owners' }, data: {} },
+              ],
+            },
+          ],
+        })
+      );
+    });
+
+    it('should refuse to merge filters into an alert with several action groups', async () => {
+      mockClient.get.mockResolvedValue({
+        data: { ...current, actionFilters: [current.actionFilters[0], current.actionFilters[0]] },
       });
 
       await expect(
-        Sentry.actions.updateIssueAlertRule.handler(mockContext, {
-          project: 'backend',
-          ruleId: 'r1',
-          name: 'Updated',
-        })
-      ).rejects.toThrow('Sentry updateIssueAlertRule failed (status 404): Rule not found');
+        Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', filters: [] })
+      ).rejects.toThrow('The alert has 2 groups of actions');
+      expect(mockClient.put).not.toHaveBeenCalled();
     });
 
-    it('should URL-encode a project slug and rule ID containing reserved characters', async () => {
+    it('should refuse to replace the actions of an alert with several action groups without filters', async () => {
       mockClient.get.mockResolvedValue({
-        data: {
-          name: 'Existing rule',
-          actionMatch: 'any',
-          conditions: [],
-          actions: [],
-        },
-      });
-      mockClient.put.mockResolvedValue({ data: { id: 'r#1' } });
-
-      await Sentry.actions.updateIssueAlertRule.handler(mockContext, {
-        project: 'back end',
-        ruleId: 'r#1',
-        name: 'Updated',
+        data: { ...current, actionFilters: [current.actionFilters[0], current.actionFilters[0]] },
       });
 
-      const expectedUrl = 'https://sentry.io/api/0/projects/my-org/back%20end/rules/r%231/';
-      expect(mockClient.get).toHaveBeenCalledWith(expectedUrl);
-      expect(mockClient.put).toHaveBeenCalledWith(expectedUrl, expect.any(Object));
+      await expect(
+        Sentry.actions.updateAlert.handler(mockContext, {
+          alertId: '1',
+          actions: [{ type: 'email', config: { targetType: 'issue_owners' } }],
+        })
+      ).rejects.toThrow('The alert has 2 groups of actions');
+      expect(mockClient.put).not.toHaveBeenCalled();
+    });
+
+    it('should pass back action IDs and data unchanged', async () => {
+      const actions = [{ id: '30', type: 'webhook', config: {}, data: { id: '00123' } }];
+      mockClient.get.mockResolvedValue({
+        data: { ...current, actionFilters: [{ ...current.actionFilters[0], actions }] },
+      });
+      mockClient.put.mockResolvedValue({ data: { id: '1' } });
+
+      await Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', name: 'Renamed' });
+
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/workflows/1/',
+        expect.objectContaining({ actionFilters: [expect.objectContaining({ id: 20, actions })] })
+      );
+    });
+
+    it('should update an alert without triggers or action groups', async () => {
+      mockClient.get.mockResolvedValue({
+        data: { ...current, triggers: null, actionFilters: null },
+      });
+      mockClient.put.mockResolvedValue({ data: { id: '1' } });
+
+      await Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', name: 'Renamed' });
+
+      const [, body] = mockClient.put.mock.calls[0];
+      expect(body).toMatchObject({ name: 'Renamed', actionFilters: [] });
+      expect(body).not.toHaveProperty('triggers');
+    });
+
+    it('should report a missing alert with its status', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 404, data: { detail: 'Not found' } },
+      });
+
+      await expect(
+        Sentry.actions.updateAlert.handler(mockContext, { alertId: '9', name: 'Renamed' })
+      ).rejects.toThrow('Sentry updateAlert failed (status 404): Not found');
     });
   });
 

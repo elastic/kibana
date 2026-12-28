@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { flushSync, render } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { v4 as uuidV4 } from 'uuid';
 
 import type { EuiFlyoutMenuProps, EuiFlyoutProps } from '@elastic/eui';
@@ -152,12 +153,13 @@ interface SystemFlyoutServiceStart {
 
 /** Shared plumbing needed by both `open` and `openTemplate` to build a managed flyout. */
 interface ManagedFlyout {
-  flyoutContainer: HTMLDivElement;
   flyoutRef: SystemFlyoutRef;
   /** The id the rendered flyout must carry for the cascade-close subscription to match it. */
   flyoutElementId?: string;
   /** Wraps the consumer's `onClose`, then always closes the ref. Pass as the rendered element's `onClose`. */
   onCloseFlyout: () => void;
+  /** Mounts the flyout element into the container via `createRoot` or legacy `ReactDOM.render`. */
+  renderFlyout: (element: React.ReactElement) => void;
 }
 
 /**
@@ -167,13 +169,6 @@ interface ManagedFlyout {
 export class SystemFlyoutService {
   private targetDomElement: Element | null = null;
   private activeFlyouts = new Map<string, SystemFlyoutRef>();
-  /**
-   * The element EUI applies push-flyout offset padding to (the flyout manager's container element),
-   * captured while non-null. Used by {@link resetPushOffsetIfIdle} to clear a stranded offset once
-   * the last flyout closes.
-   */
-  private pushOffsetContainer: HTMLElement | null = null;
-  private managerUnsubscribe: (() => void) | null = null;
 
   /**
    * Container creation, ref/bookkeeping, the `onClose` wrapper, and the `session: 'inherit'`
@@ -190,10 +185,12 @@ export class SystemFlyoutService {
     session = 'start',
     id,
     onClose,
+    concurrentRoot = false,
   }: {
     session?: EuiFlyoutProps['session'];
     id?: string;
     onClose?: () => void;
+    concurrentRoot?: boolean;
   }): ManagedFlyout {
     const flyoutId = `system-flyout-${uuidV4()}`;
 
@@ -202,13 +199,20 @@ export class SystemFlyoutService {
     flyoutContainer.setAttribute('data-system-flyout', flyoutId);
     this.targetDomElement!.appendChild(flyoutContainer);
 
-    const flyoutRef = new SystemFlyoutRef(flyoutContainer);
+    const root = concurrentRoot ? createRoot(flyoutContainer) : undefined;
+    const flyoutRef = new SystemFlyoutRef(flyoutContainer, root);
+    const renderFlyout = (element: React.ReactElement) => {
+      if (root) {
+        root.render(element);
+      } else {
+        render(element, flyoutContainer);
+      }
+    };
     this.activeFlyouts.set(flyoutId, flyoutRef);
 
     // Handle close events
     flyoutRef.onClose.then(() => {
       this.activeFlyouts.delete(flyoutId);
-      this.resetPushOffsetIfIdle();
     });
 
     // Idempotent: the flyout template composes this into the element's own `onClose`, so a
@@ -267,7 +271,7 @@ export class SystemFlyoutService {
       });
     }
 
-    return { flyoutContainer, flyoutRef, flyoutElementId, onCloseFlyout };
+    return { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout };
   }
 
   public start({
@@ -279,23 +283,6 @@ export class SystemFlyoutService {
   }: SystemFlyoutStartDeps): SystemFlyoutServiceStart {
     this.targetDomElement = targetDomElement;
 
-    // Workaround for https://github.com/elastic/eui/issues/9788 — EUI's per-flyout cleanup can
-    // restore stale padding and leave the push offset stranded. Remove once fixed upstream.
-    //
-    // A `type="push"` flyout makes EUI write inline offset padding onto its container element (or
-    // `document.body`). Each system flyout renders in its own React root, so EUI's per-flyout
-    // cleanup of that padding can race across roots and strand the offset on the container when the
-    // flyouts tear down. Track the container while it's set so we can reset it on the last close.
-    if (!this.managerUnsubscribe) {
-      const managerStore = getFlyoutManagerStore();
-      this.managerUnsubscribe = managerStore.subscribe(() => {
-        const containerElement = managerStore.getState().containerElement;
-        if (containerElement) {
-          this.pushOffsetContainer = containerElement;
-        }
-      });
-    }
-
     return {
       open: (
         content: React.ReactElement,
@@ -304,26 +291,49 @@ export class SystemFlyoutService {
           title,
           defaultSize,
           onResize,
+          concurrentRoot,
           ...options
         }: OverlaySystemFlyoutOpenOptions = {}
-      ): OverlayRef => {
+      ): SystemFlyoutRef => {
         const { flyoutMenuProps } = options;
-        const { flyoutContainer, flyoutRef, flyoutElementId, onCloseFlyout } =
+        const { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout } =
           this.createManagedFlyout({
             session,
             id: options.id,
             onClose: options.onClose,
+            concurrentRoot,
           });
 
-        // title and other flyoutMenuProps: flyoutMenuProps.title takes precedence over top-level title
-        let mergedFlyoutMenuProps: EuiFlyoutMenuProps | undefined;
-        if (title || flyoutMenuProps) {
-          mergedFlyoutMenuProps = { title, ...flyoutMenuProps };
-        }
+        // Mutable title so `flyoutRef.setTitle` can retitle the open flyout.
+        let currentTitle = title;
+        const titleListeners = new Set<() => void>();
+        const subscribeTitle = (listener: () => void) => {
+          titleListeners.add(listener);
+          return () => {
+            titleListeners.delete(listener);
+          };
+        };
+        const getTitle = () => currentTitle;
+        flyoutRef.titleSetter = (next) => {
+          if (next === currentTitle) return;
+          currentTitle = next;
+          titleListeners.forEach((listener) => listener());
+        };
+        const TitleBound = ({
+          children,
+        }: {
+          children: (menuProps: EuiFlyoutMenuProps | undefined) => React.ReactElement;
+        }) => {
+          const liveTitle = React.useSyncExternalStore(subscribeTitle, getTitle);
+          // flyoutMenuProps.title takes precedence over top-level title
+          return children(
+            liveTitle || flyoutMenuProps ? { title: liveTitle, ...flyoutMenuProps } : undefined
+          );
+        };
 
         // Render the flyout content using EuiFlyout with session management
         // This ensures full EUI Flyout System integration
-        render(
+        renderFlyout(
           <KibanaRenderContextProvider
             analytics={analytics}
             i18n={i18n}
@@ -340,24 +350,27 @@ export class SystemFlyoutService {
               onResize={onResize}
             >
               {({ type, size, onResize: handleResize }) => (
-                <EuiFlyout
-                  {...options}
-                  id={flyoutElementId}
-                  type={type}
-                  size={size}
-                  onResize={handleResize}
-                  flyoutMenuProps={mergedFlyoutMenuProps}
-                  session={session}
-                  onClose={onCloseFlyout}
-                  aria-label={options['aria-label']}
-                  aria-labelledby={options['aria-labelledby']}
-                >
-                  {content}
-                </EuiFlyout>
+                <TitleBound>
+                  {(mergedFlyoutMenuProps) => (
+                    <EuiFlyout
+                      {...options}
+                      id={flyoutElementId}
+                      type={type}
+                      size={size}
+                      onResize={handleResize}
+                      flyoutMenuProps={mergedFlyoutMenuProps}
+                      session={session}
+                      onClose={onCloseFlyout}
+                      aria-label={options['aria-label']}
+                      aria-labelledby={options['aria-labelledby']}
+                    >
+                      {content}
+                    </EuiFlyout>
+                  )}
+                </TitleBound>
               )}
             </SystemFlyoutController>
-          </KibanaRenderContextProvider>,
-          flyoutContainer
+          </KibanaRenderContextProvider>
         );
 
         return flyoutRef;
@@ -369,12 +382,13 @@ export class SystemFlyoutService {
       ): OverlayRef => {
         // `session` is read but not consumed: `FlyoutTemplate` applies its own default and
         // forwards it down, so it stays on the spread.
-        const { onClose, ...templateProps } = options;
-        const { flyoutContainer, flyoutRef, flyoutElementId, onCloseFlyout } =
+        const { onClose, concurrentRoot, ...templateProps } = options;
+        const { flyoutRef, flyoutElementId, onCloseFlyout, renderFlyout } =
           this.createManagedFlyout({
             session: templateProps.session,
             id: templateProps.id,
             onClose,
+            concurrentRoot,
           });
 
         // `onClose` is deliberately absent: the template keeps it a required element prop, fed
@@ -384,7 +398,7 @@ export class SystemFlyoutService {
           close: onCloseFlyout,
         };
 
-        render(
+        renderFlyout(
           <KibanaRenderContextProvider
             analytics={analytics}
             i18n={i18n}
@@ -396,8 +410,7 @@ export class SystemFlyoutService {
                 <Content onClose={onCloseFlyout} />
               </FlyoutMountGuard>
             </FlyoutTemplateManagedProvider>
-          </KibanaRenderContextProvider>,
-          flyoutContainer
+          </KibanaRenderContextProvider>
         );
 
         return flyoutRef;
@@ -406,62 +419,15 @@ export class SystemFlyoutService {
   }
 
   /**
-   * Reset any push-flyout offset once no flyouts remain open.
-   *
-   * A `type="push"` flyout makes EUI write inline offset padding onto its container element (the app
-   * content area) or `document.body`. Because each system flyout renders in its own React root,
-   * EUI's per-flyout cleanup of that padding can race across roots and leave the offset stranded on
-   * teardown — the page stays pushed with no flyout open. Once nothing is open there can be no push
-   * offset, so clear it deterministically here.
-   */
-  private resetPushOffsetIfIdle(): void {
-    if (this.activeFlyouts.size > 0) {
-      return;
-    }
-    this.clearStrandedPushOffset();
-    // A late effect or ResizeObserver callback from the tearing-down flyout roots can re-apply the
-    // offset after this microtask, so clear once more on the next frame — still only while idle.
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        if (this.activeFlyouts.size === 0) {
-          this.clearStrandedPushOffset();
-        }
-      });
-    }
-  }
-
-  /**
-   * Remove any inline push-offset padding EUI left on the flyout container (resolved from both the
-   * tracked reference and the live manager store) or `document.body`. Only inline styles are
-   * touched, so the chrome layout's own `padding` rules are unaffected.
-   */
-  private clearStrandedPushOffset(): void {
-    const containerFromStore = getFlyoutManagerStore().getState().containerElement ?? null;
-    const targets = [this.pushOffsetContainer, containerFromStore, document.body].filter(
-      (el): el is HTMLElement => el != null
-    );
-    const paddingProps = ['padding-inline-start', 'padding-inline-end'];
-    for (const el of targets) {
-      for (const prop of paddingProps) {
-        el.style.removeProperty(prop);
-      }
-    }
-  }
-
-  /**
    * Cleanup method for when the service is stopped
    */
   public closeAllFlyouts(): void {
     this.activeFlyouts.forEach((flyout) => flyout.close());
     this.activeFlyouts.clear();
-    this.resetPushOffsetIfIdle();
   }
 
   public stop(): void {
     this.closeAllFlyouts();
-    this.managerUnsubscribe?.();
-    this.managerUnsubscribe = null;
-    this.pushOffsetContainer = null;
     this.targetDomElement = null;
   }
 }

@@ -15,20 +15,18 @@ import { assertAuthorizedToExecuteWorkflows, WorkflowExecutionAuthorizationError
 interface Grants {
   attackDiscoveryAll: boolean;
   execute: boolean;
-  read: boolean;
 }
 
 const SPACE_ID = 'space-1';
 
 const mockRequest = {} as KibanaRequest;
 
-const allGranted: Grants = { attackDiscoveryAll: true, execute: true, read: true };
+const allGranted: Grants = { attackDiscoveryAll: true, execute: true };
 
 const createMockAuthz = (grants: Grants) => {
   const authorizedByApiPrivilege: Record<string, boolean> = {
     [ATTACK_DISCOVERY_API_ACTION_ALL]: grants.attackDiscoveryAll,
     [WorkflowsManagementApiActions.execute]: grants.execute,
-    [WorkflowsManagementApiActions.read]: grants.read,
   };
 
   const get = jest.fn((apiPrivilege: string) => `api:${apiPrivilege}`);
@@ -65,7 +63,7 @@ const createMockAuthz = (grants: Grants) => {
 };
 
 describe('assertAuthorizedToExecuteWorkflows', () => {
-  it('resolves when all three required privileges are granted', async () => {
+  it('resolves when the attackDiscoveryAll and execute privileges are granted, without read', async () => {
     const { authz } = createMockAuthz(allGranted);
 
     await expect(
@@ -75,14 +73,6 @@ describe('assertAuthorizedToExecuteWorkflows', () => {
 
   it('throws when the execute privilege is missing', async () => {
     const { authz } = createMockAuthz({ ...allGranted, execute: false });
-
-    await expect(
-      assertAuthorizedToExecuteWorkflows({ authz, request: mockRequest, spaceId: SPACE_ID })
-    ).rejects.toThrow();
-  });
-
-  it('throws when the read privilege is missing', async () => {
-    const { authz } = createMockAuthz({ ...allGranted, read: false });
 
     await expect(
       assertAuthorizedToExecuteWorkflows({ authz, request: mockRequest, spaceId: SPACE_ID })
@@ -101,7 +91,6 @@ describe('assertAuthorizedToExecuteWorkflows', () => {
     const { authz } = createMockAuthz({
       attackDiscoveryAll: false,
       execute: false,
-      read: false,
     });
 
     await expect(
@@ -141,12 +130,20 @@ describe('assertAuthorizedToExecuteWorkflows', () => {
     expect(get).toHaveBeenCalledWith(WorkflowsManagementApiActions.execute);
   });
 
-  it('requests the read api privilege', async () => {
+  it('does not request the read api privilege', async () => {
     const { authz, get } = createMockAuthz(allGranted);
 
     await assertAuthorizedToExecuteWorkflows({ authz, request: mockRequest, spaceId: SPACE_ID });
 
-    expect(get).toHaveBeenCalledWith(WorkflowsManagementApiActions.read);
+    expect(get).not.toHaveBeenCalledWith(WorkflowsManagementApiActions.read);
+  });
+
+  it('reports only the privileges that are missing in the error', async () => {
+    const { authz } = createMockAuthz({ ...allGranted, execute: false });
+
+    await expect(
+      assertAuthorizedToExecuteWorkflows({ authz, request: mockRequest, spaceId: SPACE_ID })
+    ).rejects.toMatchObject({ missingPrivileges: [WorkflowsManagementApiActions.execute] });
   });
 
   it('requests the attackDiscoveryAll api privilege', async () => {

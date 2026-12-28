@@ -20,7 +20,7 @@ import { fromKueryExpression } from '@kbn/es-query';
 import semverGte from 'semver/functions/gte';
 import semverCoerce from 'semver/functions/coerce';
 
-import { createStateContainerReactHelpers } from '@kbn/kibana-utils-plugin/public';
+import { createStateContainerReactHelpers } from '@kbn/kibana-utils-browser';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import type { TimeRange } from '@kbn/es-query';
 import { LazySavedSearchComponent } from '@kbn/saved-search-component';

@@ -6,7 +6,7 @@
  */
 
 import { groupBy } from 'lodash';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import { METRIC_TYPE } from '@kbn/analytics';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
@@ -31,11 +31,24 @@ const RENDER_EVENT_PREFIX = `render_lens_`;
 
 const SAVE_EVENT_PREFIX = `save_lens_`;
 
+const CREATE_EVENT_PREFIX = `create_lens_`;
+
 /** @internal **/
 export const trackSaveUiCounterEvents = (
   events: string | string[],
   context?: KibanaExecutionContext
 ) => trackUiCounterEvents(events, context, SAVE_EVENT_PREFIX);
+
+export type LensTelemetrySource = 'dashboards' | 'discover' | 'chat' | 'library';
+
+/** Reports a Lens chart creation, only when its source is known. @internal **/
+export const trackCreateUiCounterEvents = (
+  queryType: 'esql' | 'dsl',
+  source: LensTelemetrySource | undefined
+) => {
+  if (!source) return;
+  trackUiCounterEvents(`${queryType}_${source}`, undefined, CREATE_EVENT_PREFIX);
+};
 
 /** @internal **/
 export const trackUiCounterEvents = (

@@ -16,6 +16,7 @@ import { connectorFromInMemoryConnector } from '../../lib/connector_from_in_memo
 import { getAuthMode } from '../../lib/get_auth_mode';
 import { hasInboundEventIdentityAttributes } from '../../../../inbound/event_identity';
 import { readInboundEventsEnabled } from '../../../../inbound/inbound_events_enabled';
+import { readOutboundActionsEnabled } from '../../../../lib/outbound_actions_enabled';
 
 export async function get({
   context,
@@ -55,6 +56,7 @@ export async function get({
 
   let connector: Connector;
   let hasIdentity = false;
+  const eventsEnabled = foundInMemoryConnector?.isInboundEventsEnabled === true;
 
   if (foundInMemoryConnector !== undefined) {
     context.auditLogger?.log(
@@ -95,6 +97,9 @@ export async function get({
       isDeprecated: isConnectorDeprecated(result.attributes),
       isConnectorTypeDeprecated: actionTypeRegistry.isDeprecated(result.attributes.actionTypeId),
       authMode,
+      ...(result.attributes.specVersion !== undefined
+        ? { specVersion: result.attributes.specVersion }
+        : {}),
     };
   }
 
@@ -108,9 +113,19 @@ export async function get({
   const isInboundEventsEnabled = readInboundEventsEnabled({
     actionTypeId: connector.actionTypeId,
     hasIdentity,
+    eventsEnabled,
   });
   if (isInboundEventsEnabled !== undefined) {
     connector.isInboundEventsEnabled = isInboundEventsEnabled;
+  }
+
+  // An in-memory connector can hide its config, so the state is read from the raw config.
+  const isOutboundActionsEnabled = readOutboundActionsEnabled({
+    actionTypeId: connector.actionTypeId,
+    config: foundInMemoryConnector?.config ?? connector.config,
+  });
+  if (isOutboundActionsEnabled !== undefined) {
+    connector.isOutboundActionsEnabled = isOutboundActionsEnabled;
   }
 
   return connector;
