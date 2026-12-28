@@ -7,7 +7,7 @@
 
 import { EuiFlexGroup, EuiSpacer, useEuiTheme } from '@elastic/eui';
 import React from 'react';
-import type { DiscoveryNode } from '../../../types';
+import { compareNodesByCountThenLabel, getTypeNodesOf } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
 import { DocumentCount, HoverCardHeader } from './hover_card_header';
 import type { HoverCardBodyProps } from './hover_card_context';
@@ -16,23 +16,13 @@ import { HoverCardRow } from './hover_card_row';
 
 const MAX_GROUP_CARD_TYPES = 5;
 
-const typeCountValue = (node: DiscoveryNode): number => node.count ?? 0;
-
-const compareTypeNodes = (a: DiscoveryNode, b: DiscoveryNode): number => {
-  const countDiff = typeCountValue(b) - typeCountValue(a);
-  if (countDiff !== 0) {
-    return countDiff;
-  }
-  return a.label.localeCompare(b.label);
-};
+const typeCountValue = (node: { count?: number }): number => node.count ?? 0;
 
 export const GroupCardBody = ({ node, layout }: HoverCardBodyProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const groupColor = GROUP_COLORS[node.groupId](euiTheme);
 
-  const typeChildren = layout.nodes
-    .filter(({ parentId }) => parentId === node.id)
-    .sort(compareTypeNodes);
+  const typeChildren = getTypeNodesOf(layout, node).sort(compareNodesByCountThenLabel);
 
   const documentCount = node.count ?? 0;
   const shownTypes = typeChildren.slice(0, MAX_GROUP_CARD_TYPES);

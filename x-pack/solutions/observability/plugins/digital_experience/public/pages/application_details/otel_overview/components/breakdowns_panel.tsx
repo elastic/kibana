@@ -25,7 +25,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.title'
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.subtitle', {
   defaultMessage:
-    'Share of the page loads. Select a row to filter the Overview by it; the arrow of a browser or system opens its sessions.',
+    'Share of the page loads. Select a row to filter the Overview by it; the arrow opens its sessions.',
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.breakdowns.empty', {
@@ -34,8 +34,7 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.breakdown
 
 /**
  * The page loads by browser, operating system and device. A click on a row filters the Overview by
- * it, or takes the filter off when it is already selected; the arrow of a browser or system opens
- * its sessions.
+ * it, or takes the filter off when it is already selected; the arrow opens its sessions.
  */
 export function BreakdownsPanel({
   breakdowns,
@@ -108,7 +107,11 @@ export function BreakdownsPanel({
         <EuiFlexItem css={BREAKDOWN_CSS}>
           <Breakdown
             label={DEVICE_LABEL}
-            items={toItems(devices, 'device')}
+            items={toItems(
+              devices,
+              'device',
+              APPLICATION_OVERVIEW_EBT_ELEMENTS.DEVICE_SESSIONS_LINK
+            )}
             total={totalPageLoads}
             data-test-subj="digitalExperienceOverviewDevices"
           />

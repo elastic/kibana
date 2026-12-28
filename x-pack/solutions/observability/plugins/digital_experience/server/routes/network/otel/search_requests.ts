@@ -39,6 +39,7 @@ import {
   otelSearchDefaults,
   requestsWithOutcome,
 } from '../../../lib/otel/queries';
+import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/otel/session_weight';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /** Resource timings of `fetch` and `XMLHttpRequest` calls. */
@@ -53,6 +54,7 @@ export const DOMAIN_PATTERN = networkDomainPattern('painless');
 
 const networkRuntimeMappings = () => ({
   ...filterRuntimeMappings(),
+  ...sessionWeightRuntimeMappings(),
   [DOMAIN_FIELD]: {
     type: 'keyword' as const,
     script: {
@@ -109,6 +111,7 @@ export const resourcesSearch = ({
                 order: byP75Descending('duration'),
               },
               aggs: {
+                weight: sessionWeightSum(),
                 duration: p75Of(RESOURCE_TIMING_DURATION),
                 transferSize: p75Of(RESOURCE_TIMING_TRANSFER_SIZE),
                 initiatorType: { terms: { field: RESOURCE_TIMING_INITIATOR_TYPE, size: 1 } },
@@ -168,14 +171,19 @@ export const httpRequestsSearch = ({ indices, ...application }: ApplicationSearc
             multi_terms: {
               terms: [{ field: URL_FULL }, { field: HTTP_REQUEST_METHOD }],
               size: TOP_ROWS,
+              order: { weight: 'desc' as const },
               // Runs the percentiles only for the top rows, not for every URL and method.
               collect_mode: 'breadth_first' as const,
             },
             aggs: {
-              withOutcome: requestsWithOutcome(),
+              weight: sessionWeightSum(),
+              withOutcome: {
+                ...requestsWithOutcome(),
+                aggs: { weight: sessionWeightSum() },
+              },
               failed: {
                 ...failedRequests(),
-                aggs: { slowest: slowestRequestWithTrace() },
+                aggs: { weight: sessionWeightSum(), slowest: slowestRequestWithTrace() },
               },
               duration: p95Of(DURATION),
               slowest: slowestRequestWithTrace(),

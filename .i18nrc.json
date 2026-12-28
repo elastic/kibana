@@ -222,6 +222,7 @@
     ],
     "visualizationUiComponents": "src/platform/packages/shared/kbn-visualization-ui-components",
     "visualizationUtils": "src/platform/packages/shared/kbn-visualization-utils",
+    "workflowsFormRenderer": "src/platform/packages/shared/kbn-workflows-form-renderer",
     "workflowsUi": "src/platform/packages/shared/kbn-workflows-ui",
     "unifiedDocViewer": [
       "src/platform/plugins/shared/unified_doc_viewer",

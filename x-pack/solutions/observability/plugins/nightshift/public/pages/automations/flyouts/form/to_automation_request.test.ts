@@ -163,32 +163,40 @@ describe('automation request', () => {
       });
     });
 
-    it('sends a Slack trigger with its event, channels, people, and message filter', () => {
-      expect(
-        toAutomationRequestBody({
-          ...values,
-          name: 'Slack',
-          trigger: {
-            kind: 'slack_message',
-            channels: ['#oncall'],
-            users: ['emily'],
-            bots: ['PagerDuty'],
-            messageFilter: ' outage ',
-          },
-        }).trigger
-      ).toEqual({
-        rows: [
-          {
-            kind: 'slack',
-            event: 'message',
-            channels: ['#oncall'],
-            users: ['emily'],
-            bots: ['PagerDuty'],
-            messageFilter: 'outage',
-          },
-        ],
-      });
-    });
+    it.each([
+      [false, {}],
+      [true, { messageFilterMatchMode: 'regex' }],
+    ])(
+      'sends a Slack trigger with its event, channels, people, and message filter (regex %s)',
+      (messageFilterRegex, matchMode) => {
+        expect(
+          toAutomationRequestBody({
+            ...values,
+            name: 'Slack',
+            trigger: {
+              kind: 'slack_message',
+              channels: ['#oncall'],
+              users: ['emily'],
+              bots: ['PagerDuty'],
+              messageFilter: ' outage ',
+              messageFilterRegex,
+            },
+          }).trigger
+        ).toEqual({
+          rows: [
+            {
+              kind: 'slack',
+              event: 'message',
+              channels: ['#oncall'],
+              users: ['emily'],
+              bots: ['PagerDuty'],
+              messageFilter: 'outage',
+              ...matchMode,
+            },
+          ],
+        });
+      }
+    );
   });
 
   describe('toAutomationUpdateBody', () => {
