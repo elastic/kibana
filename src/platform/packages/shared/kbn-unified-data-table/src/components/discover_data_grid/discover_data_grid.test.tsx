@@ -374,23 +374,35 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(details.getByText('Tromsø')).toBeVisible();
   });
 
+  const createActionSpy = () => {
+    let focus: Element | null;
+    const execute = jest.fn().mockImplementation(async () => {
+      focus = document.activeElement;
+    });
+    return { execute, getFocus: () => focus };
+  };
+
   it.each(['message', '_source'])(
     'uses the original message and query for Find similar values in %s',
     async (column) => {
-      const executeTriggerActions = jest.fn();
+      const { execute: executeTriggerActions, getFocus } = createActionSpy();
       const query = { esql: 'FROM logs-*' };
       renderGrid(
         {
           dataView: dataViewMock,
           dataSource: messageSource,
+          visibleCellActions: 1,
           columns: [column],
           rows: [{ id: 'log', raw: {}, flattened: { message: 'connection ended' } }],
           queryContext: { query },
         },
         { hasAction: () => true, executeTriggerActions }
       );
-      const cell = await enterCell(/connection ended/);
-      await userEvent.click(cell.getByRole('button', { name: 'Find similar values' }));
+      await enterCell(/connection ended/);
+      const details = await screen.findByRole('dialog', { name: 'Cell details' });
+      await userEvent.click(within(details).getByRole('button', { name: 'Find similar values' }));
+      expect(details).not.toBeInTheDocument();
+      expect(getFocus()).toBe(screen.getByRole('gridcell', { name: /connection ended/ }));
       expect(executeTriggerActions).toHaveBeenCalledWith(
         'REVERSE_CATEGORIZE_FIELD_TRIGGER',
         expect.objectContaining({
@@ -431,7 +443,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
   ] as const)(
     'uses $handling for compatible trigger actions with visibleCellActions=$visibleCellActions',
     async ({ handling, visibleCellActions }) => {
-      const execute = jest.fn().mockResolvedValue(undefined);
+      const { execute, getFocus } = createActionSpy();
       const getTriggerCompatibleActions = jest.fn().mockResolvedValue([inspectAction(execute)]);
       const { props } = renderGrid(
         {
@@ -462,6 +474,10 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
         handling === 'append'
       );
       await userEvent.click(action);
+      if (visibleCellActions !== undefined) {
+        expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
+        expect(getFocus()).toBe(screen.getByRole('gridcell', { name: 'Tromsø' }));
+      }
       expect(execute).toHaveBeenCalledWith({
         trigger: { id: 'myTrigger' },
         metadata,

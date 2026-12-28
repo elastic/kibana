@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useContext, useImperativeHandle, useMemo, useRef } from 'react';
+import React, { useCallback, useContext, useImperativeHandle, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import useLatest from 'react-use/lib/useLatest';
 import { css } from '@emotion/react';
 import {
@@ -19,6 +20,7 @@ import { i18n } from '@kbn/i18n';
 import {
   createDataGridColumnHelper,
   DataGrid,
+  type DataGridCellAction,
   type DataGridCellRenderContext,
   type DataGridControlColumn,
 } from '@kbn/discover-data-grid';
@@ -84,7 +86,7 @@ const createGetRowId = (sourceRows: DataTableRecord[]) => {
   return (row: DataTableRecord) => duplicateIds.get(row) ?? row.id;
 };
 
-// The grid gives its close callback to the renderer, while filter actions run in the footer.
+// The grid gives its close callback to the renderer, while actions run in the footer.
 const CellDetails = ({
   closeRef,
   closePopover,
@@ -188,7 +190,19 @@ export const DiscoverDataGrid = ({
   );
   const allowActions = isInteractive && documentsDisplayMode !== 'json';
   const closeDetailsRef = useRef<() => void>(null);
-  const getDefaultActions = useDefaultCellActions(services, closeDetailsRef);
+  const closeBeforeExecute = useCallback(
+    (action: DataGridCellAction): DataGridCellAction => ({
+      ...action,
+      onExecute: () => {
+        // Release the focus trap and restore cell focus before the action opens its own UI.
+        const close = closeDetailsRef.current;
+        if (close) flushSync(close);
+        action.onExecute();
+      },
+    }),
+    []
+  );
+  const getDefaultActions = useDefaultCellActions(services, closeBeforeExecute);
   const triggerActions = useTriggerActions({
     fields,
     triggerId: allowActions ? cellActionsTriggerId : undefined,
@@ -395,7 +409,9 @@ export const DiscoverDataGrid = ({
           valueToStringConverter(offset + displayIndex, columnId).formattedString,
         getActions: hasActions
           ? ({ row, displayIndex, value }) => {
-              const extra = registered?.getActions(row, value as CellActionFieldValue);
+              const extra = registered
+                ?.getActions(row, value as CellActionFieldValue)
+                .map(closeBeforeExecute);
               if (extra && cellActionsHandling === 'replace') {
                 return extra;
               }
@@ -434,6 +450,7 @@ export const DiscoverDataGrid = ({
     allowActions,
     cellActionsHandling,
     visibleCellActions,
+    closeBeforeExecute,
     getDefaultActions,
     triggerActions,
     settings,
