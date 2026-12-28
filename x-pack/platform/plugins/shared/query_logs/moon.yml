@@ -33,6 +33,7 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/test-jest-helpers'
   - '@kbn/ui-callout'
+  - '@kbn/core-logging-server-mocks'
 tags:
   - plugin
   - prod
