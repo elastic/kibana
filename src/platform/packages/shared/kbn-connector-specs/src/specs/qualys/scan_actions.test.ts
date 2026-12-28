@@ -18,7 +18,6 @@ import {
   simpleError,
   simpleReturn,
 } from './test_helpers';
-import { Qualys } from './qualys';
 
 const REF = 'scan/1765790000.12345';
 const scanList = (state?: string) =>
@@ -228,9 +227,9 @@ describe('listScans', () => {
 });
 
 describe('getScanResults', () => {
-  it('returns json rows, cut at 1000 with truncated true', async () => {
+  it('returns json rows, 100 by default, with truncated true when there are more', async () => {
     const ctx = mockCtx();
-    const rows = Array.from({ length: 1001 }, (_, i) => ({ ip: '10.50.0.1', qid: i }));
+    const rows = Array.from({ length: 101 }, (_, i) => ({ ip: '10.50.0.1', qid: i }));
     ctx.client.request.mockResolvedValueOnce(answer(JSON.stringify(rows)));
     const result = await runAction('getScanResults', ctx, { scanRef: REF });
     expect(sentRequests(ctx)[0].params).toEqual({
@@ -239,16 +238,58 @@ describe('getScanResults', () => {
       mode: 'brief',
       output_format: 'json',
     });
-    expect(result.totalRows).toBe(1001);
-    expect((result.results as unknown[]).length).toBe(1000);
+    expect(result.totalRows).toBe(101);
+    expect((result.results as unknown[]).length).toBe(100);
     expect(result.truncated).toBe(true);
   });
 
-  it('downloads results of up to 10 MiB, not only the 1 MB Kibana default', async () => {
+  it('returns up to maxRows rows, at most 1000', async () => {
+    const ctx = mockCtx();
+    const rows = Array.from({ length: 1001 }, (_, i) => ({ ip: '10.50.0.1', qid: i }));
+    ctx.client.request.mockResolvedValueOnce(answer(JSON.stringify(rows)));
+    const result = await runAction('getScanResults', ctx, { scanRef: REF, maxRows: 1000 });
+    expect((result.results as unknown[]).length).toBe(1000);
+    expect(result).toMatchObject({ totalRows: 1001, truncated: true });
+    expectInputs('getScanResults', [
+      [{ scanRef: REF, maxRows: 0 }, false],
+      [{ scanRef: REF, maxRows: 1000 }, true],
+      [{ scanRef: REF, maxRows: 1001 }, false],
+      [{ scanRef: REF, maxChars: 999 }, false],
+      [{ scanRef: REF, maxChars: 250_000 }, true],
+      [{ scanRef: REF, maxChars: 250_001 }, false],
+    ]);
+  });
+
+  it('cuts csv text at 50,000 characters by default and at maxChars when set', async () => {
+    const ctx = mockCtx();
+    ctx.client.request.mockResolvedValue(answer('x'.repeat(60_000)));
+    const byDefault = await runAction('getScanResults', ctx, { scanRef: REF, outputFormat: 'csv' });
+    expect((byDefault.content as string).length).toBe(50_000);
+    expect(byDefault.truncated).toBe(true);
+    const wide = await runAction('getScanResults', ctx, {
+      scanRef: REF,
+      outputFormat: 'csv',
+      maxChars: 70_000,
+    });
+    expect((wide.content as string).length).toBe(60_000);
+    expect(wide.truncated).toBe(false);
+  });
+
+  it('leaves the Kibana response size limit as the operator set it', async () => {
     const ctx = mockCtx();
     ctx.client.request.mockResolvedValueOnce(answer('[]'));
     await runAction('getScanResults', ctx, { scanRef: REF, outputFormat: 'json_extended' });
-    expect(sentRequests(ctx)[0].maxContentLength).toBe(10 * 1024 * 1024);
+    expect(sentRequests(ctx)[0]).not.toHaveProperty('maxContentLength');
+  });
+
+  it('names the setting to raise when the results are above the response size limit', async () => {
+    const ctx = mockCtx();
+    ctx.client.request.mockRejectedValueOnce(
+      new Error('maxContentLength size of 1048576 exceeded')
+    );
+    await expect(runAction('getScanResults', ctx, { scanRef: REF })).rejects.toThrow(
+      'getScanResults failed: the Qualys answer is larger than the response size limit of 1048576 bytes. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.'
+    );
   });
 
   it('returns csv text whole when it is under the cap', async () => {
@@ -274,14 +315,7 @@ describe('getScanResults', () => {
 });
 
 describe('cancelScan', () => {
-  it('describes that Qualys cancels asynchronously and how to confirm it', () => {
-    const { description } = Qualys.actions.cancelScan;
-    expect(description).toContain('Qualys cancels asynchronously');
-    expect(description).toContain('subState Cancel_Requested');
-    expect(description).toContain('poll listScans by scanRef');
-  });
-
-  it('cancels with exactly one request and returns the Qualys message', async () => {
+  it('requests the cancel with exactly one request and returns the Qualys message', async () => {
     const ctx = mockCtx();
     ctx.client.request.mockResolvedValue(answer(simpleReturn('Scan cancelled')));
     const result = await runAction('cancelScan', ctx, { scanRef: REF });
@@ -291,7 +325,7 @@ describe('cancelScan', () => {
       params: { action: 'cancel' },
       data: 'scan_ref=scan%2F1765790000.12345',
     });
-    expect(result).toEqual({ outcome: 'cancelled', scanRef: REF, message: 'Scan cancelled' });
+    expect(result).toEqual({ outcome: 'requested', scanRef: REF, message: 'Scan cancelled' });
   });
 
   it('skips with the Qualys message when no scan with the scanRef can be cancelled', async () => {

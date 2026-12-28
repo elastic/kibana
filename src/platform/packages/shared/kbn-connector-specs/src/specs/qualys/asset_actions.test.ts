@@ -103,7 +103,11 @@ describe('listHostDetections', () => {
       answer(listOutput('HOST_LIST_VM_DETECTION_OUTPUT', ''))
     );
     await runAction('listHostDetections', ctx, { tagSetBy: 'name', showQds: false });
-    expect(sentRequests(ctx)[0].params).toEqual({ action: 'list', truncation_limit: '100' });
+    expect(sentRequests(ctx)[0].params).toEqual({
+      action: 'list',
+      truncation_limit: '100',
+      show_results: '0',
+    });
   });
 
   it('checks its inputs', () => {

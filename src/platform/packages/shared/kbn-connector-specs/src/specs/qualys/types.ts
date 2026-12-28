@@ -9,10 +9,14 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
+  DEFAULT_CONTENT_CHARS,
+  DEFAULT_RESULT_ROWS,
   DIGITS_PATTERN,
   ID_LIST_PATTERN,
   IP_CIDR_LIST_PATTERN,
   IP_LIST_PATTERN,
+  MAX_CONTENT_CHARS,
+  MAX_RESULT_ROWS,
   SCAN_REF_PATTERN,
 } from './constants';
 
@@ -24,6 +28,16 @@ const digits = () => z.string().trim().min(1).max(20).regex(DIGITS_PATTERN, 'Use
 const scanRef = () =>
   z.string().trim().min(1).max(64).regex(SCAN_REF_PATTERN, 'Use a scan reference: scan/123.456');
 const text = (max: number) => z.string().trim().min(1).max(max);
+const maxChars = () =>
+  z
+    .number()
+    .int()
+    .min(1000)
+    .max(MAX_CONTENT_CHARS)
+    .default(DEFAULT_CONTENT_CHARS)
+    .describe(
+      `Text formats (csv, xml): most characters to return, 1000-${MAX_CONTENT_CHARS} (default ${DEFAULT_CONTENT_CHARS}); truncated tells when the text was cut`
+    );
 const pageSize = () => z.number().int().min(1).max(1000).default(100);
 /** Qualys takes a date or a UTC date-time without fractions: 2026-01-31 or 2026-01-31T10:00:00Z. */
 const qualysTime = () => z.union([z.iso.date().max(10), z.iso.datetime({ precision: 0 }).max(20)]);
@@ -139,6 +153,16 @@ export const GetScanResultsInputSchema = lazySchema(() =>
       .enum(['json', 'json_extended', 'csv', 'csv_extended'])
       .default('json')
       .describe('json (default) returns rows; csv returns text'),
+    maxRows: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_RESULT_ROWS)
+      .default(DEFAULT_RESULT_ROWS)
+      .describe(
+        `json formats: most rows to return, 1-${MAX_RESULT_ROWS} (default ${DEFAULT_RESULT_ROWS}); truncated tells when more exist`
+      ),
+    maxChars: maxChars(),
   })
 );
 export type GetScanResultsInput = z.infer<typeof GetScanResultsInputSchema>;
@@ -261,7 +285,7 @@ export const ListReportsInputSchema = lazySchema(() =>
 export type ListReportsInput = z.infer<typeof ListReportsInputSchema>;
 
 export const FetchReportInputSchema = lazySchema(() =>
-  z.object({ id: digits().describe('Report ID') })
+  z.object({ id: digits().describe('Report ID'), maxChars: maxChars() })
 );
 export type FetchReportInput = z.infer<typeof FetchReportInputSchema>;
 

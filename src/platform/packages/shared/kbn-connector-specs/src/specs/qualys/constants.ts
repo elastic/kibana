@@ -47,17 +47,13 @@ export const QUALYS_HOST_PATTERN =
 /** Qualys rejects an API call without this header. */
 export const REQUESTED_WITH = 'Kibana';
 
-/** Rows of scan results returned by one getScanResults call. */
+/** Scan result rows one getScanResults call returns by default (an agent turn stays small), and at most. */
+export const DEFAULT_RESULT_ROWS = 100;
 export const MAX_RESULT_ROWS = 1000;
 
-/** Characters of CSV or XML text returned by one getScanResults or fetchReport call. */
+/** Characters of CSV or XML text one getScanResults or fetchReport call returns by default, and at most. */
+export const DEFAULT_CONTENT_CHARS = 50_000;
 export const MAX_CONTENT_CHARS = 250_000;
-
-/**
- * Largest answer fetchReport and getScanResults download (10 MiB); the Kibana default of 1 MB
- * stops most reports and extended scan results.
- */
-export const REPORT_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * Qualys code of a cancel that found no scan with the reference in a state it can cancel: the scan

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
+import type { AxiosError, AxiosResponse } from 'axios';
 import { Parser } from 'xml2js';
 import type { ActionContext } from '../../connector_spec';
 import {
@@ -15,7 +15,6 @@ import {
   DEFAULT_PLATFORM,
   DIGITS_PATTERN,
   PLATFORM_HOSTS,
-  QUALYS_HOST_PATTERN,
   REQUESTED_WITH,
   type SharedPlatform,
 } from './constants';
@@ -25,24 +24,15 @@ type Params = Record<string, string | number | undefined>;
 
 /**
  * The API server of the configured platform. A shared platform maps to its fixed host; a private
- * platform (CUSTOM) uses customPlatformUrl, which must be https on a Qualys domain with no path.
+ * platform (CUSTOM) uses customPlatformUrl. The config schema already limits the region to the
+ * known platforms and the URL to an https Qualys origin, so only a missing URL is checked here.
  */
 export const getBaseUrl = (ctx: ActionContext): string => {
-  const platform = String(ctx.config?.region ?? DEFAULT_PLATFORM);
-  if (platform !== CUSTOM_PLATFORM) {
-    const host = PLATFORM_HOSTS[platform as SharedPlatform];
-    if (!host) throw new Error(`Qualys platform ${platform} is not known.`);
-    return `https://${host}`;
-  }
-  const raw = ctx.config?.customPlatformUrl;
-  if (typeof raw !== 'string' || raw.trim() === '') {
-    throw new Error('Qualys platform CUSTOM needs the custom platform URL.');
-  }
-  const url = new URL(raw.trim());
-  if (url.protocol !== 'https:' || !QUALYS_HOST_PATTERN.test(url.hostname)) {
-    throw new Error('Qualys custom platform URL must be https on a Qualys domain.');
-  }
-  return url.origin;
+  const platform = (ctx.config?.region as string | undefined) ?? DEFAULT_PLATFORM;
+  if (platform !== CUSTOM_PLATFORM) return `https://${PLATFORM_HOSTS[platform as SharedPlatform]}`;
+  const url = ctx.config?.customPlatformUrl as string | undefined;
+  if (!url) throw new Error('Qualys platform CUSTOM needs the custom platform URL.');
+  return new URL(url).origin;
 };
 
 const xmlParser = new Parser({
@@ -164,11 +154,6 @@ export interface QualysRequest {
   params: Params;
   /** Form body parameters, sent as application/x-www-form-urlencoded. */
   form?: Params;
-  /**
-   * Extra request settings for this call only (the download size cap of fetchReport and
-   * getScanResults).
-   */
-  config?: Partial<AxiosRequestConfig>;
 }
 
 const defined = (params: Params): Record<string, string> =>
@@ -178,10 +163,28 @@ const defined = (params: Params): Record<string, string> =>
       .map(([k, v]) => [k, String(v)])
   );
 
+/** The Qualys code and text of an error answer, when its body is a SIMPLE_RETURN. */
+const qualysErrorOf = async (action: string, body: unknown): Promise<Error | undefined> => {
+  if (typeof body !== 'string') return undefined;
+  const parsed = await parseXml(action, body).catch(() => undefined);
+  if (!parsed) return undefined;
+  try {
+    throwOnQualysError(action, parsed);
+  } catch (qualysError) {
+    return qualysError as Error;
+  }
+  return undefined;
+};
+
 /**
  * Sends one request and returns the raw response with its body as text. Nothing is retried. A
- * failed request is thrown as the platform error, except a 400 carrying a Qualys SIMPLE_RETURN,
- * whose CODE and TEXT name the reason (the response stays on the error).
+ * failed request is thrown as the platform error with the action name added to its message, so a
+ * log line says which action failed. A 400 carrying a Qualys SIMPLE_RETURN is thrown as the Qualys
+ * code and text (the response stays on the error). Any other HTTP error keeps its response, so
+ * Kibana still sees the status, and its message gets the status, the Qualys text when the body has
+ * one and, for a rate limit, how long Qualys asks to wait. The Kibana response size limit
+ * (xpack.actions.maxResponseContentLength) is never changed here: an answer above it fails with a
+ * message that says how to raise it.
  */
 export const sendRequest = async (
   ctx: ActionContext,
@@ -189,7 +192,6 @@ export const sendRequest = async (
 ): Promise<AxiosResponse<string>> => {
   try {
     return await ctx.client.request<string>({
-      ...req.config,
       method: req.method,
       url: `${getBaseUrl(ctx)}${req.path}`,
       params: defined(req.params),
@@ -201,17 +203,24 @@ export const sendRequest = async (
       responseType: 'text',
     });
   } catch (error) {
-    const response = (error as AxiosError<string>)?.response;
-    if (response?.status === 400 && typeof response.data === 'string') {
-      const parsed = await parseXml(req.action, response.data).catch(() => undefined);
-      if (parsed) {
-        try {
-          throwOnQualysError(req.action, parsed);
-        } catch (qualysError) {
-          throw Object.assign(qualysError as Error, { response });
-        }
-      }
+    const { response, message } = (error as AxiosError<string>) ?? {};
+    const tooLarge = /maxContentLength size of (\d+) exceeded/.exec(message ?? '');
+    if (tooLarge) {
+      throw new Error(
+        `${req.action} failed: the Qualys answer is larger than the response size limit of ${tooLarge[1]} bytes. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.`,
+        { cause: error }
+      );
     }
+    if (!response) throw error;
+    const qualysError = await qualysErrorOf(req.action, response.data);
+    if (response.status === 400 && qualysError) {
+      throw Object.assign(qualysError, { response });
+    }
+    const wait = response.headers?.['x-ratelimit-towait-sec'];
+    const detail = qualysError ? `: ${qualysError.message.replace(/^[^:]+ failed: /, '')}` : '';
+    (error as Error).message = `${req.action} failed: HTTP ${response.status}${detail}${
+      wait ? `. Qualys asks to wait ${wait} seconds before the next call` : ''
+    }`;
     throw error;
   }
 };

@@ -63,7 +63,7 @@ Password
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the API server of your platform, for example `qualysapi.qualys.com`.
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the API server of your platform, for example `qualysapi.qualys.com`.
 
 ### Test connectors [qualys-connector-test]
 
@@ -76,7 +76,7 @@ The Qualys connector exposes the following actions:
 ### Find vulnerable hosts [qualys-find-vulnerable-hosts]
 
 `listHostDetections`
-:   List hosts with their vulnerability detections: QID, type, severity, status (`New`, `Active`, `Re-Opened`, or `Fixed`), and first and last found time. To check whether hosts are affected by a vulnerability, filter by `qids`. You can also filter by `ips`, `agIds`, `tagSetInclude`, `status`, and `severities`. A detection must match every filter you set. Set `showQds` to `true` to add the Qualys Detection Score.
+:   List hosts with their vulnerability detections: QID, type, severity, status (`New`, `Active`, `Re-Opened`, or `Fixed`), and first and last found time. To check whether hosts are affected by a vulnerability, filter by `qids`. You can also filter by `ips`, `agIds`, `tagSetInclude`, `status`, and `severities`. A detection must match every filter you set. Set `showQds` to `true` to add the Qualys Detection Score. The action doesn't return the detection result text, so it asks Qualys to leave it out.
 
 `listVulnerabilities`
 :   Look up Qualys KnowledgeBase vulnerabilities by QID (`ids`) or by a QID range (`idMin` and `idMax`). Set at least one of them. Returns the QID, title, severity, category, CVSS scores, the CVE IDs of each QID, whether a patch exists, and the diagnosis and solution. Set `details` to `All` for every detail Qualys has, or to `None` for the QIDs only. To check hosts for these vulnerabilities, pass `qidList` as the `qids` input of `listHostDetections`. It holds the QIDs comma separated. This action can't search the KnowledgeBase by CVE. To find the QIDs of a CVE, look them up in Qualys first.
@@ -103,10 +103,10 @@ The Qualys connector exposes the following actions:
 :   List vulnerability scans with their state: `Running`, `Paused`, `Canceled`, `Finished`, `Error`, `Queued`, or `Loading`. Filter by `scanRef`, `state`, `target`, and launch time. Qualys returns the scans of the last 30 days unless you set `launchedAfterDatetime` or `scanRef`. Use it to follow a launched scan until it's `Finished`.
 
 `getScanResults`
-:   Fetch the results of a scan that is `Finished`, `Canceled`, `Paused`, or `Error`, by `scanRef`. With `outputFormat` `json` (the default) or `json_extended`, returns the result rows, at most 1,000. With `csv` or `csv_extended`, returns the CSV text, at most 250,000 characters. `truncated` is `true` when the output was cut. If the Qualys answer is larger than 10 MiB, the action fails. To narrow the results, set `ips`.
+:   Fetch the results of a scan that is `Finished`, `Canceled`, `Paused`, or `Error`, by `scanRef`. With `outputFormat` `json` (the default) or `json_extended`, returns the result rows: 100 by default, and up to 1,000 with `maxRows`. With `csv` or `csv_extended`, returns the CSV text: 50,000 characters by default, and up to 250,000 with `maxChars`. `truncated` is `true` when the output was cut. To narrow the results, set `ips`. If the Qualys answer is larger than the {{kib}} response size limit, the action fails. Refer to [Errors and limits](#qualys-errors).
 
 `cancelScan` _(Not exposed to agents)_
-:   Cancel a scan that is `Running`, `Paused`, or `Queued`, by `scanRef`. Returns `outcome` `cancelled` and the Qualys message. Qualys cancels asynchronously. For up to about a minute, `listScans` can show the scan with `subState` `Cancel_Requested` before its state is `Canceled`.
+:   Cancel a scan that is `Running`, `Paused`, or `Queued`, by `scanRef`. Returns `outcome` `requested` and the Qualys message, because Qualys only queues the cancel. Qualys cancels asynchronously. For up to about a minute, `listScans` can show the scan with `subState` `Cancel_Requested` before its state is `Canceled`.
 
     To confirm the cancel, poll `listScans` by `scanRef`. If Qualys has no scan with this `scanRef` that it can cancel, the action returns `outcome` `skipped` with the Qualys message. Qualys gives the same answer for a scan that already ended (`Canceled`, `Finished`, or `Error`) and for an unknown `scanRef`. To see the state, use `listScans`. You can't resume a canceled scan. Launch it again instead.
 
@@ -119,9 +119,9 @@ The Qualys connector exposes the following actions:
 :   List saved reports with their state (`Running`, `Finished`, `Submitted`, `Canceled`, or `Errors`), output format, size, and expiry. Filter by `id`, `state`, `userLogin`, or `expiresBeforeDatetime`. Use it to follow a launched report until it's `Finished`.
 
 `fetchReport`
-:   Download a `Finished` saved report by `id` and return its text, at most 250,000 characters. `truncated` is `true` when the text was cut.
+:   Download a `Finished` saved report by `id` and return its text: 50,000 characters by default, and up to 250,000 with `maxChars`. `truncated` is `true` when the text was cut.
 
-    The action fails with the Qualys error code and text if the report isn't `Finished`, has expired, or doesn't exist. It also fails if the report is larger than 10 MiB. The action returns only CSV and XML reports. For a PDF, HTML, DOCX, online, or zipped report, it fails with an error that names the content type Qualys sent. To avoid this, launch the report as `csv` or `xml`.
+    The action fails with the Qualys error code and text if the report isn't `Finished`, has expired, or doesn't exist. It also fails if the report is larger than the {{kib}} response size limit. The action returns only CSV and XML reports. For a PDF, HTML, DOCX, online, or zipped report, it fails with an error that names the content type Qualys sent. To avoid this, launch the report as `csv` or `xml`.
 
 ### Work with remediation tickets [qualys-tickets]
 
@@ -148,4 +148,6 @@ Lists of IP addresses, QIDs, IDs, and ticket numbers are comma separated, and ac
 
 ## Errors and limits [qualys-errors]
 
-If Qualys rejects a request, for example because of an invalid parameter or a scan that isn't in the state the action needs, the action fails with the Qualys error code and text. If your subscription reaches its API rate or concurrency limit, Qualys answers with HTTP 409. Wait, then run the action again.
+If Qualys rejects a request, for example because of an invalid parameter or a scan that isn't in the state the action needs, the action fails with the Qualys error code and text. If your subscription reaches its API rate or concurrency limit, Qualys answers with HTTP 409 and the action fails with the action name, the status, and how many seconds Qualys asks you to wait. Wait, then run the action again.
+
+The actions follow the {{kib}} response size limit, `xpack.actions.maxResponseContentLength`, which is 1 MB by default. A large report or extended scan result can pass it, and the action then fails with a message that names the setting. To read it, raise the limit, or narrow the request. In a workflow, also raise the limit on the step with `max-step-size`, for example `10mb`. `fetchReport` and `getScanResults` return 50,000 characters or 100 rows by default, so an agent turn stays small. Set `maxChars` or `maxRows` to read more.

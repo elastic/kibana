@@ -22,12 +22,7 @@ import {
   toArray,
   type XmlNode,
 } from './client';
-import {
-  MAX_CONTENT_CHARS,
-  MAX_RESULT_ROWS,
-  REPORT_MAX_BYTES,
-  SCAN_NOT_CANCELLABLE_CODE,
-} from './constants';
+import { SCAN_NOT_CANCELLABLE_CODE } from './constants';
 import {
   CancelScanInputSchema,
   GetScanResultsInputSchema,
@@ -126,7 +121,7 @@ export const scanActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Fetch the results of a Finished, Canceled, Paused or Error scan by scanRef. json formats return results rows (ip, dns, qid, result and more), at most 1000; csv formats return content text, at most 250,000 characters. truncated is true when the output was cut. A Qualys answer larger than 10 MiB fails; narrow it with ips.',
+      'Fetch the results of a Finished, Canceled, Paused or Error scan by scanRef. json formats return results rows (ip, dns, qid, result and more), 100 by default (maxRows, at most 1000); csv formats return content text, 50,000 characters by default (maxChars, at most 250,000). truncated is true when the output was cut; raise maxRows or maxChars to read more, or narrow the results with ips. An answer above the Kibana response size limit fails with a message that names the setting.',
     input: GetScanResultsInputSchema,
     handler: async (ctx, input: GetScanResultsInput) => {
       const response = await sendRequest(ctx, {
@@ -140,8 +135,6 @@ export const scanActions: ConnectorSpec['actions'] = {
           mode: input.mode,
           output_format: input.outputFormat,
         },
-        // Extended results pass the Kibana default response limit of 1 MB; read up to 10 MiB.
-        config: { maxContentLength: REPORT_MAX_BYTES },
       });
       const body = String(response.data ?? '');
       // An error (for example a scan that is not in a fetchable state) comes back as XML.
@@ -152,8 +145,8 @@ export const scanActions: ConnectorSpec['actions'] = {
       if (input.outputFormat.startsWith('csv')) {
         return {
           format: input.outputFormat,
-          content: body.slice(0, MAX_CONTENT_CHARS),
-          truncated: body.length > MAX_CONTENT_CHARS,
+          content: body.slice(0, input.maxChars),
+          truncated: body.length > input.maxChars,
         };
       }
       let rows: unknown[];
@@ -164,9 +157,9 @@ export const scanActions: ConnectorSpec['actions'] = {
       }
       return {
         format: input.outputFormat,
-        results: rows.slice(0, MAX_RESULT_ROWS),
+        results: rows.slice(0, input.maxRows),
         totalRows: rows.length,
-        truncated: rows.length > MAX_RESULT_ROWS,
+        truncated: rows.length > input.maxRows,
       };
     },
   },
@@ -175,7 +168,7 @@ export const scanActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Cancel a Running, Paused or Queued scan by scanRef. Qualys cancels asynchronously: for up to about a minute listScans can show the scan with subState Cancel_Requested before its state is Canceled; poll listScans by scanRef to confirm. When Qualys has no scan with this scanRef that it can cancel (the scan already ended, or the scanRef is unknown), the result is outcome skipped with the Qualys message; call listScans to see the state. A cancelled scan cannot be resumed.',
+      'Cancel a Running, Paused or Queued scan by scanRef. Qualys cancels asynchronously: for up to about a minute listScans can show the scan with subState Cancel_Requested before its state is Canceled; poll listScans by scanRef to confirm. When Qualys has no scan with this scanRef that it can cancel (the scan already ended, or the scanRef is unknown), the result is outcome skipped with the Qualys message; call listScans to see the state. A canceled scan cannot be resumed.',
     input: CancelScanInputSchema,
     handler: async (ctx, input: CancelScanInput) => {
       const response = await sendRequest(ctx, {
@@ -194,7 +187,8 @@ export const scanActions: ConnectorSpec['actions'] = {
       throwOnQualysError('cancelScan', parsed);
       // Any answer other than a SIMPLE_RETURN fails.
       rootOf(parsed, 'SIMPLE_RETURN', 'cancelScan');
-      return { outcome: 'cancelled', scanRef: input.scanRef, message: text(answer?.TEXT) };
+      // Qualys only queues the cancel; the scan is Canceled once listScans says so.
+      return { outcome: 'requested', scanRef: input.scanRef, message: text(answer?.TEXT) };
     },
   },
 };

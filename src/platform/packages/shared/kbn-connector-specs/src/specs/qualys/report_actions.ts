@@ -21,7 +21,6 @@ import {
   toArray,
   type XmlNode,
 } from './client';
-import { MAX_CONTENT_CHARS, REPORT_MAX_BYTES } from './constants';
 import {
   FetchReportInputSchema,
   LaunchReportInputSchema,
@@ -114,7 +113,7 @@ export const reportActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Download a Finished saved report by id and return its text (CSV or XML, at most 250,000 characters; truncated true when cut). A report larger than 10 MiB fails. A report that is not Finished, expired or unknown fails with the Qualys code and text. PDF, HTML, DOCX, online and zipped reports are refused with an error naming the content type; launch the report as csv or xml instead.',
+      'Download a Finished saved report by id and return its text (CSV or XML), 50,000 characters by default (maxChars, at most 250,000); truncated is true when the text was cut, so raise maxChars to read more. A report above the Kibana response size limit fails with a message that names the setting. A report that is not Finished, expired or unknown fails with the Qualys code and text. PDF, HTML, DOCX, online and zipped reports are refused with an error naming the content type; launch the report as csv or xml instead.',
     input: FetchReportInputSchema,
     handler: async (ctx, input: FetchReportInput) => {
       const response = await sendRequest(ctx, {
@@ -122,8 +121,6 @@ export const reportActions: ConnectorSpec['actions'] = {
         method: 'GET',
         path: REPORT_PATH,
         params: { action: 'fetch', id: input.id },
-        // Reports pass the Kibana default response limit of 1 MB; read up to 10 MiB.
-        config: { maxContentLength: REPORT_MAX_BYTES },
       });
       const contentType = String(response.headers?.['content-type'] ?? '');
       const body = String(response.data ?? '');
@@ -148,9 +145,9 @@ export const reportActions: ConnectorSpec['actions'] = {
       return {
         id: input.id,
         format,
-        content: body.slice(0, MAX_CONTENT_CHARS),
+        content: body.slice(0, input.maxChars),
         contentLength: body.length,
-        truncated: body.length > MAX_CONTENT_CHARS,
+        truncated: body.length > input.maxChars,
         ...(fileName ? { fileName } : {}),
       };
     },

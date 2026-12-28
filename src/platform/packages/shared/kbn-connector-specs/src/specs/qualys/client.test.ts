@@ -54,6 +54,25 @@ describe('Qualys client', () => {
     expect(ctx.client.request).toHaveBeenCalledTimes(1);
   });
 
+  it('adds the action, the status, the Qualys text and the wait time to a rate limit message', async () => {
+    const ctx = mockCtx();
+    const error = httpError(409, simpleError('1960', 'This API cannot be run again yet'));
+    Object.assign(error.response, { headers: { 'x-ratelimit-towait-sec': '60' } });
+    ctx.client.request.mockRejectedValueOnce(error);
+    const caught = await qualysXml(ctx, { ...request, action: 'listScans' }).catch((e) => e);
+    expect(caught).toBe(error);
+    expect(caught.message).toBe(
+      'listScans failed: HTTP 409: Qualys error 1960: This API cannot be run again yet. Qualys asks to wait 60 seconds before the next call'
+    );
+    expect(caught.response.status).toBe(409);
+  });
+
+  it('adds the action and the status to an HTTP error whose body is not a Qualys error', async () => {
+    const ctx = mockCtx();
+    ctx.client.request.mockRejectedValueOnce(httpError(401, 'Unauthorized'));
+    await expect(qualysXml(ctx, request)).rejects.toThrow('listScans failed: HTTP 401');
+  });
+
   it('names the Qualys code and text of a 400 answer and keeps its response', async () => {
     const ctx = mockCtx();
     ctx.client.request.mockRejectedValueOnce(

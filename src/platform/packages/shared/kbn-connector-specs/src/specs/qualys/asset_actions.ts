@@ -93,6 +93,8 @@ export const assetActions: ConnectorSpec['actions'] = {
           status: joinList(input.status),
           severities: input.severities,
           show_qds: flag(input.showQds),
+          // The detection result text is large and the action does not return it.
+          show_results: '0',
           id_min: input.idMin,
         },
       });

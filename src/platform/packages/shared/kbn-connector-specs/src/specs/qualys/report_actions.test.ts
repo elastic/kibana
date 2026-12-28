@@ -166,21 +166,44 @@ describe('fetchReport', () => {
     });
   });
 
-  it('downloads a report of up to 10 MiB, not only the 1 MB Kibana default', async () => {
+  it('leaves the Kibana response size limit as the operator set it', async () => {
     const ctx = mockCtx();
     ctx.client.request.mockResolvedValue(answer('a,b', { 'content-type': 'text/csv' }));
     await runAction('fetchReport', ctx, { id: '5001' });
-    expect(sentRequests(ctx)[0].maxContentLength).toBe(10 * 1024 * 1024);
+    expect(sentRequests(ctx)[0]).not.toHaveProperty('maxContentLength');
   });
 
-  it('cuts the text at 250,000 characters', async () => {
+  it('names the setting to raise when the report is above the response size limit', async () => {
+    const ctx = mockCtx();
+    ctx.client.request.mockRejectedValue(new Error('maxContentLength size of 1048576 exceeded'));
+    await expect(runAction('fetchReport', ctx, { id: '5001' })).rejects.toThrow(
+      'fetchReport failed: the Qualys answer is larger than the response size limit of 1048576 bytes. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.'
+    );
+  });
+
+  it('cuts the text at 50,000 characters by default', async () => {
+    const ctx = mockCtx();
+    ctx.client.request.mockResolvedValue(
+      answer('x'.repeat(50_001), { 'content-type': 'text/xml' })
+    );
+    const result = await runAction('fetchReport', ctx, { id: '5001' });
+    expect((result.content as string).length).toBe(50_000);
+    expect(result).toMatchObject({ format: 'xml', contentLength: 50_001, truncated: true });
+  });
+
+  it('returns up to maxChars characters, at most 250,000', async () => {
     const ctx = mockCtx();
     ctx.client.request.mockResolvedValue(
       answer('x'.repeat(250_001), { 'content-type': 'text/xml' })
     );
-    const result = await runAction('fetchReport', ctx, { id: '5001' });
+    const result = await runAction('fetchReport', ctx, { id: '5001', maxChars: 250_000 });
     expect((result.content as string).length).toBe(250_000);
-    expect(result).toMatchObject({ format: 'xml', contentLength: 250_001, truncated: true });
+    expect(result).toMatchObject({ contentLength: 250_001, truncated: true });
+    expectInputs('fetchReport', [
+      [{ id: '5001', maxChars: 999 }, false],
+      [{ id: '5001', maxChars: 1000 }, true],
+      [{ id: '5001', maxChars: 250_001 }, false],
+    ]);
   });
 
   it('fails with the Qualys code and text of a report that is not finished', async () => {
