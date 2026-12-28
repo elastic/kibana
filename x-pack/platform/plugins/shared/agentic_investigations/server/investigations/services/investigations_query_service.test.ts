@@ -416,6 +416,24 @@ describe('InvestigationsQueryService', () => {
       expect(searchFilter(client)).toContain('(metadata.assignees: u1 OR metadata.assignees: u3)');
     });
 
+    it('matches unassigned investigations for assignee=none, including cleared assignees', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('mine', { metadata: { assignees: ['u1'] } }),
+          conversation('theirs', { metadata: { assignees: ['u2'] } }),
+          conversation('cleared', { metadata: { assignees: [] } }),
+          conversation('nobody', {}),
+        ],
+      });
+
+      const response = await service.list(request, parseQuery({ assignee: ['none', 'u1'] }));
+
+      expect(response.results.map(({ id }) => id).sort()).toEqual(['cleared', 'mine', 'nobody']);
+      expect(searchFilter(client)).toContain(
+        '(NOT metadata.assignees: * OR metadata.assignees: u1)'
+      );
+    });
+
     it('pushes the last-modified window into the search filter', async () => {
       const { service, client } = setup({ searchResults: [] });
 
@@ -541,7 +559,10 @@ describe('InvestigationsQueryService', () => {
       subjectSearch.mockResolvedValue(['conv-1', 'conv-2']);
       impactSearch.mockResolvedValue(['conv-2', 'conv-3']);
 
-      await service.list(request, parseQuery({ subject_id: 'alert-1', entity: 'checkout' }));
+      await service.list(
+        request,
+        parseQuery({ subject_id: 'alert-1', entity: ['checkout', 'cart'] })
+      );
 
       expect(impactSearch).toHaveBeenCalledWith({
         spaceId: SPACE_ID,
@@ -553,8 +574,8 @@ describe('InvestigationsQueryService', () => {
               query: {
                 bool: {
                   should: [
-                    { term: { 'entities.id': 'checkout' } },
-                    { term: { 'entities.name': 'checkout' } },
+                    { terms: { 'entities.id': ['checkout', 'cart'] } },
+                    { terms: { 'entities.name': ['checkout', 'cart'] } },
                   ],
                   minimum_should_match: 1,
                 },

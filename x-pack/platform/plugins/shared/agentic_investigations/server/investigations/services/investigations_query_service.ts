@@ -22,6 +22,7 @@ import { INVESTIGATION_TEMPLATE_ID } from '../../../common/escalations/constants
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
 import type { Impact } from '../../../common/impact/impact';
 import {
+  INVESTIGATION_ASSIGNEE_NONE,
   INVESTIGATION_SEVERITIES,
   INVESTIGATION_SEVERITY_NONE,
   MAX_INVESTIGATION_CANDIDATES,
@@ -438,7 +439,7 @@ export class InvestigationsQueryService {
       );
     }
 
-    if (filters.entity !== undefined) {
+    if (filters.entity) {
       sets.push(
         await this.deps
           .getImpactService()
@@ -453,8 +454,8 @@ export class InvestigationsQueryService {
                   query: {
                     bool: {
                       should: [
-                        { term: { 'entities.id': filters.entity } },
-                        { term: { 'entities.name': filters.entity } },
+                        { terms: { 'entities.id': filters.entity } },
+                        { terms: { 'entities.name': filters.entity } },
                       ],
                       minimum_should_match: 1,
                     },
@@ -672,11 +673,7 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
     );
   }
   if (filters.assignee) {
-    clauses.push(
-      nodeBuilder.or(
-        [...new Set(filters.assignee)].map((uid) => nodeBuilder.is('metadata.assignees', uid))
-      )
-    );
+    clauses.push(nodeBuilder.or([...new Set(filters.assignee)].map(assigneeClause)));
   }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
@@ -697,6 +694,23 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
   return nodeBuilder.and(clauses);
 };
 
+const assigneeClause = (uid: string): KueryNode => {
+  if (uid !== INVESTIGATION_ASSIGNEE_NONE) {
+    return nodeBuilder.is('metadata.assignees', uid);
+  }
+  return nodeTypes.function.buildNode(
+    'not',
+    nodeBuilder.is('metadata.assignees', nodeTypes.wildcard.buildNode('*'))
+  );
+};
+
+const isAssignedTo = (assignees: string[] | undefined, uid: string): boolean => {
+  if (uid === INVESTIGATION_ASSIGNEE_NONE) {
+    return !assignees?.length;
+  }
+  return assignees?.includes(uid) ?? false;
+};
+
 const matchesFilters = (
   conversation: ConversationSummary,
   filters: InvestigationFilters
@@ -714,7 +728,7 @@ const matchesFilters = (
   ) {
     return false;
   }
-  if (filters.assignee && !filters.assignee.some((uid) => metadata.assignees?.includes(uid))) {
+  if (filters.assignee && !filters.assignee.some((uid) => isAssignedTo(metadata.assignees, uid))) {
     return false;
   }
   const createdAt = Date.parse(conversation.created_at);
@@ -771,13 +785,19 @@ const comparePrimary = (
   a: ConversationSummary,
   b: ConversationSummary
 ): number => {
-  if (field === 'severity') {
-    return severityRank(a) - severityRank(b);
+  switch (field) {
+    case 'severity':
+      return severityRank(a) - severityRank(b);
+    case 'title':
+      return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
+    case 'created_at':
+    case 'updated_at':
+      return Date.parse(a[field]) - Date.parse(b[field]);
+    default: {
+      const unhandled: never = field;
+      return unhandled;
+    }
   }
-  if (field === 'title') {
-    return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
-  }
-  return Date.parse(a[field]) - Date.parse(b[field]);
 };
 
 const severityRank = (conversation: ConversationSummary): number => {
