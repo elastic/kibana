@@ -64,6 +64,30 @@ describe('buildRawIdentifiersEsqlQuery', () => {
     );
   });
 
+  it('expands each raw value into its original and lowercased forms when matchLowercase is set', () => {
+    const query = buildRawIdentifiersEsqlQuery({
+      relationshipKey: 'administers',
+      rules: [{ field: 'host.name', euidType: 'host', matchLowercase: true }],
+      namespace: 'default',
+    });
+    // Expanded before CONCAT so each row's targetEntityId stays single-valued for RLIKE.
+    expect(query).toContain(
+      'MV_EXPAND rawKey0\n' +
+        '| EVAL rawKey0 = MV_DEDUPE(MV_APPEND(rawKey0, TO_LOWER(rawKey0)))\n' +
+        '| MV_EXPAND rawKey0\n' +
+        '| EVAL t0 = CONCAT("host:", rawKey0)'
+    );
+  });
+
+  it('does not add a lowercased candidate when matchLowercase is not set', () => {
+    const query = buildRawIdentifiersEsqlQuery({
+      relationshipKey: 'owns',
+      rules: [{ field: 'host.id', euidType: 'host' }],
+      namespace: 'default',
+    });
+    expect(query).not.toContain('TO_LOWER');
+  });
+
   it('is generic over the relationship key (field path + STATS column reflect it)', () => {
     const query = buildRawIdentifiersEsqlQuery({
       relationshipKey: 'depends_on',
