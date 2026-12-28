@@ -22,9 +22,10 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 
-import { isManagedProfile } from '../../../common/profiles';
+import { isConvertedProfileName, isManagedProfile } from '../../../common/profiles';
 import type { BoostProfileBase, BoostProfileType, BoostRuleMatch } from '../../../common/types';
 import {
+  CONVERTED_PROFILE_DESCRIPTION,
   CUSTOM_PROFILE_DESCRIPTION,
   EDIT_BUTTON_LABEL,
   PROFILE_TYPE_LABELS,
@@ -71,7 +72,10 @@ export const ProjectDefaultCard = ({
   const isCustom = !isManagedProfile(profile);
   const labeledMessage = isCustom ? undefined : getLabeledProfileMessage(profile.name);
   const title = labeledMessage?.label ?? profile.name;
-  const description = isCustom ? CUSTOM_PROFILE_DESCRIPTION : labeledMessage?.description;
+  const description = isCustom
+    ? CUSTOM_PROFILE_DESCRIPTION
+    : (labeledMessage?.description ??
+      (isConvertedProfileName(profile.name) ? CONVERTED_PROFILE_DESCRIPTION : undefined));
   const viewProfileLabel = isCustom ? getViewProfileLabel(profile.name) : undefined;
   return (
     <EuiPanel hasBorder hasShadow={false} data-test-subj={`searchBoostProjectDefault-${type}`}>
