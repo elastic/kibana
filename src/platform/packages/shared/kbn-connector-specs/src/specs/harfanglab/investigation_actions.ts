@@ -60,18 +60,28 @@ const RESULT_PATHS: Record<JobKind, string> = {
   indicator: '/investigation/ioc/IOC/',
 };
 
+// Public clients read an empty list of jobs as a wrong endpoint ID.
+const jobHandle = (job: { id?: string } | undefined, kind: JobKind) => {
+  if (!job?.id) {
+    throw new Error(
+      'HarfangLab returned no job ID. Check the endpoint ID, and look for the job in HarfangLab before you start it again.'
+    );
+  }
+  return { jobId: job.id, kind };
+};
+
 const startBatchJob = async (
   ctx: ActionContext,
   agentId: string,
   kind: JobKind,
   job: Record<string, unknown>
 ) => {
-  const { id } = await hflRequest<{ id: string }>(ctx, {
+  const answer = await hflRequest<{ id?: string }>(ctx, {
     method: 'POST',
     path: '/job/batch/',
     data: { targets: { agents: [agentId] }, jobs: [job] },
   });
-  return { jobId: id, kind };
+  return jobHandle(answer, kind);
 };
 
 export const investigationActions: ConnectorSpec['actions'] = {
@@ -138,7 +148,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
         type,
         value,
       }));
-      const [job] = await hflRequest<Array<{ id: string }>>(ctx, {
+      const [job] = await hflRequest<Array<{ id?: string }>>(ctx, {
         method: 'POST',
         path: '/Job/',
         data: {
@@ -146,9 +156,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
           actions: [{ value: 'IOCScan', params: { values } }],
         },
       });
-      // Public clients of this route read an empty list as a wrong endpoint ID.
-      if (!job) throw new Error('HarfangLab started no job. Check the endpoint ID.');
-      return { jobId: job.id, kind: 'indicator' };
+      return jobHandle(job, 'indicator');
     },
   },
 

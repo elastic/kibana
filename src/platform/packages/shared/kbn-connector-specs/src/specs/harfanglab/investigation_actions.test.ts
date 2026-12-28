@@ -141,13 +141,23 @@ describe('HarfangLab EDR investigation actions', () => {
     expect(GetJobResultsInputSchema.parse(handle)).toEqual({ ...handle, limit: 20, offset: 0 });
   });
 
-  it('says that no job started when the manager answers with none', async () => {
-    const { ctx } = makeCtx(() => []);
-    const input = { agentId: AGENT_ID, indicators: [{ type: 'hash', value: MD5 }] };
-    await expect(run(investigationActions, 'searchForIndicator', ctx, input)).rejects.toThrow(
-      'HarfangLab started no job. Check the endpoint ID.'
-    );
-  });
+  it.each([
+    ['listProcesses', {}, ''],
+    ['listProcesses', {}, { agent_count: 0 }],
+    ['downloadFile', { path: FILE }, ''],
+    ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, ''],
+    ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, []],
+    ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, [{}]],
+  ])(
+    '%s with %j fails when the manager answers %j, without a job ID',
+    async (name, input, answer) => {
+      const { ctx, calls } = makeCtx(() => answer);
+      await expect(
+        run(investigationActions, name, ctx, { agentId: AGENT_ID, ...input })
+      ).rejects.toThrow('HarfangLab returned no job ID.');
+      expect(calls).toHaveLength(1);
+    }
+  );
 
   it.each([
     ['processes', `/job/batch/${JOB_ID}/`, '/investigation/hunting/Process/'],
