@@ -70,17 +70,18 @@ jest.mock('./concurrency/maybe_schedule_dormant_queued_run', () => ({
 }));
 
 jest.mock('./concurrency/concurrency_queue_drainer', () => ({
+  drainQueuedConcurrencyGroups: jest.fn().mockResolvedValue(undefined),
   maybeDrainConcurrencyQueueBeforeEnqueue: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockCheckConcurrency = jest.fn().mockResolvedValue(true);
 const mockEvaluateConcurrencyKey = jest.fn().mockReturnValue('group-1');
-const mockGetOverflowSkip = jest.fn().mockResolvedValue(undefined);
+const mockGetAdmissionOverflow = jest.fn().mockResolvedValue(undefined);
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: (...args: unknown[]) => mockCheckConcurrency(...args),
     evaluateConcurrencyKey: (...args: unknown[]) => mockEvaluateConcurrencyKey(...args),
-    getOverflowSkip: (...args: unknown[]) => mockGetOverflowSkip(...args),
+    getAdmissionOverflow: (...args: unknown[]) => mockGetAdmissionOverflow(...args),
   })),
 }));
 jest.mock('./concurrency/concurrency_group_lock', () => ({
@@ -92,19 +93,23 @@ jest.mock('./concurrency/concurrency_group_lock', () => ({
     _key: string | null | undefined,
     fn: () => Promise<unknown>
   ) => fn(),
+  getConcurrencyGroupWriteRefresh: () => 'wait_for',
 }));
 
 const mockDiscardUnstartedExecution = jest.fn().mockResolvedValue(undefined);
+const mockCountQuotaUsage = jest.fn();
 const mockCreateWorkflowExecution = jest.fn().mockResolvedValue(undefined);
 const mockGetWorkflowExecutionById = jest.fn().mockResolvedValue(null);
 jest.mock('./repositories/workflow_execution_repository', () => ({
   WorkflowExecutionRepository: jest.fn().mockImplementation(() => ({
+    countQuotaUsage: mockCountQuotaUsage,
     createWorkflowExecution: mockCreateWorkflowExecution,
     discardUnstartedExecution: mockDiscardUnstartedExecution,
     getWorkflowExecutionById: mockGetWorkflowExecutionById,
   })),
 }));
 
+import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
 import { UNKNOWN_EXECUTION_IDENTITY } from './lib/execution_identity';
 import { getAuthenticatedUser } from './lib/get_user';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
@@ -193,7 +198,7 @@ describe('workflow:scheduled task runner', () => {
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({ skipped: false });
     mockCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue('group-1');
-    mockGetOverflowSkip.mockResolvedValue(undefined);
+    mockGetAdmissionOverflow.mockResolvedValue(undefined);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
     mockRunWorkflow.mockResolvedValue(undefined);
@@ -398,7 +403,7 @@ describe('workflow:scheduled task runner', () => {
         settings: { concurrency: { key: 'g1', strategy: 'drop', max: 1 } },
       },
     });
-    mockGetOverflowSkip.mockResolvedValue({
+    mockGetAdmissionOverflow.mockResolvedValue({
       status: ExecutionStatus.SKIPPED,
       cancelRequested: true,
       cancellationReason: 'Dropped due to concurrency limit (max: 1)',
@@ -440,6 +445,42 @@ describe('workflow:scheduled task runner', () => {
       space_id: spaceId,
       outcome: 'skipped',
     });
+  });
+
+  it('writes a run that has to wait once, as queued, and hands it over for promotion', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+      },
+    });
+    mockGetAdmissionOverflow.mockResolvedValue({ status: ExecutionStatus.QUEUED });
+
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+    const [execution, options] = mockCreateWorkflowExecution.mock.calls[0];
+    expect(execution.status).toBe(ExecutionStatus.QUEUED);
+    expect(options).toEqual({ refresh: 'wait_for' });
+    expect(mockCheckConcurrency).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(handleConcurrencyBlockedExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowExecutionId: execution.id, spaceId })
+    );
   });
 
   it('stamps completed on happy-path scheduled run', async () => {
@@ -596,6 +637,35 @@ describe('workflow:scheduled task runner', () => {
       );
       expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
         expect.objectContaining({ outcome: 'skipped' })
+      );
+    });
+
+    it('records a skipped scheduled run without starting steps when its quota is full', async () => {
+      mockCountQuotaUsage.mockResolvedValueOnce([1]);
+      mockCreateWorkflowExecution.mockImplementationOnce(async (execution) => {
+        mockGetWorkflowExecutionById.mockResolvedValue(execution);
+      });
+
+      const { setCustomTaskRunEventFields } = await runWith(
+        { definitionHash: computeDefinitionBinding({ yaml: boundYaml }) },
+        boundYaml,
+        {
+          definition: {
+            triggers: [{ type: 'scheduled', quota: { max: 1, window: '1d' } }],
+            steps: [{ name: 'log', type: 'console', with: { message: 'test' } }],
+            settings: { concurrency: { key: 'group-1', strategy: 'cancel-in-progress', max: 1 } },
+          },
+        }
+      );
+
+      expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({ workflowId, status: ExecutionStatus.SKIPPED }),
+        { refresh: false }
+      );
+      expect(mockCheckConcurrency).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'skipped', workflow_execution_id: expect.any(String) })
       );
     });
 
