@@ -47,6 +47,7 @@ jest.mock('@kbn/securitysolution-hook-utils', () => ({
 jest.mock('../../../shared_imports', () => ({
   UseField: ({ component: Component }: { component: React.ComponentType }) =>
     Component ? <Component /> : null,
+  useFormContext: () => ({ getFieldDefaultValue: () => undefined }),
 }));
 
 // Mock the form field to avoid deep osquery plugin dependencies

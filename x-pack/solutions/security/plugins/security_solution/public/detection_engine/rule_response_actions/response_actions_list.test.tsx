@@ -41,25 +41,47 @@ jest.mock('../../management/hooks/custom_scripts/use_get_custom_scripts', () => 
 jest.mock('../../common/hooks/use_experimental_features', () => ({
   useIsExperimentalFeatureEnabled: () => true,
 }));
-jest.mock('../../common/lib/kibana', () => ({
-  ...jest.requireActual('../../common/lib/kibana'),
-  useKibana: () => ({
-    services: { docLinks: { links: { securitySolution: { responseActions: '' } } } },
-  }),
-}));
-
-// The real osquery inner form comes from the osquery plugin. Like it, this one binds to the form at
-// the card's path, reads the form default value only when the card form tells it to
-// (`readDefaultValueOnForm`), and keeps its own state initialized once when it mounts, so a remount
-// would be visible.
-jest.mock('./osquery/osquery_response_action', () => {
+// The Osquery card renders its field only on a render after it mounts, usually the one after its
+// installation status request settles. The tests decide when that request settles.
+const mockOsqueryStatus = { settled: Promise.resolve() };
+jest.mock('../../common/lib/kibana', () => {
   const { useState, useEffect } = jest.requireActual('react');
-  const { UseField } = jest.requireActual('@kbn/es-ui-shared-plugin/static/forms/hook_form_lib');
+
+  const useFetchStatus = () => {
+    const [loading, setLoading] = useState(true);
+    useEffect(() => {
+      let isActive = true;
+      mockOsqueryStatus.settled.then(() => isActive && setLoading(false));
+      return () => {
+        isActive = false;
+      };
+    }, []);
+    return { loading, disabled: false, permissionDenied: false };
+  };
+
+  return {
+    ...jest.requireActual('../../common/lib/kibana'),
+    useKibana: () => ({
+      services: {
+        docLinks: { links: { securitySolution: { responseActions: '' } } },
+        osquery: { fetchInstallationStatus: useFetchStatus },
+        application: { capabilities: { osquery: { writeLiveQueries: true } } },
+      },
+    }),
+  };
+});
+
+jest.mock('../../common/hooks/use_upselling', () => ({ useUpsellingComponent: () => null }));
+
+// The real inner form comes from the osquery plugin. Like it, this one shows the query of its
+// field and keeps its own state initialized once when it mounts, so a remount would be visible.
+jest.mock('./osquery/osquery_response_action_form_field', () => {
+  const { useState, useEffect } = jest.requireActual('react');
 
   interface QueryFieldProps {
     field: { value?: { query: string }; setValue: (value: { query: string }) => void };
   }
-  const QueryField = ({ field }: QueryFieldProps) => {
+  const ResponseActionFormField = ({ field }: QueryFieldProps) => {
     const [query, setQuery] = useState(field.value?.query ?? '');
     useEffect(() => {
       mockMountedOsqueryBodies.push('osquery');
@@ -76,21 +98,7 @@ jest.mock('./osquery/osquery_response_action', () => {
     );
   };
 
-  return {
-    OsqueryResponseAction: ({
-      item,
-      readDefaultValueOnForm,
-    }: {
-      item: { path: string };
-      readDefaultValueOnForm: boolean;
-    }) => (
-      <UseField
-        path={`${item.path}.params`}
-        component={QueryField}
-        readDefaultValueOnForm={readDefaultValueOnForm}
-      />
-    ),
-  };
+  return { ResponseActionFormField };
 });
 
 const osquery = (query: string) => ({ actionTypeId: '.osquery', params: { query } });
@@ -220,6 +228,25 @@ describe('ResponseActionsList: removing a card', () => {
 
       expect(mockMountedOsqueryBodies).toEqual([]);
       expect(form.getFormData().responseActions).toEqual(expected);
+    });
+
+    it('keeps the Osquery query when a card above is removed before its field mounts', async () => {
+      let settleStatus = () => {};
+      mockOsqueryStatus.settled = new Promise((resolve) => {
+        settleStatus = resolve;
+      });
+      try {
+        renderCards([isolateWithComment, osquery('A')]);
+        await run();
+
+        await removeCard(0);
+        await run(settleStatus);
+
+        expect(screen.getByTestId('query')).toHaveValue('A');
+        expect(form.getFormData().responseActions).toEqual([osquery('A')]);
+      } finally {
+        mockOsqueryStatus.settled = Promise.resolve();
+      }
     });
   });
 
