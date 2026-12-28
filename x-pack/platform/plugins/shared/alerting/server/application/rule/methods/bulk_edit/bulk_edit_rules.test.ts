@@ -3579,6 +3579,21 @@ describe('bulkEdit()', () => {
       );
     });
 
+    test('rejects rrule schedules task manager can not run as intended', async () => {
+      await expect(
+        rulesClient.bulkEdit({
+          operations: [
+            {
+              field: 'schedule',
+              operation: 'set',
+              value: { rrule: { freq: 3, interval: 1, tzid: 'UTC', byminute: [30] } },
+            },
+          ],
+        })
+      ).rejects.toThrow('rRule byminute requires byhour');
+      expect(unsecuredSavedObjectsClient.bulkCreate).not.toHaveBeenCalled();
+    });
+
     test('does not credit back the schedule of rules that are not edited', async () => {
       mockCreatePointInTimeFinderAsInternalUser({
         saved_objects: [

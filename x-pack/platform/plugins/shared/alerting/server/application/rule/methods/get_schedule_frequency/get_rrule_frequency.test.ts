@@ -55,6 +55,16 @@ const mockRrules: Array<[string, Rrule, number]> = [
     2 / MINUTES_PER_MONTH,
   ],
   [
+    'monthly on the 31st, which 5 months skip',
+    mockRrule({ freq: Frequency.MONTHLY, bymonthday: [31] }),
+    7 / 12 / MINUTES_PER_MONTH,
+  ],
+  [
+    'monthly on the 29th and 30th, which February skips',
+    mockRrule({ freq: Frequency.MONTHLY, bymonthday: [29, 30] }),
+    (11.25 + 11) / 12 / MINUTES_PER_MONTH,
+  ],
+  [
     'monthly on the first monday',
     mockRrule({ freq: Frequency.MONTHLY, byweekday: ['+1MO'] }),
     1 / MINUTES_PER_MONTH,

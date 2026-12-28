@@ -19,6 +19,21 @@ const ORDINAL_WEEKDAY_REGEX = /^[+-]?\d/;
 
 const countOrOne = (values?: unknown[]) => (values?.length ? values.length : 1);
 
+// How many months a year have each day: 29 is missing in February 3 years out of 4, 30 in
+// February and 31 in the 5 months with 30 days. @kbn/rrule skips the months without the day.
+const getMonthsWithDay = (day: number) => {
+  if (day === 31) return 7;
+  if (day === 30) return 11;
+  if (day === 29) return 11.25;
+  return 12;
+};
+
+// Average number of days per month a bymonthday list runs on
+const getMonthDaysPerMonth = (bymonthday?: number[]) =>
+  bymonthday?.length
+    ? [...new Set(bymonthday)].reduce((total, day) => total + getMonthsWithDay(day) / 12, 0)
+    : 1;
+
 const getRunsPerDay = ({ byhour, byminute }: { byhour?: number[]; byminute?: number[] }) => {
   // Without byhour, a byminute repeats in every hour of the day
   const hours = byhour?.length ? byhour.length : byminute?.length ? HOURS_PER_DAY : 1;
@@ -56,7 +71,7 @@ export const getRruleFrequency = (rrule: Rrule): number => {
       if (weekdays.length) {
         return runsPerWeek(new Set(weekdays).size);
       }
-      return (countOrOne(rrule.bymonthday) * runsPerDay) / (MINUTES_PER_MONTH * interval);
+      return (getMonthDaysPerMonth(rrule.bymonthday) * runsPerDay) / (MINUTES_PER_MONTH * interval);
     default:
       return 0;
   }

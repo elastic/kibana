@@ -42,7 +42,11 @@ import type {
 } from './types';
 import type { RawRule, SanitizedRule } from '../../../../types';
 import { ruleNotifyWhen } from '../../constants';
-import { actionRequestSchema, systemActionRequestSchema } from '../../schemas';
+import {
+  actionRequestSchema,
+  systemActionRequestSchema,
+  validatedScheduleSchema,
+} from '../../schemas';
 import type { RuleParams, RuleDomain, RuleSnoozeSchedule } from '../../types';
 
 export const bulkEditFieldsToExcludeFromRevisionUpdates = new Set(['snoozeSchedule', 'apiKey']);
@@ -55,6 +59,8 @@ export async function bulkEditRules<Params extends RuleParams>(
   context: RulesClientContext,
   options: BulkEditOptions<Params>
 ): Promise<BulkEditResult<Params>> {
+  validateScheduleOperations(options.operations);
+
   const shouldInvalidateApiKeys = true;
   const auditAction = RuleAuditAction.BULK_EDIT;
   const requiredAuthOperation = WriteOperations.BulkEdit;
@@ -91,6 +97,20 @@ export async function bulkEditRules<Params extends RuleParams>(
   await bulkUpdateTaskSchedules(context, options.operations, result.rules);
 
   return result;
+}
+
+// The operations are not validated against their schema, so check the schedules like create and update do
+function validateScheduleOperations(operations: BulkEditOperation[]) {
+  for (const operation of operations) {
+    if (operation.field !== 'schedule') {
+      continue;
+    }
+    try {
+      validatedScheduleSchema.validate(operation.value);
+    } catch (error) {
+      throw Boom.badRequest(`Error validating bulk edit schedule - ${error.message}`);
+    }
+  }
 }
 
 async function bulkUpdateTaskSchedules<Params extends RuleParams>(
