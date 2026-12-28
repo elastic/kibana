@@ -147,7 +147,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@configcat/sdk": "1.1.0",
-    "@dagrejs/dagre": "3.1.4",
+    "@dagrejs/dagre": "3.1.5",
     "@elastic/apm-rum": "5.17.5",
     "@elastic/apm-rum-core": "5.25.3",
     "@elastic/apm-rum-react": "2.0.11",

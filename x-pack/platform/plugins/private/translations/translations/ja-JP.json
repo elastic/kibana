@@ -20427,7 +20427,6 @@
     "xpack.apm.helpMenu.upgradeAssistantLink": "アップグレードアシスタント",
     "xpack.apm.helpPopover.ariaLabel": "ヘルプ",
     "xpack.apm.helpPopover.popoverAriaLabel": "ヘルプ",
-    "xpack.apm.home.actionsMenu.actions": "アクション",
     "xpack.apm.home.alertsMenu.alerts": "アラート",
     "xpack.apm.home.alertsMenu.createAnomalyAlert": "異常ルールを作成",
     "xpack.apm.home.alertsMenu.createThresholdAlert": "しきい値ルールを作成",
