@@ -141616,6 +141616,18 @@ paths:
                     - united_kingdom
                   name: Example journey
                   type: browser
+              postSyntheticMonitorsRequestExample5:
+                description: Create an HTTP monitor that runs at 09:30 Kolkata time, Monday to Friday, from a private location.
+                summary: HTTP monitor with a cron schedule
+                value:
+                  name: Weekday morning check
+                  private_locations:
+                    - my_private_location
+                  schedule:
+                    cron: 30 9 * * 1-5
+                    timezone: Asia/Kolkata
+                  type: http
+                  url: https://example.com
             schema:
               $ref: '#/components/schemas/Kibana_HTTP_APIs_createMonitorRequest'
       responses:
@@ -148381,7 +148393,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Returns an HTML form for submitting external input to a paused waitForInput step. Does not resume the execution.
+        Redirects to the form for submitting external input to a paused waitForInput step. Does not resume the execution.
       operationId: get-workflows-executions-executionid-steps-stepid-resume-external-form
       parameters:
         - description: Workflow execution ID
@@ -148398,7 +148410,7 @@ paths:
           schema:
             maxLength: 128
             type: string
-        - description: The resume token authenticating this request.
+        - description: The resume token from the form link. Kibana checks whether the token is still valid when you follow the redirect.
           in: query
           name: token
           required: true
@@ -148406,16 +148418,13 @@ paths:
             maxLength: 128
             type: string
       responses:
-        '200':
-          content:
-            text/html:
-              examples:
-                externalResumeFormExample:
-                  description: Form page for external input submission
-                  value: <!DOCTYPE html><html><body><h1>Submit your response</h1><form method="POST"><button type="submit">Submit</button></form></body></html>
+        '302':
+          description: Redirects to the form app, which renders the form for submitting external input to a paused waitForInput step
+          headers:
+            Location:
+              description: The URL of the external input form. It includes the Kibana base path and the space prefix, if applicable. For example, `/s/marketing/forms/resume/{executionId}/{stepId}?token={resumeToken}`.
               schema:
                 type: string
-          description: HTML form page for submitting external input to a paused waitForInput step
       summary: Get the external input form for a paused workflow execution
       tags:
         - workflows
@@ -158328,7 +158337,22 @@ components:
             - title
         override:
           default: false
-          description: Override an existing data view if a data view with the provided title already exists.
+          description: |
+            When `true`, overwrites an existing data view instead of failing with a duplicate error.  
+            Kibana does this in two steps:  
+
+            1. It looks for a data view with the same name in the current space and deletes it from all spaces.  
+               The name is `data_view.name`, or `data_view.title` if the name is omitted or empty.  
+            2. It saves the new data view under `data_view.id`, overwriting any data view that has that ID.  
+               If you provide `data_view.namespaces`, the new data view goes in those spaces only, even if they don't include the current space.  
+               Otherwise, it goes in the current space. The one exception is an overwrite by ID where the existing data view has a different name: In this case the spaces are kept.  
+
+            If step 2 fails after step 1, Kibana doesn't restore the data view it deleted in step 1.  
+            If you don't provide `data_view.id`, Kibana generates a new one, and references to the old ID stop working.  
+            The name search covers only the current space. If the existing data view isn't in the current space and you don't provide `data_view.id`, the request creates a duplicate.  
+            If a data view with the provided ID already exists, it must be in at least one target space (data_view.namespaces if it is a non-empty list, or the current space if not). 
+            Otherwise, the request fails with a conflict error.  
+            To change which spaces a data view belongs to, [update its spaces](https://www.elastic.co/docs/api/kibana/operation/operation-post-spaces-update-objects-spaces) instead of using `override`.
           type: boolean
       required:
         - data_view
@@ -161312,11 +161336,19 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
@@ -161327,7 +161359,24 @@ components:
                 - unit
               title: Number and unit
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+            - additionalProperties: false
+              properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
+              required:
+                - cron
+              title: Cron
+              type: object
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When `cron` is set, `number` and `unit` are ignored and set to the longest gap between runs in minutes, for example `4320` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
@@ -162411,11 +162460,19 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
@@ -162426,7 +162483,24 @@ components:
                 - unit
               title: Number and unit
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+            - additionalProperties: false
+              properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
+              required:
+                - cron
+              title: Cron
+              type: object
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When `cron` is set, `number` and `unit` are ignored and set to the longest gap between runs in minutes, for example `4320` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.
         screenshots:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: 'The screenshot option: `on`, `off`, or `only-on-failure`. Defaults to `on`.'
@@ -166453,11 +166527,19 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
@@ -166468,7 +166550,24 @@ components:
                 - unit
               title: Number and unit
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+            - additionalProperties: false
+              properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
+              required:
+                - cron
+              title: Cron
+              type: object
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When `cron` is set, `number` and `unit` are ignored and set to the longest gap between runs in minutes, for example `4320` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.
         screenshots:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: 'The screenshot option: `on`, `off`, or `only-on-failure`. Defaults to `on`.'
@@ -169108,11 +169207,19 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
@@ -169123,7 +169230,24 @@ components:
                 - unit
               title: Number and unit
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+            - additionalProperties: false
+              properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
+              required:
+                - cron
+              title: Cron
+              type: object
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When `cron` is set, `number` and `unit` are ignored and set to the longest gap between runs in minutes, for example `4320` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
@@ -169326,11 +169450,19 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
@@ -169341,7 +169473,24 @@ components:
                 - unit
               title: Number and unit
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+            - additionalProperties: false
+              properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
+              required:
+                - cron
+              title: Cron
+              type: object
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When `cron` is set, `number` and `unit` are ignored and set to the longest gap between runs in minutes, for example `4320` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
@@ -190248,11 +190397,19 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
@@ -190263,7 +190420,24 @@ components:
                 - unit
               title: Number and unit
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+            - additionalProperties: false
+              properties:
+                cron:
+                  description: 'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.'
+                  maxLength: 100
+                  type: string
+                timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.
+                  maxLength: 64
+                  type: string
+              required:
+                - cron
+              title: Cron
+              type: object
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When `cron` is set, `number` and `unit` are ignored and set to the longest gap between runs in minutes, for example `4320` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.

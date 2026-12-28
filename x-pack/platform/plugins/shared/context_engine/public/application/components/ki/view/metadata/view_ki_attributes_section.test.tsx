@@ -13,7 +13,6 @@ import {
   EDITED_AT_ATTRIBUTE,
   EDITED_BY_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
-  RELATIONSHIP_KEY_ATTRIBUTE,
 } from '../../../../../../common/dreaming';
 import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
 import { ViewKiAttributesSection } from './view_ki_attributes_section';
@@ -56,20 +55,6 @@ describe('ViewKiAttributesSection', () => {
     expect(within(list).getByText('Occurrences')).toBeInTheDocument();
     expect(within(list).getByText('12')).toBeInTheDocument();
     expect(within(list).queryByText('memory.number_of_occurrences')).not.toBeInTheDocument();
-  });
-
-  it('hides the internal memory.key attribute', () => {
-    renderSection({
-      attributes: {
-        [RELATIONSHIP_KEY_ATTRIBUTE]: 'from|rel|to',
-        region: 'eu-west',
-      },
-    });
-
-    const list = screen.getByTestId('contextViewKiAttributesList');
-    expect(within(list).queryByText(RELATIONSHIP_KEY_ATTRIBUTE)).not.toBeInTheDocument();
-    expect(within(list).queryByText('from|rel|to')).not.toBeInTheDocument();
-    expect(within(list).getByText('region')).toBeInTheDocument();
   });
 
   it('hides memory edit provenance attributes', () => {

@@ -6,6 +6,7 @@
  */
 
 import { DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS } from '../../common/locator';
+import { journeyUrlQueryProps } from './journey_url_query';
 import { overviewQueryProps } from './overview_filters_query';
 import { sessionsListQueryRt } from './sessions_list_query';
 
@@ -19,6 +20,10 @@ describe('the query keys of the locator', () => {
   it('include every param of the Overview and of the Sessions list', () => {
     expect(locatorKeys).toEqual(expect.arrayContaining(Object.keys(overviewQueryProps)));
     expect(locatorKeys).toEqual(expect.arrayContaining(Object.keys(sessionsListQueryRt.props)));
+  });
+
+  it("include every param of the Journeys tab, its table's included", () => {
+    expect(locatorKeys).toEqual(expect.arrayContaining(Object.keys(journeyUrlQueryProps)));
   });
 
   it('include the Errors and Network selections', () => {

@@ -60,9 +60,15 @@ const answered = (turnId: string, text: string, endedAt?: string): SessionTurn =
   };
 };
 
-const position = (turnId: string, eventId: string, savedAt = '2026-11-16T09:00:00.000Z') => ({
+const position = (
+  turnId: string,
+  eventId: string,
+  savedAt = '2026-11-16T09:00:00.000Z',
+  seq = 0
+) => ({
   savedAt,
   sessionId: 'session-1',
+  seq,
   eventId,
   turnId,
 });
@@ -125,7 +131,7 @@ describe('buildTurnTranscript', () => {
 describe('the read cursor', () => {
   it('fits a cursor and a turn reference at the largest ids in the step schemas', () => {
     const id = 'x'.repeat(256);
-    const cursor = encodeAfter({ sessionId: id, eventId: id });
+    const cursor = encodeAfter({ sessionId: id, seq: Number.MAX_SAFE_INTEGER, eventId: id });
 
     expect(
       readSessionTranscriptsInputSchema.safeParse({
@@ -143,13 +149,21 @@ describe('the read cursor', () => {
   });
 
   it('round-trips an event, and rejects anything else', () => {
-    expect(decodeAfter(encodeAfter({ sessionId: 's"1', eventId: 'e|1' }))).toEqual({
+    expect(decodeAfter(encodeAfter({ sessionId: 's"1', seq: 12, eventId: 'e|1' }))).toEqual({
       sessionId: 's"1',
+      seq: 12,
       eventId: 'e|1',
     });
     expect(decodeAfter('not json')).toBeUndefined();
     expect(decodeAfter('["only-one"]')).toBeUndefined();
     expect(decodeAfter('[1,2]')).toBeUndefined();
+    expect(decodeAfter('["s","1","e"]')).toBeUndefined();
+    expect(decodeAfter('["s",1.5,"e"]')).toBeUndefined();
+    expect(decodeAfter('["s",1,"e","x"]')).toBeUndefined();
+  });
+
+  it('reads a cursor saved without a seq as the start of its session', () => {
+    expect(decodeAfter('["s","e-5"]')).toEqual({ sessionId: 's', seq: -1, eventId: '' });
   });
 });
 
@@ -190,14 +204,14 @@ describe('readSessionTranscripts', () => {
 
     const result = await readSessionTranscripts({
       ...params,
-      after: encodeAfter({ sessionId: 'session-1', eventId: 'e-0' }),
+      after: encodeAfter({ sessionId: 'session-1', seq: 0, eventId: 'e-0' }),
     });
 
     expect(listEvents).toHaveBeenCalledWith({
       space: 'team-a',
       aiIndexId: 'support',
       since: params.since,
-      after: { sessionId: 'session-1', eventId: 'e-0' },
+      after: { sessionId: 'session-1', seq: 0, eventId: 'e-0' },
       until: params.until,
       size: 100,
     });
@@ -316,9 +330,28 @@ describe('readSessionTranscripts', () => {
     expect(result.resume_from).toBe('2026-11-16T09:01:00.000Z');
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'turn-1-a',
     });
   });
+
+  it.each([12, -1])(
+    'keeps the seq of the event it stopped after in the cursor: %d',
+    async (seq) => {
+      given(
+        [position('turn-1', 'turn-1-u', '2026-11-16T09:00:00.000Z', seq)],
+        [turnOf('turn-1', 'hello')]
+      );
+
+      const result = await readSessionTranscripts({ ...params, size: 1 });
+
+      expect(decodeAfter(result.resume_after ?? '')).toEqual({
+        sessionId: 'session-1',
+        seq,
+        eventId: 'turn-1-u',
+      });
+    }
+  );
 
   it('stops before the first event of a turn the token budget left out, and always reads one turn', async () => {
     given(
@@ -336,6 +369,7 @@ describe('readSessionTranscripts', () => {
     expect(result.resume_from).toBe('2026-11-16T09:00:00.000Z');
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'turn-1-u',
     });
   });
@@ -375,6 +409,7 @@ describe('readSessionTranscripts', () => {
     expect(result.resume_from).toBe('2026-11-16T09:02:00.000Z');
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'turn-3-u',
     });
   });
@@ -398,6 +433,7 @@ describe('readSessionTranscripts', () => {
     expect(result.memories.map(({ id }) => id)).toEqual(['session:session-1/turn-a']);
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'b-2',
     });
   });
@@ -422,6 +458,7 @@ describe('readSessionTranscripts', () => {
     expect(result.memories.map(({ id }) => id)).toEqual(['session:session-1/turn-c']);
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'c-1',
     });
   });
@@ -454,7 +491,7 @@ describe('readSessionTranscripts', () => {
   });
 
   it('reads nothing, keeping the cursor, when the window is empty', async () => {
-    const after = encodeAfter({ sessionId: 'session-1', eventId: 'e-0' });
+    const after = encodeAfter({ sessionId: 'session-1', seq: 0, eventId: 'e-0' });
 
     await expect(
       readSessionTranscripts({ ...params, since: params.until, after })

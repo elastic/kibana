@@ -36,13 +36,13 @@ describe('useKiViewMode', () => {
   });
 
   it('pushes the graph mode and drops the selected document', () => {
-    const { history, result } = renderViewMode('/ai_index/a/knowledge_documents/idx?doc=x');
+    const { history, result } = renderViewMode('/ai_index/a/knowledge_documents?doc=x');
 
     act(() => result.current.setViewMode('graph'));
 
     expect(history.length).toBe(2);
     expect(history.action).toBe('PUSH');
-    expect(history.location.pathname).toBe('/ai_index/a/knowledge_documents/idx');
+    expect(history.location.pathname).toBe('/ai_index/a/knowledge_documents');
     expect(history.location.search).toBe('?mode=graph');
     expect(result.current.viewMode).toBe('graph');
   });
