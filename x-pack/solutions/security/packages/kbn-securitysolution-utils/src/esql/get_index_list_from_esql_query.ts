@@ -6,11 +6,16 @@
  */
 
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
+import { getIndexListFromEqlSourceQuery, isEqlSourceQuery } from './eql_source_command';
 
 /**
  * parses ES|QL query and returns array of indices
  */
 export const getIndexListFromEsqlQuery = (query: string | undefined): string[] => {
+  if (isEqlSourceQuery(query)) {
+    return getIndexListFromEqlSourceQuery(query);
+  }
+
   try {
     const indexString = getIndexPatternFromESQLQuery(query);
 

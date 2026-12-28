@@ -21,6 +21,7 @@ export * from './get_simple_rule_output';
 export * from './get_simple_rule_update';
 export * from './get_threshold_rule_for_alert_testing';
 export * from './get_rule_actions';
+export * from './get_eql_command_rule_for_alert_testing';
 export * from './get_eql_rule_for_alert_testing';
 export * from './get_simple_preview_rule';
 export * from './get_simple_rule_preview_output';

@@ -10,3 +10,4 @@ export * from './get_index_list_from_esql_query';
 export * from './inject_metadata_id';
 export * from './parse_esql_query';
 export * from './get_mv_expand_fields';
+export * from './eql_source_command';

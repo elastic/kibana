@@ -12,5 +12,7 @@ export default function ({ loadTestFile }: FtrProviderContext) {
     loadTestFile(require.resolve('./esql'));
     loadTestFile(require.resolve('./esql_suppression'));
     loadTestFile(require.resolve('./esql_metrics'));
+    loadTestFile(require.resolve('./esql_eql_command'));
+    loadTestFile(require.resolve('./esql_eql_command_suppression'));
   });
 }
