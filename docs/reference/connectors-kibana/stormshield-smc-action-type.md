@@ -9,12 +9,12 @@ applies_to:
 
 # Stormshield Management Center (SMC) connector [stormshield-smc-action-type]
 
-The Stormshield Management Center (SMC) connector blocks addresses on the Stormshield Network Security (SNS) firewalls that an SMC server manages. It creates host objects, adds and removes the members of object groups, creates and deletes filter rules, and deploys the configuration to the firewalls you choose. It also reads the firewalls, their folders, the network objects, the filter rules, and the state of the last deployment. It uses the [SMC public API](https://documentation.stormshield.eu/SMC/v3/en/Content/API_doc/index.htm).
+The Stormshield Management Center (SMC) connector blocks addresses on the Stormshield Network Security (SNS) firewalls that an SMC server manages. It creates host objects, adds and removes the members of object groups, creates and deletes filter rules, and deploys the configuration to the firewalls you select. It also reads the firewalls, their folders, the network objects, the filter rules, and the state of the last deployment. It uses the [SMC public API](https://documentation.stormshield.eu/SMC/v3/en/Content/API_doc/index.htm).
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data.
 
 ::::{warning}
-`deployConfiguration` changes live firewalls and can interrupt traffic. It sends every pending change for the firewalls you choose, including the changes of other SMC administrators.
+`deployConfiguration` changes live firewalls and can interrupt traffic. It sends every pending change for the firewalls you select, including the changes of other SMC administrators.
 ::::
 
 ## Prerequisites [stormshield-smc-prerequisites]
