@@ -41,10 +41,12 @@ interface EsqlResponse {
  *     with zero TOOL spans (seen in the sibling suite, whose step forks the
  *     same way).
  *
- * Zero TOOL spans across BOTH stages is NOT a score: it means neither join
- * reached the agent's spans, so the run is scored N/A rather than a false 0
- * (STATS COUNT(*) always returns a row — an unmeasured trace otherwise reads
- * as a confident zero).
+ * Zero TOOL spans across BOTH stages is a 0 only when the run itself is
+ * indexed: a join reaches the finished agent run (its `invoke_agent` CHAIN span,
+ * which ends after every tool call) and its model calls, and a recount after
+ * that still finds no TOOL span. Otherwise the run is scored N/A rather than a
+ * false 0 (STATS COUNT(*) always returns a row — an unmeasured trace otherwise
+ * reads as a confident zero), as it is when any lookup fails.
  *
  * Two further ways a 0 would be dishonest, both reported as N/A instead:
  *  - the stack's Agent Builder catalog does not carry the graded tool (or its
@@ -146,6 +148,65 @@ export function createToolRoutingEvaluator({
     return { total, required: required ?? 0 };
   };
 
+  /** True when this join reaches the agent run as a whole, not only its first spans. */
+  const reachesFinishedRun = async (where: string): Promise<boolean> => {
+    const response = (await traceEsClient.esql.query({
+      query: `FROM traces-*\n| WHERE ${where}\n| STATS agent_runs = COUNT(CASE(attributes.elastic.inference.span.kind == "CHAIN" AND attributes.gen_ai.operation.name == "invoke_agent", 1, NULL)),\n  model_calls = COUNT(CASE(attributes.gen_ai.operation.name == "chat", 1, NULL))`,
+    })) as unknown as EsqlResponse;
+    const count = (name: string) =>
+      Number(response.values?.[0]?.[response.columns.findIndex((c) => c.name === name)] ?? 0);
+    return count('agent_runs') > 0 && count('model_calls') > 0;
+  };
+
+  interface CallLookup {
+    joined?: string;
+    uncalled?: { clause: string; total: number };
+    joinFailed: boolean;
+  }
+
+  const errorMessage = (error: unknown): string =>
+    error instanceof Error ? error.message : String(error);
+
+  const findCall = async (clauses: Array<{ name: string; where: string }>): Promise<CallLookup> => {
+    let uncalled: CallLookup['uncalled'];
+    let joinFailed = false;
+    for (const clause of clauses) {
+      try {
+        const counts = await countToolSpans(clause.where);
+        if (counts && counts.required > 0) return { joined: clause.name, joinFailed };
+
+        // Another join key may still carry the call, so decide on 0 after trying all.
+        uncalled ??= counts && { clause: clause.name, total: counts.total };
+      } catch (error) {
+        joinFailed = true;
+        log.debug(`Tool Routing ${clause.name} join failed: ${errorMessage(error)}`);
+      }
+    }
+    return { uncalled, joinFailed };
+  };
+
+  /** No TOOL span at all reads as "called nothing" only once the finished run is indexed. */
+  const lookUpCall = async (
+    clauses: Array<{ name: string; where: string }>
+  ): Promise<CallLookup> => {
+    const first = await findCall(clauses);
+    if (first.joined || first.uncalled || first.joinFailed) return first;
+
+    for (const clause of clauses) {
+      try {
+        if (await reachesFinishedRun(clause.where)) {
+          // Recount: the tool spans may have landed since the first read.
+          const second = await findCall(clauses);
+          if (second.joined || second.joinFailed) return second;
+          return { ...second, uncalled: second.uncalled ?? { clause: clause.name, total: 0 } };
+        }
+      } catch (error) {
+        log.debug(`Tool Routing ${clause.name} run lookup failed: ${errorMessage(error)}`);
+      }
+    }
+    return first;
+  };
+
   return {
     direction: 'maximize',
     name: 'Tool Routing',
@@ -167,31 +228,17 @@ export function createToolRoutingEvaluator({
       }
 
       // Stages, in order, using the shared join clauses.
-      let uncalled: { clause: string; total: number } | undefined;
-      let joinFailed = false;
-      for (const clause of toolSpanJoinClauses({ traceId, conversationId })) {
-        try {
-          const counts = await countToolSpans(clause.where);
-          if (counts && counts.required > 0) {
-            return {
-              score: 1,
-              label: undefined,
-              explanation: `joined on ${clause.name}`,
-              metadata: undefined,
-            };
-          }
-
-          // Another join key may still carry the call, so decide on 0 after trying all.
-          uncalled ??= counts && { clause: clause.name, total: counts.total };
-        } catch (error) {
-          joinFailed = true;
-          log.debug(
-            `Tool Routing ${clause.name} join failed: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-        }
+      const clauses = toolSpanJoinClauses({ traceId, conversationId });
+      const lookup = await lookUpCall(clauses);
+      if (lookup.joined) {
+        return {
+          score: 1,
+          label: undefined,
+          explanation: `joined on ${lookup.joined}`,
+          metadata: undefined,
+        };
       }
+      const { uncalled, joinFailed } = lookup;
 
       if (uncalled && joinFailed) {
         return {

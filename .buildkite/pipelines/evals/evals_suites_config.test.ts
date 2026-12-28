@@ -525,5 +525,16 @@ describe('weekly rule tuning step', () => {
 
     expect(step?.env?.EVAL_AGENT_DISK_SIZE_GB).toBe('130');
     expect(step?.agents).not.toHaveProperty('diskSizeGb');
+    // An hours-long run has no checkpoint, so its per-model steps are not preemptible.
+    expect(step?.env?.EVAL_PREEMPTIBLE).toBe('0');
+  });
+
+  it('leaves the hours-long suite out of `evals:all`', () => {
+    const config = JSON.parse(
+      Fs.readFileSync(Path.join(__dirname, 'evals.suites.json'), 'utf-8')
+    ) as { suites: Array<{ id: string; excludeFromEvalsAll?: boolean }> };
+    const suite = config.suites.find(({ id }) => id === 'detection-watch-rule-tuning');
+
+    expect(suite?.excludeFromEvalsAll).toBe(true);
   });
 });

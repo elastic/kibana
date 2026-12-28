@@ -5,12 +5,14 @@
  * 2.0.
  */
 
-import { createTuningQualityJudge } from './judge';
+import { createTuningQualityJudge, type JudgeFailure } from './judge';
+import { assertRunMeasured } from './run_measured';
 
 const run = async (output: Record<string, unknown>) => {
   const evaluate = jest.fn(async (_args: unknown) => ({ score: 1 }));
   const judge = createTuningQualityJudge({
     base: { name: 'criteria', kind: 'LLM', direction: 'maximize', evaluate } as never,
+    onFailure: jest.fn(),
     evidenceFor: (fixtureId) => ({ fixtureQuery: `q-of-${fixtureId.length}`, alerts: ['host-a'] }),
   });
   const result = await judge.evaluate({
@@ -51,5 +53,37 @@ describe('TuningQuality judge input', () => {
     expect(result.score).toBe(0);
     expect(result.label).toBe('no-proposal');
     expect(evaluate).not.toHaveBeenCalled();
+  });
+});
+
+describe('TuningQuality judge failure', () => {
+  it('reports no score, never 0, and fails the run naming the fixture and judge', async () => {
+    const failures: JudgeFailure[] = [];
+    const judge = createTuningQualityJudge({
+      base: {
+        name: 'criteria',
+        kind: 'LLM',
+        direction: 'maximize',
+        evaluate: async () => {
+          throw new Error('judge 500 for api_key=abc123secret');
+        },
+      } as never,
+      evidenceFor: () => ({}),
+      onFailure: (failure) => failures.push(failure),
+    });
+
+    const result = await judge.evaluate({
+      input: { fixtureId: 'fp-overbroad-query' },
+      output: { change_type: 'query', summary: 's' } as never,
+      expected: {},
+      metadata: {},
+    });
+
+    expect(result.score).toBeNull();
+    expect(result.explanation).toContain('[redacted]');
+    expect(result.explanation).not.toContain('abc123secret');
+    expect(() =>
+      assertRunMeasured([{ fixtureId: 'fp-overbroad-query', change_type: 'query' }], failures)
+    ).toThrow(/TuningQuality on fp-overbroad-query: judge 500/);
   });
 });

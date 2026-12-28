@@ -25,9 +25,10 @@ import { servers as ruleCreationConfig } from '../../evals_detection_watch_rule_
  * route is wrapped in `withAlertZeroEnabled`, which 404s while that per-space setting is off
  * (its default). The override covers every space, including per-space worker cells.
  *
- * `withAlertZeroEnabled` also 404s outside a Security solution space (#300822), and a stateful
- * stack creates its Default space with no solution. `xpack.spaces.defaultSolution=security`
- * makes the Default space a Security space when it is created at boot.
+ * `withAlertZeroEnabled` also 404s in a space set to another solution view (#300822); a space with
+ * no solution, a Classic space and a Security space are all supported.
+ * `xpack.spaces.defaultSolution=security` makes the Default space a Security space when it is
+ * created at boot.
  *
  * Service accounts must be enabled: since #295215 `withAlertZeroEnabled` answers every route with
  * 503 "AlertZero dependencies are unavailable" without them, and the suite binds the worker to one.

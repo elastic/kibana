@@ -7,19 +7,30 @@
 
 import type { Evaluator } from '@kbn/evals';
 import { unmeasuredResult } from './evaluators';
-import type { RuleTuningVerdict } from './workflow_task';
+import { redactCredentials, type RuleTuningVerdict } from './workflow_task';
+
+export interface JudgeFailure {
+  fixtureId: string;
+  judge: string;
+  reason: string;
+}
 
 /**
  * The criteria evaluator writes the whole input, output and metadata of an example into the
  * judge prompt. This hands it the seeded evidence and the proposal only, so the judge can check
  * the rationale against the data and cannot see the expected answer.
+ *
+ * A judge call that throws yields no score and is handed to `onFailure`, so the other examples
+ * still run and `assertRunMeasured` fails the run at the end.
  */
 export const createTuningQualityJudge = ({
   base,
   evidenceFor,
+  onFailure,
 }: {
   base: Evaluator;
   evidenceFor: (fixtureId: string) => unknown;
+  onFailure: (failure: JudgeFailure) => void;
 }): Evaluator => ({
   ...base,
   name: 'TuningQuality',
@@ -36,11 +47,18 @@ export const createTuningQualityJudge = ({
         explanation: missingProposal ?? 'The run produced no proposal to judge',
       };
     }
-    return base.evaluate({
-      input: evidenceFor((input as { fixtureId: string }).fixtureId) as Record<string, unknown>,
-      output: proposal,
-      expected: null,
-      metadata: {},
-    });
+    const { fixtureId } = input as { fixtureId: string };
+    try {
+      return await base.evaluate({
+        input: evidenceFor(fixtureId) as Record<string, unknown>,
+        output: proposal,
+        expected: null,
+        metadata: {},
+      });
+    } catch (error) {
+      const reason = redactCredentials(error instanceof Error ? error.message : String(error));
+      onFailure({ fixtureId, judge: 'TuningQuality', reason });
+      return { score: null, label: 'judge-failed', explanation: reason };
+    }
   },
 });

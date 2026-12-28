@@ -158,6 +158,43 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.explanation).toContain('NO TOOL spans at all');
   });
 
+  const runSpans = (agentRuns: number, modelCalls: number) => ({
+    columns: [
+      { name: 'agent_runs', type: 'long' },
+      { name: 'model_calls', type: 'long' },
+    ],
+    values: [[agentRuns, modelCalls]] as Array<Array<number | string | null>>,
+  });
+
+  it('scores 0 when the finished agent run is indexed and made no tool call', async () => {
+    const client = esWith((q) => (q.includes('agent_runs') ? runSpans(1, 2) : counts(0, 0)));
+    const res = await evaluateWith(client, result());
+    expect(res.score).toBe(0);
+  });
+
+  it.each([
+    ['the agent span is not indexed yet', 0, 2],
+    ['no model call is indexed', 1, 0],
+  ])('is unmeasured when %s', async (_, agentRuns, modelCalls) => {
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) return runSpans(agentRuns, modelCalls);
+      return q.includes('STATS tool_spans') ? spans(0) : counts(0, 0);
+    });
+    expect((await evaluateWith(client, result())).score).toBeNull();
+  });
+
+  it.each(['agent_runs', 'tool_calls'])('is unmeasured when a %s lookup fails', async (column) => {
+    const client = esWith((q) => {
+      // The run lookup fails on every key; the tool count fails on the second key only.
+      if (q.includes(column) && (column === 'agent_runs' || q.includes('conversation.id'))) {
+        throw new Error('es down');
+      }
+      if (q.includes('agent_runs')) return runSpans(1, 2);
+      return q.includes('STATS tool_spans') ? spans(0) : counts(0, 0);
+    });
+    expect((await evaluateWith(client, result())).score).toBeNull();
+  });
+
   it('diagnoses attribute drift when the cluster has spans that do not match', async () => {
     const client = esWith((q) => (q.includes('STATS tool_spans') ? spans(57) : counts(0, 0)));
     const res = await evaluateWith(client, result());

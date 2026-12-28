@@ -73,6 +73,7 @@ const args = (output: unknown) =>
   }) as never;
 
 const judge = createTuningQualityJudge({
+  onFailure: jest.fn(),
   base: {
     name: 'criteria',
     kind: 'LLM',

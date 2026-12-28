@@ -207,6 +207,15 @@ describe('rule-tuning coverage characterization', () => {
     expect(operators).toEqual(new Set(Object.keys(EXCEPTION_OPERATOR_PAYLOAD)));
   });
 
+  it('characterizes the majority label of the uncontested subset, which has no risk_score', () => {
+    const uncontested = [...goldenLabels()].filter(
+      ([id]) => !UNCONTESTED_EXCLUDED_FIXTURE_IDS.includes(id)
+    );
+    expect(uncontested).toHaveLength(27);
+    expect(uncontested.filter(([, label]) => label === 'exception')).toHaveLength(17);
+    expect(uncontested.filter(([, label]) => label === 'risk_score')).toHaveLength(0);
+  });
+
   it('characterizes the golden label contract of all fixtures', () => {
     // Labels are PRELIMINARY until validated on the live stack; pin the mapping so any
     // further relabel is a deliberate, reviewed decision. `exception` is the majority class

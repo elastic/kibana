@@ -65,7 +65,7 @@ import { type ChangeType } from '../src/constants';
 import { assertInvestigateRuleCatalogState } from '../src/agent_builder_catalog';
 import { ensureAlertsIndexReady } from '../src/alerts_index';
 import { datasetNameFor, selectFixtures } from '../src/fixture_selection';
-import { createTuningQualityJudge } from '../src/judge';
+import { createTuningQualityJudge, type JudgeFailure } from '../src/judge';
 import { assertRunMeasured, measureExample, type FixtureVerdict } from '../src/run_measured';
 import { assertWorkflowModelMatches, type ConnectorLike } from '../src/model_attribution';
 import { seedRuleAndFpAlerts, cleanupSeededArtifacts, seededEvidence } from './seed_fp_cluster';
@@ -493,7 +493,9 @@ evaluate.describe(
         // The LLM judge is reported as `TuningQuality`: the per-evaluator summary keys its
         // reliability lines by evaluator name, and the criteria evaluator's default name
         // (`criteria`) does not say which judge produced the score.
+        const judgeFailures: JudgeFailure[] = [];
         const tuningQualityJudge = createTuningQualityJudge({
+          onFailure: (failure) => judgeFailures.push(failure),
           base: evaluators.criteria(SUMMARY_CRITERIA),
           evidenceFor: (fixtureId) => {
             const fixture = TUNING_FIXTURES.find((f) => f.id === fixtureId);
@@ -588,7 +590,7 @@ evaluate.describe(
         );
 
         logRunSummary({ sink: scoreSink, datasetName, log });
-        assertRunMeasured(verdicts);
+        assertRunMeasured(verdicts, judgeFailures);
       }
     );
 

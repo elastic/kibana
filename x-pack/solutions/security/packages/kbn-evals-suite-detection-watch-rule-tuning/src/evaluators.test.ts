@@ -548,7 +548,7 @@ describe('rule-tuning evaluators', () => {
 });
 
 describe('isWaitingStepNotReady', () => {
-  // The resume route rejects with this 409 when the execution has reached waiting_for_input but
+  // The resume is refused with this message when the execution has reached waiting_for_input but
   // its waiting step row is not queryable yet. Retrying through it is correct; treating it as a
   // hard failure killed a 39-fixture run on fixture 8.
   const raceError = new Error(

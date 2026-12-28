@@ -354,6 +354,8 @@ steps:
           # Keep in sync with `weeklyEisModelGroups` for detection-watch-rule-tuning in evals.suites.json.
           EVAL_MODEL_GROUPS: 'eis/openai-gpt-6.2-sol'
           EVAL_SERVER_CONFIG_SET: 'evals_detection_watch_rule_tuning'
+          # An hours-long run with no checkpoint: a preempted agent would restart it from zero.
+          EVAL_PREEMPTIBLE: '0'
           # The per-model steps read this; they do not inherit this step's agent block.
           EVAL_AGENT_DISK_SIZE_GB: '130'
         timeout_in_minutes: 60

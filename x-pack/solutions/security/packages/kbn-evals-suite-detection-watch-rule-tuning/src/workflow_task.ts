@@ -210,13 +210,14 @@ export const isReviewAtApprovalGate = async ({
 };
 
 /**
- * True for the 409 the resume route returns when an execution has reached `waiting_for_input`
+ * True for the error approve|dismiss returns when an execution has reached `waiting_for_input`
  * but its waiting STEP row is not queryable yet.
  *
  * `resumeWorkflowExecution` resolves the waiting step via `getWaitingStepExecutionId` and
  * rejects with `is in status "waiting step not found" but expected "waiting_for_input"` when
  * that lookup comes back empty. That is a read-after-write race the harness should re-poll
- * through, not a real conflict — so this stays narrow. An "already responded to" 409 (a genuine
+ * through, not a real conflict — so this stays narrow. It arrives as a 500 carrying that message,
+ * and the proposal's release is reverted. An "already responded to" refusal (a genuine
  * double-approval) does NOT match and still fails the run.
  */
 export const isWaitingStepNotReady = (error: unknown): boolean =>
@@ -516,10 +517,8 @@ export const decideReviewProposal = async ({
       }
     );
   } catch (error) {
-    if (!isGateNotParkedYet(error)) throw error;
-    log.info(
-      `Proposal ${proposalId} gate has not parked yet (execution still running); retrying after ${pollIntervalMs}ms`
-    );
+    if (!isGateNotParkedYet(error) && !isWaitingStepNotReady(error)) throw error;
+    log.info(`Proposal ${proposalId} gate has not parked yet; retrying after ${pollIntervalMs}ms`);
     await sleep(pollIntervalMs);
     return false;
   }

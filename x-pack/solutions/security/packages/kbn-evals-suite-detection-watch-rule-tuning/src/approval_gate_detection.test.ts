@@ -7,6 +7,7 @@
 
 import type { HttpHandler } from '@kbn/core/public';
 import { ExecutionStatus } from '@kbn/workflows';
+import { WorkflowExecutionInvalidStatusError } from '@kbn/workflows/common/errors';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { REVIEW_INVESTIGATION_CONVERSATION_KEY, REVIEW_INVESTIGATION_STEP_ID } from './constants';
 import { decideReviewProposal, isReviewAtApprovalGate } from './workflow_task';
@@ -129,6 +130,34 @@ describe('decideReviewProposal', () => {
     await expect(decide(fetchApproveFailing(conflict('completed')))).rejects.toThrow(
       /not waiting for input \(status: completed\)/
     );
+  });
+
+  // The resume call's own error, in the shape the route and the kbnClient hand it to the suite.
+  const refusedResume = (currentStatus: string) => {
+    const { message } = new WorkflowExecutionInvalidStatusError(
+      'e1',
+      currentStatus,
+      'waiting_for_input'
+    );
+    const body = JSON.stringify({ statusCode: 500, error: 'Internal Server Error', message });
+    return new Error(
+      `[POST http://localhost:5620/internal/proposals/p1/approve] 500 Internal Server Error -- ${body}`
+    );
+  };
+
+  it('reports "not decided yet" when the waiting step is not queryable yet', async () => {
+    await expect(
+      decide(fetchApproveFailing(refusedResume('waiting step not found')))
+    ).resolves.toBe(false);
+  });
+
+  it.each([
+    refusedResume('already responded to or no longer waiting for input'),
+    new Error('409 Conflict -- {"message":"Proposal [p1] can no longer be decided: it expired"}'),
+    new Error('409 Conflict -- {"message":"Proposal [p1] is already being decided"}'),
+    new Error('409 Conflict -- {"message":"Proposal [p1] was modified since it was rendered"}'),
+  ])('still throws on %s', async (error) => {
+    await expect(decide(fetchApproveFailing(error))).rejects.toBe(error);
   });
 
   it('returns true once the approve call lands', async () => {
