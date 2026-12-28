@@ -49,3 +49,19 @@ export async function createApmSourceMap({
     body: doc,
   });
 }
+
+export async function getApmSourceMapFleetId({
+  internalESClient,
+  ...sourceMapIdParams
+}: {
+  internalESClient: ElasticsearchClient;
+  bundleFilepath: string;
+  serviceName: string;
+  serviceVersion: string;
+}): Promise<string | undefined> {
+  const res = await internalESClient.get<Pick<ApmSourceMap, 'fleet_id'>>(
+    { index: APM_SOURCE_MAP_INDEX, id: getSourceMapId(sourceMapIdParams), _source: ['fleet_id'] },
+    { ignore: [404] }
+  );
+  return res._source?.fleet_id;
+}

@@ -1,0 +1,106 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import FormData from 'form-data';
+import { tags } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/api';
+import { apiTest, COMMON_HEADERS } from '../../fixtures';
+
+const OTHER_SPACE_ID = 'apm-source-maps-other-space';
+const OTHER_SPACE_PATH = `s/${OTHER_SPACE_ID}/`;
+const SOURCE_MAPS_API = 'api/apm/sourcemaps';
+
+const getSourceMapForm = (): { buffer: Buffer; headers: Record<string, string> } => {
+  const formData = new FormData();
+  formData.append('service_name', 'source-maps-spaces');
+  formData.append('service_version', '1.0.0');
+  formData.append('bundle_filepath', 'bar');
+  formData.append(
+    'sourcemap',
+    JSON.stringify({ version: 3, sources: ['foo.js'], sourcesContent: ['foo'], mappings: 'AAAA' })
+  );
+  return { buffer: formData.getBuffer(), headers: formData.getHeaders() };
+};
+
+apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, () => {
+  let defaultSpaceHeaders: Record<string, string>;
+  let otherSpaceHeaders: Record<string, string>;
+  let sourceMapId: string;
+
+  apiTest.beforeAll(async ({ apiClient, apiServices, requestAuth }) => {
+    await apiServices.spaces.create({ id: OTHER_SPACE_ID });
+
+    const [defaultSpaceHeader, otherSpaceHeader] = await Promise.all(
+      ['default', OTHER_SPACE_ID].map(async (spaceId) => {
+        const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole({
+          elasticsearch: { cluster: [], indices: [] },
+          kibana: [{ base: [], feature: { apm: ['all'] }, spaces: [spaceId] }],
+        });
+        return { ...COMMON_HEADERS, 'elastic-api-version': '2023-10-31', ...apiKeyHeader };
+      })
+    );
+    defaultSpaceHeaders = defaultSpaceHeader;
+    otherSpaceHeaders = otherSpaceHeader;
+
+    const { buffer, headers } = getSourceMapForm();
+    const response = await apiClient.post(SOURCE_MAPS_API, {
+      headers: { ...defaultSpaceHeaders, ...headers },
+      body: buffer,
+      responseType: 'json',
+    });
+    expect(response).toHaveStatusCode(200);
+    sourceMapId = response.body.id;
+  });
+
+  apiTest.afterAll(async ({ apiClient, apiServices }) => {
+    await apiClient.delete(`${SOURCE_MAPS_API}/${encodeURIComponent(sourceMapId)}`, {
+      headers: defaultSpaceHeaders,
+    });
+    await apiServices.spaces.delete(OTHER_SPACE_ID);
+  });
+
+  apiTest('lists a source map only in the space it was uploaded in', async ({ apiClient }) => {
+    const defaultSpaceResponse = await apiClient.get(SOURCE_MAPS_API, {
+      headers: defaultSpaceHeaders,
+      responseType: 'json',
+    });
+    const otherSpaceResponse = await apiClient.get(`${OTHER_SPACE_PATH}${SOURCE_MAPS_API}`, {
+      headers: otherSpaceHeaders,
+      responseType: 'json',
+    });
+
+    expect(defaultSpaceResponse.body.artifacts.map(({ id }: { id: string }) => id)).toContain(
+      sourceMapId
+    );
+    expect(otherSpaceResponse).toHaveStatusCode(200);
+    expect(otherSpaceResponse.body).toStrictEqual({ artifacts: [], total: 0 });
+  });
+
+  apiTest('does not delete a source map from another space', async ({ apiClient }) => {
+    const deleteResponse = await apiClient.delete(
+      `${OTHER_SPACE_PATH}${SOURCE_MAPS_API}/${encodeURIComponent(sourceMapId)}`,
+      { headers: otherSpaceHeaders }
+    );
+    const listResponse = await apiClient.get(SOURCE_MAPS_API, {
+      headers: defaultSpaceHeaders,
+      responseType: 'json',
+    });
+
+    expect(deleteResponse).toHaveStatusCode(404);
+    expect(listResponse.body.artifacts.map(({ id }: { id: string }) => id)).toContain(sourceMapId);
+  });
+
+  apiTest('does not replace a source map from another space', async ({ apiClient }) => {
+    const { buffer, headers } = getSourceMapForm();
+    const response = await apiClient.post(`${OTHER_SPACE_PATH}${SOURCE_MAPS_API}`, {
+      headers: { ...otherSpaceHeaders, ...headers },
+      body: buffer,
+    });
+
+    expect(response).toHaveStatusCode(409);
+  });
+});

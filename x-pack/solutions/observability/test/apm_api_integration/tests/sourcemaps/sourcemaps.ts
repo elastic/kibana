@@ -69,7 +69,7 @@ export default function ApiTest({ getService }: FtrProviderContext) {
       refresh: true,
       query: {
         bool: {
-          filter: [{ term: { type: 'sourcemap' } }, { term: { package_name: 'apm' } }],
+          filter: [{ prefix: { type: 'sourcemap' } }, { term: { package_name: 'apm' } }],
         },
       },
     });
@@ -141,10 +141,7 @@ export default function ApiTest({ getService }: FtrProviderContext) {
     let resp: APIReturnType<'POST /api/apm/sourcemaps 2023-10-31'>;
     describe('upload source map', () => {
       after(async () => {
-        await apmApiClient.writeUser({
-          endpoint: 'DELETE /api/apm/sourcemaps/{id} 2023-10-31',
-          params: { path: { id: resp.id } },
-        });
+        await Promise.all([deleteAllFleetSourceMaps(), deleteAllApmSourceMaps()]);
       });
 
       before(async () => {
@@ -164,7 +161,7 @@ export default function ApiTest({ getService }: FtrProviderContext) {
           size: 1,
           query: {
             bool: {
-              filter: [{ term: { type: 'sourcemap' } }, { term: { package_name: 'apm' } }],
+              filter: [{ prefix: { type: 'sourcemap' } }, { term: { package_name: 'apm' } }],
             },
           },
         });

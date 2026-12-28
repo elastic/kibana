@@ -1,8 +1,9 @@
 delete:
-  x-space-isolated: false
+  x-space-isolated: true
   summary: Delete source map
   description: > 
     Delete a previously uploaded source map.
+    The source map must have been uploaded in the current space.
     You must have `all` Kibana privileges for the APM and User Experience feature.
   operationId: deleteSourceMap
   tags:

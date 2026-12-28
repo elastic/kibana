@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import Boom from '@hapi/boom';
 import type { ApmSourceMapArtifactBody, ListSourceMapArtifactsResponse } from '@kbn/apm-api-shared';
 import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
 import type { Artifact } from '@kbn/fleet-plugin/server';
@@ -20,6 +21,12 @@ const doUnzip = promisify(unzip);
 const METADATA_PREFIX_COMPRESSED_BYTES = 16 * 1024;
 const SOURCE_MAP_KEY = ',"sourceMap":';
 
+const SOURCE_MAP_TYPE = 'sourcemap';
+export const ALL_SOURCE_MAPS_KUERY = `type: ${SOURCE_MAP_TYPE}*`;
+
+// Fleet artifacts have no space field: the space is kept in the indexed `type`.
+const getSpaceSourceMapType = (spaceId: string) => `${SOURCE_MAP_TYPE}:${spaceId}`;
+
 export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
   body: ApmSourceMapArtifactBody;
 };
@@ -32,9 +39,14 @@ export type ArtifactSourceMapMetadata = Omit<Artifact, 'body'> & {
 
 export type FleetPluginStart = NonNullable<APMPluginStartDependencies['fleet']>;
 
-export async function getUnzippedArtifactBody(artifactBody: string) {
+export async function getUnzippedArtifactBody(
+  artifactBody: string
+): Promise<ApmSourceMapArtifactBody> {
   const unzippedBody = await doUnzip(Buffer.from(artifactBody, 'base64'));
-  return JSON.parse(unzippedBody.toString()) as ApmSourceMapArtifactBody;
+  const { serviceName, serviceVersion, bundleFilepath, sourceMap } = JSON.parse(
+    unzippedBody.toString()
+  ) as ApmSourceMapArtifactBody;
+  return { serviceName, serviceVersion, bundleFilepath, sourceMap };
 }
 
 const isSourceMapArtifactMetadata = (value: unknown): value is SourceMapArtifactMetadata =>
@@ -85,15 +97,17 @@ export function getApmArtifactClient(fleetPluginStart: FleetPluginStart) {
 
 function listNewestSourceMapArtifacts({
   fleetPluginStart,
+  kuery,
   perPage = 20,
   page = 1,
 }: {
   fleetPluginStart: FleetPluginStart;
+  kuery: string;
   perPage?: number;
   page?: number;
 }) {
   return getApmArtifactClient(fleetPluginStart).listArtifacts({
-    kuery: 'type: sourcemap',
+    kuery,
     perPage,
     page,
     sortOrder: 'desc',
@@ -110,7 +124,10 @@ export async function listSourceMapArtifactsMetadata({
 }: {
   fleetPluginStart: FleetPluginStart;
 }): Promise<ArtifactSourceMapMetadata[]> {
-  const { items } = await listNewestSourceMapArtifacts({ fleetPluginStart });
+  const { items } = await listNewestSourceMapArtifacts({
+    fleetPluginStart,
+    kuery: ALL_SOURCE_MAPS_KUERY,
+  });
   return Promise.all(
     items.map(async ({ body, ...item }) => ({ ...item, body: await getArtifactMetadata(body) }))
   );
@@ -118,19 +135,26 @@ export async function listSourceMapArtifactsMetadata({
 
 export async function listSourceMapArtifacts({
   fleetPluginStart,
+  spaceId,
   perPage = 20,
   page = 1,
 }: {
   fleetPluginStart: FleetPluginStart;
+  spaceId: string;
   perPage?: number;
   page?: number;
 }): Promise<ListSourceMapArtifactsResponse> {
-  const artifactsResponse = await listNewestSourceMapArtifacts({ fleetPluginStart, perPage, page });
+  const artifactsResponse = await listNewestSourceMapArtifacts({
+    fleetPluginStart,
+    kuery: `type: "${getSpaceSourceMapType(spaceId)}"`,
+    perPage,
+    page,
+  });
 
   const artifacts = await Promise.all(
     artifactsResponse.items.map(async (item) => {
       const body = await getUnzippedArtifactBody(item.body);
-      return { ...item, body };
+      return { ...item, type: SOURCE_MAP_TYPE, body };
     })
   );
 
@@ -138,30 +162,58 @@ export async function listSourceMapArtifacts({
 }
 
 export async function createFleetSourceMapArtifact({
-  apmArtifactBody,
+  apmArtifactBody: { sourceMap, ...metadata },
   fleetPluginStart,
+  spaceId,
 }: {
   apmArtifactBody: ApmSourceMapArtifactBody;
   fleetPluginStart: FleetPluginStart;
-}) {
+  spaceId: string;
+}): Promise<Artifact> {
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
-  const identifier = `${apmArtifactBody.serviceName}-${apmArtifactBody.serviceVersion}`;
+  const identifier = `${metadata.serviceName}-${metadata.serviceVersion}`;
 
-  return apmArtifactClient.createArtifact({
-    type: 'sourcemap',
+  const artifact = await apmArtifactClient.createArtifact({
+    type: getSpaceSourceMapType(spaceId),
     identifier,
-    content: JSON.stringify(apmArtifactBody),
+    // the artifact id is a hash of the content: spaceId gives each space its own artifact
+    content: JSON.stringify({ ...metadata, spaceId, sourceMap }),
   });
+
+  return { ...artifact, type: SOURCE_MAP_TYPE };
+}
+
+export async function isSourceMapArtifactInAnotherSpace({
+  id,
+  fleetPluginStart,
+  spaceId,
+}: {
+  id: string;
+  fleetPluginStart: FleetPluginStart;
+  spaceId: string;
+}): Promise<boolean> {
+  const artifact = await getApmArtifactClient(fleetPluginStart).getArtifact(id);
+  const type = artifact?.type ?? '';
+
+  return type.startsWith(`${SOURCE_MAP_TYPE}:`) && type !== getSpaceSourceMapType(spaceId);
 }
 
 export async function deleteFleetSourcemapArtifact({
   id,
   fleetPluginStart,
+  spaceId,
 }: {
   id: string;
   fleetPluginStart: FleetPluginStart;
-}) {
+  spaceId: string;
+}): Promise<void> {
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
+  const artifact = await apmArtifactClient.getArtifact(id);
+
+  if (artifact?.type !== getSpaceSourceMapType(spaceId)) {
+    throw Boom.notFound('Source map not found');
+  }
+
   return apmArtifactClient.deleteArtifact(id);
 }
 

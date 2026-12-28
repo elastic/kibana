@@ -1,8 +1,9 @@
 get:
-  x-space-isolated: false
+  x-space-isolated: true
   summary: Get source maps
   description: >
     Get an array of Fleet artifacts, including source map uploads.
+    Only source maps uploaded in the current space are returned.
     You must have `read` or `all` Kibana privileges for the APM and User Experience feature.
   operationId: getSourceMaps
   tags:
@@ -72,6 +73,7 @@ post:
   summary: Upload a source map
   description: >
     Upload a source map for a specific service and version.
+    A source map with the same service name, service version, and bundle filepath can exist in one space only.
     You must have `all` Kibana privileges for the APM and User Experience feature.
 
     The maximum payload size is `1mb`.

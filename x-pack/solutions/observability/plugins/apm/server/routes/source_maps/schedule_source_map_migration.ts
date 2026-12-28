@@ -11,7 +11,7 @@ import type { ArtifactsClientInterface } from '@kbn/fleet-plugin/server/services
 import type { TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import type { CoreStart, Logger } from '@kbn/core/server';
 import { APM_SOURCE_MAP_INDEX } from '@kbn/apm-sources-access-plugin/server';
-import { getApmArtifactClient } from '../fleet/source_maps';
+import { ALL_SOURCE_MAPS_KUERY, getApmArtifactClient } from '../fleet/source_maps';
 import { bulkCreateApmSourceMaps } from './bulk_create_apm_source_maps';
 import type { ApmSourceMap } from './create_apm_source_map_index_template';
 import type { APMPluginStartDependencies } from '../../types';
@@ -120,7 +120,7 @@ export async function runFleetSourcemapArtifactsMigration({
       taskState,
       page: 1,
       apmArtifactClient: getApmArtifactClient(fleet),
-      kuery: `type: sourcemap${createdDateFilter}`,
+      kuery: `${ALL_SOURCE_MAPS_KUERY}${createdDateFilter}`,
       logger,
       internalESClient,
     });

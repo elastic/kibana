@@ -1056,7 +1056,7 @@
     "/api/apm/sourcemaps": {
       "get": {
         "summary": "Get source maps",
-        "description": "Get an array of Fleet artifacts, including source map uploads. You must have `read` or `all` Kibana privileges for the APM and User Experience feature.\n",
+        "description": "Get an array of Fleet artifacts, including source map uploads. Only source maps uploaded in the current space are returned. You must have `read` or `all` Kibana privileges for the APM and User Experience feature.\n",
         "operationId": "getSourceMaps",
         "tags": [
           "APM sourcemaps"
@@ -1165,11 +1165,11 @@
             "source": "curl -X GET \"http://localhost:5601/api/apm/sourcemaps\" \\\n-H 'Content-Type: application/json' \\\n-H 'kbn-xsrf: true' \\\n-H 'Authorization: ApiKey ${YOUR_API_KEY}'\n"
           }
         ],
-        "x-space-isolated": false
+        "x-space-isolated": true
       },
       "post": {
         "summary": "Upload a source map",
-        "description": "Upload a source map for a specific service and version. You must have `all` Kibana privileges for the APM and User Experience feature.\nThe maximum payload size is `1mb`. If you attempt to upload a source map that exceeds the maximum payload size, you will get a 413 error. Before uploading source maps that exceed this default, change the maximum payload size allowed by Kibana with the `server.maxPayload` variable.\n",
+        "description": "Upload a source map for a specific service and version. A source map with the same service name, service version, and bundle filepath can exist in one space only. You must have `all` Kibana privileges for the APM and User Experience feature.\nThe maximum payload size is `1mb`. If you attempt to upload a source map that exceeds the maximum payload size, you will get a 413 error. Before uploading source maps that exceed this default, change the maximum payload size allowed by Kibana with the `server.maxPayload` variable.\n",
         "operationId": "uploadSourceMap",
         "tags": [
           "APM sourcemaps"
@@ -1301,7 +1301,7 @@
     "/api/apm/sourcemaps/{id}": {
       "delete": {
         "summary": "Delete source map",
-        "description": "Delete a previously uploaded source map. You must have `all` Kibana privileges for the APM and User Experience feature.\n",
+        "description": "Delete a previously uploaded source map. The source map must have been uploaded in the current space. You must have `all` Kibana privileges for the APM and User Experience feature.\n",
         "operationId": "deleteSourceMap",
         "tags": [
           "APM sourcemaps"
@@ -1423,7 +1423,7 @@
             "source": "curl -X DELETE \"http://localhost:5601/api/apm/sourcemaps/apm:foo-1.0.0-644fd5a9\" \\\n-H 'Content-Type: application/json' \\\n-H 'kbn-xsrf: true' \\\n-H 'Authorization: ApiKey ${YOUR_API_KEY}'\n"
           }
         ],
-        "x-space-isolated": false
+        "x-space-isolated": true
       }
     },
     "/api/apm/fleet/apm_server_schema": {

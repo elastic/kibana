@@ -10,8 +10,12 @@ import { deflateSync } from 'zlib';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
+  createFleetSourceMapArtifact,
+  deleteFleetSourcemapArtifact,
   getArtifactMetadata,
   getCleanedBundleFilePath,
+  isSourceMapArtifactInAnotherSpace,
+  listSourceMapArtifacts,
   listSourceMapArtifactsMetadata,
 } from './source_maps';
 
@@ -265,13 +269,114 @@ describe('Source maps', () => {
       const result = await listSourceMapArtifactsMetadata({ fleetPluginStart });
 
       expect(listArtifacts).toHaveBeenCalledWith({
-        kuery: 'type: sourcemap',
+        kuery: 'type: sourcemap*',
         perPage: 20,
         page: 1,
         sortOrder: 'desc',
         sortField: 'created',
       });
       expect(result).toEqual([{ ...artifacts[0], body: metadata }]);
+    });
+  });
+
+  describe('space scoping', () => {
+    const body = {
+      serviceName: 'service_name',
+      serviceVersion: '1.0.0',
+      bundleFilepath: 'http://localhost:3000/static/js/main.chunk.js',
+      sourceMap: { version: 3, sources: ['main.ts'], mappings: 'AAAA' },
+    };
+    const getFleetPluginStart = (client: object) =>
+      ({ createArtifactsClient: () => client }) as unknown as FleetPluginStart;
+
+    it('lists only the source maps of the given space', async () => {
+      const listArtifacts = jest.fn().mockResolvedValue({
+        items: [
+          {
+            ...artifacts[0],
+            type: 'sourcemap:space-a',
+            body: deflateSync(
+              Buffer.from(JSON.stringify({ ...body, spaceId: 'space-a' }))
+            ).toString('base64'),
+          },
+        ],
+        total: 1,
+      });
+
+      const result = await listSourceMapArtifacts({
+        fleetPluginStart: getFleetPluginStart({ listArtifacts }),
+        spaceId: 'space-a',
+      });
+
+      expect(listArtifacts).toHaveBeenCalledWith(
+        expect.objectContaining({ kuery: 'type: "sourcemap:space-a"' })
+      );
+      expect(result).toEqual({ artifacts: [{ ...artifacts[0], body }], total: 1 });
+    });
+
+    it('stores the space on the artifact', async () => {
+      const createArtifact = jest.fn().mockImplementation(async (artifact) => artifact);
+
+      const result = await createFleetSourceMapArtifact({
+        fleetPluginStart: getFleetPluginStart({ createArtifact }),
+        apmArtifactBody: body,
+        spaceId: 'space-a',
+      });
+
+      const { content, ...created } = createArtifact.mock.calls[0][0];
+      expect(created).toEqual({ type: 'sourcemap:space-a', identifier: 'service_name-1.0.0' });
+      expect(JSON.parse(content)).toEqual({ ...body, spaceId: 'space-a' });
+      expect(content.indexOf('"spaceId"')).toBeLessThan(content.indexOf('"sourceMap"'));
+      expect(result.type).toBe('sourcemap');
+    });
+
+    it.each([
+      ['another space', { type: 'sourcemap:space-b' }, true],
+      ['the given space', { type: 'sourcemap:space-a' }, false],
+      ['no space', { type: 'sourcemap' }, false],
+      ['no artifact', undefined, false],
+    ])('checks if a source map with %s is in another space', async (_, artifact, expected) => {
+      const getArtifact = jest.fn().mockResolvedValue(artifact);
+
+      expect(
+        await isSourceMapArtifactInAnotherSpace({
+          id: 'artifact-id',
+          fleetPluginStart: getFleetPluginStart({ getArtifact }),
+          spaceId: 'space-a',
+        })
+      ).toBe(expected);
+    });
+
+    it('deletes a source map of the given space', async () => {
+      const getArtifact = jest.fn().mockResolvedValue({ type: 'sourcemap:space-a' });
+      const deleteArtifact = jest.fn();
+
+      await deleteFleetSourcemapArtifact({
+        id: 'artifact-id',
+        fleetPluginStart: getFleetPluginStart({ getArtifact, deleteArtifact }),
+        spaceId: 'space-a',
+      });
+
+      expect(deleteArtifact).toHaveBeenCalledWith('artifact-id');
+    });
+
+    it.each([
+      ['another space', { type: 'sourcemap:space-b' }],
+      ['no space', { type: 'sourcemap' }],
+      ['no artifact', undefined],
+    ])('does not delete a source map with %s', async (_, artifact) => {
+      const getArtifact = jest.fn().mockResolvedValue(artifact);
+      const deleteArtifact = jest.fn();
+
+      await expect(
+        deleteFleetSourcemapArtifact({
+          id: 'artifact-id',
+          fleetPluginStart: getFleetPluginStart({ getArtifact, deleteArtifact }),
+          spaceId: 'space-a',
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+      expect(deleteArtifact).not.toHaveBeenCalled();
     });
   });
 });
