@@ -64,11 +64,11 @@ export const stripAzqaEntityIds = <T>(value: T): T => {
 export const rebaseTimestamp = (at: number, nowMs: number): string =>
   new Date(nowMs + at * 1000).toISOString();
 
-const seedDoc = (d: SampleDoc, id: string, nowMs: number): SeedDoc => ({
+const seedDoc = (d: SampleDoc, id: string, nowMs: number, sample = ''): SeedDoc => ({
   index: `${d.stream}-${huntWatchSpaceId()}`,
   id,
   body: {
-    ...stripAzqaEntityIds(withProcessPid(d.stream, d.doc)),
+    ...stripAzqaEntityIds(withProcessPid(sample, d.stream, d.doc)),
     '@timestamp': rebaseTimestamp(d.at, nowMs),
   },
 });
@@ -101,13 +101,13 @@ export const buildPhasePlan = (
 
     if (phase === 'E+') {
       (sample.positive?.docs ?? []).forEach((d, i) => {
-        docs.push(seedDoc(d, seededDocId(base, i, 'positive'), nowMs));
+        docs.push(seedDoc(d, seededDocId(base, i, 'positive'), nowMs, base));
       });
     }
     if (phase === 'E-') {
       (sample.negative?.docs ?? []).forEach((d, i) => {
         const id = seededDocId(base, i, 'negative');
-        docs.push(seedDoc(d, id, nowMs));
+        docs.push(seedDoc(d, id, nowMs, base));
         (sameContent(sample.positive?.docs?.[i], d)
           ? buckets.twinRetained
           : buckets.twinChanged

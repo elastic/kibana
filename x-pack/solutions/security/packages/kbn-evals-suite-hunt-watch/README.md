@@ -263,8 +263,9 @@ Other known limits of the sweep:
 - A broad cron query may match the benign `logrotate` event, which counts as a false hit.
 - The behaviour report of `encoded-powershell` names the C2 domain it asks about, so an untied match
   on that step is found from the domain, not from behaviour alone.
-- Scores from before the benign background, the named domain and the added parent-process fields are
-  not comparable with later runs.
+- Scores from before the benign background, the named domain, the added parent-process fields, the
+  filled process ids and the fuller background events spread in time are not comparable with later
+  runs.
 - Indicator-report scores from before the hash indicators were searchable are not comparable with later
   runs.
 - Cleanup deletes the ingested reports, but not the investigations and pending proposals they led to.
