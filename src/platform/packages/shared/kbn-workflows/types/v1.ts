@@ -1045,6 +1045,7 @@ export interface ChildWorkflowExecutionItem {
   executionId: string;
   status: ExecutionStatus;
   stepExecutions: WorkflowStepExecutionDto[];
+  workflowDefinition?: WorkflowYaml;
 }
 
 /**

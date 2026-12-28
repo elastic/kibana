@@ -239,7 +239,6 @@ describe('useAgentBuilderIntegration', () => {
       );
       await flushChatAccessCheck();
 
-      expect(editorChatRef.current?.workflowId).toBe('wf-1');
       const openEditorChat = editorChatRef.current?.openChat;
 
       const extraAttachment = { id: 'diagnose', type: 'text', data: { content: 'error' } };

@@ -637,7 +637,7 @@ export const useAgentBuilderIntegration = ({
     if (!editorChatRef || !isEditorMounted || !workflowId || !agentBuilder || !isChatAccessible) {
       return;
     }
-    editorChatRef.current = { workflowId, openChat: openAgentChat };
+    editorChatRef.current = { openChat: openAgentChat };
     return () => {
       editorChatRef.current = null;
     };

@@ -1382,7 +1382,7 @@ export const WorkflowStepExecutionTree = ({
     (stepExecution: WorkflowStepExecutionDto) => {
       if (!execution) return;
       onBeforeDiagnose?.();
-      // A step of a child workflow run belongs to that run. The child definition is not loaded.
+      // A step of a child workflow run belongs to that run.
       const childRun =
         stepExecution.workflowRunId === execution.id
           ? undefined
@@ -1392,7 +1392,7 @@ export const WorkflowStepExecutionTree = ({
       const contextPackage = buildDiagnosisContextPackage({
         failedStep: stepExecution,
         allStepExecutions: childRun?.stepExecutions ?? execution.stepExecutions,
-        definition: childRun ? null : definition,
+        definition: childRun ? childRun.workflowDefinition ?? null : definition,
         workflowId: childRun?.workflowId ?? execution.workflowId ?? '',
         executionId: childRun?.executionId ?? execution.id,
       });

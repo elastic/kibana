@@ -2477,7 +2477,7 @@ describe('WorkflowStepExecutionTree', () => {
         status: ExecutionStatus.FAILED,
         error: { type: 'Error', message: 'child failed' },
       });
-      // Same step name as a parent step, so a lookup in the parent run would find the wrong one.
+      // Same step name as a parent step, so a lookup in the parent definition would find the wrong one.
       const childStep = createMockStepExecution({
         id: 'child-fetch-exec',
         stepId: 'fetch',
@@ -2535,6 +2535,10 @@ describe('WorkflowStepExecutionTree', () => {
                     executionId: 'child-exec-1',
                     status: ExecutionStatus.FAILED,
                     stepExecutions: [childStep],
+                    workflowDefinition: createMockDefinition({
+                      name: 'Child Workflow',
+                      steps: [{ name: 'fetch', type: 'http', with: { url: 'http://child' } }],
+                    }),
                   },
                 ],
               ])
@@ -2555,7 +2559,7 @@ describe('WorkflowStepExecutionTree', () => {
         workflowId: 'child-workflow',
         executionId: 'child-exec-1',
       });
-      expect(contextPackage.stepYaml).toBeNull();
+      expect(contextPackage.stepYaml).toMatchObject({ with: { url: 'http://child' } });
     });
   });
 

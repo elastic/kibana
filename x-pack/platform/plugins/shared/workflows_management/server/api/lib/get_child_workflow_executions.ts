@@ -37,7 +37,7 @@ const CHILD_SOURCE_INCLUDES = [
   'id',
   'spaceId',
   'workflowId',
-  'workflowDefinition.name',
+  'workflowDefinition',
   'status',
   'stepExecutionIds',
 ] as GetWorkflowExecutionsByIdsOptions['sourceIncludes'];
@@ -151,6 +151,7 @@ export const getChildWorkflowExecutions = async ({
         parentStepExecutionId: ref.stepExecutionId,
         workflowId: doc.workflowId ?? '',
         workflowName: doc.workflowDefinition?.name ?? '',
+        workflowDefinition: doc.workflowDefinition,
         executionId: ref.childExecutionId,
         status: doc.status,
         stepExecutions: stepsByRunId.get(ref.childExecutionId) ?? [],

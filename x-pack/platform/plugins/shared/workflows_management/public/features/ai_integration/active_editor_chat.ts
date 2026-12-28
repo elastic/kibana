@@ -16,7 +16,6 @@ export interface EditorChatOpenOptions {
 }
 
 export interface EditorChat {
-  workflowId: string;
   openChat: (options: EditorChatOpenOptions) => void;
 }
 

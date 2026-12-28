@@ -76,8 +76,8 @@ export const openFailureDiagnosisChat = ({
   // From the workflow's own editor, open the chat in the editor's session. The
   // conversation then holds the editor's workflow attachment, so a fix the agent
   // proposes shows in the editor instead of only in the conversation.
-  // A run of another workflow, such as a child workflow, keeps its own session.
-  if (editorChat && editorChat.workflowId === contextPackage.workflowId) {
+  // A failed child workflow step uses it too: the editor YAML shows how the parent calls the child.
+  if (editorChat) {
     editorChat.openChat({
       newConversation: true,
       attachments: payload.attachments,

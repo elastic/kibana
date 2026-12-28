@@ -64,13 +64,13 @@ describe('openFailureDiagnosisChat', () => {
 
     afterEach(() => openEditorChat.mockReset());
 
-    it('opens the chat in the editor session for the same workflow', () => {
+    it('opens the chat in the editor session', () => {
       openFailureDiagnosisChat({
         agentBuilder,
         http,
         contextPackage,
         workflowName: 'Demo',
-        editorChat: { workflowId: 'wf-1', openChat: openEditorChat },
+        editorChat: { openChat: openEditorChat },
       });
 
       expect(openChat).not.toHaveBeenCalled();
@@ -82,20 +82,6 @@ describe('openFailureDiagnosisChat', () => {
       expect(args.attachments).toHaveLength(1);
       expect(args.attachments[0].type).toBe('group');
       expect(args).not.toHaveProperty('sessionTag');
-    });
-
-    it('keeps its own session when the editor shows another workflow', () => {
-      openFailureDiagnosisChat({
-        agentBuilder,
-        http,
-        contextPackage,
-        workflowName: 'Demo',
-        editorChat: { workflowId: 'wf-other', openChat: openEditorChat },
-      });
-
-      expect(openEditorChat).not.toHaveBeenCalled();
-      expect(openChat).toHaveBeenCalledTimes(1);
-      expect(openChat.mock.calls[0][0].sessionTag).toContain('workflow-execution-diagnose:');
     });
   });
 
