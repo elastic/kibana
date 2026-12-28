@@ -14,6 +14,7 @@ import { getUserAvatarColor } from '@kbn/user-profile-components';
 
 import { CreateServiceAccountFlyout } from './create_service_account_flyout';
 import { getServiceAccountAvatarInitials } from './service_account_avatar';
+import { SERVICE_ACCOUNT_COLOR_REGEX } from '../../../common/service_accounts/constants';
 
 const account = { id: 'account-id', name: 'workflow-runner', roles: ['workflow_reader'] };
 // What the form shows for a name until the person edits a field, computed as the form computes it.
@@ -296,6 +297,64 @@ describe('CreateServiceAccountFlyout avatar', () => {
 
       expect(colorInput()).toHaveValue('#1A2B3C');
       expect(screen.getByTestId('serviceAccountInitialsInput')).toHaveValue(bravo.initials);
+    });
+
+    describe('Randomize', () => {
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it('sets Color to a valid hex color, and Color stops following the name', async () => {
+        jest.spyOn(Math, 'random').mockReturnValue(0.5);
+        await renderForm();
+        expect(colorInput()).toHaveValue(night.color);
+
+        fireEvent.click(screen.getByTestId('serviceAccountColorRandomize'));
+
+        // `getRandomColor` turns 0.5 into `#7fffff`, which the picker shows in capitals.
+        expect(colorInput()).toHaveValue('#7FFFFF');
+        expect(colorInput().value).toMatch(SERVICE_ACCOUNT_COLOR_REGEX);
+        expect(screen.queryByText('Enter a valid HEX color code.')).not.toBeInTheDocument();
+
+        type('serviceAccountNameInput', bravo.name);
+        expect(colorInput()).toHaveValue('#7FFFFF');
+      });
+
+      it('leaves Initials following the name', async () => {
+        jest.spyOn(Math, 'random').mockReturnValue(0.5);
+        await renderForm();
+
+        fireEvent.click(screen.getByTestId('serviceAccountColorRandomize'));
+        type('serviceAccountNameInput', bravo.name);
+
+        expect(screen.getByTestId('serviceAccountInitialsInput')).toHaveValue(bravo.initials);
+      });
+
+      it('sends the random color', async () => {
+        jest.spyOn(Math, 'random').mockReturnValue(0.5);
+        const { create } = await renderForm();
+
+        fireEvent.click(screen.getByTestId('serviceAccountColorRandomize'));
+        await submit();
+
+        expect(create).toHaveBeenCalledWith({
+          name: 'night-operator',
+          roles: ['workflow_reader'],
+          initials: night.initials,
+          color: '#7fffff',
+        });
+      });
+
+      it('fills Color again after it was cleared', async () => {
+        jest.spyOn(Math, 'random').mockReturnValue(0.5);
+        await renderForm();
+
+        await typeColor('');
+        expect(colorInput()).toHaveValue('');
+        fireEvent.click(screen.getByTestId('serviceAccountColorRandomize'));
+
+        expect(colorInput()).toHaveValue('#7FFFFF');
+      });
     });
 
     it('does not fill a field again after the person clears it', async () => {

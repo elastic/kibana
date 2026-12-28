@@ -23,6 +23,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import React, { useEffect, useRef, useState } from 'react';
@@ -51,6 +52,7 @@ import {
   SERVICE_ACCOUNT_NAME_REGEX,
   UIAM_SERVICE_ACCOUNT_MAX_ROLES,
 } from '../../../common/service_accounts/constants';
+import { getRandomColor } from '../../account_management/user_profile/utils';
 import type { ServiceAccountsAPIClient } from '../../service_accounts';
 import type { RolesAPIClient } from '../roles';
 
@@ -76,6 +78,7 @@ export const CreateServiceAccountFlyout = ({
   onCreated,
   onError,
 }: Props) => {
+  const { euiTheme } = useEuiTheme();
   const [nameTouched, setNameTouched] = useState(false);
   const titleId = useGeneratedHtmlId({ prefix: 'createServiceAccountTitle' });
   const formId = useGeneratedHtmlId({ prefix: 'createServiceAccountForm' });
@@ -310,7 +313,7 @@ export const CreateServiceAccountFlyout = ({
             responsive={false}
             gutterSize="m"
             alignItems="flexStart"
-            css={({ euiTheme }) => ({ marginBlock: euiTheme.size.base })}
+            css={{ marginBlock: euiTheme.size.base }}
             data-test-subj="serviceAccountAvatarFields"
           >
             <EuiFlexItem grow={false}>
@@ -356,6 +359,21 @@ export const CreateServiceAccountFlyout = ({
                   'xpack.security.management.serviceAccounts.create.colorLabel',
                   { defaultMessage: 'Color' }
                 )}
+                labelAppend={
+                  <EuiButtonEmpty
+                    onClick={() => setColorOverride(getRandomColor())}
+                    size="xs"
+                    flush="right"
+                    css={{ height: euiTheme.base }}
+                    isDisabled={isSaving}
+                    data-test-subj="serviceAccountColorRandomize"
+                  >
+                    <FormattedMessage
+                      id="xpack.security.management.serviceAccounts.create.randomizeButton"
+                      defaultMessage="Randomize"
+                    />
+                  </EuiButtonEmpty>
+                }
                 isInvalid={showColorError}
                 error={colorError}
               >
