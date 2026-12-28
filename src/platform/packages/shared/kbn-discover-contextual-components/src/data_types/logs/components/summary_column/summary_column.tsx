@@ -9,7 +9,15 @@
 
 import { DataGridDensity, type DataGridCellValueElementProps } from '@kbn/unified-data-table';
 import React, { useMemo } from 'react';
-import { EuiCodeBlock, EuiFlexGroup, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiCodeBlock,
+  EuiFlexGroup,
+  EuiText,
+  EuiTitle,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { JsonCodeEditor } from '@kbn/unified-doc-viewer-plugin/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { CoreStart } from '@kbn/core-lifecycle-browser';
@@ -29,7 +37,13 @@ import {
   formatJsonDocumentForContent,
   isTraceDocument,
 } from './utils';
-import { contentLabel, jsonLabel, resourceLabel, traceLabel } from '../translations';
+import {
+  closeCellActionPopoverText,
+  contentLabel,
+  jsonLabel,
+  resourceLabel,
+  traceLabel,
+} from '../translations';
 
 export interface SummaryColumnFactoryDeps {
   density: DataGridDensity | undefined;
@@ -183,12 +197,25 @@ export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
   const shouldRenderSource = !shouldRenderContent;
 
   return (
-    // Only the first heading needs to leave room for the grid's close button.
     <EuiFlexGroup
       direction="column"
-      data-details-layout="overlay"
-      css={{ width: 580, minWidth: '100%', maxWidth: '100%' }}
+      css={{ position: 'relative', width: 580, minWidth: '100%', maxWidth: '100%' }}
     >
+      <EuiToolTip
+        content={closeCellActionPopoverText}
+        disableScreenReaderOutput
+        anchorProps={{ css: { position: 'absolute', insetInlineEnd: 0 } }}
+      >
+        <EuiButtonIcon
+          aria-label={closeCellActionPopoverText}
+          data-grid-details-close
+          data-test-subj="docTableClosePopover"
+          iconSize="s"
+          iconType="cross"
+          size="xs"
+          onClick={closePopover}
+        />
+      </EuiToolTip>
       {shouldRenderResource && (
         <EuiFlexGroup direction="column" gutterSize="s">
           <EuiTitle size="xxs" css={firstHeadingCss}>

@@ -28,7 +28,6 @@ import * as sourceDocumentModule from '../components/source_document';
 import * as sourcePopoverContentModule from '../components/source_popover_content';
 import { getRenderCellValueFn } from './get_render_cell_value';
 import { UrlFormat } from '@kbn/field-formats-plugin/common';
-import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
@@ -407,35 +406,6 @@ describe('Unified data table cell rendering', () => {
       },
       expect.anything()
     );
-  });
-
-  it('provides a close button only in the details of a custom Summary cell', async () => {
-    const closePopover = jest.fn();
-    const Cell = getRenderCellValueFn({
-      documentsDisplayMode: 'table',
-      closePopover,
-      dataSource: undefined,
-      dataView: dataViewMock,
-      externalCustomRenderers: { _source: () => <span>Summary content</span> },
-      fieldFormats: fieldFormatsMock,
-      maxEntries: 100,
-      rows: rowsSource.map(build),
-      shouldShowFieldHandler: () => true,
-    });
-    const props = {
-      colIndex: 0,
-      columnId: '_source',
-      isExpandable: true,
-      rowIndex: 0,
-      setCellProps: jest.fn(),
-    };
-    const { rerender } = renderWithI18n(<Cell {...props} isDetails={false} isExpanded={false} />);
-    expect(screen.queryByRole('button', { name: 'Close popover' })).not.toBeInTheDocument();
-
-    rerender(<Cell {...props} isDetails isExpanded />);
-    expect(screen.getByText('Summary content')).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Close popover' }));
-    expect(closePopover).toHaveBeenCalledTimes(1);
   });
 
   it('renders JSON source mode instead of a custom _source cell renderer', () => {

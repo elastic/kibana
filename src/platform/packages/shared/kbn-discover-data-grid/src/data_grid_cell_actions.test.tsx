@@ -545,13 +545,21 @@ describe('DataGrid cell actions and details', () => {
         columns: createColumns({
           renderCell,
           renderDetails: ({ isExpanded, closePopover }) =>
-            isExpanded && <button onClick={closePopover}>Done</button>,
+            isExpanded && (
+              <button data-grid-details-close onClick={closePopover}>
+                Done
+              </button>
+            ),
         }),
       });
       const cell = getValueCell(0);
       await openDetailsWithKeyboard(user, cell);
       expect(cell).toHaveAccessibleName('value_0 expanded');
       const done = within(getDetails()).getByRole('button', { name: 'Done' });
+      // JSDOM cannot evaluate :has(), so check the rule on the renderer's wrapper.
+      expect(done.parentElement).toHaveStyleRule('display', 'none', {
+        target: ':has([data-grid-details-close])+*',
+      });
 
       const other = renderCell.mock.calls.find(([context]) => context.displayIndex === 1);
       expect(other?.[0].isExpanded).toBe(false);
