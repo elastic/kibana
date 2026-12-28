@@ -138,7 +138,8 @@ function ContextualGraphInner({
   const [selectedEdgeForFlyout, setSelectedEdgeForFlyout] = useState<ServiceMapEdgeType | null>(
     null
   );
-  const edgeFlyoutConnection = useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
+  const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
+    useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
   const selectedServiceNodeForFlyoutRef = useRef<ServiceMapServiceNode | null>(null);
   selectedServiceNodeForFlyoutRef.current = selectedServiceNodeForFlyout;
   const selectedEdgeForFlyoutRef = useRef<string | null>(null);
@@ -453,6 +454,7 @@ function ContextualGraphInner({
                 key={selectedEdgeForFlyout?.id}
                 deps={requestFlyoutDeps}
                 connection={edgeFlyoutConnection}
+                reverseConnection={edgeFlyoutReverseConnection}
                 environment={environment}
                 rangeFrom={start}
                 rangeTo={end}

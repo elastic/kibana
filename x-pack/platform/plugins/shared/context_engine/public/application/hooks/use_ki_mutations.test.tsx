@@ -13,7 +13,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { useDeleteKi, useRestoreKi, useUpdateKi } from './use_ki_mutations';
 
-const scope = { aiIndexId: 'sample-ki', kiId: 'ki-1', index: 'ai-index-idx-sample-ki' };
+const scope = { aiIndexId: 'sample-ki', kiId: 'ki-1' };
 
 const renderWithQueryClient = <T,>(core: CoreStart, useHook: () => T) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -46,7 +46,6 @@ describe('useUpdateKi', () => {
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1',
       expect.objectContaining({
         version: '1',
-        query: { index: 'ai-index-idx-sample-ki' },
         body: JSON.stringify({ ki: { content: 'Updated content' } }),
       })
     );
@@ -74,7 +73,7 @@ describe('useDeleteKi', () => {
 
     expect(core.http.delete).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1',
-      expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
+      expect.objectContaining({ version: '1' })
     );
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
@@ -100,7 +99,7 @@ describe('useRestoreKi', () => {
 
     expect(core.http.post).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_restore',
-      expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
+      expect.objectContaining({ version: '1' })
     );
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],

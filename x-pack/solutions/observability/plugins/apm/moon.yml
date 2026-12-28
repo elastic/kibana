@@ -63,6 +63,7 @@ dependsOn:
   - '@kbn/rule-data-utils'
   - '@kbn/core-lifecycle-browser'
   - '@kbn/shared-ux-page-kibana-template'
+  - '@kbn/shared-ux-page-no-data'
   - '@kbn/es-types'
   - '@kbn/analytics'
   - '@kbn/rison'
@@ -179,7 +180,6 @@ dependsOn:
   - '@kbn/apm-shared'
   - '@kbn/app-header'
   - '@kbn/core-chrome-app-menu-components'
-  - '@kbn/core-chrome-browser-hooks'
   - '@kbn/lens-common'
   - '@kbn/core-http-browser-mocks'
   - '@kbn/genai-common'
@@ -187,6 +187,7 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/kibana-utils-browser'
   - '@kbn/xyflow-styles'
+  - '@kbn/test-jest-helpers'
 tags:
   - plugin
   - prod

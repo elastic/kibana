@@ -152,7 +152,7 @@ const ResolvedRender: React.FC<{
 };
 
 /**
- * Factory for the `<render>` renderer, mirroring `createRenderAttachmentRenderer`.
+ * Factory for the `<render>` renderer, next to the `RenderAttachment` component.
  */
 export const createRenderRenderer = ({
   renderersService,

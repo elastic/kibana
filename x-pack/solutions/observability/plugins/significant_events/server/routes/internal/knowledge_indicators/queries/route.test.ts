@@ -99,8 +99,9 @@ const makeQueryLink = (id: string, severityScore: number, sourceId = 'logs.test'
   rule_id: `rule-${id}`,
 });
 
-const makeServer = () =>
+const makeServer = ({ isDiscoveryEnabled = true }: { isDiscoveryEnabled?: boolean } = {}) =>
   ({
+    isDiscoveryEnabled,
     core: {
       security: {
         authc: {
@@ -326,7 +327,13 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
     });
   });
 
-  const makeDiscoveryHandlerParams = (query: Record<string, unknown>): DiscoveryHandlerParams =>
+  const makeDiscoveryHandlerParams = (
+    query: Record<string, unknown>,
+    {
+      isDiscoveryEnabled = true,
+      isDiscoveryRetired = false,
+    }: { isDiscoveryEnabled?: boolean; isDiscoveryRetired?: boolean } = {}
+  ): DiscoveryHandlerParams =>
     ({
       params: { query },
       request: { spaceId: 'default' },
@@ -341,7 +348,8 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
         }),
       }),
       getSpaceId: jest.fn().mockResolvedValue('default'),
-      server: makeServer(),
+      server: makeServer({ isDiscoveryEnabled }),
+      maintenanceService: { isDiscoveryRetired: jest.fn().mockResolvedValue(isDiscoveryRetired) },
       logger: { warn: jest.fn() },
     }) as unknown as DiscoveryHandlerParams;
 
@@ -444,6 +452,19 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
     );
     expect(findRuleEnabledStates).toHaveBeenCalledWith(['rule-q1', 'rule-q2']);
     expect(result.queries.map(({ rule_enabled }) => rule_enabled)).toEqual([true, false]);
+  });
+
+  it.each([
+    ['while Discovery is off', { isDiscoveryEnabled: false }],
+    ['once Discovery is retired in the space', { isDiscoveryRetired: true }],
+  ])('leaves no status on a watched query without a rule %s', async (_case, options) => {
+    mockFetchQueryLinks.mockResolvedValue([makeQueryLink('q1', 80), makeQueryLink('q2', 60)]);
+    findRuleEnabledStates.mockResolvedValue(new Map([['rule-q1', false]]));
+    const result = await discoveryQueriesRoute.handler(
+      makeDiscoveryHandlerParams(discoveryBaseQuery, options)
+    );
+    expect(result.queries[0]).toHaveProperty('rule_enabled', false);
+    expect(result.queries[1]).not.toHaveProperty('rule_enabled');
   });
 
   describe('entity selection', () => {

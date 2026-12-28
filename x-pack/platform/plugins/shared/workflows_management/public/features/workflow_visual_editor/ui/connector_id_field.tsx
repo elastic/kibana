@@ -24,7 +24,7 @@ import {
 } from '../../../shared/lib/connectors_utils';
 import {
   getConnectorInstanceLabel,
-  getConnectorInstancesForType,
+  getSelectableConnectorInstances,
 } from '../../../widgets/workflow_yaml_editor/lib/autocomplete/suggestions/connector_id/get_connector_id_suggestions_items';
 import type { StepFormField } from '../lib/step_form_schema';
 
@@ -78,7 +78,7 @@ export function ConnectorIdField({
 
   const canCreate = isCreateConnectorEnabledForStepType(stepType);
   const options = useMemo<Array<EuiComboBoxOptionOption<string>>>(() => {
-    const instances = getConnectorInstancesForType(
+    const instances = getSelectableConnectorInstances(
       stepType,
       connectors?.connectorTypes,
       getCachedInferenceConnectorInstances()
