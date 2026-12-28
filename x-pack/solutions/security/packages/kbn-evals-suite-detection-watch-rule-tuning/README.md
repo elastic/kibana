@@ -12,9 +12,9 @@ golden tuning path.
 |-----------|------|---------------|
 | `ChangeTypeAccuracy` | CODE (binary) | **gate** — predicted tuning path == golden label, all fixtures |
 | `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
-| `ChangeTypeAccuracyUncontested` | CODE (binary) | **gate** — same question on the 27/39 fixtures with one agreed answer; the 12 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` or `schedule` fixture, so only `ChangeTypeAccuracy` measures those paths against their strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/27 (63%) on it. |
+| `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline: some of the left-out fixtures were chosen from observed model answers. Same question on the 27/39 fixtures with one agreed answer; the 12 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` or `schedule` fixture, so only `ChangeTypeAccuracy` measures those paths against their strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/27 (63%) on it. |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
-| `Tool Routing` | CODE (trace) | **gate** — the agent actually retrieved the alerts (`investigate-rule.get_alerts_by_ids`); 0 when the finished agent run is indexed with no tool call, N/A when the run is not reachable |
+| `Tool Routing` | CODE (trace) | **gate** — the agent actually retrieved the alerts (`investigate-rule.get_alerts_by_ids`); 0 only when the finished agent run is indexed and a recount still finds no such call, N/A otherwise |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
 
 ### Label contract: exception-first
@@ -182,8 +182,8 @@ behind them. A fixture with no scored repetition counts as N/A.
   combined CI95 of two runs are not resolvable at that n.
 - `SATURATED(no signal)` — every score identical *and* at an extreme (0 or 1). Report it; never
   average it into a pass/fail claim. `ValidProposal` is expected to saturate.
-- `N/A×k` / `UNMEASURED` — measurement gaps. `Tool Routing` returns N/A, not 0, when no TOOL span is
-  reachable, and an evaluator with `n=0` measured nothing at all.
+- `N/A×k` / `UNMEASURED` — measurement gaps. `Tool Routing` returns N/A, not 0, when the finished agent
+  run cannot be established or a lookup fails, and an evaluator with `n=0` measured nothing at all.
 
 ## Unit tests
 

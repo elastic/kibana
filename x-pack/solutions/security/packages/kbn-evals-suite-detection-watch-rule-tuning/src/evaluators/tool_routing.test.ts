@@ -42,6 +42,18 @@ const counts = (tool: number, required: number) => ({
   values: [[tool, required]] as Array<Array<number | string | null>>,
 });
 
+const runSpans = (agentRuns: number, modelCalls: number) => ({
+  columns: [
+    { name: 'agent_runs', type: 'long' },
+    { name: 'model_calls', type: 'long' },
+  ],
+  values: [[agentRuns, modelCalls]] as Array<Array<number | string | null>>,
+});
+
+/** A trace whose finished agent run is indexed, with the given tool counts. */
+const finishedWith = (toolCounts: () => ReturnType<typeof counts>) =>
+  esWith((q) => (q.includes('agent_runs') ? runSpans(1, 2) : toolCounts()));
+
 const spans = (n: number) => ({
   columns: [{ name: 'tool_spans', type: 'long' }],
   values: [[n]] as Array<Array<number | string | null>>,
@@ -59,7 +71,7 @@ const result = (over: Partial<RuleTuningVerdict> = {}): RuleTuningVerdict =>
   }) as unknown as RuleTuningVerdict;
 
 const evaluateWith = (client: EsClient, output: RuleTuningVerdict) =>
-  createToolRoutingEvaluator({ traceEsClient: client, log }).evaluate({
+  createToolRoutingEvaluator({ traceEsClient: client, log, recountDelayMs: 0 }).evaluate({
     input: {},
     output,
     expected: {},
@@ -116,12 +128,70 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.explanation).toContain('workflow trace id');
   });
 
-  it('scores 0 when tool spans exist but none are the required tool', async () => {
+  it('scores 0 when the finished run is indexed and none of its tool spans is the required tool', async () => {
     const res = await evaluateWith(
-      esWith(() => counts(4, 0)),
+      finishedWith(() => counts(4, 0)),
       result()
     );
     expect(res.score).toBe(0);
+  });
+
+  it('is unmeasured when only some tool spans are indexed and the run is not finished', async () => {
+    const client = esWith((q) => (q.includes('agent_runs') ? runSpans(0, 1) : counts(4, 0)));
+    const res = await evaluateWith(client, result());
+    expect(res.score).toBeNull();
+    expect(res.label).toBe('unavailable');
+    expect(res.explanation).toContain('finished agent run could not be established');
+  });
+
+  it('is unmeasured when tool spans exist and the run lookup fails on one key', async () => {
+    const client = esWith((q) => {
+      if (!q.includes('agent_runs')) return counts(4, 0);
+      if (q.includes('trace.id')) throw new Error('es down');
+      return runSpans(1, 2);
+    });
+    const res = await evaluateWith(client, result());
+    expect(res.score).toBeNull();
+    expect(res.explanation).toContain('finished agent run could not be established');
+  });
+
+  it.each([0, 4])(
+    'takes the recount over the first read of %d other tool span(s)',
+    async (before) => {
+      let finished = false;
+      const client = esWith((q) => {
+        if (q.includes('agent_runs')) {
+          finished = true;
+          return runSpans(1, 2);
+        }
+        return finished ? counts(before + 1, 1) : counts(before, 0);
+      });
+      expect((await evaluateWith(client, result())).score).toBe(1);
+    }
+  );
+
+  it('waits before the recount, so a late tool span is still counted', async () => {
+    jest.useFakeTimers();
+    try {
+      let landed = false;
+      const client = esWith((q) => {
+        if (q.includes('agent_runs')) {
+          setTimeout(() => (landed = true), 4_000);
+          return runSpans(1, 2);
+        }
+        return landed ? counts(5, 1) : counts(4, 0);
+      });
+      const pending = createToolRoutingEvaluator({ traceEsClient: client, log }).evaluate({
+        input: {},
+        output: result(),
+        expected: {},
+        metadata: undefined,
+      } as never);
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect((await pending).score).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it.each([
@@ -156,14 +226,6 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.score).toBeNull();
     expect(res.label).toBe('unavailable');
     expect(res.explanation).toContain('NO TOOL spans at all');
-  });
-
-  const runSpans = (agentRuns: number, modelCalls: number) => ({
-    columns: [
-      { name: 'agent_runs', type: 'long' },
-      { name: 'model_calls', type: 'long' },
-    ],
-    values: [[agentRuns, modelCalls]] as Array<Array<number | string | null>>,
   });
 
   it('scores 0 when the finished agent run is indexed and made no tool call', async () => {
@@ -271,7 +333,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
     client: EsClient,
     output: RuleTuningVerdict = result()
   ) =>
-    createToolRoutingEvaluator({ traceEsClient: client, log, fetch }).evaluate({
+    createToolRoutingEvaluator({ traceEsClient: client, log, fetch, recountDelayMs: 0 }).evaluate({
       input: {},
       output,
       expected: {},
@@ -281,7 +343,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
   it('scores 0 as REAL when the catalog carries the graded tool but the run never called it', async () => {
     const res = await evaluateWithCatalog(
       catalogFetch([{ id: 'find-security-rules', tool_ids: [RULE_TUNING_INVESTIGATE_TOOL_ID] }]),
-      esWith(() => counts(41, 0))
+      finishedWith(() => counts(41, 0))
     );
 
     expect(res.score).toBe(0);
@@ -293,7 +355,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
     // example scored a 0 that said nothing about the workflow.
     const res = await evaluateWithCatalog(
       catalogFetch([{ id: 'find-security-rules' }]),
-      esWith(() => counts(41, 0))
+      finishedWith(() => counts(41, 0))
     );
 
     expect(res.score).toBeNull();
@@ -305,7 +367,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
   it('flags a 0 as unverified when the catalog cannot be read', async () => {
     const res = await evaluateWithCatalog(
       failingCatalogFetch(),
-      esWith(() => counts(41, 0))
+      finishedWith(() => counts(41, 0))
     );
 
     expect(res.score).toBe(0);
@@ -326,7 +388,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
   it('reads the catalog once per evaluator across examples', async () => {
     const fetch = catalogFetch([{ id: 'find-security-rules' }]);
     const evaluator = createToolRoutingEvaluator({
-      traceEsClient: esWith(() => counts(5, 0)),
+      traceEsClient: finishedWith(() => counts(5, 0)),
       log,
       fetch,
     });

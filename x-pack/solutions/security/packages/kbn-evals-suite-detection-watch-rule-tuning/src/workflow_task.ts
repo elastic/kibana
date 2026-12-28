@@ -210,18 +210,26 @@ export const isReviewAtApprovalGate = async ({
 };
 
 /**
- * True for the error approve|dismiss returns when an execution has reached `waiting_for_input`
- * but its waiting STEP row is not queryable yet.
- *
- * `resumeWorkflowExecution` resolves the waiting step via `getWaitingStepExecutionId` and
- * rejects with `is in status "waiting step not found" but expected "waiting_for_input"` when
- * that lookup comes back empty. That is a read-after-write race the harness should re-poll
- * through, not a real conflict — so this stays narrow. It arrives as a 500 carrying that message,
- * and the proposal's release is reverted. An "already responded to" refusal (a genuine
- * double-approval) does NOT match and still fails the run.
+ * True for the 409 approve|dismiss returns when the gate has no waiting step to claim. That is
+ * both a step not queryable yet and a real double decision, so the text alone decides nothing.
  */
-export const isWaitingStepNotReady = (error: unknown): boolean =>
-  /waiting step not found/.test(String((error as { message?: unknown })?.message ?? error));
+const isNoUnclaimedGateStep = (error: unknown): boolean =>
+  /is already being decided: its gate has no unclaimed step waiting/.test(
+    String((error as { message?: unknown })?.message ?? error)
+  );
+
+/** Whether the proposal is still undecided and nothing has released its gate. */
+const isGateUnreleased = async (fetch: HttpHandler, proposalId: string): Promise<boolean> => {
+  try {
+    const { status, gateReleasedAt } = (await fetch(`/internal/proposals/${proposalId}`, {
+      method: 'GET',
+      headers: { 'elastic-api-version': '1' },
+    })) as { status?: string; gateReleasedAt?: string };
+    return status === 'pending' && gateReleasedAt === undefined;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * True for the 409 `/internal/proposals/{id}/approve|dismiss` returns while the proposal's gate
@@ -517,7 +525,10 @@ export const decideReviewProposal = async ({
       }
     );
   } catch (error) {
-    if (!isGateNotParkedYet(error) && !isWaitingStepNotReady(error)) throw error;
+    const retry =
+      isGateNotParkedYet(error) ||
+      (isNoUnclaimedGateStep(error) && (await isGateUnreleased(fetch, proposalId)));
+    if (!retry) throw error;
     log.info(`Proposal ${proposalId} gate has not parked yet; retrying after ${pollIntervalMs}ms`);
     await sleep(pollIntervalMs);
     return false;

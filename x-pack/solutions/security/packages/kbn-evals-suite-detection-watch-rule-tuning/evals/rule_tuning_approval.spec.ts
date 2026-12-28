@@ -156,14 +156,11 @@ const waitForTag = async ({
 };
 
 /**
- * Report an unmeasurable arm as UNMEASURED (a Playwright skip carrying the reason) instead of
- * failing the suite or passing while asserting nothing.
+ * Fail an arm that has nothing to measure: a skip would leave the run green with the gate unproven.
  */
 const unmeasured = (log: ToolingLog, reason: string): never => {
   log.warning(`UNMEASURED: ${reason}`);
-  evaluate.skip(true, reason);
-  // Unreachable: evaluate.skip() aborts the test. Present so callers narrow the union.
-  throw new Error(reason);
+  throw new Error(`UNMEASURED: ${reason}`);
 };
 
 /**

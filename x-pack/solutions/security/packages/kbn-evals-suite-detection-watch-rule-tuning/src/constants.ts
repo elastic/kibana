@@ -129,7 +129,10 @@ export const DEFENSIBLE_EXCEPTION_FIXTURE_IDS = [
   'fp-unfixable-telemetry',
 ] as const;
 
-/** What `ChangeTypeAccuracyUncontested` leaves out: a disputed label or a second defensible answer. */
+/**
+ * What `ChangeTypeAccuracyUncontested` leaves out: a disputed label or a second defensible answer.
+ * Part of the list comes from observed model answers, so that score is diagnostic, never a gate.
+ */
 export const UNCONTESTED_EXCLUDED_FIXTURE_IDS: readonly string[] = [
   ...new Set<string>([...CONTESTED_FIXTURE_IDS, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]),
 ];

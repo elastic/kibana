@@ -15,8 +15,8 @@ import type { ChangeType } from './constants';
  * `proposed_query`, and `propose_query` passes the same string to the rule-edit action. That
  * makes `proposed_query` the only honest oracle for "was the proposal applied?". A run whose
  * review proposes a non-query branch (or proposes the rule's existing query verbatim) has no
- * such oracle, so the arm must report UNMEASURED — failing the suite would blame the suite for
- * a model/environment choice, and passing would claim a measurement that never happened.
+ * such oracle, so the arm fails as UNMEASURED, with the reason: the run must not end green
+ * with the gate unproven.
  */
 export type ProposalReading =
   | { measured: true; proposedQuery: string }
@@ -31,7 +31,7 @@ export interface ReviewProposalLike {
  * Read the query an approval arm is about to assert on.
  *
  * @param proposal the gate's proposal (change_type + proposed_query)
- * @param fixtureId the fixture under test, named in the reason so a skip is attributable
+ * @param fixtureId the fixture under test, named in the reason so a failure is attributable
  * @param currentQuery the rule's query before the run; a proposal equal to it is degenerate
  *   (an approval would be a no-op patch) and is returned as unmeasured too
  */

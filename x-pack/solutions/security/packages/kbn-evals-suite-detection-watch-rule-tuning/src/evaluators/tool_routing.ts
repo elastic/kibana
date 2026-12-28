@@ -103,10 +103,14 @@ export const toolSpanJoinClauses = ({
     : []),
 ];
 
+/** One wait, long enough for an index refresh and a trailing export batch. */
+const RECOUNT_DELAY_MS = 5_000;
+
 export function createToolRoutingEvaluator({
   traceEsClient,
   log,
   fetch,
+  recountDelayMs = RECOUNT_DELAY_MS,
 }: {
   traceEsClient: EsClient;
   log: ToolingLog;
@@ -116,6 +120,7 @@ export function createToolRoutingEvaluator({
    * Omitted in unit tests that only exercise the span counting.
    */
   fetch?: HttpHandler;
+  recountDelayMs?: number;
 }): Evaluator {
   let catalogPromise: Promise<AgentBuilderCatalog> | undefined;
   /** Memoized: the catalog is a property of the stack, not of the example. */
@@ -162,6 +167,7 @@ export function createToolRoutingEvaluator({
     joined?: string;
     uncalled?: { clause: string; total: number };
     joinFailed: boolean;
+    runUnfinished?: boolean;
   }
 
   const errorMessage = (error: unknown): string =>
@@ -185,26 +191,35 @@ export function createToolRoutingEvaluator({
     return { uncalled, joinFailed };
   };
 
-  /** No TOOL span at all reads as "called nothing" only once the finished run is indexed. */
+  /**
+   * "Not called" holds only for a finished run: tool spans can still be arriving, whether none
+   * or only some are indexed. So the count is repeated once the finished run is visible.
+   */
   const lookUpCall = async (
     clauses: Array<{ name: string; where: string }>
   ): Promise<CallLookup> => {
     const first = await findCall(clauses);
-    if (first.joined || first.uncalled || first.joinFailed) return first;
+    if (first.joined || first.joinFailed) return first;
 
+    let finishedOn: string | undefined;
+    let runLookupFailed = false;
     for (const clause of clauses) {
       try {
         if (await reachesFinishedRun(clause.where)) {
-          // Recount: the tool spans may have landed since the first read.
-          const second = await findCall(clauses);
-          if (second.joined || second.joinFailed) return second;
-          return { ...second, uncalled: second.uncalled ?? { clause: clause.name, total: 0 } };
+          finishedOn = clause.name;
+          break;
         }
       } catch (error) {
+        runLookupFailed = true;
         log.debug(`Tool Routing ${clause.name} run lookup failed: ${errorMessage(error)}`);
       }
     }
-    return first;
+    if (!finishedOn || runLookupFailed) return { ...first, runUnfinished: true };
+
+    await new Promise((resolve) => setTimeout(resolve, recountDelayMs));
+    const second = await findCall(clauses);
+    if (second.joined || second.joinFailed) return second;
+    return { ...second, uncalled: second.uncalled ?? { clause: finishedOn, total: 0 } };
   };
 
   return {
@@ -238,7 +253,17 @@ export function createToolRoutingEvaluator({
           metadata: undefined,
         };
       }
-      const { uncalled, joinFailed } = lookup;
+      const { uncalled, joinFailed, runUnfinished } = lookup;
+      const unfinished = 'The finished agent run could not be established';
+
+      if (uncalled && runUnfinished) {
+        return {
+          score: null,
+          label: 'unavailable',
+          explanation: `${unfinished}, so the call may not be indexed yet`,
+          metadata: undefined,
+        };
+      }
 
       if (uncalled && joinFailed) {
         return {
@@ -313,7 +338,9 @@ export function createToolRoutingEvaluator({
       return {
         score: null,
         label: 'unavailable',
-        explanation: `No TOOL spans reachable via the workflow trace id or the diagnose conversation_id. ${diagnosis}`,
+        explanation: `No TOOL spans reachable via the workflow trace id or the diagnose conversation_id. ${
+          runUnfinished ? `${unfinished}. ` : ''
+        }${diagnosis}`,
         metadata: undefined,
       };
     },

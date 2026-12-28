@@ -7,7 +7,6 @@
 
 import type { HttpHandler } from '@kbn/core/public';
 import { ExecutionStatus } from '@kbn/workflows';
-import { WorkflowExecutionInvalidStatusError } from '@kbn/workflows/common/errors';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { REVIEW_INVESTIGATION_CONVERSATION_KEY, REVIEW_INVESTIGATION_STEP_ID } from './constants';
 import { decideReviewProposal, isReviewAtApprovalGate } from './workflow_task';
@@ -132,27 +131,37 @@ describe('decideReviewProposal', () => {
     );
   });
 
-  // The resume call's own error, in the shape the route and the kbnClient hand it to the suite.
-  const refusedResume = (currentStatus: string) => {
-    const { message } = new WorkflowExecutionInvalidStatusError(
-      'e1',
-      currentStatus,
-      'waiting_for_input'
-    );
-    const body = JSON.stringify({ statusCode: 500, error: 'Internal Server Error', message });
-    return new Error(
-      `[POST http://localhost:5620/internal/proposals/p1/approve] 500 Internal Server Error -- ${body}`
-    );
-  };
+  const unclaimed = new Error(
+    '[POST http://localhost:5620/internal/proposals/p1/approve] 409 Conflict -- ' +
+      '{"message":"Proposal [p1] is already being decided: its gate has no unclaimed step waiting"}'
+  );
 
-  it('reports "not decided yet" when the waiting step is not queryable yet', async () => {
-    await expect(
-      decide(fetchApproveFailing(refusedResume('waiting step not found')))
-    ).resolves.toBe(false);
+  const fetchWithProposal = (proposal: object | Error) =>
+    jest.fn().mockImplementation(async (path: string) => {
+      if (path === '/internal/proposals') return { proposals: [{ id: 'p1' }] };
+      if (path === '/internal/proposals/p1') {
+        if (proposal instanceof Error) throw proposal;
+        return proposal;
+      }
+      throw unclaimed;
+    }) as unknown as jest.MockedFunction<HttpHandler>;
+
+  it('reports "not decided yet" when the gate step is not waiting and nothing released it', async () => {
+    await expect(decide(fetchWithProposal({ status: 'pending' }))).resolves.toBe(false);
   });
 
   it.each([
-    refusedResume('already responded to or no longer waiting for input'),
+    ['another caller released its gate', { status: 'pending', gateReleasedAt: '2026-01-01' }],
+    ['it is already decided', { status: 'approved' }],
+    ['it cannot be re-read', new Error('503 Service Unavailable')],
+  ])('still throws the refusal when %s', async (_, proposal) => {
+    await expect(decide(fetchWithProposal(proposal))).rejects.toBe(unclaimed);
+  });
+
+  it.each([
+    new Error(
+      '500 Internal Server Error -- {"message":"Workflow execution \\"e1\\" is in status \\"already responded to or no longer waiting for input\\" but expected \\"waiting_for_input\\"."}'
+    ),
     new Error('409 Conflict -- {"message":"Proposal [p1] can no longer be decided: it expired"}'),
     new Error('409 Conflict -- {"message":"Proposal [p1] is already being decided"}'),
     new Error('409 Conflict -- {"message":"Proposal [p1] was modified since it was rendered"}'),

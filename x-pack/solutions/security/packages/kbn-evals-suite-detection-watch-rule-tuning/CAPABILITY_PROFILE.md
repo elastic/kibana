@@ -34,10 +34,10 @@ Reporting rules that follow from the table:
   of 1.000 across the dataset says the schema contract held, not that the worker got better.
 - Deltas smaller than the combined CI95 are not resolvable at that n, whatever the means table
   looks like (`areDistinguishable`).
-- **`Tool Routing` scores N/A, never 0, when no TOOL span is reachable** on either join key (the
-  review execution's trace id, then the diagnose step's persisted `conversation_id`). Zero spans
-  means the measurement failed, not that the agent skipped the tool; a confident 0 from an
-  unmeasured trace is the exact false signal this evaluator exists to prevent. The setup probe
+- **`Tool Routing` scores 0 only on a finished run.** It needs no failed lookup, a finished agent
+  run on a join key (its agent span and a model call) and a recount, a few seconds later, that still
+  finds no graded call; that run may carry other TOOL spans or none. Otherwise it is N/A: a run that
+  is not reachable or not finished says nothing about whether the agent called the tool. The setup probe
   (`assertToolSpansReachable` in the spec's `beforeAll`) fails the run loudly when the trace
   cluster is unreachable, so N/A cannot quietly become the norm.
 

@@ -107,6 +107,9 @@ export const changeTypeAccuracy: Evaluator = {
  * fixtures with one agreed answer. UNCONTESTED_EXCLUDED_FIXTURE_IDS score N/A (null)
  * — not skipped silently — so the run's N/A count states exactly how much of
  * the dataset the uncontested number does not speak for.
+ *
+ * Diagnostic only, never a gate or headline: some of the excluded fixtures were chosen from
+ * observed model answers.
  */
 export const changeTypeAccuracyUncontested: Evaluator = {
   name: 'ChangeTypeAccuracyUncontested',
