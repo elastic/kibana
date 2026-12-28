@@ -518,13 +518,18 @@ const checkEndpointsFile = (file: EndpointsFile, context: z.RefinementCtx): void
     }
   });
 
-  const serverIds = new Set(servers.map(({ id: serverId }) => serverId));
+  // A runtime host can sit on the origin of a declared server or of a URL the user enters.
+  const sameOriginTargets = new Set([...servers.map(({ id: serverId }) => serverId), ...fields]);
   runtime.forEach(({ pattern, sameOriginAs }, index) => {
     if ((pattern === undefined) === (sameOriginAs === undefined)) {
       issue('Give exactly one of pattern and sameOriginAs.', ['runtime', index]);
     }
-    if (sameOriginAs && !serverIds.has(sameOriginAs)) {
-      issue(`No server has the id "${sameOriginAs}".`, ['runtime', index, 'sameOriginAs']);
+    if (sameOriginAs && !sameOriginTargets.has(sameOriginAs)) {
+      issue(`No server has the id "${sameOriginAs}", and no fromConfig entry has that field.`, [
+        'runtime',
+        index,
+        'sameOriginAs',
+      ]);
     }
   });
 };

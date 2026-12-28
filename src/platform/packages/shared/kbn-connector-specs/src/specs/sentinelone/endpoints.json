@@ -1,0 +1,13 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [],
+  "fromConfig": [{ "field": "url", "in": "config", "kind": "url", "purpose": "api" }],
+  "runtime": [
+    {
+      "id": "downloads",
+      "purpose": "download",
+      "sameOriginAs": "url",
+      "reason": "Download links in API responses are resolved against the console URL; redirects to other hosts are followed without credentials."
+    }
+  ]
+}

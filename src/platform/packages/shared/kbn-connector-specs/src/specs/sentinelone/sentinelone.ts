@@ -78,9 +78,10 @@ export const SentinelOne: ConnectorSpec = {
   schema: lazySchema(() =>
     z
       .object({
-        url: UISchemas.url('https://yourcompany.sentinelone.net')
+        url: UISchemas.url()
           .describe('SentinelOne management console URL')
           .meta({
+            placeholder: 'https://yourcompany.sentinelone.net',
             label: i18n.translate('connectorSpecs.sentinelone.config.url.label', {
               defaultMessage: 'SentinelOne tenant URL',
             }),

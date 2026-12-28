@@ -1,3 +1,2 @@
 # Connectors whose hosts are still in code. Delete a line when its endpoints.json lands;
 # conventions.test.ts fails if a listed connector already has one.
-sentinelone

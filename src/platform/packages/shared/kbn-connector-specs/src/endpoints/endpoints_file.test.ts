@@ -44,6 +44,24 @@ describe('endpoints.json', () => {
     expect(fs.readFileSync(JSON_SCHEMA, 'utf8')).toEqual(generated);
   });
 
+  describe('runtime sameOriginAs', () => {
+    const withRuntime = (sameOriginAs: string): unknown => ({
+      servers: [],
+      fromConfig: [{ field: 'apiUrl', in: 'config', kind: 'url', purpose: 'api' }],
+      runtime: [{ id: 'files', purpose: 'download', sameOriginAs, reason: 'Download links.' }],
+    });
+
+    it('accepts the field of a fromConfig entry', () => {
+      expect(messagesOf(withRuntime('apiUrl'))).toEqual([]);
+    });
+
+    it('rejects a name that is neither a server nor a fromConfig field', () => {
+      expect(messagesOf(withRuntime('console'))).toContain(
+        'No server has the id "console", and no fromConfig entry has that field.'
+      );
+    });
+  });
+
   describe('rejects', () => {
     it.each([
       [
