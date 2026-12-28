@@ -139,15 +139,20 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     consumeSubmitBudget: (ref) => limits.limiter.consume('submissions', getFormKey(ref)),
   };
 
-  /** Reports a form event. A telemetry failure never changes the response of the visitor. */
-  const reportFormEvent = (eventType: string, buildEvent: () => FormRequestEvent): void => {
+  /** Runs one telemetry call. A telemetry failure never changes the response of the visitor. */
+  const reportSafely = (name: string, report: () => void): void => {
     try {
-      analytics.reportEvent<FormRequestEvent>(eventType, buildEvent());
+      report();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      logger.warn(`Failed to report the ${eventType} event: ${message}`);
+      logger.warn(`Failed to report ${name}: ${message}`);
     }
   };
+
+  const reportFormEvent = (eventType: string, buildEvent: () => FormRequestEvent): void =>
+    reportSafely(`the ${eventType} event`, () =>
+      analytics.reportEvent<FormRequestEvent>(eventType, buildEvent())
+    );
 
   /** Resolves one form request, fails closed, and audits it. */
   const handle = async (
@@ -203,7 +208,9 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     }
     const counterType = FORM_SUBMISSION_COUNTER_TYPES[result.outcome];
     if (counterType) {
-      usageCounter?.incrementCounter({ counterName: 'form_submission', counterType });
+      reportSafely('the form_submission counter', () =>
+        usageCounter?.incrementCounter({ counterName: 'form_submission', counterType })
+      );
     }
     reportFormEvent(FORM_SUBMITTED_EVENT_TYPE, () => ({
       workflowId: ref?.workflowId,

@@ -154,6 +154,30 @@ describe('form route telemetry', () => {
     );
   });
 
+  it('audits, reports and answers the same when the counter throws', async () => {
+    const { call, analytics, audit, logger, usageCounter } = setup();
+    const accepted = await call('POST', { message: 'x' });
+    audit.logFormRequest.mockClear();
+    analytics.reportEvent.mockClear();
+    usageCounter.incrementCounter.mockImplementation(() => {
+      throw new Error('counter failed');
+    });
+
+    const acceptedWithFailure = await call('POST', { message: 'x' });
+
+    expect(acceptedWithFailure.ok.mock.calls).toEqual(accepted.ok.mock.calls);
+    expect(audit.logFormRequest.mock.calls).toEqual([
+      [expect.anything(), expect.objectContaining({ kind: 'submit', outcome: 'submitted' })],
+    ]);
+    expect(analytics.reportEvent).toHaveBeenCalledWith(
+      FORM_SUBMITTED_EVENT_TYPE,
+      expect.objectContaining({ outcome: 'submitted' })
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to report the form_submission counter: counter failed'
+    );
+  });
+
   it('audits before it reports the event', async () => {
     const { call, analytics, audit } = setup();
 

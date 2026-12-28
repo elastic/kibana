@@ -275,12 +275,31 @@ describe('WorkflowFormsClient', () => {
       await flushCounts();
       await client.rotateSecret(key);
       await client.setAccess(key, null);
+      await flushCounts();
 
       expect(jest.mocked(usageCounter.incrementCounter).mock.calls).toEqual([
         [{ counterName: 'form', counterType: 'published' }],
         [{ counterName: 'form_secret', counterType: 'rotated' }],
-        [{ counterName: 'form', counterType: 'unpublished' }],
+        [{ counterName: 'form_unpublished', counterType: 'access_removed' }],
       ]);
+    });
+
+    it('rotates and denies the same when a count throws', async () => {
+      const { client, usageCounter, audit, assertCanPublish } = await setup();
+      jest.mocked(usageCounter.incrementCounter).mockImplementation(() => {
+        throw new Error('counter failed');
+      });
+
+      await expect(client.rotateSecret(key)).resolves.toEqual(expect.any(String));
+      expect(audit.logFormSecretRotated.mock.calls).toEqual([
+        [expect.anything(), expect.not.objectContaining({ error: expect.anything() })],
+      ]);
+
+      assertCanPublish.mockRejectedValue(Boom.forbidden('requires manage_security'));
+      await expect(client.setAccess(key, { level: 'secret_link' })).rejects.toThrow(
+        'requires manage_security'
+      );
+      expect(usageCounter.incrementCounter).toHaveBeenCalledTimes(2);
     });
 
     describe('publish counters', () => {
@@ -348,7 +367,17 @@ describe('WorkflowFormsClient', () => {
         ]);
       });
 
-      it('does not count disabling a form or a failed status read', async () => {
+      it('does not count a switch on without an access level as a blocked publish', async () => {
+        const { client, usageCounter, getFormStatus } = await setup();
+
+        await client.setEnabled(key, false);
+        await client.setEnabled(key, true);
+
+        expect(await counted(usageCounter)).toEqual([]);
+        expect(getFormStatus).not.toHaveBeenCalled();
+      });
+
+      it('does not count when the status read fails', async () => {
         const { client, usageCounter, getFormStatus } = await setup();
         getFormStatus.mockRejectedValue(new Error('workflow not found'));
 
@@ -381,6 +410,65 @@ describe('WorkflowFormsClient', () => {
 
         expect(usageCounter.incrementCounter).toHaveBeenCalled();
         expect(onUnhandledRejection).not.toHaveBeenCalled();
+      });
+
+      it('counts an unpublish when the access level is removed from an online form', async () => {
+        const { client, usageCounter } = await setup();
+        await client.setAccess(key, { level: 'secret_link' });
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+
+        await client.setAccess(key, null);
+        await client.setAccess(key, null);
+
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form_unpublished', counterType: 'access_removed' },
+        ]);
+      });
+
+      it('counts an unpublish when the switch takes an online form offline', async () => {
+        const { client, usageCounter } = await setup();
+        await client.setAccess(key, { level: 'secret_link' });
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+
+        await client.setEnabled(key, false);
+        await client.setEnabled(key, false);
+
+        expect(await counted(usageCounter)).toEqual([
+          { counterName: 'form_unpublished', counterType: 'disabled' },
+        ]);
+      });
+
+      it('does not count an unpublish of a form that a form switch kept offline', async () => {
+        const { client, usageCounter, getFormStatus } = await setup();
+        await client.setEnabled(key, false);
+        await client.setAccess(key, { level: 'secret_link' });
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+        getFormStatus.mockClear();
+
+        await client.setAccess(key, null);
+        await client.setEnabled(key, false);
+
+        expect(await counted(usageCounter)).toEqual([]);
+        expect(getFormStatus).not.toHaveBeenCalled();
+      });
+
+      it('does not count an unpublish of a form that the workflow kept offline', async () => {
+        const { client, usageCounter, getFormStatus } = await setup();
+        getFormStatus.mockResolvedValue({ online: false, reasons: ['workflow_private'] });
+        await client.setAccess(key, { level: 'secret_link' });
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+
+        await client.setEnabled(key, false);
+        await client.setEnabled(key, true);
+        await flushCounts();
+        jest.mocked(usageCounter.incrementCounter).mockClear();
+        await client.setAccess(key, null);
+
+        expect(await counted(usageCounter)).toEqual([]);
       });
 
       it('does not count system actions', async () => {

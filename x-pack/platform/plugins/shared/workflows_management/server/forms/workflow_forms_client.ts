@@ -82,7 +82,7 @@ export interface WorkflowFormsClientDeps {
   audit: WorkflowFormAuditLog;
   /** Counts publishes, blocked publishes, rotations and unpublishes. Undefined without usage collection. */
   usageCounter?: UsageCounter;
-  /** Lists every reason the form does not serve. Only the publish counters read it. */
+  /** Lists every reason the form does not serve. Only the publish and unpublish counters read it. */
   getFormStatus: (form: WorkflowFormDto, spaceId: string) => Promise<WorkflowFormStatus>;
 }
 
@@ -151,10 +151,7 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         { version, refresh: 'wait_for' }
       );
       audit.logFormSecretRotated(request, ref);
-      this.deps.usageCounter?.incrementCounter({
-        counterName: 'form_secret',
-        counterType: 'rotated',
-      });
+      this.count('form_secret', 'rotated');
       return secret;
     } catch (error) {
       audit.logFormSecretRotated(request, { ...ref, error });
@@ -178,16 +175,16 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         } catch (error) {
           // Only a denial counts. A failed privilege check is not a missing privilege.
           if (access !== null && Boom.isBoom(error) && error.output.statusCode === 403) {
-            this.countPublishBlocked('no_privilege');
+            this.count('form_publish_blocked', 'no_privilege');
           }
           throw error;
         }
       }
     );
-    if (access !== null) {
+    if (access === null) {
+      this.countUnpublish(previous, 'access_removed');
+    } else {
       this.countPublish(form, previous);
-    } else if (previous.access != null) {
-      this.deps.usageCounter?.incrementCounter({ counterName: 'form', counterType: 'unpublished' });
     }
     return form;
   }
@@ -197,7 +194,12 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     const { form, previous } = await this.partialUpdate(ref, { enabled }, (error) =>
       this.deps.audit.logFormEnabledChanged(this.deps.request, { ...ref, enabled, error })
     );
-    if (enabled) this.countPublish(form, previous);
+    if (!enabled) {
+      this.countUnpublish(previous, 'disabled');
+    } else if (form.access) {
+      // Without an access level the switch publishes nothing, so it is not a publish call.
+      this.countPublish(form, previous);
+    }
     return form;
   }
 
@@ -205,29 +207,45 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
    * Counts a publish call in the background: `form` × `published` when the form goes online, or
    * one `form_publish_blocked` per reason when it stays offline. It never delays or fails the call.
    */
-  private countPublish(form: WorkflowFormDto, previous: WorkflowFormAttributes): void {
+  private countPublish(form: WorkflowFormDto, previous: WorkflowFormDto): void {
     const { usageCounter, getFormStatus, spaceId } = this.deps;
     if (!usageCounter) return;
     getFormStatus(form, spaceId)
       .then(({ online, reasons }) => {
         if (!online) {
-          reasons.forEach((reason) => this.countPublishBlocked(reason));
+          reasons.forEach((reason) => this.count('form_publish_blocked', reason));
           return;
         }
         // Online now means every workflow check passes, so only the form switches blocked before.
-        if (previous.access == null || !previous.enabled) {
-          usageCounter.incrementCounter({ counterName: 'form', counterType: 'published' });
-        }
+        if (!previous.access || !previous.enabled) this.count('form', 'published');
       })
-      // A failed status read, or a failed count, skips the count.
+      // A failed status read skips the count.
       .catch(() => {});
   }
 
-  private countPublishBlocked(reason: string): void {
-    this.deps.usageCounter?.incrementCounter({
-      counterName: 'form_publish_blocked',
-      counterType: reason,
-    });
+  /**
+   * Counts `form_unpublished` × reason in the background, only when the call took an online form
+   * offline. The call changes one form switch, so the status of the form before the call, read
+   * now, tells whether the form was online.
+   */
+  private countUnpublish(previous: WorkflowFormDto, reason: 'access_removed' | 'disabled'): void {
+    const { usageCounter, getFormStatus, spaceId } = this.deps;
+    // A form switch that was already off needs no status read: the form was offline.
+    if (!usageCounter || !previous.access || !previous.enabled) return;
+    getFormStatus(previous, spaceId)
+      .then(({ online }) => {
+        if (online) this.count('form_unpublished', reason);
+      })
+      .catch(() => {});
+  }
+
+  /** Increments a usage counter. A failed count never fails the form operation. */
+  private count(counterName: string, counterType: string): void {
+    try {
+      this.deps.usageCounter?.incrementCounter({ counterName, counterType });
+    } catch {
+      // The count is lost. The operation already succeeded or failed on its own.
+    }
   }
 
   /**
@@ -249,13 +267,13 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
     );
   }
 
-  /** Returns the updated form and the attributes before the update. */
+  /** Returns the updated form and the form before the update. */
   private async partialUpdate(
     ref: WorkflowFormRef,
     attributes: PartiallyUpdatableWorkflowFormAttributes,
     audit: (error?: unknown) => void,
     authorize: () => Promise<void> = () => this.authorize(ref, 'manageForm')
-  ): Promise<{ form: WorkflowFormDto; previous: WorkflowFormAttributes }> {
+  ): Promise<{ form: WorkflowFormDto; previous: WorkflowFormDto }> {
     const { scopedClient, canEncrypt } = this.deps;
     try {
       await authorize();
@@ -274,7 +292,7 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         { ...existing, ...updated, attributes: { ...existing.attributes, ...attributes } },
         canEncrypt
       );
-      return { form, previous: existing.attributes };
+      return { form, previous: toFormDto(existing, canEncrypt) };
     } catch (error) {
       audit(error);
       throw toFormError(error, ref);
