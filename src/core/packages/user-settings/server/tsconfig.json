@@ -3,15 +3,26 @@
   "compilerOptions": {
     "outDir": "target/types",
     "types": [
-      "node"
+      "node",
+      "jest",
+      "@kbn/core-user-settings-types"
     ]
   },
   "kbn_references": [
+    "@kbn/core-base-server",
+    "@kbn/core-http-server",
+    "@kbn/logging",
+    "@kbn/core-http-server-mocks",
+    "@kbn/core-ui-settings-common",
+    "@kbn/core-user-profile-server",
+    "@kbn/core-user-profile-common",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

@@ -8,7 +8,7 @@
     ]
   },
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "exclude": [
     "target/**/*"
@@ -30,5 +30,6 @@
     "@kbn/core-saved-objects-server",
     "@kbn/core-saved-objects-api-server-mocks",
     "@kbn/core-saved-objects-server-mocks",
+    "@kbn/utility-types",
   ]
 }

@@ -11,7 +11,7 @@ import type { Toast } from '@kbn/core-notifications-browser/src/types';
 import React, { type ComponentProps } from 'react';
 import { Observable, from, EMPTY, BehaviorSubject } from 'rxjs';
 import { screen, render, fireEvent, act } from '@testing-library/react';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import type { EuiToast } from '@elastic/eui';
 import { ToastsTelemetry } from './telemetry';
 

@@ -30,7 +30,7 @@ dependsOn:
   - '@kbn/react-kibana-context-root'
   - '@kbn/core-theme-browser'
   - '@kbn/core-i18n-browser'
-  - '@kbn/core-analytics-browser-mocks'
+  - '@kbn/core-analytics-browser'
   - '@kbn/core-ui-settings-common'
   - '@kbn/management-settings-section-registry'
   - '@kbn/core-notifications-browser'

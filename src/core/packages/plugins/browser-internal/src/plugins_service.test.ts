@@ -12,7 +12,7 @@ import { omit } from 'lodash';
 import { mockPluginInitializerProvider, runtimeResolverMock } from './plugins_service.test.mocks';
 
 import { type PluginName, type DiscoveredPlugin, PluginType } from '@kbn/core-base-common';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-browser-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';

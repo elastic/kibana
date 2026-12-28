@@ -14,7 +14,7 @@
   "kbn_references": [
     "@kbn/core-doc-links-browser",
     "@kbn/core-theme-browser",
-    "@kbn/core-analytics-browser-mocks",
+    "@kbn/core-analytics-browser",
     "@kbn/core-execution-context-browser-mocks",
     "@kbn/core-i18n-browser-mocks",
     "@kbn/core-fatal-errors-browser-mocks",
@@ -28,7 +28,7 @@
     "@kbn/core-custom-branding-browser-mocks",
     "@kbn/core-security-browser-mocks",
     "@kbn/core-user-profile-browser-mocks",
-    "@kbn/core-feature-flags-browser-mocks",
+    "@kbn/core-feature-flags-browser",
     "@kbn/core-rendering-browser-mocks",
     "@kbn/core-pricing-browser",
     "@kbn/core-di-mocks",

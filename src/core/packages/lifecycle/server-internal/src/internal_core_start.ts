@@ -22,7 +22,7 @@ import type { InternalUiSettingsServiceStart } from '@kbn/core-ui-settings-serve
 import type { CoreUsageDataStart } from '@kbn/core-usage-data-server';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-server';
 import type { InternalSecurityServiceStart } from '@kbn/core-security-server-internal';
-import type { InternalUserProfileServiceStart } from '@kbn/core-user-profile-server-internal';
+import type { InternalUserProfileServiceStart } from '@kbn/core-user-profile-server/internal';
 import type { PricingServiceStart } from '@kbn/core-pricing-server';
 import type { InternalCoreDiServiceStart } from '@kbn/core-di-internal';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';

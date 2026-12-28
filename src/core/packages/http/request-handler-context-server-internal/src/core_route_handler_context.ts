@@ -32,7 +32,7 @@ import {
 import {
   CoreUserProfileRouteHandlerContext,
   type InternalUserProfileServiceStart,
-} from '@kbn/core-user-profile-server-internal';
+} from '@kbn/core-user-profile-server/internal';
 import {
   CoreFeatureFlagsRouteHandlerContext,
   type InternalFeatureFlagsStart,

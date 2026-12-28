@@ -24,7 +24,7 @@ dependsOn:
   - '@kbn/core-lifecycle-browser-internal'
   - '@kbn/core-plugins-browser'
   - '@kbn/logging-mocks'
-  - '@kbn/core-analytics-browser-mocks'
+  - '@kbn/core-analytics-browser'
   - '@kbn/core-doc-links-browser'
   - '@kbn/core-execution-context-browser-mocks'
   - '@kbn/core-i18n-browser-mocks'

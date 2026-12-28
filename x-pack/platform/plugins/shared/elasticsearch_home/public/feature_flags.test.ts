@@ -7,7 +7,7 @@
 
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { renderHook } from '@testing-library/react';
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser-mocks';
+import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';
 import { INTEGRATED_ONBOARDING_FEATURE_FLAG } from '../common/constants';
 import { getIntegratedOnboardingEnabled$, useIntegratedOnboardingEnabled } from './feature_flags';
 

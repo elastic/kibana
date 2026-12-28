@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { REALM_USER_ID_PREFIX, serviceAccountUserId } from '@kbn/agent-builder-common';
 import { DISABLED_TRACING_SETTINGS, type TracingPrivacySettings } from './privacy_settings';
 import { loadTracedUserProfile } from './traced_user_profile';

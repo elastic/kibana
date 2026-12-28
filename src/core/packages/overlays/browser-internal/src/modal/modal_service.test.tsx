@@ -12,7 +12,7 @@ import { mockReactDomRender, mockReactDomUnmount } from '../overlay.test.mocks';
 import React from 'react';
 import { render } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';

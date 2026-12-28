@@ -15,7 +15,7 @@ import type {
 import type {
   InternalUserProfileServiceSetup,
   InternalUserProfileServiceStart,
-} from '@kbn/core-user-profile-browser-internal';
+} from '@kbn/core-user-profile-browser/internal';
 import { lazyObject } from '@kbn/lazy-object';
 
 const createSetupMock = () => {

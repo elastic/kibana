@@ -6,7 +6,7 @@
  */
 
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import type { SecurityStartMock } from '@kbn/core-security-server-mocks';

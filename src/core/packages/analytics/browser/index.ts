@@ -11,7 +11,7 @@ export type {
   AnalyticsServiceSetup,
   AnalyticsServiceStart,
   KbnAnalyticsWindowApi,
-} from './src/types';
+} from './src/analytics_contracts';
 
 export type {
   AnalyticsClient,

@@ -90,7 +90,7 @@ dependsOn:
   - '@kbn/core-security-common'
   - '@kbn/core-i18n-browser-mocks'
   - '@kbn/core-theme-browser'
-  - '@kbn/core-analytics-browser-mocks'
+  - '@kbn/core-analytics-browser'
   - '@kbn/core-user-profile-server'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-user-profile-browser-hooks'

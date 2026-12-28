@@ -18,7 +18,7 @@ import { authenticatedUser } from '../../__mocks__/user';
 import { updateConversationRoute } from './update_route';
 import expect from 'expect';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
-import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import type { AuditLogger } from '@kbn/core-security-server';
 
 describe('Update conversation route', () => {

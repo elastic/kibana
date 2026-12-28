@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { AutomaticImportTelemetry } from './service';
 import { AutomaticImportTelemetryEventType } from '../../../common';
 import { telemetryEventsSchemas } from './events';

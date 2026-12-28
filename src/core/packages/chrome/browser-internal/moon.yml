@@ -35,7 +35,6 @@ dependsOn:
   - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/core-custom-branding-browser-mocks'
   - '@kbn/core-custom-branding-browser'
-  - '@kbn/core-analytics-browser-mocks'
   - '@kbn/core-analytics-browser'
   - '@kbn/core-http-browser-internal'
   - '@kbn/core-base-browser'

@@ -12,7 +12,7 @@ import ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { act, fireEvent, within } from '@testing-library/react';
 import type { EuiFlyoutProps } from '@elastic/eui';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';

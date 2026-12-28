@@ -11,7 +11,7 @@ export type {
   AnalyticsServiceSetup,
   AnalyticsServiceStart,
   AnalyticsServicePreboot,
-} from './src/contracts';
+} from './src/analytics_contracts';
 
 export type {
   AnalyticsClient,

@@ -21,13 +21,13 @@ import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { coreLifecycleMock, coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import type {
   SharedGlobalConfig,
   PluginInitializerContext,
   PluginInitialization,
 } from '@kbn/core-plugins-server';
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
+import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';
 
 export { configServiceMock, configDeprecationsMock } from '@kbn/config-mocks';
 export { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -51,11 +51,11 @@ export { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 export { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
 export { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
 export { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
-export { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
+export { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';
 export { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
-export { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+export { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 export { securityServiceMock } from '@kbn/core-security-server-mocks';
-export { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+export { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 
 export type {
   ElasticsearchClientMock,

@@ -10,7 +10,7 @@
   },
   "include": [
     "**/*.ts",
-    "**/*.tsx",
+    "**/*.tsx"
   ],
   "exclude": [
     "target/**/*"
@@ -18,5 +18,8 @@
   "kbn_references": [
     "@kbn/core-user-profile-common",
     "@kbn/core-security-common",
+    "@kbn/logging-mocks",
+    "@kbn/logging",
+    "@kbn/core-base-browser"
   ]
 }

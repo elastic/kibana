@@ -6,7 +6,7 @@
  */
 
 import { PromptTelemetry } from './event_reporter';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 
 describe('event reporter', () => {
   it('exports a setup and start function', () => {

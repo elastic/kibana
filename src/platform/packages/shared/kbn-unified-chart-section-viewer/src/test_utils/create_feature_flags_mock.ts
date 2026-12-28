@@ -9,7 +9,7 @@
 
 import { of } from 'rxjs';
 import type { FeatureFlagsStart } from '@kbn/core/public';
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser-mocks';
+import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';
 import type { FeatureFlag } from '../common/constants';
 
 export type FeatureFlagOverrides = Partial<Record<FeatureFlag, boolean>>;

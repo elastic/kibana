@@ -50,7 +50,7 @@
     "@kbn/core-application-browser-mocks",
     "@kbn/core-chrome-browser-mocks",
     "@kbn/core-doc-links-browser",
-    "@kbn/core-feature-flags-browser-mocks",
+    "@kbn/core-feature-flags-browser",
     "@kbn/core-http-browser-mocks",
     "@kbn/core-security-browser-mocks",
     "@kbn/core-ui-settings-browser-mocks",

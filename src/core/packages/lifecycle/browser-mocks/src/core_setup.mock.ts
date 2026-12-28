@@ -9,7 +9,7 @@
 
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-browser-mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser-mocks';
@@ -22,7 +22,7 @@ import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-moc
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { createCoreStartMock } from './core_start.mock';
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser-mocks';
+import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { userStorageServiceMock } from '@kbn/core-user-storage-browser-mocks';
 import { lazyObject } from '@kbn/lazy-object';

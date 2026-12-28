@@ -31,10 +31,8 @@ dependsOn:
   - '@kbn/core-deprecations-server-mocks'
   - '@kbn/core-security-server-internal'
   - '@kbn/core-security-server-mocks'
-  - '@kbn/core-user-profile-server-internal'
-  - '@kbn/core-user-profile-server-mocks'
+  - '@kbn/core-user-profile-server'
   - '@kbn/core-feature-flags-server-internal'
-  - '@kbn/core-feature-flags-server-mocks'
 tags:
   - shared-server
   - package

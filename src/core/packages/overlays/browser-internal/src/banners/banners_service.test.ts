@@ -10,7 +10,7 @@
 import type { InternalOverlayBannersStart } from './banners_service';
 import { OverlayBannersService } from './banners_service';
 import { take } from 'rxjs';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';

@@ -27,7 +27,7 @@ dependsOn:
   - '@kbn/react-kibana-context-root'
   - '@kbn/core-theme-browser'
   - '@kbn/core-i18n-browser'
-  - '@kbn/core-analytics-browser-mocks'
+  - '@kbn/core-analytics-browser'
   - '@kbn/core-user-profile-browser-mocks'
 tags:
   - shared-browser

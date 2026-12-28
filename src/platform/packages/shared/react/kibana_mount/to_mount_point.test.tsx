@@ -18,7 +18,7 @@ import type { UseEuiTheme } from '@elastic/eui';
 import type { RenderingService } from '@kbn/core-rendering-browser';
 import type { CoreTheme } from '@kbn/core-theme-browser';
 import { toMountPoint } from './to_mount_point';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
 

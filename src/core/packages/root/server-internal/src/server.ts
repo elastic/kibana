@@ -19,7 +19,7 @@ import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import { LoggingService } from '@kbn/core-logging-server-internal';
 import { ensureValidConfiguration } from '@kbn/core-config-server/internal';
 import { NodeService } from '@kbn/core-node-server/internal';
-import { AnalyticsService } from '@kbn/core-analytics-server-internal';
+import { AnalyticsService } from '@kbn/core-analytics-server/internal';
 import { EnvironmentService } from '@kbn/core-environment-server/internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-server-internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
@@ -38,7 +38,7 @@ import { CoreUsageDataService } from '@kbn/core-usage-data-server-internal';
 import { StatusService } from '@kbn/core-status-server-internal';
 import { UiSettingsService } from '@kbn/core-ui-settings-server-internal';
 import { CustomBrandingService } from '@kbn/core-custom-branding-server-internal';
-import { UserSettingsService } from '@kbn/core-user-settings-server-internal';
+import { UserSettingsService } from '@kbn/core-user-settings-server/internal';
 import { DataStreamsService } from '@kbn/core-data-streams-server/internal';
 import { PubSubService } from '@kbn/core-pubsub-server-internal';
 import {
@@ -66,7 +66,7 @@ import {
   isUiamCredential,
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
 } from '@kbn/core-security-server';
-import { UserProfileService } from '@kbn/core-user-profile-server-internal';
+import { UserProfileService } from '@kbn/core-user-profile-server/internal';
 import { PricingService } from '@kbn/core-pricing-server/internal';
 import { CoreInjectionService } from '@kbn/core-di-server-internal';
 import { SpanStatusCode } from '@opentelemetry/api';

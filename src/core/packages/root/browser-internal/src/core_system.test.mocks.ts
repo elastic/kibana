@@ -10,7 +10,7 @@
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser-mocks';
@@ -35,7 +35,7 @@ export const analyticsServiceStartMock = analyticsServiceMock.createAnalyticsSer
 export const MockAnalyticsService = analyticsServiceMock.create();
 MockAnalyticsService.start.mockReturnValue(analyticsServiceStartMock);
 export const AnalyticsServiceConstructor = jest.fn().mockReturnValue(MockAnalyticsService);
-jest.doMock('@kbn/core-analytics-browser-internal', () => ({
+jest.doMock('@kbn/core-analytics-browser/internal', () => ({
   AnalyticsService: AnalyticsServiceConstructor,
 }));
 
@@ -177,7 +177,7 @@ export const MockUserProfileService = userProfileServiceMock.create();
 export const UserProfileServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockUserProfileService);
-jest.doMock('@kbn/core-user-profile-browser-internal', () => ({
+jest.doMock('@kbn/core-user-profile-browser/internal', () => ({
   UserProfileService: UserProfileServiceConstructor,
 }));
 

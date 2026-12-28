@@ -28,7 +28,6 @@ dependsOn:
   - '@kbn/core-overlays-browser-mocks'
   - '@kbn/core-i18n-browser-mocks'
   - '@kbn/react-kibana-context-root'
-  - '@kbn/core-analytics-browser-mocks'
   - '@kbn/core-analytics-browser'
   - '@kbn/core-i18n-browser'
   - '@kbn/core-theme-browser'

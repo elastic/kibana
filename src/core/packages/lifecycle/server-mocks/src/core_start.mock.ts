@@ -9,7 +9,7 @@
 
 import type { CoreStart } from '@kbn/core-lifecycle-server';
 import type { MockedKeys } from '@kbn/utility-types-jest';
-import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
@@ -22,8 +22,8 @@ import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
+import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';
 import { pricingServiceMock } from '@kbn/core-pricing-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { dataStreamServiceMock } from '@kbn/core-data-streams-server/internal.mocks';

@@ -25,7 +25,7 @@
     "@kbn/core-saved-objects-api-server-mocks",
     "@kbn/core-security-server-mocks",
     "@kbn/core-ui-settings-server-mocks",
-    "@kbn/core-user-profile-server-mocks",
+    "@kbn/core-user-profile-server",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-http-server",
     "@kbn/core-http-server-mocks",

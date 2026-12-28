@@ -16,7 +16,12 @@ project:
   channel: ''
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/analytics/server
-dependsOn: []
+dependsOn:
+  - '@kbn/ebt-tools'
+  - '@kbn/core-base-server'
+  - '@kbn/config-mocks'
+  - '@kbn/lazy-object'
+  - '@kbn/utility-types'
 tags:
   - shared-server
   - package

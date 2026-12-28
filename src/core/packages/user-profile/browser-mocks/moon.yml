@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-user-profile-browser-hooks'
-  - '@kbn/core-user-profile-browser-internal'
   - '@kbn/lazy-object'
 tags:
   - shared-browser

@@ -12,7 +12,7 @@ import {
   Coordinator,
 } from '@kbn/core-notifications-browser-internal/src/notification_coordinator';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import {

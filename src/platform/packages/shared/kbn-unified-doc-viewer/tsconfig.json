@@ -21,7 +21,7 @@
     "@kbn/i18n",
     "@kbn/react-field",
     "@kbn/field-utils",
-    "@kbn/core-analytics-browser-mocks",
+    "@kbn/core-analytics-browser",
     "@kbn/shared-ux-error-boundary",
     "@kbn/restorable-state",
     "@kbn/scout",

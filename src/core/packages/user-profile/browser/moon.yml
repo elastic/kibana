@@ -19,6 +19,9 @@ project:
 dependsOn:
   - '@kbn/core-user-profile-common'
   - '@kbn/core-security-common'
+  - '@kbn/logging-mocks'
+  - '@kbn/logging'
+  - '@kbn/core-base-browser'
 tags:
   - shared-browser
   - package
