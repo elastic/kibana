@@ -339,6 +339,20 @@ describe('esqlExecutor', () => {
     _shards: { total: 1, successful: 1, failed: 0 },
     hits: { hits: [] },
   };
+  const mockSourceDocumentsFound = () =>
+    ruleServices.scopedClusterClient.asCurrentUser.search.mockImplementation(async (request) => {
+      const { query } = request as { query: { bool: { filter: [{ ids: { values: string[] } }] } } };
+      return {
+        ...emptySearchResponse,
+        hits: {
+          hits: [...new Set(query.bool.filter[0].ids.values)].map((_id) => ({
+            _id,
+            _index: 'test-index',
+            _source: {},
+          })),
+        },
+      };
+    });
 
   describe('shard failures', () => {
     it('should add a warning and still create alerts when a non-aggregating query returns partial results', async () => {
@@ -357,7 +371,7 @@ describe('esqlExecutor', () => {
         values: [['doc-1']],
         _clusters: { details: { '(local)': { failures: [shardFailure] } } },
       });
-      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(emptySearchResponse);
+      mockSourceDocumentsFound();
       ruleServices.alertWithPersistence.mockResolvedValue({
         createdAlerts: [
           {
@@ -405,12 +419,234 @@ describe('esqlExecutor', () => {
     });
   });
 
+  describe('missing source documents', () => {
+    const asyncQueryMock = () =>
+      ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock;
+    const esqlPage = (ids: string[]) => ({
+      id: 'QUERY-ID',
+      is_running: false,
+      columns: [
+        { name: '_id', type: 'keyword' },
+        { name: '_index', type: 'keyword' },
+      ],
+      values: ids.map((id) => [id, 'test-index']),
+    });
+    const sourceSearchResponse = (
+      ids: string[],
+      extra: Partial<estypes.SearchResponse> = {}
+    ): estypes.SearchResponse => ({
+      ...emptySearchResponse,
+      hits: {
+        hits: ids.map((id) => ({ _id: id, _index: 'test-index', _source: { host: { name: id } } })),
+      },
+      ...extra,
+    });
+
+    beforeEach(() => {
+      ruleServices.alertWithPersistence.mockImplementation(async (alerts) => ({
+        createdAlerts: alerts.map(({ _id }) => ({
+          _id,
+          _index: '.internal.alerts-security.alerts-default-000001',
+          ...commonAlertFields,
+        })),
+        errors: {},
+        alertsWereTruncated: false,
+      }));
+    });
+
+    it('should create the alert from the ES|QL columns and add a warning when the source document is not found', async () => {
+      asyncQueryMock().mockResolvedValue(esqlPage(['doc-1', 'doc-2']));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(
+        sourceSearchResponse(['doc-1'])
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      const alerts = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alerts).toHaveLength(2);
+      expect(alerts[0]._source).toMatchObject({ host: { name: 'doc-1' } });
+      expect(alerts[1]._source).not.toHaveProperty('host');
+      expect(result.warningMessages).toEqual([
+        'Could not fetch the source documents of 1 ES|QL event, so any alerts for them have only the ES|QL query columns. Affected event ids: doc-2',
+      ]);
+      expect(result.success).toBe(true);
+    });
+
+    it('should create the alert from the ES|QL columns and add a warning when the source document search has shard failures', async () => {
+      const shardFailure: estypes.ShardFailure = {
+        shard: 0,
+        index: 'test-index',
+        reason: { type: 'illegal_argument_exception', reason: 'no doc values' },
+      };
+      asyncQueryMock().mockResolvedValue(esqlPage(['doc-1']));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(
+        sourceSearchResponse([], {
+          _shards: { total: 2, successful: 1, failed: 1, failures: [shardFailure] },
+        })
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(ruleServices.alertWithPersistence.mock.calls[0][0]).toHaveLength(1);
+      expect(result.warningMessages).toEqual([
+        'Could not fetch the source documents of the ES|QL events from all shards. Shard failures: index: "test-index" reason: "no doc values" type: "illegal_argument_exception"',
+        expect.stringMatching(/^Could not fetch the source documents of 1 ES\|QL event,.* doc-1$/),
+      ]);
+    });
+
+    it('should not add a warning when the source document search has shard failures but finds every source document', async () => {
+      asyncQueryMock().mockResolvedValue(esqlPage(['doc-1']));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(
+        sourceSearchResponse(['doc-1'], {
+          _shards: {
+            total: 2,
+            successful: 1,
+            failed: 1,
+            failures: [
+              {
+                shard: 0,
+                index: 'other-index',
+                reason: { type: 'illegal_argument_exception', reason: 'no doc values' },
+              },
+            ],
+          },
+        })
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(ruleServices.alertWithPersistence.mock.calls[0][0]).toHaveLength(1);
+      expect(result.warningMessages).toEqual([]);
+    });
+
+    it('should create the alert from the ES|QL columns and add a warning when the source document search times out', async () => {
+      asyncQueryMock().mockResolvedValue(esqlPage(['doc-1']));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(
+        sourceSearchResponse([], { timed_out: true })
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(ruleServices.alertWithPersistence.mock.calls[0][0]).toHaveLength(1);
+      expect(result.warningMessages).toEqual([
+        'Could not fetch the source documents of the ES|QL events from all shards, the search timed out.',
+        expect.stringMatching(/^Could not fetch the source documents of 1 ES\|QL event,.* doc-1$/),
+      ]);
+    });
+
+    it('should list at most maxSignals event ids in the warning, with the full count', async () => {
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({ maxSignals: 2 }),
+      });
+      asyncQueryMock().mockResolvedValue(esqlPage(['doc-1', 'doc-2', 'doc-3']));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(sourceSearchResponse([]));
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(result.warningMessages).toEqual([
+        expect.stringMatching(
+          /^Could not fetch the source documents of 3 ES\|QL events,.* Affected event ids: doc-1, doc-2$/
+        ),
+      ]);
+    });
+
+    it('should create alerts for an aggregating query whose rows have _id, without a source document search or warning', async () => {
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({ query: 'from test-index | stats count = count() by _id' }),
+      });
+      asyncQueryMock().mockResolvedValue({
+        id: 'QUERY-ID',
+        is_running: false,
+        columns: [
+          { name: 'count', type: 'long' },
+          { name: '_id', type: 'keyword' },
+        ],
+        values: [
+          [1, 'doc-1'],
+          [2, 'doc-2'],
+        ],
+      });
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(ruleServices.scopedClusterClient.asCurrentUser.search).not.toHaveBeenCalled();
+      expect(ruleServices.alertWithPersistence.mock.calls[0][0]).toHaveLength(2);
+      expect(result.warningMessages).toEqual([]);
+      expect(result.success).toBe(true);
+    });
+
+    it('should exclude events without a source document from the next page like events with one, and only in this run', async () => {
+      // a page with maxSignals + 1 rows makes the executor request another one
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({ maxSignals: 1 }),
+      });
+      asyncQueryMock()
+        .mockResolvedValueOnce(esqlPage(['doc-1', 'doc-2']))
+        .mockResolvedValueOnce(esqlPage([]));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(sourceSearchResponse([]));
+      // no alert counts as new, so maxSignals is not reached and the executor requests the next page
+      ruleServices.alertWithPersistence.mockResolvedValue({
+        createdAlerts: [],
+        errors: {},
+        alertsWereTruncated: false,
+      });
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(asyncQueryMock()).toHaveBeenCalledTimes(2);
+      // the last _id of a full page is kept for the next page, as for events with a source document
+      expect(asyncQueryMock().mock.calls[1][0]).toHaveProperty(
+        'filter.bool.must_not.0.bool.filter.0.ids.values',
+        ['doc-1']
+      );
+      // entries without a timestamp are dropped when the next run loads the state
+      expect(result.state.excludedDocuments).toEqual({
+        'test-index': [{ id: 'doc-1', timestamp: undefined }],
+      });
+      expect(ruleServices.alertWithPersistence.mock.calls[0][0]).toHaveLength(2);
+    });
+
+    it('should exclude events without a source document from the next page when alert suppression is active', async () => {
+      getIsAlertSuppressionActiveMock.mockResolvedValueOnce(true);
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({
+          maxSignals: 1,
+          alertSuppression: { groupBy: ['host.name'], missingFieldsStrategy: 'doNotSuppress' },
+        }),
+      });
+      asyncQueryMock()
+        .mockResolvedValueOnce(esqlPage(['doc-1', 'doc-2']))
+        .mockResolvedValueOnce(esqlPage([]));
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(sourceSearchResponse([]));
+      ruleServices.alertWithPersistence.mockResolvedValue({
+        createdAlerts: [],
+        errors: {},
+        alertsWereTruncated: false,
+      });
+
+      const result = await esqlExecutor(mockedArguments);
+
+      // only the suppression branch of the executor logs the number of suppressed alerts
+      expect(mockedArguments.sharedParams.ruleExecutionLogger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('Alerts suppressed')
+      );
+      expect(asyncQueryMock()).toHaveBeenCalledTimes(2);
+      expect(asyncQueryMock().mock.calls[1][0]).toHaveProperty(
+        'filter.bool.must_not.0.bool.filter.0.ids.values',
+        ['doc-1']
+      );
+      expect(result.warningMessages).toEqual([
+        'Could not fetch the source documents of 2 ES|QL events, so any alerts for them have only the ES|QL query columns. Affected event ids: doc-1',
+      ]);
+    });
+  });
+
   describe('reserved metadata columns', () => {
     const mockEsqlResult = (columns: Array<{ name: string; type: string }>, values: string[][]) => {
       (
         ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
       ).mockResolvedValue({ id: 'QUERY-ID', is_running: false, columns, values });
-      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(emptySearchResponse);
+      mockSourceDocumentsFound();
       ruleServices.alertWithPersistence.mockResolvedValue({
         createdAlerts: [
           {
@@ -540,7 +776,7 @@ describe('esqlExecutor', () => {
         mockedArguments.sharedParams = getSharedParamsMock({
           ruleParams: getEsqlRuleParams({ maxSignals: 1 }),
         });
-        ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(emptySearchResponse);
+        mockSourceDocumentsFound();
         ruleServices.alertWithPersistence.mockResolvedValue({
           createdAlerts: [],
           errors: {},

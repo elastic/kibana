@@ -26,6 +26,7 @@ import {
   getMissingIdFieldWarning,
   getReservedMetadataColumnsWarning,
 } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/utils';
+import { ESQL_SOURCE_DOCUMENTS_NOT_FOUND_MESSAGE } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/translations';
 import {
   EXCLUDED_DATA_TIERS_FOR_RULE_EXECUTION,
   INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION,
@@ -1861,6 +1862,118 @@ export default ({ getService }: FtrProviderContext) => {
             ecs_compliant_synthetic_source: 100,
           });
         });
+      });
+    });
+
+    describe('source document search', () => {
+      const indexWithDocValues = 'esql-source-search-1';
+      const indexWithoutDocValues = 'esql-source-search-2';
+      const timestamp = '2020-10-28T06:05:00.000Z';
+      const timeframeEnd = new Date('2020-10-28T06:30:00.000Z');
+
+      const createIndex = (index: string, eventIngestedDocValues: boolean) =>
+        es.indices.create({
+          index,
+          mappings: {
+            properties: {
+              '@timestamp': { type: 'date' },
+              event: {
+                properties: {
+                  ingested: { type: 'date', doc_values: eventIngestedDocValues },
+                },
+              },
+              host: { properties: { name: { type: 'keyword' } } },
+              agent: { properties: { name: { type: 'keyword' } } },
+            },
+          },
+        });
+
+      const indexDocument = (index: string, id: string, hostName: string) =>
+        es.index({
+          index,
+          id,
+          refresh: true,
+          document: {
+            '@timestamp': timestamp,
+            event: { ingested: timestamp },
+            host: { name: hostName },
+            agent: { name: 'source-only-field' },
+          },
+        });
+
+      beforeEach(async () => {
+        await es.indices.delete({
+          index: [indexWithDocValues, indexWithoutDocValues],
+          ignore_unavailable: true,
+        });
+        await createIndex(indexWithDocValues, true);
+        await createIndex(indexWithoutDocValues, false);
+      });
+
+      after(async () => {
+        await es.indices.delete({
+          index: [indexWithDocValues, indexWithoutDocValues],
+          ignore_unavailable: true,
+        });
+      });
+
+      it('creates the alert from the ES|QL columns and adds a warning when the source document search fails on a shard', async () => {
+        await indexDocument(indexWithDocValues, 'doc-with-doc-values', 'host-1');
+        await indexDocument(indexWithoutDocValues, 'doc-without-doc-values', 'host-2');
+
+        // the source document search sorts on event.ingested, which fails on the index without doc values
+        const rule: EsqlRuleCreateProps = {
+          ...getCreateEsqlRulesSchemaMock('rule-1', true),
+          query: `from ${indexWithDocValues},${indexWithoutDocValues} metadata _id, _index | keep _id, _index, host.name`,
+          timestamp_override: 'event.ingested',
+          from: 'now-1h',
+          interval: '1h',
+        };
+
+        const { logs, previewId } = await previewRule({ supertest, rule, timeframeEnd });
+
+        expect(logs[0].errors).toEqual([]);
+        expect(logs[0].warnings).toEqual(
+          expect.arrayContaining([
+            expect.stringContaining(
+              'Could not fetch the source documents of the ES|QL events from all shards. Shard failures:'
+            ),
+            ESQL_SOURCE_DOCUMENTS_NOT_FOUND_MESSAGE(1, 'doc-without-doc-values'),
+          ])
+        );
+
+        const previewAlerts = await getPreviewAlerts({ es, previewId });
+        expect(previewAlerts).toHaveLength(2);
+        const alertByHost = (hostName: string) =>
+          previewAlerts.find((alert) => alert._source?.['host.name'] === hostName)?._source;
+        // agent.name is only in the source document, the ES|QL query does not keep it
+        expect(alertByHost('host-1')).toHaveProperty('agent.name', 'source-only-field');
+        expect(alertByHost('host-2')).not.toHaveProperty('agent');
+      });
+
+      it('creates the alert from the ES|QL columns and adds a warning when the source document search finds no document for an _id', async () => {
+        await indexDocument(indexWithDocValues, 'doc-1', 'host-1');
+
+        // the ES|QL query returns an _id that no document has, so a complete search cannot find it
+        const rule: EsqlRuleCreateProps = {
+          ...getCreateEsqlRulesSchemaMock('rule-1', true),
+          query: `from ${indexWithDocValues} metadata _id, _index | eval _id = concat(_id, "-missing") | keep _id, _index, host.name`,
+          from: 'now-1h',
+          interval: '1h',
+        };
+
+        const { logs, previewId } = await previewRule({ supertest, rule, timeframeEnd });
+
+        expect(logs[0].errors).toEqual([]);
+        expect(logs[0].warnings).toEqual(
+          expect.arrayContaining([ESQL_SOURCE_DOCUMENTS_NOT_FOUND_MESSAGE(1, 'doc-1-missing')])
+        );
+
+        const previewAlerts = await getPreviewAlerts({ es, previewId });
+        expect(previewAlerts).toHaveLength(1);
+        expect(previewAlerts[0]._source).toHaveProperty(['host.name'], 'host-1');
+        // agent.name is only in the source document, the ES|QL query does not keep it
+        expect(previewAlerts[0]._source).not.toHaveProperty('agent');
       });
     });
 

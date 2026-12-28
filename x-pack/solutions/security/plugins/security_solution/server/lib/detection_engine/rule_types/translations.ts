@@ -71,6 +71,34 @@ export const ESQL_SHARD_FAILURE_MESSAGE = (shardFailuresMessage: string) =>
     },
   });
 
+export const ESQL_SOURCE_DOCUMENTS_SHARD_FAILURE_MESSAGE = (shardFailures: string) =>
+  i18n.translate(
+    'xpack.securitySolution.detectionEngine.esqlRuleType.esqlSourceDocumentsShardFailures',
+    {
+      defaultMessage:
+        'Could not fetch the source documents of the ES|QL events from all shards. Shard failures: {shardFailures}',
+      values: { shardFailures },
+    }
+  );
+
+export const ESQL_SOURCE_DOCUMENTS_TIMED_OUT_MESSAGE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.esqlRuleType.esqlSourceDocumentsTimedOut',
+  {
+    defaultMessage:
+      'Could not fetch the source documents of the ES|QL events from all shards, the search timed out.',
+  }
+);
+
+export const ESQL_SOURCE_DOCUMENTS_NOT_FOUND_MESSAGE = (count: number, eventIds: string) =>
+  i18n.translate(
+    'xpack.securitySolution.detectionEngine.esqlRuleType.esqlSourceDocumentsNotFound',
+    {
+      defaultMessage:
+        'Could not fetch the source documents of {count, plural, one {# ES|QL event} other {# ES|QL events}}, so any alerts for them have only the ES|QL query columns. Affected event ids: {eventIds}',
+      values: { count, eventIds },
+    }
+  );
+
 export const ESQL_RESPONSE_TOO_LARGE = (errorMessage: string) =>
   i18n.translate('xpack.securitySolution.detectionEngine.esqlRuleType.esqlResponseTooLarge', {
     defaultMessage:

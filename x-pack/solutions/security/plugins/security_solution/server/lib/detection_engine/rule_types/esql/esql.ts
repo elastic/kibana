@@ -32,6 +32,8 @@ import {
   checkMissingIdFieldWarning,
   getReservedMetadataColumns,
   omitReservedMetadataColumns,
+  findEventsWithoutSourceDocument,
+  getSourceDocumentsNotFoundWarnings,
 } from './utils';
 import { fetchSourceDocuments } from './fetch_source_documents';
 import { buildReasonMessageForEsqlAlert } from '../utils/reason_formatters';
@@ -132,6 +134,7 @@ export const esqlExecutor = async ({
     let iteration = 0;
     let totalEventsFound = 0;
     const removedMetadataColumns = new Set<string>();
+    const eventIdsWithoutSource = new Set<string>();
     try {
       while (result.createdSignalsCount <= tuple.maxSignals) {
         const totalExcludedDocumentsLength = Object.values(excludedDocuments).reduce(
@@ -206,7 +209,7 @@ export const esqlExecutor = async ({
         getReservedMetadataColumns(results).forEach((column) => removedMetadataColumns.add(column));
         const index = getIndexListFromEsqlQuery(completeRule.ruleParams.query);
 
-        const sourceDocuments = await fetchSourceDocuments({
+        const sourceSearch = await fetchSourceDocuments({
           esClient: services.scopedClusterClient.asCurrentUser,
           results,
           index,
@@ -221,6 +224,17 @@ export const esqlExecutor = async ({
           primaryTimestamp,
           secondaryTimestamp,
         });
+
+        const { documents: sourceDocuments } = sourceSearch;
+        const { eventIds, placeholderDocuments, warningMessages } = findEventsWithoutSourceDocument(
+          {
+            results,
+            sourceSearch,
+            isRuleAggregating,
+          }
+        );
+        result.warningMessages.push(...warningMessages);
+        eventIds.forEach((id) => eventIdsWithoutSource.add(id));
 
         const isAlertSuppressionActive = await getIsAlertSuppressionActive({
           alertSuppression: completeRule.ruleParams.alertSuppression,
@@ -298,7 +312,7 @@ export const esqlExecutor = async ({
 
           updateExcludedDocuments({
             excludedDocuments,
-            sourceDocuments,
+            sourceDocuments: { ...sourceDocuments, ...placeholderDocuments },
             results,
             isRuleAggregating,
             aggregatableTimestampField: sharedParams.aggregatableTimestampField,
@@ -331,7 +345,7 @@ export const esqlExecutor = async ({
 
           updateExcludedDocuments({
             excludedDocuments,
-            sourceDocuments,
+            sourceDocuments: { ...sourceDocuments, ...placeholderDocuments },
             results,
             isRuleAggregating,
             aggregatableTimestampField: sharedParams.aggregatableTimestampField,
@@ -376,6 +390,10 @@ export const esqlExecutor = async ({
     if (removedMetadataColumns.size > 0) {
       result.warningMessages.push(getReservedMetadataColumnsWarning([...removedMetadataColumns]));
     }
+
+    result.warningMessages.push(
+      ...getSourceDocumentsNotFoundWarnings(eventIdsWithoutSource, tuple.maxSignals)
+    );
 
     result.totalEventsFound = totalEventsFound;
 

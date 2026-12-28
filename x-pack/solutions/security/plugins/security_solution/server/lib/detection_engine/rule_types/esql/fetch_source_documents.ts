@@ -14,6 +14,7 @@ import type { TimestampOverride } from '../../../../../common/api/detection_engi
 import { logQueryRequest } from '../utils/logged_requests';
 import { getQueryFilter } from '../utils/get_query_filter';
 import { buildTimeRangeFilter } from '../utils/build_events_query';
+import { createErrorsFromShard, createWarningsFromClusters } from '../utils/utils';
 import * as i18n from '../translations';
 import type { SignalSource } from '../types';
 import { convertExternalIdsToDSL } from './build_esql_search_request';
@@ -42,6 +43,15 @@ interface FetchSourceDocumentsArgs {
   primaryTimestamp: TimestampOverride;
   secondaryTimestamp: TimestampOverride | undefined;
 }
+export interface FetchSourceDocumentsResult {
+  documents: Record<string, FetchedDocument[]>;
+  timedOut: boolean;
+  /** shard failures, formatted as for the other rule types */
+  searchErrors: string[];
+  /** skipped or failed remote clusters, formatted as for the other rule types */
+  searchWarnings: string[];
+}
+
 /**
  * fetches source documents by list of their ids
  * it used for a case when non-aggregating has _id property to enrich alert with source document,
@@ -61,7 +71,7 @@ export const fetchSourceDocuments = async ({
   to,
   primaryTimestamp,
   secondaryTimestamp,
-}: FetchSourceDocumentsArgs): Promise<Record<string, FetchedDocument[]>> => {
+}: FetchSourceDocumentsArgs): Promise<FetchSourceDocumentsResult> => {
   const ids = results.reduce<string[]>((acc, doc) => {
     if (doc._id) {
       acc.push(doc._id);
@@ -71,7 +81,7 @@ export const fetchSourceDocuments = async ({
 
   // we will fetch source documents only for non-aggregating rules, since aggregating do not have _id
   if (ids.length === 0 || isRuleAggregating) {
-    return {};
+    return { documents: {}, timedOut: false, searchErrors: [], searchWarnings: [] };
   }
 
   const rangeFilter = buildTimeRangeFilter({ to, from, primaryTimestamp, secondaryTimestamp });
@@ -140,7 +150,7 @@ export const fetchSourceDocuments = async ({
     );
   }
 
-  return response.hits.hits.reduce<Record<string, FetchedDocument[]>>((acc, hit) => {
+  const documents = response.hits.hits.reduce<Record<string, FetchedDocument[]>>((acc, hit) => {
     if (hit._id) {
       if (!acc[hit._id]) {
         acc[hit._id] = [];
@@ -155,4 +165,13 @@ export const fetchSourceDocuments = async ({
     }
     return acc;
   }, {});
+
+  const { timed_out: timedOut, _shards: shards, _clusters: clusters } = response;
+  const searchErrors = createErrorsFromShard({ errors: shards.failures ?? [] });
+  return {
+    documents,
+    timedOut,
+    searchErrors,
+    searchWarnings: createWarningsFromClusters({ clusters, shardErrors: searchErrors }),
+  };
 };
