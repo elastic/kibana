@@ -27,7 +27,11 @@ export const getWorkflowFormStatus = async (
     form,
     workflow,
     spaceId,
-  }: { form: WorkflowFormDto; workflow: WorkflowProperties; spaceId: string }
+  }: {
+    form: Pick<WorkflowFormDto, 'workflowId' | 'access' | 'enabled'>;
+    workflow: WorkflowProperties;
+    spaceId: string;
+  }
 ): Promise<WorkflowFormStatus> => {
   const reasons: WorkflowFormOfflineReason[] = [];
   if (!(await areFormsEnabled())) reasons.push('forms_disabled');

@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import pMap from 'p-map';
 import { schema } from '@kbn/config-schema';
+import { SavedObjectsUtils } from '@kbn/core/server';
 import type {
   ElasticsearchClient,
   ISavedObjectsRepository,
@@ -20,9 +22,9 @@ import type {
 import { FORM_TRIGGER_SOURCE, isFormTrigger } from '@kbn/workflows';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
-import type { WorkflowFormAttributes } from './form_saved_object';
-import { isFormOnline } from './utils';
 import { WORKFLOWS_EXECUTIONS_DATA_STREAM, WORKFLOWS_EXECUTIONS_INDEX } from '../../common';
+import type { WorkflowFormUsageReason } from '../../common/forms';
+import type { FormUsageAttributes } from '../lib/get_form_usage_reasons';
 import { workflowIndexName } from '../storage/workflow_storage';
 
 export const FORMS_USAGE_TASK_TYPE = 'workflows_forms_usage';
@@ -34,11 +36,83 @@ const PER_PAGE = 1000;
 const MAX_FORM_TRIGGERS = 10_000;
 // Bounds the pages of form runs: 100k workflows with a form run in 30 days.
 const MAX_SUBMISSION_PAGES = 100;
+// Bounds the status checks: each one reads the workflow, its binding and its service account.
+const STATUS_CHECK_CONCURRENCY = 10;
+// Under the task timeout of 5m. Forms the run does not reach stay out of the status counts.
+const STATUS_CHECK_BUDGET_MS = 3 * 60 * 1000;
 const JSON_SCHEMA_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
 
 const countsSchema = schema.recordOf(schema.string({ maxLength: 64 }), schema.number());
 
+/** One count per reason. Written out, because the telemetry schema check cannot read a mapped type. */
+export interface FormsOfflineByReason {
+  workflows_unavailable: number;
+  forms_disabled: number;
+  encryption_unavailable: number;
+  form_disabled: number;
+  workflow_not_found: number;
+  stale_form: number;
+  workflow_disabled: number;
+  workflow_invalid: number;
+  trigger_missing: number;
+  workflow_private: number;
+  no_service_account: number;
+  service_accounts_disabled: number;
+  not_bound: number;
+  service_account_missing: number;
+  service_account_disabled: number;
+  service_account_not_assumable: number;
+  unknown: number;
+}
+
+const reasonCountsSchema = schema.object({
+  workflows_unavailable: schema.number(),
+  forms_disabled: schema.number(),
+  encryption_unavailable: schema.number(),
+  form_disabled: schema.number(),
+  workflow_not_found: schema.number(),
+  stale_form: schema.number(),
+  workflow_disabled: schema.number(),
+  workflow_invalid: schema.number(),
+  trigger_missing: schema.number(),
+  workflow_private: schema.number(),
+  no_service_account: schema.number(),
+  service_accounts_disabled: schema.number(),
+  not_bound: schema.number(),
+  service_account_missing: schema.number(),
+  service_account_disabled: schema.number(),
+  service_account_not_assumable: schema.number(),
+  unknown: schema.number(),
+});
+
+const emptyReasonCounts = (): FormsOfflineByReason => ({
+  workflows_unavailable: 0,
+  forms_disabled: 0,
+  encryption_unavailable: 0,
+  form_disabled: 0,
+  workflow_not_found: 0,
+  stale_form: 0,
+  workflow_disabled: 0,
+  workflow_invalid: 0,
+  trigger_missing: 0,
+  workflow_private: 0,
+  no_service_account: 0,
+  service_accounts_disabled: 0,
+  not_bound: 0,
+  service_account_missing: 0,
+  service_account_disabled: 0,
+  service_account_not_assumable: 0,
+  unknown: 0,
+});
+
 const stateSchemaV1 = schema.object({
+  forms_total: schema.number(),
+  forms_checked: schema.number(),
+  truncated: schema.boolean(),
+  forms_online: schema.number(),
+  forms_offline: schema.number(),
+  forms_not_published: schema.number(),
+  forms_offline_by_reason: reasonCountsSchema,
   submissions_30d: schema.object({
     forms_with_any: schema.number(),
     total: schema.number(),
@@ -68,6 +142,13 @@ const stateSchemaV1 = schema.object({
  * interface, because the telemetry schema check cannot read a `TypeOf` type.
  */
 export interface FormsUsageTaskState {
+  forms_total: number;
+  forms_checked: number;
+  truncated: boolean;
+  forms_online: number;
+  forms_offline: number;
+  forms_not_published: number;
+  forms_offline_by_reason: FormsOfflineByReason;
   submissions_30d: {
     forms_with_any: number;
     total: number;
@@ -88,6 +169,13 @@ export interface FormsUsageTaskState {
 }
 
 export const EMPTY_FORMS_USAGE_TASK_STATE: FormsUsageTaskState = {
+  forms_total: 0,
+  forms_checked: 0,
+  truncated: false,
+  forms_online: 0,
+  forms_offline: 0,
+  forms_not_published: 0,
+  forms_offline_by_reason: emptyReasonCounts(),
   submissions_30d: {
     forms_with_any: 0,
     total: 0,
@@ -109,22 +197,33 @@ const stateSchemaByVersion = {
   },
 };
 
-export type FormUsageAttributes = Pick<WorkflowFormAttributes, 'workflowId' | 'access' | 'enabled'>;
+export interface FormUsageObject {
+  attributes: FormUsageAttributes;
+  spaceId: string;
+}
 
-/** Reads the forms of all spaces, without the secret or its hash. */
+/** Returns why a published form does not serve now. No reason means the form is online. */
+export type CheckFormUsage = (
+  form: FormUsageAttributes,
+  spaceId: string
+) => Promise<WorkflowFormUsageReason[]>;
+
+/** Reads the forms of all spaces, without the link token or its hash. */
 export const readForms = async (
   repository: ISavedObjectsRepository
-): Promise<FormUsageAttributes[]> => {
+): Promise<FormUsageObject[]> => {
   const finder = repository.createPointInTimeFinder<FormUsageAttributes>({
     type: WORKFLOW_FORM_SAVED_OBJECT_TYPE,
     namespaces: ['*'],
-    fields: ['workflowId', 'access', 'enabled'],
+    fields: ['workflowId', 'formId', 'access', 'enabled', 'workflowCreatedAt'],
     perPage: PER_PAGE,
   });
-  const forms: FormUsageAttributes[] = [];
+  const forms: FormUsageObject[] = [];
   try {
     for await (const { saved_objects: page } of finder.find()) {
-      forms.push(...page.map(({ attributes }) => attributes));
+      for (const { attributes, namespaces } of page) {
+        forms.push({ attributes, spaceId: SavedObjectsUtils.namespaceIdToString(namespaces?.[0]) });
+      }
     }
   } finally {
     await finder.close();
@@ -226,20 +325,92 @@ const increment = (counts: Record<string, number>, key: string) => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+type FormStatusCounts = Pick<
+  FormsUsageTaskState,
+  | 'forms_total'
+  | 'forms_checked'
+  | 'truncated'
+  | 'forms_online'
+  | 'forms_offline'
+  | 'forms_not_published'
+  | 'forms_offline_by_reason'
+>;
+
+/**
+ * Runs the full status check on each published form, until the time budget ends. A check that
+ * throws counts as offline with the reason `unknown`, so one form cannot fail the run.
+ */
+const countFormStatuses = async ({
+  forms,
+  checkForm,
+  budgetMs,
+}: {
+  forms: FormUsageObject[];
+  checkForm: CheckFormUsage;
+  budgetMs: number;
+}): Promise<{ counts: FormStatusCounts; onlineForms: FormUsageObject[] }> => {
+  const deadline = Date.now() + budgetMs;
+  const published = forms.filter(({ attributes }) => attributes.access != null);
+  const byReason = emptyReasonCounts();
+  const onlineForms: FormUsageObject[] = [];
+  let offline = 0;
+  let skipped = 0;
+  await pMap(
+    published,
+    async (form) => {
+      if (Date.now() >= deadline) {
+        skipped++;
+        return;
+      }
+      const reasons = await checkForm(form.attributes, form.spaceId).catch(
+        (): WorkflowFormUsageReason[] => ['unknown']
+      );
+      if (reasons.length === 0) {
+        onlineForms.push(form);
+        return;
+      }
+      offline++;
+      for (const reason of new Set(reasons)) {
+        byReason[reason]++;
+      }
+    },
+    { concurrency: STATUS_CHECK_CONCURRENCY }
+  );
+  return {
+    onlineForms,
+    counts: {
+      forms_total: forms.length,
+      forms_checked: forms.length - skipped,
+      truncated: skipped > 0,
+      forms_online: onlineForms.length,
+      forms_offline: offline,
+      forms_not_published: forms.length - published.length,
+      forms_offline_by_reason: byReason,
+    },
+  };
+};
+
 export const computeFormsUsage = async ({
   esClient,
   repository,
-  canEncrypt,
+  checkForm,
+  budgetMs = STATUS_CHECK_BUDGET_MS,
 }: {
   esClient: ElasticsearchClient;
   repository: ISavedObjectsRepository;
-  canEncrypt: boolean;
+  checkForm: CheckFormUsage;
+  budgetMs?: number;
 }): Promise<FormsUsageTaskState> => {
   const [submissions, triggers, forms] = await Promise.all([
     getSubmissionsPerWorkflow(esClient),
     getFormTriggers(esClient),
     readForms(repository),
   ]);
+  const { counts: statusCounts, onlineForms } = await countFormStatuses({
+    forms,
+    checkForm,
+    budgetMs,
+  });
 
   const counts = [...submissions.values()].sort((a, b) => a - b);
   const total = counts.reduce((sum, count) => sum + count, 0);
@@ -262,6 +433,7 @@ export const computeFormsUsage = async ({
   }
 
   return {
+    ...statusCounts,
     submissions_30d: {
       forms_with_any: counts.length,
       total,
@@ -277,8 +449,8 @@ export const computeFormsUsage = async ({
         over_1000: inRange(1001),
       },
     },
-    online_without_submissions_30d: forms.filter(
-      (form) => isFormOnline(form, canEncrypt) && !submissions.has(form.workflowId)
+    online_without_submissions_30d: onlineForms.filter(
+      ({ attributes }) => !submissions.has(attributes.workflowId)
     ).length,
     fields: {
       max: Math.max(0, ...fieldCounts),
@@ -295,12 +467,13 @@ export const computeFormsUsage = async ({
 export const registerFormsUsageTask = ({
   taskManager,
   getStartServices,
-  canEncrypt,
+  createCheckForm,
   logger,
 }: {
   taskManager: TaskManagerSetupContract;
   getStartServices: StartServicesAccessor;
-  canEncrypt: boolean;
+  /** Builds the status check of one run. */
+  createCheckForm: () => Promise<CheckFormUsage>;
   logger: Logger;
 }): void => {
   taskManager.registerTaskDefinitions({
@@ -311,11 +484,14 @@ export const registerFormsUsageTask = ({
       createTaskRunner: ({ taskInstance }: RunContext) => ({
         run: async () => {
           try {
-            const [{ elasticsearch, savedObjects }] = await getStartServices();
+            const [[{ elasticsearch, savedObjects }], checkForm] = await Promise.all([
+              getStartServices(),
+              createCheckForm(),
+            ]);
             const state = await computeFormsUsage({
               esClient: elasticsearch.client.asInternalUser,
               repository: savedObjects.createInternalRepository([WORKFLOW_FORM_SAVED_OBJECT_TYPE]),
-              canEncrypt,
+              checkForm,
             });
             // Spread: task state is a plain record.
             return { state: { ...state } };

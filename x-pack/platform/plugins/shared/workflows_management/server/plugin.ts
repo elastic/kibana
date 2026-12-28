@@ -105,19 +105,10 @@ export class WorkflowsPlugin implements Plugin<
         savedObjects: core.savedObjects,
         encryptedSavedObjects: plugins.encryptedSavedObjects,
       });
-      if (plugins.taskManager) {
-        registerFormsUsageTask({
-          taskManager: plugins.taskManager,
-          getStartServices: core.getStartServices,
-          canEncrypt: plugins.encryptedSavedObjects.canEncrypt,
-          logger: this.logger.get('forms'),
-        });
-      }
       if (plugins.usageCollection) {
         registerFormsUsageCollector({
           usageCollection: plugins.usageCollection,
           getStartServices: core.getStartServices,
-          canEncrypt: plugins.encryptedSavedObjects.canEncrypt,
         });
       }
     }
@@ -133,6 +124,16 @@ export class WorkflowsPlugin implements Plugin<
       this.config.runAsModes.enabled
     );
     this.workflowsService = workflowsService;
+
+    if (this.config.forms.enabled && plugins.taskManager) {
+      registerFormsUsageTask({
+        taskManager: plugins.taskManager,
+        getStartServices: core.getStartServices,
+        createCheckForm: () =>
+          workflowsService.createFormUsageCheck({ isWorkflowsOffered: this.config.available }),
+        logger: this.logger.get('forms'),
+      });
+    }
 
     const api = new WorkflowsManagementApi(workflowsService, this.config.available, this.logger);
     this.api = api;

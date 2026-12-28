@@ -27,10 +27,15 @@ const withFormTriggers = (count: number) => {
 
 const TASK_STATE = {
   ...EMPTY_FORMS_USAGE_TASK_STATE,
+  forms_total: 3,
+  forms_checked: 3,
+  forms_online: 1,
+  forms_offline: 1,
+  forms_not_published: 1,
   online_without_submissions_30d: 2,
 };
 
-const setup = ({ canEncrypt = true, taskRan = true } = {}) => {
+const setup = ({ taskRan = true } = {}) => {
   const usageCollection = createUsageCollectionSetupMock();
   const coreStart = coreMock.createStart();
   const taskManager = taskManagerMock.createStart();
@@ -58,7 +63,7 @@ const setup = ({ canEncrypt = true, taskRan = true } = {}) => {
     finder as unknown as ReturnType<typeof repository.createPointInTimeFinder>
   );
 
-  registerFormsUsageCollector({ usageCollection, getStartServices, canEncrypt });
+  registerFormsUsageCollector({ usageCollection, getStartServices });
   const collector = usageCollection.makeUsageCollector.mock.results[0].value;
   return { usageCollection, coreStart, repository, finder, collector, taskManager };
 };
@@ -73,7 +78,7 @@ describe('registerFormsUsageCollector', () => {
     expect(usageCollection.registerCollector).toHaveBeenCalledWith(collector);
   });
 
-  it('counts form triggers, published and online forms, and adds the task stats', async () => {
+  it('counts form triggers and published forms, and adds the task stats', async () => {
     const { collector, coreStart, repository, finder, taskManager } = setup();
     const context = withFormTriggers(4);
 
@@ -82,7 +87,6 @@ describe('registerFormsUsageCollector', () => {
       ...TASK_STATE,
       form_triggers: 4,
       published: 2,
-      online: 1,
     });
     expect(context.esClient.count).toHaveBeenCalledWith(
       expect.objectContaining({ index: workflowIndexName, ignore_unavailable: true })
@@ -90,20 +94,15 @@ describe('registerFormsUsageCollector', () => {
     expect(coreStart.savedObjects.createInternalRepository).toHaveBeenCalledWith([
       WORKFLOW_FORM_SAVED_OBJECT_TYPE,
     ]);
-    // Never reads the secret or its hash.
+    // Never reads the link token or its hash.
     expect(repository.createPointInTimeFinder).toHaveBeenCalledWith(
-      expect.objectContaining({ namespaces: ['*'], fields: ['workflowId', 'access', 'enabled'] })
+      expect.objectContaining({
+        namespaces: ['*'],
+        fields: ['workflowId', 'formId', 'access', 'enabled', 'workflowCreatedAt'],
+      })
     );
     expect(finder.close).toHaveBeenCalled();
     expect(taskManager.get).toHaveBeenCalledWith(FORMS_USAGE_TASK_ID);
-  });
-
-  it('reports no form online without an encryption key', async () => {
-    const { collector } = setup({ canEncrypt: false });
-
-    await expect(collector.fetch(withFormTriggers(3))).resolves.toEqual(
-      expect.objectContaining({ form_triggers: 3, published: 2, online: 0 })
-    );
   });
 
   it('reports empty task stats before the first task run', async () => {

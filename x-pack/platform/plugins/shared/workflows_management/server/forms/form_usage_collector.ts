@@ -10,14 +10,12 @@ import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import { getFormsUsageTaskState, readForms } from './form_usage_task';
 import type { FormsUsageTaskState } from './form_usage_task';
-import { isFormOnline } from './utils';
 import { workflowIndexName } from '../storage/workflow_storage';
 import type { WorkflowsServerPluginStartDeps } from '../types';
 
 export interface FormsUsage extends FormsUsageTaskState {
   form_triggers: number;
   published: number;
-  online: number;
 }
 
 /**
@@ -27,11 +25,9 @@ export interface FormsUsage extends FormsUsageTaskState {
 export const registerFormsUsageCollector = ({
   usageCollection,
   getStartServices,
-  canEncrypt,
 }: {
   usageCollection: UsageCollectionSetup;
   getStartServices: StartServicesAccessor<WorkflowsServerPluginStartDeps>;
-  canEncrypt: boolean;
 }): void => {
   const collector = usageCollection.makeUsageCollector<FormsUsage>({
     type: 'workflows_forms',
@@ -45,11 +41,163 @@ export const registerFormsUsageCollector = ({
         type: 'long',
         _meta: { description: 'Number of workflow forms with an access level' },
       },
-      online: {
+      forms_total: {
+        type: 'long',
+        _meta: { description: 'Number of workflow forms at the last daily task run' },
+      },
+      forms_checked: {
         type: 'long',
         _meta: {
           description:
-            'Number of published workflow forms that are enabled, with an encryption key in Kibana',
+            'Number of workflow forms the last daily task run put in the status counts. Less than forms_total when the run ended early',
+        },
+      },
+      truncated: {
+        type: 'boolean',
+        _meta: {
+          description:
+            'True when the last daily task run reached its time budget before it checked every form',
+        },
+      },
+      forms_online: {
+        type: 'long',
+        _meta: {
+          description:
+            'Number of published workflow forms that a visitor can open and submit: every status check passes',
+        },
+      },
+      forms_offline: {
+        type: 'long',
+        _meta: {
+          description: 'Number of published workflow forms with one or more offline reasons',
+        },
+      },
+      forms_not_published: {
+        type: 'long',
+        _meta: {
+          description:
+            'Number of workflow forms without an access level: never published, or unpublished',
+        },
+      },
+      forms_offline_by_reason: {
+        workflows_unavailable: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the license or the offering does not allow workflows. A form with two reasons counts under both',
+          },
+        },
+        forms_disabled: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the forms advanced setting is off. A form with two reasons counts under both',
+          },
+        },
+        encryption_unavailable: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because Kibana has no encryption key. A form with two reasons counts under both',
+          },
+        },
+        form_disabled: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the form switch is off. A form with two reasons counts under both',
+          },
+        },
+        workflow_not_found: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow is deleted or missing. A form with two reasons counts under both',
+          },
+        },
+        stale_form: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the form belongs to an earlier workflow with the same id. A form with two reasons counts under both',
+          },
+        },
+        workflow_disabled: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow is disabled. A form with two reasons counts under both',
+          },
+        },
+        workflow_invalid: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow is not valid. A form with two reasons counts under both',
+          },
+        },
+        trigger_missing: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow has no form trigger for the form. A form with two reasons counts under both',
+          },
+        },
+        workflow_private: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow is private. A form with two reasons counts under both',
+          },
+        },
+        no_service_account: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow sets no service account. A form with two reasons counts under both',
+          },
+        },
+        service_accounts_disabled: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because service account bindings are off. A form with two reasons counts under both',
+          },
+        },
+        not_bound: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the workflow is not bound to its service account. A form with two reasons counts under both',
+          },
+        },
+        service_account_missing: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the service account does not exist. A form with two reasons counts under both',
+          },
+        },
+        service_account_disabled: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the service account is disabled. A form with two reasons counts under both',
+          },
+        },
+        service_account_not_assumable: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because Kibana has no credential for the service account. A form with two reasons counts under both',
+          },
+        },
+        unknown: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of published workflow forms that are offline because the status check failed. A form with two reasons counts under both',
+          },
         },
       },
       submissions_30d: {
@@ -158,8 +306,7 @@ export const registerFormsUsageCollector = ({
       return {
         ...taskState,
         form_triggers: formTriggers,
-        published: forms.filter(({ access }) => access != null).length,
-        online: forms.filter((form) => isFormOnline(form, canEncrypt)).length,
+        published: forms.filter(({ attributes }) => attributes.access != null).length,
       };
     },
   });

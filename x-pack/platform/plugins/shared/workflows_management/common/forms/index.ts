@@ -25,6 +25,18 @@ export type WorkflowFormOfflineReason =
   | 'workflow_private'
   | WorkflowFormAccountReason;
 
+/**
+ * Why a published form does not serve, as the usage task counts it. It adds the misses of the
+ * public route that the author status does not list.
+ */
+export type WorkflowFormUsageReason =
+  | Exclude<WorkflowFormOfflineReason, 'no_access_level'>
+  | 'workflows_unavailable'
+  | 'workflow_not_found'
+  | 'stale_form'
+  | 'trigger_missing'
+  | 'unknown';
+
 export interface WorkflowFormStatus {
   online: boolean;
   reasons: WorkflowFormOfflineReason[];

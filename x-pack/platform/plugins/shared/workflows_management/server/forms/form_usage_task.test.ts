@@ -9,6 +9,7 @@ import { coreMock, elasticsearchServiceMock, loggingSystemMock } from '@kbn/core
 import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { RunContext } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import type { CheckFormUsage } from './form_usage_task';
 import {
   computeFormsUsage,
   EMPTY_FORMS_USAGE_TASK_STATE,
@@ -23,7 +24,7 @@ const SECRET_LINK = { level: 'secret_link' as const };
 const setup = ({
   runsPerWorkflow = {} as Record<string, number>,
   triggers = [] as unknown[],
-  forms = [] as Array<{ workflowId: string; access: typeof SECRET_LINK | null; enabled: boolean }>,
+  forms = [] as Array<{ workflowId: string; access: typeof SECRET_LINK | null; space?: string }>,
   failedShards = 0,
 } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -57,12 +58,24 @@ const setup = ({
   const repository = savedObjectsRepositoryMock.create();
   repository.createPointInTimeFinder.mockReturnValue({
     async *find() {
-      yield { saved_objects: forms.map((attributes) => ({ attributes })) };
+      yield {
+        saved_objects: forms.map(({ space, ...attributes }) => ({
+          attributes: {
+            ...attributes,
+            formId: 'default',
+            enabled: true,
+            workflowCreatedAt: 'then',
+          },
+          namespaces: space ? [space] : undefined,
+        })),
+      };
     },
     close: jest.fn(),
   } as unknown as ReturnType<typeof repository.createPointInTimeFinder>);
   return { esClient, repository };
 };
+
+const allOnline: CheckFormUsage = async () => [];
 
 describe('computeFormsUsage', () => {
   it('reports the distribution of form runs per workflow, without ids', async () => {
@@ -70,13 +83,19 @@ describe('computeFormsUsage', () => {
     const { esClient, repository } = setup({
       runsPerWorkflow,
       forms: [
-        { workflowId: 'a', access: SECRET_LINK, enabled: true },
-        { workflowId: 'quiet', access: SECRET_LINK, enabled: true },
-        { workflowId: 'offline', access: null, enabled: true },
+        { workflowId: 'a', access: SECRET_LINK },
+        { workflowId: 'quiet', access: SECRET_LINK },
+        { workflowId: 'quiet-offline', access: SECRET_LINK },
+        { workflowId: 'not-published', access: null },
       ],
     });
 
-    const usage = await computeFormsUsage({ esClient, repository, canEncrypt: true });
+    const usage = await computeFormsUsage({
+      esClient,
+      repository,
+      checkForm: async ({ workflowId }) =>
+        workflowId === 'quiet-offline' ? ['workflow_disabled'] : [],
+    });
 
     expect(usage.submissions_30d).toEqual({
       forms_with_any: 5,
@@ -124,7 +143,7 @@ describe('computeFormsUsage', () => {
       ],
     });
 
-    const { fields } = await computeFormsUsage({ esClient, repository, canEncrypt: true });
+    const { fields } = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
 
     expect(fields).toEqual({
       max: 4,
@@ -157,7 +176,7 @@ describe('computeFormsUsage', () => {
       return isFirst ? page(0, 1000) : page(1000, 1);
     });
 
-    const usage = await computeFormsUsage({ esClient, repository, canEncrypt: true });
+    const usage = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
 
     expect(usage.submissions_30d.forms_with_any).toBe(1001);
     expect(esClient.search).toHaveBeenCalledWith(
@@ -174,7 +193,7 @@ describe('computeFormsUsage', () => {
   it('fails on a partial search result', async () => {
     const { esClient, repository } = setup({ failedShards: 1 });
 
-    await expect(computeFormsUsage({ esClient, repository, canEncrypt: true })).rejects.toThrow(
+    await expect(computeFormsUsage({ esClient, repository, checkForm: allOnline })).rejects.toThrow(
       'Partial search result'
     );
   });
@@ -182,10 +201,142 @@ describe('computeFormsUsage', () => {
   it('reports zeros without forms', async () => {
     const { esClient, repository } = setup();
 
-    const usage = await computeFormsUsage({ esClient, repository, canEncrypt: true });
+    const usage = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
 
     expect(usage.submissions_30d.max).toBe(0);
     expect(usage.fields).toEqual({ max: 0, avg: 0, by_type: {}, by_widget: {} });
+  });
+});
+
+describe('computeFormsUsage form status', () => {
+  const NO_REASONS = EMPTY_FORMS_USAGE_TASK_STATE.forms_offline_by_reason;
+  const published = (workflowId: string, space?: string) => ({
+    workflowId,
+    access: SECRET_LINK,
+    space,
+  });
+
+  it('counts online, offline and not published forms, with one count per offline reason', async () => {
+    const { esClient, repository } = setup({
+      forms: [
+        published('online-1'),
+        published('online-2', 'team-a'),
+        published('disabled'),
+        published('no-account'),
+        published('two-reasons'),
+        published('repeated-reason'),
+        { workflowId: 'not-published', access: null },
+      ],
+    });
+    const checkForm = jest.fn<ReturnType<CheckFormUsage>, Parameters<CheckFormUsage>>(
+      async ({ workflowId }) => {
+        switch (workflowId) {
+          case 'disabled':
+            return ['workflow_disabled'];
+          case 'no-account':
+            return ['no_service_account'];
+          case 'two-reasons':
+            return ['workflow_disabled', 'not_bound'];
+          case 'repeated-reason':
+            return ['stale_form', 'stale_form'];
+          default:
+            return [];
+        }
+      }
+    );
+
+    const usage = await computeFormsUsage({ esClient, repository, checkForm });
+
+    expect(usage).toEqual(
+      expect.objectContaining({
+        forms_total: 7,
+        forms_checked: 7,
+        truncated: false,
+        forms_online: 2,
+        forms_offline: 4,
+        forms_not_published: 1,
+        forms_offline_by_reason: {
+          ...NO_REASONS,
+          workflow_disabled: 2,
+          no_service_account: 1,
+          not_bound: 1,
+          stale_form: 1,
+        },
+      })
+    );
+    // The check gets the space of the form. A form without an access level needs no check.
+    expect(checkForm).toHaveBeenCalledTimes(6);
+    expect(checkForm).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowId: 'online-1' }),
+      'default'
+    );
+    expect(checkForm).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowId: 'online-2' }),
+      'team-a'
+    );
+    expect(checkForm).not.toHaveBeenCalledWith(
+      expect.objectContaining({ workflowId: 'not-published' }),
+      expect.anything()
+    );
+  });
+
+  it('counts a form whose check throws under unknown, and checks the others', async () => {
+    const { esClient, repository } = setup({ forms: [published('broken'), published('fine')] });
+
+    const usage = await computeFormsUsage({
+      esClient,
+      repository,
+      checkForm: async ({ workflowId }) => {
+        if (workflowId === 'broken') throw new Error('boom');
+        return [];
+      },
+    });
+
+    expect(usage).toEqual(
+      expect.objectContaining({
+        forms_checked: 2,
+        forms_online: 1,
+        forms_offline: 1,
+        forms_offline_by_reason: { ...NO_REASONS, unknown: 1 },
+      })
+    );
+  });
+
+  it('stops at the time budget and reports the forms it did not check', async () => {
+    const { esClient, repository } = setup({
+      forms: [
+        ...Array.from({ length: 25 }, (_, index) => published(`w${index}`)),
+        { workflowId: 'not-published', access: null },
+      ],
+    });
+    let now = 1_000;
+    const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      // Each check moves the clock by 100 ms, so the budget of 500 ms ends after 5 checks.
+      const checkForm = jest.fn<ReturnType<CheckFormUsage>, Parameters<CheckFormUsage>>(
+        async () => {
+          now += 100;
+          return [];
+        }
+      );
+
+      const usage = await computeFormsUsage({ esClient, repository, checkForm, budgetMs: 500 });
+
+      expect(checkForm).toHaveBeenCalledTimes(5);
+      expect(usage).toEqual(
+        expect.objectContaining({
+          forms_total: 26,
+          forms_checked: 6,
+          truncated: true,
+          forms_online: 5,
+          forms_offline: 0,
+          forms_not_published: 1,
+          online_without_submissions_30d: 5,
+        })
+      );
+    } finally {
+      dateNow.mockRestore();
+    }
   });
 });
 
@@ -197,7 +348,7 @@ describe('registerFormsUsageTask', () => {
     registerFormsUsageTask({
       taskManager,
       getStartServices: jest.fn().mockResolvedValue([coreStart, {}, {}]),
-      canEncrypt: true,
+      createCheckForm: async () => allOnline,
       logger: loggingSystemMock.createLogger(),
     });
     const [[definitions]] = taskManager.registerTaskDefinitions.mock.calls;
