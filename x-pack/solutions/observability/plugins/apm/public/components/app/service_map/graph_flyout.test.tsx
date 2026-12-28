@@ -362,12 +362,11 @@ describe('ServiceMapGraph request flyout selection', () => {
     expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent('shop → postgresql');
     expect(screen.queryByTestId('requestFlyoutMock')).not.toBeInTheDocument();
 
-    rerender(
-      <ServiceMapGraph
-        {...defaultProps}
-        edges={[{ ...groupEdge, data: { ...groupEdge.data, sourceLabel: 'catalog' } }]}
-      />
-    );
+    const refreshedEdge = {
+      ...groupEdge,
+      data: { ...groupEdge.data, sourceLabel: 'catalog' },
+    } as ServiceMapEdge;
+    rerender(<ServiceMapGraph {...defaultProps} edges={[refreshedEdge]} />);
 
     expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent(
       'catalog → postgresql'
