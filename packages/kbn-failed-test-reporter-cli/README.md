@@ -94,6 +94,31 @@ anything. `--github-repo owner/name` files the issues in another repository, e.g
 was done for each suite is logged and written as JSON to `--summary-path`. A GitHub write that
 fails is logged, the run goes on with the next suite and exits non-zero at the end.
 
+### Preview failures across pull requests
+
+The scheduled report also previews suites that failed in at least **5 distinct PRs in 7 days**,
+including a failure in the last 24 hours. Run it locally with
+`node scripts/scout discover-flaky-tests --classifications flaky --previewMinFailedPRs 5 --previewRecentHours 24`.
+The CLI defaults to no preview. Set `FLAKY_TESTS_PREVIEW_MIN_FAILED_PRS=0` to disable it in CI.
+
+The preview reads `kibana-pull-request` independently of the regular pipeline list. It counts
+a PR once per framework, file and describe block, even across commits, retries and different
+tests. Each contributing test must pass or recover in the same setup and target branch. The
+preview excludes infrastructure-only failures and breakages before checking the count and
+recency again. Branch filters refer to PR targets.
+
+`flaky_tests.json` lists the qualifying suites, test IDs, PR numbers and latest qualifying failure
+in `pullRequestPreview`. In `github_issues.json`, `pullRequestPreview.additional` excludes suites
+already in the regular report or covered by an open suite or whole-file issue in the target repo.
+It estimates additional coverage before per-test issue handling, closed-issue grace and filing
+limits. Preview candidates never create, refresh or reopen issues.
+
+Scout records `buildkite.pull_request_number` from `GITHUB_PR_NUMBER` or `BUILDKITE_PULL_REQUEST`.
+Apply the Scout Buildkite component template (version 6) with the existing
+`initialize-report-datastream` command during rollout. Older events without PR numbers are
+ignored. Allow a full lookback window after rollout before interpreting counts. A failed
+preview logs a warning and leaves the field absent.
+
 ### What counts as flaky
 
 A test is flaky when, on a single branch within the report window, it ran in at least `minBuilds`

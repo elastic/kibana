@@ -20,6 +20,7 @@ export interface SetupBuild {
   /** Unique across pipelines, unlike the build number. */
   buildId: string;
   buildNumber: number;
+  pullRequest?: number;
   outcome: BuildOutcome;
   /** When the build first ran the test in the setup. */
   ranAt: Date;

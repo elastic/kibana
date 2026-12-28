@@ -389,9 +389,29 @@ export const DEFAULT_FLAKY_TEST_REPORT_OPTIONS: Omit<FlakyTestReportOptions, 'no
   samplesPerTest: 3,
 };
 
+export const PullRequestPreviewSchema = lazySchema(() =>
+  z.object({
+    minimum: z.int().positive(),
+    since: z.coerce.date(),
+    suites: z.array(
+      z.object({
+        framework: TestFrameworkSchema,
+        filePath: z.string(),
+        suiteTitle: z.optional(z.string()),
+        pullRequests: z.array(z.int().positive()),
+        lastFailedAt: z.coerce.date(),
+        testIds: z.array(z.string()),
+      })
+    ),
+  })
+);
+export type PullRequestPreview = z.infer<typeof PullRequestPreviewSchema>;
+
 export const FlakyTestReportSchema = lazySchema(() =>
   z.object({
     schemaVersion: z.literal(FLAKY_TEST_REPORT_SCHEMA_VERSION),
+    /** Read-only candidates. Only the regular flaky list drives issue writes. */
+    pullRequestPreview: z.optional(PullRequestPreviewSchema),
     generatedAt: z.coerce.date(),
     window: z.object({
       lookbackDays: z.int().min(1),

@@ -47,6 +47,8 @@ echo "    Frameworks      : ${FLAKY_TESTS_FRAMEWORKS:-all}"
 args=(
   --pipelines "$FLAKY_TESTS_PIPELINES"
   --lookbackDays "$FLAKY_TESTS_LOOKBACK_DAYS"
+  --previewMinFailedPRs "${FLAKY_TESTS_PREVIEW_MIN_FAILED_PRS:-0}"
+  --previewRecentHours "${FLAKY_TESTS_RECENT_FAILURE_HOURS:-24}"
   --classifications "$FLAKY_TESTS_CLASSIFICATIONS"
   --outputPath "$REPORT_PATH"
   --summaryWidth "$FLAKY_TESTS_SUMMARY_WIDTH"

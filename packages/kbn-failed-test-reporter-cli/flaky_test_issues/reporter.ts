@@ -198,6 +198,13 @@ export interface FlakySuiteIssuesSummary {
   };
   counts: Record<FlakySuiteAction['action'], number>;
   actions: FlakySuiteAction[];
+  /** Suites that would add coverage beyond the regular report and open suite issues. */
+  pullRequestPreview?: {
+    candidates: number;
+    additional: Array<
+      SuiteRef & { framework: FlakySuite['framework']; failedPullRequests: number }
+    >;
+  };
 }
 
 /** A match that means the issue is about the suite; `file` matches only mention its file. */
@@ -209,7 +216,8 @@ const strongestTracking = (matches: readonly MatchedIssue[]): MatchedIssue | und
   return tracking.find(({ issue }) => issue.state === 'open') ?? tracking[0];
 };
 
-const sameSuite = (a: FlakySuite, b: FlakySuite): boolean =>
+type SuiteIdentity = Pick<FlakySuite, 'framework' | 'filePath' | 'suiteTitle'>;
+const sameSuite = (a: SuiteIdentity, b: SuiteIdentity): boolean =>
   a.framework === b.framework && a.filePath === b.filePath && a.suiteTitle === b.suiteTitle;
 
 /** An issue this reporter filed for the suite itself, rather than for its whole file. */
@@ -564,6 +572,23 @@ export const reportFlakySuiteIssues = async (
     trackedUpstream = (suite) => coverage(suite, upstreamIndex, false, reopenGraceHours).tracked;
   }
 
+  // Compare before any writes. Preview suites never enter the issue action loop.
+  const preview = report.pullRequestPreview?.suites;
+  const regularSuites = [...suites, ...skippedSuites];
+  const additional = preview
+    ?.filter((candidate) => {
+      if (regularSuites.some((suite) => sameSuite(candidate, suite))) return false;
+      const identity = { ...candidate, tests: [] };
+      const matches = findMatchingIssues(identity, candidateIssues(identity, index));
+      return !matches.some(({ match, issue }) => match === 'suite' && issue.state === 'open');
+    })
+    .map(({ framework, filePath, suiteTitle, pullRequests }) => ({
+      framework,
+      filePath,
+      suiteTitle,
+      failedPullRequests: pullRequests.length,
+    }));
+
   const actions: FlakySuiteAction[] = [];
   const counts: FlakySuiteIssuesSummary['counts'] = {
     created: 0,
@@ -861,6 +886,9 @@ export const reportFlakySuiteIssues = async (
 
   return {
     generatedAt: report.generatedAt,
+    ...(preview && additional
+      ? { pullRequestPreview: { candidates: preview.length, additional } }
+      : {}),
     dryRun,
     githubRepo,
     suites: suites.length + skippedSuites.length,

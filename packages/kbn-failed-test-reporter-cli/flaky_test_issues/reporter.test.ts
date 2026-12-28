@@ -169,6 +169,66 @@ const expectNoWrites = (github: ReturnType<typeof createGithubApi>) => {
 };
 
 describe('reportFlakySuiteIssues', () => {
+  it('previews additional PR suites without creating or updating issues even in live mode', async () => {
+    const github = createGithubApi([suiteIssue(42)]);
+    const candidate = {
+      framework: 'playwright' as const,
+      filePath: SUITE_PATH,
+      suiteTitle: 'Default status alert',
+      pullRequests: [1, 2, 3, 4, 5],
+      testIds: ['a'],
+      lastFailedAt: GENERATED_AT,
+    };
+    const report = flakyReport([]);
+    report.pullRequestPreview = {
+      minimum: 5,
+      since: GENERATED_AT,
+      suites: [candidate, { ...candidate, suiteTitle: 'Other suite' }],
+    };
+    const summary = await run(github, { report });
+    expect(summary.pullRequestPreview).toEqual({
+      candidates: 2,
+      additional: [
+        {
+          framework: 'playwright',
+          filePath: SUITE_PATH,
+          suiteTitle: 'Other suite',
+          failedPullRequests: 5,
+        },
+      ],
+    });
+    expect(summary.actions).toEqual([]);
+    expect(github.createIssue).not.toHaveBeenCalled();
+    expect(github.editIssue).not.toHaveBeenCalled();
+    expect(github.addIssueComment).not.toHaveBeenCalled();
+    expect(github.editIssueBodyAndEnsureOpen).not.toHaveBeenCalled();
+    expect(github.closeAsDuplicate).not.toHaveBeenCalled();
+  });
+
+  it('counts a suite found by both paths once and leaves the regular issue action intact', async () => {
+    const github = createGithubApi();
+    const test = flakyTest();
+    const report = flakyReport([test]);
+    report.pullRequestPreview = {
+      minimum: 5,
+      since: GENERATED_AT,
+      suites: [
+        {
+          framework: test.framework,
+          filePath: test.filePath,
+          suiteTitle: test.suiteTitle,
+          pullRequests: [1, 2, 3, 4, 5],
+          testIds: [test.testId],
+          lastFailedAt: GENERATED_AT,
+        },
+      ],
+    };
+    const summary = await run(github, { report });
+    expect(summary.pullRequestPreview).toEqual({ candidates: 1, additional: [] });
+    expect(summary.counts.created).toBe(1);
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+  });
+
   it('lists every open failed-test issue and the closed ones updated since the horizon', async () => {
     const github = createGithubApi([
       githubIssue({ number: 1, state: 'open' }),

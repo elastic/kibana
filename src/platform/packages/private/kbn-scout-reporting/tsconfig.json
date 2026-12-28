@@ -15,6 +15,7 @@
   ],
   "kbn_references": [
     "@kbn/tooling-log",
+    "@kbn/std",
     "@kbn/dev-cli-runner",
     "@kbn/dev-cli-errors",
     "@kbn/scout-info",

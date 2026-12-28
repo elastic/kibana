@@ -53,6 +53,45 @@ const mockEs = (records: unknown[]) => {
   return { client: { helpers: { esql }, search } as any, esql, search };
 };
 
+describe('PR build histories', () => {
+  it('uses the PR target for breakages, with a PR number for every build', async () => {
+    const { client, esql } = mockEs([
+      {
+        test_id: 'a',
+        branch: 'main',
+        setup: 'stateful',
+        build_id: 'build',
+        build_number: 27,
+        pr_number: 123,
+        failed: 1,
+        passed: 1,
+        ran_at: scope.from.toISOString(),
+        failed_at: scope.from.toISOString(),
+      },
+    ]);
+    const { byTest } = await fetchSetupBuilds(
+      client,
+      {
+        ...scope,
+        pipelines: ['kibana-pull-request'],
+        byPullRequestTarget: true,
+      },
+      [{ testId: 'a', framework: 'playwright' }]
+    );
+    const { query } = esql.mock.calls[0][0];
+    expect(query).toContain('buildkite.pull_request_number > 0');
+    expect(query).toContain('buildkite.branch = buildkite.target_branch');
+    expect(query).toContain('pr_number = MAX(buildkite.pull_request_number)');
+    expect(byTest.get('a')?.[0].builds[0]).toMatchObject({
+      pullRequest: 123,
+      outcome: 'recovered',
+    });
+    expect(buildSetupBuildsQuery(scope, ['playwright'], ['a'])).not.toContain(
+      'pull_request_number'
+    );
+  });
+});
+
 describe('buildFailingFilesQuery', () => {
   it('scopes by window and pipelines and matches failures of every requested framework', () => {
     const query = buildFailingFilesQuery(scope, ['jest', 'ftr', 'cypress', 'playwright']);

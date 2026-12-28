@@ -13,6 +13,7 @@
 export interface BuildkiteMetadata {
   branch?: string;
   target_branch?: string;
+  pull_request_number?: number;
   commit?: string;
   job_id?: string;
   retry_count?: number;
@@ -48,6 +49,13 @@ export interface BuildkiteMetadata {
   };
 }
 
+const pullRequestNumber = (): number | undefined => {
+  const value = process.env.GITHUB_PR_NUMBER || process.env.BUILDKITE_PULL_REQUEST;
+  if (!value || !/^[1-9]\d*$/.test(value)) return undefined;
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : undefined;
+};
+
 const parseRetryCount = (value: string | undefined): number => {
   const parsed = Number.parseInt(value ?? '', 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
@@ -62,6 +70,7 @@ export const buildkite: BuildkiteMetadata =
   process.env.BUILDKITE === 'true'
     ? {
         branch: process.env.BUILDKITE_BRANCH,
+        pull_request_number: pullRequestNumber(),
         target_branch:
           process.env.GITHUB_PR_TARGET_BRANCH ||
           process.env.MERGE_QUEUE_TARGET_BRANCH ||

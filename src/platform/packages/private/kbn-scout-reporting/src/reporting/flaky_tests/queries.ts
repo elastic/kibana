@@ -30,6 +30,9 @@ import type {
 } from './schema';
 
 export interface FlakyTestQueryScope {
+  /** For the PR preview, compare builds of the same target branch and keep their PR numbers. */
+  byPullRequestTarget?: boolean;
+  signal?: AbortSignal;
   from: Date;
   to: Date;
   pipelines: string[];
@@ -96,8 +99,12 @@ const scopeClauses = (scope: FlakyTestQueryScope): string[] => {
   if (scope.pipelines.length > 0) {
     clauses.push(`buildkite.pipeline.slug IN (${inList(scope.pipelines)})`);
   }
+  if (scope.byPullRequestTarget) {
+    clauses.push('buildkite.pull_request_number > 0');
+  }
   if (scope.branches.length > 0) {
-    clauses.push(`buildkite.branch IN (${inList(scope.branches)})`);
+    const branch = scope.byPullRequestTarget ? 'buildkite.target_branch' : 'buildkite.branch';
+    clauses.push(`${branch} IN (${inList(scope.branches)})`);
   }
   return clauses;
 };
@@ -133,6 +140,25 @@ const anyFailureFilter = (frameworks: readonly TestFramework[]): string =>
   `(${buildExecutionModels(frameworks)
     .map((model) => model.failureFilter)
     .join(' OR ')})`;
+
+// Only fetch full histories for suites that can still qualify before exclusions.
+export const buildPullRequestCandidatesQuery = (
+  scope: FlakyTestQueryScope,
+  frameworks: readonly TestFramework[],
+  minimum: number,
+  since: Date
+): string =>
+  [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[...scopeClauses(scope), anyFailureFilter(frameworks), 'test.file.path IS NOT NULL', 'test.id IS NOT NULL'].join(' AND ')}`,
+    'EVAL suite_name = TRIM(COALESCE(suite.title.keyword, ""))',
+    `EVAL suite_name = CASE(suite_name == ${quoteEsqlString(UNKNOWN_SUITE_TITLE)}, "", suite_name)`,
+    'STATS prs = VALUES(buildkite.pull_request_number), test_ids = VALUES(test.id), last_failure = MAX(@timestamp) BY reporter.type, test.file.path, suite_name',
+    `WHERE MV_COUNT(prs) >= ${minimum} AND last_failure >= ${quoteEsqlString(since.toISOString())}`,
+    'KEEP reporter.type, test.file.path, suite_name, test_ids',
+    'RENAME reporter.type AS framework, test.file.path AS file_path',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
 
 /** Files with at least one failed execution in the window, per framework. */
 export const buildFailingFilesQuery = (
@@ -334,11 +360,12 @@ export const buildTestMetadataQuery = (
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
 
-export const runEsql = async <T extends Record<string, unknown>>(
+export const runEsql = async <T extends object>(
   es: ESClient,
-  query: string
+  query: string,
+  signal?: AbortSignal
 ): Promise<T[]> => {
-  const { records } = await es.helpers.esql({ query }).toRecords<T>();
+  const { records } = await es.helpers.esql({ query }, { signal }).toRecords<T>();
   return records;
 };
 
@@ -721,9 +748,11 @@ export const buildSetupBuildsQuery = (
       `passed = ${model.passedExpression}`,
       `setup = ${SETUP_EXPRESSION}`,
       `days_ago = ${daysAgo('@timestamp', scope.to)}`,
+      ...(scope.byPullRequestTarget ? ['buildkite.branch = buildkite.target_branch'] : []),
       ...judged.eval,
     ].join(', ')}`,
     'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp),' +
+      (scope.byPullRequestTarget ? ' pr_number = MAX(buildkite.pull_request_number),' : '') +
       ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL)),' +
       ' failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL))' +
       ` BY test.id, ${judged.by}, setup, buildkite.build.id, buildkite.build.number`,
@@ -773,9 +802,10 @@ export const fetchSetupBuilds = async (
   scope: FlakyTestQueryScope,
   tests: ReadonlyArray<{ testId: string; framework: TestFramework }>
 ): Promise<SetupBuildsResult> => {
+  const batchSize = scope.byPullRequestTarget ? 1 : TESTS_PER_SETUP_BUILDS_QUERY;
   const results = await Promise.all(
     groupByExecutionModel(tests).flatMap(({ frameworks, testIds }) =>
-      chunk(testIds, TESTS_PER_SETUP_BUILDS_QUERY).map(async (batch) => ({
+      chunk(testIds, batchSize).map(async (batch) => ({
         batch,
         records: await runEsql<{
           test_id: string;
@@ -787,9 +817,10 @@ export const fetchSetupBuilds = async (
           failed: number;
           passed: number;
           ran_at: string;
+          pr_number?: number;
           failed_at: string | null;
           failed_days_ago?: number | number[] | null;
-        }>(es, buildSetupBuildsQuery(scope, frameworks, batch)),
+        }>(es, buildSetupBuildsQuery(scope, frameworks, batch), scope.signal),
       }))
     )
   );
@@ -822,6 +853,7 @@ export const fetchSetupBuilds = async (
       setupBuilds.builds.push({
         buildId: record.build_id,
         buildNumber: record.build_number,
+        ...(record.pr_number ? { pullRequest: record.pr_number } : {}),
         outcome: buildOutcome(record),
         ranAt: new Date(record.ran_at),
         failedAt: record.failed_at === null ? undefined : new Date(record.failed_at),
@@ -911,7 +943,8 @@ export const fetchInfraFailureBuilds = async (
 
   const records = await runEsql<{ test_id: string; build_ids: string | string[] | null }>(
     es,
-    buildInfraFailureBuildsQuery(scope, testIds)
+    buildInfraFailureBuildsQuery(scope, testIds),
+    scope.signal
   );
   return new Map(records.map((record) => [record.test_id, new Set(asArray(record.build_ids))]));
 };
