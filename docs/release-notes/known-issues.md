@@ -8,6 +8,37 @@ For Elastic {{observability}} known issues, refer to [Elastic Observability know
 
 For Elastic Security known issues, refer to [Elastic Security known issues](docs-content://release-notes/elastic-security/known-issues.md).
 
+::::{dropdown} {{kib}} fails to start after upgrading an RPM installation to 9.6.0
+
+Applies to: {{stack}} 9.6.0
+
+**Details**
+
+After upgrading an RPM installation to 9.6.0, {{kib}} might fail to start because of empty directories left in `/usr/share/kibana/node_modules` by earlier versions. {{kib}} shows a fatal error message in the logs that's similar to the following:
+
+````
+Cannot find package '/usr/share/kibana/node_modules/@reduxjs/toolkit/node_modules/redux/index.js' imported from /usr/share/kibana/node_modules/@reduxjs/toolkit/dist/redux-toolkit.modern.mjs
+````
+
+For more information, check [#310421](https://github.com/elastic/kibana/issues/310421).
+
+**Workaround**
+
+1. List the empty directories:
+
+    ````
+    find /usr/share/kibana/node_modules/@reduxjs/toolkit/node_modules/redux -type d -empty
+    ````
+
+2. Review the output, then delete the empty directories and restart {{kib}}:
+
+    ````
+    find /usr/share/kibana/node_modules/@reduxjs/toolkit/node_modules/redux -type d -empty -delete
+    systemctl restart kibana.service
+    ````
+
+::::
+
 ::::{dropdown} Edits to some {{fleet}} integration policies are not applied to {{agent}}s
 
 Applies to: {{stack}} 9.4.6–9.4.8, 9.5.3–9.5.5
