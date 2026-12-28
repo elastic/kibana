@@ -405,9 +405,9 @@ export const Host: FC<HostProps> = memo(function Host({
         case EntityDetailsLeftPanelTab.GRAPH_VIEW:
           if (!entityStoreEntityId) return;
           return openEntityGraphView({
-            entityId: entityStoreEntityId,
+            entityIds: [entityStoreEntityId],
             scopeId,
-            entityName: hostName,
+            label: hostName,
             onShowEntity: onShowRelatedEntityFromGraph,
             onShowOriginatingEntity: onShowHost,
             title: hostName,

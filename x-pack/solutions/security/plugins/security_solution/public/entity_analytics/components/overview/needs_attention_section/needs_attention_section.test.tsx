@@ -14,9 +14,23 @@ import * as tileHooks from '../../home/needs_attention_tiles/hooks';
 import { useEntityAnalyticsReadAccess } from '../../needs_attention/use_entity_analytics_read_access';
 import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
 import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
+import { getEntityAnalyticsOverviewScopeId } from '../../../common/scope_time_ranges';
+import { MAX_GRAPH_ENTITIES } from '../use_open_entities_in_graph';
 import { NeedsAttentionSection } from './needs_attention_section';
 
 const mockNavigate = jest.fn();
+const mockOpenEntityGraphView = jest.fn();
+const mockOpenEntityFlyout = jest.fn();
+let mockCanOpenGraph = true;
+jest.mock('../../../../flyout_v2/use_flyout_api', () => ({
+  useFlyoutApi: () => ({
+    openEntityFlyout: mockOpenEntityFlyout,
+    openEntityGraphView: mockOpenEntityGraphView,
+  }),
+}));
+jest.mock('../use_can_open_overview_graph', () => ({
+  useCanOpenOverviewGraph: () => mockCanOpenGraph,
+}));
 jest.mock('@kbn/security-solution-navigation/links', () => ({
   ...jest.requireActual('@kbn/security-solution-navigation/links'),
   useGetLinkProps:
@@ -197,6 +211,7 @@ describe('NeedsAttentionSection', () => {
     jest.clearAllMocks();
     mockUseSpaceId.mockReturnValue('default');
     mockAccess();
+    mockCanOpenGraph = true;
     mockSignals();
   });
 
@@ -253,6 +268,58 @@ describe('NeedsAttentionSection', () => {
       expect(mockNavigate).not.toHaveBeenCalled();
       expect(within(getRow('Risk movers')).getByText('0')).toBeInTheDocument();
       expect(within(getRow('Risk movers')).queryByRole('link')).toBeNull();
+    });
+  });
+
+  describe('investigating a signal in the graph', () => {
+    // The action only shows on hover, which jsdom can't do: it is found as hidden.
+    const graphActionQuery = { name: 'Investigate in risk graph', hidden: true };
+    const getGraphAction = (title: string) =>
+      within(getRow(title)).getByRole('button', graphActionQuery);
+    const queryGraphAction = (title: string) =>
+      within(getRow(title)).queryByRole('button', graphActionQuery);
+
+    it('opens one graph on the entities of the signal, scoped to the Overview time range', () => {
+      renderSection('7d');
+
+      fireEvent.click(getGraphAction('Severely alerting'));
+
+      expect(mockOpenEntityGraphView).toHaveBeenCalledTimes(1);
+      expect(mockOpenEntityGraphView).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityIds: ['a', 'b'],
+          scopeId: getEntityAnalyticsOverviewScopeId('7d'),
+          entryPoint: 'overview_needs_attention',
+          mode: 'resolved',
+        })
+      );
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the graph on the first entities only when the signal has more than the graph takes', () => {
+      const ids = Array.from({ length: MAX_GRAPH_ENTITIES + 20 }, (_, index) => `entity-${index}`);
+      mockSignals({ severe: signal(ids) });
+      renderSection();
+
+      fireEvent.click(getGraphAction('Severely alerting'));
+
+      const [params] = mockOpenEntityGraphView.mock.calls[0];
+      expect(params.entityIds).toEqual(ids.slice(0, MAX_GRAPH_ENTITIES));
+    });
+
+    it('offers no action on a signal with no entities', () => {
+      renderSection();
+
+      expect(queryGraphAction('Risk movers')).toBeNull();
+      expect(queryGraphAction('Newly high-risk')).toBeInTheDocument();
+    });
+
+    it('offers no action when the graph is not available', () => {
+      mockCanOpenGraph = false;
+      renderSection();
+
+      expect(screen.queryByRole('button', graphActionQuery)).toBeNull();
+      expect(within(getRow('Severely alerting')).getByRole('link')).toBeInTheDocument();
     });
   });
 

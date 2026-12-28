@@ -258,7 +258,7 @@ describe('flyoutV2 URL param', () => {
       ],
       [
         'entityGraphView',
-        { kind: 'entityGraphView' as const, entityId: 'eid', scopeId: 's', entityName: 'n' },
+        { kind: 'entityGraphView' as const, entityIds: ['eid'], scopeId: 's', label: 'n' },
       ],
       [
         'entityGraphView with a resolved mode',

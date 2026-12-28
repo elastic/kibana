@@ -29,14 +29,15 @@ const renderGraphView = (
   scopeId: string,
   entryPoint: GraphViewProps['entryPoint'],
   mode?: GraphViewProps['mode'],
-  onShowEntity: GraphViewProps['onShowEntity'] = jest.fn()
+  onShowEntity: GraphViewProps['onShowEntity'] = jest.fn(),
+  entityIds: GraphViewProps['entityIds'] = ['entity-id']
 ) =>
   render(
     <TestProviders>
       <GraphView
-        entityId="entity-id"
+        entityIds={entityIds}
         scopeId={scopeId}
-        entityName="entity-name"
+        label="entity-name"
         onShowEntity={onShowEntity}
         entryPoint={entryPoint}
         mode={mode}
@@ -91,6 +92,32 @@ describe('<GraphView />', () => {
     expect(openGroupedPanel().props.onTelemetryEvent).toBe(mockOnTelemetryEvent);
   });
 
+  it('draws the graph of a single entity', () => {
+    renderGraphView('some-flyout-scope', 'entity_flyout');
+
+    expect(jest.mocked(GraphVisualization).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ entityIds: ['entity-id'] })
+    );
+  });
+
+  it('draws the graph of all the given entities', () => {
+    render(
+      <TestProviders>
+        <GraphView
+          entityIds={['entity-id', 'other-id']}
+          scopeId="some-flyout-scope"
+          label="Riskiest entities"
+          onShowEntity={jest.fn()}
+          entryPoint="overview_riskiest_entities"
+        />
+      </TestProviders>
+    );
+
+    expect(jest.mocked(GraphVisualization).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ entityIds: ['entity-id', 'other-id'] })
+    );
+  });
+
   it('does not fall back to an entry point when none is given', () => {
     renderGraphView('some-flyout-scope', undefined);
 
@@ -125,6 +152,38 @@ describe('<GraphView />', () => {
       );
     }
   );
+
+  describe('a graph of several entities', () => {
+    const entityIds = ['entity-id', 'other-id'];
+
+    it.each(['resolved', 'single', undefined] as const)(
+      'asks the graph for no AI summary when the flyout mode is %s',
+      (mode) => {
+        renderGraphView('some-flyout-scope', 'entity_flyout', mode, jest.fn(), entityIds);
+
+        const props = jest.mocked(GraphVisualization).mock.calls[0][0];
+        expect(props).toEqual(expect.objectContaining({ entityIds }));
+        expect(props).toHaveProperty('aiSummaryMode', undefined);
+      }
+    );
+
+    it('opens each of its entities in the resolved flyout mode, and others without a mode', () => {
+      const onShowEntity = jest.fn();
+      renderGraphView('some-flyout-scope', 'entity_flyout', 'resolved', onShowEntity, entityIds);
+      const onShow = jest.mocked(GraphVisualization).mock.calls[0][0].onShowEntity;
+      const entity = { engineType: 'host', entityId: 'entity-id', entityName: 'entity-name' };
+      const second = { engineType: 'host', entityId: 'other-id', entityName: 'other' };
+      const unrelated = { engineType: 'host', entityId: 'unrelated-id', entityName: 'unrelated' };
+
+      onShow(entity);
+      onShow(second);
+      onShow(unrelated);
+
+      expect(onShowEntity).toHaveBeenNthCalledWith(1, { ...entity, mode: 'resolved' });
+      expect(onShowEntity).toHaveBeenNthCalledWith(2, { ...second, mode: 'resolved' });
+      expect(onShowEntity).toHaveBeenNthCalledWith(3, unrelated);
+    });
+  });
 
   describe('opening an entity from the graph', () => {
     const origin = { engineType: 'host', entityId: 'entity-id', entityName: 'entity-name' };

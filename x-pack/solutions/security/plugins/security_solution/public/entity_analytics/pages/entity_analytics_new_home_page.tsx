@@ -399,16 +399,23 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         const entity = getRowEntity(row);
         if (!entity) return;
         openEntityGraphView({
-          entityId: entity.entityId,
-          entityName: entity.entityName ?? '',
+          entityIds: [entity.entityId],
+          label: entity.entityName ?? '',
           scopeId,
           entryPoint: 'entity_data_grid',
-          onShowEntity: ({ engineType, entityId: relatedId, entityName: relatedName }) => {
+          mode: getEntityViewMode(rowsMode),
+          onShowEntity: ({
+            engineType,
+            entityId: relatedId,
+            entityName: relatedName,
+            mode: shownMode,
+          }) => {
             openEntityFlyout({
               engineType,
               entityId: relatedId,
               entityName: relatedName,
               scopeId,
+              mode: shownMode,
             });
           },
         });
@@ -467,6 +474,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
       openEntityGraphView,
       openEntityFlyout,
       reportAddToChat,
+      rowsMode,
       scopeId,
     ]
   );

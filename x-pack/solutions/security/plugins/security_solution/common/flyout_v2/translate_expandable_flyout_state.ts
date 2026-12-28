@@ -363,7 +363,7 @@ const entityLeftToToolDescriptor = (
         console.warn('[flyout-v2-interop] entityGraphView needs entityId + scopeId, falling back.');
         return null;
       }
-      return { kind: 'entityGraphView', entityId, scopeId, entityName };
+      return { kind: 'entityGraphView', entityIds: [entityId], scopeId, label: entityName };
 
     case ENTITY_TAB_RESOLUTION_GROUP:
       if (!entityId || !scopeId) {

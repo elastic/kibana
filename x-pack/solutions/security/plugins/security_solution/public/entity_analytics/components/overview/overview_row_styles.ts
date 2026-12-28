@@ -23,3 +23,17 @@ export const stretchedLinkCss = css`
 export const aboveStretchedLinkCss = css`
   position: relative;
 `;
+
+/**
+ * For an action that takes room only while its row is hovered or focused. It stays above the
+ * stretched link, so a click on it is not taken by the link. The row is the `li` of
+ * `OverviewSection`.
+ */
+export const hoverActionCss = css`
+  ${aboveStretchedLinkCss}
+  display: none;
+  li:hover &,
+  li:focus-within & {
+    display: flex;
+  }
+`;

@@ -39,15 +39,15 @@ import {
 const TITLE = ENTITY_GRAPH_VIEW_TITLE;
 
 export interface GraphViewProps {
-  /** Entity Store v2 id (`entity.id`) to center the graph on. */
-  entityId: string;
+  /** Entity Store v2 ids (`entity.id`) to center the graph on. */
+  entityIds: string[];
   /** Scope id for the graph and the flyouts it opens. */
   scopeId: string;
-  /** Display name of the originating entity (shown in the tool header). */
-  entityName: string;
+  /** Shown in the tool header: the name of the entity, or a label for a graph of several entities. */
+  label: string;
   /**
-   * Opens an entity flyout when an entity node is clicked. `mode` is only set for the origin entity
-   * of a resolved-mode graph, so its flyout shows the same resolution group as the graph's summary.
+   * Opens an entity flyout when an entity node is clicked. `mode` is only set for the origin
+   * entities of a resolved-mode graph, so their flyouts show the same resolution group as the graph.
    */
   onShowEntity: (params: {
     engineType: string | undefined;
@@ -55,12 +55,16 @@ export interface GraphViewProps {
     entityName: string | undefined;
     mode?: EntityViewMode;
   }) => void;
-  /** Opens the originating entity flyout as a child (via the header title button). */
+  /**
+   * Opens the originating entity flyout as a child (via the header title button). Only for a graph
+   * of a single entity: a graph of several has no one originating entity, so callers leave it out
+   * and the title is plain text.
+   */
   onShowOriginatingEntity?: () => void;
   /**
-   * Lookup mode of the entity flyout the graph was opened from. The graph follows it: `resolved`
-   * shows the resolution group's AI summary on the origin entity, anything else (including no
-   * mode, when opened from somewhere without an entity flyout) shows the single entity's.
+   * Lookup mode of the entity flyout the graph was opened from. The flyouts of the graph's entities
+   * open with it. The AI summary is only shown for a graph of a single entity: `resolved` shows the
+   * resolution group's summary on it, anything else (including no mode) shows the single entity's.
    */
   mode?: EntityViewMode;
   /**
@@ -77,9 +81,9 @@ export interface GraphViewProps {
  */
 export const GraphView = memo(
   ({
-    entityId,
+    entityIds,
     scopeId,
-    entityName,
+    label,
     onShowEntity: onShowEntityProp,
     onShowOriginatingEntity,
     mode,
@@ -91,12 +95,14 @@ export const GraphView = memo(
     const { openDocumentFlyoutFromIndexAsChild, openNetworkFlyoutAsChild } = useFlyoutApi();
     const { onTelemetryEvent } = useGraphTelemetry(entryPoint);
 
+    const isSingleEntity = entityIds.length === 1;
+
     const onShowEntity = useCallback<GraphViewProps['onShowEntity']>(
       (params) =>
         onShowEntityProp(
-          mode === 'resolved' && params.entityId === entityId ? { ...params, mode } : params
+          mode === 'resolved' && entityIds.includes(params.entityId) ? { ...params, mode } : params
         ),
-      [onShowEntityProp, mode, entityId]
+      [onShowEntityProp, mode, entityIds]
     );
 
     const onShowDocument = useCallback(
@@ -161,7 +167,7 @@ export const GraphView = memo(
           <ToolsFlyoutHeader
             title={TITLE}
             onTitleClick={onShowOriginatingEntity}
-            label={entityName}
+            label={label}
             iconType="graphApp"
           />
         </EuiFlyoutHeader>
@@ -169,9 +175,9 @@ export const GraphView = memo(
           <GraphVisualization
             mode="entity"
             scopeId={scopeId}
-            entityId={entityId}
+            entityIds={entityIds}
             entryPoint={entryPoint}
-            aiSummaryMode={mode === 'resolved' ? 'resolved' : 'single'}
+            aiSummaryMode={isSingleEntity ? (mode ?? 'single') : undefined}
             onShowDocument={onShowDocument}
             onShowEntity={onShowEntity}
             onShowNetwork={onShowNetwork}

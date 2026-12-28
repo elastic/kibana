@@ -72,14 +72,18 @@ export const GRAPH_GROUPED_ITEM_TYPE: Record<GraphGroupedItemType, GraphGroupedI
 /**
  * Where the user opened the graph from. `entity_data_grid` is the Entity Analytics entities grid
  * row action (the actions column); `entity_flyout` is an entity flyout opened from anywhere,
- * including by clicking the entity name in that grid; `ai_chat_attachment` is a graph opened from the
- * Agent Builder entity graph attachment.
+ * including by clicking the entity name in that grid; `overview_riskiest_entities` and
+ * `overview_needs_attention` are the Entity Analytics Overview graph actions on the riskiest entities
+ * and on a signal; `ai_chat_attachment` is a graph opened from the Agent Builder entity graph
+ * attachment.
  */
 export type GraphEntryPoint =
   | 'alert_flyout'
   | 'event_flyout'
   | 'entity_flyout'
   | 'entity_data_grid'
+  | 'overview_riskiest_entities'
+  | 'overview_needs_attention'
   | 'ai_chat_attachment';
 
 export const GRAPH_ENTRY_POINT: Record<GraphEntryPoint, GraphEntryPoint> = {
@@ -87,6 +91,8 @@ export const GRAPH_ENTRY_POINT: Record<GraphEntryPoint, GraphEntryPoint> = {
   event_flyout: 'event_flyout',
   entity_flyout: 'entity_flyout',
   entity_data_grid: 'entity_data_grid',
+  overview_riskiest_entities: 'overview_riskiest_entities',
+  overview_needs_attention: 'overview_needs_attention',
   ai_chat_attachment: 'ai_chat_attachment',
 };
 

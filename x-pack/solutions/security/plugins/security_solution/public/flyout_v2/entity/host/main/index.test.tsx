@@ -509,7 +509,7 @@ describe('<Host />', () => {
         fireEvent.click(renderResolved().getByTestId('openGraphView'));
         expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
           expect.objectContaining({
-            entityId: targetEntityId,
+            entityIds: [targetEntityId],
             scopeId: 'test-scope-id',
             entryPoint: 'entity_flyout',
           })
@@ -593,7 +593,7 @@ describe('<Host />', () => {
         );
         fireEvent.click(getByTestId('openGraphView'));
         expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
-          expect.objectContaining({ entityId: targetEntityId, entryPoint: 'ai_chat_attachment' })
+          expect.objectContaining({ entityIds: [targetEntityId], entryPoint: 'ai_chat_attachment' })
         );
       });
 

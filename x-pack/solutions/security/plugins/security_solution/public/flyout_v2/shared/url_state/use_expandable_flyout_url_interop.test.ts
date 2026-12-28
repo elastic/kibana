@@ -390,7 +390,7 @@ describe('translateLegacyStateToDescriptors', () => {
         left: { id: 'host_details', path: { tab: 'graph_view' } },
       });
       expect(result).toEqual([
-        { kind: 'entityGraphView', entityId: 'eid-1', scopeId: 'alerts', entityName: 'my-host' },
+        { kind: 'entityGraphView', entityIds: ['eid-1'], scopeId: 'alerts', label: 'my-host' },
         { kind: 'host', hostName: 'my-host', entityId: 'eid-1', scopeId: 'alerts' },
       ]);
     });

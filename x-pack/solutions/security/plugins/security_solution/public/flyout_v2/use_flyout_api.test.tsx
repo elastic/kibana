@@ -86,9 +86,9 @@ describe('useFlyoutApi', () => {
     result.current.openUserFlyout(userParams);
     result.current.openUserFlyoutAsChild(userParams);
     result.current.openEntityGraphView({
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: '',
-      entityName: 'host-1',
+      label: 'host-1',
       onShowEntity: jest.fn(),
       entryPoint: 'entity_flyout',
     });

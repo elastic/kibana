@@ -181,9 +181,9 @@ const getEntityToolDescriptor = (
       return entityId && scopeId
         ? {
             kind: FLYOUT_DESCRIPTOR_KIND.entityGraphView,
-            entityId,
+            entityIds: [entityId],
             scopeId,
-            entityName,
+            label: entityName,
             entityType,
           }
         : null;

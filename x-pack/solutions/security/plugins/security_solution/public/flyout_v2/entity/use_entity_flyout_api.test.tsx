@@ -470,6 +470,7 @@ describe('useEntityFlyoutApi', () => {
       entityName: 'x',
       hostName: 'x',
       entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: '',
       document: {},
       managedUser,
@@ -638,18 +639,18 @@ describe('useEntityFlyoutApi', () => {
   it('openEntityGraphView writes an entityGraphView descriptor and clears the param on close', () => {
     const { result } = renderHook(() => useEntityFlyoutApi());
     result.current.openEntityGraphView({
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
       onShowEntity: jest.fn(),
       entryPoint: 'entity_flyout',
     });
 
     expect(mockWriteOnOpen).toHaveBeenCalledWith({
       kind: FLYOUT_DESCRIPTOR_KIND.entityGraphView,
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
     });
     expect(mockBuildOnClose).toHaveBeenCalledWith(null);
   });
@@ -657,9 +658,9 @@ describe('useEntityFlyoutApi', () => {
   it('openEntityGraphView persists the resolved mode of the originating flyout and hands it to the graph view', () => {
     const { result } = renderHook(() => useEntityFlyoutApi());
     result.current.openEntityGraphView({
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
       onShowEntity: jest.fn(),
       entryPoint: 'entity_flyout',
       mode: 'resolved',
@@ -667,9 +668,9 @@ describe('useEntityFlyoutApi', () => {
 
     expect(mockWriteOnOpen).toHaveBeenCalledWith({
       kind: FLYOUT_DESCRIPTOR_KIND.entityGraphView,
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
       mode: 'resolved',
     });
     expect(getOpenedContentProps()).toEqual(expect.objectContaining({ mode: 'resolved' }));
@@ -678,9 +679,9 @@ describe('useEntityFlyoutApi', () => {
   it('openEntityGraphView does not persist a single mode in the descriptor', () => {
     const { result } = renderHook(() => useEntityFlyoutApi());
     result.current.openEntityGraphView({
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
       onShowEntity: jest.fn(),
       entryPoint: 'entity_flyout',
       mode: 'single',
@@ -690,33 +691,54 @@ describe('useEntityFlyoutApi', () => {
     expect(mockWriteOnOpen.mock.calls[0][0].mode).toBeUndefined();
   });
 
+  it('openEntityGraphView of several entities keeps all of them in the descriptor, so a reload restores the graph', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityGraphView({
+      entityIds: ['entity-1', 'entity-2'],
+      scopeId: 'scope-1',
+      label: 'Riskiest entities',
+      onShowEntity: jest.fn(),
+      entryPoint: 'overview_riskiest_entities',
+    });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: FLYOUT_DESCRIPTOR_KIND.entityGraphView,
+        entityIds: ['entity-1', 'entity-2'],
+      })
+    );
+    expect(getOpenedContentProps()).toEqual(
+      expect.objectContaining({ entityIds: ['entity-1', 'entity-2'] })
+    );
+  });
+
   it('openEntityGraphView hands the entry point to the graph view it renders', () => {
     const { result } = renderHook(() => useEntityFlyoutApi());
     result.current.openEntityGraphView({
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
       onShowEntity: jest.fn(),
       entryPoint: 'entity_data_grid',
     });
 
     expect(getOpenedContentProps()).toEqual(
-      expect.objectContaining({ entityId: 'entity-1', entryPoint: 'entity_data_grid' })
+      expect.objectContaining({ entityIds: ['entity-1'], entryPoint: 'entity_data_grid' })
     );
   });
 
   it('openEntityGraphView hands an undefined entry point to the graph view it renders as is', () => {
     const { result } = renderHook(() => useEntityFlyoutApi());
     result.current.openEntityGraphView({
-      entityId: 'entity-1',
+      entityIds: ['entity-1'],
       scopeId: 'scope-1',
-      entityName: 'entity-name',
+      label: 'entity-name',
       onShowEntity: jest.fn(),
       entryPoint: undefined,
     });
 
     const props = getOpenedContentProps();
-    expect(props).toEqual(expect.objectContaining({ entityId: 'entity-1' }));
+    expect(props).toEqual(expect.objectContaining({ entityIds: ['entity-1'] }));
     expect(props).toHaveProperty('entryPoint', undefined);
   });
 

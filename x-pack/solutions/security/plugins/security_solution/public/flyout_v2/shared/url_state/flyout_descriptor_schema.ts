@@ -277,9 +277,16 @@ export const entityVulnerabilityInsightsDescriptorSchema = lazySchema(() =>
 export const entityGraphViewDescriptorSchema = lazySchema(() =>
   z.object({
     kind: z.literal('entityGraphView'),
-    entityId: str,
+    entityIds: z.array(str).optional(),
+    /**
+     * Legacy: the single entity of a graph, written before `entityIds` existed. Only read, so
+     * URLs encoded back then still restore; never written.
+     */
+    entityId: str.optional(),
     scopeId: str,
-    entityName: str,
+    label: str.optional(),
+    /** Legacy: the name of the entity of a graph, written before `label` existed. Only read. */
+    entityName: str.optional(),
     /**
      * EntityType of the originating entity, stored as a plain string. Used on restore to rebuild the
      * header's "show entity" action so the entity name/icon reappear after a refresh. Optional for

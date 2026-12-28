@@ -378,7 +378,7 @@ describe('useFlyoutV2RestoreFromUrl', () => {
         jest.runAllTimers();
       });
       expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
-        expect.objectContaining({ entityId: 'host:my-host', mode: 'resolved' })
+        expect.objectContaining({ entityIds: ['host:my-host'], mode: 'resolved' })
       );
       act(() => {
         mockFlyoutApi.openEntityGraphView.mock.calls[0][0].onShowOriginatingEntity?.();
@@ -508,9 +508,9 @@ describe('useFlyoutV2RestoreFromUrl', () => {
         buildUrl([
           {
             kind: 'entityGraphView',
-            entityId: 'host:web-01',
+            entityIds: ['host:web-01'],
             scopeId: 'agent-builder-entity-card',
-            entityName: 'web-01',
+            label: 'web-01',
             entityType: 'host',
             origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
           },
@@ -679,9 +679,9 @@ describe('useFlyoutV2RestoreFromUrl', () => {
   describe('entity graph view entry point', () => {
     const graphDescriptor = {
       kind: 'entityGraphView',
-      entityId: 'host:web-01',
+      entityIds: ['host:web-01'] as string[],
       scopeId: 'some-scope',
-      entityName: 'web-01',
+      label: 'web-01',
     } as const;
 
     it('restores an entity graph view without an origin with no entry point, so no telemetry is reported', () => {
@@ -699,7 +699,7 @@ describe('useFlyoutV2RestoreFromUrl', () => {
       const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
       expect(params).toHaveProperty('entryPoint', undefined);
       expect(params).toEqual(
-        expect.objectContaining({ entityId: 'host:web-01', entryPoint: undefined })
+        expect.objectContaining({ entityIds: ['host:web-01'], entryPoint: undefined })
       );
     });
 
@@ -737,6 +737,68 @@ describe('useFlyoutV2RestoreFromUrl', () => {
           origin: FLYOUT_ORIGIN.URL_RESTORE,
           entryPoint: 'ai_chat_attachment',
         })
+      );
+    });
+
+    it('restores a graph of several entities on all of them, without a clickable entity in its header', () => {
+      renderRestore(buildUrl([{ ...graphDescriptor, entityIds: ['host:web-01', 'user:bob'] }]));
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params).toEqual(
+        expect.objectContaining({
+          entityIds: ['host:web-01', 'user:bob'],
+          onShowOriginatingEntity: undefined,
+        })
+      );
+    });
+
+    it('restores the header link of a graph opened from its entity', () => {
+      renderRestore(buildUrl([{ ...graphDescriptor, entityType: 'host' }]));
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params.onShowOriginatingEntity).toEqual(expect.any(Function));
+    });
+
+    it('restores a group graph with a single entity without a header link, as it was opened', () => {
+      // A signal or section label: no entity type is written for it.
+      renderRestore(buildUrl([{ ...graphDescriptor, label: 'Top riskiest entities' }]));
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params.onShowOriginatingEntity).toBeUndefined();
+    });
+
+    it('restores a graph saved before graphs had several entities, from its single entity id and name', () => {
+      renderRestore(
+        buildUrl([
+          {
+            kind: 'entityGraphView',
+            entityId: 'host:web-01',
+            scopeId: 'some-scope',
+            entityName: 'web-01',
+          },
+        ])
+      );
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+        expect.objectContaining({ entityIds: ['host:web-01'], label: 'web-01' })
       );
     });
 

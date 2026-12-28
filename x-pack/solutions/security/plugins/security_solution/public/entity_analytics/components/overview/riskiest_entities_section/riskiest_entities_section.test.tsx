@@ -27,13 +27,23 @@ import { RISK_SCORE_CHANGE_FIELD } from '../../home/entities_grid/queries/risk_s
 import { RiskiestEntitiesSection } from './riskiest_entities_section';
 
 const mockOpenEntityFlyout = jest.fn();
+const mockOpenEntityDetailsAsChild = jest.fn();
+const mockOpenEntityGraphView = jest.fn();
+let mockCanOpenGraph = true;
 const mockInvestigateInTimeline = jest.fn();
 
 jest.mock('../../home/entities_grid/hooks/use_entity_grid_data');
 jest.mock('../../../api/hooks/use_get_watchlists');
 jest.mock('../../../../common/components/user_privileges');
 jest.mock('../../../../flyout_v2/use_flyout_api', () => ({
-  useFlyoutApi: () => ({ openEntityFlyout: mockOpenEntityFlyout }),
+  useFlyoutApi: () => ({
+    openEntityFlyout: mockOpenEntityFlyout,
+    openEntityDetailsAsChild: mockOpenEntityDetailsAsChild,
+    openEntityGraphView: mockOpenEntityGraphView,
+  }),
+}));
+jest.mock('../use_can_open_overview_graph', () => ({
+  useCanOpenOverviewGraph: () => mockCanOpenGraph,
 }));
 jest.mock('../../../../common/hooks/timeline/use_investigate_in_timeline', () => ({
   useInvestigateInTimeline: () => ({ investigateInTimeline: mockInvestigateInTimeline }),
@@ -105,6 +115,7 @@ const getRow = (name: string) => {
 describe('RiskiestEntitiesSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCanOpenGraph = true;
     setAccess();
     mockUseUserPrivileges.mockReturnValue({ timelinePrivileges: { read: true } });
     mockUseGetWatchlists.mockReturnValue({
@@ -246,6 +257,110 @@ describe('RiskiestEntitiesSection', () => {
 
       expect(screen.queryByRole('button', { name: /in timeline/, hidden: true })).toBeNull();
       expect(getEntityButton('host-1')).toBeInTheDocument();
+    });
+  });
+
+  describe('opening the entities in the graph', () => {
+    const twoEntities = () =>
+      mockGridData({
+        rows: [
+          row(),
+          row({
+            [ENTITY_ID_FIELD]: 'user:user-1',
+            'entity.name': 'user-1',
+            [ENTITY_TYPE_FIELD]: 'user',
+          }),
+        ],
+      });
+
+    it('opens one graph on all the entities shown, scoped to the Overview time range', () => {
+      twoEntities();
+      renderSection('24h');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Investigate in risk graph' }));
+
+      expect(mockOpenEntityGraphView).toHaveBeenCalledTimes(1);
+      expect(mockOpenEntityGraphView).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityIds: ['host:host-1', 'user:user-1'],
+          scopeId: getEntityAnalyticsOverviewScopeId('24h'),
+          entryPoint: 'overview_riskiest_entities',
+          mode: 'resolved',
+        })
+      );
+    });
+
+    it('opens the graph on just the entity of a row, without opening its flyout', () => {
+      twoEntities();
+      renderSection();
+
+      // The action only shows on hover, which jsdom can't do: it is found as hidden.
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Investigate user-1 in risk graph', hidden: true })
+      );
+
+      expect(mockOpenEntityGraphView).toHaveBeenCalledTimes(1);
+      const [params] = mockOpenEntityGraphView.mock.calls[0];
+      expect(params).toEqual(
+        expect.objectContaining({
+          entityIds: ['user:user-1'],
+          label: 'user-1',
+          mode: 'resolved',
+          flyoutType: 'user',
+        })
+      );
+      expect(mockOpenEntityDetailsAsChild).not.toHaveBeenCalled();
+
+      // The header of that graph links back to the entity.
+      params.onShowOriginatingEntity();
+      expect(mockOpenEntityDetailsAsChild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityId: 'user:user-1',
+          entityName: 'user-1',
+          engineType: 'user',
+          scopeId: getEntityAnalyticsOverviewScopeId('7d'),
+          origin: FLYOUT_ORIGIN.TOOL_HEADER_TITLE,
+          mode: 'resolved',
+        })
+      );
+    });
+
+    it('opens the flyout of an entity clicked in the graph', () => {
+      mockGridData({ rows: [row()] });
+      renderSection('7d');
+      fireEvent.click(screen.getByRole('button', { name: 'Investigate in risk graph' }));
+
+      mockOpenEntityGraphView.mock.calls[0][0].onShowEntity({
+        engineType: 'user',
+        entityId: 'user:user-9',
+        entityName: 'user-9',
+        mode: 'resolved',
+      });
+
+      expect(mockOpenEntityDetailsAsChild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityId: 'user:user-9',
+          scopeId: getEntityAnalyticsOverviewScopeId('7d'),
+          origin: FLYOUT_ORIGIN.GRAPH_NODE,
+          mode: 'resolved',
+        })
+      );
+    });
+
+    it('offers no graph action when the graph is not available', () => {
+      mockCanOpenGraph = false;
+      twoEntities();
+      renderSection();
+
+      expect(screen.queryByRole('button', { name: /risk graph/, hidden: true })).toBeNull();
+      expect(getEntityButton('host-1')).toBeInTheDocument();
+    });
+
+    it('offers no header action when there are no entities', () => {
+      mockGridData({ rows: [] });
+      renderSection();
+
+      expect(screen.queryByRole('button', { name: 'Investigate in risk graph' })).toBeNull();
     });
   });
 

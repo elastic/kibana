@@ -583,10 +583,14 @@ export const openDescriptorAsStart = (
     }
     case 'entityGraphView': {
       const d = descriptor as EntityGraphViewDescriptor;
+      const entityIds = d.entityIds ?? (d.entityId ? [d.entityId] : []);
+      const [firstEntityId] = entityIds;
+      if (!firstEntityId) break;
+      const label = d.label ?? d.entityName ?? '';
       api.openEntityGraphView({
-        entityId: d.entityId,
+        entityIds,
         scopeId: d.scopeId,
-        entityName: d.entityName,
+        label,
         mode: d.mode,
         ...originParams,
         // Read the descriptor's own origin, not the restore override: a cold restore carries none,
@@ -603,13 +607,19 @@ export const openDescriptorAsStart = (
             origin: FLYOUT_ORIGIN.GRAPH_NODE,
             mode,
           }),
-        onShowOriginatingEntity: buildShowEntityCallback(api, {
-          entityType: d.entityType,
-          entityName: d.entityName,
-          entityId: d.entityId,
-          scopeId: d.scopeId,
-          mode: d.mode,
-        }),
+        // Only a graph of one entity opened from that entity has an originating entity to show: the
+        // `entityType` is only written for it. A group graph that happens to hold one entity (a
+        // signal with one entity) has none, so its header stays plain text as it was when opened.
+        onShowOriginatingEntity:
+          entityIds.length > 1 || !d.entityType
+            ? undefined
+            : buildShowEntityCallback(api, {
+                entityType: d.entityType,
+                entityName: label,
+                entityId: firstEntityId,
+                scopeId: d.scopeId,
+                mode: d.mode,
+              }),
       });
       break;
     }
