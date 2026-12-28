@@ -26,7 +26,9 @@ const DELETED_ASSET_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 export const CUSTOM_ASSETS_PREFIX = '*@custom';
 
 export const findIntegration = (assetName: string, integrations: IntegrationsData[]) => {
-  const matches = assetName.match(/^(\w*)?(?:\-)?(\w*)(?:\-)?(?:\.)?(?:\w*)?@custom$/);
+  // The dataset after the package name can hold more dotted segments, e.g. the `.otel` suffix of
+  // OTel templates: logs-system.auth.otel@custom
+  const matches = assetName.match(/^(\w*)?(?:\-)?(\w*)(?:\-)?(?:\.)?(?:[\w.]*)?@custom$/);
   if (!matches) return undefined;
 
   return integrations.find((integration) => {

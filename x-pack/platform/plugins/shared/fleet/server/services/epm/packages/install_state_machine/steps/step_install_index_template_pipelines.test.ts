@@ -474,6 +474,92 @@ describe('stepInstallIndexTemplatePipelines', () => {
     ).toBe(true);
   });
 
+  describe('input package upgrade with OTel index template refs', () => {
+    const otelInputPackageContext = () => ({
+      packageInfo: {
+        title: 'Nginx OTel input',
+        name: 'nginx_otel_input',
+        version: '0.4.0',
+        description: 'test',
+        type: 'input',
+        format_version: '3.5.0',
+        owner: { github: 'elastic/fleet' },
+        policy_templates: [
+          {
+            name: 'nginxreceiver',
+            title: 'NGINX',
+            description: 'NGINX',
+            type: 'metrics',
+            input: 'otelcol',
+            template_path: 'input.yml.hbs',
+            vars: [],
+          },
+        ],
+      } as any,
+      assetsMap: new Map(),
+      archiveIterator: createArchiveIteratorFromMap(new Map()),
+      paths: [],
+    });
+
+    const upgradeWithRefs = async (refIds: string[], enableOtelIntegrations = true) => {
+      appContextService.start(
+        createAppContextStartContractMock(undefined, undefined, undefined, {
+          enableOtelIntegrations,
+        } as any)
+      );
+      mockedInstallIndexTemplatesAndPipelines.mockResolvedValue({
+        installedTemplates: [],
+        esReferences: [],
+      });
+      await stepInstallIndexTemplatePipelines({
+        savedObjectsClient: soClient,
+        // @ts-ignore
+        savedObjectsImporter: jest.fn(),
+        esClient,
+        logger: loggerMock.create(),
+        packageInstallContext: otelInputPackageContext(),
+        installedPkg: getMockInstalledPackageSo(
+          refIds.map((id) => ({ id, type: ElasticsearchAssetType.indexTemplate }))
+        ),
+        installType: 'update',
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+        esReferences: [],
+      });
+      return mockedInstallIndexTemplatesAndPipelines.mock.calls[0][0].onlyForDataStreams!.map(
+        (ds) => [ds.type, ds.dataset]
+      );
+    };
+
+    beforeEach(() => {
+      mockedInstallIndexTemplatesAndPipelines.mockClear();
+    });
+
+    it('strips the .otel suffix from a suffixed ref so the template is not named .otel.otel', async () => {
+      expect(await upgradeWithRefs(['metrics-nginxreceiver.otel'])).toEqual([
+        ['metrics', 'nginxreceiver'],
+      ]);
+    });
+
+    it('keeps the dataset of a ref saved before the template rename', async () => {
+      expect(await upgradeWithRefs(['metrics-nginxreceiver'])).toEqual([
+        ['metrics', 'nginxreceiver'],
+      ]);
+    });
+
+    it('installs a dataset once when both the old and the suffixed ref exist', async () => {
+      expect(
+        await upgradeWithRefs(['metrics-nginxreceiver', 'metrics-nginxreceiver.otel'])
+      ).toEqual([['metrics', 'nginxreceiver']]);
+    });
+
+    it('does not strip the suffix when OTel integrations are disabled', async () => {
+      expect(await upgradeWithRefs(['metrics-nginxreceiver.otel'], false)).toEqual([
+        ['metrics', 'nginxreceiver.otel'],
+      ]);
+    });
+  });
+
   it('Should not call installIndexTemplatesAndPipelines if packageInfo type is input and no data streams are found', async () => {
     mockedInstallIndexTemplatesAndPipelines.mockResolvedValue({
       installedTemplates: [

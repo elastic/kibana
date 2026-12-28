@@ -35,7 +35,11 @@ import * as Registry from '../registry';
 
 import { createArchiveIteratorFromMap } from '../archive/archive_iterator';
 
-import { getNormalizedDataStreams, hasDynamicSignalTypes } from '../../../../common/services';
+import {
+  getNormalizedDataStreams,
+  getRegistryDataStreamAssetBaseName,
+  hasDynamicSignalTypes,
+} from '../../../../common/services';
 
 import { generateESIndexPatterns } from '../elasticsearch/template/template';
 
@@ -46,6 +50,7 @@ import { getInstallation, getInstalledPackageWithAssets } from './get';
 import { installIndexTemplatesAndPipelines } from './install_index_template_pipeline';
 import { optimisticallyAddEsAssetReferences } from './es_assets_reference';
 import { cleanupAssets } from './remove';
+import { isOtelDataStream } from './namespace_template_utils';
 
 export const getDatasetName = (packagePolicyInput: NewPackagePolicyInput[]): string =>
   packagePolicyInput[0].streams[0]?.vars?.[DATASET_VAR_NAME]?.value;
@@ -377,10 +382,16 @@ async function installAssetsForDataStreamType(opts: {
     }
   }
 
-  const existingIndexTemplate = await dataStreamService.getMatchingIndexTemplate(esClient, {
-    type: dataStream.type,
-    dataset: datasetName,
-  });
+  const isOtelInputType = isOtelDataStream(dataStream, pkgInfo);
+  const indexTemplateName = getRegistryDataStreamAssetBaseName(
+    { type: dataStream.type, dataset: datasetName },
+    isOtelInputType
+  );
+  const existingIndexTemplate = await dataStreamService.getMatchingIndexTemplate(
+    esClient,
+    { type: dataStream.type, dataset: datasetName },
+    isOtelInputType
+  );
 
   if (existingIndexTemplate) {
     const indexTemplateOwnedByDifferentPackage =
@@ -390,18 +401,18 @@ async function installAssetsForDataStreamType(opts: {
       // index template already exists but there is no data stream yet
       // we do not want to override the index template
       throw new PackagePolicyValidationError(
-        `Index template "${dataStream.type}-${datasetName}" already exist and is not managed by this package, force flag is required`
+        `Index template "${indexTemplateName}" already exist and is not managed by this package, force flag is required`
       );
     }
     if (indexTemplateOwnedByDifferentPackage && force) {
       logger.info(
-        `Index template "${dataStream.type}-${datasetName}" already exists, but is managed by a different package, skipping index template creation`
+        `Index template "${indexTemplateName}" already exists, but is managed by a different package, skipping index template creation`
       );
       return;
     }
     if (!force) {
       logger.info(
-        `Index template "${dataStream.type}-${datasetName}" already exists, skipping index template creation`
+        `Index template "${indexTemplateName}" already exists, skipping index template creation`
       );
       return;
     }

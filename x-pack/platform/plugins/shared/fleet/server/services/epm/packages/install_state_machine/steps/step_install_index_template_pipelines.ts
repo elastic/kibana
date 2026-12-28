@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { getNormalizedDataStreams } from '../../../../../../common/services';
+import { getNormalizedDataStreams, removeAssetNameSuffix } from '../../../../../../common/services';
 
 import { installIndexTemplatesAndPipelines } from '../../install_index_template_pipeline';
 import { optimisticallyAddEsAssetReferences } from '../../es_assets_reference';
 import { generateESIndexPatterns } from '../../../elasticsearch/template/template';
+import { isOtelDataStream } from '../../namespace_template_utils';
 
 import type { InstallContext } from '../_state_machine_package_install';
 import type { InstallablePackage, RegistryDataStream } from '../../../../../../common/types';
@@ -76,9 +77,26 @@ export async function stepInstallIndexTemplatePipelines(context: InstallContext)
         const i = ref.id.indexOf('-');
         const dataStreamType = i >= 0 ? ref.id.slice(0, i) : undefined;
         const dataset = i >= 0 ? ref.id.slice(i + 1) : ref.id;
-        return getNormalizedDataStreams(packageInfo, dataset, dataStreamType);
+        const dataStreams = getNormalizedDataStreams(packageInfo, dataset, dataStreamType);
+
+        // OTel index templates are named {type}-{dataset}.otel, and the template install adds
+        // the suffix again. Strip it here, or the upgrade creates {type}-{dataset}.otel.otel.
+        // Refs saved before the template rename have no suffix and pass through unchanged.
+        const strippedDataset = removeAssetNameSuffix(dataset);
+        if (
+          strippedDataset !== dataset &&
+          dataStreams.some((ds) => isOtelDataStream(ds, packageInfo))
+        ) {
+          return getNormalizedDataStreams(packageInfo, strippedDataset, dataStreamType);
+        }
+        return dataStreams;
       })
-      .filter((ds): ds is RegistryDataStream => !!ds.type);
+      .filter((ds): ds is RegistryDataStream => !!ds.type)
+      // A package can hold both the old and the suffixed ref for one dataset after an upgrade
+      .filter(
+        (ds, index, all) =>
+          all.findIndex((other) => other.type === ds.type && other.dataset === ds.dataset) === index
+      );
 
     if (dataStreams.length) {
       const { installedTemplates, esReferences: templateEsReferences } = await withPackageSpan(

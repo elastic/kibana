@@ -60,6 +60,16 @@ describe('custom assets', () => {
       expect(integration?.package_name).toEqual('synthetics');
     });
 
+    it('should return the integration of an OTel @custom component template', () => {
+      const integration = findIntegration('logs-system.auth.otel@custom', integrations);
+      expect(integration?.package_name).toEqual('system');
+    });
+
+    it('should return undefined for an OTel @custom template of another package', () => {
+      const integration = findIntegration('logs-other.auth.otel@custom', integrations);
+      expect(integration).toBeUndefined();
+    });
+
     it('should return undefined', () => {
       const integration = findIntegration('metrics-other.auth@custom', integrations);
       expect(integration).toBeUndefined();

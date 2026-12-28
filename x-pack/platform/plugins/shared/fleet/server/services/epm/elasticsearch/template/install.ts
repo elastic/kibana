@@ -49,7 +49,7 @@ import { appContextService } from '../../../app_context';
 import type { AssetsMap, PackageInstallContext } from '../../../../../common/types';
 
 import { OTEL_TEMPLATE_SUFFIX } from '../../../../../common/constants';
-import { dataStreamUsesOtelInput } from '../../../../../common/services';
+import { isOtelDataStream } from '../../packages/namespace_template_utils';
 
 import {
   generateMappings,
@@ -61,6 +61,7 @@ import {
 } from './template';
 import { buildDefaultSettings, getILMMigrationStatus } from './default_settings';
 import { isUserSettingsTemplate } from './utils';
+import { removeLegacyOtelTemplates } from './remove_legacy_otel';
 
 const FLEET_COMPONENT_TEMPLATE_NAMES = FLEET_COMPONENT_TEMPLATES.map((tmpl) => tmpl.name);
 
@@ -72,6 +73,16 @@ export const prepareToInstallTemplates = async (
 ): Promise<{
   assetsToAdd: EsAssetReference[];
   assetsToRemove: EsAssetReference[];
+  /**
+   * Removes index and `@package` component templates that older versions installed under the
+   * unsuffixed name for OTel data streams. Run it before `install`: the suffixed index template
+   * can't be created while the old one has the same index patterns.
+   * Resolves to the references of the old assets that no longer belong to this package.
+   */
+  removeLegacyAssets: (
+    esClient: ElasticsearchClient,
+    logger: Logger
+  ) => Promise<EsAssetReference[]>;
   install: (esClient: ElasticsearchClient, logger: Logger) => Promise<IndexTemplateEntry[]>;
 }> => {
   const { packageInfo } = packageInstallContext;
@@ -97,7 +108,14 @@ export const prepareToInstallTemplates = async (
 
   // build templates per data stream from yml files
   const dataStreams = onlyForDataStreams || packageInfo.data_streams;
-  if (!dataStreams) return { assetsToAdd: [], assetsToRemove, install: () => Promise.resolve([]) };
+  if (!dataStreams) {
+    return {
+      assetsToAdd: [],
+      assetsToRemove,
+      removeLegacyAssets: () => Promise.resolve([]),
+      install: () => Promise.resolve([]),
+    };
+  }
 
   const templates = await prepareDataStreamTemplates(
     dataStreams,
@@ -111,6 +129,13 @@ export const prepareToInstallTemplates = async (
   return {
     assetsToAdd,
     assetsToRemove,
+    removeLegacyAssets: (esClient, logger) =>
+      removeLegacyOtelTemplates({
+        esClient,
+        logger,
+        packageName: packageInfo.name,
+        templates: templates.map((template) => template.indexTemplate),
+      }),
     install: async (esClient, logger) => {
       // install any pre-built index template assets,
       // atm, this is only the base package's global index templates
@@ -151,10 +176,20 @@ export async function prepareDataStreamTemplates(
   const ilmMigrationStatusMap = await getILMMigrationStatus();
 
   const templates = dataStreams.map((dataStream) => {
-    const experimentalDataStreamFeature = experimentalDataStreamFeatures.find(
-      (datastreamFeature) =>
-        datastreamFeature.data_stream === getRegistryDataStreamAssetBaseName(dataStream)
-    );
+    // OTel data streams are keyed by their suffixed template name. The unsuffixed name stays
+    // accepted as a fallback for features saved before the template rename.
+    const isOtelInputType = isOtelDataStream(dataStream, packageInstallContext.packageInfo);
+    const featureKeys = [
+      getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType),
+      getRegistryDataStreamAssetBaseName(dataStream),
+    ];
+    const experimentalDataStreamFeature =
+      experimentalDataStreamFeatures.find(
+        (datastreamFeature) => datastreamFeature.data_stream === featureKeys[0]
+      ) ??
+      experimentalDataStreamFeatures.find(
+        (datastreamFeature) => datastreamFeature.data_stream === featureKeys[1]
+      );
 
     const { componentTemplates, indexTemplate } = prepareTemplate({
       packageInstallContext,
@@ -641,10 +676,7 @@ export function prepareTemplate({
     fieldAssetsMap,
     dataStream.path
   );
-  const experimentalFeature = appContextService.getExperimentalFeatures();
-  const isOtelInputType =
-    experimentalFeature.enableOtelIntegrations &&
-    dataStreamUsesOtelInput(packageInstallContext.packageInfo, dataStream);
+  const isOtelInputType = isOtelDataStream(dataStream, packageInstallContext.packageInfo);
   // OTel metrics default to TSDS (parity with ES native metrics-*.otel-* templates and
   // input-package applyTimeSeriesIndexMode). Integration packages never go through that
   // input-package path, so the default must be applied here during template install.
@@ -656,7 +688,7 @@ export function prepareTemplate({
   const validFields = processFields(fields);
 
   const mappings = generateMappings(validFields, isIndexModeTimeSeries);
-  const templateName = generateTemplateName(dataStream);
+  const templateName = generateTemplateName(dataStream, isOtelInputType);
   const templateIndexPattern = generateTemplateIndexPattern(dataStream, isOtelInputType);
   const templatePriority = getTemplatePriority(dataStream);
 
@@ -703,6 +735,7 @@ export function prepareTemplate({
     indexTemplate: {
       templateName,
       indexTemplate: template,
+      ...(isOtelInputType ? { legacyTemplateName: generateTemplateName(dataStream) } : {}),
     },
   };
 }

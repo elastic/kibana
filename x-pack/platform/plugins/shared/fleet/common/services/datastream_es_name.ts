@@ -44,6 +44,21 @@ export function getRegistryDataStreamAssetBaseName(
 }
 
 /**
+ * Removes one trailing `.{suffix}` (default `.otel`) from a dataset or asset base name, undoing
+ * the suffix `getRegistryDataStreamAssetBaseName` adds. Use it wherever an Elasticsearch asset
+ * name is turned back into a dataset, so that the suffix isn't applied a second time on the way
+ * back in (`foo.otel` -> `foo.otel.otel`).
+ *
+ * Names without the suffix are returned unchanged, which covers assets installed before the
+ * suffix was added to template names. A dataset that genuinely ends in `.otel` can't be told
+ * apart from a suffixed name; that is a known limitation.
+ */
+export function removeAssetNameSuffix(name: string, suffix: string = OTEL_TEMPLATE_SUFFIX): string {
+  const dotted = `.${suffix}`;
+  return name.endsWith(dotted) ? name.slice(0, -dotted.length) : name;
+}
+
+/**
  * Return the name for a component template
  */
 export function getComponentTemplateNameForDatastream(
@@ -52,9 +67,10 @@ export function getComponentTemplateNameForDatastream(
     type: string;
     hidden?: boolean;
   },
-  suffix?: typeof PACKAGE_TEMPLATE_SUFFIX | typeof USER_SETTINGS_TEMPLATE_SUFFIX
+  suffix?: typeof PACKAGE_TEMPLATE_SUFFIX | typeof USER_SETTINGS_TEMPLATE_SUFFIX,
+  isOtelInputType?: boolean
 ): string {
-  return `${getRegistryDataStreamAssetBaseName(dataStream)}${suffix ?? ''}`;
+  return `${getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType)}${suffix ?? ''}`;
 }
 
 /**

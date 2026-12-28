@@ -179,10 +179,16 @@ export function generateMappings(
 }
 
 /**
- * Generates the template name out of the given information
+ * Generates the template name out of the given information.
+ *
+ * OTel data streams get the `.otel` suffix so they don't share an index template (or its
+ * `@package` / `@custom` component templates) with an ECS data stream of the same type and dataset.
  */
-export function generateTemplateName(dataStream: RegistryDataStream): string {
-  return getRegistryDataStreamAssetBaseName(dataStream);
+export function generateTemplateName(
+  dataStream: RegistryDataStream,
+  isOtelInputType?: boolean
+): string {
+  return getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType);
 }
 
 /**

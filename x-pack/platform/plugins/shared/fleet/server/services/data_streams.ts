@@ -8,6 +8,8 @@
 import type { IndicesDataStream, IndicesIndexTemplate } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 
+import { getRegistryDataStreamAssetBaseName } from '../../common/services';
+
 const DATA_STREAM_INDEX_PATTERN =
   'logs-*-*,metrics-*-*,traces-*-*,synthetics-*-*,profiling-*,profiles-*';
 
@@ -95,11 +97,15 @@ class DataStreamService {
     dataStreamParts: {
       dataset: string;
       type: string;
-    }
+    },
+    isOtelInputType?: boolean
   ): Promise<IndicesIndexTemplate | null> {
     try {
       const { index_templates: indexTemplates } = await esClient.indices.getIndexTemplate({
-        name: `${dataStreamParts.type}-${dataStreamParts.dataset}`,
+        // OTel data streams install their index template under the `.otel` suffixed name
+        name: isOtelInputType
+          ? getRegistryDataStreamAssetBaseName(dataStreamParts, true)
+          : `${dataStreamParts.type}-${dataStreamParts.dataset}`,
       });
 
       return indexTemplates[0]?.index_template;

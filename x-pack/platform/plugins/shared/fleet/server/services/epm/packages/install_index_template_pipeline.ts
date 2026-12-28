@@ -87,6 +87,13 @@ export async function installIndexTemplatesAndPipelines({
     );
   }
 
+  // Older versions installed OTel templates under the same names as ECS ones. They have to go
+  // before the suffixed index template is created, which would otherwise be rejected as a
+  // duplicate of the old one.
+  const legacyAssetsToRemove = await withPackageSpan('Remove legacy OTel index templates', () =>
+    preparedIndexTemplates.removeLegacyAssets(esClient, logger)
+  );
+
   // Install index templates and ingest pipelines in parallel since they typically take the longest
   const [installedTemplates] = await Promise.all([
     withPackageSpan('Install index templates', () =>
@@ -118,7 +125,9 @@ export async function installIndexTemplatesAndPipelines({
     newEsReferences = await optimisticallyAddEsAssetReferences(
       savedObjectsClient,
       packageInstallContext.packageInfo.name,
-      annotatedAssets
+      annotatedAssets,
+      undefined,
+      legacyAssetsToRemove
     );
   }
 
