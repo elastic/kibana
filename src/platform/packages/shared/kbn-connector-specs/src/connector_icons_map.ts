@@ -468,6 +468,12 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.eset_protect',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconEsetProtect" */ './specs/eset_protect/icon')
+    ),
+  ],
+  [
     '.azure_functions',
     lazy(
       () =>
