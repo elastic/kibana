@@ -129,8 +129,6 @@ export const Conversation: React.FC<{}> = () => {
   `;
 
   // Fades the bottom of the scrolling content into whatever background sits behind it.
-  // `position: relative` makes this the containing block for absolutely positioned content
-  // (e.g. screen reader only text), so it is clipped and scrolled here instead of stretching the page.
   const scrollableStyles = css`
     position: relative;
     ${useEuiScrollBar()}
