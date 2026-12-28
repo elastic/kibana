@@ -23,19 +23,6 @@ import type { SiemMigrationSort } from '../../common/data/types';
 import { dsl } from './dsl_queries';
 import { getSortingOptions } from './sort';
 
-const SPACE_STORY_PAGE_SIZE = 500;
-
-export interface SpaceWorkflowStoryRef {
-  readonly documentId: string;
-  readonly originalWorkflowId: string;
-  readonly migrationId: string;
-}
-
-interface SpaceStorySource {
-  migration_id?: string;
-  original_workflow?: { id?: string };
-}
-
 export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataItemClient<WorkflowMigrationWorkflow> {
   protected type = 'workflow' as const;
 
@@ -79,46 +66,6 @@ export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataIte
         failed: (aggs.failed as AggregationsFilterAggregate)?.doc_count ?? 0,
       },
     };
-  }
-
-  /** Returns stories in this space whose `original_workflow.id` is one of `ids`. */
-  public async getSpaceStories(ids: readonly string[]): Promise<SpaceWorkflowStoryRef[]> {
-    if (ids.length === 0) {
-      return [];
-    }
-
-    try {
-      const batches = this.getSearchBatches<SpaceStorySource>({
-        query: {
-          bool: { filter: [{ terms: { 'original_workflow.id': [...ids] } }] },
-        },
-        sort: '_doc',
-        size: SPACE_STORY_PAGE_SIZE,
-        _source: ['original_workflow.id', 'migration_id'],
-      });
-      const hits = await batches.all();
-      return hits.flatMap((item) => {
-        const originalWorkflow = item.original_workflow;
-        if (
-          originalWorkflow?.id == null ||
-          originalWorkflow.id.length === 0 ||
-          item.migration_id == null ||
-          item.migration_id.length === 0
-        ) {
-          return [];
-        }
-        return [
-          {
-            documentId: item.id,
-            originalWorkflowId: originalWorkflow.id,
-            migrationId: item.migration_id,
-          },
-        ];
-      });
-    } catch (error) {
-      this.logger.error(`Error searching workflow migrations in space: ${error.message}`);
-      throw error;
-    }
   }
 
   /** Returns `tines` when the migration has at least one stored story. */
