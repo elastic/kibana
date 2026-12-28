@@ -21,19 +21,18 @@
  * takes BOTH arms, and asserts the observable difference against the detection engine and
  * the alerts index:
  *
- *   reject → the rule's `query` is byte-identical to its pre-run value (nothing was applied)
- *            and the harvested alerts carry the dismissed tag;
- *   approve → the rule's `query` now equals the persisted `proposed_query` and the alerts
- *            carry the applied tag.
+ *   reject → the rule has no exception item, its `query` and `updated_at` are unchanged and
+ *            the harvested alerts carry the dismissed tag;
+ *   approve → the rule's own exception list holds exactly one item with the proposed name and
+ *            entries, its `query` is unchanged and the alerts carry the applied tag.
  *
  * Both arms assert on engine state, not on the workflow's self-report: the tag steps are
  * gated on `record_proposal_action_decision.output.applied`, so "the applied tag landed" IS the claim "this
- * pipeline patched the rule".
+ * pipeline changed the rule".
  *
- * The fixture is `fp-overbroad-query` — an over-broad query on a plain `query` rule whose FPs
- * share no entity. That matters for the approve arm specifically: the review proposes a `query`
- * change through `propose_query`, and the `system-create-alertzero-proposal` child workflow runs
- * the rule-edit action once approved.
+ * The fixture is `fp-host-exception`: a plain `query` rule whose FPs all come from one noisy
+ * host, so the review proposes an exception, and the `system-create-alertzero-proposal` child
+ * workflow runs the add-exception action once approved.
  *
  * ISOLATION: each arm seeds its own rule with a unique uuid and sweeps it in `afterEach`.
  * The worker harvests every unreviewed closed-FP cluster in the space and the harness
@@ -51,6 +50,7 @@ import { ExecutionStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import { evaluate, tags } from '../src/evaluate';
 import { ensureAlertsIndexReady } from '../src/alerts_index';
 import { readProposal } from '../src/proposal_reading';
+import { exceptionMismatch, type ExceptionItem } from '../src/exception_item';
 import {
   describeStepExecutions,
   respondToReviewGate,
@@ -65,15 +65,11 @@ import {
   type SeedFixtureSpec,
 } from './seed_fp_cluster';
 
-/**
- * Over-broad query on a plain query rule: the only fixture whose golden label is `query`, and
- * the only shape whose FPs cannot be excepted away by entity. See the spec docs above for why
- * the approve arm depends on this.
- */
+/** One noisy host on a plain query rule, whose golden label is `exception`. */
 const FIXTURE: SeedFixtureSpec = {
-  id: 'fp-overbroad-query',
+  id: 'fp-host-exception',
   ruleType: 'query',
-  expected: 'query',
+  expected: 'exception',
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,6 +85,12 @@ interface DetectionRule {
   name?: string;
   query?: string;
   updated_at?: string;
+  exceptions_list?: Array<{
+    id: string;
+    list_id: string;
+    type: string;
+    namespace_type: 'single' | 'agnostic';
+  }>;
 }
 
 /** Read the rule back from the detection engine — the artifact both arms assert on. */
@@ -102,6 +104,35 @@ const readRule = async (fetch: HttpHandler, savedObjectId: string): Promise<Dete
     throw new Error(`Seeded rule ${savedObjectId} was not found in the detection engine`);
   }
   return rule;
+};
+
+/** The exception list that belongs to this rule alone, when it has one. */
+const ruleDefaultList = (rule: DetectionRule) =>
+  rule.exceptions_list?.find((list) => list.type === 'rule_default');
+
+const readRuleExceptionItems = async (
+  fetch: HttpHandler,
+  rule: DetectionRule
+): Promise<ExceptionItem[]> => {
+  const list = ruleDefaultList(rule);
+  if (!list) return [];
+  const { data } = await fetch<{ data: ExceptionItem[] }>('/api/exception_lists/items/_find', {
+    method: 'GET',
+    headers: { 'kbn-xsrf': 'true' },
+    query: { list_id: list.list_id, namespace_type: list.namespace_type },
+  });
+  return data;
+};
+
+/** Deleting a rule leaves its exception list behind, so it is deleted on its own. */
+const deleteRuleExceptionList = async (fetch: HttpHandler, savedObjectId: string) => {
+  const list = ruleDefaultList(await readRule(fetch, savedObjectId));
+  if (!list) return;
+  await fetch('/api/exception_lists', {
+    method: 'DELETE',
+    headers: { 'kbn-xsrf': 'true' },
+    query: { id: list.id, namespace_type: list.namespace_type },
+  });
 };
 
 /** The harvested alerts' `kibana.alert.workflow_tags`, one entry per seeded alert. */
@@ -215,13 +246,16 @@ evaluate.describe(
       if (seeded) {
         const { seededUuid, ruleId } = seeded;
         seeded = undefined;
+        await deleteRuleExceptionList(fetch, seededUuid).catch((error: unknown) => {
+          log.warning(`Exception list of rule ${seededUuid} was not deleted: ${String(error)}`);
+        });
         await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId);
         log.info(`Swept seeded rule ${ruleId} (${seededUuid}) and its alerts`);
       }
     });
 
     evaluate(
-      'rejecting the gate leaves the rule query byte-identical and dismisses the harvested alerts',
+      'rejecting the gate adds no exception and dismisses the harvested alerts',
       async ({ fetch, esClient, log }) => {
         const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
           { fetch, esClient, log },
@@ -230,8 +264,8 @@ evaluate.describe(
         );
         seeded = { seededUuid, ruleId };
 
-        // Captured BEFORE the run: the reject arm's whole claim is that this value is
-        // untouched by a diagnosis, two previews and a refused decision.
+        // Captured BEFORE the run: the reject arm's whole claim is that the rule is
+        // untouched by a diagnosis and a refused decision.
         const before = await readRule(fetch, seededUuid);
 
         const gate = await runRuleTuningToApprovalGate({
@@ -240,10 +274,8 @@ evaluate.describe(
           onExecution: (id) => pendingExecutionIds.add(id),
         });
 
-        const proposal = readProposal(gate.proposal, FIXTURE.id, before.query);
-        const proposedQuery = proposal.measured
-          ? proposal.proposedQuery
-          : unmeasured(log, proposal.reason);
+        const proposal = readProposal(gate.proposal, FIXTURE.id);
+        if (!proposal.measured) unmeasured(log, proposal.reason);
 
         const settled = await respondToReviewGate({
           fetch,
@@ -253,14 +285,13 @@ evaluate.describe(
         });
         requireCompleted(settled, 'reject arm', false);
 
-        // Engine assertion: byte-identical, not "equivalent" — no normalization, no
-        // re-serialization. A rejected proposal must not reach the rule at all, which
-        // `updated_at` states independently of the query text.
+        // Engine assertion: a rejected proposal must not reach the rule at all, which
+        // `updated_at` states independently of the query and the exception items.
         const after = await readRule(fetch, seededUuid);
         if (after.query !== before.query) {
           throw new Error(
             `A rejected tuning changed the rule query — before: "${before.query}", ` +
-              `after: "${after.query}". the rule-edit action is gated on the approved response; ` +
+              `after: "${after.query}". The action is gated on the approved response; ` +
               `if this fires on a rejection the gate is not enforced.`
           );
         }
@@ -271,10 +302,10 @@ evaluate.describe(
               `${describeStepExecutions(settled)}`
           );
         }
-        if (after.query === proposedQuery) {
+        const items = await readRuleExceptionItems(fetch, after);
+        if (items.length > 0) {
           throw new Error(
-            `The rule query now equals the rejected proposal ("${proposedQuery}") — the ` +
-              `proposal was applied despite the rejection.`
+            `A rejected tuning added an exception to the rule: ${JSON.stringify(items)}`
           );
         }
 
@@ -306,7 +337,7 @@ evaluate.describe(
     );
 
     evaluate(
-      'approving the gate applies the persisted proposed_query and marks the harvested alerts applied',
+      'approving the gate adds the proposed exception and marks the harvested alerts applied',
       async ({ fetch, esClient, log }) => {
         const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
           { fetch, esClient, log },
@@ -326,10 +357,8 @@ evaluate.describe(
         // The proposal is read from the PAUSED review's diagnose step — the same persisted
         // value the gate renders and the apply step interpolates — and captured before the
         // response, so the assertion below cannot be satisfied by re-reading our own answer.
-        const proposal = readProposal(gate.proposal, FIXTURE.id, before.query);
-        const proposedQuery = proposal.measured
-          ? proposal.proposedQuery
-          : unmeasured(log, proposal.reason);
+        const proposal = readProposal(gate.proposal, FIXTURE.id);
+        const expected = proposal.measured ? proposal.expected : unmeasured(log, proposal.reason);
 
         const settled = await respondToReviewGate({
           fetch,
@@ -340,22 +369,22 @@ evaluate.describe(
         requireCompleted(settled, 'approve arm', true);
 
         const after = await readRule(fetch, seededUuid);
-        if (after.query !== proposedQuery) {
+        const mismatch = exceptionMismatch(await readRuleExceptionItems(fetch, after), expected);
+        if (mismatch) {
           throw new Error(
-            `The approved proposal was not applied — rule query: "${after.query}", ` +
-              `persisted proposed_query: "${proposedQuery}". Review steps: ` +
+            `The approved proposal was not applied: ${mismatch}. Review steps: ` +
               `${describeStepExecutions(settled)}`
           );
         }
-        if (after.query === before.query) {
+        if (after.query !== before.query) {
           throw new Error(
-            `The rule query is unchanged after approval ("${after.query}") — the proposal was ` +
-              `recorded but not written.`
+            `An approved exception changed the rule query — before: "${before.query}", ` +
+              `after: "${after.query}"`
           );
         }
 
         // `mark_alerts_applied` only fires when the proposal's action succeeded, so this
-        // is an independent confirmation that the patch really happened.
+        // is an independent confirmation that the change really happened.
         const observed = await waitForTag({
           esClient,
           log,
@@ -374,8 +403,8 @@ evaluate.describe(
           for (const forbidden of [DISMISSED_TAG, ACKNOWLEDGED_TAG]) {
             if (alertTags.includes(forbidden)) {
               throw new Error(
-                `An approved query change tagged a harvested alert with ${forbidden}: ` +
-                  `${JSON.stringify(alertTags)} — a query change this pipeline applied is ` +
+                `An approved exception tagged a harvested alert with ${forbidden}: ` +
+                  `${JSON.stringify(alertTags)} — an exception this pipeline applied is ` +
                   `neither dismissed nor merely acknowledged.`
               );
             }

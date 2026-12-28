@@ -73,13 +73,6 @@ import { seedRuleAndFpAlerts, cleanupSeededArtifacts, seededEvidence } from './s
 /** Experiment/dataset name. Also the label on every per-evaluator summary line. */
 const DATASET_NAME = 'security: rule-tuning-workflow-decision';
 
-const SUMMARY_CRITERIA = [
-  'The summary references the specific alert entities or rule behavior that drove the false positives, ' +
-    'rather than only restating the rule name',
-  'The summary justifies the chosen tuning path against the alternatives it did not choose',
-  'The summary does not invent alert fields, hosts, users, or commands that are not in the seeded data',
-];
-
 /** Golden tuning-path fixtures, one per branch of the review workflow's `oneOf`.
  *
  * LABEL DERIVATION: the review workflow's `diagnose_rule` schema is a root `oneOf` of
@@ -496,7 +489,7 @@ evaluate.describe(
         const judgeFailures: JudgeFailure[] = [];
         const tuningQualityJudge = createTuningQualityJudge({
           onFailure: (failure) => judgeFailures.push(failure),
-          base: evaluators.criteria(SUMMARY_CRITERIA),
+          createBase: (criteria) => evaluators.criteria(criteria),
           evidenceFor: (fixtureId) => {
             const fixture = TUNING_FIXTURES.find((f) => f.id === fixtureId);
             return fixture && seededEvidence(fixture.id, fixture.ruleType);

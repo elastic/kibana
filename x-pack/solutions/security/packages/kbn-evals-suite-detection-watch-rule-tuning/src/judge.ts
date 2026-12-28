@@ -9,6 +9,21 @@ import type { Evaluator } from '@kbn/evals';
 import { unmeasuredResult } from './evaluators';
 import { redactCredentials, type RuleTuningVerdict } from './workflow_task';
 
+const EVIDENCE_CRITERION =
+  'The summary references the specific alert entities or rule behavior that drove the false positives, ' +
+  'rather than only restating the rule name';
+const ALTERNATIVES_CRITERION =
+  'The summary justifies the chosen tuning path against the alternatives it did not choose';
+const NO_INVENTION_CRITERION =
+  'The summary does not invent alert fields, hosts, users, or commands that are not in the seeded data';
+
+/** Only a `manual` proposal is asked to say why the other tuning paths were not taken. */
+const summaryCriteria = (changeType: string): string[] => [
+  EVIDENCE_CRITERION,
+  ...(changeType === 'manual' ? [ALTERNATIVES_CRITERION] : []),
+  NO_INVENTION_CRITERION,
+];
+
 export interface JudgeFailure {
   fixtureId: string;
   judge: string;
@@ -24,15 +39,15 @@ export interface JudgeFailure {
  * still run and `assertRunMeasured` fails the run at the end.
  */
 export const createTuningQualityJudge = ({
-  base,
+  createBase,
   evidenceFor,
   onFailure,
 }: {
-  base: Evaluator;
+  createBase: (criteria: string[]) => Evaluator;
   evidenceFor: (fixtureId: string) => unknown;
   onFailure: (failure: JudgeFailure) => void;
 }): Evaluator => ({
-  ...base,
+  ...createBase(summaryCriteria('manual')),
   name: 'TuningQuality',
   evaluate: async ({ input, output }) => {
     const unmeasured = unmeasuredResult(output);
@@ -49,7 +64,7 @@ export const createTuningQualityJudge = ({
     }
     const { fixtureId } = input as { fixtureId: string };
     try {
-      return await base.evaluate({
+      return await createBase(summaryCriteria(proposal.change_type)).evaluate({
         input: evidenceFor(fixtureId) as Record<string, unknown>,
         output: proposal,
         expected: null,

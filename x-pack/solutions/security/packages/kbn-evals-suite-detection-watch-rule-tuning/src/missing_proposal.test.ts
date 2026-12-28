@@ -74,12 +74,12 @@ const args = (output: unknown) =>
 
 const judge = createTuningQualityJudge({
   onFailure: jest.fn(),
-  base: {
+  createBase: () => ({
     name: 'criteria',
     kind: 'LLM',
     direction: 'maximize',
     evaluate: async () => ({ score: 1 }),
-  },
+  }),
   evidenceFor: () => ({}),
 });
 

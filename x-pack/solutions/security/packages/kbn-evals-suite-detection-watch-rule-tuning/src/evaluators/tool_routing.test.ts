@@ -34,12 +34,13 @@ const esWith = (
     esql: { query: jest.fn(async ({ query }: { query: string }) => handler(query)) },
   }) as unknown as EsClient;
 
-const counts = (tool: number, required: number) => ({
+const counts = (tool: number, required: number, failed = 0) => ({
   columns: [
     { name: 'tool_calls', type: 'long' },
     { name: 'required_tool_calls', type: 'long' },
+    { name: 'failed_tool_calls', type: 'long' },
   ],
-  values: [[tool, required]] as Array<Array<number | string | null>>,
+  values: [[tool, required, failed]] as Array<Array<number | string | null>>,
 });
 
 const runSpans = (agentRuns: number, modelCalls: number) => ({
@@ -378,6 +379,118 @@ describe('createToolRoutingEvaluator', () => {
     expect(RULE_TUNING_INVESTIGATE_TOOL_ID).toBe('investigate-rule.get_alerts_by_ids');
     expect(seen[0]).toContain(RULE_TUNING_INVESTIGATE_TOOL_ID);
     expect(seen[0]).not.toContain('security.create_detection_rule');
+  });
+});
+
+describe('failed calls of the graded tool', () => {
+  const expectUnscored = (
+    res: { score?: number | null; label?: string | null; explanation?: string | null },
+    failed: number
+  ) => {
+    expect(res.score).toBeNull();
+    expect(res.label).toBe('unavailable');
+    expect(res.explanation).toContain(`${failed} call(s) of ${RULE_TUNING_INVESTIGATE_TOOL_ID}`);
+    expect(res.explanation).toContain('failed');
+  };
+
+  it('counts failures by span status, which every trace index maps', async () => {
+    const seen: string[] = [];
+    await evaluateWith(
+      esWith((q) => {
+        seen.push(q);
+        return counts(1, 1);
+      }),
+      result()
+    );
+    expect(seen[0]).toContain('status.code == "Error"');
+    expect(seen[0]).not.toContain('error.type');
+  });
+
+  it('scores 1 when one call succeeded and others failed', async () => {
+    const res = await evaluateWith(
+      esWith(() => counts(3, 3, 2)),
+      result()
+    );
+    expect(res.score).toBe(1);
+  });
+
+  it('leaves the rule unscored when every call of a finished run failed', async () => {
+    const res = await evaluateWith(
+      finishedWith(() => counts(4, 2, 2)),
+      result()
+    );
+    expectUnscored(res, 2);
+  });
+
+  it.each([
+    ['trace', 'trace.id'],
+    ['conversation', 'conversation.id'],
+  ])('takes a success on one key over a failure on the %s key', async (_, key) => {
+    const client = esWith((q) => (q.includes(key) ? counts(1, 1, 1) : counts(1, 1)));
+    expect((await evaluateWith(client, result())).score).toBe(1);
+  });
+
+  it('keeps the failure when the other key holds other tool spans only', async () => {
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) return runSpans(1, 2);
+      return q.includes('trace.id') ? counts(1, 1, 1) : counts(3, 0);
+    });
+    expectUnscored(await evaluateWith(client, result()), 1);
+  });
+
+  it('recounts a finished run and takes a success that arrived late', async () => {
+    let finished = false;
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) {
+        finished = true;
+        return runSpans(1, 2);
+      }
+      return finished ? counts(2, 2, 1) : counts(1, 1, 1);
+    });
+    expect((await evaluateWith(client, result())).score).toBe(1);
+  });
+
+  it.each([
+    ['the run is not finished', () => runSpans(0, 1), () => counts(1, 1, 1)],
+    ['the recount sees no call', () => runSpans(1, 2), undefined],
+  ])('is never 0 when %s', async (_, run, count) => {
+    let finished = false;
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) {
+        finished = true;
+        return run();
+      }
+      if (count) return count();
+      return finished ? counts(0, 0) : counts(1, 1, 1);
+    });
+    expectUnscored(await evaluateWith(client, result()), 1);
+  });
+
+  it('keeps the failed count when the recount cannot be read', async () => {
+    let finished = false;
+    const client = esWith((q) => {
+      if (q.includes('agent_runs')) {
+        finished = true;
+        return runSpans(1, 2);
+      }
+      if (finished) throw new Error('es down');
+      return counts(1, 1, 1);
+    });
+    expectUnscored(await evaluateWith(client, result()), 1);
+  });
+
+  it('scores 1 on a partial count with a successful call', async () => {
+    const client = esWith(() => ({ ...counts(2, 2, 1), is_partial: true }));
+    expect((await evaluateWith(client, result())).score).toBe(1);
+  });
+
+  it('is unmeasured on a partial count that holds failed calls only', async () => {
+    const client = esWith((q) =>
+      q.includes('agent_runs') ? runSpans(1, 2) : { ...counts(1, 1, 1), is_partial: true }
+    );
+    const res = await evaluateWith(client, result());
+    expect(res.score).toBeNull();
+    expect(res.explanation).toContain('A trace lookup for tool spans failed');
   });
 });
 

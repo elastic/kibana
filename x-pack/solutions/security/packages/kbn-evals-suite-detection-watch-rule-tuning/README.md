@@ -14,7 +14,7 @@ golden tuning path.
 | `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
 | `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline: some of the left-out fixtures were chosen from observed model answers. Same question on the 27/39 fixtures with one agreed answer; the 12 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` or `schedule` fixture, so only `ChangeTypeAccuracy` measures those paths against their strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/27 (63%) on it. |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
-| `Tool Routing` | CODE (trace) | **gate** — the agent called the alert retrieval tool (`investigate-rule.get_alerts_by_ids`), whether or not the call succeeded; 0 only when the finished agent run is indexed and a recount still finds no such call, N/A otherwise |
+| `Tool Routing` | CODE (trace) | **gate** — a call of the alert retrieval tool (`investigate-rule.get_alerts_by_ids`) succeeded; 0 only when the finished agent run is indexed and a recount still finds no call, N/A otherwise, including when every call seen failed |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
 
 ### Label contract: exception-first
@@ -132,14 +132,14 @@ because the harness in `src/workflow_task.ts` answers every gate with `approved:
 that ignored its input would score identically.
 
 `evals/rule_tuning_approval.spec.ts` closes that hole with two deterministic tests over the
-`fp-overbroad-query` fixture (a plain `query` rule, so an approval can patch its query). The review
-proposes the change through `propose_query`, and the `system-create-alertzero-proposal` child
-workflow applies it once approved:
+`fp-host-exception` fixture (a plain `query` rule whose false positives come from one noisy host).
+The review proposes the exception through `propose_exception`, and the
+`system-create-alertzero-proposal` child workflow applies it once approved:
 
 | Arm | Response | Asserted against |
 |-----|----------|------------------|
-| reject | `approved: false` | rule `query` byte-identical to its pre-run value, `updated_at` untouched, alerts tagged `detection-watch:tuning-dismissed` (and **not** applied/acknowledged) |
-| approve | `approved: true` | rule `query` == the persisted `proposed_query`, alerts tagged `detection-watch:tuning-applied` |
+| reject | `approved: false` | no exception item on the rule, `query` and `updated_at` untouched, alerts tagged `detection-watch:tuning-dismissed` (and **not** applied/acknowledged) |
+| approve | `approved: true` | the rule's `rule_default` list holds exactly one item with the persisted proposal's name and entries, `query` untouched, alerts tagged `detection-watch:tuning-applied` |
 
 Both arms seed and sweep their own rule, so a failed arm cannot leak a fixture into a later run.
 
@@ -157,7 +157,7 @@ timeout arithmetic in `src/eval_budget.test.ts`.
 `src/approval_gate_contract.test.ts` runs without a stack, with the engine the workflows run on. It
 pins how the proposal workflow reads the gate response (`proposals/create_proposal.yaml`) and how
 the review turns the outcome into alert tags (`tuning_review.yaml`): invert
-`mark_alerts_applied.if` and it goes red. It does not pin the rule patch itself or the hand-off
+`mark_alerts_applied.if` and it goes red. It does not pin the rule change itself or the hand-off
 between the two workflows; only the eval arms above observe those.
 
 ## Reading a run
@@ -183,17 +183,20 @@ behind them. A fixture with no scored repetition counts as N/A.
 - `SATURATED(no signal)` — every score identical *and* at an extreme (0 or 1). Report it; never
   average it into a pass/fail claim. `ValidProposal` is expected to saturate.
 - `N/A×k` / `UNMEASURED` — measurement gaps. `Tool Routing` returns N/A, not 0, when the finished agent
-  run cannot be established or a lookup fails, and an evaluator with `n=0` measured nothing at all.
+  run cannot be established, a lookup fails or every call seen failed, and an evaluator with `n=0` measured nothing at all.
   If the explanation says the finished agent run could not be established, check for a failed trace
   query in the debug log before treating it as attribute drift.
 
 ### Known limits of the trace checks
 
-- `Tool Routing` checks that the agent called the tool, not that the call succeeded or requested the
-  right alerts, so a failed call still scores 1.
+- `Tool Routing` checks that a call succeeded, not that it requested the right alerts.
+- A failed call is recognised by the error status of its tool span. A call stopped before it ran (a
+  declined or pending confirmation) has no tool span, so it counts as no call, and a call that returns
+  an error alongside other results is not marked and counts as successful.
+- `Tool Routing` scores from before failed calls were left unscored are not comparable with later ones.
 - If the Agent Builder catalog cannot be read during scoring, a missing call still scores 0 and its
   explanation marks it as unverified.
-- A partial first trace count without the call is reported as N/A without a retry, so a brief shard
+- A partial first trace count without a successful call is reported as N/A without a retry, so a brief shard
   failure can leave an example unmeasured.
 - A partial response to the finished-run check is not logged, so an empty debug log does not rule out a
   shard failure.
@@ -205,17 +208,17 @@ behind them. A fixture with no scored repetition counts as N/A.
 
 ### Known limits of the scores and fixtures
 
-- `TuningQuality` asks the summary to justify the chosen path against the alternatives, but the workflow
-  prompt asks for that only on `manual`. A proposal that follows the prompt on another path can lose
-  that criterion.
+- `TuningQuality` asks only a `manual` proposal to justify the path against the alternatives, so it
+  judges `manual` summaries on three criteria and the others on two. Its scores from before that
+  change are not comparable with later ones.
 - No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
   checks the shape of the payload only, so a query identical to the current one still scores 1.
 - Every seeded alert is closed by an analyst as a false positive. No fixture covers open alerts that
   triage tagged `az:model_fp`, which the sweep also reads.
 - A diagnosis that hits its 10-minute step timeout takes about 6 minutes longer than the average
   fixture, so about five of them in a full run use up the headroom of the 8h timeout.
-- Both approval arms need a changed `query` proposal. If the model picks another path, the arm fails as
-  `UNMEASURED` without a second attempt.
+- Both approval arms need an `exception` proposal with a name and entries. If the model picks another
+  path, the arm fails as `UNMEASURED` without a second attempt.
 - The weekly model is not one of the models recommended for the tier the diagnosis runs on, so a weekly
   run says nothing about those models.
 

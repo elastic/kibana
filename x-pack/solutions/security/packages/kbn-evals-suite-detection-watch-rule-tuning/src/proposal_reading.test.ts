@@ -6,53 +6,35 @@
  */
 
 import { readProposal } from './proposal_reading';
+import type { RuleTuningProposal } from './workflow_task';
+
+const exception: RuleTuningProposal = {
+  change_type: 'exception',
+  exception_name: 'n',
+  exception_entries: [{ field: 'host.name', operator: 'is', value: 'a' }],
+};
 
 describe('readProposal', () => {
-  it('reads the proposed query of a query-branch review', () => {
-    expect(
-      readProposal({ change_type: 'query', proposed_query: 'host.name : "a"' }, 'fixture-1', 'old')
-    ).toEqual({ measured: true, proposedQuery: 'host.name : "a"' });
-  });
-
-  it('reports a non-query branch as unmeasured, naming the fixture', () => {
-    // The un-fixed behaviour was a thrown suite failure: nothing is broken, the arm
-    // simply has no persisted-query oracle to assert on.
-    const reading = readProposal(
-      { change_type: 'exception', proposed_query: 'host.name : "a"' },
-      'fp-overbroad-query',
-      'old'
-    );
-
-    expect(reading.measured).toBe(false);
-    expect(reading.measured ? '' : reading.reason).toContain('change_type=exception');
-    expect(reading.measured ? '' : reading.reason).toContain('fp-overbroad-query');
-    expect(reading.measured ? '' : reading.reason).toContain('measured nothing');
-  });
-
-  it('reports a query branch with no proposed_query as unmeasured', () => {
-    const reading = readProposal({ change_type: 'query' }, 'fixture-1', 'old');
-
-    expect(reading.measured).toBe(false);
-    expect(reading.measured ? '' : reading.reason).toContain('change_type=query');
-  });
-
-  it("reports a proposal equal to the rule's current query as unmeasured", () => {
-    // An approval of the existing query is a no-op patch, so a green assertion
-    // there could not distinguish "applied" from "not applied".
-    const reading = readProposal(
-      { change_type: 'query', proposed_query: 'host.name : "a"' },
-      'fixture-1',
-      'host.name : "a"'
-    );
-
-    expect(reading.measured).toBe(false);
-    expect(reading.measured ? '' : reading.reason).toContain('verbatim');
-  });
-
-  it('does not treat an unchanged query as degenerate when no current query is known', () => {
-    expect(readProposal({ change_type: 'query', proposed_query: 'same' }, 'fixture-1')).toEqual({
+  it('reads the exception of an exception-branch review', () => {
+    expect(readProposal(exception, 'fixture-1')).toEqual({
       measured: true,
-      proposedQuery: 'same',
+      expected: {
+        name: 'n',
+        entries: [{ field: 'host.name', type: 'match', operator: 'included', value: 'a' }],
+      },
     });
+  });
+
+  it.each<[string, RuleTuningProposal, string]>([
+    ['another branch', { ...exception, change_type: 'query' }, 'change_type=query'],
+    ['no entries', { ...exception, exception_entries: [] }, 'change_type=exception'],
+    ['no name', { ...exception, exception_name: undefined }, 'change_type=exception'],
+  ])('reports %s as unmeasured, naming the change type and fixture', (_, proposal, changeType) => {
+    const reading = readProposal(proposal, 'fp-host-exception');
+
+    expect(reading.measured).toBe(false);
+    expect(reading.measured ? '' : reading.reason).toContain(changeType);
+    expect(reading.measured ? '' : reading.reason).toContain('fp-host-exception');
+    expect(reading.measured ? '' : reading.reason).toContain('measured nothing');
   });
 });

@@ -5,65 +5,42 @@
  * 2.0.
  */
 
-import type { ChangeType } from './constants';
+import { toExpectedException, type ExceptionItem } from './exception_item';
+import type { RuleTuningProposal } from './workflow_task';
 
 /**
  * What an approval-gate assertion can read out of a settled review, or why this run has
  * nothing to measure.
  *
- * The approval arms assert on a *persisted query change*: the gate message renders
- * `proposed_query`, and `propose_query` passes the same string to the rule-edit action. That
- * makes `proposed_query` the only honest oracle for "was the proposal applied?". A run whose
- * review proposes a non-query branch (or proposes the rule's existing query verbatim) has no
- * such oracle, so the arm fails as UNMEASURED, with the reason: the run must not end green
- * with the gate unproven.
+ * The approval arms assert on the exception item an approved proposal creates. A run whose
+ * review proposes another branch, or an exception without a name or usable entries, has nothing
+ * to compare against, so the arm fails as UNMEASURED, with the reason: the run must not end
+ * green with the gate unproven.
  */
 export type ProposalReading =
-  | { measured: true; proposedQuery: string }
+  | { measured: true; expected: ExceptionItem }
   | { measured: false; reason: string };
 
-export interface ReviewProposalLike {
-  change_type?: ChangeType | string;
-  proposed_query?: string;
-}
-
 /**
- * Read the query an approval arm is about to assert on.
+ * Read the exception an approval arm is about to assert on.
  *
- * @param proposal the gate's proposal (change_type + proposed_query)
+ * @param proposal the gate's proposal
  * @param fixtureId the fixture under test, named in the reason so a failure is attributable
- * @param currentQuery the rule's query before the run; a proposal equal to it is degenerate
- *   (an approval would be a no-op patch) and is returned as unmeasured too
  */
-export const readProposal = (
-  proposal: ReviewProposalLike,
-  fixtureId: string,
-  currentQuery?: string
-): ProposalReading => {
-  const changeType = proposal.change_type;
-  const proposedQuery = proposal.proposed_query;
+export const readProposal = (proposal: RuleTuningProposal, fixtureId: string): ProposalReading => {
+  const expected = proposal.change_type === 'exception' ? toExpectedException(proposal) : undefined;
 
-  if (changeType !== 'query' || !proposedQuery) {
+  if (!expected) {
     return {
       measured: false,
       reason:
-        `The review proposed change_type=${String(changeType)}` +
-        `${proposedQuery ? ` (proposed_query "${proposedQuery}")` : ''} for the ` +
-        `"${fixtureId}" fixture, which is labelled "query". Both arms assert on a persisted ` +
-        `query change, so this run measured nothing. Check that the fixture still drives the ` +
-        `query path and that the run reached the gate for the seeded rule.`,
+        `The review proposed change_type=${String(proposal.change_type)} for the ` +
+        `"${fixtureId}" fixture, which is labelled "exception". Both arms assert on an ` +
+        `exception item with a proposed name and entries, so this run measured nothing. Check ` +
+        `that the fixture still drives the exception path and that the run reached the gate ` +
+        `for the seeded rule.`,
     };
   }
 
-  if (currentQuery !== undefined && proposedQuery === currentQuery) {
-    return {
-      measured: false,
-      reason:
-        `The review proposed the rule's existing query verbatim ("${proposedQuery}"), so this ` +
-        `arm cannot distinguish "not applied" from "applied" — the fixture or the run is ` +
-        `degenerate, and a green assertion here would prove nothing.`,
-    };
-  }
-
-  return { measured: true, proposedQuery };
+  return { measured: true, expected };
 };

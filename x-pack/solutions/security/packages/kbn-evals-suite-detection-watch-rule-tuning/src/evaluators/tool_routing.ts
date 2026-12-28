@@ -31,7 +31,8 @@ interface EsqlResponse {
  * with the `investigate-rule.get_alerts_by_ids` tool (tuning_review.yaml),
  * so a model that diagnoses from the prompt alone — plausible prose with no
  * investigation behind it — never invokes it. This evaluator scores 1 when at
- * least one TOOL span invoking that tool is found for the run.
+ * least one successful TOOL span of that tool is found for the run. A run whose
+ * calls of it all failed (span status `Error`) is left unscored, never 0.
  *
  * Span lookup is two-stage:
  *  1. workflow trace id — direct join when agent spans share the review
@@ -48,8 +49,8 @@ interface EsqlResponse {
  * after that still finds no such call, whether or not other TOOL spans exist.
  * Otherwise the run is scored N/A rather than a false 0 (STATS COUNT(*) always
  * returns a row — an unmeasured trace otherwise reads as a confident zero), as
- * it is when any lookup fails. A partial tool count without the call is a failed
- * lookup; a partial count that contains it still scores 1.
+ * it is when any lookup fails. A partial tool count without a successful call is
+ * a failed lookup; a partial count that contains one still scores 1.
  *
  * Two further ways a 0 would be dishonest, both reported as N/A instead:
  *  - the stack's Agent Builder catalog does not carry the graded tool (or its
@@ -140,24 +141,28 @@ export function createToolRoutingEvaluator({
 
   const countToolSpans = async (
     where: string
-  ): Promise<{ total: number; required: number } | undefined> => {
+  ): Promise<{ total: number; required: number; failed: number } | undefined> => {
+    const gradedCall = `attributes.gen_ai.tool.name == "${RULE_TUNING_INVESTIGATE_TOOL_ID}"`;
     const response = (await traceEsClient.esql.query({
-      query: `FROM traces-*\n| WHERE ${where} AND ${TOOL_KIND}\n| STATS tool_calls = COUNT(*),\n  required_tool_calls = COUNT(CASE(attributes.gen_ai.tool.name == "${RULE_TUNING_INVESTIGATE_TOOL_ID}", 1, NULL))`,
+      // A failed call is read from the span status: `error.type` is unmapped, which fails the
+      // query, on an index where no span ever failed.
+      query: `FROM traces-*\n| WHERE ${where} AND ${TOOL_KIND}\n| STATS tool_calls = COUNT(*),\n  required_tool_calls = COUNT(CASE(${gradedCall}, 1, NULL)),\n  failed_tool_calls = COUNT(CASE(${gradedCall} AND status.code == "Error", 1, NULL))`,
     })) as unknown as EsqlResponse;
     const row = response.values?.[0];
     const totalIdx = response.columns.findIndex((c) => c.name === 'tool_calls');
     const reqIdx = response.columns.findIndex((c) => c.name === 'required_tool_calls');
-    // A partial result can prove a call was made, never that none was.
-    if (response.is_partial && !Number(row?.[reqIdx] ?? 0)) {
+    const failedIdx = response.columns.findIndex((c) => c.name === 'failed_tool_calls');
+    // A partial result can prove a call succeeded, never that none did.
+    if (response.is_partial && !(Number(row?.[reqIdx] ?? 0) > Number(row?.[failedIdx] ?? 0))) {
       throw new Error('partial ES|QL response without the graded call');
     }
     if (!row) return undefined;
-    if (totalIdx === -1 || reqIdx === -1) return undefined;
+    if (totalIdx === -1 || reqIdx === -1 || failedIdx === -1) return undefined;
     const total = row[totalIdx] as number | null | undefined;
     const required = row[reqIdx] as number | null | undefined;
     if (total == null) return undefined;
     if (total === 0) return undefined; // not reported on this join key
-    return { total, required: required ?? 0 };
+    return { total, required: required ?? 0, failed: Number(row[failedIdx] ?? 0) };
   };
 
   /** True when this join reaches the agent run as a whole, not only its first spans. */
@@ -175,6 +180,8 @@ export function createToolRoutingEvaluator({
     uncalled?: { clause: string; total: number };
     joinFailed: boolean;
     runUnfinished?: boolean;
+    /** Calls of the graded tool seen when none of them succeeded. */
+    failedCalls?: number;
   }
 
   const errorMessage = (error: unknown): string =>
@@ -183,10 +190,12 @@ export function createToolRoutingEvaluator({
   const findCall = async (clauses: Array<{ name: string; where: string }>): Promise<CallLookup> => {
     let uncalled: CallLookup['uncalled'];
     let joinFailed = false;
+    let failedCalls = 0;
     for (const clause of clauses) {
       try {
         const counts = await countToolSpans(clause.where);
-        if (counts && counts.required > 0) return { joined: clause.name, joinFailed };
+        if (counts && counts.required > counts.failed) return { joined: clause.name, joinFailed };
+        failedCalls = Math.max(failedCalls, counts?.failed ?? 0);
 
         // Another join key may still carry the call, so decide on 0 after trying all.
         uncalled ??= counts && { clause: clause.name, total: counts.total };
@@ -195,7 +204,7 @@ export function createToolRoutingEvaluator({
         log.debug(`Tool Routing ${clause.name} join failed: ${errorMessage(error)}`);
       }
     }
-    return { uncalled, joinFailed };
+    return { uncalled, joinFailed, failedCalls };
   };
 
   /**
@@ -225,8 +234,12 @@ export function createToolRoutingEvaluator({
 
     await new Promise((resolve) => setTimeout(resolve, recountDelayMs));
     const second = await findCall(clauses);
-    if (second.joined || second.joinFailed) return second;
-    return { ...second, uncalled: second.uncalled ?? { clause: finishedOn, total: 0 } };
+    if (second.joined) return second;
+    // A failed call seen once stays seen, whatever the recount can read.
+    const failedCalls = Math.max(first.failedCalls ?? 0, second.failedCalls ?? 0);
+    if (second.joinFailed) return { ...second, failedCalls };
+    const uncalled = second.uncalled ?? { clause: finishedOn, total: 0 };
+    return { ...second, uncalled, failedCalls };
   };
 
   return {
@@ -260,7 +273,17 @@ export function createToolRoutingEvaluator({
           metadata: undefined,
         };
       }
-      const { uncalled, joinFailed, runUnfinished } = lookup;
+      const { uncalled, joinFailed, runUnfinished, failedCalls } = lookup;
+      if (failedCalls) {
+        return {
+          score: null,
+          label: 'unavailable',
+          explanation:
+            `${failedCalls} call(s) of ${RULE_TUNING_INVESTIGATE_TOOL_ID} failed and none was ` +
+            'seen to succeed, so this rule is left out of the score',
+          metadata: undefined,
+        };
+      }
       const unfinished = 'The finished agent run could not be established';
 
       if (uncalled && runUnfinished) {

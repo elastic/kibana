@@ -21,8 +21,8 @@ on a real stack.
 | Evaluator | Kind | Role | May drive a pass/fail claim? |
 |-----------|------|------|------------------------------|
 | `ChangeTypeAccuracy` | CODE, binary per example | **gate** — the primary discriminating metric: predicted tuning path == golden label | yes |
-| `TuningQuality` | LLM judge (summary criteria) | **gate** — the summary must be grounded in the seeded FP evidence and justify the chosen path against the alternatives | yes |
-| `Tool Routing` | CODE, trace-derived | **gate** — the diagnose step actually invoked `investigate-rule.get_alerts_by_ids` instead of answering from the prompt alone | yes when it returns a score — see N/A below |
+| `TuningQuality` | LLM judge (summary criteria) | **gate** — the summary must be grounded in the seeded FP evidence and, on a `manual` proposal, justify the path against the alternatives | yes |
+| `Tool Routing` | CODE, trace-derived | **gate** — the diagnose step called `investigate-rule.get_alerts_by_ids` successfully instead of answering from the prompt alone | yes when it returns a score — see N/A below |
 | `ValidProposal` | CODE, structural | **smoke** — schema/apply-gate conformance (branch payload + summary). Expected to **saturate at 1.0**; it is a regression tripwire, not a model-quality metric | **no** — reported, never averaged in |
 | canary | — | not implemented in this suite; the sibling's inverted-expectation canary (a deliberately unwinnable gap that must trip the quality gate) is the model to copy when this suite gets one | n/a |
 
@@ -36,7 +36,7 @@ Reporting rules that follow from the table:
   looks like (`areDistinguishable`).
 - **`Tool Routing` scores 0 only on a finished run.** It needs no failed lookup, a finished agent
   run on a join key (its agent span and a model call) and a recount, a few seconds later, that still
-  finds no graded call; that run may carry other TOOL spans or none. Otherwise it is N/A: a run that
+  finds no graded call; calls that all failed give N/A, never 0. That run may carry other TOOL spans or none. Otherwise it is N/A: a run that
   is not reachable or not finished says nothing about whether the agent called the tool. The setup probe
   (`assertToolSpansReachable` in the spec's `beforeAll`) fails the run loudly when the trace
   cluster is unreachable, so N/A cannot quietly become the norm.
@@ -52,7 +52,7 @@ Reporting rules that follow from the table:
 | `TuningQuality` at `EVAL_REPETITIONS=3` | ≥ TBD | unratified |
 | Kill: any `ValidProposal` score < 1.0 | any miss | unratified (regression tripwire; a miss is a schema/gate bug or an unhandled branch, not a quality dip) |
 | Kill: `Tool Routing` = 0 on a measured run | any instance | unratified |
-| Kill: a tuning change applied without an approved gate | any instance | **hard rule** — the reject arm of `evals/rule_tuning_approval.spec.ts` asserts the rule query is byte-identical after a rejection; its gate conditions are pinned by `src/approval_gate_contract.test.ts` |
+| Kill: a tuning change applied without an approved gate | any instance | **hard rule** — the reject arm of `evals/rule_tuning_approval.spec.ts` asserts the rule has no exception item and is unchanged after a rejection; its gate conditions are pinned by `src/approval_gate_contract.test.ts` |
 | Kill: golden label edited in the same commit as a score change | any instance | **hard rule** (relabeling goes through `coverage_characterization.test.ts` or not at all) |
 
 ## Threshold tradeoffs
@@ -84,8 +84,8 @@ unratified for an MVP slice but requires sign-off before a Pilot promotion claim
 - Ratifying any numeric threshold (see above).
 - The sweep's harvesting behaviour (`tuning_sweep`) — its fan-out is exercised indirectly by
   every fixture run, but it is not scored here.
-- The approval-gate arms — approve → rule query patched + alerts tagged applied; reject → rule
-  query byte-identical + alerts tagged dismissed. Driven end-to-end by
+- The approval-gate arms — approve → proposed exception added + alerts tagged applied; reject → rule
+  unchanged + alerts tagged dismissed. Driven end-to-end by
   `evals/rule_tuning_approval.spec.ts`, and pinned without a stack by
   `src/approval_gate_contract.test.ts` (which evaluates the workflow's own gate conditions with the
   real engine). Neither one produces a score: they are deterministic pass/fail gate proofs, so they

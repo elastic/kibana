@@ -10,8 +10,12 @@ import { assertRunMeasured } from './run_measured';
 
 const run = async (output: Record<string, unknown>) => {
   const evaluate = jest.fn(async (_args: unknown) => ({ score: 1 }));
+  const createBase = jest.fn(
+    (_criteria: string[]) =>
+      ({ name: 'criteria', kind: 'LLM', direction: 'maximize', evaluate }) as never
+  );
   const judge = createTuningQualityJudge({
-    base: { name: 'criteria', kind: 'LLM', direction: 'maximize', evaluate } as never,
+    createBase,
     onFailure: jest.fn(),
     evidenceFor: (fixtureId) => ({ fixtureQuery: `q-of-${fixtureId.length}`, alerts: ['host-a'] }),
   });
@@ -25,7 +29,9 @@ const run = async (output: Record<string, unknown>) => {
       description: 'narrow the query',
     },
   });
-  return { judge, evaluate, result };
+  /** The criteria of the evaluator that was asked to judge. */
+  const judged = () => createBase.mock.lastCall?.[0] ?? [];
+  return { judge, evaluate, result, judged };
 };
 
 describe('TuningQuality judge input', () => {
@@ -48,6 +54,22 @@ describe('TuningQuality judge input', () => {
     expect(seen).not.toContain('stepExecutions');
   });
 
+  it('asks a manual summary to justify the path against the alternatives', async () => {
+    const { judged } = await run(proposal);
+    expect(judged()).toHaveLength(3);
+    expect(judged().join()).toContain('alternatives');
+  });
+
+  it.each(['exception', 'query', 'risk_score', 'threshold', 'schedule'])(
+    'judges a %s summary on the other two criteria only',
+    async (changeType) => {
+      const { judged, evaluate } = await run({ ...proposal, change_type: changeType });
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(judged()).toHaveLength(2);
+      expect(judged().join()).not.toContain('alternatives');
+    }
+  );
+
   it('scores a missing proposal 0 without asking the model', async () => {
     const { evaluate, result } = await run({ missingProposal: 'timed out', executionId: 'e' });
     expect(result.score).toBe(0);
@@ -60,14 +82,15 @@ describe('TuningQuality judge failure', () => {
   it('reports no score, never 0, and fails the run naming the fixture and judge', async () => {
     const failures: JudgeFailure[] = [];
     const judge = createTuningQualityJudge({
-      base: {
-        name: 'criteria',
-        kind: 'LLM',
-        direction: 'maximize',
-        evaluate: async () => {
-          throw new Error('judge 500 for api_key=abc123secret');
-        },
-      } as never,
+      createBase: () =>
+        ({
+          name: 'criteria',
+          kind: 'LLM',
+          direction: 'maximize',
+          evaluate: async () => {
+            throw new Error('judge 500 for api_key=abc123secret');
+          },
+        }) as never,
       evidenceFor: () => ({}),
       onFailure: (failure) => failures.push(failure),
     });
