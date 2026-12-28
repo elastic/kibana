@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { InternalSecurityServiceStart } from './internal_contracts';
 import { CoreSecurityRouteHandlerContext } from './security_route_handler_context';
 
 describe('CoreSecurityRouteHandlerContext', () => {
   it('binds authc.getCurrentUser and authc.getPrincipal to the context request', () => {
-    const request = httpServerMock.createKibanaRequest();
+    const request = mockRouter.createKibanaRequest();
     const principal = { type: 'user' as const, username: 'jdoe' };
     const getCurrentUser = jest.fn().mockReturnValue(null);
     const getPrincipal = jest.fn().mockReturnValue(principal);
@@ -32,7 +32,7 @@ describe('CoreSecurityRouteHandlerContext', () => {
   });
 
   it('binds authz.uiam.canViewBillingDetails to the context request', async () => {
-    const request = httpServerMock.createKibanaRequest();
+    const request = mockRouter.createKibanaRequest();
     const canViewBillingDetails = jest.fn().mockResolvedValue(true);
     const securityStart = {
       authz: { uiam: { canViewBillingDetails } },
@@ -47,7 +47,7 @@ describe('CoreSecurityRouteHandlerContext', () => {
   });
 
   it('binds authz.uiam.canInviteOrganizationMembers to the context request', async () => {
-    const request = httpServerMock.createKibanaRequest();
+    const request = mockRouter.createKibanaRequest();
     const canInviteOrganizationMembers = jest.fn().mockResolvedValue(false);
     const securityStart = {
       authz: { uiam: { canInviteOrganizationMembers } },
@@ -62,7 +62,7 @@ describe('CoreSecurityRouteHandlerContext', () => {
   });
 
   it('exposes authz.uiam as null when UIAM is not configured', () => {
-    const request = httpServerMock.createKibanaRequest();
+    const request = mockRouter.createKibanaRequest();
     const securityStart = { authz: { uiam: null } } as unknown as InternalSecurityServiceStart;
 
     const context = new CoreSecurityRouteHandlerContext(securityStart, request);

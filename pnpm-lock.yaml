@@ -1316,9 +1316,6 @@ importers:
       '@kbn/core-http-common':
         specifier: workspace:*
         version: link:src/core/packages/http/common
-      '@kbn/core-http-context-server':
-        specifier: workspace:*
-        version: link:src/core/packages/http/context-server
       '@kbn/core-http-plugin':
         specifier: workspace:*
         version: link:src/platform/test_plugins/plugin_functional/core_http
@@ -7120,7 +7117,6 @@ importers:
 
   src/core/packages/http/common: {}
 
-  src/core/packages/http/context-server: {}
 
 
   src/core/packages/http/rate-limiter-browser-internal: {}

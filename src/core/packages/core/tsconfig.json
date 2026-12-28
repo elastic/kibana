@@ -58,7 +58,6 @@
     "@kbn/core-metrics-server-internal",
     "@kbn/core-rendering-server-internal",
     "@kbn/core-status-server",
-    "@kbn/core-http-context-server",
     "@kbn/core-capabilities-server",
     "@kbn/core-usage-data-server-internal",
     "@kbn/core-i18n-server",

@@ -12,7 +12,7 @@ import type {
   CoreScopedOlsService,
   CoreSecurityDelegateContract,
 } from '@kbn/core-security-server';
-import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { convertSecurityApi } from './convert_security_api';
 import { createAuditLoggerMock } from '../test_helpers/create_audit_logger.mock';
 import { WorkloadTypeRegistry } from '../workload_type_registry';
@@ -93,7 +93,7 @@ describe('convertSecurityApi', () => {
     it('returns the scoped service of the delegate', () => {
       const asScoped = jest.fn().mockReturnValue(scoped);
       source.authz.ols = { asScoped };
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
 
       const output = convertSecurityApi(source, workloadTypes, failClosedOls);
 
@@ -105,7 +105,7 @@ describe('convertSecurityApi', () => {
     it('fails closed when the delegate cannot enforce OLS for the request', () => {
       source.authz.ols = { asScoped: jest.fn().mockReturnValue(undefined) };
       failClosedOls.asScoped.mockReturnValue(failClosedScoped);
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
 
       const output = convertSecurityApi(source, workloadTypes, failClosedOls);
 
@@ -147,7 +147,7 @@ describe('convertSecurityApi', () => {
   describe('getCurrentUser', () => {
     it('delegates directly to the source for real requests', () => {
       const output = convertSecurityApi(source, workloadTypes, failClosedOls);
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
 
       output.authc.getCurrentUser(request);
 
@@ -157,7 +157,7 @@ describe('convertSecurityApi', () => {
 
     it('delegates directly to the source for fake requests (delegate owns the enrichment override)', () => {
       const output = convertSecurityApi(source, workloadTypes, failClosedOls);
-      const request = httpServerMock.createFakeKibanaRequest({});
+      const request = mockRouter.createFakeKibanaRequest({});
 
       output.authc.getCurrentUser(request);
 
@@ -169,7 +169,7 @@ describe('convertSecurityApi', () => {
   describe('getPrincipal', () => {
     it('delegates directly to the source', () => {
       const output = convertSecurityApi(source, workloadTypes, failClosedOls);
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
 
       output.authc.getPrincipal(request);
 

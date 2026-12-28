@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { httpServiceMock, contextServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { pluginServiceMock } from '@kbn/core-plugins-server-internal/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
@@ -27,10 +27,12 @@ import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di/mocks';
 
+export const mockContextService = contextServiceMock.create();
 export const mockHttpService = httpServiceMock.create();
 jest.doMock('@kbn/core-http-server-internal', () => ({
   ...jest.requireActual('@kbn/core-http-server-internal'),
   HttpService: jest.fn(() => mockHttpService),
+  ContextService: jest.fn(() => mockContextService),
 }));
 
 export const mockPluginsService = pluginServiceMock.create();
@@ -55,13 +57,6 @@ jest.doMock('@kbn/config', () => {
 export const mockSavedObjectsService = savedObjectsServiceMock.create();
 jest.doMock('@kbn/core-saved-objects-server-internal', () => ({
   SavedObjectsService: jest.fn(() => mockSavedObjectsService),
-}));
-
-import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
-
-export const mockContextService = contextServiceMock.create();
-jest.doMock('@kbn/core-http-context-server/internal', () => ({
-  ContextService: jest.fn(() => mockContextService),
 }));
 
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';

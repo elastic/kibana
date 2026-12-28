@@ -45,3 +45,6 @@ export {
   createProvenanceTelemetryPostAuthHandler,
   PROVENANCE_TELEMETRY_COUNTER_TYPE,
 } from './src/provenance_telemetry';
+
+export { ContextService } from './src/context/context_service';
+export type { InternalContextPreboot, InternalContextSetup } from './src/context/context_service';

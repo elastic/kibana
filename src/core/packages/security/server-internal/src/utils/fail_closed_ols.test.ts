@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { CoreScopedOlsService } from '@kbn/core-security-server';
 import {
   type AccessPolicy,
@@ -53,7 +53,7 @@ describe('createFailClosedOls', () => {
   beforeEach(() => {
     ols = createFailClosedOls({
       getAccessPolicy: (type) => (type === TYPE ? POLICY : undefined),
-    }).asScoped(httpServerMock.createKibanaRequest());
+    }).asScoped(mockRouter.createKibanaRequest());
   });
 
   const authorize = (operation: string, objects: Array<{ id: string; acl?: StoredAcl }>) =>

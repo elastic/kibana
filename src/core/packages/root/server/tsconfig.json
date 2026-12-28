@@ -24,7 +24,6 @@
     "@kbn/core-environment-server",
     "@kbn/core-execution-context-server",
     "@kbn/core-preboot-server",
-    "@kbn/core-http-context-server",
     "@kbn/core-http-server-internal",
     "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-metrics-server-internal",

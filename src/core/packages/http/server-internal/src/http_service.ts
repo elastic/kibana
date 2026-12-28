@@ -35,11 +35,8 @@ import type {
 import type { DocLinksServicePreboot } from '@kbn/core-doc-links-server';
 import type { RouterOptions } from '@kbn/core-http-router-server-internal';
 import { Router } from '@kbn/core-http-router-server-internal';
-import type {
-  InternalContextSetup,
-  InternalContextPreboot,
-} from '@kbn/core-http-context-server/internal';
 
+import type { InternalContextSetup, InternalContextPreboot } from './context/context_service';
 import type { CspConfigType } from './csp';
 import { cspConfig } from './csp';
 import type { PermissionsPolicyConfigType } from './permissions_policy';

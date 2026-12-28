@@ -179,7 +179,6 @@ src/core/packages/feature-flags/server @elastic/kibana-core
 src/core/packages/feature-flags/server-internal @elastic/kibana-core
 src/core/packages/http/browser @elastic/kibana-core
 src/core/packages/http/common @elastic/kibana-core
-src/core/packages/http/context-server @elastic/kibana-core
 src/core/packages/http/rate-limiter-browser-internal @elastic/kibana-core
 src/core/packages/http/rate-limiter-server-internal @elastic/kibana-core
 src/core/packages/http/request-handler-context-server @elastic/kibana-core

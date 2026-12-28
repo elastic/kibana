@@ -50,7 +50,7 @@ export { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 export { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 export { renderingServiceMock } from '@kbn/core-rendering-server-internal/mocks';
 export { statusServiceMock } from '@kbn/core-status-server/mocks';
-export { contextServiceMock } from '@kbn/core-http-context-server/mocks';
+export { contextServiceMock } from '@kbn/core-http-server-internal/mocks';
 export { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 export { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 export { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
