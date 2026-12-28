@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import { useGetRuleTypesPermissions } from '@kbn/alerts-ui-shared';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import {
   OBSERVABILITY_ALERTS_FEATURE_ID,

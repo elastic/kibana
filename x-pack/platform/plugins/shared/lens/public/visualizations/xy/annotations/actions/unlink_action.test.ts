@@ -10,7 +10,7 @@ import type {
   XYByReferenceAnnotationLayerConfig,
   XYVisualizationState,
 } from '../../types';
-import { toastsServiceMock } from '@kbn/core-notifications-browser-mocks/src/toasts_service.mock';
+import { toastsServiceMock } from '@kbn/core-notifications-browser/mocks';
 import type { PointInTimeEventAnnotationConfig } from '@kbn/event-annotation-common';
 import { getUnlinkLayerAction } from './unlink_action';
 

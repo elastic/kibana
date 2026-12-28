@@ -6,7 +6,7 @@
  */
 
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { ALERT_EPISODE_STATUS } from '@kbn/alerting-v2-schemas';
 import { CLASSIC_EPISODE_SOURCE_ID } from '../classic_alerts/constants';
 import type { AlertEpisode } from '../queries/episodes_query';

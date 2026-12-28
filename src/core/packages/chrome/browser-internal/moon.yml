@@ -28,7 +28,6 @@ dependsOn:
   - '@kbn/core-application-browser-internal'
   - '@kbn/core-chrome-browser'
   - '@kbn/core-chrome-navigation-customization'
-  - '@kbn/core-notifications-browser-mocks'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/core-custom-branding-browser'
   - '@kbn/core-analytics-browser'

@@ -38,7 +38,7 @@
     "@kbn/core-plugins-browser-internal",
     "@kbn/utility-types-jest",
     "@kbn/core-chrome-browser-mocks",
-    "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-notifications-browser",
     "@kbn/config",
     "@kbn/core-custom-branding-browser",
     "@kbn/core-security-browser",
@@ -50,7 +50,6 @@
     "@kbn/core-pricing-browser",
     "@kbn/core-di-browser",
     "@kbn/core-di",
-    "@kbn/core-notifications-browser",
     "@kbn/core-user-storage-browser"
   ],
   "exclude": [

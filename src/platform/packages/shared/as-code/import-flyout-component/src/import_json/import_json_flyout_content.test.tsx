@@ -11,7 +11,7 @@ import React from 'react';
 import { render, screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 
 import { ImportJsonFlyoutContent } from './import_json_flyout_content';

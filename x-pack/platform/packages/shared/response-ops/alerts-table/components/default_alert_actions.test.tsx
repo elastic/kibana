@@ -10,7 +10,7 @@ import { DefaultAlertActions } from './default_alert_actions';
 import { render, screen } from '@testing-library/react';
 import type { AdditionalContext, AlertActionsProps, RenderContext } from '../types';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { createPartialObjectMock, testQueryClientConfig } from '../utils/test';
 import { AlertsTableContextProvider } from '../contexts/alerts_table_context';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';

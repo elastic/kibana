@@ -19,7 +19,6 @@
     "@kbn/triggers-actions-ui-plugin",
     "@kbn/core",
     "@kbn/core-notifications-browser",
-    "@kbn/core-notifications-browser-mocks",
     "@kbn/core-chrome-browser-mocks",
     "@kbn/ai-assistant-icon",
     "@kbn/react-kibana-context-render",

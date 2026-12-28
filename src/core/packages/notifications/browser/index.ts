@@ -14,16 +14,21 @@ export type {
   ToastInput,
   IToasts,
   ToastInputFields,
+} from './src/toasts/toasts_api';
+export type {
   NotificationCoordinator,
   NotificationCoordinatorState,
   NotificationCoordinatorPublicApi,
-} from './src/types';
+} from './src/notification_coordinator';
 export type {
   ToastsSetup,
   ToastsStart,
   NotificationsSetup,
   NotificationsStart,
-} from './src/contracts';
-export type { FeedbackStart } from './src/feedback_types';
-export type { ToursStart } from './src/tours_types';
-export type { ScreenReaderStart, ScreenReaderNotifyOptions } from './src/screen_reader_types';
+} from './src/notifications_contracts';
+export type { FeedbackStart } from './src/feedback/feedback_api';
+export type { ToursStart } from './src/tours/tours_api';
+export type {
+  ScreenReaderStart,
+  ScreenReaderNotifyOptions,
+} from './src/screen_reader/screen_reader_api';

@@ -22,7 +22,6 @@ dependsOn:
   - '@kbn/core-application-browser-internal'
   - '@kbn/core-http-browser'
   - '@kbn/core-notifications-browser'
-  - '@kbn/core-notifications-browser-mocks'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/ui-callout'

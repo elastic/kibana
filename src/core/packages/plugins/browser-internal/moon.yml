@@ -29,7 +29,7 @@ dependsOn:
   - '@kbn/core-i18n-browser'
   - '@kbn/core-injected-metadata-browser'
   - '@kbn/core-theme-browser'
-  - '@kbn/core-notifications-browser-mocks'
+  - '@kbn/core-notifications-browser'
   - '@kbn/core-application-browser-internal'
   - '@kbn/core-overlays-browser'
   - '@kbn/core-chrome-browser-mocks'

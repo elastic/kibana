@@ -37,7 +37,6 @@ dependsOn:
   - '@kbn/search-types'
   - '@kbn/utility-types'
   - '@kbn/alerts-as-data-utils'
-  - '@kbn/core-notifications-browser-mocks'
   - '@kbn/shared-ux-table-persist'
   - '@kbn/presentation-publishing'
   - '@kbn/response-ops-form-generator'

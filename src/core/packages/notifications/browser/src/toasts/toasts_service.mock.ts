@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IToasts } from '@kbn/core-notifications-browser';
+import type { IToasts } from './toasts_api';
 import { Observable } from 'rxjs';
 
 const createToastsApiMock = () => {

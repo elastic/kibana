@@ -8,7 +8,7 @@
  */
 
 import { withNotifyOnErrors } from './errors';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 describe('state management URL errors', () => {
   const notifications = notificationServiceMock.createStartContract();

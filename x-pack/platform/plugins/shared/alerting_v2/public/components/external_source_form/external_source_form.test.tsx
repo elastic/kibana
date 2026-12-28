@@ -15,7 +15,7 @@ import type {
 } from '@kbn/alerting-v2-schemas';
 import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
 import { ExternalSourceForm } from './external_source_form';

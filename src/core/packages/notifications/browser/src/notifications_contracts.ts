@@ -7,10 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IToasts, NotificationCoordinator } from './types';
-import type { FeedbackStart } from './feedback_types';
-import type { ToursStart } from './tours_types';
-import type { ScreenReaderStart } from './screen_reader_types';
+import type { IToasts } from './toasts/toasts_api';
+import type { NotificationCoordinator } from './notification_coordinator';
+import type { FeedbackStart } from './feedback/feedback_api';
+import type { ToursStart } from './tours/tours_api';
+import type { ScreenReaderStart } from './screen_reader/screen_reader_api';
 
 /**
  * {@link IToasts}

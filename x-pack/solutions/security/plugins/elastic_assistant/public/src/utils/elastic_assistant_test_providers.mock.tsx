@@ -8,7 +8,7 @@
 import { applicationServiceMock, httpServiceMock } from '@kbn/core/public/mocks';
 import { actionTypeRegistryMock } from '@kbn/triggers-actions-ui-plugin/public/application/action_type_registry.mock';
 import { elasticAssistantSharedStateMock } from '@kbn/elastic-assistant-shared-state-plugin/public/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import React from 'react';
 import { ReactQueryClientProvider } from '../context/query_client_context/elastic_assistant_query_client_provider';
 import { KibanaContextProvider } from '../context/typed_kibana_context/typed_kibana_context';

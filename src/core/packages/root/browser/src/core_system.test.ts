@@ -55,7 +55,7 @@ import {
   CoreInjectionServiceConstructor,
 } from './core_system.test.mocks';
 import type { EnvironmentMode } from '@kbn/config';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { CoreSystem } from './core_system';
 import {
   KIBANA_LOADED_EVENT,

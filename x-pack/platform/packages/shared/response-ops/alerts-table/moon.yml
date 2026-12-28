@@ -33,7 +33,6 @@ dependsOn:
   - '@kbn/react-kibana-context-theme'
   - '@kbn/core-application-browser-internal'
   - '@kbn/response-ops-alerts-apis'
-  - '@kbn/core-notifications-browser-mocks'
   - '@kbn/licensing-plugin'
   - '@kbn/core-application-browser'
   - '@kbn/core-ui-settings-browser'

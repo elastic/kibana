@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { Wrapper } from '@kbn/alerts-ui-shared/src/common/test_utils/wrapper';
 import { AlertsQueryContext } from '@kbn/alerts-ui-shared/src/common/contexts/alerts_query_context';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import * as api from '../apis/get_muted_alerts_instances_by_rule';
 import { useGetAlertSnoozeStateQuery } from './use_get_alert_snooze_state_query';
 

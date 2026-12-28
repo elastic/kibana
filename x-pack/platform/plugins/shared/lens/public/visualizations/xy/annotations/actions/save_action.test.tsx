@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { coreMock } from '@kbn/core/public/mocks';
-import { toastsServiceMock } from '@kbn/core-notifications-browser-mocks/src/toasts_service.mock';
+import { toastsServiceMock } from '@kbn/core-notifications-browser/mocks';
 import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/public';
 import type {
   XYByValueAnnotationLayerConfig,

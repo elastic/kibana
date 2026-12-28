@@ -8,7 +8,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { createDiTestWrapper } from '../test_utils/di_test_wrapper';
 import { useRotateExternalSourceToken } from './use_rotate_external_source_token';
 

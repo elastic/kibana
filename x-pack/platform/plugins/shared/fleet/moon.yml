@@ -107,7 +107,7 @@ dependsOn:
   - '@kbn/server-http-tools'
   - '@kbn/zod'
   - '@kbn/core-security-server'
-  - '@kbn/core-notifications-browser-mocks'
+  - '@kbn/core-notifications-browser'
   - '@kbn/handlebars'
   - '@kbn/lock-manager'
   - '@kbn/saved-search-component'

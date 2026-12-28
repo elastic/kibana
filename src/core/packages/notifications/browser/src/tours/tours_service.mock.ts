@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ToursStart } from '@kbn/core-notifications-browser';
+import type { ToursStart } from './tours_api';
 
 const createStartContract = (): jest.Mocked<ToursStart> => {
   return {

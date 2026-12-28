@@ -420,7 +420,6 @@ packages:
   - 'src/core/packages/node/server'
   - 'src/core/packages/notifications/browser'
   - 'src/core/packages/notifications/browser-internal'
-  - 'src/core/packages/notifications/browser-mocks'
   - 'src/core/packages/overlays/browser'
   - 'src/core/packages/plugins/base-server-internal'
   - 'src/core/packages/plugins/browser'

@@ -1785,7 +1785,6 @@
     "@kbn/core-chrome-browser-context-mocks": "workspace:*",
     "@kbn/core-chrome-browser-mocks": "workspace:*",
     "@kbn/core-http-router-server-mocks": "workspace:*",
-    "@kbn/core-notifications-browser-mocks": "workspace:*",
     "@kbn/core-server-benchmarks": "workspace:*",
     "@kbn/core-test-helpers-kbn-server": "workspace:*",
     "@kbn/core-test-helpers-model-versions": "workspace:*",

@@ -13,7 +13,7 @@
     "@kbn/triggers-actions-ui-plugin",
     "@kbn/core-http-browser",
     "@kbn/core",
-    "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-notifications-browser",
     "@kbn/spaces-plugin",
     "@kbn/projects-solutions-groups",
     "@kbn/react-query",

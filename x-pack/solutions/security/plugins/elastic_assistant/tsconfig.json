@@ -77,7 +77,7 @@
     "@kbn/triggers-actions-ui-plugin",
     "@kbn/discover-plugin",
     "@kbn/elastic-assistant-shared-state-plugin",
-    "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-notifications-browser",
     "@kbn/ai-assistant-management-plugin",
     "@kbn/react-kibana-context-theme",
     "@kbn/rule-registry-plugin",

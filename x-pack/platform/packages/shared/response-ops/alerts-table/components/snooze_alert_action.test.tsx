@@ -15,7 +15,7 @@ import {
 } from '@kbn/rule-data-utils';
 import type { Alert } from '@kbn/alerting-types';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { AlertsQueryContext } from '@kbn/alerts-ui-shared/src/common/contexts/alerts_query_context';
 import type { AdditionalContext, AlertActionsProps, RenderContext } from '../types';

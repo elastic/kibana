@@ -9,7 +9,7 @@
 
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { StatusResponse } from '@kbn/core-status-common';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { mocked } from '@kbn/core-metrics-collectors-server/mocks';
 import { loadStatus, type ProcessedServerResponse } from './load_status';
 
