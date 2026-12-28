@@ -150,6 +150,21 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(header).not.toHaveTextContent('Keyword');
   });
 
+  it('shows the time and score hints until sorting hides the score hint', async () => {
+    const { rerender } = renderGrid({
+      dataView: dataViewMock,
+      dataSource: undefined,
+      showTimeCol: true,
+      columns: ['_score'],
+    });
+    const time = await screen.findByRole('columnheader', { name: /@timestamp/ });
+    const score = () => within(screen.getByRole('columnheader', { name: /_score/ }));
+    expect(within(time).getByText('Info')).toBeVisible();
+    expect(score().getByText('Info')).toBeVisible();
+    rerender({ sort: [['_score', 'desc']] });
+    expect(score().queryByText('Info')).not.toBeInTheDocument();
+  });
+
   it('only shows Summary help in interactive table mode', async () => {
     const { rerender } = renderGrid({ columns: ['_source'] });
     const header = await screen.findByRole('columnheader', { name: /Summary/ });
@@ -358,6 +373,25 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expectCopy(cell, JSON.stringify({ name: 'Bergen' }, null, 2));
   });
 
+  it('filters the selected JSON array entry as an ES|QL multi-value field', async () => {
+    const { props } = renderGrid({
+      rows: [{ id: 'one', raw: {}, flattened: { bytes: [100, 200] } }],
+      columns: ['bytes'],
+      documentsDisplayModeState: 'json',
+      jsonModeSettingsState: { defaultRenderedNodes: 0 },
+    });
+    const tree = within(await screen.findByRole('tree'));
+    await userEvent.click(tree.getByRole('treeitem', { expanded: false }));
+    const entry = tree.getByRole('treeitem', { name: /200/ });
+    await userEvent.hover(entry);
+    await userEvent.click(within(entry).getByRole('button', { name: 'Filter for this bytes' }));
+    expect(props.onFilter).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'bytes' }),
+      [200],
+      '+'
+    );
+  });
+
   it('limits inline actions and leaves details open after copying', async () => {
     renderGrid({
       visibleCellActions: 1,
@@ -413,6 +447,15 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       );
     }
   );
+
+  it('keeps copy available and hides filters only for the ignored document value', async () => {
+    renderGrid({ rows: [{ ...rows[0], raw: { _ignored: ['name'] } }, rows[1]] });
+    const ignored = await enterCell('Bergen');
+    expect(ignored.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
+    expect(ignored.getByRole('button', { name: 'Copy value' })).toBeVisible();
+    const indexed = await enterCell('Oslo');
+    expect(indexed.getByRole('button', { name: 'Filter for' })).toBeVisible();
+  });
 
   it('hides filters for computed fields when requested and keeps copy available', async () => {
     renderGrid({
@@ -602,6 +645,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(await screen.findByRole('grid', { name: 'Documents' })).toBe(
       screen.getByTestId('unifiedDataTableDiscoverGrid')
     );
+    expect(screen.queryByTestId('docTable')).not.toBeInTheDocument();
     expect(screen.getByRole('gridcell', { name: 'Oslo' })).toBeVisible();
     expect(screen.queryByText('Bergen')).not.toBeInTheDocument();
 
