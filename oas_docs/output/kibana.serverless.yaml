@@ -48197,6 +48197,10 @@ paths:
       requestBody:
         content:
           application/json:
+            examples:
+              uninstallAgentRequest:
+                value:
+                  delay_seconds: 7200
             schema:
               additionalProperties: false
               default: null
