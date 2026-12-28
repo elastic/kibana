@@ -13,7 +13,6 @@ import {
 } from '@kbn/slo-schema';
 import { purgeInstances } from '../services/purge_instances';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const purgeInstancesRoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/_purge_instances',
@@ -26,9 +25,7 @@ export const purgeInstancesRoute = createSloServerRoute({
     },
   },
   params: purgeInstancesParamsSchema,
-  handler: async ({ request, params, logger, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-
+  handler: async ({ request, params, logger, getScopedClients }) => {
     const { scopedClusterClient, spaceId, settingsRepository } = await getScopedClients({
       request,
       logger,
@@ -50,8 +47,7 @@ export const getPurgeInstancesStatusRoute = createSloServerRoute({
     },
   },
   params: purgeInstancesStatusParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient } = await getScopedClients({ request, logger });
 
     const task = await scopedClusterClient.asCurrentUser.tasks

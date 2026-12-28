@@ -68,3 +68,6 @@ export const APM_SERVICE_MAP_GROUPING_ENABLED_FEATURE_FLAG_KEY = 'apm.serviceMap
 
 // Off (fallback false) until https://github.com/elastic/kibana/issues/302264 turns it on for Serverless
 export const APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY = 'apm.managedTailSamplingEnabled';
+
+// Off (fallback false) until Managed RUM is generally available
+export const APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY = 'apm.managedRumEnabled';

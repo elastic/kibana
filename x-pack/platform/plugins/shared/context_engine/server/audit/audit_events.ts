@@ -22,6 +22,7 @@ export enum AiIndexAuditAction {
   DELETE_RESOURCES = 'ai_index_delete_resources',
   QUERY = 'ai_index_query',
   DESCRIBE = 'ai_index_describe',
+  EXPORT = 'ai_index_export',
 }
 
 type VerbsTuple = [string, string, string];
@@ -43,6 +44,7 @@ const eventVerbs: Record<AiIndexAuditAction, VerbsTuple> = {
   ],
   ai_index_query: ['query', 'querying', 'queried'],
   ai_index_describe: ['describe', 'describing', 'described'],
+  ai_index_export: ['export', 'exporting', 'exported'],
 };
 
 const eventTypes: Record<AiIndexAuditAction, string> = {
@@ -58,6 +60,7 @@ const eventTypes: Record<AiIndexAuditAction, string> = {
   ai_index_delete_resources: 'deletion',
   ai_index_query: 'access',
   ai_index_describe: 'access',
+  ai_index_export: 'access',
 };
 
 type AiIndexOnlyAuditAction = Exclude<
@@ -162,6 +165,7 @@ export const improvementAuditEvent = ({
 
 export enum MemoryAuditAction {
   FORGET = 'memory_forget',
+  LIST = 'memory_list',
   RECALL = 'memory_recall',
   REMEMBER = 'memory_remember',
   SAVE_EVENT = 'memory_save_event',
@@ -190,6 +194,41 @@ export const memoryRecallAuditEvent = ({
       outcome: error ? 'failure' : 'success',
     },
     tags: [...stores],
+    ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
+    ...(error !== undefined && {
+      error: {
+        code: error.name,
+        message: error.message,
+      },
+    }),
+  };
+};
+
+export interface SessionMemoryListAuditEventParams {
+  sessionId?: string;
+  targetUserId?: string;
+  error?: Error;
+}
+
+/** Audits one request that lists session memories; core adds the caller, the space and the request id. */
+export const sessionMemoryListAuditEvent = ({
+  sessionId,
+  targetUserId,
+  error,
+}: SessionMemoryListAuditEventParams): AuditEvent => {
+  const listed =
+    sessionId !== undefined
+      ? `the session memories of session [id=${sessionId}]`
+      : 'session memories';
+
+  return {
+    message: error ? `Failed attempt to list ${listed}` : `User has listed ${listed}`,
+    event: {
+      action: MemoryAuditAction.LIST,
+      category: ['database'],
+      type: ['access'],
+      outcome: error ? 'failure' : 'success',
+    },
     ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
     ...(error !== undefined && {
       error: {

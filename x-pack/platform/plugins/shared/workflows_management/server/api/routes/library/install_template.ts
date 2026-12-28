@@ -36,7 +36,7 @@ const bodySchema = schema.object({
 });
 
 export function registerInstallTemplateRoute(
-  { router, api, spaces, audit }: RouteDependencies,
+  { router, api, audit }: RouteDependencies,
   libraryService: LibraryService
 ) {
   router.versioned
@@ -81,7 +81,7 @@ export function registerInstallTemplateRoute(
           // schema validation, space scoping, and authz apply identically.
           // The template origin is stored next to it, since the YAML no
           // longer carries the template metadata.
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           let createdWorkflow;
           try {
             createdWorkflow = await api.createWorkflow({ yaml }, spaceId, request, {

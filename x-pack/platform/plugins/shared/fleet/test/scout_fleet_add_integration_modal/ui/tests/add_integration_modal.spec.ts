@@ -5,48 +5,12 @@
  * 2.0.
  */
 
-import type { ScoutPage } from '@kbn/scout';
 import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
+import { mockPackageList } from '../fixtures/mock_packages';
+
 const HOST_APP = 'fleetAddIntegrationModalHost';
-
-const mockPackage = (name: string, title: string, policyTemplates: object[] = []) => ({
-  id: name,
-  name,
-  title,
-  version: '1.0.0',
-  description: `Collect data from ${title}`,
-  type: 'integration',
-  release: 'ga',
-  download: `/epr/${name}/${name}-1.0.0.zip`,
-  path: `/package/${name}/1.0.0`,
-  categories: ['web'],
-  icons: [],
-  policy_templates: policyTemplates,
-});
-
-const PACKAGES = [
-  mockPackage('nginx', 'Nginx'),
-  // Two policy templates, so the catalogue shows a card for each integration as well.
-  mockPackage('apache', 'Apache', [
-    { name: 'logs', title: 'Apache logs', description: 'Collect Apache logs' },
-    { name: 'metrics', title: 'Apache metrics', description: 'Collect Apache metrics' },
-  ]),
-];
-
-// The catalogue is driven by the package list: serve a fixed one so the suite doesn't depend on
-// the package registry.
-const mockPackageList = (page: ScoutPage) =>
-  page.route(
-    (url) => url.pathname.endsWith('/api/fleet/epm/packages'),
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ items: PACKAGES }),
-      })
-  );
 
 // The server loads a test host plugin, which only a locally started server can do.
 test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] }, () => {

@@ -1,5 +1,5 @@
 {
-  "sha1": "a4540012fcf74b49e85eac743e7fbad54fcae5b3",
+  "sha1": "2a0eff6aa57277b26c60d50518bd0f8fcbd57af4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -40,7 +40,7 @@
       "location": {
         "file": "examples/content_management_examples/test/scout_examples/ui/tests/content_management.spec.ts",
         "line": 78,
-        "column": 88
+        "column": 86
       }
     }
   ]

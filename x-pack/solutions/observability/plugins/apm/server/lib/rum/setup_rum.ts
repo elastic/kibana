@@ -6,12 +6,13 @@
  */
 
 import Boom from '@hapi/boom';
-import { defer, retry } from 'rxjs';
+import { defer, EMPTY, retry, switchMap, tap } from 'rxjs';
 import { boundedString, schema } from '@kbn/config-schema';
-import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
+import type { CoreSetup, KibanaRequest, Logger, RequestHandlerContext } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import { throwRetryableError } from '@kbn/task-manager-plugin/server';
+import { APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY } from '../../../common/apm_feature_flags';
 import type { APMPluginStartDependencies } from '../../types';
 import { assertDeploymentWideRumWrite } from './rum_authz';
 import {
@@ -29,42 +30,36 @@ const writeSecurity = { authz: { requiredPrivileges: ['apm', 'apm_settings_write
 export const setupRum = (
   core: CoreSetup<APMPluginStartDependencies>,
   taskManager: TaskManagerSetupContract | undefined,
-  enabled: boolean,
   logger: Logger
 ): (() => void) | undefined => {
   core.savedObjects.registerType(rumPolicySavedObject);
   if (!taskManager) {
-    if (enabled) {
-      logger.warn('Managed RUM requires Task Manager');
-    }
+    logger.debug('Managed RUM requires Task Manager');
     return;
   }
 
   const startServices = core.getStartServices();
-  const service = enabled
-    ? startServices
-        .then(([coreStart, plugins]) => {
-          const agentless = plugins.fleet?.agentless.createRumClient();
-          if (!agentless || !plugins.taskManager) {
-            logger.warn('Managed RUM requires Fleet and Task Manager');
-            return;
-          }
-          if (!agentless.isConfigured()) {
-            logger.warn('Managed RUM requires the Fleet Agentless mTLS configuration');
-          }
-          return new RumPolicyService(
-            coreStart.savedObjects.getUnsafeInternalClient({
-              includedHiddenTypes: [RUM_POLICY_TYPE],
-            }),
-            agentless,
-            logger
-          );
-        })
-        .catch((error) => {
-          logger.error(`Failed to initialize the Managed RUM Agentless client: ${error.message}`);
-          return undefined;
-        })
-    : Promise.resolve(undefined);
+  // Latest value of the flag for code that runs outside an HTTP request, kept up to date by
+  // the subscription below. HTTP handlers read the flag from their request context instead.
+  let enabled = false;
+  const service = startServices
+    .then(([coreStart, plugins]) => {
+      const agentless = plugins.fleet?.agentless.createRumClient();
+      if (!agentless || !plugins.taskManager) {
+        return;
+      }
+      return new RumPolicyService(
+        coreStart.savedObjects.getUnsafeInternalClient({
+          includedHiddenTypes: [RUM_POLICY_TYPE],
+        }),
+        agentless,
+        logger
+      );
+    })
+    .catch((error) => {
+      logger.error(`Failed to initialize the Managed RUM Agentless client: ${error.message}`);
+      return undefined;
+    });
 
   taskManager.registerTaskDefinitions({
     [TASK_TYPE]: {
@@ -73,6 +68,9 @@ export const setupRum = (
       timeout: '30s',
       createTaskRunner: ({ signal }: RunContext) => ({
         async run() {
+          if (!enabled) {
+            return;
+          }
           const policy = await service;
           // The Fleet config can be reloaded, so check it on every run.
           if (!policy?.isConfigured()) {
@@ -85,10 +83,6 @@ export const setupRum = (
       }),
     },
   });
-
-  if (!enabled) {
-    return;
-  }
 
   let scheduled: Promise<void> | undefined;
   const ensureRecoveryScheduled = () =>
@@ -111,16 +105,44 @@ export const setupRum = (
         throw Boom.serverUnavailable('Managed RUM policy recovery is unavailable');
       }));
 
-  // Keep retrying on idle deployments too, where no request will trigger scheduling.
-  const startup = defer(ensureRecoveryScheduled)
-    .pipe(retry({ delay: 60_000 }))
+  const warnIfUnavailable = (policy: RumPolicyService | undefined) => {
+    if (!policy) {
+      logger.warn('Managed RUM requires Fleet and Task Manager');
+    } else if (!policy.isConfigured()) {
+      logger.warn('Managed RUM requires the Fleet Agentless mTLS configuration');
+    }
+  };
+
+  // Follow the flag on idle deployments too, where no request will trigger scheduling.
+  const startup = defer(() => startServices)
+    .pipe(
+      switchMap(([coreStart]) =>
+        coreStart.featureFlags.getBooleanValue$(APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY, false)
+      ),
+      tap((on) => {
+        enabled = on;
+      }),
+      switchMap((on) =>
+        on
+          ? defer(() => service).pipe(
+              tap(warnIfUnavailable),
+              switchMap(() => defer(ensureRecoveryScheduled).pipe(retry({ delay: 60_000 })))
+            )
+          : EMPTY
+      )
+    )
     .subscribe();
 
   const getService = async (
+    context: RequestHandlerContext,
     request: KibanaRequest,
     { write }: { write: boolean }
   ): Promise<RumPolicyService> => {
     const [, plugins] = await startServices;
+    const { featureFlags } = await context.core;
+    if (!(await featureFlags.getBooleanValue(APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY, false))) {
+      throw Boom.notFound();
+    }
     // Keeps the settings in one place; authorization for writes is checked globally below.
     const space = plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
     if (space !== DEFAULT_SPACE_ID) {
@@ -140,8 +162,10 @@ export const setupRum = (
   const router = core.http.createRouter();
   router.get(
     { path: RUM_PATH, validate: false, security: readSecurity, options: { access: 'internal' } },
-    router.handleLegacyErrors(async (_context, request, response) =>
-      response.ok({ body: await (await getService(request, { write: false })).getSettings() })
+    router.handleLegacyErrors(async (context, request, response) =>
+      response.ok({
+        body: await (await getService(context, request, { write: false })).getSettings(),
+      })
     )
   );
 
@@ -152,11 +176,11 @@ export const setupRum = (
       security: writeSecurity,
       options: { access: 'internal' },
     },
-    router.handleLegacyErrors(async (_context, request, response) =>
+    router.handleLegacyErrors(async (context, request, response) =>
       response.ok({
         body: {
           published: await (
-            await getService(request, { write: true })
+            await getService(context, request, { write: true })
           ).updateSettings(request.body),
         },
       })
@@ -165,9 +189,11 @@ export const setupRum = (
 
   router.delete(
     { path: RUM_PATH, validate: false, security: writeSecurity, options: { access: 'internal' } },
-    router.handleLegacyErrors(async (_context, request, response) =>
+    router.handleLegacyErrors(async (context, request, response) =>
       response.ok({
-        body: { published: await (await getService(request, { write: true })).deleteSettings() },
+        body: {
+          published: await (await getService(context, request, { write: true })).deleteSettings(),
+        },
       })
     )
   );
@@ -179,9 +205,9 @@ export const setupRum = (
       security: writeSecurity,
       options: { access: 'internal' },
     },
-    router.handleLegacyErrors(async (_context, request, response) =>
+    router.handleLegacyErrors(async (context, request, response) =>
       response.created({
-        body: await (await getService(request, { write: true })).createToken(),
+        body: await (await getService(context, request, { write: true })).createToken(),
         headers: { 'cache-control': 'no-store' },
       })
     )
@@ -196,11 +222,11 @@ export const setupRum = (
       security: writeSecurity,
       options: { access: 'internal' },
     },
-    router.handleLegacyErrors(async (_context, request, response) =>
+    router.handleLegacyErrors(async (context, request, response) =>
       response.ok({
         body: {
           published: await (
-            await getService(request, { write: true })
+            await getService(context, request, { write: true })
           ).revokeToken(request.params.id),
         },
       })

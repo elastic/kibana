@@ -139,7 +139,7 @@ describe('registerChatApiRoutes', () => {
     );
 
     expect(maybeExecuteAgent).toHaveBeenCalled();
-    expect(get).toHaveBeenCalledWith('conv-1');
+    expect(get).toHaveBeenCalledWith('conv-1', { excludeThreadParentHistory: true });
     expect(result).toEqual({ status: 200, payload: conversation });
   });
 

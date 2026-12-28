@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { LAYER_STYLE_TYPE, LAYER_TYPE, STYLE_TYPE, VECTOR_STYLES } from '../constants';
+import { LAYER_STYLE_TYPE, STYLE_TYPE, VECTOR_STYLES } from '../constants';
 import type { MaybeLegacyCamelCased } from './types';
 import type {
   CategoryColorStop,
@@ -38,40 +38,14 @@ import type {
   VectorStylePropertiesDescriptor,
 } from '../../server';
 
-const LAYER_TYPES_WITH_STYLE: string[] = [
-  LAYER_TYPE.BLENDED_VECTOR,
-  LAYER_TYPE.EMS_VECTOR_TILE,
-  LAYER_TYPE.GEOJSON_VECTOR,
-  LAYER_TYPE.HEATMAP,
-  LAYER_TYPE.MVT_VECTOR,
-];
-
-/**
- * Each key is read from its snake_case spelling first and its camelCase spelling second.
- * Output only contains the keys that are active for the stored style, in snake_case.
+/*
+ * Style transforms, one per layer style type.
+ * Where a key has multiple words, it is read from its snake_case spelling first and its camelCase spelling second.
+ * Output only contains the keys defined in the style schema, in snake_case.
  * Any other keys in the style are dropped.
  */
-export function transformStyleOut(
-  layerType: string,
-  style?: { type?: string; [key: string]: unknown }
-): EMSVectorTileStyleDescriptor | HeatmapStyleDescriptor | VectorStyleDescriptor | undefined {
-  if (!style || !LAYER_TYPES_WITH_STYLE.includes(layerType)) return undefined;
 
-  switch (style.type) {
-    case LAYER_STYLE_TYPE.EMS_VECTOR_TILE:
-      return transformEMSVectorTileStyleOut(
-        style as MaybeLegacyCamelCased<EMSVectorTileStyleDescriptor>
-      );
-    case LAYER_STYLE_TYPE.HEATMAP:
-      return transformHeatmapStyleOut(style as MaybeLegacyCamelCased<HeatmapStyleDescriptor>);
-    case LAYER_STYLE_TYPE.VECTOR:
-      return transformVectorStyleOut(style as MaybeLegacyCamelCased<VectorStyleDescriptor>);
-    default:
-      return undefined;
-  }
-}
-
-function transformEMSVectorTileStyleOut(
+export function transformEMSVectorTileStyleOut(
   style: MaybeLegacyCamelCased<EMSVectorTileStyleDescriptor>
 ): EMSVectorTileStyleDescriptor {
   return {
@@ -80,7 +54,7 @@ function transformEMSVectorTileStyleOut(
   };
 }
 
-function transformHeatmapStyleOut(
+export function transformHeatmapStyleOut(
   style: MaybeLegacyCamelCased<HeatmapStyleDescriptor>
 ): HeatmapStyleDescriptor {
   const colorRampName = style.color_ramp_name ?? style.colorRampName;
@@ -92,7 +66,7 @@ function transformHeatmapStyleOut(
   };
 }
 
-function transformVectorStyleOut(
+export function transformVectorStyleOut(
   style: MaybeLegacyCamelCased<VectorStyleDescriptor>
 ): VectorStyleDescriptor {
   const isTimeAware = style.is_time_aware ?? style.isTimeAware;
@@ -179,7 +153,9 @@ function transformFieldMetaOptionsOut(
     // legacy styles may be saved without field meta options
     is_enabled: stored.is_enabled ?? stored.isEnabled ?? true,
     ...(stored.sigma !== undefined && { sigma: stored.sigma }),
-    ...(stored.percentiles !== undefined && { percentiles: stored.percentiles }),
+    ...(stored.percentiles !== undefined && {
+      percentiles: stored.percentiles,
+    }),
   };
 }
 
@@ -322,7 +298,9 @@ function transformIconOut(property: MaybeLegacyCamelCased<IconStylePropertyDescr
         };
       }),
     }),
-    ...(useCustomIconMap !== undefined && { use_custom_icon_map: useCustomIconMap }),
+    ...(useCustomIconMap !== undefined && {
+      use_custom_icon_map: useCustomIconMap,
+    }),
     ...(field && { field }),
     field_meta_options: transformFieldMetaOptionsOut(
       options.field_meta_options ?? options.fieldMetaOptions

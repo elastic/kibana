@@ -37,10 +37,7 @@ export const getOperationDisplay = memoize(() => {
   return display;
 });
 
-export function getSortScoreByPriority(
-  a: GenericOperationDefinition,
-  b: GenericOperationDefinition
-) {
+function getSortScoreByPriority(a: GenericOperationDefinition, b: GenericOperationDefinition) {
   return (b.priority || Number.NEGATIVE_INFINITY) - (a.priority || Number.NEGATIVE_INFINITY);
 }
 

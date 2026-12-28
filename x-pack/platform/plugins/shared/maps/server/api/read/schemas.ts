@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod';
+import { z } from '@kbn/zod';
 import { asCodeMetaSchema, getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
-import { mapAttributesSchema } from '../../content_management/schema/v1/map_attributes_schema/map_attributes_schema';
+import { getMapAttributesSchema } from '../schemas/map_attributes_schema';
 
-export const readResponseBodySchema = lazySchema(() =>
+export const getReadResponseBodySchema = () =>
   z
     .object({
       // Existing saved object IDs can be longer than the as-code creation limit (MAX_ID_LENGTH, 250),
@@ -18,10 +18,9 @@ export const readResponseBodySchema = lazySchema(() =>
       id: z.string().max(MAX_SAVED_OBJECT_ID_LENGTH).meta({
         description: 'The unique ID of the map.',
       }),
-      data: mapAttributesSchema.extend({
+      data: getMapAttributesSchema().extend({
         tags: getAsCodeTagsSchema().optional(),
       }),
       meta: asCodeMetaSchema,
     })
-    .strict()
-);
+    .strict();

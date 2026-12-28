@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
 import type { Conversation } from '@kbn/agent-builder-common';
 import { createFlyoutGroupedAttachmentsRegistry } from '@kbn/agentic-investigations-common';
+import { KibanaErrorBoundaryProvider } from '@kbn/shared-ux-error-boundary';
 import type { Investigation, InvestigationProposalSummary } from '../../../../../common';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { InvestigationOverview } from './overview_tab';
@@ -69,7 +70,11 @@ const emptyInvestigation: Investigation = {
   hypotheses: undefined,
 };
 
-const overviewElement = (overviewConversation: Conversation, queryClient: QueryClient) => (
+const overviewElement = (
+  overviewConversation: Conversation,
+  queryClient: QueryClient,
+  callout?: React.ComponentProps<typeof InvestigationOverview>['callout']
+) => (
   <EuiProvider>
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
@@ -77,6 +82,7 @@ const overviewElement = (overviewConversation: Conversation, queryClient: QueryC
           conversation={overviewConversation}
           groupedAttachments={groupedAttachments}
           proposedActionsContent={<div>Proposed rows</div>}
+          callout={callout}
         />
       </QueryClientProvider>
     </I18nProvider>
@@ -89,6 +95,35 @@ const renderOverview = (
 ) => render(overviewElement(overviewConversation, queryClient));
 
 describe('InvestigationOverview', () => {
+  it('hides a failed callout and shows a healthy callout when switching investigations', () => {
+    mockUseInvestigation.mockReturnValue({ data: investigation });
+    const queryClient = new QueryClient();
+    const Callout = ({ investigationId }: { investigationId: string }) => {
+      if (investigationId === conversation.id) {
+        throw new Error('Callout failed to render');
+      }
+      return <div>Slack delivery warning</div>;
+    };
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const { rerender } = render(overviewElement(conversation, queryClient, Callout), {
+        wrapper: KibanaErrorBoundaryProvider,
+      });
+
+      expect(screen.queryByText('Unable to load page')).not.toBeInTheDocument();
+      expect(screen.queryByText('Slack delivery warning')).not.toBeInTheDocument();
+      expect(screen.getByText('Checkout p99 tripled.')).toBeVisible();
+      expect(screen.getByText('A bad deploy.')).toBeVisible();
+
+      rerender(overviewElement({ ...conversation, id: 'conv-2' }, queryClient, Callout));
+
+      expect(screen.getByText('Slack delivery warning')).toBeVisible();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('renders the subjects, what happened, impact, conclusion, and hypothesis tree from the query API', () => {
     mockUseInvestigation.mockReturnValue({ data: investigation });
 

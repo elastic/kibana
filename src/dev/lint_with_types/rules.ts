@@ -41,7 +41,6 @@ export const NO_FLOATING_PROMISES_GLOBS = [
   'disable_ems/tests/**/*',
   'examples/**/*',
   'fleet_multi_cluster/apps/**/*',
-  'ftr_apis/**/*',
   'health_gateway/tests/**/*',
   'localization/tests/**/*',
   'plugin_api_perf/test_suites/**/*',

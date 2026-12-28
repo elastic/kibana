@@ -10,7 +10,6 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
-import { KI_NOT_DELETED_STATUSES } from '../../../../common/ki_lifecycle_status';
 import {
   RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
   RecentKnowledgeDocumentsPanel,
@@ -76,14 +75,15 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     jest.clearAllMocks();
   });
 
-  it('loads the most recently updated documents that are not deleted', () => {
+  it('loads the most recently updated documents that are not deleted, without relationships', () => {
     renderPanel();
 
     expect(mockUseListKi).toHaveBeenCalledWith({
       aiIndexId: 'my-index',
       size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
-      status: KI_NOT_DELETED_STATUSES,
+      status: ['active'],
       sort: 'updated',
+      excludeTypes: ['relationship'],
     });
   });
 
@@ -104,7 +104,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     const [firstLink, secondLink] = screen.getAllByTestId('contextOverviewRecentDocumentTitle');
     expect(firstLink).toHaveAttribute(
       'href',
-      '/app/context_engine/ai_index/my-index/knowledge_documents/ai-index-idx-my-index?doc=doc-1'
+      '/app/context_engine/ai_index/my-index/knowledge_documents?doc=doc-1'
     );
     expect(secondLink).toHaveAttribute(
       'href',
@@ -114,7 +114,7 @@ describe('RecentKnowledgeDocumentsPanel', () => {
     fireEvent.click(firstLink);
 
     expect(mockNavigateToContextEngine).toHaveBeenCalledWith(
-      '/ai_index/my-index/knowledge_documents/ai-index-idx-my-index',
+      '/ai_index/my-index/knowledge_documents',
       { doc: 'doc-1' }
     );
   });

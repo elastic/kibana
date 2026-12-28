@@ -56,6 +56,7 @@ export {
   isGatelessProposal,
   isTodoProposal,
   isExpired,
+  isAborted,
   isProposalSettling,
   isAwaitingRetry,
   isTerminal,
@@ -78,6 +79,7 @@ export {
   proposalChartsSummaryQuerySchema,
   proposalStatusSchema,
   proposalUserSchema,
+  undecidedEndStatus,
 } from './src/proposal';
 
 export type {
@@ -111,6 +113,10 @@ export type { ReviseProposalRequest, ReviseProposalResponse } from './src/revisi
 // Step schemas and ids, shared by the server handlers and the browser
 // definitions that surface each step in the YAML editor.
 export {
+  AbortProposalStepId,
+  abortProposalStepCommonDefinition,
+  abortProposalStepInputSchema,
+  abortProposalStepOutputSchema,
   CheckDecidePrivilegesStepId,
   checkDecidePrivilegesStepCommonDefinition,
   checkDecidePrivilegesStepInputSchema,

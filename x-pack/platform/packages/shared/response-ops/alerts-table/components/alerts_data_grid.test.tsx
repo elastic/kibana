@@ -95,7 +95,7 @@ export const mockDataGridProps: Partial<BaseAlertsDataGridProps> = {
   fieldsBrowserOptions: {
     createFieldButton: () => <EuiButton data-test-subj={FIELD_BROWSER_CUSTOM_CREATE_BTN_TEST_ID} />,
   },
-  casesConfiguration: { featureId: 'test-feature-id', owner: ['cases'] },
+  casesConfiguration: { owner: ['cases'] },
 };
 
 describe('AlertsDataGrid', () => {

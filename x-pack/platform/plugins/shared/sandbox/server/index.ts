@@ -56,4 +56,5 @@ export type {
   FileMetadata,
   ReadFileResult,
   WriteFileResult,
+  FinishSessionResult,
 } from './grpc_client';

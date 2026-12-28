@@ -21,7 +21,7 @@ import { getMapNestingLevel } from '../maps';
 // Strip quoted segments so foo(bar) inside strings doesn't get picked as a function
 export const DOUBLE_QUOTED_STRING_REGEX = /"([^"\\]|\\.)*"/g;
 // Extracts all object keys from "key": patterns in JSON-like syntax
-export const OBJECT_KEYS_REGEX = /"([^"]+)"\s*:/g;
+const OBJECT_KEYS_REGEX = /"([^"]+)"\s*:/g;
 const EMPTY_MAP_VALUE_REGEX = /:\s*"?$/;
 
 export interface MapParameterValues {

@@ -39,7 +39,7 @@ To make the [VSCode debugger](https://vscode.readthedocs.io/en/latest/editor/deb
   "console": "integratedTerminal",
   "internalConsoleOptions": "neverOpen",
   "disableOptimisticBPs": true,
-  "program": "${workspaceFolder}/../../../../node_modules/jest/bin/jest"
+  "program": "${workspaceFolder}/../../../../../node_modules/jest/bin/jest.js"
 }
 ```
 

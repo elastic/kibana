@@ -1,0 +1,33 @@
+version: '1'
+name: 'Elastic Defend: policy management list'
+description: >-
+  List Elastic Defend policies and optional endpoint usage. Internal: reached only by id through execute_workflow.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        page:
+          description: Page of policies to return.
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 1
+        perPage:
+          description: Number of policies per page.
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+        includeEndpointUsage:
+          description: Include enrolled-agent usage for each policy.
+          type: boolean
+          default: false
+      additionalProperties: false
+steps:
+  - name: list
+    type: security.listEndpointPolicies
+    with:
+      page: "${{ inputs.page }}"
+      perPage: "${{ inputs.perPage }}"
+      includeEndpointUsage: "${{ inputs.includeEndpointUsage }}"

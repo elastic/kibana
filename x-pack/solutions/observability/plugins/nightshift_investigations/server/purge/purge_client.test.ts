@@ -146,9 +146,25 @@ describe('createKnowledgePurgeClient', () => {
         failures: [],
       });
 
-      // Only the conversation written after the cutoff is removed.
+      // Only the conversation written after the cutoff is removed, along with its tracking records.
       expect(remove).toHaveBeenCalledTimes(1);
       expect(remove).toHaveBeenCalledWith('inv-new');
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: '.kibana-nightshift-alert-outcomes',
+          query: {
+            bool: {
+              filter: [{ term: { space_id: 'marketing' } }],
+              should: [
+                { range: { created_at: { gte: SINCE } } },
+                { terms: { investigation_id: ['inv-new'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        }),
+        expect.anything()
+      );
     });
 
     it('purges the other stores when one of them fails', async () => {

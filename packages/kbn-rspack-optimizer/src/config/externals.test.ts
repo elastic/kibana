@@ -30,6 +30,7 @@ const RSPACK_ONLY_EXTERNALS = [
   'oracledb',
   'ioredis',
   'ldapts',
+  'pg',
 ];
 
 describe('externals configuration', () => {

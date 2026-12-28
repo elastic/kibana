@@ -16,6 +16,7 @@ import { getUserActionsTelemetryData } from './queries/user_actions';
 import { getTemplatesTelemetryData } from './queries/templates';
 import { getFieldLibraryTelemetryData } from './queries/field_definitions';
 import { getWorkflowsTelemetryData } from './queries/workflows';
+import { getObservableTypeSettingsTelemetryData } from './queries/observable_type_settings';
 import type { CasesTelemetry, CollectTelemetryDataParams } from './types';
 
 export const collectTelemetryData = async ({
@@ -35,6 +36,7 @@ export const collectTelemetryData = async ({
       templates,
       fieldLibrary,
       workflows,
+      observableTypeSettings,
     ] = await Promise.all([
       getCasesTelemetryData({ savedObjectsClient, logger }),
       getUserActionsTelemetryData({ savedObjectsClient, logger }),
@@ -61,6 +63,12 @@ export const collectTelemetryData = async ({
 
         return undefined;
       }),
+      getObservableTypeSettingsTelemetryData({ savedObjectsClient, logger }).catch((err) => {
+        logger.debug('Failed collecting Cases observable type settings telemetry data');
+        logger.debug(err);
+
+        return undefined;
+      }),
     ]);
 
     return {
@@ -75,6 +83,7 @@ export const collectTelemetryData = async ({
       ...(templates !== undefined ? { templates } : {}),
       ...(fieldLibrary !== undefined ? { fieldLibrary } : {}),
       ...(workflows !== undefined ? { workflows } : {}),
+      ...(observableTypeSettings !== undefined ? { observableTypeSettings } : {}),
     };
   } catch (err) {
     logger.debug('Failed collecting Cases telemetry data');

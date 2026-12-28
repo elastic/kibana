@@ -11,6 +11,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EsWorkflow, WorkflowDetailDto } from '../..';
 import { storedWorkflowAccessControlSchema } from '../../common/access_control';
+import { runAsOwnerSchema } from '../../common/run_as_permissions';
 import { parseTemplateOriginFields, pickWorkflowDocumentVersion } from '../../common/utils';
 import { GLOBAL_WORKFLOW_SPACE_ID, WORKFLOW_INDEX_NAME } from '../constants';
 import { buildWorkflowFilters } from '../lib/workflow_filters';
@@ -107,10 +108,20 @@ export class WorkflowRepository {
           : undefined;
       const managedVersion =
         typeof source.managedVersion === 'number' ? source.managedVersion : undefined;
+      const managedTemplateValues =
+        source.managedTemplateValues && typeof source.managedTemplateValues === 'object'
+          ? (source.managedTemplateValues as Record<string, unknown>)
+          : undefined;
       const workflowUid = typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
       return {
         id: workflowId,
         ...(source.owner_id ? { owner_id: source.owner_id as string } : {}),
+        ...(source.run_as_owner
+          ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) }
+          : {}),
+        ...(typeof source.run_as_activation_id === 'string'
+          ? { run_as_activation_id: source.run_as_activation_id }
+          : {}),
         ...(accessControl ? { access_control: accessControl } : {}),
         name: source.name as string,
         description: source.description as string | undefined,
@@ -129,6 +140,7 @@ export class WorkflowRepository {
         ...(billable !== undefined ? { billable } : {}),
         ...(originManagedWorkflowId !== undefined ? { originManagedWorkflowId } : {}),
         ...(managedVersion !== undefined ? { managedVersion } : {}),
+        ...(managedTemplateValues !== undefined ? { managedTemplateValues } : {}),
         ...parseTemplateOriginFields(source),
         ...(workflowUid !== undefined ? { workflowUid } : {}),
         ...pickWorkflowDocumentVersion(source),
@@ -169,6 +181,22 @@ export class WorkflowRepository {
       });
       const source = response._source;
       return source?.spaceId === spaceId && source.enabled === true && !source.deleted_at;
+    } catch (error) {
+      if (error.statusCode === 404) return false;
+      throw error;
+    }
+  }
+
+  /** Whether the workflow is stored in the global space. Reads from the translog. */
+  async isGlobalWorkflowRealtime(workflowId: string): Promise<boolean> {
+    try {
+      const response = await this.options.esClient.get<{ spaceId?: string }>({
+        index: this.options.indexName,
+        id: workflowId,
+        _source_includes: ['spaceId'],
+        realtime: true,
+      });
+      return response._source?.spaceId === GLOBAL_WORKFLOW_SPACE_ID;
     } catch (error) {
       if (error.statusCode === 404) return false;
       throw error;
@@ -487,6 +515,7 @@ export class WorkflowRepository {
       'templateVersion',
       'templateOrigin',
       'workflowUid',
+      'run_as_owner',
       'version',
     ];
 
@@ -545,6 +574,9 @@ export class WorkflowRepository {
 
       return allHits.map(({ _id, _source: source }) => ({
         id: _id,
+        ...(source.run_as_owner
+          ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) }
+          : {}),
         name: source.name as string,
         description: source.description as string | undefined,
         enabled: source.enabled as boolean,

@@ -10,7 +10,10 @@ import {
   OBSERVABILITY_OWNER,
   SECURITY_SOLUTION_OWNER,
 } from '../../common/constants';
-import { assertCanStoreExtractObservables } from './assert_can_store_extract_observables';
+import {
+  assertCanStoreExtractObservables,
+  assertCanStoreObservableTypeSettings,
+} from './assert_can_store_extract_observables';
 
 describe('assertCanStoreExtractObservables', () => {
   it.each([[GENERAL_CASES_OWNER], [OBSERVABILITY_OWNER]])(
@@ -65,4 +68,46 @@ describe('assertCanStoreExtractObservables', () => {
       ).not.toThrow();
     }
   );
+});
+
+describe('assertCanStoreObservableTypeSettings', () => {
+  const observableTypeSettings = [{ key: 'observable-type-ipv4' }];
+
+  it.each([[GENERAL_CASES_OWNER], [OBSERVABILITY_OWNER]])(
+    'throws a 400 when settings are stored for the %s owner',
+    (owner) => {
+      expect.assertions(3);
+
+      try {
+        assertCanStoreObservableTypeSettings({ owner, observableTypeSettings });
+      } catch (error) {
+        expect(error.isBoom).toBe(true);
+        expect(error.output.statusCode).toBe(400);
+        expect(error.message).toBe(
+          `Setting observableTypeSettings is not allowed for the "${owner}" owner. Only owners that support automatic observable extraction can set it.`
+        );
+      }
+    }
+  );
+
+  it.each([[GENERAL_CASES_OWNER], [OBSERVABILITY_OWNER]])(
+    'does not throw for an empty or undefined value for the %s owner',
+    (owner) => {
+      expect(() =>
+        assertCanStoreObservableTypeSettings({ owner, observableTypeSettings: [] })
+      ).not.toThrow();
+      expect(() =>
+        assertCanStoreObservableTypeSettings({ owner, observableTypeSettings: undefined })
+      ).not.toThrow();
+    }
+  );
+
+  it('does not throw for the Security owner', () => {
+    expect(() =>
+      assertCanStoreObservableTypeSettings({
+        owner: SECURITY_SOLUTION_OWNER,
+        observableTypeSettings,
+      })
+    ).not.toThrow();
+  });
 });

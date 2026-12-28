@@ -14,6 +14,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { escapeRegExp } from 'lodash';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
   SESSIONS_INDEX_PATTERN,
   SESSIONS_SOURCE_INDICES,
@@ -46,7 +47,11 @@ export const getMissingSessionsPrivileges = async (
     index: [
       { names: [...SESSIONS_SOURCE_INDICES], privileges: [...REQUIRED_SOURCE_INDEX_PRIVILEGES] },
       {
-        names: [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN],
+        names: [
+          SESSIONS_INDEX_PATTERN,
+          MOBILE_SESSIONS_INDEX_PATTERN,
+          MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+        ],
         privileges: [...REQUIRED_DEST_INDEX_PRIVILEGES],
       },
     ],

@@ -7,10 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import React from 'react';
 import { ControlValuesSource, DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
-import { waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 
 import { coreServices, dataViewsService } from '../../../services/kibana_services';
 import { getMockedFinalizeApi } from '../../mocks/control_mocks';
@@ -144,6 +145,30 @@ describe('Options List Control Api', () => {
       await new Promise((r) => setTimeout(r, 10));
       expect(apiReturned).toBe(true);
       dataviewDelayPromise = undefined;
+    });
+  });
+
+  describe('when the state has no title', () => {
+    const buildWithoutTitle = () =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+        } as OptionsListDSLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: {},
+      });
+
+    test('renders the control, titled with the field label', async () => {
+      const { api, Component } = await buildWithoutTitle();
+      const { findByTestId, findByText } = render(<Component />);
+
+      await findByTestId(`optionsList-control-${uuid}`);
+      expect(api.title$.value).toBeUndefined();
+      await findByText('My field name');
     });
   });
 

@@ -13,6 +13,7 @@
   ],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/core-http-browser",
     "@kbn/lock-manager",
     "@kbn/actions-plugin",
     "@kbn/spaces-plugin",
@@ -89,6 +90,7 @@
     "@kbn/cps-utils",
     "@kbn/core-saved-objects-common",
     "@kbn/workflows-extensions",
+    "@kbn/response-ops-scheduling-types",
     "@kbn/kibana-utils-server",
     "@kbn/kibana-utils-common",
   ],

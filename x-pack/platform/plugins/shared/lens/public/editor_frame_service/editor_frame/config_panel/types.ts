@@ -32,7 +32,7 @@ export interface TextBasedQueryState {
   isQueryPendingSubmit: boolean;
 }
 
-export interface LensConfigPanelBaseProps {
+interface LensConfigPanelBaseProps {
   framePublicAPI: FramePublicAPI;
   core: DatasourceDimensionEditorProps['core'];
   data: DataPublicPluginStart;
@@ -103,9 +103,4 @@ export interface LayerPanelProps extends LensConfigPanelBaseProps {
     visualizationId?: string;
   }) => void;
   displayLayerSettings: boolean;
-}
-
-export interface LayerDatasourceDropProps {
-  state: unknown;
-  setState: (newState: unknown) => void;
 }

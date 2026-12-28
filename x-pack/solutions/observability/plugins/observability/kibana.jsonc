@@ -72,7 +72,6 @@
       "fleet",
       "logsShared",
       "kibanaReact",
-      "kibanaUtils",
       "significantEvents",
       "stackAlerts",
       "observabilityAgentBuilder",

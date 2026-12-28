@@ -46,6 +46,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/significant-events-schema'
   - '@kbn/nightshift-ai'
+  - '@kbn/search-inference-endpoints'
   - '@kbn/nightshift-shared'
   - '@kbn/nightshift-sources-plugin'
   - '@kbn/agent-builder-server'
@@ -94,6 +95,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/evals'
   - '@kbn/dev-cli-errors'
+  - '@kbn/dev-utils'
   - '@kbn/repo-info'
   - '@kbn/setup-node-env'
   - '@kbn/user-profile-components'
@@ -102,6 +104,8 @@ tags:
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
@@ -114,4 +118,8 @@ fileGroups:
     - scripts/**/*
     - test/scout*/**/*
     - '!target/**/*'
+  default:
+    - '**/*'
+    - '!AGENTS.md'
+    - '!.agents/skills/**/*'
 tasks: {}

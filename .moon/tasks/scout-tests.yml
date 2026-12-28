@@ -7,12 +7,21 @@ inheritedBy:
 fileGroups:
   scoutConfigs:
     - '**/test/scout*/**/*playwright.config.ts'
+  # Scout discovers configs only under an `api` or `ui` category directory; these mirror
+  # SCOUT_CONFIG_PATH_GLOB and SCOUT_TEST_CATEGORIES in @kbn/scout-info.
+  scoutApiConfigs:
+    - '**/test/scout*/api/*playwright.config.ts'
+    - '**/test/scout*/*/api/*playwright.config.ts'
+  scoutUiConfigs:
+    - '**/test/scout*/ui/*playwright.config.ts'
+    - '**/test/scout*/*/ui/*playwright.config.ts'
 
 tasks:
-  scoutConfigs:
+  # UI configs follow the full runtime graph, including browser-only packages.
+  scoutUiConfigs:
     command: noop
     args:
-      - '@files(scoutConfigs)'
+      - '@files(scoutUiConfigs)'
     tags:
       - scout-tests
     deps:
@@ -29,8 +38,23 @@ tasks:
       - '!**/jest.config.{js,cjs,json}'
       - '!**/jest.integration.config.{js,cjs,json}'
       - '!**/integration_tests*/**/*'
+      - '!test/scout*/**/.meta/{api,ui}/*.json'
       - '!test/{functional,ftr}/**/*'
       - '@group(scoutConfigs)'
       - '@group(scoutGlobals)'
     options:
       runFromWorkspaceRoot: true
+
+  # API configs skip JavaScript and TypeScript source from shared-browser packages.
+  scoutApiConfigs:
+    extends: scoutUiConfigs
+    args:
+      - '@files(scoutApiConfigs)'
+    deps:
+      - target: '~:scout-api-source-upstream'
+        cacheStrategy: hash
+      - target: '@kbn/scout:scout-api-source-upstream'
+        cacheStrategy: hash
+    options:
+      mergeArgs: replace
+      mergeDeps: replace

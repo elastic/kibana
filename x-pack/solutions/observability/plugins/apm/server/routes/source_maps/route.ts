@@ -40,6 +40,7 @@ function throwNotImplementedIfSourceMapNotAvailable(featureFlags: ApmFeatureFlag
 
 const listSourceMapRoute = createApmServerRoute({
   endpoint: routeDefinitions.sourceMaps.list.endpoint,
+  options: { spaceIsolated: false },
   params: routeDefinitions.sourceMaps.list.params,
   security: { authz: { requiredPrivileges: ['apm'] } },
   async handler({
@@ -101,6 +102,7 @@ const uploadSourceMapRoute = createApmServerRoute({
   endpoint: 'POST /api/apm/sourcemaps 2023-10-31',
   params: uploadSourceMapParams,
   options: {
+    spaceIsolated: false,
     body: { accepts: ['multipart/form-data'] },
   },
   security: {
@@ -174,6 +176,7 @@ const uploadSourceMapRoute = createApmServerRoute({
 
 const deleteSourceMapRoute = createApmServerRoute({
   endpoint: routeDefinitions.sourceMaps.delete.endpoint,
+  options: { spaceIsolated: false },
   params: routeDefinitions.sourceMaps.delete.params,
   security: {
     authz: {

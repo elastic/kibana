@@ -259,6 +259,7 @@ export const DocumentFlyout = memo(
               hit={hit}
               renderCellActions={renderCellActions}
               renderFlyoutLink={renderFlyoutLink}
+              flyoutType={FLYOUT_TYPE.DOCUMENT}
             />
           ) : isSecurityApp && selectedTabId === 'json' ? (
             <JsonTab hit={hit} isRulePreview={isRulePreview} />

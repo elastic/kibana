@@ -28,7 +28,7 @@ export const ruleDisabledTriggerCommonDefinition: CommonTriggerDefinition<
       'xpack.alertingV2.workflowTriggers.ruleDisabled.documentation.details',
       {
         defaultMessage:
-          'Emitted when a rule transitions to disabled. The payload includes event.rule with ruleId, spaceId, and tags.',
+          'Emitted when a rule transitions to disabled. The payload includes event.rule with ruleId, spaceId, version, and tags.',
       }
     ),
     examples: [

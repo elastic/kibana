@@ -8,7 +8,7 @@
 import { expect } from '@kbn/scout/ui';
 import { escapeRegExp } from 'lodash';
 import { getBoostTestData } from '../../common/boost_test_data';
-import { SEARCH_BOOST_READ_ROLE } from '../../common/roles';
+import { SEARCH_BOOST_READ_ROLE, SEARCH_BOOST_READ_WITHOUT_INDICES_ROLE } from '../../common/roles';
 import { test } from '../fixtures';
 
 const testData = getBoostTestData('scout-ui');
@@ -46,6 +46,22 @@ test.describe('Search boost rules and profiles', { tag: ['@local-serverless-vect
       const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
       expect(violations).toStrictEqual([]);
     });
+  });
+
+  test('shows what each rule applies to without index privileges', async ({
+    browserAuth,
+    pageObjects,
+  }) => {
+    const { searchBoost } = pageObjects;
+    await browserAuth.loginWithCustomRole(SEARCH_BOOST_READ_WITHOUT_INDICES_ROLE);
+    await searchBoost.gotoTab('rules');
+    await searchBoost.search(testData.namespace);
+    const { rulesTable } = searchBoost;
+
+    await expect(searchBoost.row(rulesTable, testData.patternRule)).toContainText('2 indices');
+    await expect(searchBoost.row(rulesTable, testData.dataStreamsRule)).toContainText(
+      '1 data stream'
+    );
   });
 
   test('shows the boost profiles and opens the rules using one', async ({ page, pageObjects }) => {

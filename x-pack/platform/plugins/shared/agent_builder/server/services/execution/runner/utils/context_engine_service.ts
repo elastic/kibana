@@ -7,7 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/logging';
-import type { ContextEngineService } from '@kbn/agent-builder-server/runner';
+import type { ContextEngineService, RecallSource } from '@kbn/agent-builder-server/runner';
 import {
   AiIndexNotFoundError,
   AiIndexWriteForbiddenError,
@@ -19,9 +19,10 @@ import {
   type ContextEnginePluginStart,
 } from '@kbn/context-engine-plugin/server';
 import {
-  MAX_RECALL_TOKEN_BUDGET,
+  DEFAULT_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
   type ForgetSessionMemoryResult,
+  type RecallIncludeEntry,
 } from '@kbn/context-engine-common';
 
 export const UNEXPECTED_ERROR_MESSAGE =
@@ -40,6 +41,15 @@ const KNOWN_ERRORS = [
 
 const isKnownError = (error: unknown): boolean =>
   KNOWN_ERRORS.some((KnownError) => error instanceof KnownError);
+
+const DEFAULT_RECALL_SOURCES: RecallSource[] = ['ai_indices'];
+
+const toRecallInclude = (sources: RecallSource[], aiIndexIds: string[]): RecallIncludeEntry[] =>
+  sources.flatMap((source) =>
+    source === 'ai_indices'
+      ? aiIndexIds.map((id) => `${RECALL_AI_INDEX_PREFIX}${id}` as const)
+      : [source]
+  );
 
 type ContextEngineOperation = Exclude<keyof ContextEngineService, 'isAvailable'>;
 
@@ -88,17 +98,15 @@ export const createContextEngineService = ({
 
   return {
     isAvailable: () => contextEngine !== undefined,
-    recall: ({ query, aiIndexIds }) =>
+    recall: ({ query, aiIndexIds, include = DEFAULT_RECALL_SOURCES, sessionIds }) =>
       callContextEngine({
         operation: 'recall',
         call: async (plugin) => {
           const { results } = await plugin.getRecallClient(request).recall({
             query,
-            include: [
-              ...aiIndexIds.map((id) => `${RECALL_AI_INDEX_PREFIX}${id}` as const),
-              'session_memory',
-            ],
-            tokenBudget: MAX_RECALL_TOKEN_BUDGET,
+            include: toRecallInclude(include, aiIndexIds),
+            ...(sessionIds !== undefined ? { sessionIds } : {}),
+            tokenBudget: DEFAULT_RECALL_TOKEN_BUDGET,
           });
           return results;
         },

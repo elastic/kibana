@@ -8,7 +8,11 @@
  */
 
 import { SavedObjectsFinderPublicPlugin } from './plugin';
-export type { SavedObjectMetaData, SavedObjectFinderProps } from './finder';
-export { SavedObjectFinder, getSavedObjectFinder } from './finder';
+export type {
+  SavedObjectMetaData,
+  SavedObjectFinderProps,
+  SavedObjectFinderFindItems,
+} from './finder';
+export { SavedObjectFinder } from './finder';
 
 export const plugin = () => new SavedObjectsFinderPublicPlugin();

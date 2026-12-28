@@ -27,7 +27,7 @@ export type ColumnConfigWithIndex = DatatableColumnConfig['columns'][number] & {
 // Utility functions
 // -----------------------------
 
-export const getBadgeLabel = (value: unknown) =>
+const getBadgeLabel = (value: unknown) =>
   i18n.translate('xpack.lens.table.dynamicColoring.badge.filterLabel', {
     defaultMessage: 'Filter by value: {value}',
     values: { value: String(value) },

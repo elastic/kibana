@@ -1,0 +1,97 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query"
+      }
+    ]
+  },
+  "getAlert": {
+    "input": [
+      {
+        "alertActiveId": 33
+      },
+      {
+        "alertObjectId": 1
+      }
+    ],
+    "queries": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query"
+      }
+    ]
+  },
+  "getNode": {
+    "input": [
+      {
+        "nodeId": 2
+      },
+      {
+        "ipAddress": "10.0.0.6"
+      },
+      {
+        "caption": "sw-trial"
+      }
+    ],
+    "queries": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query"
+      }
+    ],
+    "responses": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query",
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "NodeID": 2,
+              "Caption": "sw-trial",
+              "IPAddress": "10.0.0.6",
+              "Uri": "swis://orion.example.com/Orion/Orion.Nodes/NodeID=2"
+            }
+          ],
+          "totalRows": 1
+        }
+      }
+    ],
+    "responseChecks": {
+      "boundary": "getNode looks up one node: when its IP address or name matches more than one node, it fails on purpose and points to searchNodes, and the boundary sample has the most rows the query schema allows."
+    }
+  },
+  "listActiveAlerts": {
+    "queries": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query"
+      }
+    ]
+  },
+  "query": {
+    "queries": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query"
+      }
+    ]
+  },
+  "searchNodes": {
+    "queries": [
+      {
+        "source": "swis",
+        "method": "POST",
+        "path": "/Query"
+      }
+    ]
+  }
+}

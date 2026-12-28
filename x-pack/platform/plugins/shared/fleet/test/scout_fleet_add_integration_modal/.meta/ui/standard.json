@@ -1,5 +1,5 @@
 {
-  "sha1": "956cae0042e47015065f8604ba35b05a918c23a1",
+  "sha1": "e4c385e60f3572fa3446d646eaa3305e18e98587",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/add_integration_modal.spec.ts",
-        "line": 60,
-        "column": 5
+        "line": 17,
+        "column": 52
       }
     },
     {
@@ -26,8 +26,47 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/add_integration_modal.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 40,
+        "column": 11
+      }
+    },
+    {
+      "id": "e9c8a0114ff2d4c-53f0ac32157d10a",
+      "title": "Fleet Add integration modal in the Integrations page header closes without changing the page URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/integrations_header_host.spec.ts",
+        "line": 21,
+        "column": 13
+      }
+    },
+    {
+      "id": "e9c8a0114ff2d4c-98ba3b581a16635",
+      "title": "Fleet Add integration modal in the Integrations page header opens the add integration page for the selected integration",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/integrations_header_host.spec.ts",
+        "line": 31,
+        "column": 13
+      }
+    },
+    {
+      "id": "e9c8a0114ff2d4c-10ca85b7b7fe37b",
+      "title": "Fleet Add integration modal in the Integrations page header opens the overview page of a package without an add integration flow",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/integrations_header_host.spec.ts",
+        "line": 39,
+        "column": 93
       }
     }
   ]

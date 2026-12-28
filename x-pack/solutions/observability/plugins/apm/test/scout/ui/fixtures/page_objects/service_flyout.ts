@@ -29,6 +29,10 @@ export class ServiceFlyoutPage {
     this.apmCharts = page.testSubj.locator('serviceFlyoutApmCharts');
   }
 
+  getTransactionName(name: string): Locator {
+    return this.transactionsSection.getByText(name, { exact: true });
+  }
+
   getChartLocator(id: string): Locator {
     return this.page.testSubj.locator(`serviceFlyoutLensChart-${id}`);
   }

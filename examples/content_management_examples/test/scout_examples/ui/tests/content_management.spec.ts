@@ -86,7 +86,6 @@ test.describe('Content Management Examples', { tag: ['@local-stateful-classic'] 
       'kibana_sample_data_flights',
       '[Flights] Airport Connections (Hover Over Airport)',
       '[Flights] Departures Count Map',
-      '[Flights] Origin Time Delayed',
       '[Flights] Flight Log',
     ];
 
@@ -118,7 +117,6 @@ test.describe('Content Management Examples', { tag: ['@local-stateful-classic'] 
       'Kibana Sample Data Flights',
       '[Flights] Airport Connections (Hover Over Airport)',
       '[Flights] Departures Count Map',
-      '[Flights] Origin Time Delayed',
       '[Flights] Flight Log',
     ];
 

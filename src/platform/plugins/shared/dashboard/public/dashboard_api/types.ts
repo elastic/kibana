@@ -18,6 +18,7 @@ import type { GridLayoutData } from '@kbn/grid-layout';
 import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type {
   CanExpandPanels,
+  CanForceRefresh,
   CanIndicateRelatedChildren,
   CanPinPanels,
   CanSelectPanels,
@@ -37,6 +38,7 @@ import type {
   PublishesHideBorder,
   PublishesProjectRouting,
   PublishesReload,
+  PublishesResolvedTimeRange,
   PublishesSavedObjectId,
   PublishesSearchSession,
   PublishesSettings,
@@ -167,6 +169,7 @@ export interface DashboardCreationOptions {
  * This type combines multiple capability interfaces to provide full dashboard functionality.
  */
 export type DashboardApi = CanExpandPanels &
+  CanForceRefresh &
   CanIndicateRelatedChildren &
   CanPinPanels &
   CanSelectPanels &
@@ -184,6 +187,7 @@ export type DashboardApi = CanExpandPanels &
   PublishesHideBorder &
   Pick<PublishesTitle, 'title$' | 'hideTitle$'> &
   PublishesReload &
+  PublishesResolvedTimeRange &
   PublishesSavedObjectId &
   PublishesESQLVariables &
   PublishesSearchSession &
@@ -210,7 +214,6 @@ export type DashboardApi = CanExpandPanels &
     fullScreenMode$: PublishingSubject<boolean>;
     focusedPanelId$: PublishingSubject<string | undefined>;
     setFocusedPanelId: (id: string | undefined) => void;
-    forceRefresh: () => void;
     getSettings: () => DashboardSettings;
     getSerializedState: () => {
       attributes: DashboardState;
@@ -302,6 +305,8 @@ export type DashboardInternalApi = ReturnType<
     /** IDs of the pinned panels that are required to output a filter; `undefined` until every pinned panel has mounted */
     requiredChildIds$: PublishingSubject<string[] | undefined>;
     publishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
+    /** When the replayed session's responses were fetched; undefined unless the load is a replay. */
+    replayCacheLastFetched$: BehaviorSubject<string | undefined>;
     unpublishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
     publishVariables: () => void;
   };

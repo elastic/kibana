@@ -61,5 +61,4 @@ export { visualizeFieldAction } from './trigger_actions/visualize_field_actions'
 
 export { deserializeState } from './react_embeddable/helper';
 export * from './react_embeddable/lens_embeddable';
-export { createOpenInDiscoverAction } from './trigger_actions/open_in_discover_action';
 export { getDiscoverDrilldown } from './drilldowns/get_discover_drilldown';

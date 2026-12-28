@@ -118,18 +118,19 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
     workflowExecutionState = {
       getWorkflowExecution: jest.fn().mockReturnValue(workflowExecution),
-      updateWorkflowExecution: jest.fn(),
+      updateWorkflowExecution: jest.fn((update: Partial<EsWorkflowExecution>) => ({
+        ...workflowExecutionState.getWorkflowExecution(),
+        ...update,
+      })),
       getStepExecution: jest.fn(),
       getLatestStepExecution: jest.fn(),
       getStepExecutionsByStepId: jest.fn(),
       getAllStepExecutions: jest.fn().mockReturnValue([]),
       getDataSetStepExecutions: jest.fn().mockReturnValue([]),
       getDataSetStepExecutionCount: jest.fn().mockReturnValue(0),
-      getStepIoVersion: jest.fn().mockReturnValue(0),
       upsertStep: jest.fn(),
       load: jest.fn().mockResolvedValue(undefined),
-      flushWorkflowDoc: jest.fn().mockResolvedValue(undefined),
-      flushStepChanges: jest.fn().mockResolvedValue(undefined),
+      flushWorkflowAndSteps: jest.fn().mockResolvedValue(undefined),
     } as unknown as WorkflowExecutionState;
 
     const topologicalOrder = ['node1', 'node2', 'node3'];
@@ -176,6 +177,7 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
     stepIoService = {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
+      flush: jest.fn().mockResolvedValue(undefined),
     } as unknown as StepIoService;
 
     underTest = new WorkflowExecutionRuntimeManager({
@@ -306,6 +308,8 @@ describe('WorkflowExecutionRuntimeManager', () => {
         })
       );
       expect(underTest.getWorkflowExecutionStatus()).toBe(ExecutionStatus.RUNNING);
+      expect(stepIoService.flush).not.toHaveBeenCalled();
+      expect(workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
     });
 
     it('should log workflow start', async () => {
@@ -937,10 +941,13 @@ describe('WorkflowExecutionRuntimeManager', () => {
   });
 
   describe('setWorkflowOutputs', () => {
-    it('should update context with output', () => {
+    it('should update workflow execution context with output', () => {
       underTest.setWorkflowOutputs({ result: 'done' });
       expect(workflowExecutionState.updateWorkflowExecution).toHaveBeenCalledWith({
-        context: expect.objectContaining({ output: { result: 'done' } }),
+        context: {
+          ...(workflowExecution.context || {}),
+          output: { result: 'done' },
+        },
       });
     });
   });
@@ -1317,5 +1324,41 @@ describe('WorkflowExecutionRuntimeManager', () => {
         );
       }
     );
+
+    it('reports the execution error returned by updateWorkflowExecution in failure telemetry', async () => {
+      const analytics = analyticsServiceMock.createAnalyticsServiceStart();
+      const execution = {
+        ...workflowExecution,
+        workflowDefinition: { steps: [] } as Partial<WorkflowYaml> as WorkflowYaml,
+      };
+      (workflowExecutionState.getWorkflowExecution as jest.Mock).mockReturnValue(execution);
+      (workflowExecutionState.updateWorkflowExecution as jest.Mock).mockImplementation(
+        (update: Partial<EsWorkflowExecution>) => ({
+          ...execution,
+          ...update,
+          error: { type: 'Error', message: 'failed with [secrets.api_key]' },
+        })
+      );
+      underTest = new WorkflowExecutionRuntimeManager({
+        coreStart: fakeCoreStart as CoreStart,
+        dependencies: fakeContextDependencies,
+        stepIoService,
+        telemetryClient: new WorkflowExecutionTelemetryClient(analytics, loggerMock.create()),
+        workflowExecution: execution,
+        workflowExecutionCursor,
+        workflowExecutionState,
+        workflowLogger,
+      });
+      workflowExecutionCursor.captureError(new Error('failed with raw-secret-value'));
+
+      await underTest.saveState();
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        WorkflowExecutionTelemetryEventTypes.WorkflowExecutionFailed,
+        expect.objectContaining({
+          errorMessage: 'failed with [secrets.api_key]',
+        })
+      );
+    });
   });
 });

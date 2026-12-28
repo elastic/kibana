@@ -21,6 +21,7 @@ const connector = (id: string, name: string, actionTypeId: string): ConnectorIte
   isSystemAction: false,
   isConnectorTypeDeprecated: false,
   subActions: [],
+  chatCallable: true,
 });
 
 const ALL_CONNECTORS: ConnectorItem[] = [

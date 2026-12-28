@@ -32,10 +32,10 @@ Get Indicator
 :   Retrieve information about a specific indicator (IP, domain, hash, URL).  
     - **Indicator Type** (required): Type of indicator (IPv4, IPv6, domain, hostname, url, FileHash-MD5, FileHash-SHA1, FileHash-SHA256).  
     - **Indicator** (required): The indicator value to look up.  
-    - **Section** (optional): Specific section to retrieve.
+    - **Section** (optional): Specific section to retrieve (default `general`). IP addresses have `general`, `reputation`, `geo`, `malware`, `url_list`, and `passive_dns`; domains and hostnames have the same sections except `reputation`; URLs have `general` and `url_list`; file hashes have `general` and `analysis`.
 
 Search Pulses
-:   Search for threat pulses (threat intelligence reports).  
+:   Search all public threat pulses (threat intelligence reports), or list the pulses you subscribe to when no query is given.  
     - **Query** (optional): Search query string.  
     - **Page** (optional): Page number (default 1).  
     - **Limit** (optional): Results per page (1-100, default 20).

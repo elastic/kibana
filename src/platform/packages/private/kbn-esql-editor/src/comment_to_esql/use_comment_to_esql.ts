@@ -15,11 +15,11 @@ import { i18n } from '@kbn/i18n';
 import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
 import type { HttpStart, NotificationsStart } from '@kbn/core/public';
 import { AiReviewAction, type ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
+import type { ReviewHost } from './use_review_host';
 import { GENERATING_HINT_CLASS } from '../editor_ai.styles';
 import { useReplaceReview } from './use_replace_review';
 
 import { insertPendingPreview } from './preview_pending';
-import type { PreviewPendingRef } from './preview_pending';
 import {
   findTargetComment,
   insertGeneratedCode,
@@ -47,9 +47,7 @@ interface UseCommentToEsqlParams {
   // When set, generation auto-accepts: removes the comment line, keeps generated code, and calls this callback with the final query instead of showing the review UI.
   autoAcceptCallbackRef?: MutableRefObject<((finalQuery: string) => void) | undefined>;
   onAfterInsert?: () => void;
-  previewPendingRef?: PreviewPendingRef;
-  publishQuery: (query: string) => void;
-  dismissAllReviews: () => void;
+  host: ReviewHost;
 }
 
 export const useCommentToEsql = ({
@@ -63,10 +61,9 @@ export const useCommentToEsql = ({
   telemetryService,
   autoAcceptCallbackRef,
   onAfterInsert,
-  previewPendingRef,
-  publishQuery,
-  dismissAllReviews,
+  host,
 }: UseCommentToEsqlParams) => {
+  const { previewPendingRef, dismissAllReviews } = host;
   const { euiTheme } = useEuiTheme();
   // Aborts the in-flight nl_to_esql HTTP request when the user retriggers or accepts/rejects.
   const abortControllerRef = useRef<AbortController | undefined>(undefined);
@@ -133,8 +130,7 @@ export const useCommentToEsql = ({
       label: 'Reject generated code',
     },
     editSourceId: 'nl-to-esql',
-    previewPendingRef,
-    publishQuery,
+    host,
     onAfterAccept: ({ generatedLineStart, generatedLineEnd }, acceptedQuery) => {
       telemetryService?.trackCommentToEsqlReviewed({
         action: AiReviewAction.ACCEPT,

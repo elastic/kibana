@@ -12,8 +12,8 @@ import { act, render, screen } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { EditorFooter } from '.';
-import { EsqlEditorActionsProvider } from '../editor_actions_context';
-import { EsqlEditorActionsRegister } from '../editor_actions_register';
+import { EsqlEditorActionsProvider } from '../editor_actions/context';
+import { EsqlEditorActionsRegister } from '../editor_actions/register';
 
 jest.mock('./history_starred_queries', () => ({
   HistoryAndStarredQueriesTabs: () => null,

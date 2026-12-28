@@ -20,6 +20,7 @@ import { Storage } from '@kbn/kibana-utils-browser';
 import {
   registerESQLEditorAnalyticsEvents,
   type ESQLEditorTelemetryService,
+  type EsqlPluginStartBase,
 } from '@kbn/esql-editor';
 import type { InferencePublicStart } from '@kbn/inference-plugin/public';
 import {
@@ -53,13 +54,10 @@ export interface EsqlPluginSetup {
   registerViewEnricher(enricher: (views: EsqlView[]) => Promise<EsqlView[]>): void;
 }
 
-export interface EsqlPluginStart {
+export interface EsqlPluginStart extends EsqlPluginStartBase {
   variablesService: EsqlVariablesService;
-  isServerless: boolean;
   /** True when the optional inference plugin is available for NL / suggest-fix features. */
   isInferenceAvailable: boolean;
-  enrichSources: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
-  enrichViews: (views: EsqlView[]) => Promise<EsqlView[]>;
   /**
    * Lazily resolves the ES|QL editor telemetry service.
    */

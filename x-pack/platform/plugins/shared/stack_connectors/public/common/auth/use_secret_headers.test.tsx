@@ -66,6 +66,19 @@ describe('useSecretHeaders', () => {
     expect(getMock).toHaveBeenCalledWith('/internal/stack_connectors/connector1/secret_headers');
   });
 
+  it('encodes the connector id in the request path', async () => {
+    getMock.mockResolvedValue([]);
+    renderHook(() => useSecretHeaders('connector/../1', true), {
+      wrapper: customWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(getMock).toHaveBeenCalledWith(
+        '/internal/stack_connectors/connector%2F..%2F1/secret_headers'
+      );
+    });
+  });
+
   it('returns empty array if connectorId is undefined', async () => {
     const { result } = renderHook(() => useSecretHeaders(undefined, true), {
       wrapper: customWrapper(),

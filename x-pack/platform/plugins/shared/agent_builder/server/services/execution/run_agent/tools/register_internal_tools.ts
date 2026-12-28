@@ -28,7 +28,6 @@ import { createAskUserQuestionTool } from './ask_user_question';
 import { createReadFileTool } from './read_file';
 import { createListFilesTool } from './list_files';
 import { createBashTool } from './bash';
-import { createExecuteDynamicTool } from './execute_dynamic_tool';
 import { createRecallTool } from './recall';
 import { createRememberTool } from './remember';
 import { createForgetTool } from './forget';
@@ -40,7 +39,10 @@ import {
 } from './api';
 import { createSetConversationMetadataTool } from '../../../tools/builtin/set_conversation_metadata';
 import { builtinToolToExecutable } from '../utils/select_tools';
-import { getResolvedAiIndices } from '../utils/resolve_ai_index_catalog';
+import {
+  getMemoryWritableAiIndexIds,
+  getResolvedAiIndices,
+} from '../utils/resolve_ai_index_catalog';
 import type { BackgroundExecutionService } from '../background_execution_service';
 import type { SubagentTracker } from '../subagent_tracker';
 import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
@@ -231,7 +233,6 @@ export const registerInternalTools = async ({
       createLoadSkillTool({
         analyticsService,
         trackingService,
-        dynamicToolsEnabled: experimentalFeatures.dynamicTools,
       })
     );
   }
@@ -255,21 +256,21 @@ export const registerInternalTools = async ({
     );
   }
 
-  // recall — searches the AI indices the prompt lists (the agent's own that resolved for the
-  // caller) and the user's saved memories.
-  const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
-  if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
-    tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
-  }
-
   // The conversation of this run, not of a parent run. A transient sub-agent has none.
   const conversationId = parentConversationId;
 
-  // remember and forget — always offered together, for the resolved AI indices that take memories.
-  // Context Engine refuses a managed AI index, and a memory belongs to a conversation.
-  const rememberAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? [])
-    .filter(({ memoryEnabled }) => memoryEnabled)
-    .map(({ id }) => id);
+  // recall — searches the AI indices the prompt lists (the agent's own that resolved for the
+  // caller), and on request the user's past conversations and saved memories.
+  const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
+  if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
+    tools.push(
+      createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds, sessionId: conversationId })
+    );
+  }
+
+  // remember and forget — always offered together, for the resolved AI indices the caller can write
+  // memories to. A memory belongs to a conversation.
+  const rememberAiIndexIds = getMemoryWritableAiIndexIds(aiIndexCatalog ?? []);
   if (memoryToolsEnabled && rememberAiIndexIds.length > 0 && conversationId) {
     tools.push(
       createRememberTool({
@@ -283,13 +284,10 @@ export const registerInternalTools = async ({
 
   await toolManager.addTools({
     type: ToolManagerToolType.executable,
-    tools: [
-      ...tools.map((tool) => ({
-        ...builtinToolToExecutable({ tool, runner: runner as ScopedRunner }),
-        origin: ToolOrigin.internal,
-      })),
-      ...(experimentalFeatures.dynamicTools ? [createExecuteDynamicTool({ toolManager })] : []),
-    ],
+    tools: tools.map((tool) => ({
+      ...builtinToolToExecutable({ tool, runner: runner as ScopedRunner }),
+      origin: ToolOrigin.internal,
+    })),
     logger,
   });
 };

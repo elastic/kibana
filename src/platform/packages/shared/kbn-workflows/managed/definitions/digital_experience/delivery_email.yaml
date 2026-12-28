@@ -6,5 +6,4 @@
       to: __EMAIL_RECIPIENTS__
       subject: '{{ consts.email_subject }}'
       message: '{{ steps.scorecard.output.summary }}'
-      attachments:
-        - ${{ steps.scorecard_pdf.output }}
+      attachments: ${{ steps.scorecard_pdf.output.attachments }}

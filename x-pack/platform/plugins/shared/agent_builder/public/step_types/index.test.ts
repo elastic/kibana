@@ -14,6 +14,7 @@ const GA_STEP_IDS = [
   'ai.conversation.metadata.patch',
   'ai.conversation.add_event',
   'ai.conversation.add_user_message',
+  'ai.conversation.create_thread',
   'ai.attachment.add',
   'ai.attachment.update',
   'ai.attachment.delete',

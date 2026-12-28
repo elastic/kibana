@@ -14,7 +14,7 @@ import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import type { EditorFrameStartPlugins } from './service';
 
-export type MockedStartDependencies = Omit<EditorFrameStartPlugins, 'expressions'> & {
+type MockedStartDependencies = Omit<EditorFrameStartPlugins, 'expressions'> & {
   expressions: jest.Mocked<ExpressionsStart>;
 };
 

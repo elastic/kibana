@@ -60,9 +60,47 @@ export class DatastreamInitializer implements IResourceInitializer {
     };
 
     await this.initializeDataStream(dataStreamDefinition);
+
+    if (await this.isDeployedTemplateNewer()) {
+      return;
+    }
+
     await this.updateExistingIndicesFinalPipeline();
     await this.updateDataStreamLifecycle();
     await this.updateExistingIndicesReplicaSettings();
+  }
+
+  /**
+   * Whether a Kibana on a newer version installed the index template. The writes that follow are
+   * not versioned by Elasticsearch, so an older Kibana skips them to avoid reverting the newer
+   * definitions during a rolling upgrade or after a rollback.
+   */
+  private async isDeployedTemplateNewer(): Promise<boolean> {
+    const { dataStreamName, version } = this.resourceDefinition;
+    const deployedVersion = await this.getDeployedTemplateVersion(dataStreamName);
+    if (deployedVersion === undefined || deployedVersion <= version) {
+      return false;
+    }
+
+    this.logger.debug(
+      `Index template ${dataStreamName} v${deployedVersion} is newer than v${version}, skipping the lifecycle and index settings updates.`
+    );
+    return true;
+  }
+
+  private async getDeployedTemplateVersion(name: string): Promise<number | undefined> {
+    try {
+      const { index_templates: indexTemplates } = await this.esClient.indices.getIndexTemplate({
+        name,
+      });
+      const deployedVersion = indexTemplates[0]?.index_template._meta?.version;
+      return typeof deployedVersion === 'number' ? deployedVersion : undefined;
+    } catch (error) {
+      if (isResponseError(error) && error.statusCode === 404) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   private async initializeDataStream(

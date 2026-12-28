@@ -35,11 +35,10 @@ import type {
  * Any other keys in the source are dropped.
  * Sources not owned by maps are returned as provided.
  */
-export function transformSourceOut(source: {
-  type: string;
-  [key: string]: unknown;
-}): SourceDescriptor {
-  switch (source.type) {
+export function transformSourceOut(
+  source: { type: string; [key: string]: unknown } | undefined
+): SourceDescriptor | undefined {
+  switch (source?.type) {
     case SOURCE_TYPES.EMS_FILE:
       return transformEMSFileSourceOut(source as MaybeLegacyCamelCased<EMSFileSourceDescriptor>);
     case SOURCE_TYPES.EMS_TMS:
@@ -76,7 +75,7 @@ export function transformSourceOut(source: {
       return transformESTermSourceOut(source as MaybeLegacyCamelCased<ESTermSourceDescriptor>);
     default:
       // sources from source registry
-      return source as SourceDescriptor;
+      return source as SourceDescriptor | undefined;
   }
 }
 

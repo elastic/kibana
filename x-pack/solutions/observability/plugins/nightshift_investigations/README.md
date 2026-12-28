@@ -15,6 +15,7 @@ node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/se
 It needs only dev Vault access. It writes a managed block to `config/kibana.dev.yml`, binds the
 default space to the Nightshift service accounts, saves the ORCA connector on the investigator, and
 gives the space the ORCA evals' source code context with the `github.com` egress it needs.
+It also runs the Relay dev container (needs Docker; `--skip-relay` opts out) and points Kibana at it, then connects the stub's Slack workspace and binds `#general`.
 `--remove` undoes it. See the
 [`nightshift-local-dev` skill](.agents/skills/nightshift-local-dev/SKILL.md) for
 what it changes, running ORCA questions, troubleshooting and rotating the shared credential.
@@ -266,6 +267,20 @@ Setups of one space run one after another. `_enable` is idempotent: running it a
 
 A space counts as set up when its entry point is installed, enabled and bound to an account; that account is the space's agent account, and every other bound workflow has to run as it too. Each space keeps its own ids, so spaces are set up independently. `_disable` unbinds the investigation and assistant agents and uninstalls the space's bound workflows, and keeps the accounts, which other spaces share. The agents go first, so a space never reads as removed while its agents still run as the account. Because Agent Builder refuses every binding change while service accounts are off, `_disable` refuses with 400 in that state whenever the agent is installed, and uninstalls nothing; a space whose agent was never installed is torn down normally.
 
+### Spaces other than the default (`nightshift.multiSpace.enabled`)
+
+Nightshift is set up and runs in the default space only, unless the `nightshift.multiSpace.enabled` feature flag is on. With it off, writes in another space answer 400, except the ones that take a space down.
+
+Turning the flag off is not a kill switch: it tears nothing down. A space set up while it was on keeps its bound workflows, scheduled automations and Significant Events workflows enabled, and each of their runs fails with 400 until the space is taken down. Take every non-default space down before turning the flag off:
+
+```
+POST /s/<space>/internal/significant_events/maintenance/_pause           # stops scheduled discovery and continuous onboarding
+DELETE /s/<space>/internal/nightshift/sources/{sourceId}                 # per source, retires its rules and knowledge indicators
+POST /s/<space>/internal/nightshift/investigations/service_account/_disable
+```
+
+These stay allowed in every space, as does removing a source while the flag is off.
+
 ### What setup changes
 
 - Starting an investigation, automatic significant-event investigations, and the investigation agent's Agent Builder availability require `xpack.security.serviceAccounts.enabled` and the space's bound entry point.
@@ -377,6 +392,8 @@ Investigation starts can include up to 5 `notificationDestinations`. Each uses t
 
 Slack is the currently supported notification type. It accepts `params: { channel, thread_ts? }`: `channel` must contain 1–500 characters and `thread_ts` at most 100. `thread_ts` is the parent message ID used for thread replies. Channel-mode Slack automations require a destination.
 
+Automation run details show the recorded Slack delivery outcome for each destination, including the phase and time. A destination that needs reconnecting includes instructions to connect it in Slack settings. The investigation overview shows a dismissible callout if the latest findings delivery to any destination failed. When Nightshift can identify the originating automation run, **View details** opens that run. For replies handled separately by the Slack thread workflow, a failed final post appears in that workflow's execution history.
+
 The automation UI's Channel action uses the Elastic Slack app by default. A saved connector can be supplied through `completion.connectorId`; editing or cloning the automation preserves that selection. Removing the Slack action clears its action and destination and removes notification destinations from the regenerated workflow. Direct-message actions and Slack-source thread actions remain separate follow-up work.
 
 ```json
@@ -449,11 +466,13 @@ unchanged; consolidating it with investigation-owned notifications remains follo
 
 ## Unexpected termination reconciliation
 
-Nightshift installs `system-nightshift-investigation-failure-sweep-<spaceId>` when the space is
-onboarded or an investigation is created. The managed copy is enabled using the caller's normal
-Workflows scheduling authorization and retains that scheduler identity. Installation failure is
-logged without failing investigation creation; a subsequent enable/start attempts setup again.
-Existing spaces acquire the sweep on their next onboarding enable or investigation creation.
+Enabling Nightshift in a space installs `system-nightshift-investigation-failure-sweep-bound-<spaceId>`
+with the other bound workflows, so it runs as the agent service account and a failed install fails
+the enable. A space enabled before the sweep was bound keeps the earlier per-space copy,
+`system-nightshift-investigation-failure-sweep-<spaceId>`, which runs as the user who enabled it. Kibana
+removes that copy at startup, and starting an investigation installs it again while the space has no
+bound sweep. Settings shows a warning in such a space until an administrator with `manage_security`
+enables Nightshift again, which installs the bound sweep and removes the earlier copy.
 
 The sweep runs every five minutes with a four-minute workflow timeout and drops overlapping runs.
 This budget covers execution reads, context persistence, and notifications; the sweep never invokes

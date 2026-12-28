@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, SavedObjectsAuditScope } from '@kbn/core/server';
 import type {
   CoreScopedOlsService,
   OlsFilterVisibleParams,
@@ -124,12 +124,32 @@ const getDecisionWithoutOls = (policy: AccessPolicy, acl: StoredAcl | undefined)
 });
 
 /**
+ * How an object-level security (OLS) check writes its audit events.
+ */
+export interface OlsAuditOptions {
+  /**
+   * The audit scope of the Saved Objects repository call that the check is part of. When it is
+   * set, each event is held in the scope and written when the repository commits it, after the
+   * events of the security extension. Otherwise each event is written at once.
+   */
+  auditScope?: SavedObjectsAuditScope;
+}
+
+/**
  * Object-level security (OLS) for one request, as code in the Security plugin uses it. Core gives
  * other plugins only the {@link CoreScopedOlsService} part of it.
  */
 export interface ScopedOlsServiceContract extends CoreScopedOlsService {
   /** @returns `true` when OLS is enforced. */
   isEnabled(): boolean;
+  /**
+   * See {@link ScopedOlsService.authorizeObjectAccess}. Code in the Security plugin can also hold
+   * the audit events in the audit scope of a Saved Objects repository call.
+   */
+  authorizeObjectAccess(
+    params: OlsObjectAccessParams,
+    options?: OlsAuditOptions
+  ): Promise<Map<string, AclObjectDecision>>;
   /** See {@link ScopedOlsService.prepareInitialAcl}. */
   prepareInitialAcl(params: OlsPrepareInitialAclParams): Promise<Acl | undefined>;
   /** See {@link ScopedOlsService.authorizeChange}. */
@@ -304,14 +324,13 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * no lookup. Denials, and access that relied on a grant or on recovery, are audited.
    *
    * @param params See {@link OlsObjectAccessParams}.
+   * @param options See {@link OlsAuditOptions}.
    * @returns The decision for each object, keyed by object ID.
    */
-  public async authorizeObjectAccess({
-    type,
-    spaceId,
-    operation,
-    objects,
-  }: OlsObjectAccessParams): Promise<Map<string, AclObjectDecision>> {
+  public async authorizeObjectAccess(
+    { type, spaceId, operation, objects }: OlsObjectAccessParams,
+    { auditScope }: OlsAuditOptions = {}
+  ): Promise<Map<string, AclObjectDecision>> {
     const policy = this.getPolicy(type);
     const decisions = new Map<string, AclObjectDecision>(
       objects.map(({ id }) => [id, { status: 'allowed' }])
@@ -338,7 +357,10 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
       if (decision.operations.has(operation)) {
         // Access that relied on ownership or a named grant, rather than on general access.
         if (needsMoreThanView) {
-          this.audit({ action: 'ols_access', type, id, name, spaceId, operation, principal });
+          this.audit(
+            { action: 'ols_access', type, id, name, spaceId, operation, principal },
+            auditScope
+          );
         }
         continue;
       }
@@ -351,15 +373,18 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
 
       const objectDecision = toObjectDecision(decision, operation);
       decisions.set(id, objectDecision);
-      this.audit({
-        action: objectDecision.status === 'allowed' ? 'ols_admin_override' : 'ols_denied',
-        type,
-        id,
-        name,
-        spaceId,
-        operation,
-        principal,
-      });
+      this.audit(
+        {
+          action: objectDecision.status === 'allowed' ? 'ols_admin_override' : 'ols_denied',
+          type,
+          id,
+          name,
+          spaceId,
+          operation,
+          principal,
+        },
+        auditScope
+      );
     }
 
     return decisions;
@@ -870,17 +895,28 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
 
   /**
    * Writes an audit event once per request, action, object, and operation.
+   *
+   * @param params The event.
+   * @param auditScope When set, the event is held in this audit scope and written when the
+   *   repository commits it.
    */
-  private audit(params: OlsAuditEventParams) {
-    const key = `${params.action}:${params.type}:${params.id ?? params.spaceId}:${
-      params.operation
-    }`;
+  private audit(params: OlsAuditEventParams, auditScope?: SavedObjectsAuditScope) {
+    // A list event names a space and no object, so the key marks which one it names: an object
+    // whose ID equals a space ID then never shares a key with a list event.
+    const target = params.id !== undefined ? `object:${params.id}` : `space:${params.spaceId}`;
+    const key = `${params.action}:${params.type}:${target}:${params.operation}`;
     if (this.state.auditedEvents.has(key)) {
       return;
     }
 
     this.state.auditedEvents.add(key);
-    this.auditLogger.log(this.createAuditEvent(params));
+    const event = this.createAuditEvent(params);
+    if (auditScope) {
+      // OLS events form their own stream, so the outcome of the call does not change them.
+      auditScope.defer(() => this.auditLogger.log(event));
+    } else {
+      this.auditLogger.log(event);
+    }
   }
 }
 

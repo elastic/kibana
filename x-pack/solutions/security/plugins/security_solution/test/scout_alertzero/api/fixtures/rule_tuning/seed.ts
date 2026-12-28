@@ -9,7 +9,7 @@ import { randomUUID } from 'crypto';
 import type { EsClient } from '@kbn/scout-security';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
 import { pollFor } from '../helpers';
-import { expectStatus, type RuleTuningSpaceArgs } from './common';
+import { expectStatus, type SpaceArgs } from '../review_harness';
 
 /** The worker's default minimum is 10 false positives at a 50% rate. */
 export const FP_ALERT_COUNT = 10;
@@ -56,7 +56,7 @@ export const seedRuleWithFalsePositives = async ({
   esClient,
   name,
   query,
-}: RuleTuningSpaceArgs & {
+}: SpaceArgs & {
   esClient: EsClient;
   name: string;
   query: string;

@@ -8,3 +8,4 @@
 export { persistNoteRoute } from './persist_note';
 export { deleteNoteRoute } from './delete_note';
 export { getNotesRoute } from './get_notes';
+export { bulkCreateAlertNotesRoute } from './bulk_create_alert_notes';

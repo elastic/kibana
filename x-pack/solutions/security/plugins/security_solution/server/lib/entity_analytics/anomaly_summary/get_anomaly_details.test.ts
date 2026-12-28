@@ -11,15 +11,16 @@ import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import { getEntityAnomalies } from './get_anomaly_details';
 import type { AnomalyHit } from '../ml_anomaly_detection/types';
 import type { JobConfig } from '../ml_anomaly_detection/get_job_config';
+import { makeModuleJobs } from '../ml_anomaly_detection/test_helpers';
 
 jest.mock('../ml_anomaly_detection', () => ({
   searchEntityAnomalies: jest.fn(),
   fetchBaselineBehavior: jest.fn(),
   getJobConfig: jest.fn(),
-  getSecurityMlJobIds: jest.fn(),
+  getSecurityMlModuleJobs: jest.fn(),
 }));
 
-const { searchEntityAnomalies, fetchBaselineBehavior, getJobConfig, getSecurityMlJobIds } =
+const { searchEntityAnomalies, fetchBaselineBehavior, getJobConfig, getSecurityMlModuleJobs } =
   jest.requireMock('../ml_anomaly_detection');
 
 const makeAnomaly = (overrides: Partial<AnomalyHit> = {}): AnomalyHit => ({
@@ -72,7 +73,7 @@ beforeEach(() => {
     mlSystemProvider: jest.fn().mockReturnValue({}),
   } as unknown as MlPluginSetup;
   searchEntityAnomalies.mockResolvedValue({ hits: [], total: 0 });
-  getSecurityMlJobIds.mockResolvedValue(['security-job-1']);
+  getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['security-job-1']));
   getJobConfig.mockResolvedValue(new Map([['security-job-1', makeJobConfig()]]));
   fetchBaselineBehavior.mockImplementation(
     ({ anomaly }: { anomaly: ReturnType<typeof makeAnomaly> }) => Promise.resolve(anomaly)
@@ -97,7 +98,7 @@ describe('getEntityAnomalies', () => {
   });
 
   it('returns empty without calling searchEntityAnomalies when no ML jobs are installed in the current space', async () => {
-    getSecurityMlJobIds.mockResolvedValue(['job-A', 'job-B']);
+    getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-A', 'job-B']));
     // getJobConfig returns empty — simulates jobs defined in module templates but not installed
     getJobConfig.mockResolvedValue(new Map());
 
@@ -319,8 +320,8 @@ describe('getEntityAnomalies', () => {
     expect(result.anomalies[0].threatTechniques).toEqual(['Brute Force']);
   });
 
-  it('calls getJobConfig with the full set of security ML job IDs', async () => {
-    getSecurityMlJobIds.mockResolvedValue(['job-A', 'job-B', 'job-C']);
+  it('calls getJobConfig with the full set of security ML module jobs', async () => {
+    getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-A', 'job-B', 'job-C']));
 
     await getEntityAnomalies({
       ...defaultParams,
@@ -331,7 +332,7 @@ describe('getEntityAnomalies', () => {
     });
 
     expect(getJobConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ jobIds: ['job-A', 'job-B', 'job-C'] })
+      expect.objectContaining({ securityModuleJobs: makeModuleJobs(['job-A', 'job-B', 'job-C']) })
     );
   });
 
@@ -368,7 +369,7 @@ describe('getEntityAnomalies', () => {
 
   describe('threatTactics filtering', () => {
     it('filters searchEntityAnomalies to jobs matching the given tactics', async () => {
-      getSecurityMlJobIds.mockResolvedValue(['job-A', 'job-B', 'job-C']);
+      getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-A', 'job-B', 'job-C']));
       getJobConfig.mockResolvedValue(
         new Map([
           ['job-A', makeJobConfig({ threatTactics: ['Credential Access'] })],
@@ -392,7 +393,7 @@ describe('getEntityAnomalies', () => {
     });
 
     it('returns empty results without calling searchEntityAnomalies when no jobs match', async () => {
-      getSecurityMlJobIds.mockResolvedValue(['job-A']);
+      getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-A']));
       getJobConfig.mockResolvedValue(
         new Map([['job-A', makeJobConfig({ threatTactics: ['Discovery'] })]])
       );
@@ -411,7 +412,7 @@ describe('getEntityAnomalies', () => {
     });
 
     it('intersects threatTactics-matched jobs with an explicit jobIds filter', async () => {
-      getSecurityMlJobIds.mockResolvedValue(['job-A', 'job-B']);
+      getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-A', 'job-B']));
       getJobConfig.mockResolvedValue(
         new Map([
           ['job-A', makeJobConfig({ threatTactics: ['Credential Access'] })],
@@ -435,7 +436,7 @@ describe('getEntityAnomalies', () => {
     });
 
     it('does not filter jobs when threatTactics is an empty array', async () => {
-      getSecurityMlJobIds.mockResolvedValue(['job-A', 'job-B']);
+      getSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-A', 'job-B']));
       getJobConfig.mockResolvedValue(
         new Map([
           ['job-A', makeJobConfig()],

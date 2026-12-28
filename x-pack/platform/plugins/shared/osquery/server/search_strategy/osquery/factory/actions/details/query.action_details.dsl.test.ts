@@ -43,7 +43,22 @@ describe('buildActionDetailsQuery', () => {
 
     expect(result.query).toEqual({
       bool: {
-        filter: [{ term: { action_id: 'action id' } }],
+        filter: [{ term: { action_id: 'action id' } }, { term: { input_type: 'osquery' } }],
+      },
+    });
+  });
+
+  it('only matches osquery actions when it reads the Fleet actions index', () => {
+    const result = buildActionDetailsQuery({
+      actionId: 'action-1',
+      componentTemplateExists: false,
+      spaceId: 'default',
+    });
+
+    expect(result.index).toEqual([AGENT_ACTIONS_INDEX]);
+    expect(result.query).toEqual({
+      bool: {
+        filter: [{ term: { action_id: 'action-1' } }, { term: { input_type: 'osquery' } }],
       },
     });
   });
@@ -60,6 +75,7 @@ describe('buildActionDetailsQuery', () => {
       bool: {
         filter: [
           { term: { action_id: 'action-1' } },
+          { term: { input_type: 'osquery' } },
           { query_string: { query: 'user_id: "elastic"' } },
         ],
       },

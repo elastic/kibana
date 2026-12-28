@@ -43,6 +43,7 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/workflows'
   - '@kbn/core-elasticsearch-server'
+  - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/logging-mocks'
   - '@kbn/agent-builder-plugin'
   - '@kbn/nightshift-ai'
@@ -51,6 +52,7 @@ dependsOn:
   - '@kbn/core-data-streams-server'
   - '@kbn/streamlang'
   - '@kbn/es-mappings'
+  - '@kbn/es-query'
   - '@kbn/alerting-plugin'
   - '@kbn/alerting-v2-plugin'
   - '@kbn/alerting-v2-schemas'
@@ -94,6 +96,8 @@ tags:
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:

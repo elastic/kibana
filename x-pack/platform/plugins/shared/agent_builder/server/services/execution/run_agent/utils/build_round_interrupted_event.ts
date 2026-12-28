@@ -13,7 +13,7 @@ import type {
 import { ChatEventType } from '@kbn/agent-builder-common';
 import type { ModelProvider } from '@kbn/agent-builder-server/runner';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import type { RunAttachmentEvents } from '../run_attachment_events';
+import type { RunNoticeEvents } from '../run_notice_events';
 import type { RunTracker } from '../run_tracker';
 import type { PendingTurn } from './conversation_turn';
 import { buildInterruptedRound } from './round_summary';
@@ -33,7 +33,7 @@ export interface BuildRoundInterruptedEventParams {
   configurationOverrides?: RuntimeAgentConfigurationOverrides;
   attachmentStateManager: AttachmentStateManager;
   /** The run's attachment events; drained for the last time here. */
-  runAttachmentEvents: RunAttachmentEvents;
+  runNoticeEvents: RunNoticeEvents;
   getWorkspaceId?: () => string | undefined;
   /** Injectable for tests; defaults to now. */
   endTime?: Date;
@@ -55,7 +55,7 @@ export const buildRoundInterruptedEvent = ({
   mainConnectorId,
   configurationOverrides,
   attachmentStateManager,
-  runAttachmentEvents,
+  runNoticeEvents,
   getWorkspaceId,
   endTime = new Date(),
 }: BuildRoundInterruptedEventParams): RoundInterruptedEvent => {
@@ -68,8 +68,8 @@ export const buildRoundInterruptedEvent = ({
     configurationOverrides,
   });
 
-  runAttachmentEvents.drainRemaining();
-  const attachmentEvents = runAttachmentEvents.list();
+  runNoticeEvents.drainRemaining();
+  const noticeEvents = runNoticeEvents.list();
   const pendingRound = pendingTurn?.compatRound;
   const workspaceId = getWorkspaceId?.();
   const { compactionSummary } = tracker.latestState();
@@ -83,7 +83,7 @@ export const buildRoundInterruptedEvent = ({
       steps,
       summary,
       attachments: attachmentStateManager.getAll(),
-      ...(attachmentEvents.length > 0 ? { attachment_events: attachmentEvents } : {}),
+      ...(noticeEvents.length > 0 ? { notice_events: noticeEvents } : {}),
       ...(workspaceId ? { workspace_id: workspaceId } : {}),
       ...(pendingRound ? { resumed: true } : {}),
       ...(compactionSummary ? { compaction_summary: compactionSummary } : {}),

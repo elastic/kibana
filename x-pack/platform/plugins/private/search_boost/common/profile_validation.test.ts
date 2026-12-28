@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { BoostLimits } from './profile_validation';
 import {
   formatMaxAge,
   getBoostInputBounds,
@@ -15,6 +14,7 @@ import {
   validateMaxBoost,
   validateMinBoost,
 } from './profile_validation';
+import type { BoostLimits } from './profile_validation';
 
 const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19, integersOnly: true };
 const ELASTICSEARCH_LIMITS: BoostLimits = { minBoost: 0, maxBoost: 5000 };
@@ -55,6 +55,13 @@ describe('validateMinBoost', () => {
       });
     }
   );
+
+  it('asks for the single allowed value when the limits are fixed', () => {
+    expect(validateMinBoost(2, { minBoost: 1, maxBoost: 1 })).toEqual({
+      code: 'outOfRange',
+      message: 'Boost must be 1.',
+    });
+  });
 
   it('formats the limits in the message', () => {
     expect(validateMinBoost(6000, ELASTICSEARCH_LIMITS)?.message).toBe(

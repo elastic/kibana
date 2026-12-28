@@ -16,6 +16,7 @@ import { createInitialState } from '../use_compose_discover_state';
 import type { ComposeDiscoverState } from '../types';
 import type { FormValues, RuleQuery } from '../../../form/types';
 import { AlertConditionStep } from './alert_condition_step';
+import { ComposeDiscoverForm } from './compose_discover_form';
 import { QueryFieldRules } from './query_field_rules';
 
 jest.mock('@kbn/esql-utils', () => ({
@@ -86,13 +87,13 @@ const createComposeFormWrapper = (
 };
 
 interface RenderOptions {
-  isEditing?: boolean;
+  preserveInitialGrouping?: boolean;
   formValueOverrides?: Partial<FormValues>;
 }
 
 const renderStep = (
   stateOverrides: Partial<ComposeDiscoverState> = {},
-  { isEditing = false, formValueOverrides = {} }: RenderOptions = {}
+  { preserveInitialGrouping = false, formValueOverrides = {} }: RenderOptions = {}
 ) => {
   const state = createState({
     queryCommitted: true,
@@ -102,24 +103,20 @@ const renderStep = (
   const services = createMockServices();
   const formRef: { current: UseFormReturn<FormValues> | null } = { current: null };
 
-  render(
+  const step = (
     <AlertConditionStep
       state={state}
       dispatch={dispatch}
       services={services}
-      isEditing={isEditing}
-    />,
-    {
-      wrapper: createComposeFormWrapper(
-        formValueOverrides,
-        services,
-        formRef,
-        state.queryCommitted
-      ),
-    }
+      preserveInitialGrouping={preserveInitialGrouping}
+      lastGroupingQueryRef={{ current: null }}
+    />
   );
+  const { rerender } = render(step, {
+    wrapper: createComposeFormWrapper(formValueOverrides, services, formRef, state.queryCommitted),
+  });
 
-  return { dispatch, state, formRef };
+  return { dispatch, state, formRef, step, rerender };
 };
 
 const UNIFIED_QUERY: RuleQuery = {
@@ -325,6 +322,91 @@ describe('AlertConditionStep', () => {
   });
 
   describe('group-by auto-population in tracking mode', () => {
+    it('keeps a manual subset of inferred fields across Next and Back until the query changes', () => {
+      const services = createMockServices();
+      const formRef: { current: UseFormReturn<FormValues> | null } = { current: null };
+      const query = {
+        ...SPLIT_QUERY,
+        base: 'FROM logs-* | STATS count = COUNT(*) BY service.name, host.name',
+      };
+      const formAt = (step: number) => (
+        <ComposeDiscoverForm
+          state={createState({ step, queryCommitted: true })}
+          dispatch={jest.fn()}
+          services={services}
+          onRecoveryTypeChange={jest.fn()}
+          onKindChange={jest.fn()}
+          isEditing={false}
+          preserveInitialGrouping={false}
+        />
+      );
+      const { rerender } = render(formAt(0), {
+        wrapper: createComposeFormWrapper({ query }, services, formRef),
+      });
+
+      expect(formRef.current?.getValues('grouping')?.fields).toEqual(['service.name', 'host.name']);
+      act(() =>
+        formRef.current?.setValue('grouping', { fields: ['service.name'] }, { shouldDirty: true })
+      );
+      rerender(formAt(1));
+      rerender(formAt(0));
+      expect(formRef.current?.getValues('grouping')?.fields).toEqual(['service.name']);
+
+      act(() => formRef.current?.setValue('query', SPLIT_QUERY));
+      expect(formRef.current?.getValues('grouping')?.fields).toEqual(['host.name']);
+    });
+
+    it('does not infer grouping for a prefilled query with no group fields', () => {
+      const { formRef } = renderStep(
+        {},
+        {
+          preserveInitialGrouping: true,
+          formValueOverrides: { query: SPLIT_QUERY },
+        }
+      );
+
+      expect(formRef.current?.getValues('grouping')).toBeUndefined();
+    });
+
+    it('keeps grouping cleared when returning to the condition step', () => {
+      const { formRef, rerender, step } = renderStep(
+        {},
+        {
+          preserveInitialGrouping: true,
+          formValueOverrides: { query: SPLIT_QUERY, grouping: { fields: ['host.name'] } },
+        }
+      );
+
+      expect(screen.getByText('host.name')).toBeInTheDocument();
+      act(() => formRef.current?.setValue('grouping', undefined, { shouldDirty: true }));
+      rerender(<></>);
+      rerender(step);
+
+      expect(formRef.current?.getValues('grouping')).toBeUndefined();
+    });
+
+    it('keeps prefilled grouping until a different query is applied', async () => {
+      const { formRef } = renderStep(
+        { queryCommitted: true },
+        {
+          preserveInitialGrouping: true,
+          formValueOverrides: {
+            query: {
+              base: 'FROM logs-* | STATS total = COUNT(*) BY application = service.name',
+              breach: { segment: '| WHERE total > 100' },
+            },
+            grouping: { fields: ['application'] },
+          },
+        }
+      );
+
+      expect(formRef.current?.getValues('grouping')).toEqual({ fields: ['application'] });
+      act(() => formRef.current?.setValue('query', SPLIT_QUERY));
+      await waitFor(() => {
+        expect(formRef.current?.getValues('grouping')).toEqual({ fields: ['host.name'] });
+      });
+    });
+
     it('extracts BY columns from the base query', async () => {
       renderStep(
         { queryCommitted: true },
@@ -372,6 +454,7 @@ describe('AlertConditionStep', () => {
       };
 
       const Harness = ({ queryCommitted }: { queryCommitted: boolean }) => {
+        const lastGroupingQueryRef = React.useRef<string | null>(null);
         const form = useForm<FormValues>({
           defaultValues: {
             ...BASE_COMPOSE_VALUES,
@@ -390,7 +473,8 @@ describe('AlertConditionStep', () => {
                     state={createState({ queryCommitted })}
                     dispatch={jest.fn()}
                     services={services}
-                    isEditing
+                    preserveInitialGrouping
+                    lastGroupingQueryRef={lastGroupingQueryRef}
                   />
                 </RuleFormProvider>
               </FormProvider>

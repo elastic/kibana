@@ -17,6 +17,10 @@ jest.mock('./strategy_moon.ts', () => ({
 }));
 jest.mock('../get_kibana_dir.ts', () => ({ getKibanaDir: () => '/repo' }));
 
+const unit = (args: string[]) => ({ args, tags: ['jest-unit-tests'] });
+const integration = (args: string[]) => ({ args, tags: ['jest-integration-tests'] });
+const scout = (args: string[]) => ({ args, tags: ['scout-tests'] });
+
 describe('queryMoonTestSelections', () => {
   beforeEach(() => jest.mocked(execFileSync).mockReset());
 
@@ -27,10 +31,10 @@ describe('queryMoonTestSelections', () => {
         JSON.stringify({
           tasks: {
             foo: {
-              jest: { args: ['scripts/moon_jest.js', 'foo/jest.config.js', '--'] },
-              jestIntegrationConfigs: { args: ['foo/jest.integration.config.js'] },
+              jest: unit(['scripts/moon_jest.js', 'foo/jest.config.js', '--']),
+              jestIntegrationConfigs: integration(['foo/jest.integration.config.js']),
             },
-            bar: { jest: { args: ['scripts/moon_jest.js', 'bar/jest.config.mjs', '--'] } },
+            bar: { jest: unit(['scripts/moon_jest.js', 'bar/jest.config.mjs', '--']) },
           },
         })
       )
@@ -38,8 +42,8 @@ describe('queryMoonTestSelections', () => {
         JSON.stringify({
           tasks: {
             foo: {
-              jest: { args: ['scripts/moon_jest.js', 'foo/jest.config.js', '--'] },
-              jestIntegrationConfigs: { args: ['foo/jest.integration.config.js'] },
+              jest: unit(['scripts/moon_jest.js', 'foo/jest.config.js', '--']),
+              jestIntegrationConfigs: integration(['foo/jest.integration.config.js']),
             },
           },
         })
@@ -76,7 +80,7 @@ describe('queryMoonTestSelections', () => {
 
   it('throws when a Jest unit task has no config separator', () => {
     const taskQuery = JSON.stringify({
-      tasks: { foo: { jest: { args: ['scripts/moon_jest.js', 'foo/jest.config.js'] } } },
+      tasks: { foo: { jest: unit(['scripts/moon_jest.js', 'foo/jest.config.js']) } },
     });
     jest.mocked(execFileSync).mockReturnValueOnce(taskQuery).mockReturnValueOnce(taskQuery);
 
@@ -91,7 +95,7 @@ describe('queryMoonTestSelection', () => {
 
   it('narrows Scout configs through project sources and the selection script', () => {
     const config = 'foo/test/scout/ui/custom.playwright.config.ts';
-    const taskQuery = JSON.stringify({ tasks: { foo: { scoutConfigs: { args: [config] } } } });
+    const taskQuery = JSON.stringify({ tasks: { foo: { scoutUiConfigs: scout([config]) } } });
     jest
       .mocked(execFileSync)
       .mockReturnValueOnce(taskQuery)
@@ -107,6 +111,55 @@ describe('queryMoonTestSelection', () => {
       input: JSON.stringify({
         projects: [{ sourceRoot: 'foo', configs: [config] }],
         changedFiles: ['foo/src/index.ts'],
+        kind: 'scout',
+      }),
+    });
+  });
+
+  it('selects configs from every task carrying the runner tag', () => {
+    const ui = 'foo/test/scout/ui/playwright.config.ts';
+    const api = 'foo/test/scout/api/playwright.config.ts';
+    const registry = 'bar/test/scout/ui/playwright.config.ts';
+    jest
+      .mocked(execFileSync)
+      .mockReturnValueOnce(
+        JSON.stringify({
+          tasks: {
+            foo: { scoutUiConfigs: scout([ui]), scoutApiConfigs: scout([api]) },
+            // Moon omits args for a task whose config group is empty.
+            bar: { scoutUiConfigs: { tags: ['scout-tests'] } },
+            'registry-checks': { registryConfigs: scout([registry]) },
+          },
+        })
+      )
+      .mockReturnValueOnce(
+        JSON.stringify({
+          tasks: {
+            foo: { scoutUiConfigs: scout([ui]) },
+            'registry-checks': { registryConfigs: scout([registry]) },
+          },
+        })
+      )
+      .mockReturnValueOnce(
+        JSON.stringify({
+          projects: [
+            { id: 'foo', source: 'foo' },
+            { id: 'registry-checks', source: '.moon/projects/registry-checks' },
+          ],
+        })
+      )
+      .mockReturnValueOnce(JSON.stringify([registry, ui]));
+
+    const selection = queryMoonTestSelection(['browser-only/src/index.ts'], 'scout-tests');
+    expect(selection.modeledConfigs).toEqual(new Set([ui, api, registry]));
+    expect(selection.affectedConfigs).toEqual(new Set([registry, ui]));
+    expect(jest.mocked(execFileSync).mock.calls[3][2]).toMatchObject({
+      input: JSON.stringify({
+        projects: [
+          { sourceRoot: 'foo', configs: [ui] },
+          { sourceRoot: '.moon/projects/registry-checks', configs: [registry] },
+        ],
+        changedFiles: ['browser-only/src/index.ts'],
         kind: 'scout',
       }),
     });

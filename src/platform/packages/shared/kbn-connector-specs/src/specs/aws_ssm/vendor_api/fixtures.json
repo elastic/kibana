@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "source": "ssm",
+        "method": "POST",
+        "path": "/DescribeInstanceInformation"
+      }
+    ]
+  },
   "describeInstanceInformation": {
     "queries": [
       { "source": "ssm", "method": "POST", "path": "/DescribeInstanceInformation" }
@@ -53,5 +62,10 @@
     "queries": [
       { "source": "ssm", "method": "POST", "path": "/ListDocuments" }
     ]
+  },
+  "putParameter": {
+    "responseChecks": {
+      "boundary": "With overwrite set, the action first reads the existing parameter and refuses to overwrite a SecureString, so the secret never passes through the agent (see put_parameter.ts). The boundary sample answers that read with the type SecureString, so the refusal is the intended outcome."
+    }
   }
 }
