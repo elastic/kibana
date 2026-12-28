@@ -9,12 +9,14 @@
 
 import type { EndpointsDrift, ReviewItem } from './compare_endpoints';
 
-const reviewText = ({ kind, key, declared, vendor }: ReviewItem): string => {
+const reviewText = ({ kind, key, variable, declared, vendor }: ReviewItem): string => {
   switch (kind) {
     case 'removed':
       return `${key}: the vendor no longer lists ${declared}`;
     case 'changed':
       return `${key}: declared ${declared}, the vendor lists ${vendor}`;
+    case 'value-rejected':
+      return `${variable} "${key}" is served by the vendor but does not match ${declared}`;
     case 'new-domain':
       return `${key}: ${vendor} is on a domain the file doesn't know`;
     default:

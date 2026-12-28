@@ -45,6 +45,7 @@ const REVIEW_TEXT: Record<ReviewItem['kind'], string> = {
   changed: 'The vendor lists another host',
   'new-domain': 'On a domain `endpoints.json` does not know, so a person has to add the domain',
   unmatched: 'Fits none of the servers in `endpoints.json`',
+  'value-rejected': 'The vendor serves it, but the `match` pattern of the variable rejects it',
 };
 
 export const renderEndpointsIssue = (

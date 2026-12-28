@@ -9,6 +9,7 @@
 
 import { parseSpecText } from '../../shared/spec/parse_spec_text';
 import { isRecord } from '../../emulator/schema/schema_walk';
+import { awsRegions } from './extractors/aws_regions';
 import { datadogSites } from './extractors/datadog_sites';
 import { googleDiscoveryRoot } from './extractors/google_discovery_root';
 import { htmlBaseUrl } from './extractors/html_base_url';
@@ -24,7 +25,15 @@ export interface VendorHost {
   readonly host: string;
 }
 
-export type Extraction = { readonly hosts: readonly VendorHost[] } | { readonly error: string };
+/** Values the vendor publishes for a variable of the file, such as the regions of a cloud. */
+export interface VendorValues {
+  readonly variable: string;
+  readonly values: readonly string[];
+}
+
+export type Extraction =
+  | { readonly hosts: readonly VendorHost[]; readonly values?: readonly VendorValues[] }
+  | { readonly error: string };
 
 /** Reads the hosts out of the page or document a connector's `endpoints.json` names as its source. */
 export type EndpointExtractor = (text: string) => Extraction;
@@ -95,6 +104,7 @@ const openapiServers: EndpointExtractor = (text) => {
 export const ENDPOINT_EXTRACTORS: Readonly<Record<string, EndpointExtractor>> = {
   'qualys-html': qualysHtml,
   'openapi-servers': openapiServers,
+  'aws-regions': awsRegions,
   'datadog-sites': datadogSites,
   'google-discovery-root': googleDiscoveryRoot,
   'html-base-url': htmlBaseUrl,

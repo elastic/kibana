@@ -12,12 +12,20 @@
     }
   },
   "servers": [
-    { "id": "service", "url": "https://s3.{region}.amazonaws.com", "purpose": "api" },
+    {
+      "id": "service",
+      "url": "https://s3.{region}.amazonaws.com",
+      "purpose": "api"
+    },
     {
       "id": "bucket",
       "url": "https://{bucket}.s3.{region}.amazonaws.com",
       "purpose": "api",
       "vendorServed": true
     }
-  ]
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/boto/botocore/develop/botocore/data/endpoints.json",
+    "extractor": "aws-regions"
+  }
 }

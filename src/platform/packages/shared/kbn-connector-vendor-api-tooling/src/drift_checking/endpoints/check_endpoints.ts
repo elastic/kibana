@@ -14,6 +14,7 @@ import { addOption, endpointsFileSchema } from '@kbn/connector-specs/server';
 import { errorMessage } from '../../emulator/schema/error_message';
 import type { EndpointsDrift } from './compare_endpoints';
 import { compareEndpoints } from './compare_endpoints';
+import { rejectedValues } from './compare_values';
 import { ENDPOINT_EXTRACTORS } from './extractors';
 
 export const ENDPOINTS_FILE = 'endpoints.json';
@@ -66,7 +67,16 @@ export const detectEndpointsDrift = async ({
   }
   const extracted = extract(text);
   if ('error' in extracted) return failed('unparsable', extracted.error);
-  return compareEndpoints(file, extracted.hosts, url, accepted);
+  const { hosts, values = [] } = extracted;
+  const rejected = rejectedValues(file, values);
+  // A source that publishes values only (AWS regions) has no hosts to compare the file's with.
+  const byHost: EndpointsDrift =
+    hosts.length === 0 && values.length > 0
+      ? { status: 'unchanged', url, added: [], review: [] }
+      : compareEndpoints(file, hosts, url, accepted);
+  return rejected.length === 0
+    ? byHost
+    : { ...byHost, status: 'changed', review: [...byHost.review, ...rejected] };
 };
 
 /**

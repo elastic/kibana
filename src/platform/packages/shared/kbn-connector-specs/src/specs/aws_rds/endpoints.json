@@ -12,5 +12,9 @@
       "url": "https://rds-data.{region}.amazonaws.com/Execute",
       "purpose": "api"
     }
-  ]
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/boto/botocore/develop/botocore/data/endpoints.json",
+    "extractor": "aws-regions"
+  }
 }

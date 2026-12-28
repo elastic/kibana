@@ -1,0 +1,53 @@
+{
+  "version": 3,
+  "partitions": [
+    {
+      "partition": "aws",
+      "dnsSuffix": "amazonaws.com",
+      "regions": {
+        "us-east-1": {
+          "description": "US East (N. Virginia)"
+        },
+        "eu-west-1": {
+          "description": "Europe (Ireland)"
+        },
+        "ap-southeast-5": {
+          "description": "Asia Pacific (Malaysia)"
+        },
+        "mx-central-1": {
+          "description": "Mexico (Central)"
+        }
+      }
+    },
+    {
+      "partition": "aws-cn",
+      "dnsSuffix": "amazonaws.com.cn",
+      "regions": {
+        "cn-north-1": {
+          "description": "China (Beijing)"
+        }
+      }
+    },
+    {
+      "partition": "aws-us-gov",
+      "dnsSuffix": "amazonaws.com",
+      "regions": {
+        "us-gov-east-1": {
+          "description": "AWS GovCloud (US-East)"
+        },
+        "us-gov-west-1": {
+          "description": "AWS GovCloud (US-West)"
+        }
+      }
+    },
+    {
+      "partition": "aws-eusc",
+      "dnsSuffix": "amazonaws.eu",
+      "regions": {
+        "eusc-de-east-1": {
+          "description": "AWS European Sovereign Cloud (Germany)"
+        }
+      }
+    }
+  ]
+}

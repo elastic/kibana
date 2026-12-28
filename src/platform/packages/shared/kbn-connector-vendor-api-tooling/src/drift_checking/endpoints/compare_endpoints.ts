@@ -16,13 +16,15 @@ export interface AddedHost extends VendorHost {
   readonly plan: Extract<OptionPlan, { servers: readonly string[] }>;
 }
 
-export type ReviewKind = 'removed' | 'changed' | 'new-domain' | 'unmatched';
+export type ReviewKind = 'removed' | 'changed' | 'new-domain' | 'unmatched' | 'value-rejected';
 
 /** A difference that needs a person. */
 export interface ReviewItem {
   readonly kind: ReviewKind;
   readonly key: string;
-  /** What the file declares, for a removed or changed host. */
+  /** The variable whose `match` rejects the vendor's value `key`, for a rejected value. */
+  readonly variable?: string;
+  /** What the file declares, for a removed or changed host, or the `match` for a rejected value. */
   readonly declared?: string;
   /** What the vendor publishes, for a new or changed host. */
   readonly vendor?: string;

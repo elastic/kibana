@@ -12,5 +12,9 @@
       "url": "https://eks.{region}.amazonaws.com",
       "purpose": "api"
     }
-  ]
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/boto/botocore/develop/botocore/data/endpoints.json",
+    "extractor": "aws-regions"
+  }
 }
