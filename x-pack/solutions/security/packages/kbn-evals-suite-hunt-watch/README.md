@@ -233,6 +233,9 @@ and one time budget; hunts that could not run are recorded as invalid and fail t
 A hunt that needs Tier 2 and reports `catalog_unavailable` is recorded as invalid unless it has a
 confirmed hit; with a hit it is scored, and the techniques the catalog could not verify are left
 out of recall.
+A hunt that needs Tier 1 is also recorded as invalid when Tier 1 reports `search_partial` or
+`index_unavailable` and finds no hit. When all or part of Tier 2 did not run on a report that does
+not need it, and nothing else was lost, the hunt stays measured but has no clean-validity score.
 Known limit: `generation_failed` and `execute_failed` on single behaviours are still scored.
 The sweep needs the eval runner's step-based Playwright deadline.
 

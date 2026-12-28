@@ -544,7 +544,9 @@ describe('a hunt that stopped before it searched anything', () => {
       const example = wireHunt(cls, 'E0', [], [{ reason: 'catalog_unavailable' }]);
 
       expect(() => assertEveryHuntMeasured([example])).not.toThrow();
-      expect((await scores(example)).filter(({ label }) => label === 'INVALID')).toEqual([]);
+      const results = await scores(example);
+      expect(results.filter(({ label }) => label === 'INVALID')).toEqual([]);
+      expect(results.find(({ name }) => name === 'HuntWatchCleanValidity')?.score).toBeNull();
     });
   });
 
@@ -577,13 +579,168 @@ describe('a hunt that stopped before it searched anything', () => {
     }
   );
 
-  it('keeps an R-ioc hunt with tier2_failed measured', async () => {
-    const example = hunt('R-ioc', 'E0', { tier2_skipped_reason: 'tier2_failed' });
+  // The coordinator's result when it could not run a requested tier 2.
+  const tier2Lost = {
+    tier2_skipped_reason: 'tier2_failed',
+    completeness: 'incomplete_retryable' as const,
+    coordinator_incomplete: ['generation_failed' as const],
+  };
+  const cleanScore = async (example: ReturnType<typeof hunt>) =>
+    (await scores(example)).find(({ name }) => name === 'HuntWatchCleanValidity')?.score;
 
-    expect(() => assertEveryHuntMeasured([example])).not.toThrow();
-    const results = await scores(example);
-    expect(results.filter(({ label }) => label === 'INVALID')).toEqual([]);
-    expect(results.find(({ name }) => name === 'HuntWatchCleanValidity')?.score).toBe(1);
+  it.each(['R-ioc', 'R-decoy(a)'] as const)(
+    'keeps a %s hunt with tier2_failed measured, with no clean validity',
+    async (cls) => {
+      const example = hunt(cls, 'E0', tier2Lost);
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect((await scores(example)).filter(({ label }) => label === 'INVALID')).toEqual([]);
+      expect(await cleanScore(example)).toBeNull();
+    }
+  );
+
+  it.each([
+    ['a tier 1 hit', { tier1_status: 'environment_hits_found' }],
+    ['a gap beyond tier 2', { coordinator_incomplete: ['generation_failed', 'input_truncated'] }],
+    ['a tier 1 search that never ran', { tier1_status: 'no_searchable_terms' }],
+  ] as const)('scores 0 for %s although tier 2 was lost', async (_, run) => {
+    expect(
+      await cleanScore(
+        hunt('R-ioc', 'E0', { ...tier2Lost, ...(run as unknown as Partial<CoordinatorRun>) })
+      )
+    ).toBe(0);
+  });
+
+  it('scores 0 for an incomplete result that did not lose tier 2', async () => {
+    expect(await cleanScore(hunt('R-ioc', 'E0', { completeness: 'incomplete_retryable' }))).toBe(0);
+  });
+
+  it('carries the coordinator gaps through the wire adapter', () => {
+    const run = wireToCoordinatorRun({
+      tier1: { status: 'no_environment_hits', hits: [] },
+      incomplete: [{ reason: 'input_truncated', detail: 'x' }],
+      completeness: 'incomplete_final',
+    } as unknown as Parameters<typeof wireToCoordinatorRun>[0]);
+
+    expect(run.coordinator_incomplete).toEqual(['input_truncated']);
+  });
+
+  describe('when part of tier 2 did not run', () => {
+    // `completeness` as the product derives it from the gap's reason.
+    const partial = (
+      reasons: string[],
+      completeness: 'incomplete_retryable' | 'incomplete_final' = 'incomplete_retryable'
+    ) =>
+      ({
+        tier2_incomplete: reasons.map((reason) => ({ reason, technique_id: 'T1059' })),
+        completeness,
+      }) as unknown as Partial<CoordinatorRun>;
+
+    it.each(
+      (['R-ioc', 'R-decoy(a)'] as const).flatMap((cls) =>
+        (
+          [
+            ['generation_failed', 'incomplete_retryable'],
+            ['execute_failed', 'incomplete_retryable'],
+            ['generation_budget', 'incomplete_retryable'],
+            ['query_out_of_scope', 'incomplete_retryable'],
+            ['query_ungrounded', 'incomplete_retryable'],
+            ['quote_ungrounded', 'incomplete_retryable'],
+            ['catalog_unavailable', 'incomplete_retryable'],
+          ] as const
+        ).map(([reason, completeness]) => [cls, reason, completeness] as const)
+      )
+    )('gives a %s hunt with %s no clean validity', async (cls, reason, completeness) => {
+      const example = hunt(cls, 'E0', partial([reason], completeness));
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect(await cleanScore(example)).toBeNull();
+    });
+
+    it.each([
+      ['unlinked_to_report', 'incomplete_final'],
+      ['rows_unclassifiable', 'incomplete_final'],
+      ['refs_unavailable', 'incomplete_final'],
+      ['collapsed', 'incomplete_final'],
+      ['catalog_disabled', 'incomplete_final'],
+      ['unknown_technique_id', 'incomplete_final'],
+    ] as const)('still scores 0 for %s', async (reason, completeness) => {
+      expect(await cleanScore(hunt('R-ioc', 'E0', partial([reason], completeness)))).toBe(0);
+    });
+
+    it.each(['generation_budget', 'catalog_unavailable', 'execute_failed'])(
+      'still scores 0 for an unlinked match beside %s',
+      async (reason) => {
+        const example = hunt('R-ioc', 'E0', partial([reason, 'unlinked_to_report']));
+
+        expect(await cleanScore(example)).toBe(0);
+      }
+    );
+
+    it.each([
+      ['a tier 1 hit', { tier1_status: 'environment_hits_found' }],
+      [
+        'a tier 2 hit',
+        { behaviours: [{ technique_id: 'T1059', executed: true, hit: true, hits: [] }] },
+      ],
+      ['a gap outside the tiers', { coordinator_incomplete: ['input_truncated'] }],
+    ])('still scores 0 for %s', async (_, run) => {
+      const example = hunt('R-ioc', 'E0', {
+        ...partial(['generation_budget']),
+        ...(run as unknown as Partial<CoordinatorRun>),
+      });
+
+      expect(await cleanScore(example)).toBe(0);
+    });
+  });
+
+  describe('when tier 1 did not search everything', () => {
+    const gap = (reason: 'search_partial' | 'index_unavailable') => ({
+      tier1_incomplete: [reason],
+      completeness: 'incomplete_retryable' as const,
+    });
+
+    it.each(
+      (['search_partial', 'index_unavailable'] as const).flatMap((reason) =>
+        (['E+', 'E0', 'E-'] as const).map((phase) => [phase, reason] as const)
+      )
+    )('an R-ioc %s hunt with %s and no hit is unmeasured and named', async (phase, reason) => {
+      const example = hunt('R-ioc', phase, gap(reason));
+
+      expect(() => assertEveryHuntMeasured([example])).toThrow(
+        new RegExp(`R-ioc\\[x\\]: .*${reason}`)
+      );
+      for (const { name, score } of await scores(example)) {
+        expect({ name, score }).toEqual({ name, score: null });
+      }
+    });
+
+    it('keeps a hunt with a gap and a tier 1 hit scored', async () => {
+      const example = hunt('R-ioc', 'E0', {
+        ...gap('search_partial'),
+        tier1_status: 'environment_hits_found',
+      });
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect(await cleanScore(example)).toBe(0);
+    });
+
+    it('scores a miss without a gap', async () => {
+      const example = hunt('R-ioc', 'E+', {});
+      const { plantedIocs } = example.metadata.labels;
+      example.output.reportIocValues = [plantedIocs[0].value];
+
+      expect(() => assertEveryHuntMeasured([example])).not.toThrow();
+      expect(
+        (await scores(example)).find(({ name }) => name === 'HuntWatchSeededHitRecallTier1')?.score
+      ).toBe(0);
+    });
+
+    it('leaves a class that does not need tier 1 measured', () => {
+      expect(() =>
+        assertEveryHuntMeasured([hunt('R-beh-A', 'E0', gap('search_partial'))])
+      ).not.toThrow();
+    });
   });
 
   it('scores no clean validity for a behaviour hunt that lost tier 2', async () => {

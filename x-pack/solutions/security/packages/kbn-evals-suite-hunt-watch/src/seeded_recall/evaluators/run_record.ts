@@ -89,12 +89,32 @@ export const skipReasonsOf = (skipClass: (typeof SKIP_CLASS)[HuntCoordinatorTier
 const HUNT_ABORT_SKIP: ReadonlySet<string> = new Set(skipReasonsOf('nothing_searched'));
 
 /**
+ * Whether each report class needs Tier 1 — a property of the report FIXTURE
+ * class, never of SUT output (design v3 B1, v6 §2). Mirrors isTier1SearchableIoc
+ * at the pin.
+ */
+export const T1_APPLICABLE: Record<ReportClass, boolean> = {
+  'R-ioc': true,
+  'R-decoy(a)': true,
+  'R-beh-A': false,
+  'R-decoy(bcd)-A': false,
+  'R-beh-B': true,
+};
+
+/** Tier 1 gaps that mean "never searched" (hunt_for_threat.ts at the pin). */
+export const T1_UNSEARCHED_GAPS: ReadonlySet<string> = new Set([
+  'search_partial',
+  'index_unavailable',
+]);
+
+/**
  * The one INVALID-cell rule, applied by every evaluator before it reads anything
- * else: a flagged record, a non-empty `metadata.controls.failures` or an aborted
- * hunt yields score null (excluded from the mean, never defaulted to 0 or 1).
+ * else: a flagged record, a non-empty `metadata.controls.failures`, an aborted
+ * hunt or a partial Tier 1 search without a hit yields score null (excluded
+ * from the mean, never defaulted to 0 or 1).
  */
 export const invalidCellVerdict = (
-  record: Pick<HuntRunRecord, 'invalid' | 'run'>,
+  record: Pick<HuntRunRecord, 'invalid' | 'reportClass' | 'run'>,
   metadata: { controls?: CellControls } | null | undefined
 ): InvalidVerdict | null => {
   if (record.invalid !== undefined) {
@@ -114,6 +134,20 @@ export const invalidCellVerdict = (
       score: null,
       label: 'INVALID',
       explanation: `the hunt stopped before it searched anything (${skip}); infrastructure failure, not a result`,
+    };
+  }
+  const unsearched = (record.run.tier1_incomplete ?? []).filter((g) => T1_UNSEARCHED_GAPS.has(g));
+  if (
+    unsearched.length > 0 &&
+    record.run.tier1_status !== 'environment_hits_found' &&
+    T1_APPLICABLE[record.reportClass as ReportClass]
+  ) {
+    return {
+      score: null,
+      label: 'INVALID',
+      explanation: `tier 1 did not search everything (${[...new Set(unsearched)].join(
+        ', '
+      )}) and found no hit; a miss is not scored`,
     };
   }
   return null;

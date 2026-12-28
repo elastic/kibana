@@ -21,7 +21,7 @@ import type { CoordinatorRun, Tier1HitRef } from '../types';
  * - Tier 2: `tier2.behaviors[]` (American spelling) with `technique_id`,
  *   `execution.{executed,hit,inconclusive_reason}`, `hits[]`, and
  *   `tier2.incomplete[].{reason,technique_id}`.
- * - Top level: `completeness`, `tier2_skipped_reason`, `tier2_target_sources`.
+ * - Top level: `incomplete[].reason`, `completeness`, `tier2_skipped_reason`, `tier2_target_sources`.
  */
 export const wireToCoordinatorRun = (wire: HuntCoordinatorResult): CoordinatorRun => {
   const tier1Hits: Tier1HitRef[] = wire.tier1.hits.map((h) => ({ _id: h.id, _index: h.index }));
@@ -59,6 +59,7 @@ export const wireToCoordinatorRun = (wire: HuntCoordinatorResult): CoordinatorRu
       }),
     })),
     completeness: wire.completeness,
+    coordinator_incomplete: (wire.incomplete ?? []).map((g) => g.reason),
     tier2_target_sources: wire.tier2_target_sources,
   };
 };

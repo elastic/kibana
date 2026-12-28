@@ -10,24 +10,15 @@ import type { CoordinatorRun, ReportClass } from '../types';
 import { InvalidCell } from '../types';
 import { techniqueRelated } from '../datasets/labels';
 import {
+  T1_APPLICABLE,
+  T1_UNSEARCHED_GAPS,
   invalidCellVerdict,
   skipReasonsOf,
   type HuntExample,
   type HuntRunRecord,
 } from './run_record';
 
-/**
- * Applicability of each tier per report class — a property of the report FIXTURE
- * class, never of SUT output (design v3 B1, v6 §2). Mirrors isTier1SearchableIoc
- * / behavioural-text presence at the pin.
- */
-export const T1_APPLICABLE: Record<ReportClass, boolean> = {
-  'R-ioc': true,
-  'R-decoy(a)': true,
-  'R-beh-A': false,
-  'R-decoy(bcd)-A': false,
-  'R-beh-B': true,
-};
+export { T1_APPLICABLE, T1_UNSEARCHED_GAPS };
 
 /** Rev 5 [R4-B1]: Tier 2 applicability is behavioural text only. */
 export const T2_APPLICABLE: Record<ReportClass, boolean> = {
@@ -105,15 +96,38 @@ export const searchedPlantedBehaviours = ({
 export const tier2Abort = (record: Pick<HuntRunRecord, 'reportClass' | 'run'>) =>
   T2_APPLICABLE[record.reportClass as keyof typeof T2_APPLICABLE] ? infraAbort(record.run) : null;
 
+/**
+ * Tier 2 gaps that mean work did not run. A match that was found
+ * (`unlinked_to_report`, `rows_unclassifiable`, `refs_unavailable`) is not one.
+ */
+const T2_LOST_WORK: ReadonlySet<string> = new Set([
+  'generation_failed',
+  'execute_failed',
+  'generation_budget',
+  'query_out_of_scope',
+  'query_ungrounded',
+  'quote_ungrounded',
+  'catalog_unavailable',
+]);
+
+/**
+ * Whether lost Tier 2 work is the only coverage the run lost: no Tier 1 gap, no
+ * coordinator gap beyond the one reporting that Tier 2 could not run, and no
+ * Tier 2 gap of another kind.
+ */
+const onlyTier2Lost = (run: CoordinatorRun): boolean => {
+  const gaps = run.tier2_incomplete ?? [];
+  return (
+    (infraAbort(run) !== null || gaps.length > 0) &&
+    gaps.every(({ reason }) => T2_LOST_WORK.has(reason)) &&
+    (run.tier1_incomplete ?? []).length === 0 &&
+    (run.coordinator_incomplete ?? []).every((reason) => reason === 'generation_failed')
+  );
+};
+
 const T1_REACHED_STATUSES: ReadonlySet<string> = new Set([
   'no_environment_hits',
   'environment_hits_found',
-]);
-
-/** Tier 1 gaps that mean "never searched" (hunt_for_threat.ts at the pin). */
-export const T1_UNSEARCHED_GAPS: ReadonlySet<string> = new Set([
-  'search_partial',
-  'index_unavailable',
 ]);
 
 export interface M3Options {
@@ -212,6 +226,15 @@ export const createCleanValidityEvaluator = (): Evaluator<HuntExample, HuntRunRe
         return { score: null, label: 'INVALID', explanation: e.cause };
       }
       throw e;
+    }
+    // The product reports lost Tier 2 work as incomplete, which says nothing about the
+    // clean result of a class that does not need Tier 2.
+    if (
+      !T2_APPLICABLE[metadata.report_class] &&
+      result.reason === output.run.completeness &&
+      onlyTier2Lost(output.run)
+    ) {
+      return { score: null, label: 'n/a: tier 2 lost', explanation: null };
     }
     return {
       score: result.verdict === 'clean' ? 1 : 0,
