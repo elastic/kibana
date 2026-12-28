@@ -252,7 +252,7 @@ describe('ResponseActionsList: removing a card', () => {
   describe('saved rule: fields mounted after a card above is removed', () => {
     it.each([
       ['suspend-process', { overwrite: true }],
-      ['kill-process', { overwrite: true, kill_descendants: false }],
+      ['kill-process', { overwrite: true }],
     ])(
       'uses the defaults, not the removed card settings, when the command changes to %s',
       async (command, expectedConfig) => {
