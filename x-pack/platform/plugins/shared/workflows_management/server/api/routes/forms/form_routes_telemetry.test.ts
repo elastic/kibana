@@ -24,6 +24,16 @@ const TRIGGER = {
 
 type Handler = (context: unknown, request: unknown, response: unknown) => Promise<unknown>;
 
+const CONDITIONAL_TRIGGER = {
+  ...TRIGGER,
+  inputs: {
+    properties: { kind: { type: 'string' }, message: { type: 'string' } },
+    if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+    then: { properties: { severity: { type: 'string' } } },
+    else: { properties: { idea: { type: 'string' }, votes: { type: 'number' } } },
+  },
+};
+
 const setup = () => {
   const handlers: Record<string, Handler> = {};
   const versioned = () => ({ addVersion: jest.fn() });
@@ -33,6 +43,8 @@ const setup = () => {
     versioned: { get: versioned, post: versioned, put: versioned },
   };
   const analytics = { reportEvent: jest.fn() };
+  const audit = { logFormRequest: jest.fn() };
+  const logger = loggingSystemMock.createLogger();
   const usageCounter = { incrementCounter: jest.fn() };
   const httpResources = {
     register: jest.fn((_config, handler: Handler) => (handlers.view = handler)),
@@ -51,8 +63,8 @@ const setup = () => {
     router,
     httpResources,
     workflowsService,
-    audit: { logFormRequest: jest.fn() },
-    logger: loggingSystemMock.createLogger(),
+    audit,
+    logger,
     config: config.schema.validate({ forms: { enabled: true } }),
     analytics,
     usageCounter,
@@ -64,7 +76,8 @@ const setup = () => {
       license: { isAvailable: true, isActive: true, hasAtLeast: () => true },
     }),
   };
-  const call = (
+  /** Calls a route and returns its response factory, to read the response the visitor gets. */
+  const call = async (
     method: 'VIEW' | 'GET' | 'POST',
     body?: Record<string, unknown>,
     formLinkId = LINK_ID
@@ -75,12 +88,14 @@ const setup = () => {
       method === 'VIEW'
         ? handlers.view
         : handlers[`${method} /internal/workflows/forms/{formLinkId}`];
-    return handler(context, request, {
+    const response = {
       ...httpServerMock.createResponseFactory(),
       renderAnonymousCoreApp: jest.fn(),
-    });
+    };
+    await handler(context, request, response);
+    return response;
   };
-  return { call, analytics, usageCounter, workflowsService };
+  return { call, analytics, audit, logger, usageCounter, workflowsService };
 };
 
 describe('form route telemetry', () => {
@@ -94,6 +109,58 @@ describe('form route telemetry', () => {
       outcome: 'served',
       fieldCount: 1,
     });
+  });
+
+  it('counts the fields of every branch of a conditional form', async () => {
+    const { call, analytics, workflowsService } = setup();
+    workflowsService.resolveWorkflowForm.mockResolvedValue({
+      workflow: { definition: { triggers: [CONDITIONAL_TRIGGER] } },
+      ref: REF,
+    });
+
+    await call('GET');
+
+    // Two root fields, one `then` field, two `else` fields.
+    expect(analytics.reportEvent).toHaveBeenCalledWith(
+      FORM_VIEWED_EVENT_TYPE,
+      expect.objectContaining({ fieldCount: 5 })
+    );
+  });
+
+  it('audits and answers the same when the event report throws', async () => {
+    const { call, analytics, audit, logger } = setup();
+    const accepted = await call('POST', { message: 'x' });
+    const served = await call('GET');
+    audit.logFormRequest.mockClear();
+    analytics.reportEvent.mockImplementation(() => {
+      throw new Error('unregistered event type');
+    });
+
+    const acceptedWithFailure = await call('POST', { message: 'x' });
+    const servedWithFailure = await call('GET');
+
+    expect(acceptedWithFailure.ok.mock.calls).toEqual(accepted.ok.mock.calls);
+    expect(acceptedWithFailure.ok).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { submitted: true } })
+    );
+    expect(servedWithFailure.ok.mock.calls).toEqual(served.ok.mock.calls);
+    expect(audit.logFormRequest.mock.calls).toEqual([
+      [expect.anything(), expect.objectContaining({ kind: 'submit', outcome: 'submitted' })],
+      [expect.anything(), expect.objectContaining({ kind: 'load', outcome: 'served' })],
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      `Failed to report the ${FORM_SUBMITTED_EVENT_TYPE} event: unregistered event type`
+    );
+  });
+
+  it('audits before it reports the event', async () => {
+    const { call, analytics, audit } = setup();
+
+    await call('POST', { message: 'x' });
+
+    expect(audit.logFormRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      analytics.reportEvent.mock.invocationCallOrder[0]
+    );
   });
 
   it('counts and reports accepted and invalid submits, without the values', async () => {

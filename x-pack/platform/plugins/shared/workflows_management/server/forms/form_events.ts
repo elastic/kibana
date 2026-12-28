@@ -22,7 +22,8 @@ export const FORM_SUBMISSION_COUNTER_TYPES: Partial<Record<WorkflowFormRequestOu
 
 /**
  * One load or submit of a form URL. Holds no URL, link id, secret, IP, field name, or value.
- * `workflowId` is the opaque id that other Workflows events report too.
+ * `workflowId` is the id that other Workflows events report too. An author can set it, or Kibana
+ * makes it from the workflow name, so it is not opaque.
  */
 export interface FormRequestEvent {
   /** Set once the secret matched, so a wrong link reports no workflow. */

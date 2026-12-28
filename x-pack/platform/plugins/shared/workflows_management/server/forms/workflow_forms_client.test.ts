@@ -360,6 +360,29 @@ describe('WorkflowFormsClient', () => {
         expect(await counted(usageCounter)).toEqual([]);
       });
 
+      it('leaves no unhandled rejection when a count throws', async () => {
+        const { client, usageCounter } = await setup();
+        jest.mocked(usageCounter.incrementCounter).mockImplementation(() => {
+          throw new Error('counter failed');
+        });
+        const onUnhandledRejection = jest.fn();
+        process.on('unhandledRejection', onUnhandledRejection);
+
+        try {
+          await expect(client.setAccess(key, { level: 'secret_link' })).resolves.toEqual(
+            expect.objectContaining({ online: true })
+          );
+          await flushCounts();
+          // Node reports an unhandled rejection after the microtasks of the next turn.
+          await flushCounts();
+        } finally {
+          process.off('unhandledRejection', onUnhandledRejection);
+        }
+
+        expect(usageCounter.incrementCounter).toHaveBeenCalled();
+        expect(onUnhandledRejection).not.toHaveBeenCalled();
+      });
+
       it('does not count system actions', async () => {
         const { client, systemClient, usageCounter } = await setup();
         await client.setAccess(key, { level: 'secret_link' });

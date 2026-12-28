@@ -9,6 +9,8 @@ import { schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows/common/forms';
 import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_PATH } from '@kbn/workflows/common/forms';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
+import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { registerFormManagementRoutes } from './form_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
 import {
@@ -77,9 +79,9 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The number of fields a form declares. */
-const countFields = (inputs: unknown): number =>
-  isRecord(inputs) && isRecord(inputs.properties) ? Object.keys(inputs.properties).length : 0;
+/** The number of fields a form declares: the root fields and the fields of every `if` branch. */
+const countFields = (inputs: FormInputs | undefined): number =>
+  Object.keys(getAllConditionalFields(inputs)?.properties ?? {}).length;
 
 /** Turns a form result into a JSON response. Every miss gets the same 404 body. */
 const respondJson = (response: KibanaResponseFactory, result: FormResult): IKibanaResponse => {
@@ -137,6 +139,16 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     consumeSubmitBudget: (ref) => limits.limiter.consume('submissions', getFormKey(ref)),
   };
 
+  /** Reports a form event. A telemetry failure never changes the response of the visitor. */
+  const reportFormEvent = (eventType: string, buildEvent: () => FormRequestEvent): void => {
+    try {
+      analytics.reportEvent<FormRequestEvent>(eventType, buildEvent());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(`Failed to report the ${eventType} event: ${message}`);
+    }
+  };
+
   /** Resolves one form request, fails closed, and audits it. */
   const handle = async (
     kind: 'view' | 'load' | 'submit',
@@ -169,27 +181,7 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     if (kind === 'view' && result.status === 'shell') {
       return result;
     }
-    // A served shell returned above: its load reports the view, so a visit counts once.
-    if (kind !== 'submit') {
-      analytics.reportEvent<FormRequestEvent>(FORM_VIEWED_EVENT_TYPE, {
-        workflowId: ref?.workflowId,
-        outcome: result.outcome,
-        fieldCount:
-          result.status === 'definition' ? countFields(result.definition.inputs) : undefined,
-      });
-    }
-    if (kind === 'submit') {
-      const counterType = FORM_SUBMISSION_COUNTER_TYPES[result.outcome];
-      if (counterType) {
-        usageCounter?.incrementCounter({ counterName: 'form_submission', counterType });
-      }
-      analytics.reportEvent<FormRequestEvent>(FORM_SUBMITTED_EVENT_TYPE, {
-        workflowId: ref?.workflowId,
-        outcome: result.outcome,
-        fieldCount: isRecord(request.body) ? Object.keys(request.body).length : undefined,
-        invalidFieldCount: result.status === 'invalid' ? result.issues.length : undefined,
-      });
-    }
+    // The audit record comes first: no telemetry failure can skip it.
     audit.logFormRequest(request, {
       kind,
       ref,
@@ -199,6 +191,26 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
       executionId: result.status === 'submitted' ? result.executionId : undefined,
       error,
     });
+    // A served shell returned above: its load reports the view, so a visit counts once.
+    if (kind !== 'submit') {
+      reportFormEvent(FORM_VIEWED_EVENT_TYPE, () => ({
+        workflowId: ref?.workflowId,
+        outcome: result.outcome,
+        fieldCount:
+          result.status === 'definition' ? countFields(result.definition.inputs) : undefined,
+      }));
+      return result;
+    }
+    const counterType = FORM_SUBMISSION_COUNTER_TYPES[result.outcome];
+    if (counterType) {
+      usageCounter?.incrementCounter({ counterName: 'form_submission', counterType });
+    }
+    reportFormEvent(FORM_SUBMITTED_EVENT_TYPE, () => ({
+      workflowId: ref?.workflowId,
+      outcome: result.outcome,
+      fieldCount: isRecord(request.body) ? Object.keys(request.body).length : undefined,
+      invalidFieldCount: result.status === 'invalid' ? result.issues.length : undefined,
+    }));
     return result;
   };
 

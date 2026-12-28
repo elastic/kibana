@@ -208,8 +208,8 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
   private countPublish(form: WorkflowFormDto, previous: WorkflowFormAttributes): void {
     const { usageCounter, getFormStatus, spaceId } = this.deps;
     if (!usageCounter) return;
-    getFormStatus(form, spaceId).then(
-      ({ online, reasons }) => {
+    getFormStatus(form, spaceId)
+      .then(({ online, reasons }) => {
         if (!online) {
           reasons.forEach((reason) => this.countPublishBlocked(reason));
           return;
@@ -218,10 +218,9 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         if (previous.access == null || !previous.enabled) {
           usageCounter.incrementCounter({ counterName: 'form', counterType: 'published' });
         }
-      },
-      // A failed status read skips the count.
-      () => {}
-    );
+      })
+      // A failed status read, or a failed count, skips the count.
+      .catch(() => {});
   }
 
   private countPublishBlocked(reason: string): void {
