@@ -309,6 +309,101 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
   );
 
   apiTest(
+    'stores trimmed initials and a color with the account and reports them',
+    async ({ apiClient, esClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      const name = uniqueName('avatar');
+      created.push({ namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name });
+
+      const response = await apiClient.post(CREATE_ENDPOINT, {
+        headers: { ...cookieHeader, ...REQUEST_HEADERS },
+        responseType: 'json',
+        body: { name, roles: ['viewer'], initials: ' AZ\n', color: '#1a2b3c' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toStrictEqual({
+        id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
+        name,
+        roles: ['viewer'],
+        initials: 'AZ',
+        color: '#1a2b3c',
+      });
+
+      const account = await esClient.transport.request<
+        Record<string, { initials?: string; color?: string }>
+      >({
+        method: 'GET',
+        path: `/_security/service/${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
+      });
+      const { initials, color } = account[`${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`];
+      expect({ initials, color }).toStrictEqual({ initials: 'AZ', color: '#1a2b3c' });
+    }
+  );
+
+  apiTest(
+    'stores an emoji as initials and a three digit color',
+    async ({ apiClient, esClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      const name = uniqueName('avatar-emoji');
+      created.push({ namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name });
+
+      const response = await apiClient.post(CREATE_ENDPOINT, {
+        headers: { ...cookieHeader, ...REQUEST_HEADERS },
+        responseType: 'json',
+        body: { name, roles: ['viewer'], initials: '🙂', color: '#ABC' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toMatchObject({ initials: '🙂', color: '#ABC' });
+
+      const account = await esClient.transport.request<
+        Record<string, { initials?: string; color?: string }>
+      >({
+        method: 'GET',
+        path: `/_security/service/${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
+      });
+      const { initials, color } = account[`${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`];
+      expect({ initials, color }).toStrictEqual({ initials: '🙂', color: '#ABC' });
+    }
+  );
+
+  apiTest(
+    'creates the account without initials or a color when none are sent, or the initials are blank',
+    async ({ apiClient, esClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      const headers = { ...cookieHeader, ...REQUEST_HEADERS };
+
+      for (const avatar of [{}, { initials: '   ' }]) {
+        const name = uniqueName('no-avatar');
+        created.push({ namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name });
+
+        const response = await apiClient.post(CREATE_ENDPOINT, {
+          headers,
+          responseType: 'json',
+          body: { name, roles: ['viewer'], ...avatar },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toStrictEqual({
+          id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
+          name,
+          roles: ['viewer'],
+        });
+
+        const account = await esClient.transport.request<
+          Record<string, { initials?: string; color?: string }>
+        >({
+          method: 'GET',
+          path: `/_security/service/${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
+        });
+        const { initials, color } = account[`${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`];
+        expect({ initials, color }).toStrictEqual({ initials: undefined, color: undefined });
+      }
+    }
+  );
+
+  apiTest(
     `refuses a description longer than ${SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH} characters without writing anything`,
     async ({ apiClient, esClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
