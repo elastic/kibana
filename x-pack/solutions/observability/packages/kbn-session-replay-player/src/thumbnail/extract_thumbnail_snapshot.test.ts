@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { clickEvent, fullSnapshotEvent, metaEvent, T0 } from '../test_helpers/replay_events';
+import {
+  clickEvent,
+  fullSnapshotEvent,
+  metaEvent,
+  T0,
+  videoSegmentEvent,
+} from '../test_helpers/replay_events';
 import { loadFixtureEvents } from '../test_helpers/load_fixture';
 import { extractThumbnailSnapshot } from './extract_thumbnail_snapshot';
 
@@ -26,7 +32,18 @@ describe('extractThumbnailSnapshot', () => {
     const snapshot = extractThumbnailSnapshot(loadFixtureEvents('thumb_shop_list'));
 
     expect(snapshot?.viewport.width).toBeGreaterThan(0);
-    expect(snapshot?.fullSnapshot.type).toBe(2);
+    expect(snapshot?.fullSnapshot?.type).toBe(2);
+  });
+
+  it('extracts a video thumbnail snapshot from an Android B2 MP4 event', () => {
+    const first = videoSegmentEvent({ startTimestamp: T0, width: 540, height: 1200 });
+    const second = videoSegmentEvent({ startTimestamp: T0 + 15_000, width: 1200, height: 540 });
+    const snapshot = extractThumbnailSnapshot([first, second]);
+
+    expect(snapshot).toEqual({
+      viewport: { width: 540, height: 1200 },
+      videoEvent: first,
+    });
   });
 
   it('has nothing to draw without a snapshot', () => {

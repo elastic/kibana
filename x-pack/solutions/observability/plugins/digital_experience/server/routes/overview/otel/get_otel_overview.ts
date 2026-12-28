@@ -7,6 +7,7 @@
 
 import { withSpan } from '@kbn/apm-utils';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import { supportsSessionTrends } from '../../../../common/histogram';
 import { DEFAULT_OVERVIEW_PERCENTILE } from '../../../../common/overview_filters';
 import type { ApplicationOverviewResponse } from '../../../../common/types/overview';
@@ -30,9 +31,11 @@ import { toOverview } from './to_overview';
 
 interface GetOtelOverviewParams extends Omit<
   OverviewSearchParams,
-  'withWebVitals' | 'eventRanges' | 'onlyPageOptions'
+  'withWebVitals' | 'eventRanges' | 'onlyPageOptions' | 'apdexThresholdMs'
 > {
   esClient: ElasticsearchClient;
+  /** The application's Apdex target T, read on this request. */
+  apdexThreshold: ApdexThreshold;
   /** Cancels the searches, e.g. when the HTTP request is aborted. */
   signal?: AbortSignal;
   /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
@@ -42,7 +45,8 @@ interface GetOtelOverviewParams extends Omit<
 const searchOtelOverview = async (
   params: GetOtelOverviewParams
 ): Promise<ApplicationOverviewResponse> => {
-  const { esClient, signal, summaries, ...searchParams } = params;
+  const { esClient, signal, summaries, apdexThreshold, ...rest } = params;
+  const searchParams = { ...rest, apdexThresholdMs: apdexThreshold.thresholdMs };
   const {
     start,
     end,
@@ -66,6 +70,7 @@ const searchOtelOverview = async (
       ])
     : [];
   // A picker excludes its own filter, so it can still have options when the selection has no data.
+  // The page loads follow the vitals to the events; the Session Apdex stays with the summaries.
   const sessions = webVitals ? trend : undefined;
   const { aggregations: logs } = await esClient.search<never, OverviewLogsAggregations>(
     logsSearch({
@@ -88,8 +93,7 @@ const searchOtelOverview = async (
         end: searchParams.end,
       },
       logs,
-      webVitals,
-      sessions
+      { webVitals, sessions, scoredSessions: trend, apdexThreshold }
     ),
     environments: pickers?.environments ?? sortEnvironments(pickerEnvironments(logs)),
     filters: pickers ? { ...pickers.filters, pageUrl: eventOptions.pageUrl } : eventOptions,

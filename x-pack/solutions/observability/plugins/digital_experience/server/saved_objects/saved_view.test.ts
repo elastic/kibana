@@ -26,9 +26,9 @@ const modelVersions = savedViewSavedObjectType.modelVersions as unknown as Recor
   ModelVersion
 >;
 
-const createSchema = (): Schema => modelVersions[2].schemas.create;
+const createSchema = (): Schema => modelVersions[3].schemas.create;
 
-const forwardSchema = (): Schema => modelVersions[2].schemas.forwardCompatibility;
+const forwardSchema = (): Schema => modelVersions[3].schemas.forwardCompatibility;
 
 describe('the saved view saved object type', () => {
   it('is registered under its name, in the space it is saved in, and able to be shared later', () => {
@@ -59,9 +59,10 @@ describe('the saved view saved object type', () => {
   });
 
   it('adds optional Sessions filters without migrating Overview views', () => {
-    expect(Object.keys(modelVersions)).toEqual(['1', '2']);
+    expect(Object.keys(modelVersions)).toEqual(['1', '2', '3']);
     expect(modelVersions[1].changes).toEqual([]);
     expect(modelVersions[2].changes).toEqual([]);
+    expect(modelVersions[3].changes).toEqual([]);
     const view = { name: 'a', sessions: encode({ version: 1, country: 'DE' }) };
     expect(modelVersions[1].schemas.forwardCompatibility.validate(view)).toEqual({ name: 'a' });
     for (const schema of [createSchema(), forwardSchema()]) {
@@ -69,6 +70,22 @@ describe('the saved view saved object type', () => {
       expect(() => schema.validate({ ...view, sessions: 'broken' })).toThrow();
       expect(() => schema.validate({ ...view, percentile: '95' })).toThrow();
     }
+  });
+
+  it('keeps the Sessions experience filter beside the view in v3, which a v2 node drops and reads the rest', () => {
+    const view = {
+      name: 'a',
+      sessions: encode({ version: 1, country: 'DE' }),
+      sessionsExperience: 'frustrated',
+    };
+    for (const schema of [createSchema(), forwardSchema()]) {
+      expect(schema.validate(view)).toEqual(view);
+      expect(() => schema.validate({ ...view, sessionsExperience: 'bad' })).toThrow();
+    }
+    expect(modelVersions[2].schemas.forwardCompatibility.validate(view)).toEqual({
+      name: 'a',
+      sessions: view.sessions,
+    });
   });
 
   it('validates Errors and Network fields on both writes and reads in v2', () => {

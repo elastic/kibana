@@ -13,6 +13,7 @@ import type {
   CreateAttackDiscoveryAlertsParams,
 } from '@kbn/elastic-assistant-common';
 import {
+  getAttackDetailsUrl,
   replaceAnonymizedValuesWithOriginalValues,
   getOriginalAlertIds,
 } from '@kbn/elastic-assistant-common';
@@ -39,7 +40,6 @@ import {
 } from '../../fields/field_names';
 import type { AttackDiscoveryAlertDocument } from '../../types';
 import { getAlertRiskScore } from './get_alert_risk_score';
-import { getAlertUrl } from './get_alert_url';
 import { getGenerationSourceHashSuffix } from './get_generation_source_hash_suffix';
 
 export { getGenerationSourceHashSuffix };
@@ -95,6 +95,7 @@ export const transformToBaseAlertDocument = ({
   attackDiscovery,
   alertsParams,
   generationSource,
+  index,
   publicBaseUrl,
   spaceId,
   timestamp,
@@ -104,8 +105,12 @@ export const transformToBaseAlertDocument = ({
   attackDiscovery: AttackDiscovery;
   alertsParams: Omit<CreateAttackDiscoveryAlertsParams, 'attackDiscoveries' | 'generationUuid'>;
   generationSource?: string;
+  /** The index the attack document is written to, used to build the attack details URL */
+  index: string;
+  /** `server.publicBaseUrl`: `kibana.alert.url` is only set when it is configured */
   publicBaseUrl?: string;
   spaceId: string;
+  /** The `@timestamp` of the attack document, used to build the attack details URL */
   timestamp?: string;
 }): AttackDiscoveryAlertDocumentBase => {
   const { alertsContextCount, anonymizedAlerts, apiConfig, connectorName, replacements } =
@@ -129,7 +134,9 @@ export const transformToBaseAlertDocument = ({
       alertIds,
       anonymizedAlerts,
     }),
-    [ALERT_URL]: getAlertUrl({ alertDocId, basePath: publicBaseUrl, spaceId, timestamp }),
+    [ALERT_URL]: publicBaseUrl
+      ? getAttackDetailsUrl({ attackId: alertDocId, index, publicBaseUrl, spaceId, timestamp })
+      : undefined,
 
     // Attack discovery fields
     [ALERT_ATTACK_DISCOVERY_ALERT_IDS]: alertIds,

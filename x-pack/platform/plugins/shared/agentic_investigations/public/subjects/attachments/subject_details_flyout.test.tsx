@@ -162,6 +162,7 @@ describe('SubjectDetailsFlyout', () => {
       alertId: 'episode-1',
       snapshot,
       detailsHref: '/app/observability/alerts/episode-1',
+      historyKey: CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY,
       onClose,
     });
     expect(screen.queryByTestId('episodeFlyoutStub')).not.toBeInTheDocument();

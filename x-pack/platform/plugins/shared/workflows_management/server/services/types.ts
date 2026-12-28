@@ -40,6 +40,7 @@ export interface WorkflowStorageDeps {
 
 /** Deps for WorkflowCrudService (CRUD + deletion + disable-all). */
 export interface WorkflowCrudDeps extends WorkflowStorageDeps {
+  runAsModesEnabled?: boolean;
   authz?: { checkPrivilegesWithRequest: CheckPrivilegesWithRequest };
   getSpaceId: (request: KibanaRequest) => string;
   getServiceAccountBindings: () => WorkflowsExecutionEnginePluginStart['serviceAccountBindings'];
@@ -54,6 +55,8 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   stepExecutionsDataClient: StepExecutionsDataClient;
   /** Keeps the `workflow-form` saved objects in step with the form triggers. */
   formsSystemClient?: WorkflowFormsSystemClient;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
 }
 
 /** Deps for WorkflowSearchService. */
@@ -90,4 +93,6 @@ export interface WorkflowValidationDeps {
   ) => Promise<Array<{ id: string; name?: string; definition?: unknown }>>;
   /** `workflowsManagement.forms.enabled`. Without it, `type: form` fails like an unknown trigger. */
   formsEnabled: boolean;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
 }

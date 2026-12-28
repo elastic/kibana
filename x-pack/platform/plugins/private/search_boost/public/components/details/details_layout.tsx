@@ -13,7 +13,7 @@ import { EuiSpacer } from '@elastic/eui';
 import type { AppHeaderBadge, AppHeaderMenu } from '@kbn/app-header';
 import { AppHeader } from '@kbn/app-header';
 import type { BoostProfileType } from '../../../common/types';
-import { DELETE_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
+import { DELETE_LABEL, DUPLICATE_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { PageContent } from '../page_content';
 
 export interface DetailsParent {
@@ -44,6 +44,17 @@ export const getDeleteHeaderAction = ({
   isDestructive: true,
   run,
   disabledReason,
+  testId,
+});
+
+export const getDuplicateHeaderAction = ({
+  run,
+  testId,
+}: Pick<DetailsHeaderAction, 'run' | 'testId'>): DetailsHeaderAction => ({
+  id: 'duplicate',
+  label: DUPLICATE_LABEL,
+  iconType: 'copy',
+  run,
   testId,
 });
 

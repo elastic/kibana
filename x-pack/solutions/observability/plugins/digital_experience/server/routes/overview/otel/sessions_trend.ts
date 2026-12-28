@@ -9,48 +9,53 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { DEFAULT_OVERVIEW_PERCENTILE } from '../../../../common/overview_filters';
-import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
 import { percentileOf, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
+import {
+  webExperienceAggregation,
+  type ExperienceAggregation,
+} from '../../../lib/helpers/experience_rating';
 import { dateHistogram } from '../../../lib/helpers/time_series';
 import { otelSearchDefaults } from '../../../lib/otel/queries';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { MAX_EDGE_SHARE } from '../../../services/sessions/summaries_cover';
 import type { OverviewSearchParams } from './search_requests';
 import type { TrendBucket } from './search_responses';
 import { summariesScopeQuery } from './summary_filters';
+
+/** A bucket of the sessions that started in it, with their ratings. */
+export type SessionsTrendBucket = TrendBucket & { experience: ExperienceAggregation };
 
 interface TrendAggregations {
   before: { weight: { value: number } };
   started: {
     doc_count: number;
     loadTime: PercentilesAggregation;
-    trend: { buckets: TrendBucket[] };
+    trend: { buckets: SessionsTrendBucket[] };
   };
   ended: { trend: { buckets: Array<{ weight: { value: number } }> } };
 }
 
 export interface SessionsTrend {
-  buckets: TrendBucket[];
+  buckets: SessionsTrendBucket[];
   loadTime: PercentilesAggregation;
   eventRanges: estypes.QueryDslQueryContainer[];
   minimums: Map<number, number>;
 }
 
-const weight = {
-  sum: {
-    field: 'page_load_count',
-    script: {
-      source: `
-        double rate = doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0;
-        return rate > 0 && rate <= 1 ? _value / rate : _value;
-      `,
-      params: { rate: SESSION_SAMPLING_RATE },
-    },
-  },
-};
+const weight = summaryWeightSum('page_load_count');
 
 const trendSearch = (params: OverviewSearchParams): estypes.SearchRequest => {
-  const { start, end, histogram, indices, percentile = DEFAULT_OVERVIEW_PERCENTILE } = params;
+  const {
+    start,
+    end,
+    histogram,
+    indices,
+    apdexThresholdMs,
+    percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  } = params;
   const loadTime = percentileOf('load_time.histogram', percentile);
+  // The sessions are rated with the application's T, as the Sessions tab rates them.
+  const experience = webExperienceAggregation(apdexThresholdMs);
   const trend = (field: string) => dateHistogram({ start, end, histogram, field });
   return {
     ...otelSearchDefaults(indices.browserSessions),
@@ -61,7 +66,7 @@ const trendSearch = (params: OverviewSearchParams): estypes.SearchRequest => {
         filter: { range: { start_time: { gte: start } } },
         aggs: {
           loadTime,
-          trend: { ...trend('start_time'), aggs: { weight, loadTime } },
+          trend: { ...trend('start_time'), aggs: { weight, loadTime, experience } },
         },
       },
       ended: {

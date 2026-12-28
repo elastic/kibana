@@ -55,7 +55,6 @@ function makeQueryKI(
     kind: 'query',
     query: {
       id: 'query-id',
-      type: 'match',
       title: 'Query title',
       description: 'A query',
       esql: { query: 'FROM logs-*' },

@@ -96,7 +96,8 @@ export class DiscoverEbt {
     }
 
     const cellSuffix = VALUE_CELL_ACTIONS.includes(action) ? 'value' : 'name';
-    const cell = flyout.locator(`[data-test-subj="tableDocViewRow-${field}-${cellSuffix}"]`);
+    const cellTestSubj = `tableDocViewRow-${field}-${cellSuffix}`;
+    const cell = flyout.locator(`[data-test-subj="${cellTestSubj}"]`);
 
     await expect(async () => {
       await cell.evaluate((el) => {
@@ -104,7 +105,15 @@ export class DiscoverEbt {
       });
       await cell.hover();
       const actionButton = flyout.locator(`[data-test-subj="${action}-${field}"]`);
-      await actionButton.waitFor({ state: 'visible' });
+      // EuiDataGrid shows the actions of the hovered cell, while `@kbn/discover-data-grid` shows a
+      // trigger that expands into them once the pointer rests on it. A retry can find them
+      // already expanded, in place of the trigger. Its field names are row headers.
+      const trigger = flyout
+        .getByRole('gridcell')
+        .or(flyout.getByRole('rowheader'))
+        .filter({ has: this.page.testSubj.locator(cellTestSubj) })
+        .locator('[data-test-subj="discoverDataGridCellActionsTrigger"]');
+      await trigger.or(actionButton).hover();
       await actionButton.click();
     }).toPass({ timeout: 15_000 });
   }

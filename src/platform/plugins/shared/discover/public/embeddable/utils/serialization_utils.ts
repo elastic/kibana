@@ -7,17 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { pick } from 'lodash';
 import { type SerializedTimeRange, type SerializedTitles } from '@kbn/presentation-publishing';
 import type { SerializedDrilldowns } from '@kbn/embeddable-plugin/server';
 import type { DiscoverSessionEmbeddableState } from '../../../common/embeddable/types';
 import {
   fromStoredSearchEmbeddable,
+  getCommonPanelState,
   isDiscoverSessionEmbeddableByReferenceState,
   isSearchEmbeddableLegacyPanelState,
 } from '../../../common/embeddable';
 import type { DiscoverServices } from '../../build_services';
-import { EDITABLE_PANEL_KEYS } from '../constants';
 import type {
   SearchEmbeddableInputState,
   SearchEmbeddablePanelTab,
@@ -26,6 +25,7 @@ import type {
 import {
   applyTableSettingOverrides,
   fromSessionApiTab,
+  getNewSessionOverrides,
   getTableSettingsOverrides,
   toByValuePanelTab,
 } from './panel_tab';
@@ -40,15 +40,7 @@ export const deserializeState = async ({
   const apiState = isSearchEmbeddableLegacyPanelState(serializedState)
     ? fromStoredSearchEmbeddable(serializedState)
     : serializedState;
-  // A legacy panel can keep its title and description only in its attributes, also when Dashboard
-  // merges a tab returned from Discover over it
-  const legacyAttributes = 'attributes' in serializedState ? serializedState.attributes : undefined;
-  const {
-    title = legacyAttributes?.title,
-    description = legacyAttributes?.description,
-    ...otherPanelState
-  } = pick(serializedState, EDITABLE_PANEL_KEYS);
-  const panelState = { ...otherPanelState, title, description };
+  const panelState = getCommonPanelState(serializedState);
 
   if (isDiscoverSessionEmbeddableByReferenceState(apiState)) {
     const { ref_id: savedObjectId, selected_tab_id: selectedTabId, overrides = {} } = apiState;
@@ -101,10 +93,17 @@ export const serializeState = ({
   savedObjectId?: string;
   selectedTabId?: string;
 }): DiscoverSessionEmbeddableState => {
-  const { tab, inlineDataViewId } = panelTab;
-
   if (savedObjectId) {
+    const { tab } = panelTab;
     const sessionTab = runtimeState.tabs?.find(({ id }) => id === selectedTabId)?.tab;
+
+    // A deleted tab or one without a Data View keeps its existing overrides.
+    let overrides = runtimeState.overrides ?? {};
+    if (tab && sessionTab) {
+      overrides = getTableSettingsOverrides(sessionTab, tab);
+    } else if (tab && !runtimeState.savedObjectId) {
+      overrides = getNewSessionOverrides(tab);
+    }
 
     return {
       ...serializeTitles(),
@@ -112,17 +111,8 @@ export const serializeState = ({
       ...serializeDynamicActions?.(),
       ref_id: savedObjectId,
       selected_tab_id: selectedTabId,
-      // A deleted tab or one without a Data View shows no table, so the overrides stay as they are
-      overrides:
-        sessionTab && tab
-          ? getTableSettingsOverrides(sessionTab, tab)
-          : (runtimeState.overrides ?? {}),
+      overrides,
     };
-  }
-
-  // Unlinking a linked panel turns the session tab it shows into the by-value tab
-  if (!tab) {
-    throw new Error('The selected tab of this panel no longer exists');
   }
 
   const { title, description, ...titleOptions } = serializeTitles() ?? {};
@@ -134,6 +124,6 @@ export const serializeState = ({
     title: title ?? runtimeState.savedObjectTitle,
     description: description ?? runtimeState.savedObjectDescription,
     ...titleOptions,
-    tabs: [toByValuePanelTab(tab, inlineDataViewId)],
+    tabs: [toByValuePanelTab(panelTab)],
   };
 };

@@ -13,6 +13,7 @@ import {
 } from '@kbn/actions-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
+import { asServiceAccountIdentity } from '@kbn/workflows';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 
 const stripLeadingDot = (type: string): string => type.replace(/^\./, '');
@@ -38,7 +39,7 @@ function getWorkflowConnectorExecutionSource(
         'co.elastic.kibana/user_profile_uid': executedByUser?.profileUid,
         'co.elastic.kibana/workflow_id': workflowId,
         'co.elastic.kibana/workflow_execution_id': id,
-        'co.elastic.kibana/run_as': effectiveIdentity?.id,
+        'co.elastic.kibana/run_as': asServiceAccountIdentity(effectiveIdentity)?.id,
       }
     );
   }
