@@ -53,6 +53,8 @@ export const wireToCoordinatorRun = (wire: HuntCoordinatorResult): CoordinatorRu
       hit: b.execution?.hit ?? false,
       reason: b.execution?.inconclusive_reason,
       technique_id: b.technique_id,
+      ...(b.execution?.row_count !== undefined && { row_count: b.execution.row_count }),
+      ...(b.execution?.row_limit_reached && { row_limit_reached: true }),
       hits: (b.hits ?? []).map((h) => ({ _id: h.id, _index: h.index })),
       ...(b.unlinked_match?.hits && {
         untied_hits: b.unlinked_match.hits.map((h) => ({ _id: h.id, _index: h.index })),

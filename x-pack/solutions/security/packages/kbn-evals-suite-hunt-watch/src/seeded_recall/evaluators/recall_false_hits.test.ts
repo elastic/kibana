@@ -352,3 +352,98 @@ describe('behaviour matches not tied to the report', () => {
     expect(await score(clean, cell('E+', untied('p1')))).toBeNull();
   });
 });
+
+describe('untied matches on documents the clean data shares with the attack', () => {
+  const twin = '00140285#0#negative';
+  const other = '00140285#1#negative';
+  const run = async (
+    behaviours: Array<{ ids: string[]; rows?: number; limit?: boolean }>,
+    phase: 'E-' | 'E0' = 'E-'
+  ) => {
+    const output: HuntRunRecord = {
+      ...record({
+        behaviours: behaviours.map(({ ids, rows = ids.length, limit }) => ({
+          executed: true,
+          hit: false,
+          reason: 'unlinked_to_report',
+          technique_id: 'T1003.001',
+          row_count: rows,
+          ...(limit ? { row_limit_reached: true } : {}),
+          ...(ids.length > 0 ? { untied_hits: ids.map((_id) => ({ _id, _index: 'logs-x' })) } : {}),
+        })),
+      }),
+      phase,
+    };
+    return createUntiedMatchOnCleanDataEvaluator().evaluate({
+      output,
+      metadata: {
+        ...metadata,
+        twinRetained: phase === 'E-' ? [twin] : [],
+      } as unknown as HuntMetadata,
+      input: undefined,
+      expected: output,
+    });
+  };
+
+  it('does not count a match only on retained twins', async () => {
+    expect((await run([{ ids: [twin] }])).score).toBe(0);
+  });
+
+  it('counts a match that also touches another clean document', async () => {
+    expect((await run([{ ids: [twin, other] }])).score).toBe(1);
+  });
+
+  it('counts such a behaviour beside a twin-only one', async () => {
+    expect((await run([{ ids: [twin] }, { ids: [other] }])).score).toBe(1);
+  });
+
+  it.each([
+    ['no sampled rows', { ids: [], rows: 3 }],
+    ['fewer sampled rows than matched', { ids: [twin], rows: 11 }],
+    ['the query row limit reached', { ids: [twin], limit: true }],
+  ])('is not scored as clean with %s', async (_name, behaviour) => {
+    const result = await run([behaviour]);
+    expect(result.score).toBeNull();
+    expect(result.label).toBe('n/a: untied match documents not identified');
+  });
+
+  it('counts an unidentified match in E0, which has no retained twins', async () => {
+    expect((await run([{ ids: [], rows: 3 }], 'E0')).score).toBe(1);
+  });
+});
+
+describe('Tier 2 hits on attack documents that carry no technique', () => {
+  const unscorable = ['9a1a2dae', 'c74fd275'];
+  const rate = async (ids: string[], rec: Partial<HuntRunRecord> = {}) =>
+    eval_(createFalseHitRateEvaluator(), {
+      ...record({
+        behaviours: [
+          {
+            executed: true,
+            hit: true,
+            technique_id: 'T1003.001',
+            hits: ids.map((_id) => ({ _id, _index: 'logs-x' })),
+          },
+        ],
+      }),
+      ...rec,
+    });
+
+  it.each(unscorable)('%s is planted with an empty technique list', (base) => {
+    expect(labels.techOf[base]).toEqual([]);
+    expect(labels.chainOf[base]).toEqual(expect.any(String));
+  });
+
+  it.each(unscorable)('a hit on %s is neither true nor false', async (base) => {
+    expect((await rate([`${base}#0#positive`])).score).toBeNull();
+    expect((await rate([`${base}#0#positive`, '00140285#0#positive'])).score).toBe(0);
+    expect((await rate([`${base}#0#positive`, 'noise#0#doc'])).score).toBe(1);
+  });
+
+  it('still counts an off-technique hit on a planted document that has techniques', async () => {
+    const other = Object.keys(labels.techOf).find(
+      (base) => base !== '00140285' && labels.techOf[base].includes('T1112')
+    );
+    expect((await rate([`${other ?? '97fc44d3'}#0#positive`])).score).toBe(1);
+  });
+});

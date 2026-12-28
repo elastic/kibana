@@ -9,6 +9,7 @@ import { evaluate as base } from '@kbn/evals';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
+  ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
 } from '@kbn/alertzero-common';
 import { ensureAlertZeroEnabled, restoreAlertZeroSetting } from './harness/alertzero_setting';
 import { HuntWatchClient } from './harness/hunt_client';
@@ -36,7 +37,16 @@ export const HUNT_TIER_FEATURE_IDS: readonly string[] = [
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
 ];
-const TIER_FEATURE_IDS = new Set<string>(HUNT_TIER_FEATURE_IDS);
+/**
+ * The tiers plus the Cyber domain models row: a pick saved there replaces the tier in
+ * `selectHuntCallModel`. A stack that does not register the row ignores the pick, so it is not
+ * part of the registration check.
+ */
+const PINNED_FEATURE_IDS: readonly string[] = [
+  ...HUNT_TIER_FEATURE_IDS,
+  ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
+];
+const PINNED_FEATURE_ID_SET = new Set<string>(PINNED_FEATURE_IDS);
 
 const INTERNAL_API_HEADERS = {
   'elastic-api-version': '1',
@@ -83,7 +93,7 @@ export const assertTierPinned = ({
   features: InferenceFeatureSetting[];
   expected: string;
 }): void => {
-  for (const featureId of HUNT_TIER_FEATURE_IDS) {
+  for (const featureId of PINNED_FEATURE_IDS) {
     const actual = features.find((f) => f.feature_id === featureId)?.endpoints[0]?.id;
     if (actual !== expected) {
       throw new Error(
@@ -97,9 +107,9 @@ export const assertTierPinned = ({
 /**
  * Extends the base `@kbn/evals` fixture with:
  * - `modelSettingsForHuntWatch` (auto, worker-scoped): pins every AlertZero tier
- *   the hunt runs on (Efficient and Frontier) to the model under test, fails the
- *   run if a tier is not registered or its stored pick is not the model under
- *   test. The hunt resolves each tier's model from these settings first and only
+ *   the hunt runs on (Efficient and Frontier) and the Cyber domain models row to
+ *   the model under test, fails the run if a tier is not registered or a stored
+ *   pick is not the model under test. The hunt resolves each tier's model from these settings first and only
  *   then falls back to the stack defaults, so without this the run measures
  *   whatever the stack default is.
  * - `securitySolutionView` (auto, worker-scoped): on stateful, gives the default
@@ -131,7 +141,7 @@ export const evaluate = base.extend<
   modelSettingsForHuntWatch: [
     async ({ kbnClient, connector, log }, use) => {
       log.info(
-        `[hunt-watch] Pinning Model Settings ${HUNT_TIER_FEATURE_IDS.join(', ')}=${connector.id}`
+        `[hunt-watch] Pinning Model Settings ${PINNED_FEATURE_IDS.join(', ')}=${connector.id}`
       );
 
       const registered = await kbnClient.request<InferenceFeaturesResponse>({
@@ -149,10 +159,10 @@ export const evaluate = base.extend<
         headers: INTERNAL_API_HEADERS,
       });
       const otherFeatures = (existing.data.data?.features ?? []).filter(
-        (feature) => !TIER_FEATURE_IDS.has(feature.feature_id)
+        (feature) => !PINNED_FEATURE_ID_SET.has(feature.feature_id)
       );
       const previousFeatures = (existing.data.data?.features ?? []).filter((feature) =>
-        TIER_FEATURE_IDS.has(feature.feature_id)
+        PINNED_FEATURE_ID_SET.has(feature.feature_id)
       );
 
       await kbnClient.request({
@@ -161,7 +171,7 @@ export const evaluate = base.extend<
         body: {
           features: [
             ...otherFeatures,
-            ...HUNT_TIER_FEATURE_IDS.map((featureId) => ({
+            ...PINNED_FEATURE_IDS.map((featureId) => ({
               feature_id: featureId,
               endpoints: [{ id: connector.id }],
             })),

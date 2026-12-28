@@ -226,6 +226,12 @@ matches are scored apart, as `HuntWatchUntiedBehaviourMatchRecall` (E+) and
 `HuntWatchUntiedBehaviourMatchOnCleanData` (E0 and E-); neither means a confirmed hit. Tier 2
 recall is N/A for these reports, so read the untied evaluators instead. A document the suite did
 not seed counts as a false hit even in a seeded stream, so run it on a stack without other data.
+A Tier 2 hit on an attack document whose sample names no technique is neither true nor false, and
+is left out of the false-hit rate, as recall leaves it out. In E-, an untied match only on retained
+twins is not a match on clean data; when the sampled rows do not cover the whole match and show only
+twins, that score is N/A.
+The sweep pins the Efficient and Frontier tiers and the Cyber domain models row to the model under
+test, and restores them afterwards.
 
 The sweep waits for any running Worker sweep (such as the scheduled one) to finish before it
 triggers, and triggers again if its own sweep is dropped. All sweeps share one slot-wait budget

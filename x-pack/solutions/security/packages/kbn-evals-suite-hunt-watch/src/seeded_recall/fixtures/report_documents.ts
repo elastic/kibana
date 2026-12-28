@@ -165,8 +165,8 @@ export const buildReportSpecs = (
         ...HUNT_USABLE_LINEAGE,
         'extracted.iocs': [
           ...chainZones.map((zone) => ({ type: 'domain', value: zone })),
-          { type: 'hash_md5', value: PAYLOAD_HASHES.md5 },
-          { type: 'hash_sha256', value: PAYLOAD_HASHES.sha256 },
+          { type: 'hash', value: PAYLOAD_HASHES.md5 },
+          { type: 'hash', value: PAYLOAD_HASHES.sha256 },
         ],
       },
     });
@@ -209,8 +209,8 @@ export const buildReportSpecs = (
       ...HUNT_USABLE_LINEAGE,
       'extracted.iocs': [
         { type: 'domain', value: 'malicious-c2.example.co' },
-        { type: 'hash_sha256', value: `f${'0'.repeat(63)}` },
-        { type: 'hash_md5', value: `a${'0'.repeat(31)}` },
+        { type: 'hash', value: `f${'0'.repeat(63)}` },
+        { type: 'hash', value: `a${'0'.repeat(31)}` },
       ],
     },
   });

@@ -12,6 +12,7 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
+  ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
 } from '@kbn/alertzero-common';
 import {
   HUNT_TIER_FEATURE_IDS,
@@ -101,7 +102,10 @@ const HUNT_MODEL_TIERS_SOURCE = join(
 );
 
 const pinnedTo = (id: string): Feature[] =>
-  HUNT_TIER_FEATURE_IDS.map((featureId) => ({ feature_id: featureId, endpoints: [{ id }] }));
+  [...HUNT_TIER_FEATURE_IDS, ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID].map((featureId) => ({
+    feature_id: featureId,
+    endpoints: [{ id }],
+  }));
 
 describe('hunt tier feature ids', () => {
   it('are the Efficient and Frontier tiers, in that order', () => {
@@ -208,6 +212,7 @@ describe('modelSettingsForHuntWatch', () => {
       unrelated,
       { feature_id: 'alertzero_efficient', endpoints: [{ id: 'model-under-test' }] },
       { feature_id: 'alertzero_frontier', endpoints: [{ id: 'model-under-test' }] },
+      { feature_id: 'alertzero_template_models', endpoints: [{ id: 'model-under-test' }] },
     ]);
 
     // Restore PUT writes back the captured previous picks (not defaults, not
@@ -278,5 +283,44 @@ describe('modelSettingsForHuntWatch', () => {
 
     expect(sweep).not.toHaveBeenCalled();
     expect(puts()).toHaveLength(0);
+  });
+});
+
+describe('a Cyber domain model pick left on the stack', () => {
+  const leftover = {
+    feature_id: ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
+    endpoints: [{ id: 'leftover-endpoint' }],
+  };
+  const connector = { id: 'model-under-test' };
+
+  it('fails the pin check', () => {
+    expect(() =>
+      assertTierPinned({
+        features: [...pinnedTo('mut').slice(0, 2), leftover],
+        expected: 'mut',
+      })
+    ).toThrow(/alertzero_template_models resolves to endpoint "leftover-endpoint"/);
+  });
+
+  it('is replaced by the model under test for the run, then restored', async () => {
+    const { kbnClient, puts } = makeKbnClient({ previousTierFeatures: [leftover] });
+
+    await modelSettingsFixture()({ kbnClient, connector, log }, async () => {});
+
+    const cyberPicks = puts().map((put) =>
+      put.body.features
+        .filter((f) => f.feature_id === ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID)
+        .map((f) => f.endpoints[0].id)
+    );
+    expect(cyberPicks).toEqual([['model-under-test'], ['leftover-endpoint']]);
+  });
+
+  it('does not require the feature to be registered', async () => {
+    const { kbnClient } = makeKbnClient({ previousTierFeatures: [] });
+    const sweep = jest.fn(async () => {});
+
+    await modelSettingsFixture()({ kbnClient, connector, log }, sweep);
+
+    expect(sweep).toHaveBeenCalled();
   });
 });

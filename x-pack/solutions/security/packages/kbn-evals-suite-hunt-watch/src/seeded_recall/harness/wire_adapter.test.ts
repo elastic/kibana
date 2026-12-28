@@ -165,6 +165,7 @@ describe('wireToCoordinatorRun', () => {
         hit: true,
         reason: undefined,
         technique_id: 'T1218.005',
+        row_count: 1,
         hits: [{ _id: 'sample-e#2#positive', _index: ENDPOINT_INDEX }],
       },
       {
@@ -172,6 +173,7 @@ describe('wireToCoordinatorRun', () => {
         hit: false,
         reason: 'execute_failed',
         technique_id: 'T1059.001',
+        row_count: 0,
         hits: [],
       },
       { executed: false, hit: false, reason: undefined, technique_id: 'T1003', hits: [] },
@@ -221,6 +223,9 @@ describe('isCoordinatorResult', () => {
    * real wire shape: raw coordinator body, no kibana.request {data}/{body}
    * wrapper — isCoordinatorResult would drop a wrapped output and every cell
    * would score INVALID.
+   * `searched_iocs` and `resolved_iocs` are hand-edited to add the report's two
+   * hash indicators, which were not searched when it was captured. The narrative
+   * is left as captured.
    */
   const captured = JSON.parse(
     readFileSync(resolve(__dirname, '__fixtures__/coordinator_output.captured.json'), 'utf8')

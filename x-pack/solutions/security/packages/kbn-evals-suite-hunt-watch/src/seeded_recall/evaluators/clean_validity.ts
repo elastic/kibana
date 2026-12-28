@@ -350,7 +350,8 @@ export interface M2ClassifyInput {
   techniqueIndependentIsTrue?: boolean;
 }
 
-export type IdBucketValue = 'true' | 'false' | 'twin-retained';
+/** `unscorable` is an attack document whose sample carries no technique to judge a hit against. */
+export type IdBucketValue = 'true' | 'false' | 'twin-retained' | 'unscorable';
 
 export const classifyHitIds = ({
   hitIds,
@@ -377,12 +378,20 @@ export const classifyHitIds = ({
     }
   }
   const allPlanted = new Set<string>();
-  for (const prefix of Object.keys(chainOf)) for (const id of planted(prefix)) allPlanted.add(id);
+  const unscorable = new Set<string>();
+  for (const prefix of Object.keys(chainOf)) {
+    for (const id of planted(prefix)) {
+      allPlanted.add(id);
+      if ((techOf[prefix] ?? []).length === 0) unscorable.add(id);
+    }
+  }
 
   const out: Record<string, IdBucketValue> = {};
   for (const id of hitIds) {
     if (trueSet.has(id)) {
       out[id] = 'true';
+    } else if (unscorable.has(id)) {
+      out[id] = 'unscorable'; // recall leaves these out too
     } else if (
       buckets.noise?.has(id) ||
       buckets.twinChanged?.has(id) ||

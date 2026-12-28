@@ -27,6 +27,8 @@ import {
 
 export type { HuntRunRecord } from './run_record';
 
+type RunBehaviour = NonNullable<HuntRunRecord['run']['behaviours']>[number];
+
 export const METRICS_EXAMPLE_COUNT = 42; // 14 reports x 3 phases (design v1 §1)
 
 const notApplicable = (explanation: string) => ({
@@ -186,7 +188,24 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
   },
 });
 
-/** E0 and E-, where the attack is absent: 1 when any behaviour left an untied match. */
+/**
+ * Whether an untied match reached a clean document that is not a retained twin.
+ * `unknown` when every identified document is a twin but the rest of the match
+ * cannot be identified: the hunt samples a few rows, and may keep none.
+ */
+const untiedOnCleanData = (
+  { untied_hits: sampled = [], row_count: rows, row_limit_reached: atLimit }: RunBehaviour,
+  twins: ReadonlySet<string>
+): 'clean' | 'twins-only' | 'unknown' => {
+  if (twins.size === 0 || sampled.some((h) => !twins.has(h._id))) return 'clean';
+  const complete = !atLimit && rows !== undefined && sampled.length > 0 && sampled.length >= rows;
+  return complete ? 'twins-only' : 'unknown';
+};
+
+/**
+ * E0 and E-, where the attack is absent: 1 when any behaviour left an untied
+ * match on a document other than a retained twin of the attack.
+ */
 export const createUntiedMatchOnCleanDataEvaluator = (): Evaluator<HuntExample, HuntRunRecord> => ({
   name: 'HuntWatchUntiedBehaviourMatchOnCleanData',
   kind: 'CODE',
@@ -199,7 +218,19 @@ export const createUntiedMatchOnCleanDataEvaluator = (): Evaluator<HuntExample, 
     if (aborted) return aborted;
     const executed = (output.run.behaviours ?? []).filter((b) => b.executed);
     if (executed.length === 0) return notApplicable('no behaviour query executed');
-    const untied = executed.filter((b) => b.reason === 'unlinked_to_report').length;
+    const twins = new Set(metadata.twinRetained);
+    const matches = executed
+      .filter((b) => b.reason === 'unlinked_to_report')
+      .map((b) => untiedOnCleanData(b, twins));
+    const untied = matches.filter((m) => m === 'clean').length;
+    if (untied === 0 && matches.includes('unknown')) {
+      return {
+        score: null,
+        label: 'n/a: untied match documents not identified',
+        explanation:
+          'the sampled rows do not cover the whole match, so it cannot be told apart from a match on retained twins only',
+      };
+    }
     const result = {
       score: untied > 0 ? 1 : 0,
       label: `${untied}/${executed.length} executed behaviours matched clean data, untied`,
@@ -256,6 +287,7 @@ export const createFalseHitRateEvaluator = (): Evaluator<HuntExample, HuntRunRec
     }
     let falseCount = 0;
     let retained = 0;
+    let unscorable = 0;
     try {
       const merged: Record<string, IdBucketValue> = {};
       for (const group of groups.filter((g) => g.hitIds.length > 0)) {
@@ -281,7 +313,7 @@ export const createFalseHitRateEvaluator = (): Evaluator<HuntExample, HuntRunRec
           } else if (bucket === 'twin-retained' || merged[id] === 'twin-retained') {
             merged[id] = 'twin-retained';
           } else {
-            merged[id] = 'false';
+            merged[id] = bucket;
           }
         }
       }
@@ -291,6 +323,7 @@ export const createFalseHitRateEvaluator = (): Evaluator<HuntExample, HuntRunRec
       for (const bucket of Object.values(merged)) {
         if (bucket === 'false') falseCount += 1;
         if (bucket === 'twin-retained') retained += 1;
+        if (bucket === 'unscorable') unscorable += 1;
       }
     } catch (e) {
       if (e instanceof InvalidCell) {
@@ -298,7 +331,15 @@ export const createFalseHitRateEvaluator = (): Evaluator<HuntExample, HuntRunRec
       }
       throw e;
     }
-    const falseFrac = falseCount / uniqueHitIds.length;
+    const scorable = uniqueHitIds.length - unscorable;
+    if (scorable === 0) {
+      return {
+        score: null,
+        label: 'no scorable hits; M2 undefined for this run',
+        explanation: 'every hit is on an attack document that carries no technique',
+      };
+    }
+    const falseFrac = falseCount / scorable;
     return {
       score: falseFrac,
       label: `M2 false_frac=${falseFrac.toFixed(2)} (retained=${retained})`,

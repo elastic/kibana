@@ -35,6 +35,10 @@ export interface BehaviourRun {
   reason?: HuntIncompleteReason;
   technique_id?: string;
   hits?: Array<{ _id: string; _index: string }>;
+  /** Rows the query matched; `untied_hits` holds only the first few of them. */
+  row_count?: number;
+  /** The query returned as many rows as it may, so `row_count` is a floor. */
+  row_limit_reached?: boolean;
   /** Sampled rows of a match that nothing ties to the report (`unlinked_to_report`); not a hit. */
   untied_hits?: Array<{ _id: string; _index: string }>;
 }
