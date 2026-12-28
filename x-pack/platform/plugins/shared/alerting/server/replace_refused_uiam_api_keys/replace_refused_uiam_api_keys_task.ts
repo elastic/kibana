@@ -6,7 +6,7 @@
  */
 
 import pMap from 'p-map';
-import { concatMap, distinctUntilChanged, type Subscription } from 'rxjs';
+import { concatMap, distinctUntilChanged, tap, type Subscription } from 'rxjs';
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type {
   Logger,
@@ -85,6 +85,9 @@ export class ReplaceRefusedUiamApiKeysTask {
   private readonly logger: Logger;
   private readonly isServerless: boolean;
   private featureFlagSubscription: Subscription | undefined;
+  /** The flag value as it arrives. A run reads this one. */
+  private latestFlagValue: boolean | undefined;
+  /** The flag value the scheduling last acted on, which can lag behind the latest one. */
   private appliedFlagValue: boolean | undefined;
 
   constructor({ logger, isServerless }: { logger: Logger; isServerless: boolean }) {
@@ -129,6 +132,9 @@ export class ReplaceRefusedUiamApiKeysTask {
       .getBooleanValue$(REPLACE_REFUSED_UIAM_API_KEYS_FLAG, false)
       .pipe(
         distinctUntilChanged(),
+        tap((enabled: boolean) => {
+          this.latestFlagValue = enabled;
+        }),
         // One change at a time: scheduling must not start while a removal is still running, or
         // it finds the task that is about to be removed and schedules nothing.
         concatMap((enabled: boolean) => this.applyFlag(enabled, taskManager))
@@ -183,7 +189,7 @@ export class ReplaceRefusedUiamApiKeysTask {
     }
     // The task can still be there with the flag off, until this node removes it. The flag value
     // is the last one this node saw.
-    if (this.appliedFlagValue !== true) {
+    if (this.latestFlagValue !== true) {
       this.logger.info(`Task ${TASK_TYPE} did not run: its feature flag is off`, { tags: TAGS });
       return { state: { done: false } };
     }

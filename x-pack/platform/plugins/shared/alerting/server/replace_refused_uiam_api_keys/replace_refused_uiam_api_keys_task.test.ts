@@ -129,11 +129,14 @@ const setup = ({ isServerless = true }: { isServerless?: boolean } = {}) => {
 
   const run = async (
     state: Record<string, unknown> = emptyState,
-    { isFlagOn = true }: { isFlagOn?: boolean } = {}
+    // `null` leaves the feature flag to the test.
+    { isFlagOn = true }: { isFlagOn?: boolean | null } = {}
   ) => {
-    await task.start({ core: coreStart, taskManager: taskManagerStart });
-    flag$.next(isFlagOn);
-    await flushPromises();
+    if (isFlagOn !== null) {
+      await task.start({ core: coreStart, taskManager: taskManagerStart });
+      flag$.next(isFlagOn);
+      await flushPromises();
+    }
     const [definitions] = taskManagerSetup.registerTaskDefinitions.mock.calls[0];
     const runner = definitions[TASK_TYPE].createTaskRunner({
       taskInstance: { state } as ConcreteTaskInstance,
@@ -301,6 +304,26 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
         state: { done: false },
       });
 
+      expect(
+        encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the feature flag is turned off while the task is being scheduled', async () => {
+      const { task, coreStart, taskManagerStart, flag$, run, encryptedSavedObjectsClient } =
+        setup();
+      taskManagerStart.ensureScheduled.mockReturnValue(new Promise(() => {}));
+
+      await task.start({ core: coreStart, taskManager: taskManagerStart });
+      flag$.next(true);
+      flag$.next(false);
+      await flushPromises();
+
+      await expect(run(emptyState, { isFlagOn: null })).resolves.toEqual({
+        state: { done: false },
+      });
+
+      expect(taskManagerStart.removeIfExists).not.toHaveBeenCalled();
       expect(
         encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser
       ).not.toHaveBeenCalled();
