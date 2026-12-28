@@ -28,6 +28,7 @@ const CONDITIONAL_TRIGGER = {
   ...TRIGGER,
   inputs: {
     properties: { kind: { type: 'string' }, message: { type: 'string' } },
+    required: ['kind'],
     if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
     then: { properties: { severity: { type: 'string' } } },
     else: { properties: { idea: { type: 'string' }, votes: { type: 'number' } } },
