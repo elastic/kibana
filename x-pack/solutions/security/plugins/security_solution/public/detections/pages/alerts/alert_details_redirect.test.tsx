@@ -16,6 +16,11 @@ import { encodeFlyoutV2UrlParam } from '../../../flyout_v2/shared/url_state/flyo
 
 jest.mock('../../../common/lib/kibana');
 
+const mockUseSpaceId = jest.fn<string | undefined, []>();
+jest.mock('../../../common/hooks/use_space_id', () => ({
+  useSpaceId: () => mockUseSpaceId(),
+}));
+
 const testAlertId = 'test-alert-id';
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
@@ -28,7 +33,31 @@ const testIndex = '.someTestIndex';
 const testTimestamp = '2023-04-20T12:00:00.000Z';
 const mockPathname = `${ALERT_DETAILS_REDIRECT_PATH}/${testAlertId}`;
 
+const renderRedirect = (search: string) => {
+  const historyMock = {
+    ...mockHistory,
+    location: {
+      hash: '',
+      pathname: mockPathname,
+      search,
+      state: '',
+    },
+  };
+  render(
+    <TestProviders>
+      <Router history={historyMock}>
+        <AlertDetailsRedirect />
+      </Router>
+    </TestProviders>
+  );
+  return historyMock;
+};
+
 describe('AlertDetailsRedirect', () => {
+  beforeEach(() => {
+    mockUseSpaceId.mockReturnValue('default');
+  });
+
   afterEach(() => {
     mockHistory.replace.mockClear();
   });
@@ -102,7 +131,7 @@ describe('AlertDetailsRedirect', () => {
           {
             kind: 'document',
             documentId: testAlertId,
-            indexName: '.internal.alerts-security.alerts-default',
+            indexName: '.alerts-security.alerts-default',
           },
         ]),
       });
@@ -113,6 +142,30 @@ describe('AlertDetailsRedirect', () => {
         search: `?${expectedSearchParam.toString()}`,
         state: undefined,
       });
+    });
+
+    it('falls back to the alerts alias of the current space', () => {
+      mockUseSpaceId.mockReturnValue('myspace');
+      const historyMock = renderRedirect('');
+
+      const [[callArg]] = (historyMock.replace as jest.Mock).mock.calls;
+      const search = new URLSearchParams(callArg.search);
+      expect(search.get('flyoutV2')).toBe(
+        encodeFlyoutV2UrlParam([
+          {
+            kind: 'document',
+            documentId: testAlertId,
+            indexName: '.alerts-security.alerts-myspace',
+          },
+        ])
+      );
+    });
+
+    it('does not redirect before the current space is known', () => {
+      mockUseSpaceId.mockReturnValue(undefined);
+      const historyMock = renderRedirect('');
+
+      expect(historyMock.replace).not.toHaveBeenCalled();
     });
   });
 
@@ -177,6 +230,19 @@ describe('AlertDetailsRedirect', () => {
       const [[callArg]] = (historyMock.replace as jest.Mock).mock.calls;
       expect(callArg.search).not.toContain('flyout=');
       expect(callArg.search).toContain('flyoutV2=');
+    });
+
+    it('uses the index query parameter without waiting for the current space', () => {
+      mockUseSpaceId.mockReturnValue(undefined);
+      const historyMock = renderRedirect(`?index=${testIndex}&timestamp=${testTimestamp}`);
+
+      const [[callArg]] = (historyMock.replace as jest.Mock).mock.calls;
+      const search = new URLSearchParams(callArg.search);
+      expect(search.get('flyoutV2')).toBe(
+        encodeFlyoutV2UrlParam([
+          { kind: 'document', documentId: testAlertId, indexName: testIndex },
+        ])
+      );
     });
 
     it('preserves existing flyoutV2 param from the URL', () => {

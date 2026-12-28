@@ -16,6 +16,7 @@ import type { FilterControlConfig } from '@kbn/alerts-ui-shared';
 import { formatPageFilterSearchParam } from '@kbn/securitysolution-alerts-page-url';
 import { ALERTS_PATH, DEFAULT_ALERTS_INDEX } from '../../../../common/constants';
 import { URL_PARAM_KEY } from '../../../common/hooks/use_url_state';
+import { useSpaceId } from '../../../common/hooks/use_space_id';
 import { inputsSelectors } from '../../../common/store';
 import { FLYOUT_V2_URL_PARAM } from '../../../flyout_v2/shared/url_state/flyout_v2_url_param';
 import { resolveFlyoutV2Params } from './utils';
@@ -25,10 +26,10 @@ export const AlertDetailsRedirect = () => {
   const { search } = useLocation();
   const searchParams = new URLSearchParams(search);
   const timestamp = searchParams.get('timestamp');
-  // Although we use the 'default' space here when an index isn't provided or accidentally deleted
-  // It's a safe catch all as we reset the '.internal.alerts-*` indices with the correct space in the flyout
-  // Here: x-pack/solutions/security/plugins/security_solution/public/common/components/event_details/helpers.tsx
-  const index = searchParams.get('index') ?? `.internal${DEFAULT_ALERTS_INDEX}-default`;
+  const indexParam = searchParams.get('index');
+  // Links without an `index` parameter fall back to the alerts alias of the current space. The
+  // flyout looks the alert up with a `term` query on `_index`, which matches the alias.
+  const spaceId = useSpaceId();
 
   const getInputSelector = useMemo(() => inputsSelectors.inputsSelector(), []);
   const inputState = useSelector(getInputSelector);
@@ -66,6 +67,12 @@ export const AlertDetailsRedirect = () => {
   };
 
   const pageFiltersQuery = encode(formatPageFilterSearchParam([statusPageFilter]));
+
+  // The redirect happens only once, so wait for the active space before building the fallback.
+  if (!indexParam && !spaceId) {
+    return null;
+  }
+  const index = indexParam ?? `${DEFAULT_ALERTS_INDEX}-${spaceId}`;
 
   const currentFlyoutV2Params = searchParams.get(FLYOUT_V2_URL_PARAM);
 
