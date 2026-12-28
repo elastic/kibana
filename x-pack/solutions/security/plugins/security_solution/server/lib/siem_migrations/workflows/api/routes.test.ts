@@ -431,6 +431,39 @@ describe('workflow migration routes', () => {
       });
     });
 
+    it('returns 500 and does not record resources when storing the stories fails', async () => {
+      clients.siemWorkflowMigrationsClient.data.items.create.mockRejectedValueOnce(
+        new Error('index write blocked')
+      );
+      const story = {
+        ...tinesStory,
+        agents: [
+          {
+            ...tinesStory.agents[0],
+            options: { url: '{{.RESOURCE.the_hive_url}}/api/alert' },
+          },
+        ],
+      };
+      registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
+      const response = await invokeHandler(
+        'post',
+        SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+        requestMock.create({
+          method: 'post',
+          path: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          routePath: SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
+          params: { migration_id: 'mig-1' },
+          body: [story],
+        })
+      );
+
+      expect(clients.siemWorkflowMigrationsClient.data.resources.create).not.toHaveBeenCalled();
+      expect(response.customError).toHaveBeenCalledWith({
+        statusCode: 500,
+        body: 'index write blocked',
+      });
+    });
+
     it('stores a story with no guid under its name', async () => {
       const unnamed = {
         name: 'Triage',

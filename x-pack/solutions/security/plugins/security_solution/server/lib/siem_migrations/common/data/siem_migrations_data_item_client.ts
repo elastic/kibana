@@ -82,6 +82,13 @@ export abstract class SiemMigrationsDataItemClient<
               },
             ]),
           })
+          .then((response) => {
+            if (response.errors) {
+              const reason = response.items.find((item) => item.create?.error)?.create?.error
+                ?.reason;
+              throw new Error(reason ?? `Error creating migration ${this.type}`);
+            }
+          })
           .catch((error) => {
             this.logger.error(`Error creating migration ${this.type}: ${error.message}`);
             throw error;
