@@ -42,12 +42,14 @@ import type {
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
 import { computeDefinitionBinding } from '@kbn/workflows/server';
 import {
-  getConcurrencyGroupLock,
+  getConcurrencyGroupWriteRefresh,
   setConcurrencyGroupLock,
-  withConcurrencyGroupLock,
 } from './concurrency/concurrency_group_lock';
 import { ConcurrencyManager } from './concurrency/concurrency_manager';
-import { maybeDrainConcurrencyQueueBeforeEnqueue } from './concurrency/concurrency_queue_drainer';
+import {
+  drainQueuedConcurrencyGroups,
+  maybeDrainConcurrencyQueueBeforeEnqueue,
+} from './concurrency/concurrency_queue_drainer';
 import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
 import type { WorkflowsExecutionEngineConfig } from './config';
 import {
@@ -92,6 +94,7 @@ import {
   resolveInterruptedWorkflowRunTask,
 } from './lib/task_recovery';
 import { WorkflowExecutionTelemetryClient } from './lib/telemetry/workflow_execution_telemetry_client';
+import { getTriggerQuotaUsage, TriggerQuotaAdmission } from './lib/trigger_quotas';
 import { validateWorkflowInputs } from './lib/validate_workflow_inputs';
 import { isWorkflowIdentityTaskError } from './lib/workflow_identity_task_error';
 import {
@@ -220,12 +223,21 @@ const workflowWithStoredUid = (
     : withoutCallerUid;
 };
 
-/** A skipped run never takes a slot or a queue place, so only a bound one must be searchable. */
+/**
+ * A skipped run never takes a slot or a queue place, so only a bound one must be searchable.
+ * Other runs that would wait for a refresh force one while the group is contended.
+ */
 const getAdmissionWriteRefresh = (
-  { status, effectiveIdentity }: Partial<EsWorkflowExecution>,
+  { status, effectiveIdentity, spaceId, concurrencyGroupKey }: Partial<EsWorkflowExecution>,
   refresh: boolean | 'wait_for'
-): boolean | 'wait_for' =>
-  status === ExecutionStatus.SKIPPED && !effectiveIdentity ? false : refresh;
+): boolean | 'wait_for' => {
+  if (status === ExecutionStatus.SKIPPED && !effectiveIdentity) {
+    return false;
+  }
+  return refresh === 'wait_for'
+    ? getConcurrencyGroupWriteRefresh(spaceId ?? 'default', concurrencyGroupKey)
+    : refresh;
+};
 
 type SetupDependencies = Pick<ContextDependencies, 'cloudSetup'>;
 
@@ -247,6 +259,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   // Task Manager mints a runAs task's request from the workload alone; this names the execution
   // the request is minted for, for the service account audit events.
   private readonly runAsExecutionId = new AsyncLocalStorage<string>();
+  private readonly triggerQuotas: TriggerQuotaAdmission;
 
   /** Set in start(); used by task runners to pass parent-resume into run/resume without exposing it on the public plugin contract. */
   private internalResumeWorkflowExecutionHandler?: InternalResumeWorkflowExecution;
@@ -483,6 +496,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
   constructor(initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
+    this.triggerQuotas = new TriggerQuotaAdmission(this.logger);
     this.config = initializerContext.config.get<WorkflowsExecutionEngineConfig>();
   }
 
@@ -1345,17 +1359,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   };
                 }
 
-                const canProceed = await withConcurrencyGroupLock(
-                  getConcurrencyGroupLock(),
-                  workflowExecution.spaceId ?? spaceId,
-                  workflowExecution.concurrencyGroupKey,
+                const canProceed = await this.triggerQuotas.withExecutionAdmission(
+                  workflowExecutionRepository,
+                  workflowExecution,
                   async () => {
-                    if (
-                      workflowExecution.concurrencyGroupKey &&
-                      workflowExecution.status !== ExecutionStatus.FAILED
-                    ) {
-                      workflowExecution.createdAt = new Date().toISOString();
-                    }
                     await maybeDrainConcurrencyQueueBeforeEnqueue({
                       workflowExecution,
                       workflowExecutionRepository,
@@ -1363,7 +1370,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       logger,
                       failureLogLabel: 'Scheduled workflow concurrency queue drain failed',
                     });
-                    await this.skipIfConcurrencyGroupFull(workflowExecution);
+                    await this.applyAdmissionOverflow(workflowExecution);
 
                     // Use refresh: 'wait_for' to ensure the execution is immediately searchable
                     // for deduplication checks by subsequent scheduled tasks
@@ -1547,7 +1554,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     return {};
   }
 
-  public start(coreStart: CoreStart, plugins: WorkflowsExecutionEnginePluginStartDeps) {
+  public start(
+    coreStart: CoreStart,
+    plugins: WorkflowsExecutionEnginePluginStartDeps
+  ): WorkflowsExecutionEnginePluginStart {
     this.logger.debug('workflows-execution-engine: Start');
 
     if (!this.setupDependencies) {
@@ -1590,6 +1600,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       throw new Error('Core setup not available');
     }
     setConcurrencyGroupLock(new LockManagerService(this.coreSetup, this.logger));
+    void drainQueuedConcurrencyGroups({
+      workflowExecutionRepository,
+      workflowTaskManager,
+      logger: this.logger,
+    });
     setWorkflowExecutionFinishedPublisher({ pubsub: coreStart.pubsub, logger: this.logger });
 
     const dependencies: ContextDependencies = {
@@ -1696,7 +1711,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       context: Record<string, unknown>,
       defaultTriggeredBy: string,
       originalRequest: KibanaRequest,
-      options: { refresh: boolean | 'wait_for'; authenticatedUser?: string } = { refresh: false },
+      options: {
+        refresh: boolean | 'wait_for';
+        authenticatedUser?: string;
+        validateInputs?: boolean;
+      } = { refresh: false },
       afterPersist?: (
         workflowExecution: WorkflowExecutionForInputRendering
       ) => Promise<'proceed' | 'blocked' | 'stop'>
@@ -1764,19 +1783,16 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         now: new Date(),
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
+      // In memory, so the first save stores the final inputs. A later partial update cannot
+      // remove the inputs of an inactive branch.
+      if (options.validateInputs && workflowExecution.status !== ExecutionStatus.FAILED) {
+        validateWorkflowInputs(workflowExecution, coreStart, dependencies);
+      }
 
-      const followUp = await withConcurrencyGroupLock(
-        getConcurrencyGroupLock(),
-        workflowExecution.spaceId ?? spaceId,
-        workflowExecution.concurrencyGroupKey,
+      const followUp = await this.triggerQuotas.withExecutionAdmission(
+        workflowExecutionRepository,
+        workflowExecution,
         async () => {
-          // Stamp inside the lock so cancel-in-progress order matches admission order.
-          if (
-            workflowExecution.concurrencyGroupKey &&
-            workflowExecution.status !== ExecutionStatus.FAILED
-          ) {
-            workflowExecution.createdAt = new Date().toISOString();
-          }
           await maybeDrainConcurrencyQueueBeforeEnqueue({
             workflowExecution,
             workflowExecutionRepository,
@@ -1784,7 +1800,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             logger: this.logger,
             failureLogLabel: 'Concurrency queue drain before enqueue failed',
           });
-          await this.skipIfConcurrencyGroupFull(workflowExecution);
+          await this.applyAdmissionOverflow(workflowExecution);
 
           // Bound executions must be searchable before the final admission check so
           // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
@@ -1888,19 +1904,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         context,
         'manual',
         originalRequest,
-        { refresh: true },
+        { refresh: true, validateInputs: true },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
-            return 'stop';
-          }
-          const inputsValid = await validateWorkflowInputs(
-            execution,
-            workflowExecutionRepository,
-            this.logger,
-            coreStart,
-            dependencies
-          );
-          if (!inputsValid) {
             return 'stop';
           }
           const canProceed = await this.checkConcurrencyIfNeeded(execution);
@@ -2113,7 +2119,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       interface PreparedItem {
         idx: number;
-        workflowExecution: Partial<EsWorkflowExecution>;
+        workflowExecution: WorkflowExecutionForInputRendering;
       }
       const prepared: PreparedItem[] = [];
 
@@ -2178,7 +2184,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       for (const item of prepared) {
         if (
           item.workflowExecution.concurrencyGroupKey &&
-          item.workflowExecution.status !== ExecutionStatus.FAILED
+          item.workflowExecution.status === ExecutionStatus.PENDING
         ) {
           keyedItems.push(item);
         } else {
@@ -2188,9 +2194,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       const succeeded: PreparedItem[] = [];
       if (bulkItems.length > 0) {
-        const bulkWriteResults = await workflowExecutionRepository.bulkCreateWorkflowExecutions(
-          bulkItems.map((p) => p.workflowExecution),
-          { refresh: 'wait_for' }
+        const executions = bulkItems.map(({ workflowExecution }) => workflowExecution);
+        await this.triggerQuotas.applyTriggerQuotas(workflowExecutionRepository, executions);
+        const bulkWriteResults = await this.triggerQuotas.persist(
+          executions,
+          () =>
+            workflowExecutionRepository.bulkCreateWorkflowExecutions(executions, {
+              refresh: 'wait_for',
+            }),
+          (writeResults) => writeResults.flatMap((result) => ('error' in result ? [result.id] : []))
         );
         for (let i = 0; i < bulkItems.length; i++) {
           const p = bulkItems[i];
@@ -2257,16 +2269,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       await Promise.all(
         Array.from(bucketsByGroup.values()).map(async (bucket) => {
-          for (const item of bucket) {
+          for (const [position, item] of bucket.entries()) {
             let persisted = false;
             let decided = false;
             try {
-              const canProceed = await withConcurrencyGroupLock(
-                getConcurrencyGroupLock(),
-                item.workflowExecution.spaceId ?? 'default',
-                item.workflowExecution.concurrencyGroupKey,
+              const canProceed = await this.triggerQuotas.withExecutionAdmission(
+                workflowExecutionRepository,
+                item.workflowExecution,
                 async () => {
-                  item.workflowExecution.createdAt = new Date().toISOString();
                   await maybeDrainConcurrencyQueueBeforeEnqueue({
                     workflowExecution: item.workflowExecution,
                     workflowExecutionRepository,
@@ -2274,7 +2284,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     logger: this.logger,
                     failureLogLabel: 'Bulk concurrency queue drain failed',
                   });
-                  await this.skipIfConcurrencyGroupFull(item.workflowExecution);
+                  await this.applyAdmissionOverflow(item.workflowExecution);
                   await workflowExecutionRepository.createWorkflowExecution(
                     item.workflowExecution,
                     { refresh: getAdmissionWriteRefresh(item.workflowExecution, 'wait_for') }
@@ -2296,7 +2306,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   succeeded.push(item);
                   decided = true;
                   return proceed;
-                }
+                },
+                { contended: position < bucket.length - 1 }
               );
               if (!canProceed) {
                 await handleConcurrencyBlockedExecution({
@@ -2355,7 +2366,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       }
 
       const keylessRunnable = succeeded.filter(
-        (p) => p.workflowExecution.status !== ExecutionStatus.FAILED && !checkedIdx.has(p.idx)
+        (p) => p.workflowExecution.status === ExecutionStatus.PENDING && !checkedIdx.has(p.idx)
       );
       await Promise.all(keylessRunnable.map(runCheck));
 
@@ -2621,6 +2632,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
     return {
       workflowEventLoggerService,
+      getTriggerQuotaUsage: (workflows, spaceId) =>
+        getTriggerQuotaUsage(workflowExecutionRepository, workflows, spaceId),
       executeWorkflow,
       executeWorkflowAsServiceAccount,
       executeWorkflowStep,
@@ -2639,12 +2652,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     };
   }
 
-  public stop() {
+  public async stop(): Promise<void> {
     this.storageSourceSubscription?.unsubscribe();
     this.storageSourceSubscription = undefined;
     setWorkflowExecutionFinishedPublisher(undefined);
     setConcurrencyGroupLock(undefined);
-    void this.dataClientBundle.stop();
+    await this.dataClientBundle.stop();
   }
 
   private getRunName(
@@ -2692,7 +2705,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       ...workflowExecution,
     } as EsWorkflowExecution;
 
-    // Concurrency keys are evaluated before validateWorkflowInputs renders and persists inputs.
+    // Concurrency keys are evaluated before validateWorkflowInputs renders the inputs.
     // Liquid-rendered input defaults or templated input values are not supported here.
     return this.concurrencyManager.evaluateConcurrencyKey(
       workflowSettings.concurrency,
@@ -2702,10 +2715,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   }
 
   /**
-   * Marks a new `drop` or `queue` execution skipped before its write when the group is full.
+   * Marks a new `drop` or `queue` execution queued or skipped before its write when it can't start.
    * On error it changes nothing, so the normal concurrency check still decides.
    */
-  private async skipIfConcurrencyGroupFull(
+  private async applyAdmissionOverflow(
     workflowExecution: Partial<EsWorkflowExecution>
   ): Promise<void> {
     const { status, spaceId, concurrencyGroupKey, workflowDefinition } = workflowExecution;
@@ -2723,7 +2736,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     try {
       Object.assign(
         workflowExecution,
-        await this.concurrencyManager.getOverflowSkip(concurrency, concurrencyGroupKey, spaceId)
+        await this.concurrencyManager.getAdmissionOverflow(
+          concurrency,
+          concurrencyGroupKey,
+          spaceId
+        )
       );
     } catch (error) {
       this.logger.debug(
@@ -2764,6 +2781,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       !workflowExecution.spaceId
     ) {
       return true; // No concurrency settings, allow execution
+    }
+
+    if (workflowExecution.status === ExecutionStatus.QUEUED) {
+      return false; // Already queued before the write
     }
 
     try {
