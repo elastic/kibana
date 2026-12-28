@@ -199,6 +199,25 @@ export const optionHosts = (file: EndpointsFile): Array<{ key: string; host: str
   });
 };
 
+/**
+ * The fixed text around a free variable in the host of a server, for a form that shows
+ * `https://[subdomain].zendesk.com`: what comes before it (the scheme and any labels) and what
+ * follows it up to the end of the host.
+ */
+export const hostAffixes = (
+  file: EndpointsFile,
+  serverId: string,
+  variable: string
+): { prepend: string; append: string } => {
+  const url = file.servers.find(({ id }) => id === serverId)?.url;
+  if (!url) throw new Error(`No server "${serverId}".`);
+  const origin = /^https:\/\/[^/]+/.exec(url)?.[0] ?? '';
+  const token = `{${variable}}`;
+  const at = origin.indexOf(token);
+  if (at < 0) throw new Error(`{${variable}} is not in the host of the server "${serverId}".`);
+  return { prepend: origin.slice(0, at), append: origin.slice(at + token.length) };
+};
+
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Whether the host is under one of the host globs of a pattern variable of the file. */

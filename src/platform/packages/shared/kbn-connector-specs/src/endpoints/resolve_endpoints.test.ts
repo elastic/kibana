@@ -18,6 +18,7 @@ import {
   optionHosts,
   planOption,
   expandServers,
+  hostAffixes,
   resolveServerUrl,
   sandboxFromEndpoints,
   serverUrl,
@@ -205,5 +206,31 @@ describe('serverUrl', () => {
       ],
     });
     expect(sandboxFromEndpoints(file)).toEqual({ hosts: [], hostsFromConfig: ['apiUrl'] });
+  });
+});
+
+describe('hostAffixes', () => {
+  const file = defineEndpoints({
+    variables: { subdomain: { label: 'Subdomain' }, region: { label: 'Region' } },
+    servers: [
+      { id: 'site', url: 'https://{subdomain}.example-vendor.com/api/v2', purpose: 'api' },
+      { id: 'regional', url: 'https://api.{region}.example-vendor.com', purpose: 'api' },
+    ],
+  });
+
+  it('gives the text before and after a label of the host, without the path', () => {
+    expect(hostAffixes(file, 'site', 'subdomain')).toEqual({
+      prepend: 'https://',
+      append: '.example-vendor.com',
+    });
+    expect(hostAffixes(file, 'regional', 'region')).toEqual({
+      prepend: 'https://api.',
+      append: '.example-vendor.com',
+    });
+  });
+
+  it('refuses a server or a variable that is not there', () => {
+    expect(() => hostAffixes(file, 'nope', 'subdomain')).toThrow('No server "nope".');
+    expect(() => hostAffixes(file, 'site', 'region')).toThrow('{region} is not in the host');
   });
 });

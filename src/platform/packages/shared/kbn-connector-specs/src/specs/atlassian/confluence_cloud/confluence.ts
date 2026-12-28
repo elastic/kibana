@@ -10,7 +10,7 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../../..';
-import { defineEndpoints, serverUrl } from '../../../endpoints/resolve_endpoints';
+import { defineEndpoints, hostAffixes, serverUrl } from '../../../endpoints/resolve_endpoints';
 import endpointsJson from './endpoints.json';
 
 const ENDPOINTS = defineEndpoints(endpointsJson);
@@ -114,6 +114,7 @@ export const ConfluenceCloudConnector: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'your-domain',
+          ...hostAffixes(ENDPOINTS, 'site', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.confluence.config.subdomain.helpText', {
             defaultMessage:
               'The subdomain for your Confluence Cloud site (for example, your-domain for https://your-domain.atlassian.net)',

@@ -10,7 +10,7 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import { defineEndpoints, hostAffixes, serverUrl } from '../../endpoints/resolve_endpoints';
 import endpointsJson from './endpoints.json';
 
 // Ticket IDs are int64 in the Zendesk OpenAPI spec (components.parameters.TicketId).
@@ -121,6 +121,7 @@ export const ZendeskConnector: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'your-company',
+          ...hostAffixes(ENDPOINTS, 'api', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.zendesk.config.subdomain.helpText', {
             defaultMessage:
               'The subdomain for your Zendesk account (e.g. your-company for https://your-company.zendesk.com)',

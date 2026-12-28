@@ -21,7 +21,7 @@ import type { AxiosError, AxiosHeaders, AxiosHeaderValue } from 'axios';
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { serverUrl } from '../../endpoints/resolve_endpoints';
+import { hostAffixes, serverUrl } from '../../endpoints/resolve_endpoints';
 import {
   apiUrl,
   assertV1Success,
@@ -170,6 +170,7 @@ export const OneLogin: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'acme',
+          ...hostAffixes(ENDPOINTS, 'api', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.onelogin.config.subdomain.helpText', {
             defaultMessage:
               'The first part of your OneLogin address, for example acme for https://acme.onelogin.com.',

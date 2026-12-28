@@ -53,7 +53,7 @@ import {
 } from './types';
 import { toAdf } from './adf';
 import type { ActionContext, ConnectorSpec } from '../../../..';
-import { defineEndpoints, serverUrl } from '../../../endpoints/resolve_endpoints';
+import { defineEndpoints, hostAffixes, serverUrl } from '../../../endpoints/resolve_endpoints';
 import endpointsJson from './endpoints.json';
 
 const ENDPOINTS = defineEndpoints(endpointsJson);
@@ -143,6 +143,7 @@ export const JiraConnector: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'your-domain',
+          ...hostAffixes(ENDPOINTS, 'site', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.jira.config.subdomain.helpText', {
             defaultMessage:
               'The subdomain for your Jira Cloud site (e.g. your-domain for https://your-domain.atlassian.net)',
