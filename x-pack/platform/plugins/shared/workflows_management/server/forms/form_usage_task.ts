@@ -38,8 +38,9 @@ const MAX_FORM_TRIGGERS = 10_000;
 const MAX_SUBMISSION_PAGES = 100;
 // Bounds the status checks: each one reads the workflow, its binding and its service account.
 const STATUS_CHECK_CONCURRENCY = 10;
-// Under the task timeout of 5m. Forms the run does not reach stay out of the status counts.
-const STATUS_CHECK_BUDGET_MS = 3 * 60 * 1000;
+// No check starts after the budget. A started check finishes: its 3 reads end by the request
+// timeout of the Elasticsearch client, which leaves room under the task timeout of 5m.
+const STATUS_CHECK_BUDGET_MS = 2 * 60 * 1000;
 const JSON_SCHEMA_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
 
 const countsSchema = schema.recordOf(schema.string({ maxLength: 64 }), schema.number());

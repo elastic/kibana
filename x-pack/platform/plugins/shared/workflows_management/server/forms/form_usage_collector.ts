@@ -112,14 +112,14 @@ export const registerFormsUsageCollector = ({
           type: 'long',
           _meta: {
             description:
-              'Number of published workflow forms that are offline because the workflow is deleted or missing. A form with two reasons counts under both',
+              'Number of published workflow forms that are offline because the workflow is deleted or missing. Such a form counts under no reason of the workflow or the form',
           },
         },
         stale_form: {
           type: 'long',
           _meta: {
             description:
-              'Number of published workflow forms that are offline because the form belongs to an earlier workflow with the same id. A form with two reasons counts under both',
+              'Number of published workflow forms that are offline because the form belongs to an earlier workflow with the same id. Such a form counts under no reason of the workflow or the form',
           },
         },
         workflow_disabled: {
