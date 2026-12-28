@@ -16,9 +16,9 @@
  * Each scenario is written the way an investigating agent leaves it:
  *
  * - An Agent Builder conversation on the `investigation` template, on Nightshift's investigation
- *   agent (set on the stored conversation; it never runs here), public, owned by the --auth user,
- *   with the `status` / `severity` / `summary` / `verdict` metadata. Its id is derived from the
- *   scenario, so a re-run replaces it.
+ *   agent where it is available (the default agent otherwise; neither runs here), public, owned by
+ *   the --auth user, with the `status` / `severity` / `summary` / `verdict` metadata. Its id is
+ *   derived from the scenario, so a re-run replaces it.
  * - Its subject, impact, and hypotheses documents in the agentic investigations side indexes,
  *   each attached to the conversation by reference (hidden, `origin` = document id).
  * - Its proposed actions, created by the proposals gate workflow that `proposals.create` runs.
@@ -87,10 +87,10 @@ const SPACE_ID = 'default';
 /**
  * Nightshift's investigation agent (`NIGHTSHIFT_INVESTIGATION_AGENT_ID`, which a platform plugin
  * cannot import), as Nightshift creates its investigations with. It never runs here, but its
- * conversations are the ones a decision on a proposed action is noted in. Written straight to
- * the conversation, since the API refuses an agent that is not available (Nightshift not set
- * up, no AI connector), so seeding needs neither. Viewing the seeds in Kibana does: Agent Builder
- * reads a conversation on an unavailable agent as not found.
+ * conversations are the ones a decision on a proposed action is noted in. A seeded conversation
+ * is moved onto it only where it is available (Nightshift set up): Agent Builder reads a
+ * conversation on an unavailable agent as not found, so elsewhere the seed keeps the default
+ * agent and its decisions write no chat entry.
  */
 const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
 
@@ -1305,10 +1305,22 @@ const decideProposals = async (
   }
 };
 
+/** Whether Nightshift's investigation agent is available here; Agent Builder answers 400 if not. */
+const isNightshiftAgentAvailable = async (client: SeedClient): Promise<boolean> => {
+  const { status } = await client.publicApi(
+    'GET',
+    `/api/agent_builder/agents/${NIGHTSHIFT_INVESTIGATION_AGENT_ID}`,
+    undefined,
+    [400, 403, 404]
+  );
+  return status === 200;
+};
+
 const seedScenario = async (
   client: SeedClient,
   scenario: Scenario,
-  user: User
+  user: User,
+  onNightshiftAgent: boolean
 ): Promise<string> => {
   const conversationId = seedConversationId(scenario);
   const createdAt = iso(scenario.createdMinutesAgo);
@@ -1330,12 +1342,6 @@ const seedScenario = async (
       ...(scenario.verdict && { verdict: scenario.verdict }),
     },
   });
-  // Created on the default agent, which the API accepts without Nightshift set up, then moved to
-  // Nightshift's investigation agent, whose conversations note decisions on proposed actions.
-  await client.es('POST', `/${CONVERSATIONS_INDEX}/_update/${conversationId}?refresh=wait_for`, {
-    doc: { agent_id: NIGHTSHIFT_INVESTIGATION_AGENT_ID },
-  });
-
   const { subject } = scenario;
   const subjectDocument = await indexDocument<Omit<InvestigationSubject, 'id'>>(
     client,
@@ -1381,6 +1387,13 @@ const seedScenario = async (
   }
 
   await createProposals(client, conversationId, scenario.proposals);
+  // Moved once everything that reads it through Agent Builder is written, and before the decisions,
+  // which note themselves only in a Nightshift investigation.
+  if (onNightshiftAgent) {
+    await client.es('POST', `/${CONVERSATIONS_INDEX}/_update/${conversationId}?refresh=wait_for`, {
+      doc: { agent_id: NIGHTSHIFT_INVESTIGATION_AGENT_ID },
+    });
+  }
   await decideProposals(client, conversationId, scenario.proposals);
 
   if (scenario.status === 'closed') {
@@ -1418,9 +1431,16 @@ run(
     }
 
     const user = await resolveSeedUser(client);
+    const onNightshiftAgent = await isNightshiftAgentAvailable(client);
+    if (!onNightshiftAgent) {
+      log.warning(
+        `${NIGHTSHIFT_INVESTIGATION_AGENT_ID} is not available (Nightshift is not set up), so the ` +
+          'investigations stay on the default agent and their decisions write no chat entries'
+      );
+    }
     await ensureSideIndexes(client);
     for (const scenario of SCENARIOS) {
-      const id = await seedScenario(client, scenario, user);
+      const id = await seedScenario(client, scenario, user, onNightshiftAgent);
       log.info(`Seeded ${id}: ${scenario.title ?? '(untitled)'}`);
       log.info(`  ${kibanaUrl}/app/agent_builder/conversations/${id}`);
     }
