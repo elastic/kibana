@@ -44,12 +44,13 @@ export interface Recorded {
 type Responder = (request: Recorded) => unknown;
 
 /**
- * A ctx whose client records each call in `calls` and answers it with `respond`, or rejects it when
- * `respond` throws.
+ * A ctx whose client records each call in `calls` and answers it with `status` and `respond`, or
+ * rejects it when `respond` throws.
  */
 export const makeCtx = (
   respond: Responder = () => ({}),
-  config: Record<string, unknown> = CONFIG
+  config: Record<string, unknown> = CONFIG,
+  status = 200
 ) => {
   const calls: Recorded[] = [];
   const request = jest.fn(async (requestConfig: AxiosRequestConfig) => {
@@ -60,7 +61,7 @@ export const makeCtx = (
       data: requestConfig.data,
     };
     calls.push(recorded);
-    return { data: respond(recorded) };
+    return { status, data: respond(recorded) };
   });
   const ctx = {
     client: { request },

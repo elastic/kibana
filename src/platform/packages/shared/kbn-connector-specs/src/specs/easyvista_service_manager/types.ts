@@ -103,6 +103,28 @@ const email = (role: string) =>
       `Email address of the ${role}. EasyVista refuses a person it does not know, and a person outside the domains of the user of the token.`
     );
 
+// EasyVista puts e_ before the name of every field that a site adds. The prefix keeps out the
+// fields of EasyVista itself, such as END_DATE_UT, which have their own input or none.
+const CUSTOM_FIELD_PATTERN = /^[eE]_\w+$/;
+// This maximum is ours, set above what one ticket is expected to need.
+const MAX_CUSTOM_FIELDS = 50;
+
+const customFields = () =>
+  z
+    .record(z.string().max(128).regex(CUSTOM_FIELD_PATTERN), text(10000), {
+      error: ({ code }) =>
+        code === 'invalid_key'
+          ? 'Start the name of a custom field with e_, and use letters, digits and underscores only.'
+          : undefined,
+    })
+    .refine((fields) => Object.keys(fields).length <= MAX_CUSTOM_FIELDS, {
+      message: `Use at most ${MAX_CUSTOM_FIELDS} custom fields.`,
+    })
+    .optional()
+    .describe(
+      'Fields that the site added to its tickets, as names and values, for example {"e_host": "host-1"}. Names start with e_: an EasyVista administrator can give them. Write numbers and dates as text. Ask for the date format, because the order of day and month can differ. EasyVista can ignore an unknown name and return no error: to check, call getTicket with these names in fields.'
+    );
+
 // A "+" would be encoded, and would no longer stand for the space.
 const SORT_PATTERN = /^[\w.]+( (asc|desc))?(,[\w.]+( (asc|desc))?)*$/;
 
@@ -191,6 +213,7 @@ export const CreateTicketInputSchema = lazySchema(() =>
       requestorEmail: email('requester'),
       recipientEmail: email('recipient'),
       externalReference: externalReference(),
+      customFields: customFields(),
     })
     .strict()
     .refine(({ catalogGuid, catalogCode }) => Boolean(catalogGuid || catalogCode), {
@@ -217,14 +240,23 @@ export const UpdateTicketInputSchema = lazySchema(() =>
       urgencyId: urgencyId(),
       impactId: impactId(),
       externalReference: externalReference(),
+      customFields: customFields(),
     })
     .strict()
     .refine(
-      ({ description, urgencyId: urgency, impactId: impact, externalReference: reference }) =>
-        [description, urgency, impact, reference].some((value) => value !== undefined),
+      ({
+        description,
+        urgencyId: urgency,
+        impactId: impact,
+        externalReference: reference,
+        customFields: custom = {},
+      }) =>
+        [description, urgency, impact, reference, ...Object.values(custom)].some(
+          (value) => value !== undefined
+        ),
       {
         message:
-          'Provide at least one field to update: description, urgencyId, impactId or externalReference',
+          'Provide at least one field to update: description, urgencyId, impactId, externalReference or customFields',
       }
     )
     .refine(
@@ -233,6 +265,49 @@ export const UpdateTicketInputSchema = lazySchema(() =>
     )
 );
 export type UpdateTicketInput = z.infer<typeof UpdateTicketInputSchema>;
+
+export const CreateTicketActionInputSchema = lazySchema(() =>
+  z
+    .object({
+      ticketNumber: ticketNumber(),
+      actionTypeId: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'ID of the action type. IDs differ on each site: an EasyVista administrator can give them. Give actionTypeId or actionTypeName, not both.'
+        ),
+      actionTypeName: text(255)
+        .optional()
+        .describe(
+          'Name of the action type, in the language of the user of the token. Give actionTypeId or actionTypeName, not both.'
+        ),
+      groupId: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'ID of the support group that must do the action. An EasyVista administrator can give it. Give groupId or groupName, not both.'
+        ),
+      groupName: text(255)
+        .optional()
+        .describe(
+          'Name of the support group that must do the action. Give groupId or groupName, not both.'
+        ),
+      description: text(10000).optional().describe('What the group must do.'),
+    })
+    .strict()
+    .refine(
+      ({ actionTypeId, actionTypeName }) =>
+        (actionTypeId === undefined) !== (actionTypeName === undefined),
+      { message: 'Provide either actionTypeId or actionTypeName' }
+    )
+    // EasyVista looks up the group by ID first, so a name that does not match would go unnoticed.
+    .refine(({ groupId, groupName }) => (groupId === undefined) !== (groupName === undefined), {
+      message: 'Provide either groupId or groupName',
+    })
+);
+export type CreateTicketActionInput = z.infer<typeof CreateTicketActionInputSchema>;
 
 export const CloseTicketInputSchema = lazySchema(() =>
   z

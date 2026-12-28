@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { easyvistaRequest, ticketPath, toTicketRef } from './client';
+import { easyvistaRequest, ticketPath, toTicketActionRef, toTicketRef } from './client';
 import { API, httpError, makeCtx } from './test_helpers';
 
 describe('EasyVista client', () => {
@@ -88,6 +88,31 @@ describe('EasyVista client', () => {
     [{ error: 'Nothing was created' }],
   ])('does not take %j for a confirmed change', (data) => {
     expect(() => toTicketRef(data)).toThrow(/^EasyVista did not return the ticket link/);
+  });
+
+  it.each([
+    [201, { HREF: `${API}/actions/I191213_000001` }, `${API}/actions/I191213_000001`],
+    [200, { HREF: `${API}/actions/I191213_000001` }, `${API}/actions/I191213_000001`],
+    [201, {}, undefined],
+    [201, '', undefined],
+    [201, null, undefined],
+  ])('takes a %s with %j for a created action', (status, data, href) => {
+    expect(toTicketActionRef('I161019_000003', { status, data })).toEqual({
+      ticketNumber: 'I161019_000003',
+      href,
+    });
+  });
+
+  it.each([
+    [200, '<html>Login</html>', ''],
+    [200, {}, ''],
+    [201, { error: 'Nothing was created' }, ' Nothing was created'],
+  ])('does not take a %s with %j for a created action', (status, data, reason) => {
+    expect(() => toTicketActionRef('I161019_000003', { status, data })).toThrow(
+      new Error(
+        `EasyVista did not confirm that it created the action. Look at the ticket in EasyVista before trying again.${reason}`
+      )
+    );
   });
 
   it('says what to do when EasyVista gives no link, and the reason it gives', () => {

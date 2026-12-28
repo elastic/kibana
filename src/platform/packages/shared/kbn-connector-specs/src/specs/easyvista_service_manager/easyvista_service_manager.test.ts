@@ -9,7 +9,7 @@
 
 import { CLOSED_STATUS_GUID } from './types';
 import { EasyVistaServiceManager } from './easyvista_service_manager';
-import { API, httpError, makeCtx, run, sentUrl } from './test_helpers';
+import { API, CONFIG, httpError, makeCtx, run, sentUrl } from './test_helpers';
 
 const GUID = '16B692A5-0F35-4153-B0E1-0F2E0155365D';
 const ticketNumber = 'I161019_000003';
@@ -27,6 +27,7 @@ describe('EasyVista connector spec', () => {
       ['listCatalogEntries', true, 'read'],
       ['createTicket', true, 'write'],
       ['updateTicket', true, 'destroy'],
+      ['createTicketAction', true, 'write'],
       ['closeTicket', false, 'destroy'],
     ]);
     expect(EasyVistaServiceManager.metadata).toMatchObject({
@@ -171,6 +172,14 @@ describe('EasyVista connector spec', () => {
       },
     ],
     [
+      'a ticket with custom fields',
+      'createTicket',
+      { catalogCode: '46', title: 'Alert', customFields: { e_host: 'host-1', E_SCORE: '73' } },
+      'POST',
+      `${API}/requests`,
+      { requests: [{ catalog_code: '46', title: 'Alert', e_host: 'host-1', E_SCORE: '73' }] },
+    ],
+    [
       'a ticket from a catalog code',
       'createTicket',
       { catalogCode: '46' },
@@ -203,6 +212,14 @@ describe('EasyVista connector spec', () => {
       { urgency_id: 1, impact_id: 2, external_reference: 'alert-123' },
     ],
     [
+      'custom fields and an urgency',
+      'updateTicket',
+      { ticketNumber, urgencyId: 1, customFields: { e_host: 'host-1' } },
+      'PUT',
+      href,
+      { urgency_id: 1, e_host: 'host-1' },
+    ],
+    [
       'the default closure',
       'closeTicket',
       { ticketNumber },
@@ -228,6 +245,37 @@ describe('EasyVista connector spec', () => {
     expect(
       calls.map((call) => [call.method, sentUrl(call).href, JSON.parse(JSON.stringify(call.data))])
     ).toEqual([[method, url, body]]);
+  });
+
+  it.each([
+    [
+      { actionTypeId: 17, groupId: 12 },
+      { action_type_id: '17', group_id: 12 },
+    ],
+    [
+      { actionTypeName: 'Analysis', groupName: 'SOC', description: 'Check host-1' },
+      { action_type_name: 'Analysis', group_name: 'SOC', description: 'Check host-1' },
+    ],
+  ])('creates an action from %j', async (input, action) => {
+    const actionHref = `${API}/actions/I191213_000001`;
+    const { ctx, calls } = makeCtx(() => ({ HREF: actionHref }), CONFIG, 201);
+    await expect(
+      run(EasyVistaServiceManager.actions, 'createTicketAction', ctx, { ticketNumber, ...input })
+    ).resolves.toEqual({ ticketNumber, href: actionHref });
+    expect(
+      calls.map((call) => [call.method, sentUrl(call).href, JSON.parse(JSON.stringify(call.data))])
+    ).toEqual([['POST', `${href}/actions`, { action }]]);
+  });
+
+  it('confirms an action that EasyVista created without giving its link', async () => {
+    const { ctx } = makeCtx(() => '', CONFIG, 201);
+    await expect(
+      run(EasyVistaServiceManager.actions, 'createTicketAction', ctx, {
+        ticketNumber,
+        actionTypeId: 17,
+        groupId: 12,
+      })
+    ).resolves.toEqual({ ticketNumber });
   });
 
   it('refuses a blank description and sends nothing', async () => {

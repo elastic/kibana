@@ -11,6 +11,7 @@ import { z } from '@kbn/zod/v4';
 import {
   CLOSED_STATUS_GUID,
   CloseTicketInputSchema,
+  CreateTicketActionInputSchema,
   CreateTicketInputSchema,
   GetTicketInputSchema,
   ListCatalogEntriesInputSchema,
@@ -38,6 +39,9 @@ describe('EasyVista input schemas', () => {
       expect(ok(GetTicketInputSchema, { ticketNumber: value })).toBe(false);
       expect(ok(UpdateTicketInputSchema, { ticketNumber: value, urgencyId: 2 })).toBe(false);
       expect(ok(CloseTicketInputSchema, { ticketNumber: value })).toBe(false);
+      expect(
+        ok(CreateTicketActionInputSchema, { ticketNumber: value, actionTypeId: 17, groupId: 12 })
+      ).toBe(false);
     }
   );
 
@@ -99,6 +103,7 @@ describe('EasyVista input schemas', () => {
     [{ title: 'No catalog entry' }, false],
     [{ catalogCode: '46', urgencyId: 1.5 }, false],
     [{ catalogCode: '46', severity: 1 }, false],
+    [{ catalogCode: '46', customFields: { e_host: 'host-1', E_SCORE: '73' } }, true],
   ])('checks the new ticket %j', (input, accepted) => {
     expect(ok(CreateTicketInputSchema, input)).toBe(accepted);
   });
@@ -106,14 +111,73 @@ describe('EasyVista input schemas', () => {
   it.each([
     [{ urgencyId: 2 }, undefined],
     [{ description: 'More', appendDescription: true }, undefined],
+    [{ customFields: { e_host: 'host-1' } }, undefined],
     [
       {},
-      'Provide at least one field to update: description, urgencyId, impactId or externalReference',
+      'Provide at least one field to update: description, urgencyId, impactId, externalReference or customFields',
+    ],
+    [
+      { customFields: {} },
+      'Provide at least one field to update: description, urgencyId, impactId, externalReference or customFields',
     ],
     [{ urgencyId: 2, appendDescription: true }, 'appendDescription needs a description'],
     [{ urgencyId: 2, title: 'New title' }, 'Unrecognized key: "title"'],
   ])('checks the update %j', (fields, message) => {
     const result = UpdateTicketInputSchema.safeParse({ ticketNumber, ...fields });
+    expect(result.success ? undefined : result.error.issues[0].message).toBe(message);
+  });
+
+  it.each([
+    ['END_DATE_UT'],
+    ['CATALOG_GUID'],
+    ['available_field_1'],
+    ['host'],
+    ['e_'],
+    ['e_host-name'],
+    ['e_host name'],
+    [' e_host'],
+  ])('refuses the custom field name %j', (name) => {
+    const customFields = { [name]: 'value' };
+    const refusal = [
+      'Start the name of a custom field with e_, and use letters, digits and underscores only.',
+    ];
+    expect(messages(CreateTicketInputSchema, { catalogCode: '46', customFields })).toEqual(refusal);
+    expect(messages(UpdateTicketInputSchema, { ticketNumber, customFields })).toEqual(refusal);
+  });
+
+  it.each([[''], [' '], [73], [true], [null], [{ id: 1 }]])(
+    'refuses the custom field value %j',
+    (value) => {
+      const customFields = { e_host: value };
+      expect(ok(CreateTicketInputSchema, { catalogCode: '46', customFields })).toBe(false);
+      expect(ok(UpdateTicketInputSchema, { ticketNumber, customFields })).toBe(false);
+    }
+  );
+
+  it('limits the number of custom fields', () => {
+    const customFields = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, index) => [`e_field_${index}`, 'x']));
+    expect(ok(CreateTicketInputSchema, { catalogCode: '46', customFields: customFields(50) })).toBe(
+      true
+    );
+    expect(
+      messages(CreateTicketInputSchema, { catalogCode: '46', customFields: customFields(51) })
+    ).toEqual(['Use at most 50 custom fields.']);
+  });
+
+  it.each([
+    [{ actionTypeId: 17, groupId: 12 }, undefined],
+    [{ actionTypeName: 'Analysis', groupName: 'SOC', description: 'Check host-1' }, undefined],
+    [{ actionTypeId: 17 }, 'Provide either groupId or groupName'],
+    [{ groupId: 12 }, 'Provide either actionTypeId or actionTypeName'],
+    [
+      { actionTypeId: 17, actionTypeName: 'Analysis', groupId: 12 },
+      'Provide either actionTypeId or actionTypeName',
+    ],
+    [{ actionTypeId: 17, groupId: 12, groupName: 'SOC' }, 'Provide either groupId or groupName'],
+    [{ actionTypeId: 17, groupId: 12, comment: 'Text' }, 'Unrecognized key: "comment"'],
+  ])('checks the action %j', (fields, message) => {
+    const result = CreateTicketActionInputSchema.safeParse({ ticketNumber, ...fields });
     expect(result.success ? undefined : result.error.issues[0].message).toBe(message);
   });
 
@@ -158,6 +222,9 @@ describe('EasyVista input schemas', () => {
     [CreateTicketInputSchema, { catalogCode: '46' }, 'externalReference'],
     [UpdateTicketInputSchema, { ticketNumber, urgencyId: 2 }, 'description'],
     [UpdateTicketInputSchema, { ticketNumber, urgencyId: 2 }, 'externalReference'],
+    [CreateTicketActionInputSchema, { ticketNumber, groupId: 12 }, 'actionTypeName'],
+    [CreateTicketActionInputSchema, { ticketNumber, actionTypeId: 17 }, 'groupName'],
+    [CreateTicketActionInputSchema, { ticketNumber, actionTypeId: 17, groupId: 12 }, 'description'],
     [CloseTicketInputSchema, { ticketNumber }, 'comment'],
   ])('refuses a blank text (case %#)', (schema, others, field) => {
     for (const blank of ['', ' ', '\n']) {
