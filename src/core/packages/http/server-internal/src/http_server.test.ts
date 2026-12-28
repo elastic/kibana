@@ -237,7 +237,7 @@ describe('route CSP', () => {
     await server.start();
 
     expect(loggingService.get().warn).toHaveBeenCalledWith(
-      'Route [/csp/external] sets external frame ancestors, but server.securityResponseHeaders.disableEmbedding restricts framing to the same origin.'
+      'Route [/csp/external] sets external frame ancestors while server.securityResponseHeaders.disableEmbedding is enabled. Both policies apply, so their overlap may be empty and block all framing.'
     );
   });
 });
