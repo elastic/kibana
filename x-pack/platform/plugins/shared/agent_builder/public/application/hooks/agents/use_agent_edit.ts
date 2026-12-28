@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import {
   type AgentAccessControl,
@@ -77,7 +77,6 @@ export function useAgentEdit({
   const [searchParams] = useSearchParams();
   const { agentService } = useAgentBuilderServices();
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AgentEditState>(emptyState());
 
   const isExperimentalFeaturesEnabled = useExperimentalFeatures();
   const { tools, isLoading: toolsLoading, error: toolsError } = useToolsService();
@@ -120,26 +119,25 @@ export function useAgentEdit({
     },
   });
 
-  useEffect(() => {
-    if (!agentId) {
-      setState(emptyState());
-
-      return;
+  const state = useMemo<AgentEditState>(() => {
+    if (!agentId || !agent) {
+      return emptyState();
     }
 
-    if (agent) {
-      const { type, permissions, ...agentState } = agent;
-      agentState.access_control = agentState.access_control ?? {
+    const { type: _type, permissions: _permissions, ...agentState } = agent;
+    const nextState: AgentEditState = {
+      ...agentState,
+      access_control: agentState.access_control ?? {
         access_mode: AgentAccessControlMode.Public,
         entries: [],
-      };
-      if (isClone) {
-        agentState.id = duplicateName(agentState.id);
-        // A clone never inherits a binding: binding is an explicit, authorized action.
-        delete agentState.service_account_id;
-      }
-      setState(agentState);
+      },
+    };
+    if (isClone) {
+      nextState.id = duplicateName(nextState.id);
+      // A clone never inherits a binding: binding is an explicit, authorized action.
+      delete nextState.service_account_id;
     }
+    return nextState;
   }, [agentId, agent, isClone]);
 
   const submit = useCallback(

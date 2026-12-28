@@ -26,6 +26,9 @@ export const useAnchoredItemKey = (): string | undefined => {
   const observed = useRef<{ conversationId?: string; active: boolean }>({ active: false });
   const lastKey = useRef<string>();
   const [anchor, setAnchor] = useState<{ index: number }>();
+  const pendingUserMessageIndex = items.findIndex(
+    (item) => item.kind === 'userMessage' && item.isPending
+  );
 
   useEffect(() => {
     const previous = observed.current;
@@ -41,9 +44,11 @@ export const useAnchoredItemKey = (): string | undefined => {
       return;
     }
     if (isActive && !previous.active && isSending) {
-      setAnchor({ index: items.length });
+      setAnchor({
+        index: pendingUserMessageIndex !== -1 ? pendingUserMessageIndex : items.length,
+      });
     }
-  }, [isActive, isSending, conversationId, items.length]);
+  }, [isActive, isSending, conversationId, items.length, pendingUserMessageIndex]);
 
   if (!anchor) {
     lastKey.current = undefined;

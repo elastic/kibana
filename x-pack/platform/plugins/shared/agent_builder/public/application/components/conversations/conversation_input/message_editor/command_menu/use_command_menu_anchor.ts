@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import type { CommandMatchResult, AnchorPosition } from './types';
 import { getRectAtOffset } from './cursor_rect';
 
@@ -29,7 +29,7 @@ export const useCommandMenuAnchor = ({
   const commandStartOffset = commandMatch.activeCommand?.commandStartOffset;
 
   // Update anchor position
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof commandStartOffset !== 'number' || !editorRef.current || !containerRef.current) {
       return;
     }
