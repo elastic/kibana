@@ -131,6 +131,15 @@ describe('attachment tools', () => {
       expect(tool.schema.safeParse({ type: 'json', data: {} }).success).toBe(false);
     });
 
+    it('tells the agent to name a text attachment, so it is downloaded under that name', () => {
+      const tool = createAttachmentTools({
+        attachmentsService,
+        formatContext,
+      }).find((t) => t.id === attachmentTools.add)!;
+
+      expect(tool.schema.shape.data.description).toContain('"name"');
+    });
+
     it('excludes readonly types from the schema enum', () => {
       const typedAttachmentsService = {
         getTypeDefinition: (type: string) => ({ isReadonly: type === 'screen_context' }),
