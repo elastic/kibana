@@ -17,7 +17,8 @@ const BACKGROUND_ONLY_PATHS: Record<string, string> = {};
 
 /** Field paths most planted events of a stream carry and background does not, with the reason. */
 const PLANTED_MAJORITY_PATHS: Record<string, string> = {
-  'logs-endpoint.events.process-default user.domain': 'Linux accounts have no domain.',
+  'logs-endpoint.events.file-default file.Ext.header_bytes':
+    'One positive sample has it, as evidence of a copied executable. No negative has it, so benign events with it would stand out there.',
   ...Object.fromEntries(
     ['source.ip', 'source.port', 'destination.ip', 'destination.port', 'network.direction'].map(
       (path) => [
@@ -119,17 +120,25 @@ describe.each(['E+', 'E-'] as const)('seeded background bodies in %s', (phase) =
     expect(extra).toEqual([]);
   });
 
-  it('have the fields most planted events of the same stream have', () => {
-    const missing = streams.flatMap((stream) => {
-      const theirs = planted.filter((d) => d.index === stream);
-      const ours = background.filter((d) => d.index === stream);
+  it('have the fields most planted events of the same stream and system have', () => {
+    const groups = streams.flatMap((stream) => ['windows', 'linux'].map((os) => ({ stream, os })));
+    const compared = groups.filter(({ stream, os }) =>
+      [background, planted].every((l) => l.some((d) => d.index === stream && osType(d) === os))
+    );
+    expect(compared).toContainEqual({ stream: expect.stringContaining('process'), os: 'linux' });
+    expect(compared).toContainEqual({ stream: expect.stringContaining('process'), os: 'windows' });
+    const missing = compared.flatMap(({ stream, os }) => {
+      const theirs = planted.filter((d) => d.index === stream && osType(d) === os);
+      const ours = background.filter((d) => d.index === stream && osType(d) === os);
       const common = [...new Set(theirs.flatMap(pathsOf))].filter(
         (path) => theirs.filter((d) => pathsOf(d).includes(path)).length * 2 > theirs.length
       );
       return common.flatMap((path) => {
         const lacking = ours.filter((d) => !pathsOf(d).includes(path)).length;
         const key = `${stream} ${path}`;
-        return lacking && !PLANTED_MAJORITY_PATHS[key] ? [`${key}: ${lacking}/${ours.length}`] : [];
+        return lacking && !PLANTED_MAJORITY_PATHS[key]
+          ? [`${os} ${key}: ${lacking}/${ours.length}`]
+          : [];
       });
     });
     expect(missing).toEqual([]);

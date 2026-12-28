@@ -74,7 +74,11 @@ const processStart = (
               real_user: { id },
             }
           : {}),
-        parent: { name: baseName(parentExecutable), executable: parentExecutable },
+        parent: {
+          name: baseName(parentExecutable),
+          executable: parentExecutable,
+          ...(actor.host.os.type === 'linux' ? { command_line: parentExecutable } : {}),
+        },
       },
     },
   };
