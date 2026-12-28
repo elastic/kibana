@@ -207,7 +207,7 @@ describe('createToolRoutingEvaluator', () => {
     expect(res.label).toBe('unavailable');
   });
 
-  const expectFailedLookup = (res: { score?: number | null; explanation?: string }) => {
+  const expectFailedLookup = (res: { score?: number | null; explanation?: string | null }) => {
     expect(res.score).toBeNull();
     expect(res.explanation).toContain('A trace lookup for tool spans failed');
     expect(res.explanation).not.toMatch(/drift|export/);
