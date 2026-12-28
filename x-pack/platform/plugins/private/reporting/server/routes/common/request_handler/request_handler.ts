@@ -15,6 +15,7 @@ import type {
   Logger,
 } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
+import { PNG_REPORT_TYPE_V2 } from '@kbn/reporting-export-types-png-common';
 import type { BaseParams } from '@kbn/reporting-common/types';
 import type { ScheduleType } from '@kbn/reporting-server';
 import { cryptoFactory } from '@kbn/reporting-server';
@@ -216,7 +217,12 @@ export abstract class RequestHandler<
     }
 
     const { pageRenderScreenshotting } = await reporting.getPluginStartDeps();
-    const { devicePixels } = getCaptureViewport(jobParams.layout, {
+    // PNG reports always capture with preserve_layout, whatever layout id the request sends.
+    const layout =
+      exportTypeId === PNG_REPORT_TYPE_V2
+        ? { ...jobParams.layout, id: 'preserve_layout' }
+        : jobParams.layout;
+    const { devicePixels } = getCaptureViewport(layout, {
       maxWidth: PAGE_RENDER_MAX_CAPTURE_WIDTH,
     });
     if (!pageRenderScreenshotting || devicePixels === undefined) {

@@ -332,6 +332,46 @@ describe('Handle request to generate', () => {
         expect(body.path).toMatch('/api/reporting/jobs/download/mock-report-id');
       });
 
+      test.each([
+        ['no layout id', { dimensions: { width: 7680, height: 13100 } }],
+        ['the print layout id', { id: 'print', dimensions: { width: 7680, height: 13100 } }],
+      ])(
+        'refuses a PNG too large for page-render-service with %s, since PNG always preserves the layout',
+        async (_name, layout) => {
+          await withPageRender(true);
+          (reportingCore.getLicenseInfo as jest.Mock) = jest.fn(() => ({
+            pngV2: { enableLinks: true },
+          }));
+
+          expect(
+            await requestHandler.handleRequest({
+              exportTypeId: 'pngV2',
+              jobParams: { ...mockJobParams, layout } as JobParamsPDFV2,
+            })
+          ).toEqual({
+            body: 'This page is too large for a PNG or PDF report. Use a print-optimized PDF, or make the dashboard smaller.',
+          });
+        }
+      );
+
+      test('accepts a PNG within the budget when page-render-service renders reports', async () => {
+        await withPageRender(true);
+        (reportingCore.getLicenseInfo as jest.Mock) = jest.fn(() => ({
+          pngV2: { enableLinks: true },
+        }));
+
+        const { body } = (await requestHandler.handleRequest({
+          exportTypeId: 'pngV2',
+          jobParams: {
+            ...mockJobParams,
+            layout: { dimensions: { width: 1440, height: 2000 } },
+            locatorParams: { id: 'DASHBOARD_APP_LOCATOR', version: 'unknown', params: {} },
+          } as unknown as JobParamsPDFV2,
+        })) as unknown as { body: ReportingJobResponse };
+
+        expect(body.path).toMatch('/api/reporting/jobs/download/mock-report-id');
+      });
+
       test('accepts a PDF within the budget when page-render-service renders reports', async () => {
         await withPageRender(true);
 
