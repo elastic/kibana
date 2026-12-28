@@ -86,6 +86,7 @@ export const findWorkflowsTool = ({
     Results reflect the current state of the workflows, including workflows created a moment ago.
     Each result has the workflow \`id\`; pass it as \`workflowId\` to ${platformCoreTools.executeWorkflow}
     to run the workflow. \`inputs\` is the JSON Schema of the inputs the workflow accepts.
+    \`managed: true\` marks a workflow that Elastic installs and maintains, not one the user created.
     When more than one workflow matches, show the candidates and ask the user which one to use.
     When no workflow matches, try at most one broader query, then tell the user nothing matched.
     `),
@@ -151,6 +152,7 @@ export const findWorkflowsTool = ({
           description: workflow.description,
           enabled: workflow.enabled,
           valid: workflow.valid,
+          managed: workflow.managed ?? false,
           tags: workflow.tags ?? [],
           triggers: (workflow.definition?.triggers ?? []).map((trigger) => trigger.type),
           inputs: getInputsFromDefinition(workflow.definition),

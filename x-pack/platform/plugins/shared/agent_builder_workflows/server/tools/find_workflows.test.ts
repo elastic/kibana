@@ -155,6 +155,7 @@ describe('findWorkflowsTool', () => {
         description: 'Triage new alerts',
         enabled: true,
         valid: true,
+        managed: false,
         tags: ['triage'],
         triggers: ['manual', 'alert'],
       }),

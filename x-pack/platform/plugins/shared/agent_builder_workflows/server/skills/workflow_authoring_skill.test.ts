@@ -51,7 +51,7 @@ describe('workflowAuthoringSkill', () => {
 
     it('names get_workflow with attach for editing a found workflow', () => {
       expect(workflowAuthoringSkill.content).toContain(
-        `${workflowTools.getWorkflow}\` with its \`id\` and \`attach: true\``
+        `${workflowTools.getWorkflow}\` with \`workflowId\` set to its \`id\` and \`attach: true\``
       );
     });
 
