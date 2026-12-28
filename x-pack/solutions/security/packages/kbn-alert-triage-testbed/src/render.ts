@@ -81,11 +81,15 @@ const burstEvents = (
   key: string,
   start: string
 ): Array<Record<string, unknown>> => {
-  const { count = 1, spreadSeconds = 0 } = scenario.burst ?? {};
+  const { count = 1, spreadSeconds = 0, cycle = {} } = scenario.burst ?? {};
+  const cycledAt = (index: number): Fields =>
+    Object.fromEntries(
+      Object.entries(cycle).map(([field, values]) => [field, values[index % values.length]])
+    );
   return Array.from({ length: count }, (_, index) =>
     buildEvent(
       scenario.builder,
-      substituteIndex(fields, index),
+      substituteIndex({ ...fields, ...cycledAt(index) }, index),
       new Date(
         Date.parse(start) + Math.floor((index * spreadSeconds) / count) * 1000
       ).toISOString(),

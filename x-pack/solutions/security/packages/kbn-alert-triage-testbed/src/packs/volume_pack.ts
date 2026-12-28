@@ -9,6 +9,18 @@ import type { Fields, PackScenario } from '../pack';
 import { BOTO, CLI } from './cloud_pack';
 import { GH_NEW_IP, gh, ipHistory, pin, thinScenariosOf } from './thin_pack';
 import type { ThinProfile, ThinSpec } from './thin_pack';
+import {
+  EC2_MULTI_REGION,
+  EC2_MULTI_REGION_ROUTINE,
+  S3_BUCKET_POSTURE,
+  S3_BUCKET_POSTURE_ROUTINE,
+} from './volume_aws_rules';
+import {
+  OKTA_GEOLOCATIONS,
+  OKTA_GEOLOCATIONS_ROUTINE,
+  OKTA_SSO_UNKNOWN_DEVICE,
+  OKTA_SSO_UNKNOWN_DEVICE_ROUTINE,
+} from './volume_okta_rules';
 
 export interface ThinRoutineStory extends ThinProfile {
   name: string;
@@ -346,9 +358,19 @@ const GH_NEW_IP_ROUTINE: ThinRoutineStory[] = [
 export const VOLUME_ROUTINE_STORIES: ReadonlyArray<[ThinSpec, ThinRoutineStory[]]> = [
   [AWS_KEY_NEW_IP, AWS_KEY_ROUTINE],
   [GH_NEW_IP, GH_NEW_IP_ROUTINE],
+  [EC2_MULTI_REGION, EC2_MULTI_REGION_ROUTINE],
+  [S3_BUCKET_POSTURE, S3_BUCKET_POSTURE_ROUTINE],
+  [OKTA_GEOLOCATIONS, OKTA_GEOLOCATIONS_ROUTINE],
+  [OKTA_SSO_UNKNOWN_DEVICE, OKTA_SSO_UNKNOWN_DEVICE_ROUTINE],
 ];
 
 export const VOLUME_PACK: PackScenario[] = [
-  ...thinScenariosOf(AWS_KEY_NEW_IP),
+  ...[
+    AWS_KEY_NEW_IP,
+    EC2_MULTI_REGION,
+    S3_BUCKET_POSTURE,
+    OKTA_GEOLOCATIONS,
+    OKTA_SSO_UNKNOWN_DEVICE,
+  ].flatMap(thinScenariosOf),
   ...VOLUME_ROUTINE_STORIES.flatMap(([spec, stories]) => thinRoutineScenariosOf(spec, stories)),
 ];

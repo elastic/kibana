@@ -32,6 +32,7 @@ export interface BurstLimits {
 export interface Burst {
   count: number;
   spreadSeconds: number;
+  cycle?: Record<string, unknown[]>;
 }
 
 export interface PackScenario {
