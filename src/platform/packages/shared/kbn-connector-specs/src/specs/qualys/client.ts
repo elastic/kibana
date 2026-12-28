@@ -10,29 +10,23 @@
 import type { AxiosError, AxiosResponse } from 'axios';
 import { Parser } from 'xml2js';
 import type { ActionContext } from '../../connector_spec';
-import {
-  CUSTOM_PLATFORM,
-  DEFAULT_PLATFORM,
-  DIGITS_PATTERN,
-  PLATFORM_HOSTS,
-  REQUESTED_WITH,
-  type SharedPlatform,
-} from './constants';
+import { DIGITS_PATTERN, REQUESTED_WITH } from './constants';
+import { CUSTOM_PLATFORM, QUALYS_ENDPOINTS } from './platforms';
+import { resolveServerUrl } from '../../endpoints/resolve_endpoints';
 
 export type XmlNode = Record<string, unknown>;
 type Params = Record<string, string | number | undefined>;
 
 /**
- * The API server of the configured platform. A shared platform maps to its fixed host; a private
- * platform (CUSTOM) uses customPlatformUrl. The config schema already limits the region to the
+ * The API server of the configured platform, from endpoints.json. A shared platform maps to its
+ * host; a private platform (CUSTOM) uses customPlatformUrl. The config schema already limits the region to the
  * known platforms and the URL to an https Qualys origin, so only a missing URL is checked here.
  */
 export const getBaseUrl = (ctx: ActionContext): string => {
-  const platform = (ctx.config?.region as string | undefined) ?? DEFAULT_PLATFORM;
-  if (platform !== CUSTOM_PLATFORM) return `https://${PLATFORM_HOSTS[platform as SharedPlatform]}`;
-  const url = ctx.config?.customPlatformUrl as string | undefined;
-  if (!url) throw new Error('Qualys platform CUSTOM needs the custom platform URL.');
-  return new URL(url).origin;
+  if (ctx.config?.region === CUSTOM_PLATFORM && !ctx.config.customPlatformUrl) {
+    throw new Error('Qualys platform CUSTOM needs the custom platform URL.');
+  }
+  return resolveServerUrl(QUALYS_ENDPOINTS, ctx.config);
 };
 
 const xmlParser = new Parser({

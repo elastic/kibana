@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { parseUrlTemplate, type TemplatePart } from './url_template';
 
 const ID = /^[a-z][a-zA-Z0-9]*$/;
@@ -18,190 +18,213 @@ const SEGMENT_VALUE = /^[A-Za-z0-9._~-]+$/;
 // A host glob: `*.` and at least two fixed labels, so a pattern never covers a bare TLD.
 const HOST_GLOB = /^\*\.[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-const id = z.string().regex(ID).max(64);
-const purpose = z.enum(['api', 'token', 'authorize', 'mcp', 'graphql', 'download', 'git']);
-const match = z
-  .string()
-  .max(512)
-  .refine((source) => source.startsWith('^') && source.endsWith('$'), 'Anchor it with ^ and $.')
-  .refine((source) => {
-    try {
-      return new RegExp(source) instanceof RegExp;
-    } catch {
-      return false;
-    }
-  }, 'Not a valid regular expression.');
+const id = lazySchema(() => z.string().regex(ID).max(64));
+const purpose = lazySchema(() =>
+  z.enum(['api', 'token', 'authorize', 'mcp', 'graphql', 'download', 'git'])
+);
+const match = lazySchema(() =>
+  z
+    .string()
+    .max(512)
+    .refine((source) => source.startsWith('^') && source.endsWith('$'), 'Anchor it with ^ and $.')
+    .refine((source) => {
+      try {
+        return new RegExp(source) instanceof RegExp;
+      } catch {
+        return false;
+      }
+    }, 'Not a valid regular expression.')
+);
 
-const variableSchema = z
-  .object({
-    label: z.string().min(1).max(100).optional().describe('Form label of a free variable.'),
-    values: z
-      .array(z.string().min(1).max(253))
-      .min(1)
-      .max(100)
-      .optional()
-      .describe('Listed values; a dropdown of its own unless choices set the variable.'),
-    labels: z
-      .enum(['one', 'many'])
-      .optional()
-      .describe('A free host variable is one DNS label (default) or several.'),
-    match: match.optional().describe('Anchored regular expression a free value must also match.'),
-    patterns: z
-      .array(z.string().regex(HOST_GLOB).max(253))
-      .min(1)
-      .max(32)
-      .optional()
-      .describe('Host globs (*.vendor.com) a whole-host variable must match.'),
-    from: z
-      .enum(['config', 'input'])
-      .optional()
-      .describe('Where a free value comes from: connector config (default) or action input.'),
-  })
-  .strict()
-  .describe(
-    'A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by choices.'
-  );
+const variableSchema = lazySchema(() =>
+  z
+    .object({
+      label: z.string().min(1).max(100).optional().describe('Form label of a free variable.'),
+      values: z
+        .array(z.string().min(1).max(253))
+        .min(1)
+        .max(100)
+        .optional()
+        .describe('Listed values; a dropdown of its own unless choices set the variable.'),
+      labels: z
+        .enum(['one', 'many'])
+        .optional()
+        .describe('A free host variable is one DNS label (default) or several.'),
+      match: match.optional().describe('Anchored regular expression a free value must also match.'),
+      patterns: z
+        .array(z.string().regex(HOST_GLOB).max(253))
+        .min(1)
+        .max(32)
+        .optional()
+        .describe('Host globs (*.vendor.com) a whole-host variable must match.'),
+      from: z
+        .enum(['config', 'input'])
+        .optional()
+        .describe('Where a free value comes from: connector config (default) or action input.'),
+    })
+    .strict()
+    .describe(
+      'A variable in server URLs. Listed (values), pattern (patterns), free (label, or from input) or, with none of these, set only by choices.'
+    )
+);
 
-const serverSchema = z
-  .object({
-    id,
-    url: z
-      .string()
-      .min(1)
-      .max(512)
-      .describe(
-        'https:// URL template. A variable is the whole host, a whole label, part of a label (api-{id}) or a whole path segment.'
+const serverSchema = lazySchema(() =>
+  z
+    .object({
+      id,
+      url: z
+        .string()
+        .min(1)
+        .max(512)
+        .describe(
+          'https:// URL template. A variable is the whole host, a whole label, part of a label (api-{id}) or a whole path segment.'
+        ),
+      purpose,
+      authTypes: z
+        .array(z.string().min(1).max(100))
+        .min(1)
+        .max(20)
+        .optional()
+        .describe('Only used with these auth types.'),
+      sandbox: z
+        .boolean()
+        .optional()
+        .describe('Include the host in sandbox.hosts (default: true for api, mcp and git).'),
+      vendorServed: z
+        .literal(true)
+        .optional()
+        .describe(
+          'The vendor serves every host of this template, even on a public suffix (S3 buckets).'
+        ),
+    })
+    .strict()
+);
+
+const choicesSchema = lazySchema(() =>
+  z
+    .object({
+      field: id.describe('Config field the chosen option is stored in.'),
+      label: z.string().min(1).max(100),
+      default: z.string().min(1).max(64),
+      options: z.record(
+        z.string().min(1).max(64),
+        z
+          .object({
+            label: z.string().min(1).max(100).optional(),
+            servers: z.array(id).min(1).max(20),
+            values: z.record(id, z.string().min(1).max(253)),
+          })
+          .strict()
       ),
-    purpose,
-    authTypes: z
-      .array(z.string().min(1).max(100))
-      .min(1)
-      .max(20)
-      .optional()
-      .describe('Only used with these auth types.'),
-    sandbox: z
-      .boolean()
-      .optional()
-      .describe('Include the host in sandbox.hosts (default: true for api, mcp and git).'),
-    vendorServed: z
-      .literal(true)
-      .optional()
-      .describe(
-        'The vendor serves every host of this template, even on a public suffix (S3 buckets).'
-      ),
-  })
-  .strict();
-
-const choicesSchema = z
-  .object({
-    field: id.describe('Config field the chosen option is stored in.'),
-    label: z.string().min(1).max(100),
-    default: z.string().min(1).max(64),
-    options: z.record(
-      z.string().min(1).max(64),
-      z
+      custom: z
         .object({
-          label: z.string().min(1).max(100).optional(),
-          servers: z.array(id).min(1).max(20),
-          values: z.record(id, z.string().min(1).max(253)),
+          option: z.string().min(1).max(64).describe('Key of the option, as stored in the field.'),
+          label: z.string().min(1).max(100),
+          field: id.describe('Config field holding the URL, shown for this option only.'),
+          variable: id,
         })
         .strict()
-    ),
-    custom: z
-      .object({ label: z.string().min(1).max(100), variable: id })
-      .strict()
-      .optional()
-      .describe('An extra option that reveals a URL field checked against a pattern variable.'),
-  })
-  .strict();
+        .optional()
+        .describe('An extra option that reveals a URL field checked against a pattern variable.'),
+    })
+    .strict()
+);
 
-const configHostSchema = z
-  .object({
-    field: id,
-    in: z.enum(['config', 'secrets']),
-    kind: z.enum(['url', 'url_list', 'host', 'connection_string']),
-    schemes: z
-      .array(
-        z
-          .string()
-          .regex(/^[a-z][a-z0-9+.-]*$/)
-          .max(32)
-      )
-      .min(1)
-      .max(10)
-      .optional(),
-    portField: id.optional(),
-    purpose,
-  })
-  .strict();
+const configHostSchema = lazySchema(() =>
+  z
+    .object({
+      field: id,
+      in: z.enum(['config', 'secrets']),
+      kind: z.enum(['url', 'url_list', 'host', 'connection_string']),
+      schemes: z
+        .array(
+          z
+            .string()
+            .regex(/^[a-z][a-z0-9+.-]*$/)
+            .max(32)
+        )
+        .min(1)
+        .max(10)
+        .optional(),
+      portField: id.optional(),
+      purpose,
+    })
+    .strict()
+);
 
-const runtimeHostSchema = z
-  .object({
-    id,
-    purpose,
-    pattern: z.string().regex(HOST_GLOB).max(253).optional(),
-    sameOriginAs: id.optional(),
-    reason: z.string().min(1).max(500),
-  })
-  .strict();
+const runtimeHostSchema = lazySchema(() =>
+  z
+    .object({
+      id,
+      purpose,
+      pattern: z.string().regex(HOST_GLOB).max(253).optional(),
+      sameOriginAs: id.optional(),
+      reason: z.string().min(1).max(500),
+    })
+    .strict()
+);
 
-const driftSourceSchema = z
-  .object({
-    url: z.url({ protocol: /^https$/ }).max(2048),
-    extractor: z
-      .string()
-      .regex(/^[a-z][a-z0-9-]*$/)
-      .max(64),
-    accepted: z
-      .object({
-        extra: z.array(z.string().min(1).max(253)).max(100).optional(),
-        missing: z.array(z.string().min(1).max(253)).max(100).optional(),
-        reason: z.string().min(1).max(500),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
+const driftSourceSchema = lazySchema(() =>
+  z
+    .object({
+      url: z.url({ protocol: /^https$/ }).max(2048),
+      extractor: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]*$/)
+        .max(64),
+      accepted: z
+        .object({
+          extra: z.array(z.string().min(1).max(253)).max(100).optional(),
+          missing: z.array(z.string().min(1).max(253)).max(100).optional(),
+          reason: z.string().min(1).max(500),
+        })
+        .strict()
+        .optional(),
+    })
+    .strict()
+);
 
 /** The structure of a connector's `endpoints.json`, without the rules that relate its parts. */
-export const endpointsFileShape = z
-  .object({
-    $schema: z.string().max(512).optional(),
-    include: z
-      .array(
-        z
-          .string()
-          .regex(/^[a-z][a-z0-9_]*$/)
-          .max(64)
-      )
-      .max(20)
-      .optional()
-      .describe('Shared server sets, such as microsoft_login, merged into this file.'),
-    variables: z.record(id, variableSchema).optional().describe('Variables used in server URLs.'),
-    servers: z
-      .array(serverSchema)
-      .max(64)
-      .describe('Every host the connector calls with a fixed or templated URL.'),
-    choices: choicesSchema
-      .optional()
-      .describe('Named combinations of variable values, shown as one dropdown.'),
-    fromConfig: z
-      .array(configHostSchema)
-      .max(20)
-      .optional()
-      .describe('Config or auth fields that hold a whole host the user enters.'),
-    runtime: z
-      .array(runtimeHostSchema)
-      .max(20)
-      .optional()
-      .describe(
-        'Hosts that only exist in vendor responses or action input; never shown in the form.'
-      ),
-    source: driftSourceSchema
-      .optional()
-      .describe('Where the drift check compares this list with the vendor.'),
-  })
-  .strict();
+export const endpointsFileShape = lazySchema(() =>
+  z
+    .object({
+      $schema: z.string().max(512).optional(),
+      include: z
+        .array(
+          z
+            .string()
+            .regex(/^[a-z][a-z0-9_]*$/)
+            .max(64)
+        )
+        .max(20)
+        .optional()
+        .describe('Shared server sets, such as microsoft_login, merged into this file.'),
+      variables: z.record(id, variableSchema).optional().describe('Variables used in server URLs.'),
+      servers: z
+        .array(serverSchema)
+        .max(64)
+        .describe('Every host the connector calls with a fixed or templated URL.'),
+      choices: choicesSchema
+        .optional()
+        .describe('Named combinations of variable values, shown as one dropdown.'),
+      fromConfig: z
+        .array(configHostSchema)
+        .max(20)
+        .optional()
+        .describe('Config or auth fields that hold a whole host the user enters.'),
+      runtime: z
+        .array(runtimeHostSchema)
+        .max(20)
+        .optional()
+        .describe(
+          'Hosts that only exist in vendor responses or action input; never shown in the form.'
+        ),
+      source: driftSourceSchema
+        .optional()
+        .describe('Where the drift check compares this list with the vendor.'),
+    })
+    .strict()
+);
 
 export type EndpointsFile = z.infer<typeof endpointsFileShape>;
 export type EndpointVariable = z.infer<typeof variableSchema>;
@@ -373,7 +396,14 @@ const checkChoices = (
     }
   }
   if (choices.custom) {
-    const { variable } = choices.custom;
+    const { variable, option } = choices.custom;
+    if (option in choices.options) {
+      issue(`The custom option "${option}" is also a listed option.`, [
+        'choices',
+        'custom',
+        'option',
+      ]);
+    }
     if (!variables[variable] || kindOf(variables[variable]) !== 'pattern') {
       issue(`{${variable}} must be a declared variable with patterns.`, [
         'choices',
@@ -454,4 +484,6 @@ const checkEndpointsFile = (file: EndpointsFile, context: z.RefinementCtx): void
 };
 
 /** The schema of a connector's `endpoints.json`, with the rules that relate its parts. */
-export const endpointsFileSchema = endpointsFileShape.superRefine(checkEndpointsFile);
+export const endpointsFileSchema = lazySchema(() =>
+  endpointsFileShape.superRefine(checkEndpointsFile)
+);

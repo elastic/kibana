@@ -210,10 +210,22 @@
           "description": "An extra option that reveals a URL field checked against a pattern variable.",
           "type": "object",
           "properties": {
+            "option": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Key of the option, as stored in the field."
+            },
             "label": {
               "type": "string",
               "minLength": 1,
               "maxLength": 100
+            },
+            "field": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-zA-Z0-9]*$",
+              "description": "Config field holding the URL, shown for this option only."
             },
             "variable": {
               "type": "string",
@@ -222,7 +234,9 @@
             }
           },
           "required": [
+            "option",
             "label",
+            "field",
             "variable"
           ],
           "additionalProperties": false

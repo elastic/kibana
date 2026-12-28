@@ -168,10 +168,25 @@ describe('endpoints.json', () => {
             label: 'Region',
             default: 'US1',
             options: { US1: { servers: ['api'], values: { domain: 'vendor.com' } } },
-            custom: { label: 'Custom', variable: 'domain' },
+            custom: { option: 'CUSTOM', label: 'Custom', field: 'url', variable: 'domain' },
           },
         },
         '{domain} must be a declared variable with patterns.',
+      ],
+      [
+        'a custom option named like a listed one',
+        {
+          variables: { host: { patterns: ['*.vendor.com'] } },
+          servers: [{ id: 'api', url: 'https://{host}', purpose: 'api' }],
+          choices: {
+            field: 'region',
+            label: 'Region',
+            default: 'US1',
+            options: { US1: { servers: ['api'], values: {} } },
+            custom: { option: 'US1', label: 'Custom', field: 'url', variable: 'host' },
+          },
+        },
+        'The custom option "US1" is also a listed option.',
       ],
       [
         'a pattern on a bare TLD',

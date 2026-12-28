@@ -1,0 +1,25 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": { "values": ["eu", "jp"] }
+  },
+  "servers": [
+    { "id": "us", "url": "https://api.newrelic.com/graphql", "purpose": "graphql", "sandbox": true },
+    {
+      "id": "regional",
+      "url": "https://api.{region}.newrelic.com/graphql",
+      "purpose": "graphql",
+      "sandbox": true
+    }
+  ],
+  "choices": {
+    "field": "region",
+    "label": "Region",
+    "default": "us",
+    "options": {
+      "us": { "servers": ["us"], "values": {} },
+      "eu": { "servers": ["regional"], "values": { "region": "eu" } },
+      "jp": { "servers": ["regional"], "values": { "region": "jp" } }
+    }
+  }
+}

@@ -7,43 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/**
- * API servers of the Qualys shared platforms, as listed on the Qualys platform identification
- * page (https://www.qualys.com/platform-identification/). The first one is the default.
- */
-export const PLATFORM_HOSTS = {
-  US1: 'qualysapi.qualys.com',
-  US2: 'qualysapi.qg2.apps.qualys.com',
-  US3: 'qualysapi.qg3.apps.qualys.com',
-  US4: 'qualysapi.qg4.apps.qualys.com',
-  GOV1: 'qualysapi.gov1.qualys.us',
-  EU1: 'qualysapi.qualys.eu',
-  EU2: 'qualysapi.qg2.apps.qualys.eu',
-  EU3: 'qualysapi.qg3.apps.qualys.it',
-  IN1: 'qualysapi.qg1.apps.qualys.in',
-  CA1: 'qualysapi.qg1.apps.qualys.ca',
-  AE1: 'qualysapi.qg1.apps.qualys.ae',
-  UK1: 'qualysapi.qg1.apps.qualys.co.uk',
-  AU1: 'qualysapi.qg1.apps.qualys.com.au',
-  KSA1: 'qualysapi.qg1.apps.qualysksa.com',
-} as const;
-
-export type SharedPlatform = keyof typeof PLATFORM_HOSTS;
-
-/** A private platform has its own API server, given in customPlatformUrl. */
-export const CUSTOM_PLATFORM = 'CUSTOM';
-
-export const PLATFORM_IDS = [
-  ...(Object.keys(PLATFORM_HOSTS) as SharedPlatform[]),
-  CUSTOM_PLATFORM,
-] as const;
-
-export const DEFAULT_PLATFORM: SharedPlatform = 'US1';
-
-/** Host of a private platform: a name under one of the Qualys domains. */
-export const QUALYS_HOST_PATTERN =
-  /^([a-z0-9-]+\.)+(qualys\.(com|eu|us|it|in|ca|ae|co\.uk|com\.au)|qualysksa\.com)$/i;
-
 /** Qualys rejects an API call without this header. */
 export const REQUESTED_WITH = 'Kibana';
 

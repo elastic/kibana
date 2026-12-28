@@ -36,7 +36,12 @@
       "KSA1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualysksa.com" } },
       "GOV1": { "servers": ["gov"], "values": {} }
     },
-    "custom": { "label": "Private platform", "variable": "host" }
+    "custom": {
+      "option": "CUSTOM",
+      "label": "Private platform",
+      "field": "customPlatformUrl",
+      "variable": "host"
+    }
   },
   "source": { "url": "https://www.qualys.com/platform-identification/", "extractor": "qualys-html" }
 }
