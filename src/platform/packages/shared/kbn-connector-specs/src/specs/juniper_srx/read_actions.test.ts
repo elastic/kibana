@@ -61,6 +61,26 @@ describe('listSecurityPolicies', () => {
     });
   });
 
+  it('reports every policy of a deactivated zone pair as inactive', async () => {
+    const ctx = mockCtx({
+      request: jest
+        .fn()
+        .mockResolvedValue(
+          xmlReply(
+            CONFIGURATION(
+              `<security><policies><policy inactive="inactive"><from-zone-name>trust</from-zone-name><to-zone-name>untrust</to-zone-name><policy><name>SOAR-BLOCK-IP</name><then><deny/></then></policy></policy></policies></security>`
+            )
+          )
+        ),
+    });
+    const result = (await runAction('listSecurityPolicies', ctx, {})) as {
+      policies: Array<{ name: string; inactive: boolean }>;
+    };
+    expect(result.policies.map(({ name, inactive }) => ({ name, inactive }))).toEqual([
+      { name: 'SOAR-BLOCK-IP', inactive: true },
+    ]);
+  });
+
   it('needs both zones or neither', () => {
     expectInputs('listSecurityPolicies', [
       [{}, true],

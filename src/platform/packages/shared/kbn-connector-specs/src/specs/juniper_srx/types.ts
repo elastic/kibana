@@ -59,24 +59,6 @@ const limitField = (what: string) =>
       `Largest number of ${what} to return, 1 to ${MAX_ITEMS}, default ${DEFAULT_ITEMS}. The device has no paging for this read, so the connector cuts the answer and sets truncated when it did.`
     );
 
-const DESTINATION_SET_MESSAGE =
-  'addressSetName names the source-side address set, and direction destination has no source side. Remove addressSetName, or set the destination address set in the connector settings.';
-
-/** True unless the call names a source-side set for a destination-only direction. */
-const hasConsistentDirection = (input: {
-  direction: (typeof DIRECTIONS)[number];
-  addressSetName?: string;
-}): boolean => !(input.direction === 'destination' && input.addressSetName !== undefined);
-
-const addressBookFields = () => ({
-  addressSetName: JunosNameSchema.optional().describe(
-    'Use this address set instead of the one in the connector settings.'
-  ),
-  addressBookName: JunosNameSchema.optional().describe(
-    'Use this address book instead of the one in the connector settings.'
-  ),
-});
-
 const policyTargetFields = () => ({
   policyName: JunosNameSchema.optional().describe(
     'Use this deny security policy instead of the one in the connector settings.'
@@ -103,12 +85,10 @@ export const BlockIpInputSchema = lazySchema(() =>
         .enum(DIRECTIONS)
         .default('source')
         .describe(
-          'Which containment address set the address is added to. source uses the source-side set (addressSetName, from the call or the connector settings). destination uses the destination-side set from the connector settings, and both uses the two. Both sides are staged in one request.'
+          'Which containment address set from the connector settings the address is added to. source uses the source-side set, destination the destination-side set, and both uses the two. Both sides are staged in one request.'
         ),
-      ...addressBookFields(),
     })
     .strict()
-    .refine(hasConsistentDirection, { message: DESTINATION_SET_MESSAGE })
 );
 export type BlockIpInput = z.infer<typeof BlockIpInputSchema>;
 
@@ -122,10 +102,8 @@ export const UnblockIpInputSchema = lazySchema(() =>
         .describe(
           'Which containment address set the address is removed from, so a block made in the destination direction can be undone. destination and both need the destination-side set in the connector settings.'
         ),
-      ...addressBookFields(),
     })
     .strict()
-    .refine(hasConsistentDirection, { message: DESTINATION_SET_MESSAGE })
 );
 export type UnblockIpInput = z.infer<typeof UnblockIpInputSchema>;
 

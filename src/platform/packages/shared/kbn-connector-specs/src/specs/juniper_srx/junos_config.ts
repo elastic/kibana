@@ -55,7 +55,8 @@ export const readPolicies = (configuration: XmlElement) => {
         name: text(policy.name),
         fromZone: text(zones['from-zone-name']),
         toZone: text(zones['to-zone-name']),
-        inactive: isInactive(policy),
+        // A deactivated zone pair suspends every policy in it.
+        inactive: isInactive(policy) || isInactive(zones),
         action:
           then !== null && typeof then === 'object'
             ? POLICY_ACTIONS.find((candidate) => candidate in then)

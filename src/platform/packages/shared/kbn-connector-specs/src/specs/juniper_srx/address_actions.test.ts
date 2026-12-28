@@ -86,7 +86,8 @@ describe('blockIp', () => {
       [{ ipAddress: '2001:db8::/64' }, true],
       [{ ipAddress: 'example.com' }, false],
       [{ ipAddress: '192.0.2.1; delete security' }, false],
-      [{ ipAddress: '192.0.2.1', direction: 'destination', addressSetName: 'X' }, false],
+      [{ ipAddress: '192.0.2.1', addressSetName: 'ADMIN-ALLOW' }, false],
+      [{ ipAddress: '192.0.2.1', addressBookName: 'trust-book' }, false],
     ]);
   });
 });

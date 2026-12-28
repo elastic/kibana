@@ -29,13 +29,16 @@ export const addressEntryName = (ipAddress: string): string => {
   return name.slice(0, MAX_NAME_LENGTH);
 };
 
-/** The address sets the direction names: the source side from the call or the settings. */
+/**
+ * The address sets the direction names, always from the connector settings: a call can't name
+ * another set or book, so an agent can only stage into the configured containment sets.
+ */
 const targetSets = (
   ctx: ActionContext,
   action: string,
-  input: { direction: 'source' | 'destination' | 'both'; addressSetName?: string }
+  direction: 'source' | 'destination' | 'both'
 ): string[] => {
-  const source = () => input.addressSetName ?? String(ctx.config?.addressSetName);
+  const source = () => String(ctx.config?.addressSetName);
   const destination = () =>
     requireSetting(
       ctx,
@@ -43,25 +46,24 @@ const targetSets = (
       'destinationAddressSetName',
       'destination-side containment address set'
     );
-  if (input.direction === 'source') return [source()];
-  if (input.direction === 'destination') return [destination()];
+  if (direction === 'source') return [source()];
+  if (direction === 'destination') return [destination()];
   return [source(), destination()];
 };
 
-const bookName = (ctx: ActionContext, override?: string): string =>
-  override ?? String(ctx.config?.addressBookName);
+const bookName = (ctx: ActionContext): string => String(ctx.config?.addressBookName);
 
 export const addressActions: ConnectorSpec['actions'] = {
   blockIp: {
     isTool: true,
     scope: 'destroy',
     description:
-      'Stage a block for an IP address or prefix: adds an address entry named after the address to the address book and makes it a member of the containment address set that a deny security policy references. A single address is staged as its /32 prefix (/128 for IPv6). An existing address entry with the derived name gets that prefix, so do not give other entries such names. Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. The address set must already be referenced by a deny policy: the device creates a set that does not exist, and such a set blocks nothing. Sends one request. Returns the address entry name, the address sets, the statements staged and any warnings from the device.',
+      'Stage a block for an IP address or prefix: adds an address entry named after the address to the address book and makes it a member of the containment address set from the connector settings that a deny security policy references. A single address is staged as its /32 prefix (/128 for IPv6). An existing address entry with the derived name gets that prefix, so do not give other entries such names. Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. The address set must already be referenced by a deny policy: the device creates a set that does not exist, and such a set blocks nothing. Sends one request. Returns the address entry name, the address sets, the statements staged and any warnings from the device.',
     input: BlockIpInputSchema,
     handler: async (ctx, input: BlockIpInput) => {
       const action = 'blockIp';
-      const sets = targetSets(ctx, action, input);
-      const book = bookName(ctx, input.addressBookName);
+      const sets = targetSets(ctx, action, input.direction);
+      const book = bookName(ctx);
       const address = canonicalPrefix(input.ipAddress);
       const addressName = addressEntryName(address);
       const statements = [
@@ -84,8 +86,8 @@ export const addressActions: ConnectorSpec['actions'] = {
     input: UnblockIpInputSchema,
     handler: async (ctx, input: UnblockIpInput) => {
       const action = 'unblockIp';
-      const sets = targetSets(ctx, action, input);
-      const book = bookName(ctx, input.addressBookName);
+      const sets = targetSets(ctx, action, input.direction);
+      const book = bookName(ctx);
       const addressName = addressEntryName(canonicalPrefix(input.ipAddress));
       const statements = sets.map(
         (set) => `delete security address-book ${book} address-set ${set} address ${addressName}`
