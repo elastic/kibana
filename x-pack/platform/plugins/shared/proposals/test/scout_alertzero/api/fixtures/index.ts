@@ -14,6 +14,7 @@ export {
 } from './constants';
 export {
   cleanupProposalFixtures,
+  deleteProposalsOfConversations,
   seedProposal,
   getProposal,
   reviseProposal,

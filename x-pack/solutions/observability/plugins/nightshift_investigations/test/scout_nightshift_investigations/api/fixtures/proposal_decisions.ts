@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import type { ApiClientFixture, ApiClientResponse, KibanaRole } from '@kbn/scout-oblt';
+import type { ApiClientFixture, ApiClientResponse, EsClient, KibanaRole } from '@kbn/scout-oblt';
 import { INVESTIGATION_TEMPLATE_ID } from '@kbn/agentic-investigations-plugin/common';
 import { NIGHTSHIFT_FEATURE_ID } from '@kbn/nightshift-shared';
 import {
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_DECIDED_EVENT_TYPE,
   PROPOSALS_API_VERSION,
+  PROPOSALS_INDEX_NAME,
   PROPOSALS_INTERNAL_URL,
   type ProposalOrigin,
 } from '@kbn/proposals-common';
@@ -85,6 +86,26 @@ export const deleteConversation = (
     headers: { ...AGENT_BUILDER_HEADERS, ...cookieHeader },
     responseType: 'json',
   });
+
+/**
+ * Deletes every proposal of the given conversations. Deleting a conversation keeps its decided
+ * proposals as history, so the spec removes the ones it decided with this.
+ */
+export const deleteProposalsOfConversations = async (
+  esClient: EsClient,
+  conversationIds: readonly string[]
+): Promise<void> => {
+  if (conversationIds.length === 0) {
+    return;
+  }
+  await esClient.deleteByQuery({
+    index: PROPOSALS_INDEX_NAME,
+    refresh: true,
+    conflicts: 'proceed',
+    ignore_unavailable: true,
+    query: { terms: { conversationId: [...conversationIds] } },
+  });
+};
 
 /** The username of the user who created a conversation. */
 export const getConversationOwner = async (

@@ -14,6 +14,7 @@ import {
   approveProposal,
   createConversation,
   deleteConversation,
+  deleteProposalsOfConversations,
   getConversation,
   PROPOSALS_IN_CHAT_ROLE,
   seedProposal,
@@ -36,11 +37,12 @@ apiTest.describe(
       ({ cookieHeader } = await samlAuth.asInteractiveUser(PROPOSALS_IN_CHAT_ROLE));
     });
 
-    // Deleting a conversation deletes its proposals with it.
-    apiTest.afterAll(async ({ apiClient }) => {
+    // Deleting a conversation keeps its decided proposals as history, so they are deleted too.
+    apiTest.afterAll(async ({ apiClient, esClient }) => {
       for (const conversationId of conversationIds) {
         await deleteConversation(apiClient, cookieHeader, conversationId);
       }
+      await deleteProposalsOfConversations(esClient, conversationIds);
     });
 
     apiTest(

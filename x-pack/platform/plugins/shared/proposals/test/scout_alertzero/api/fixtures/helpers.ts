@@ -210,6 +210,27 @@ const isNotFound = (error: unknown): boolean => statusOf(error as EsError) === 4
  * with it, and the template may since have been replaced by the adapter's own
  * versioned copy, which nothing here would reinstall.
  */
+/**
+ * Deletes every proposal of the given conversations. Deleting a conversation keeps its decided
+ * proposals as history, so a spec that seeds proposals into real conversations (with
+ * `existingConversationId`, outside this suite's namespace) removes them with this.
+ */
+export const deleteProposalsOfConversations = async (
+  esClient: Client,
+  conversationIds: readonly string[]
+): Promise<void> => {
+  if (conversationIds.length === 0) {
+    return;
+  }
+  await esClient.deleteByQuery({
+    index: PROPOSALS_INDEX_ALIAS,
+    refresh: true,
+    conflicts: 'proceed',
+    ignore_unavailable: true,
+    query: { terms: { conversationId: [...conversationIds] } },
+  });
+};
+
 export const cleanupProposalFixtures = async (esClient: Client): Promise<void> => {
   try {
     await esClient.deleteByQuery({

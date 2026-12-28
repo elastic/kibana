@@ -15,6 +15,7 @@ import {
   createInvestigationConversation,
   decideProposal,
   deleteConversation,
+  deleteProposalsOfConversations,
   getConversationOwner,
   PROPOSAL_DECIDER_ROLE,
   proposeTodo,
@@ -47,11 +48,12 @@ apiTest.describe(
       ({ cookieHeader } = await samlAuth.asInteractiveUser(PROPOSAL_DECIDER_ROLE));
     });
 
-    // Deleting a conversation deletes its proposals with it.
-    apiTest.afterAll(async ({ apiClient, apiServices, config }) => {
+    // Deleting a conversation keeps its decided proposals as history, so they are deleted too.
+    apiTest.afterAll(async ({ apiClient, apiServices, config, esClient }) => {
       for (const conversationId of conversationIds) {
         await deleteConversation(apiClient, cookieHeader, conversationId);
       }
+      await deleteProposalsOfConversations(esClient, conversationIds);
       if (!config.isCloud) {
         await setNightshiftEnabled(apiServices, null);
       }
