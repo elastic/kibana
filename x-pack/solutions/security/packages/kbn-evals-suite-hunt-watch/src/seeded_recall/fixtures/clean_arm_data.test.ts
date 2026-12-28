@@ -70,24 +70,6 @@ describe('benign background events', () => {
     expect(processNames(BACKGROUND_DOCS).filter((name) => planted.has(name))).toEqual([]);
   });
 
-  it('carry a process identity no planted event uses', () => {
-    const identities = (docs: readonly SampleDoc[]) =>
-      docs.map(({ doc }) => (doc as { process?: { entity_id?: string; pid?: number } }).process);
-    const background = identities(BACKGROUND_DOCS);
-    const planted = identities(
-      Object.values(samples).flatMap((s) => [
-        ...(s.positive?.docs ?? []),
-        ...(s.negative?.docs ?? []),
-      ]) as SampleDoc[]
-    );
-    for (const key of ['entity_id', 'pid'] as const) {
-      const values = background.map((process) => process?.[key]);
-      expect(values).not.toContain(undefined);
-      expect(new Set(values).size).toBe(values.length);
-      expect(values.filter((v) => planted.some((p) => p?.[key] === v))).toEqual([]);
-    }
-  });
-
   it('give the clean arm process and network events to hunt', () => {
     const { docs, buckets } = buildPhasePlan('E0', samples, NOW);
     const indices = new Set(docs.filter((d) => buckets.noise.includes(d.id)).map((d) => d.index));

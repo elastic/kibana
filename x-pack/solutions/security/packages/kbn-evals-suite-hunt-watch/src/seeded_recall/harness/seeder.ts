@@ -10,6 +10,7 @@ import { BACKGROUND_DOCS } from '../fixtures/background_events';
 import type { CorpusSample, SampleDoc } from '../fixtures/load_corpus';
 import { sampleBase, seededDocId } from '../datasets/labels';
 import { huntWatchSpaceId } from './space';
+import { withProcessPid } from './with_process_pid';
 import type { Phase } from '../types';
 
 /**
@@ -66,7 +67,10 @@ export const rebaseTimestamp = (at: number, nowMs: number): string =>
 const seedDoc = (d: SampleDoc, id: string, nowMs: number): SeedDoc => ({
   index: `${d.stream}-${huntWatchSpaceId()}`,
   id,
-  body: { ...stripAzqaEntityIds(d.doc), '@timestamp': rebaseTimestamp(d.at, nowMs) },
+  body: {
+    ...stripAzqaEntityIds(withProcessPid(d.stream, d.doc)),
+    '@timestamp': rebaseTimestamp(d.at, nowMs),
+  },
 });
 
 const fixtureId = (base: string, i: number): string => `${base}#${i}#fixture`;

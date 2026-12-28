@@ -30,8 +30,8 @@ const karen: Actor = { host: { name: 'wks-karen-06', os: windows }, user: { name
 const files: Actor = { host: { name: 'srv-files-02', os: windows }, user: { name: 'svc-backup' } };
 const web: Actor = { host: { name: 'web-prod-07', os: linux }, user: { name: 'deploy' } };
 
-/** The acting process Defend records on every event; hunts pick targets by these fields. */
-const actingProcess = (pid: number) => ({ entity_id: `background-process-${pid}`, pid });
+/** Hunts pick targets by a process identity field; planted events keep no entity id once seeded. */
+const actingProcess = (pid: number) => ({ pid });
 
 const processStart = (
   at: number,
@@ -97,29 +97,29 @@ export const BACKGROUND_DOCS: readonly SampleDoc[] = [
   processStart(
     -3400,
     alice,
-    6204,
+    7684,
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     EXPLORER
   ),
-  processStart(-2900, jordan, 6308, 'C:\\Program Files\\Microsoft VS Code\\Code.exe', EXPLORER),
-  processStart(-2300, karen, 6412, 'C:\\Windows\\System32\\SnippingTool.exe', EXPLORER),
+  processStart(-2900, jordan, 11032, 'C:\\Program Files\\Microsoft VS Code\\Code.exe', EXPLORER),
+  processStart(-2300, karen, 3216, 'C:\\Windows\\System32\\SnippingTool.exe', EXPLORER),
   processStart(
     -1800,
     files,
-    6516,
+    2408,
     'C:\\Program Files\\Backup\\agent.exe',
     'C:\\Windows\\System32\\services.exe'
   ),
-  processStart(-1200, web, 6620, '/usr/sbin/logrotate', '/usr/sbin/cron'),
-  dnsLookup(-3000, alice, 6724, 'mail.contoso.local'),
-  dnsLookup(-2000, jordan, 6828, 'github.com'),
-  dnsLookup(-1000, web, 6932, 'deb.debian.org'),
-  fileCreation(-2600, alice, 7036, 'C:\\Users\\alice.chen\\Documents\\notes.txt'),
-  fileCreation(-1500, files, 7140, 'D:\\Shares\\finance\\q3-report.xlsx'),
+  processStart(-1200, web, 28417, '/usr/sbin/logrotate', '/usr/sbin/cron'),
+  dnsLookup(-3000, alice, 1388, 'mail.contoso.local'),
+  dnsLookup(-2000, jordan, 9560, 'github.com'),
+  dnsLookup(-1000, web, 1763, 'deb.debian.org'),
+  fileCreation(-2600, alice, 5944, 'C:\\Users\\alice.chen\\Documents\\notes.txt'),
+  fileCreation(-1500, files, 6172, 'D:\\Shares\\finance\\q3-report.xlsx'),
   registryChange(
     -2100,
     karen,
-    7244,
+    8804,
     'HKEY_USERS\\S-1-5-21-1111-2222-3333-1106\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs\\MRUListEx'
   ),
 ];
