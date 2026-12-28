@@ -20,6 +20,7 @@ const TOOL_KIND = 'attributes.elastic.inference.span.kind == "TOOL"';
 interface EsqlResponse {
   columns: Array<{ name: string; type: string }>;
   values: Array<Array<number | string | null>>;
+  is_partial?: boolean;
 }
 
 /**
@@ -41,12 +42,14 @@ interface EsqlResponse {
  *     with zero TOOL spans (seen in the sibling suite, whose step forks the
  *     same way).
  *
- * Zero TOOL spans across BOTH stages is a 0 only when the run itself is
- * indexed: a join reaches the finished agent run (its `invoke_agent` CHAIN span,
- * which ends after every tool call) and its model calls, and a recount after
- * that still finds no TOOL span. Otherwise the run is scored N/A rather than a
- * false 0 (STATS COUNT(*) always returns a row — an unmeasured trace otherwise
- * reads as a confident zero), as it is when any lookup fails.
+ * No call to the graded tool across BOTH stages is a 0 only when the run itself
+ * is indexed: a join reaches the finished agent run (its `invoke_agent` CHAIN
+ * span, which ends after every tool call) and its model calls, and a recount
+ * after that still finds no such call, whether or not other TOOL spans exist.
+ * Otherwise the run is scored N/A rather than a false 0 (STATS COUNT(*) always
+ * returns a row — an unmeasured trace otherwise reads as a confident zero), as
+ * it is when any lookup fails. A partial tool count without the call is a failed
+ * lookup; a partial count that contains it still scores 1.
  *
  * Two further ways a 0 would be dishonest, both reported as N/A instead:
  *  - the stack's Agent Builder catalog does not carry the graded tool (or its
@@ -142,9 +145,13 @@ export function createToolRoutingEvaluator({
       query: `FROM traces-*\n| WHERE ${where} AND ${TOOL_KIND}\n| STATS tool_calls = COUNT(*),\n  required_tool_calls = COUNT(CASE(attributes.gen_ai.tool.name == "${RULE_TUNING_INVESTIGATE_TOOL_ID}", 1, NULL))`,
     })) as unknown as EsqlResponse;
     const row = response.values?.[0];
-    if (!row) return undefined;
     const totalIdx = response.columns.findIndex((c) => c.name === 'tool_calls');
     const reqIdx = response.columns.findIndex((c) => c.name === 'required_tool_calls');
+    // A partial result can prove a call was made, never that none was.
+    if (response.is_partial && !Number(row?.[reqIdx] ?? 0)) {
+      throw new Error('partial ES|QL response without the graded call');
+    }
+    if (!row) return undefined;
     if (totalIdx === -1 || reqIdx === -1) return undefined;
     const total = row[totalIdx] as number | null | undefined;
     const required = row[reqIdx] as number | null | undefined;

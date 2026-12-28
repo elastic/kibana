@@ -184,6 +184,8 @@ behind them. A fixture with no scored repetition counts as N/A.
   average it into a pass/fail claim. `ValidProposal` is expected to saturate.
 - `N/A×k` / `UNMEASURED` — measurement gaps. `Tool Routing` returns N/A, not 0, when the finished agent
   run cannot be established or a lookup fails, and an evaluator with `n=0` measured nothing at all.
+  If the explanation says the finished agent run could not be established, check for a failed trace
+  query in the debug log before treating it as attribute drift.
 
 ## Unit tests
 

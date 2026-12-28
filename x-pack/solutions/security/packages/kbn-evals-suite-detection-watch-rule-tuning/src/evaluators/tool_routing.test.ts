@@ -237,6 +237,58 @@ describe('createToolRoutingEvaluator', () => {
     expectFailedLookup(await evaluateWith(client, result()));
   });
 
+  const partial = (toolCounts: ReturnType<typeof counts>) => ({
+    ...toolCounts,
+    is_partial: true,
+  });
+
+  const keysAndCounts = [
+    ['trace.id', 0],
+    ['trace.id', 4],
+    ['conversation.id', 0],
+    ['conversation.id', 4],
+  ] as const;
+
+  it.each(keysAndCounts)(
+    'is unmeasured when the first %s count is partial with %d tool span(s) and no call',
+    async (key, total) => {
+      let finished = false;
+      const client = esWith((q) => {
+        if (q.includes('agent_runs')) {
+          finished = true;
+          return runSpans(1, 2);
+        }
+        if (q.includes('STATS tool_spans')) return spans(57);
+        return !finished && q.includes(key) ? partial(counts(total, 0)) : counts(0, 0);
+      });
+      expectFailedLookup(await evaluateWith(client, result()));
+    }
+  );
+
+  it.each(keysAndCounts)(
+    'is unmeasured when the %s recount is partial with %d tool span(s) and no call',
+    async (key, total) => {
+      let finished = false;
+      const client = esWith((q) => {
+        if (q.includes('agent_runs')) {
+          finished = true;
+          return runSpans(1, 2);
+        }
+        if (q.includes('STATS tool_spans')) return spans(57);
+        return finished && q.includes(key) ? partial(counts(total, 0)) : counts(total, 0);
+      });
+      expectFailedLookup(await evaluateWith(client, result()));
+    }
+  );
+
+  it.each(['trace.id', 'conversation.id'])(
+    'scores 1 when a partial %s count contains the required call',
+    async (key) => {
+      const client = esWith((q) => (q.includes(key) ? partial(counts(3, 1)) : counts(0, 0)));
+      expect((await evaluateWith(client, result())).score).toBe(1);
+    }
+  );
+
   it('does not recount over a failed first lookup', async () => {
     let failed = false;
     const client = esWith((q) => {
