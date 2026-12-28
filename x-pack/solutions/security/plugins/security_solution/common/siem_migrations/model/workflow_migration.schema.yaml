@@ -54,7 +54,7 @@ components:
         - format
       properties:
         id:
-          description: The Tines story guid stored as the identity of this workflow.
+          description: The original workflow id.
           $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         vendor:
           description: The original workflow vendor identifier.

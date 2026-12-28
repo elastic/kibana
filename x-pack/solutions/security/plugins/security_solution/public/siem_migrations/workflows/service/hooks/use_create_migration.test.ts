@@ -8,7 +8,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { useCreateMigration } from './use_create_migration';
 import { useKibana } from '../../../../common/lib/kibana/kibana_react';
-import { WorkflowsAlreadyMigratedError } from '../workflows_already_migrated_error';
 
 jest.mock('../../../../common/lib/kibana/kibana_react');
 
@@ -17,7 +16,6 @@ const mockCreateWorkflowMigration = jest.fn();
 const mockGetWorkflowMigrationStats = jest.fn();
 const mockAddSuccess = jest.fn();
 const mockAddError = jest.fn();
-const mockAddWarning = jest.fn();
 
 describe('useCreateMigration (workflows)', () => {
   beforeEach(() => {
@@ -36,7 +34,6 @@ describe('useCreateMigration (workflows)', () => {
           toasts: {
             addSuccess: mockAddSuccess,
             addError: mockAddError,
-            addWarning: mockAddWarning,
           },
         },
       },
@@ -116,28 +113,6 @@ describe('useCreateMigration (workflows)', () => {
       });
 
       expect(onSuccess).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('when every story already belongs to another migration', () => {
-    beforeEach(() => {
-      mockCreateWorkflowMigration.mockRejectedValue(new WorkflowsAlreadyMigratedError());
-    });
-
-    it('warns and does not open the empty migration', async () => {
-      const onSuccess = jest.fn();
-      const { result } = renderHook(() => useCreateMigration(onSuccess));
-
-      await act(async () => {
-        result.current.createMigration('My migration', [] as never);
-      });
-
-      expect(mockAddWarning).toHaveBeenCalledWith({
-        title: expect.stringContaining('already belong to another migration'),
-      });
-      expect(mockAddError).not.toHaveBeenCalled();
-      expect(onSuccess).not.toHaveBeenCalled();
-      expect(result.current.error).toBeNull();
     });
   });
 });

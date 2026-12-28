@@ -73,9 +73,9 @@ export type OriginalWorkflowFormat = z.infer<typeof OriginalWorkflowFormat>;
 export const OriginalWorkflow = lazySchema(() =>
   z.object({
     /**
-     * The Tines story guid stored as the identity of this workflow.
+     * The original workflow id.
      */
-    id: NonEmptyString.describe('The Tines story guid stored as the identity of this workflow.'),
+    id: NonEmptyString.describe('The original workflow id.'),
     /**
      * The original workflow vendor identifier.
      */
