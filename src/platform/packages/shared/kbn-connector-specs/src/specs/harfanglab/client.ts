@@ -48,11 +48,17 @@ export const hflRequest = async <T = unknown>(
       data,
       // The auth type sets the bare token, but the manager expects the Token prefix.
       headers: { Accept: 'application/json', Authorization: `Token ${apiKey.trim()}` },
-      // A followed redirect can end on a sign-in page or turn a POST into a GET. Both would look like
-      // a success. Reads follow them, in case the manager redirects a job address that has no final
-      // slash.
+      // A redirect can turn a POST into a GET, whose answer would look like a success. Reads follow
+      // them, in case the manager redirects a job address that has no final slash.
       maxRedirects: method === 'GET' ? undefined : 0,
     });
+    // The manager answers with JSON or without a body. A portal or a proxy can answer 200 with a page,
+    // which would read as a change that was made.
+    if (typeof response.data === 'string' && response.data !== '') {
+      throw new Error(
+        'HarfangLab did not return an API response. Check that the configured URL points at the manager and not at a portal or a proxy.'
+      );
+    }
     return response.data;
   } catch (error) {
     throw withManagerMessage(error);

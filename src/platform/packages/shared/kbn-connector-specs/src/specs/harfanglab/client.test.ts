@@ -35,6 +35,20 @@ describe('HarfangLab EDR client', () => {
     ]);
   });
 
+  it.each(['GET', 'POST', 'PATCH'] as const)('refuses a page answered to a %s', async (method) => {
+    const { ctx, calls } = makeCtx(() => '<html>Sign in</html>');
+    await expect(hflRequest(ctx, { method, path: '/x/' })).rejects.toThrow(
+      'HarfangLab did not return an API response'
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  // Public clients show that the manager can answer a success without a body.
+  it('accepts an answer without a body', async () => {
+    const { ctx } = makeCtx(() => '');
+    await expect(hflRequest(ctx, { method: 'PATCH', path: '/x/' })).resolves.toBe('');
+  });
+
   it.each([
     ['GET', undefined],
     ['POST', 0],
