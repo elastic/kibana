@@ -1,38 +1,34 @@
 # Core
 
-Core provides the browser and server services Kibana plugins build on. Start with the
-contract for what a plugin receives, or the composition code for what actually runs.
+Core is a set of systems (frontend, backend etc.) that Kibana and its plugins are built on top of.
 
-| Environment | Plugin setup | Plugin start | Construction and startup | Plugin exports |
-| --- | --- | --- | --- | --- |
-| Browser | [CoreSetup](packages/lifecycle/browser/src/core_setup.ts) | [CoreStart](packages/lifecycle/browser/src/core_start.ts) | [CoreSystem](packages/root/browser/src/core_system.ts) | [@kbn/core/public](packages/core/public/index.ts) |
-| Server | [CoreSetup](packages/lifecycle/server/src/core_setup.ts) | [CoreStart](packages/lifecycle/server/src/core_start.ts) | [Server](packages/root/server/src/server.ts) | [@kbn/core/server](packages/core/server/index.ts) |
+## Plugin development
+Core Plugin API Documentation:
+ - [Core Public API](/docs/development/core/public/kibana-plugin-core-public.md)
+ - [Core Server API](/docs/development/core/server/kibana-plugin-core-server.md)
+ - [Conventions for Plugins](./CONVENTIONS.md)
+ - [Testing Kibana Plugins](./TESTING.md)
+ - [Kibana Platform Plugin API](./docs/developer/architecture/kibana-platform-plugin-api.asciidoc )
 
-## Find a service
+Internal Documentation:
+ - [Saved Objects Migrations](./server/saved_objects/migrations/README.md)
 
-Browse [packages](packages) by domain, then environment. A contract member usually
-maps to the corresponding kebab-case folder: `core.uiSettings` to [ui-settings](packages/ui-settings),
-`core.savedObjects` to [saved-objects](packages/saved-objects). Choose `browser` or
-`server`; `common` holds code shared by both. Start at the service in `src/`.
-Its setup and start return values show which capabilities it supplies. Follow a
-capability into its own folder for details, tests and mocks.
+## Integration with the "legacy" Kibana
 
-- **One package:** [Overlays](packages/overlays/browser) keeps the public API
-  (`index.ts`), Core implementation (`internal.ts`) and tests' factories
-  (`mocks.ts`) behind different entry points in the same package.
-- **Separate contracts:** [HTTP server](packages/http/server) can be consumed without
-  depending on [the implementation](packages/http/server-internal). Look under
-  `<environment>-internal/src/` when the implementation has its own project.
+Most of the existing core functionality is still spread over "legacy" Kibana and it will take some time to upgrade it.
+Kibana is started using existing "legacy" CLI that bootstraps `core` which in turn creates the "legacy" Kibana server.
+At the moment `core` manages HTTP connections, handles TLS configuration and base path proxy. All requests to Kibana server
+will hit HTTP server exposed by the `core` first and it will decide whether request can be solely handled by the new
+platform or request should be proxied to the "legacy" Kibana. This setup allows `core` to gradually introduce any "pre-route"
+processing logic, expose new routes or replace old ones handled by the "legacy" Kibana currently.
 
-Not every directory is a plugin API. [application](packages/application) is the
-application service; [apps](packages/apps) implements Core's own apps.
-[base](packages/base), [di](packages/di), [environment](packages/environment) and
-[preboot](packages/preboot) support startup. [mount-utils](packages/mount-utils)
-and [test-helpers](packages/test-helpers) provide utilities. Use the lifecycle
-contracts above rather than assuming every service is available to plugins.
+Once config has been loaded and some of its parts were validated by the `core` it's passed to the "legacy" Kibana where
+it will be additionally validated so that we can make config validation stricter with the new config validation system.
+Even though the new validation system provided by the `core` is also based on Joi internally it is complemented with custom
+rules tailored to our needs (e.g. `byteSize`, `duration` etc.). That means that config values that were previously accepted
+by the "legacy" Kibana may be rejected by the `core` now.
 
-## Further reading
-
-- [Plugin conventions](CONVENTIONS.md) and [testing](TESTING.md)
-- [Saved Objects migration algorithm](packages/saved-objects/migration-server/src/README.md)
-- [Server logging](packages/logging/server)
+### Logging
+`core` has its own [logging system](./server/logging/README.mdx) and will output log records directly (e.g. to file or terminal) when configured. When no
+specific configuration is provided, logs are forwarded to the "legacy" Kibana so that they look the same as the rest of the
+log records throughout Kibana.
