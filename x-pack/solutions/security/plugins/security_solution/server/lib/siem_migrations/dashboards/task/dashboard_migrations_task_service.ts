@@ -24,6 +24,7 @@ export class DashboardMigrationsTaskService {
     currentUser,
     dataClient,
     dependencies,
+    spaceId,
   }: DashboardMigrationTaskCreateClientParams): DashboardMigrationsTaskClient {
     return new DashboardMigrationsTaskClient(
       this.migrationsRunning,
@@ -31,7 +32,8 @@ export class DashboardMigrationsTaskService {
       dataClient,
       request,
       currentUser,
-      dependencies
+      dependencies,
+      spaceId
     );
   }
 

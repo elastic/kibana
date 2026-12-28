@@ -339,6 +339,7 @@ export const runInvestigation = async (
         investigation = (await readSnapshot()) ?? investigation;
       }
     }
+    output.time_to_report_ms = Date.now() - started;
     // The verdict may have been written after the last read, while the round was finishing. A
     // transient failure here keeps the snapshot already read.
     investigation = (await readSnapshot()) ?? investigation;

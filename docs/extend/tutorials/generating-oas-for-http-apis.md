@@ -365,7 +365,7 @@ At the time of writing we only capture OAS for a subset of Kibana's HTTP APIs to
 
 To publish OAS to our docs site create a pull request updating [this command](https://github.com/elastic/kibana/blob/970e9fe4a3c29df81ccff6761d4986d316338398/.buildkite/scripts/steps/checks/capture_oas_snapshot.sh#L11) to include your HTTP API path.
 
-When your change merges, the OAS is published to our [stateful](https://www.elastic.co/docs/api/kibana/) and [serverless](https://www.elastic.co/docs/api/kibana-serverless/) API docs, which docs-builder renders as the API Explorer.
+When your change merges, the OAS is published to our [stateful](https://www.elastic.co/docs/api/kibana) and [serverless](https://www.elastic.co/docs/api/kibana-serverless) API docs, which docs-builder renders as the API Explorer.
 
 If you would like to preview your docs before merging, open a pull request. The `docs-build` check builds a preview of the API Explorer from the generated OAS files in `oas_docs/output`, and the pull request links to it. Your changes appear under `/api/kibana/next/` for stateful and under `/api/kibana-serverless/` for serverless. Run `make api-docs` in the `oas_docs` folder first, so that the generated files include your change.
 

@@ -119,7 +119,7 @@ const compareKeywords = (a: string, b: string): number =>
 /**
  * Whether a tie-breaker is behind another within one time. A read with no tie-breaker skips
  * everything saved at that time, so none is ahead of any. Memory ids are ordered as text,
- * transcript events by session id then event id, as the readers order them. One that cannot be
+ * transcript events by session id, seq, then event id, as the readers order them. One that cannot be
  * decoded is not taken to be behind.
  */
 const isAfterBehind = (
@@ -142,9 +142,11 @@ const isAfterBehind = (
     return false;
   }
   const bySession = compareKeywords(position.sessionId, otherPosition.sessionId);
-  return bySession !== 0
-    ? bySession < 0
-    : compareKeywords(position.eventId, otherPosition.eventId) < 0;
+  const byPosition =
+    bySession ||
+    position.seq - otherPosition.seq ||
+    compareKeywords(position.eventId, otherPosition.eventId);
+  return byPosition < 0;
 };
 
 /** Whether a cursor reads from before another: by time, then by tie-breaker within a time. */
