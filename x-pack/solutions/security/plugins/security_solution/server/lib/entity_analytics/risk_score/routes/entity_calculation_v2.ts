@@ -98,7 +98,6 @@ const handler: (
     },
   });
 
-
   try {
     const riskScoreDataClient = securityContext.getRiskScoreDataClient();
 

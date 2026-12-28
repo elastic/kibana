@@ -5,8 +5,16 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
-import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
+import type {
+  ElasticsearchClient,
+  KibanaRequest,
+  Logger,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
+import {
+  checkEntityStoreIndexPrivileges,
+  resolveLatestEntitiesIndexName,
+} from '@kbn/entity-store/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../common/entity_analytics/risk_engine';
 import { getAlertsIndex } from '../../../../common/entity_analytics/utils';
@@ -80,7 +88,8 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
       },
     }),
     checkEntityStoreIndexPrivileges({ request, security, spaceId: namespace }),
-    // Both names in one request: only the one that read/write passed on is read below.
+    // view_index_metadata on the one index the calculation targets; the response is keyed by that
+    // same name, so the lookup below matches it.
     checkAndFormatPrivileges({
       request,
       security,
@@ -97,8 +106,8 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
   ]);
 
   const canViewEntityStoreMetadata =
-    latestMetadataPrivileges.privileges.elasticsearch.index?.[targetedLatest]?.view_index_metadata ===
-    true;
+    latestMetadataPrivileges.privileges.elasticsearch.index?.[targetedLatest]
+      ?.view_index_metadata === true;
 
   return Boolean(
     indexPrivileges.has_all_required &&

@@ -9,7 +9,10 @@ import Boom from '@hapi/boom';
 import { loggerMock } from '@kbn/logging-mocks';
 import { getLatestEntityIndexPattern } from '@kbn/entity-store/common';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
-import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
+import {
+  checkEntityStoreIndexPrivileges,
+  resolveLatestEntitiesIndexName,
+} from '@kbn/entity-store/server';
 import { getLatestEntitiesIndexName } from '@kbn/entity-store/common/domain/entity_index';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
@@ -114,7 +117,9 @@ describe('entity risk score V2 calculation route', () => {
 
   beforeEach(() => {
     // the resolver returns the CONCRETE name of the index that exists, not the pattern
-    (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(getLatestEntitiesIndexName('default'));
+    (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(
+      getLatestEntitiesIndexName('default')
+    );
     (checkEntityStoreIndexPrivileges as jest.Mock).mockResolvedValue({
       has_read_permissions: true,
       has_write_permissions: true,

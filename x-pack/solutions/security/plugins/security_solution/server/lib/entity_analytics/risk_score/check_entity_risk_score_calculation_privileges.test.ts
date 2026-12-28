@@ -18,7 +18,10 @@ import {
   getLatestEntitiesIndexName,
   getLegacySecurityLatestEntitiesIndexName,
 } from '@kbn/entity-store/common/domain/entity_index';
-import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
+import {
+  checkEntityStoreIndexPrivileges,
+  resolveLatestEntitiesIndexName,
+} from '@kbn/entity-store/server';
 import { getConfiguration } from './configuration/saved_object_configuration';
 import { getRiskInputsIndex } from './get_risk_inputs_index';
 import { checkEntityRiskScoreCalculationPrivileges } from './check_entity_risk_score_calculation_privileges';
