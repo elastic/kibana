@@ -77,8 +77,8 @@ export const investigationFiltersSchema = lazySchema(() =>
     assignee: multiValued(assigneeIdSchema),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
-    /** Impacted entity id or name, matched exactly. */
-    entity: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
+    /** Impacted entity ids or names, matched exactly; matches investigations impacting any of them. */
+    entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     created_after: isoDateTime({ offset: true }).optional(),

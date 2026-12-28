@@ -380,7 +380,7 @@ export class InvestigationsQueryService {
       );
     }
 
-    if (filters.entity !== undefined) {
+    if (filters.entity) {
       sets.push(
         await this.deps
           .getImpactService()
@@ -395,8 +395,8 @@ export class InvestigationsQueryService {
                   query: {
                     bool: {
                       should: [
-                        { term: { 'entities.id': filters.entity } },
-                        { term: { 'entities.name': filters.entity } },
+                        { terms: { 'entities.id': filters.entity } },
+                        { terms: { 'entities.name': filters.entity } },
                       ],
                       minimum_should_match: 1,
                     },

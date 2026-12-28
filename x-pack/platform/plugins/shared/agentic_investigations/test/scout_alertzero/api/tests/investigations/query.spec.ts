@@ -219,6 +219,17 @@ apiTest.describe(
       expect((byName.body as ListBody).results.map(({ id }) => id)).toStrictEqual([highId]);
     });
 
+    apiTest('matches any of several impacted entities', async ({ apiClient }) => {
+      const response = await list(
+        apiClient,
+        `entity=${RUN}-cart&entity=${RUN}-checkout-service&sort_field=title&sort_order=asc`
+      );
+
+      expect(response).toHaveStatusCode(200);
+      const { results }: ListBody = response.body;
+      expect(results.map(({ id }) => id)).toStrictEqual([lowId, highId]);
+    });
+
     apiTest('filters by severity and free text, sorted by severity', async ({ apiClient }) => {
       const response = await list(
         apiClient,

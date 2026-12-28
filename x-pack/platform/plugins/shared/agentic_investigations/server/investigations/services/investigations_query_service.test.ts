@@ -539,7 +539,10 @@ describe('InvestigationsQueryService', () => {
       subjectSearch.mockResolvedValue(['conv-1', 'conv-2']);
       impactSearch.mockResolvedValue(['conv-2', 'conv-3']);
 
-      await service.list(request, parseQuery({ subject_id: 'alert-1', entity: 'checkout' }));
+      await service.list(
+        request,
+        parseQuery({ subject_id: 'alert-1', entity: ['checkout', 'cart'] })
+      );
 
       expect(impactSearch).toHaveBeenCalledWith({
         spaceId: SPACE_ID,
@@ -551,8 +554,8 @@ describe('InvestigationsQueryService', () => {
               query: {
                 bool: {
                   should: [
-                    { term: { 'entities.id': 'checkout' } },
-                    { term: { 'entities.name': 'checkout' } },
+                    { terms: { 'entities.id': ['checkout', 'cart'] } },
+                    { terms: { 'entities.name': ['checkout', 'cart'] } },
                   ],
                   minimum_should_match: 1,
                 },
