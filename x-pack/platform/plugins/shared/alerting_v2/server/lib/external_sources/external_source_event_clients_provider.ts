@@ -11,8 +11,7 @@ import type {
   UiSettingsServiceStart,
 } from '@kbn/core/server';
 import { CoreStart, Request } from '@kbn/core-di-server';
-import { type CoreDiServiceStart } from '@kbn/core-di';
-import { Global } from '@kbn/core-di-internal';
+import { Scope, type CoreDiServiceStart } from '@kbn/core-di';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import { inject, injectable } from 'inversify';
 import { EXTERNAL_SOURCE_SAVED_OBJECT_TYPE } from '../../saved_objects';
@@ -75,14 +74,11 @@ export class ExternalSourceEventClientsProvider {
     spaceId: SpaceId,
     fn: (clients: ExternalSourceEventClients) => Promise<T>
   ): Promise<T> {
-    const scope = this.injection.fork();
+    const scope = this.injection.getContainer().get(Scope);
     try {
-      scope.bind(Request).toConstantValue(createInternalUserRequest(spaceId));
-      scope.bind(Global).toConstantValue(Request);
-      scope.bind(RequestSpaceIdToken).toConstantValue(spaceId);
-      scope.bind(Global).toConstantValue(RequestSpaceIdToken);
-      scope.bind(EventOriginActorToken).toConstantValue('internal');
-      scope.bind(Global).toConstantValue(EventOriginActorToken);
+      scope.expose(Request).toConstantValue(createInternalUserRequest(spaceId));
+      scope.expose(RequestSpaceIdToken).toConstantValue(spaceId);
+      scope.expose(EventOriginActorToken).toConstantValue('internal');
 
       const namespace = this.spacesService.spaceIdToNamespace(spaceId);
       const spaceSavedObjectsClient = namespace

@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { Container } from 'inversify';
+import { Container, type ServiceIdentifier } from 'inversify';
+import { Scope, type ScopedContainer } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID, asSpaceId } from '@kbn/core-spaces-common';
@@ -64,45 +65,52 @@ const setup = ({ releaseFails = false }: { releaseFails?: boolean } = {}) => {
   const alertEventsClientSpaces: string[] = [];
   const { loggerService, mockLogger } = createLoggerService();
 
+  const pluginContainer = new Container();
+  pluginContainer.bind(Scope).toDynamicValue((): ScopedContainer => {
+    const container = new Container();
+    const scope = Object.assign(container, {
+      expose: <T>(serviceIdentifier: ServiceIdentifier<T>) => container.bind(serviceIdentifier),
+      dispose: jest.fn(),
+    });
+    const unbind = jest.spyOn(scope, 'unbindAllAsync');
+    if (releaseFails) {
+      unbind.mockRejectedValue(new Error('release failed'));
+    }
+    scopes.push(scope);
+    scope.bind(ExternalSourceClient).toDynamicValue(({ get }) => {
+      snapshots.push({
+        spaceId: get(RequestSpaceIdToken),
+        origin: get(EventOriginActorToken),
+        headers: get(Request).headers,
+        soClient: get(ExternalSourceSavedObjectsClientToken),
+        uiSettingsClient: get(SpaceUiSettingsClientToken),
+      });
+      return new ExternalSourceClient(
+        createExternalSourceSavedObjectServiceMock(),
+        createUserService().userService,
+        createExternalSourceConnectorServiceMock(),
+        loggerService
+      );
+    });
+    scope.bind(SettingsService).toDynamicValue(() => createSettingsService().settingsService);
+    scope.bind(AlertEventsClient).toDynamicValue(({ get }) => {
+      const spaceId = get(RequestSpaceIdToken);
+      alertEventsClientSpaces.push(spaceId);
+      return new AlertEventsClient(
+        createMockStorageServiceContract(),
+        createQueryService().queryService,
+        spaceId,
+        createMockResourceManager(),
+        createMockAlertStatusChangedEventPublisher(),
+        loggerService
+      );
+    });
+    return scope;
+  });
+
   const injection = {
-    fork: jest.fn(() => {
-      const scope = new Container();
-      const unbind = jest.spyOn(scope, 'unbindAllAsync');
-      if (releaseFails) {
-        unbind.mockRejectedValue(new Error('release failed'));
-      }
-      scopes.push(scope);
-      scope.bind(ExternalSourceClient).toDynamicValue(({ get }) => {
-        snapshots.push({
-          spaceId: get(RequestSpaceIdToken),
-          origin: get(EventOriginActorToken),
-          headers: get(Request).headers,
-          soClient: get(ExternalSourceSavedObjectsClientToken),
-          uiSettingsClient: get(SpaceUiSettingsClientToken),
-        });
-        return new ExternalSourceClient(
-          createExternalSourceSavedObjectServiceMock(),
-          createUserService().userService,
-          createExternalSourceConnectorServiceMock(),
-          loggerService
-        );
-      });
-      scope.bind(SettingsService).toDynamicValue(() => createSettingsService().settingsService);
-      scope.bind(AlertEventsClient).toDynamicValue(({ get }) => {
-        const spaceId = get(RequestSpaceIdToken);
-        alertEventsClientSpaces.push(spaceId);
-        return new AlertEventsClient(
-          createMockStorageServiceContract(),
-          createQueryService().queryService,
-          spaceId,
-          createMockResourceManager(),
-          createMockAlertStatusChangedEventPublisher(),
-          loggerService
-        );
-      });
-      return scope;
-    }),
-    getContainer: jest.fn(),
+    fork: jest.fn(),
+    getContainer: jest.fn(() => pluginContainer),
   };
 
   const provider = new ExternalSourceEventClientsProvider(
