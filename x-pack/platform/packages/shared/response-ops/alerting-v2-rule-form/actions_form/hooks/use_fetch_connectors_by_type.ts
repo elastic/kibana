@@ -26,7 +26,6 @@ interface RawConnectorResponse {
   is_deprecated?: boolean;
   /** False when a connector that both sends and receives has outbound actions turned off. */
   is_outbound_actions_enabled?: boolean;
-  config?: { authType?: string };
 }
 
 const CONNECTORS_API_PATH = '/api/actions/connectors';
@@ -34,10 +33,6 @@ const CONNECTORS_API_PATH = '/api/actions/connectors';
 // in useMemo. Every caller must use the same `isEnabled` value; diverging values between
 // concurrent instances can cause a disabled caller to receive cached data from an enabled one.
 export const ALL_CONNECTORS_KEY = ['alertingV2', 'actionForm', 'connectors'] as const;
-
-// A Slack incoming webhook has a fixed channel, but the form needs a connector that can list channels.
-const isSlackIncomingWebhook = ({ connector_type_id: typeId, config }: RawConnectorResponse) =>
-  typeId === '.slack2' && config?.authType === 'webhook';
 
 const toSingleStepConnector = (c: RawConnectorResponse): SingleStepConnector => ({
   id: c.id,
@@ -64,8 +59,8 @@ export const useFetchConnectorsByType = ({
       // A connector with outbound actions off cannot run an action, so it is not offered.
       return all
         .filter(
-          (connector) =>
-            connector.is_outbound_actions_enabled !== false && !isSlackIncomingWebhook(connector)
+          ({ is_outbound_actions_enabled: isOutboundActionsEnabled }) =>
+            isOutboundActionsEnabled !== false
         )
         .map(toSingleStepConnector);
     },
