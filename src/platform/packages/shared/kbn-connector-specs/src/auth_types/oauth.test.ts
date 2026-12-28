@@ -9,7 +9,7 @@
 
 import type { AxiosInstance } from 'axios';
 import type { AuthContext } from '../connector_spec';
-import { OAuth } from './oauth';
+import { OAuth } from './oauth_server';
 
 const ACCESS_TOKEN = 'Bearer abc123';
 

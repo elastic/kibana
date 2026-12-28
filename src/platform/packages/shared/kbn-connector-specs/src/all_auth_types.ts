@@ -22,7 +22,7 @@ export { BasicLoginHeaderTokenAuth } from './auth_types/basic_login_header_token
 export { BasicLoginTokenAuth } from './auth_types/basic_login_token';
 export * from './auth_types/gcp_service_account';
 export * from './auth_types/none';
-export * from './auth_types/oauth';
+export { OAuth } from './auth_types/oauth';
 export { OAuthPassword } from './auth_types/oauth_password';
 export { OAuthAuthorizationCode } from './auth_types/oauth_authorization_code';
 export { OAuthClientCredentialsPrivateKeyJwt } from './auth_types/oauth_client_credentials_private_key_jwt';
