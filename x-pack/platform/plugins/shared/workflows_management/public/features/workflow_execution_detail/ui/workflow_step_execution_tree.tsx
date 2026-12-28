@@ -1382,16 +1382,24 @@ export const WorkflowStepExecutionTree = ({
     (stepExecution: WorkflowStepExecutionDto) => {
       if (!execution) return;
       onBeforeDiagnose?.();
+      // A step of a child workflow run belongs to that run. The child definition is not loaded.
+      const childRun =
+        stepExecution.workflowRunId === execution.id
+          ? undefined
+          : [...(childExecutionsMap?.values() ?? [])].find(
+              (child) => child.executionId === stepExecution.workflowRunId
+            );
       const contextPackage = buildDiagnosisContextPackage({
         failedStep: stepExecution,
-        allStepExecutions: execution.stepExecutions,
-        definition,
-        workflowId: execution.workflowId ?? '',
-        executionId: execution.id,
+        allStepExecutions: childRun?.stepExecutions ?? execution.stepExecutions,
+        definition: childRun ? null : definition,
+        workflowId: childRun?.workflowId ?? execution.workflowId ?? '',
+        executionId: childRun?.executionId ?? execution.id,
       });
       diagnoseAvailability.openDiagnose({
         contextPackage,
         workflowName:
+          childRun?.workflowName ||
           workflowName ||
           execution.workflowName ||
           execution.workflowDefinition?.name ||
@@ -1399,7 +1407,14 @@ export const WorkflowStepExecutionTree = ({
           'Workflow',
       });
     },
-    [definition, diagnoseAvailability, execution, onBeforeDiagnose, workflowName]
+    [
+      childExecutionsMap,
+      definition,
+      diagnoseAvailability,
+      execution,
+      onBeforeDiagnose,
+      workflowName,
+    ]
   );
 
   const diagnoseOptions = useMemo(

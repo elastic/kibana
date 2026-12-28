@@ -634,12 +634,14 @@ export const useAgentBuilderIntegration = ({
   // action, open the chat in this editor's session.
   const editorChatRef = useContext(EditorChatContext);
   useEffect(() => {
-    if (!editorChatRef || !workflowId || !agentBuilder || !isChatAccessible) return;
+    if (!editorChatRef || !isEditorMounted || !workflowId || !agentBuilder || !isChatAccessible) {
+      return;
+    }
     editorChatRef.current = { workflowId, openChat: openAgentChat };
     return () => {
       editorChatRef.current = null;
     };
-  }, [editorChatRef, workflowId, agentBuilder, isChatAccessible, openAgentChat]);
+  }, [editorChatRef, isEditorMounted, workflowId, agentBuilder, isChatAccessible, openAgentChat]);
 
   return {
     openAgentChat,

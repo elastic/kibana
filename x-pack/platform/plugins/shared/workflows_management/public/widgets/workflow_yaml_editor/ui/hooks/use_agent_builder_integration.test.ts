@@ -282,6 +282,24 @@ describe('useAgentBuilderIntegration', () => {
 
       expect(editorChatRef.current).toBeNull();
     });
+
+    it('does not register before the editor mounts', async () => {
+      const agentBuilder = createMockAgentBuilder();
+      setupKibanaMock(agentBuilder);
+
+      renderHook(
+        () =>
+          useAgentBuilderIntegration({
+            editorRef: { current: null },
+            isEditorMounted: false,
+            workflowId: 'wf-1',
+          }),
+        { wrapper: EditorChatSlot }
+      );
+      await flushChatAccessCheck();
+
+      expect(editorChatRef.current).toBeNull();
+    });
   });
 
   describe('attachment sync on mount', () => {

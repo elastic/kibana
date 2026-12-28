@@ -197,6 +197,7 @@ test.describe(
       scriptGenerateWorkflowTurn(proxy, fixedYaml);
 
       await pageObjects.workflowEditor.gotoWorkflow(workflow.id);
+      await pageObjects.workflowEditor.waitForTestBridge();
       await openSidebarChat(page);
       await sendChatMessage(page, 'Fix the failing step');
 
@@ -224,6 +225,8 @@ test.describe(
       scriptGenerateWorkflowTurn(proxy, fixedYaml);
 
       await pageObjects.workflowExecution.gotoOverview(workflow.id, workflowExecutionId);
+      // The editor registers its chat on mount. A click before that opens a separate chat.
+      await pageObjects.workflowEditor.waitForTestBridge();
       // Diagnose sends its own first message, so the scripted turn starts on this click.
       await page.testSubj.click('workflowFailedStepDiagnose');
 
