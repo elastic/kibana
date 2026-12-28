@@ -388,6 +388,8 @@ apiTest.describe(
         await assign(betaId, `${RUN}-user-b`);
 
         expect(await listIds(`assignee=${RUN}-user-a`)).toStrictEqual([alphaId]);
+        const unassignedIds = await listIds('assignee=none');
+        expect(unassignedIds).toStrictEqual([charlieId]);
         expect(
           await listIds(`assignee=${RUN}-user-a&assignee=${RUN}-user-b&sort_field=title`)
         ).toStrictEqual([betaId, alphaId]);

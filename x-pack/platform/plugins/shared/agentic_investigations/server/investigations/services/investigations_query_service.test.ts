@@ -414,6 +414,24 @@ describe('InvestigationsQueryService', () => {
       expect(searchFilter(client)).toContain('(metadata.assignees: u1 OR metadata.assignees: u3)');
     });
 
+    it('matches unassigned investigations for assignee=none, including cleared assignees', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('mine', { metadata: { assignees: ['u1'] } }),
+          conversation('theirs', { metadata: { assignees: ['u2'] } }),
+          conversation('cleared', { metadata: { assignees: [] } }),
+          conversation('nobody', {}),
+        ],
+      });
+
+      const response = await service.list(request, parseQuery({ assignee: ['none', 'u1'] }));
+
+      expect(response.results.map(({ id }) => id).sort()).toEqual(['cleared', 'mine', 'nobody']);
+      expect(searchFilter(client)).toContain(
+        '(NOT metadata.assignees: * OR metadata.assignees: u1)'
+      );
+    });
+
     it('pushes the last-modified window into the search filter', async () => {
       const { service, client } = setup({ searchResults: [] });
 
