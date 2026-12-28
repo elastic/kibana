@@ -25,12 +25,10 @@ export const AnimatedSearchBarContainer = styled.div`
    * can wrap long chip values onto multiple lines (matching Timeline's behavior).
    */
   grid-template-columns: minmax(0, 1fr);
-  border-top: ${() => useBorder()};
-  padding: 16px 8px;
+  padding: 0 0 16px;
 
   &.toggled-off {
     padding: 0;
-    border-top: none;
     transform: translateY(-100%);
     grid-template-rows: 0fr;
   }

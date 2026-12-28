@@ -8,12 +8,13 @@
 import type { EuiThemeComputed } from '@elastic/eui';
 import { useEuiTheme } from '@elastic/eui';
 
-export const TURN_COLUMN_GUTTER = 'm' as const;
+/** The space between the avatar column and the content: 12px, so the text starts 36px in. */
+export const turnColumnGap = (euiTheme: EuiThemeComputed): string => euiTheme.size.m;
 
 export const turnAvatarColumnWidth = (euiTheme: EuiThemeComputed): string => euiTheme.size.l;
 
 /** Shared inset for agent content and pending steers. */
 export const useTurnContentInset = (): string => {
   const { euiTheme } = useEuiTheme();
-  return `calc(${turnAvatarColumnWidth(euiTheme)} + ${euiTheme.size[TURN_COLUMN_GUTTER]})`;
+  return `calc(${turnAvatarColumnWidth(euiTheme)} + ${turnColumnGap(euiTheme)})`;
 };

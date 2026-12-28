@@ -51,16 +51,25 @@ Daylight saving changes follow Elasticsearch:
 
 The rounding functions take a branded `IanaTimeZone`. Use `ianaTimeZoneOrUtc` for untrusted input such as `dateFormat:tz`: it maps Kibana's `Browser` value to the browser's zone, and empty or unknown ids to UTC. `ianaTimeZone` throws instead.
 
+`bucketEnd` returns the exclusive upper bound of the bucket containing a timestamp. Use it, rather than adding the interval to the bucket key, when a filter or range has to stop where Elasticsearch ends the bucket.
+
+## Picking an interval
+
+`pickDateRounding(maxBuckets, { from, to, timeZone })` picks the finest interval that gives at most `maxBuckets` buckets over `[from, to)`, like `DateRoundingPicker` behind ES|QL `BUCKET(field, maxBuckets, from, to)` and `TBUCKET(maxBuckets)`. The same range and target give the same interval in DSL and ES|QL. `fitsInBuckets` checks a given interval, such as a manual one, against the same count.
+
 ## References
 
-The rounding rules mirror these Elasticsearch sources. Check them when Elasticsearch changes how it buckets dates:
+The rounding and picking rules mirror these Elasticsearch sources. Check them when Elasticsearch changes how it buckets dates:
 
 - `Rounding.java`: [`TimeUnitRounding`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/server/src/main/java/org/elasticsearch/common/Rounding.java#L731) is the calendar rounding, [`TimeIntervalRounding`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/server/src/main/java/org/elasticsearch/common/Rounding.java#L1269) the fixed-width one, and [`getInterval()`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/server/src/main/java/org/elasticsearch/common/Rounding.java#L1815) builds the interval reported in the column metadata.
-- `Bucket.java`: [`getIntervalMetadata`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/grouping/Bucket.java#L1172) writes the `bucket` metadata of an ES|QL `BUCKET` column.
+- `Bucket.java`: [`getIntervalMetadata`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/grouping/Bucket.java#L1172) writes the `bucket` metadata of an ES|QL `BUCKET` column, and [`DateRoundingPicker`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/grouping/Bucket.java#L139) picks the interval for a target number of buckets.
 - `DateTrunc.java`: [`createRounding`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/scalar/date/DateTrunc.java#L284) turns a `BUCKET` interval literal into a rounding, for example `7 days` into a calendar week.
 
 User docs: ES|QL [`BUCKET`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/grouping-functions/bucket) and [`TBUCKET`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/grouping-functions/tbucket), and the [`date_histogram` aggregation](https://www.elastic.co/docs/reference/aggregations/search-aggregations-bucket-datehistogram-aggregation).
 
 ## Tests
 
-Unit tests live next to the source. The Scout API spec `src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts` compares the bucket keys with real ES|QL `BUCKET` results across DST changes, so run it after changing the rounding rules.
+Unit tests live next to the source. Two Scout API specs compare the package with real Elasticsearch across DST changes, so run them after changing the rounding or picking rules:
+
+- `src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts` compares the bucket keys with ES|QL `BUCKET`, reading the rounding from the column metadata.
+- `src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts` compares the keys and counts with `date_histogram`, and the picked interval with ES|QL `BUCKET`.

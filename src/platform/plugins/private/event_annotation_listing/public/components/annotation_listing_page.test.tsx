@@ -139,13 +139,7 @@ const renderPage = (
 
   const utils = render(
     <I18nProvider>
-      <EventAnnotationListingPage
-        services={services}
-        parentProps={{
-          onFetchSuccess: () => {},
-          setPageDataTestSubject: () => {},
-        }}
-      />
+      <EventAnnotationListingPage services={services} />
     </I18nProvider>
   );
 

@@ -103,6 +103,8 @@ describe('getMobileKpis', () => {
     );
 
     expect(kpis.experienceScore.value).toBeNull();
+    // No partial counts under a score that shows none.
+    expect(kpis.experienceCounts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
     expect(kpis.sessions.value).toBe(10);
   });
 
@@ -130,6 +132,8 @@ describe('getMobileKpis', () => {
     );
 
     expect(kpis.experienceScore.value).toBeNull();
+    // No partial counts under a score that shows none.
+    expect(kpis.experienceCounts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
     expect(kpis.sessions.value).toBe(10);
   });
 

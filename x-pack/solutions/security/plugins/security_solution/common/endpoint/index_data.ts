@@ -122,8 +122,23 @@ export const indexHostsAndAlerts = usageTracker.track(
       agentPolicies: [],
     };
     let metadataTransformsStopped = false;
+    // Callers opting out of transformed metadata never read it, so leave the transforms running.
+    const shouldWaitForEndpointMetadataDocs = fleet && waitUntilTransformed;
 
     try {
+      // Stop any running metadata transforms before (re)installing/upgrading the Endpoint package.
+      // An upgrade deletes and recreates the transform configs, which kills a still-running
+      // prior-version transform mid-reload and leaves it in an unrecoverable failed state — that
+      // dead transform then never populates the united metadata index and the test's wait times out.
+      // The transform id pattern does not depend on the package version, so this also matches the
+      // prior version's transforms. On a first install there are none (allow_no_match makes this
+      // a no-op).
+      if (shouldWaitForEndpointMetadataDocs) {
+        // Set before stopping: a force stop can partially succeed before it throws.
+        metadataTransformsStopped = true;
+        await stopMetadataTransforms(client, epmEndpointPackage.version);
+      }
+
       // Ensure fleet is setup and endpoint package installed
       await setupFleetForEndpoint(kbnClient, logger);
 
@@ -144,12 +159,8 @@ export const indexHostsAndAlerts = usageTracker.track(
       // Keep a map of host applied policy ids (fake) to real ingest package configs (policy record)
       const realPolicies: Record<string, CreatePackagePolicyResponse['item']> = {};
 
-      // Callers opting out of transformed metadata never read it, so leave the transforms running.
-      const shouldWaitForEndpointMetadataDocs = fleet && waitUntilTransformed;
       if (shouldWaitForEndpointMetadataDocs) {
         await waitForMetadataTransformsReady(client, epmEndpointPackage.version);
-        // Set before stopping: a force stop can partially succeed before it throws.
-        metadataTransformsStopped = true;
         await stopMetadataTransforms(client, epmEndpointPackage.version);
       }
 

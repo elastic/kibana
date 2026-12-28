@@ -39,9 +39,9 @@ const getRoute = createDigitalExperienceServerRoute({
   options: OPTIONS,
   security: READ_SECURITY,
   params: lazySchema(() => z.object({ path: pathParams() })),
-  handler: async ({ params, context }): Promise<ApdexThreshold> => {
+  handler: async ({ params, context, logger }): Promise<ApdexThreshold> => {
     const { savedObjects } = await context.core;
-    return getApdexThreshold(savedObjects.client, params.path.serviceName);
+    return getApdexThreshold(savedObjects.client, params.path.serviceName, logger);
   },
 });
 

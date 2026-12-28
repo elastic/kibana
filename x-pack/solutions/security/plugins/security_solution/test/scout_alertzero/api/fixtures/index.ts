@@ -82,6 +82,7 @@ export {
   RISK_SCORE_PROPOSAL,
   runReviewCase,
   RULE_TUNING_REVIEW_WORKFLOW_ID,
+  RULE_TUNING_SWEEP_WORKFLOW_ID,
   runScriptedReviewCase,
   SEEDED_EVENT_COUNT,
   seedRuleWithFalsePositives,

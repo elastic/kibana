@@ -126,6 +126,13 @@ describe('toApplication', () => {
     expect(application.experienceScore.value).toBeCloseTo(0.87);
   });
 
+  it('has no Session Apdex, nor counts, for a range it cannot score', () => {
+    const application = toApplication(row, null, null, 0.9, false);
+
+    expect(application.experienceScore).toEqual({ value: null, previous: 0.9, delta: null });
+    expect(application.experienceCounts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+  });
+
   it('has no Session Apdex without sessions', () => {
     expect(
       toApplication({ ...row, sessions: 0, frustrated_sessions: 0, tolerating_sessions: 0 }, null)

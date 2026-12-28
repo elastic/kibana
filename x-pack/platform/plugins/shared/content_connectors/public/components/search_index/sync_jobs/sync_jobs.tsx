@@ -16,7 +16,7 @@ import { i18n } from '@kbn/i18n';
 import type { Connector } from '@kbn/search-connectors';
 import { SyncJobsTable } from '@kbn/search-connectors/components';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import { hasDocumentLevelSecurityFeature } from '../../../utils/connector_helpers';
 
 import { SyncJobsViewLogic } from './sync_jobs_view_logic';
@@ -30,7 +30,7 @@ export interface SyncJobsProps {
 export const SyncJobs: React.FC<SyncJobsProps> = ({ connector }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const shouldShowAccessSyncs = hasDocumentLevelSecurityFeature(connector);
   const errorOnAccessSync = Boolean(connector.last_access_control_sync_error);
   const errorOnContentSync = Boolean(connector.last_sync_error);
@@ -160,6 +160,7 @@ export const SyncJobs: React.FC<SyncJobsProps> = ({ connector }) => {
                 from: index * size,
                 size,
                 type: selectedSyncJobCategory,
+                http,
               });
             }
           }}
@@ -169,7 +170,7 @@ export const SyncJobs: React.FC<SyncJobsProps> = ({ connector }) => {
           cancelConfirmModalProps={{
             isLoading: cancelSyncJobLoading,
             onConfirmCb: (syncJobId: string) => {
-              cancelSyncJob({ syncJobId });
+              cancelSyncJob({ syncJobId, http });
             },
             setSyncJobIdToCancel: setCancelSyncJob,
             syncJobIdToCancel: syncJobToCancel ?? undefined,
@@ -185,13 +186,14 @@ export const SyncJobs: React.FC<SyncJobsProps> = ({ connector }) => {
                 from: index * size,
                 size,
                 type: 'access_control',
+                http,
               });
             }
           }}
           cancelConfirmModalProps={{
             isLoading: cancelSyncJobLoading,
             onConfirmCb: (syncJobId: string) => {
-              cancelSyncJob({ syncJobId });
+              cancelSyncJob({ syncJobId, http });
             },
             setSyncJobIdToCancel: setCancelSyncJob,
             syncJobIdToCancel: syncJobToCancel ?? undefined,

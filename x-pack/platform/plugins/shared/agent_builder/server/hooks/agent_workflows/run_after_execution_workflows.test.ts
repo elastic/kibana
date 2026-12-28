@@ -869,6 +869,37 @@ describe('runAfterExecutionWorkflows', () => {
 
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('unknown error'));
     });
+
+    it.each([
+      ExecutionStatus.SKIPPED,
+      ExecutionStatus.CANCELLED,
+      ExecutionStatus.TIMED_OUT,
+      ExecutionStatus.RUNNING,
+    ])('logs an error when the execution ends as %s', async (status) => {
+      const { workflowApi, getInternalServices } = createDeps();
+      executeWorkflowMock.mockResolvedValue({
+        success: true,
+        execution: {
+          execution_id: 'exec-1',
+          status,
+          workflow_id: 'wf-1',
+          workflow_name: 'Workflow One',
+          started_at: '2026-01-01T00:00:00.000Z',
+        },
+      });
+
+      await runAfterExecutionWorkflows({
+        context: createContext(),
+        workflowApi,
+        getInternalServices,
+        logger,
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        `Post-execution workflow "Workflow One" did not complete (status: ${status})`
+      );
+      expect(logger.debug).not.toHaveBeenCalledWith(expect.stringContaining('finished'));
+    });
   });
 
   describe('successful execution', () => {

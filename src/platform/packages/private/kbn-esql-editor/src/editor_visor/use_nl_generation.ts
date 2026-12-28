@@ -7,39 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
 import { reportEsqlError } from '../report_error';
 import { nlErrorMessage } from './visor_i18n';
 import type { ESQLEditorDeps, VisorNlResultHandler } from '../types';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
-
-const INFERENCE_CONNECTORS_ROUTE = '/internal/inference/connectors';
-
-let hasInferenceConnector: boolean | undefined;
-let inferenceConnectorRequest: Promise<boolean> | undefined;
-
-const loadHasInferenceConnector = (http: ESQLEditorDeps['core']['http']): Promise<boolean> => {
-  inferenceConnectorRequest ??= http
-    .get<{ connectors: unknown[] }>(INFERENCE_CONNECTORS_ROUTE)
-    .then((res) => {
-      hasInferenceConnector = res.connectors.length > 0;
-      return hasInferenceConnector;
-    })
-    .catch(() => {
-      hasInferenceConnector = false;
-      return false;
-    });
-  return inferenceConnectorRequest;
-};
-
-/** Drops the cached connector lookup so tests can change the result. */
-export const clearInferenceConnectorCache = (): void => {
-  hasInferenceConnector = undefined;
-  inferenceConnectorRequest = undefined;
-};
 
 interface UseNlGenerationParams {
   query: string;
@@ -57,25 +31,10 @@ export const useNlGeneration = ({
   telemetryService,
 }: UseNlGenerationParams) => {
   const { core } = useKibana<ESQLEditorDeps>().services;
-  const isNlToEsqlEnabled = useNlToEsqlCheck();
 
   const [nlValue, setNlValue] = useState('');
   const [isNlLoading, setIsNlLoading] = useState(false);
-  const [hasConnector, setHasConnector] = useState<boolean | undefined>(hasInferenceConnector);
   const abortControllerRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (!isNlToEsqlEnabled) return;
-    let cancelled = false;
-    loadHasInferenceConnector(core.http).then((available) => {
-      if (!cancelled) {
-        setHasConnector(available);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isNlToEsqlEnabled, core.http]);
 
   const trackNlResult = useCallback(
     (
@@ -165,5 +124,5 @@ export const useNlGeneration = ({
     trackNlResult,
   ]);
 
-  return { nlValue, setNlValue, isNlLoading, hasConnector, onNlSubmit, onStopGeneration };
+  return { nlValue, setNlValue, isNlLoading, onNlSubmit, onStopGeneration };
 };

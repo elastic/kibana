@@ -203,6 +203,29 @@ describe('WorkflowTemplatingEngine', () => {
     });
   });
 
+  describe('custom flatten_keys filter', () => {
+    it('should join the path to each leaf with dots', () => {
+      const template = '{{ data | flatten_keys | json }}';
+      const context = { data: { session: { user_agents: ['curl'], source_ips: ['10.0.0.1'] } } };
+      const result = templatingEngine.render(template, context);
+      expect(JSON.parse(result)).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+    });
+
+    it('should preserve the type with ${{ }}', () => {
+      const template = '${{ data | flatten_keys }}';
+      const context = { data: { a: { b: 1 } } };
+      expect(templatingEngine.render(template, context)).toEqual({ 'a.b': 1 });
+    });
+
+    it('should return a value that is not an object unchanged', () => {
+      const template = '{{ data | flatten_keys }}';
+      expect(templatingEngine.render(template, { data: 'text' })).toBe('text');
+    });
+  });
+
   describe('custom json_parse filter', () => {
     it('should parse valid JSON string to object', () => {
       const template = '{{ jsonString | json_parse | json }}';
