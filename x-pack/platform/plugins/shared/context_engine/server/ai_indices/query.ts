@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsqlNamedValue } from '@elastic/elasticsearch/lib/api/types';
+import type { EsqlNamedValue, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import {
@@ -32,6 +32,8 @@ export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
 
 export interface ExecuteAiIndexQueryParams extends QueryAiIndicesParams {
   allowPartialResults?: boolean;
+  /** Added to the space and user filters, so it applies before the lifecycle pipeline. */
+  filter?: QueryDslQueryContainer;
 }
 
 /**
@@ -47,10 +49,12 @@ export const executeAiIndexQuery = async ({
   user_id: userId,
   aiIndexDests = [],
   allowPartialResults = true,
+  filter,
 }: ExecuteAiIndexQueryParams): Promise<QueryAiIndicesResponse> => {
   const namedParams: EsqlNamedValue[] = Object.entries(params ?? {}).map(([name, value]) => ({
     [name]: value,
   }));
+  const readFilter = buildAiIndexReadFilter({ spaceId, userId });
 
   try {
     const { columns, values } = await esClient.esql.query(
@@ -59,7 +63,7 @@ export const executeAiIndexQuery = async ({
           applyKiLifecycle(query, aiIndexDests),
           limit ?? DEFAULT_AI_INDEX_QUERY_LIMIT
         ),
-        filter: buildAiIndexReadFilter({ spaceId, userId }),
+        filter: filter ? { bool: { filter: [readFilter, filter] } } : readFilter,
         drop_null_columns: true,
         allow_partial_results: allowPartialResults,
         ...(namedParams.length > 0 ? { params: namedParams } : {}),

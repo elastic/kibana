@@ -17,13 +17,7 @@ export interface UseDocViewerFlyoutSessionParams {
   historyKey: symbol;
   /** Id of the displayed document, or undefined while it resolves. */
   hitId?: string;
-  onClose: () => void;
 }
-
-const isRegistered = (flyoutId: string): boolean =>
-  getFlyoutManagerStore()
-    .getState()
-    .flyouts.some((flyout) => flyout.flyoutId === flyoutId);
 
 /**
  * Drops the sessions opened on top of the doc viewer within its history group, bringing it back
@@ -56,14 +50,8 @@ export const useDocViewerFlyoutSession = ({
   flyoutId,
   historyKey,
   hitId,
-  onClose,
 }: UseDocViewerFlyoutSessionParams): void => {
-  const onCloseRef = useRef(onClose);
   const previousHitIdRef = useRef(hitId);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
 
   // Runs before the managed flyout's own cleanup (parents clean up first on unmount), so the
   // doc viewer is the current session again and closing it closes its whole history group.
@@ -78,35 +66,4 @@ export const useDocViewerFlyoutSession = ({
       surfaceOwnSession(flyoutId, historyKey);
     }
   }, [flyoutId, historyKey, hitId]);
-
-  // EUI loses track of a managed flyout's registration when it re-registers (e.g. its title
-  // changes once a linked document resolves), and then does not call `onClose` when a history group
-  // close removes it. TODO: remove once EuiManagedFlyout re-arms `wasRegisteredRef` after `addFlyout`.
-  useEffect(() => {
-    let isMounted = true;
-    let wasRegistered = isRegistered(flyoutId);
-    let removalCheck: ReturnType<typeof setTimeout> | undefined;
-
-    const unsubscribe = getFlyoutManagerStore().subscribe(() => {
-      const isNowRegistered = isRegistered(flyoutId);
-
-      if (wasRegistered && !isNowRegistered) {
-        // Deferred: re-registration removes and re-adds the flyout synchronously.
-        clearTimeout(removalCheck);
-        removalCheck = setTimeout(() => {
-          if (isMounted && !isRegistered(flyoutId)) {
-            onCloseRef.current();
-          }
-        }, 0);
-      }
-
-      wasRegistered = isNowRegistered;
-    });
-
-    return () => {
-      isMounted = false;
-      clearTimeout(removalCheck);
-      unsubscribe();
-    };
-  }, [flyoutId]);
 };

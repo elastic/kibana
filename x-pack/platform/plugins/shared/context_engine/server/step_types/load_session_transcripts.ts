@@ -6,7 +6,10 @@
  */
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { DEFAULT_TRANSCRIPTS_BATCH_TOKENS } from '../../common/step_types/dreaming_memory';
+import {
+  DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
+  toDreamingMemoryReference,
+} from '../../common/step_types/dreaming_memory';
 import { loadSessionTranscriptsStepCommonDefinition } from '../../common/step_types/load_session_transcripts';
 import { loadSessionTranscripts } from '../dreaming/load_session_transcripts';
 import type { DreamingStepDependencies } from './helpers';
@@ -27,18 +30,15 @@ export const getLoadSessionTranscriptsStepDefinition = (deps: DreamingStepDepend
         batch_tokens: batchTokens = DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
       } = context.input;
       if (!(await assertAiIndexReadable(deps, context, aiIndexId, spaceId))) {
-        return { output: { memories: [] } };
+        return { output: { memories: [], memory_refs: [] } };
       }
-      return {
-        output: {
-          memories: await loadSessionTranscripts({
-            sessionEvents: await deps.getSessionEventsService(),
-            spaceId,
-            aiIndexId,
-            turns,
-            batchTokens,
-          }),
-        },
-      };
+      const memories = await loadSessionTranscripts({
+        sessionEvents: await deps.getSessionEventsService(),
+        spaceId,
+        aiIndexId,
+        turns,
+        batchTokens,
+      });
+      return { output: { memories, memory_refs: memories.map(toDreamingMemoryReference) } };
     },
   });

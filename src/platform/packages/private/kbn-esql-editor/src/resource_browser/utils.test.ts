@@ -7,15 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { monaco } from '@kbn/code-editor';
+import { BROWSER_POPOVER_WIDTH } from '@kbn/esql-resource-browser';
 import {
   computeInsertionText,
   computeRemovalRange,
   findNextNonWhitespaceChar,
   findPrevNonWhitespaceChar,
+  getBrowserPopoverPosition,
   getLocatedSourceItemsFromQuery,
   getQueryWithoutLastPipe,
   getSourceCommandContextFromQuery,
 } from './utils';
+import { BROWSER_POPOVER_VERTICAL_OFFSET } from './constants';
 import { IndicesBrowserOpenMode } from './types';
 
 describe('findPrevNonWhitespaceChar / findNextNonWhitespaceChar', () => {
@@ -322,4 +326,101 @@ describe('getLocatedSourceItemsFromQuery', () => {
     expect(query.slice(items[0].min, items[0].max + 1)).toBe('index1');
     expect(query.slice(items[1].min, items[1].max + 1)).toBe('index2');
   });
+});
+
+describe('getBrowserPopoverPosition', () => {
+  const createEditor = ({
+    cursor = { lineNumber: 1, column: 5 },
+    domNode = { top: 100, left: 50, width: 800, right: 850 } as {
+      top: number;
+      left: number;
+      width: number;
+      right: number;
+    } | null,
+    scrolled = { top: 20, left: 40 } as { top?: number; left?: number } | null,
+  } = {}) =>
+    ({
+      getPosition: () => cursor,
+      getDomNode: () => (domNode ? { getBoundingClientRect: () => domNode } : null),
+      getScrolledVisiblePosition: () => scrolled,
+    }) as unknown as monaco.editor.IStandaloneCodeEditor;
+
+  it('has no position without a cursor', () => {
+    const editor = createEditor({ cursor: null as unknown as { lineNumber: 1; column: 5 } });
+
+    expect(getBrowserPopoverPosition(editor)).toBeUndefined();
+  });
+
+  it('has no position when the editor is not in the page', () => {
+    expect(getBrowserPopoverPosition(createEditor({ domNode: null }))).toBeUndefined();
+  });
+
+  it('has no position when the cursor is scrolled out of view', () => {
+    expect(getBrowserPopoverPosition(createEditor({ scrolled: null }))).toBeUndefined();
+  });
+
+  it('opens under the cursor, in page coordinates', () => {
+    expect(getBrowserPopoverPosition(createEditor())).toEqual({
+      top: 100 + 20 + BROWSER_POPOVER_VERTICAL_OFFSET,
+      left: 50 + 40,
+    });
+  });
+
+  it('counts a missing offset of the cursor as zero', () => {
+    expect(getBrowserPopoverPosition(createEditor({ scrolled: {} }))).toEqual({
+      top: 100 + BROWSER_POPOVER_VERTICAL_OFFSET,
+      left: 50,
+    });
+  });
+
+  it('moves to the left by the width of the popover when it would run past the right edge of the editor', () => {
+    // 50 (editor) + 500 (cursor) + 400 (popover) is beyond the right edge at 850
+    const position = getBrowserPopoverPosition(createEditor({ scrolled: { top: 0, left: 500 } }));
+
+    expect(position?.left).toBe(550 - BROWSER_POPOVER_WIDTH);
+  });
+
+  it('stays under the cursor when the popover fits before the right edge of the editor', () => {
+    // 50 (editor) + 300 (cursor) + 400 (popover) is before the right edge at 850
+    const position = getBrowserPopoverPosition(createEditor({ scrolled: { top: 0, left: 300 } }));
+
+    expect(position?.left).toBe(350);
+  });
+
+  it('stays under the cursor when the popover ends exactly at the right edge of the editor', () => {
+    // 50 (editor) + 400 (cursor) + 400 (popover) is the right edge at 850
+    const position = getBrowserPopoverPosition(createEditor({ scrolled: { top: 0, left: 400 } }));
+
+    expect(position?.left).toBe(450);
+  });
+
+  // A popover wider than the room left of the cursor must not end up left of the editor, or off
+  // the page: it opens at the left edge of the editor instead.
+  it.each([
+    ['an editor narrower than the popover', { top: 0, left: 0, width: 300, right: 300 }, 100, 0],
+    ['a cursor near the left edge', { top: 0, left: 50, width: 300, right: 350 }, 20, 50],
+    ['an editor next to a side bar', { top: 0, left: 300, width: 350, right: 650 }, 100, 300],
+  ])('opens at the left edge of the editor for %s', (_, domNode, cursorLeft, expected) => {
+    const position = getBrowserPopoverPosition(
+      createEditor({ domNode, scrolled: { top: 0, left: cursorLeft } })
+    );
+
+    expect(position?.left).toBe(expected);
+  });
+
+  // The editor does not have to start at the left edge of the page, and the offset of the cursor
+  // is relative to the editor, so its right edge decides, not the width of the editor.
+  it.each([
+    ['at the left edge of the page', { top: 0, left: 0, width: 1000, right: 1000 }, 700, 300],
+    ['next to a side bar', { top: 0, left: 300, width: 1200, right: 1500 }, 850, 1150 - 400],
+  ])(
+    'moves to the left near the right edge of an editor %s',
+    (_, domNode, cursorLeft, expected) => {
+      const position = getBrowserPopoverPosition(
+        createEditor({ domNode, scrolled: { top: 0, left: cursorLeft } })
+      );
+
+      expect(position?.left).toBe(expected);
+    }
+  );
 });

@@ -32,7 +32,7 @@ import type {
 import { api } from './api';
 import { createExternalService } from './service';
 
-const supportedSubActions = ['getAllowedChannels', 'validChannelId', 'postMessage', 'postBlockkit'];
+const supportedSubActions = ['validChannelId', 'postMessage', 'postBlockkit'];
 
 export const getConnectorType = (): SlackApiConnectorType => {
   return {

@@ -6,18 +6,26 @@
  */
 
 import React, { useState } from 'react';
+import type { ReactNode } from 'react';
+import { useResizeObserver } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { computeStageFit, stageTransform } from '../model/stage_fit';
 import type { Size } from '../model/stage_fit';
 import { STAGE_ARIA_LABEL } from '../translations';
 import { stageStyles } from './stage_styles';
-import { useElementSize } from './use_element_size';
 
 export interface PlayerStageProps {
   /** Size of the recorded viewport; the page is shown unscaled until it is known. */
   viewport?: Size;
   /** Receives the element rrweb renders into. */
   onRootChange: (root: HTMLDivElement | null) => void;
+  /**
+   * Called when the viewer clicks the recording. The stage lays a transparent layer over the
+   * recorded page for it, so a click lands on the stage whatever the page underneath does.
+   */
+  onClick?: () => void;
+  /** Drawn over the recording; takes no part in clicks. */
+  children?: ReactNode;
   'data-test-subj'?: string;
 }
 
@@ -28,11 +36,13 @@ export interface PlayerStageProps {
 export const PlayerStage = ({
   viewport,
   onRootChange,
+  onClick,
+  children,
   'data-test-subj': dataTestSubj = 'sessionReplayStage',
 }: PlayerStageProps) => {
   const styles = useMemoCss(stageStyles);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const containerSize = useElementSize(container);
+  const containerSize = useResizeObserver(container);
   const fit = viewport ? computeStageFit({ container: containerSize, viewport }) : undefined;
 
   return (
@@ -57,6 +67,16 @@ export const PlayerStage = ({
         }
         data-test-subj={`${dataTestSubj}Root`}
       />
+      {onClick && (
+        // Mouse-only convenience: the controls and their keyboard shortcuts stay the accessible way.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        <div
+          css={styles.clickLayer}
+          onClick={onClick}
+          data-test-subj={`${dataTestSubj}ClickLayer`}
+        />
+      )}
+      {children}
     </div>
   );
 };

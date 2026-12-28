@@ -170,17 +170,25 @@ const hardenLinks = (node: Element, basePath: LinkBasePath, linksEnabled: boolea
   node.setAttribute('rel', 'noopener noreferrer');
 };
 
+// `area` and `map` make a click land on a link that is not one.
+const FORBIDDEN_TAGS = ['area', 'map'];
+// Form controls make the browser click for the user (a click on a `label` reaches its control, and
+// Enter in a form clicks its default button), and those clicks are trusted. That matters only in a
+// panel with an element that acts on a click. The tags go and their text stays.
+const FORM_CONTROL_TAGS = ['form', 'input', 'textarea', 'select', 'label'];
+
 export function sanitizeHtml(
   html: string,
   basePath: LinkBasePath = { requestBasePath: '', serverBasePath: '' },
-  isInteractive = true
+  isInteractive = true,
+  removeFormControls = true
 ): string {
   const linksEnabled = isInteractive && !isKibanaFramed();
   const hook = (node: Element) => hardenLinks(node, basePath, linksEnabled);
   DOMPurify.addHook('afterSanitizeAttributes', hook);
   try {
     return DOMPurify.sanitize(html, {
-      FORBID_TAGS: ['area', 'map'],
+      FORBID_TAGS: removeFormControls ? [...FORBIDDEN_TAGS, ...FORM_CONTROL_TAGS] : FORBIDDEN_TAGS,
       WHOLE_DOCUMENT: true,
       FORCE_BODY: false,
     });

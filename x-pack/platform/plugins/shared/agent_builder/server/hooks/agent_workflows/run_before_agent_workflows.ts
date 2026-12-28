@@ -181,7 +181,7 @@ const mergeWorkflowContexts = (
 /**
  * Runs the agent's configured before-agent workflows in sequence, updating the
  * round input when a workflow returns `new_prompt` and accumulating workflow context. Throws
- * on workflow failure or when a workflow aborts the agent.
+ * when a workflow does not complete or when it aborts the agent.
  *
  * @returns Updated input and/or accumulated workflow context, otherwise undefined
  */
@@ -191,7 +191,7 @@ export async function runBeforeAgentWorkflows({
   getInternalServices,
   logger,
 }: RunBeforeAgentWorkflowsParams): Promise<void | HookHandlerResult<HookLifecycle.beforeAgent>> {
-  const { agents, spaces, uiSettings, savedObjects } = getInternalServices();
+  const { agents, uiSettings, savedObjects } = getInternalServices();
   const soClient = savedObjects.getScopedClient(context.request);
   const uiSettingsClient = uiSettings.asScopedToClient(soClient);
   const isEnabled = await isPreExecutionWorkflowEnabled(uiSettingsClient);
@@ -205,7 +205,7 @@ export async function runBeforeAgentWorkflows({
     return;
   }
 
-  const spaceId = getCurrentSpaceId({ request: context.request, spaces });
+  const spaceId = getCurrentSpaceId({ request: context.request });
   let currentNextInput = context.nextInput;
   let preExecutionWorkflow = context.preExecutionWorkflow;
   let nextInputChanged = false;
@@ -243,9 +243,14 @@ export async function runBeforeAgentWorkflows({
     }
 
     const execution = result.execution;
-    if (execution.status === ExecutionStatus.FAILED) {
+    // Only a completed run returns output, so any other status would skip the workflow's abort check.
+    if (execution.status !== ExecutionStatus.COMPLETED) {
       const workflowName = execution.workflow_name ?? execution.workflow_id;
-      const errorMessage = execution.error_message ?? `Workflow "${workflowName}" failed`;
+      const errorMessage =
+        execution.error_message ??
+        (execution.status === ExecutionStatus.FAILED
+          ? `Workflow "${workflowName}" failed`
+          : `Workflow "${workflowName}" did not complete (status: ${execution.status})`);
 
       throw createWorkflowExecutionError(errorMessage, { workflow: workflowName });
     }

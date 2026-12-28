@@ -63,6 +63,15 @@ export const STORY_INFO: Record<string, StoryInfoContent> = {
       PLAYER_CONTROLS,
     ],
   },
+  'without-click-to-toggle': {
+    about:
+      'The player with `togglePlaybackOnClick` set to false. Without it, a click on the recording plays or pauses it.',
+    notice: [
+      'Click the recorded page: nothing happens and the pointer stays an arrow. Playback changes only through the controls.',
+      'Turn the Toggle playback on click control on to get the default back: a click then plays or pauses, and a translucent play or pause icon grows and fades out over one second. Playback changed through the controls shows no icon.',
+    ],
+    controls: [PLAYER_CONTROLS],
+  },
   'with-host-actions': {
     about:
       'The player with a control a host added after the clock, and a longer back button interval.',

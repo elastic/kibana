@@ -15,7 +15,7 @@ import { fieldsMetadataPluginPublicMock } from '@kbn/fields-metadata-plugin/publ
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import type { UnifiedDocViewerServices, UnifiedDocViewerStart } from '../types';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { DocViewsRegistry } from '@kbn/unified-doc-viewer';
 import { notificationServiceMock } from '@kbn/core/public/mocks';
 import { discoverSharedPluginMock } from '@kbn/discover-shared-plugin/public/mocks';

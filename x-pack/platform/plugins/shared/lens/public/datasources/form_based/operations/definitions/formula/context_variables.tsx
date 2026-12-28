@@ -42,7 +42,7 @@ import {
 
 // copied over from layer_helpers
 // TODO: split layer_helpers util into pure/non-pure functions to avoid issues with tests
-export function getColumnOrder(layer: FormBasedLayer): string[] {
+function getColumnOrder(layer: FormBasedLayer): string[] {
   const entries = Object.entries(layer.columns);
   entries.sort(([idA], [idB]) => {
     const indexA = layer.columnOrder.indexOf(idA);

@@ -6,7 +6,10 @@
  */
 
 import { EntityType } from '../../../../common/search_strategy';
-import { JOINED_ROW_COLUMNS, STORE_COLUMNS } from './maintainer/steps/base_score_rows.mock';
+import {
+  JOINED_ROW_COLUMNS,
+  RESOLUTION_JOINED_ROW_COLUMNS,
+} from './maintainer/steps/base_score_rows.mock';
 import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
   getBaseScoreESQL,
@@ -15,6 +18,8 @@ import {
   getResolutionCompositeQuery,
   getResolutionScoreESQLByIds,
   getResolutionScoreESQLByRange,
+  getResolutionScoreWithTargetJoinESQLByIds,
+  getResolutionScoreWithTargetJoinESQLByRange,
 } from './calculate_esql_risk_scores';
 
 describe('Calculate risk scores with ESQL', () => {
@@ -340,19 +345,55 @@ describe('Calculate risk scores with ESQL', () => {
       }
     });
 
-    describe('getBaseScoreWithStoreJoinESQL', () => {
+    describe('entity store join', () => {
       const entityStoreIndex = '.entities.v2.latest.default-00001';
       const bounds = { lower: 'host:abel', upper: 'host:zuzanna' };
       const alertsIndex = '.alerts-security.alerts-default';
-      const buildJoinedQuery = () =>
-        getBaseScoreWithStoreJoinESQL(
-          EntityType.host,
-          bounds,
-          10000,
-          3500,
-          alertsIndex,
-          entityStoreIndex
-        );
+      const lookupIndex = '.entity_analytics.risk_score.lookup-default';
+      const joinedQueries = [
+        {
+          name: 'base',
+          query: getBaseScoreWithStoreJoinESQL(
+            EntityType.host,
+            bounds,
+            10000,
+            3500,
+            alertsIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'entity_id',
+          columns: JOINED_ROW_COLUMNS,
+        },
+        {
+          name: 'resolution by range',
+          query: getResolutionScoreWithTargetJoinESQLByRange(
+            EntityType.host,
+            bounds,
+            'run-1',
+            10000,
+            3500,
+            alertsIndex,
+            lookupIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'resolution_target_id',
+          columns: RESOLUTION_JOINED_ROW_COLUMNS,
+        },
+        {
+          name: 'resolution by ids',
+          query: getResolutionScoreWithTargetJoinESQLByIds(
+            EntityType.host,
+            ['host:abel', 'host:zuzanna'],
+            10000,
+            3500,
+            alertsIndex,
+            lookupIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'resolution_target_id',
+          columns: RESOLUTION_JOINED_ROW_COLUMNS,
+        },
+      ];
       const queryLines = (query: string) =>
         query
           .split('\n')
@@ -368,33 +409,35 @@ describe('Calculate risk scores with ESQL', () => {
         expect(query.trimEnd()).toMatch(/\| LIMIT 3500$/);
       });
 
-      it('joins the entity store on entity.id as the last step, after the page LIMIT', () => {
-        const lines = queryLines(buildJoinedQuery());
+      it.each(joinedQueries)(
+        'joins the entity store on the renamed group key as the last step, after the page LIMIT ($name)',
+        ({ query, groupKey, columns }) => {
+          const lines = queryLines(query);
 
-        const limitAt = lines.indexOf('| LIMIT 3500');
-        expect(lines.slice(limitAt)).toStrictEqual([
-          '| LIMIT 3500',
-          '| RENAME entity_id AS entity.id',
-          `| LOOKUP JOIN ${entityStoreIndex} ON entity.id`,
-          `| KEEP ${JOINED_ROW_COLUMNS.join(', ')}`,
-        ]);
-      });
+          expect(lines.slice(lines.indexOf('| LIMIT 3500'))).toStrictEqual([
+            '| LIMIT 3500',
+            `| RENAME ${groupKey} AS entity.id`,
+            `| LOOKUP JOIN ${entityStoreIndex} ON entity.id`,
+            `| KEEP ${columns.join(', ')}`,
+          ]);
+        }
+      );
 
-      it('keeps the STATS aliases in order, followed by the renamed group key', () => {
-        const query = buildJoinedQuery();
-        const [keepLine] = queryLines(query).filter((line) => line.startsWith('| KEEP'));
-        const keptColumns = keepLine.replace('| KEEP ', '').split(', ');
-        const storeColumns: readonly string[] = STORE_COLUMNS;
-        const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
-        const statsAliases = queryLines(stats).flatMap((line) => /^(\w+) = /.exec(line)?.[1] ?? []);
+      it.each(joinedQueries)(
+        'keeps the STATS aliases in order, followed by the renamed group key ($name)',
+        ({ query, groupKey, columns }) => {
+          const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
+          const statsAliases = queryLines(stats).flatMap(
+            (line) => /^(\w+) = /.exec(line)?.[1] ?? []
+          );
 
-        expect(stats).toMatch(/BY entity_id\s*$/);
-        expect(query).toContain('| RENAME entity_id AS entity.id');
-        expect(keptColumns.filter((column) => !storeColumns.includes(column))).toStrictEqual([
-          ...statsAliases,
-          'entity.id',
-        ]);
-      });
+          expect(stats).toMatch(new RegExp(`BY ${groupKey}\\s*$`));
+          expect(columns.slice(0, columns.indexOf('entity.id') + 1)).toStrictEqual([
+            ...statsAliases,
+            'entity.id',
+          ]);
+        }
+      );
     });
   });
 

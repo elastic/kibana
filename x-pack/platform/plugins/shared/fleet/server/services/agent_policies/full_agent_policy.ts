@@ -95,6 +95,11 @@ export async function getFullAgentPolicy(
   id: string,
   options?: {
     standalone?: boolean;
+    /**
+     * Set when building the Kubernetes manifest. Its agent reads `${API_KEY}` from an
+     * environment variable, and has none for the OTel exporter's encoded API key.
+     */
+    kubernetes?: boolean;
     agentPolicy?: AgentPolicy;
     agentVersion?: string;
     /**
@@ -230,6 +235,7 @@ export async function getFullAgentPolicy(
       packageInfoCache,
       proxy: dataOutputProxy,
       logger,
+      standalone: standalone && !options?.kubernetes,
     });
   }
 

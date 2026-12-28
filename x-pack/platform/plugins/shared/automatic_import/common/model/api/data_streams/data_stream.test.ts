@@ -9,11 +9,19 @@ import { expectParseError, expectParseSuccess, stringifyZodError } from '@kbn/zo
 
 import {
   StopAutoImportDataStreamRequestParams,
-  UpdateDataStreamPipelineRequestBody,
+  ApplyDataStreamEditsRequestBody,
+  ApplyDataStreamEditsResponse,
   UploadSamplesToDataStreamRequestParams,
   UploadSamplesToDataStreamRequestBody,
   UploadSamplesToDataStreamResponse,
 } from './data_stream.gen';
+import {
+  APPLY_DATA_STREAM_EDITS_MAX_PIPELINE_LENGTH,
+  APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES,
+  MAX_FIELD_NAME_LENGTH,
+  MAX_FIELD_TYPE_LENGTH,
+  MAX_FIELD_TYPE_OVERRIDES,
+} from '../../../field_type_compatibility';
 
 describe('data stream schemas', () => {
   describe('StopAutoImportDataStreamRequestParams', () => {
@@ -528,16 +536,46 @@ describe('data stream schemas', () => {
     });
   });
 
-  describe('UpdateDataStreamPipelineRequestBody', () => {
+  describe('ApplyDataStreamEditsRequestBody', () => {
+    it('fits the largest request it accepts within the route body limit', () => {
+      // Valid JSON text can't hold raw control characters, so each UTF-16 code unit takes at most
+      // 3 bytes once JSON-encoded as UTF-8: "€" is 3 bytes, and escaped `"` or `\` is 2.
+      const longest = (length: number) => '€'.repeat(length);
+      const payload = {
+        ingest_pipeline: longest(APPLY_DATA_STREAM_EDITS_MAX_PIPELINE_LENGTH),
+        changes: Array.from({ length: MAX_FIELD_TYPE_OVERRIDES }, () => ({
+          name: longest(MAX_FIELD_NAME_LENGTH),
+          type: longest(MAX_FIELD_TYPE_LENGTH),
+        })),
+        version: longest(1024),
+        dry_run: false,
+        acknowledge_breaking_changes: false,
+      };
+
+      expectParseSuccess(ApplyDataStreamEditsRequestBody.safeParse(payload));
+      expectParseError(
+        ApplyDataStreamEditsRequestBody.safeParse({
+          ...payload,
+          ingest_pipeline: longest(APPLY_DATA_STREAM_EDITS_MAX_PIPELINE_LENGTH + 1),
+        })
+      );
+      expect(new TextEncoder().encode(JSON.stringify(payload)).length).toBeLessThanOrEqual(
+        APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES
+      );
+    });
+
     it('rejects object ingest_pipeline with more than 10000 processors', () => {
       const payload = {
         ingest_pipeline: {
           processors: Array.from({ length: 10001 }, () => ({})),
         },
+        version: 'WzEsMV0=',
       };
 
-      const result = UpdateDataStreamPipelineRequestBody.safeParse(payload);
+      const result = ApplyDataStreamEditsRequestBody.safeParse(payload);
       expectParseError(result);
+
+      expect(stringifyZodError(result.error)).toMatch(/processors/);
     });
 
     it('accepts object ingest_pipeline with exactly 10000 processors', () => {
@@ -545,22 +583,53 @@ describe('data stream schemas', () => {
         ingest_pipeline: {
           processors: Array.from({ length: 10000 }, () => ({})),
         },
+        version: 'WzEsMV0=',
       };
 
-      const result = UpdateDataStreamPipelineRequestBody.safeParse(payload);
+      const result = ApplyDataStreamEditsRequestBody.safeParse(payload);
       expectParseSuccess(result);
     });
 
     it('rejects unknown top-level properties (strict schema)', () => {
       const payload = {
         ingest_pipeline: '{}',
+        version: 'WzEsMV0=',
         extra: true,
       };
 
-      const result = UpdateDataStreamPipelineRequestBody.safeParse(payload);
+      const result = ApplyDataStreamEditsRequestBody.safeParse(payload);
       expectParseError(result);
 
       expect(stringifyZodError(result.error)).toMatch(/unrecognized|Unrecognized/i);
+    });
+
+    it('rejects a non-boolean acknowledge_breaking_changes', () => {
+      const result = ApplyDataStreamEditsRequestBody.safeParse({
+        ingest_pipeline: '{"processors":[]}',
+        version: 'WzEsMV0=',
+        acknowledge_breaking_changes: 'yes',
+      });
+      expectParseError(result);
+    });
+  });
+
+  describe('ApplyDataStreamEditsResponse', () => {
+    const failure = { status: 'failure', field_errors: [] };
+
+    it('accepts a failure that lists removed approved fields', () => {
+      const result = ApplyDataStreamEditsResponse.safeParse({
+        ...failure,
+        removed_approved_fields: ['user.name'],
+      });
+      expectParseSuccess(result);
+    });
+
+    it('rejects more than 10000 removed approved fields', () => {
+      const result = ApplyDataStreamEditsResponse.safeParse({
+        ...failure,
+        removed_approved_fields: Array.from({ length: 10001 }, (_, index) => `f${index}`),
+      });
+      expectParseError(result);
     });
   });
 });

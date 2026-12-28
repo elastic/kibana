@@ -247,7 +247,7 @@ steps:
   });
 
   describe('resume after workflow-level timeout has already fired', () => {
-    // Regression: an analyst responds to an Inbox entry whose parent workflow
+    // Regression: an analyst responds to a paused step whose parent workflow
     // has sat paused long enough to exceed `settings.timeout`. On the resume
     // iteration the workflow-level monitor fires concurrently with the
     // waitForInput step, aborts the step runtime, and calls
@@ -255,7 +255,7 @@ steps:
     // then re-entered `tryEnterWaitUntil` (which saw the in-memory status as
     // FAILED, not WAITING_FOR_INPUT), and the subsequent upsert overwrote
     // `status` back to `waiting_for_input` — leaving `error`/`finishedAt`
-    // in place and producing a zombie that the Inbox listing keeps
+    // in place and producing a zombie that waiting-step listings keep
     // resurfacing forever.
     const timeoutYaml = `
 settings:

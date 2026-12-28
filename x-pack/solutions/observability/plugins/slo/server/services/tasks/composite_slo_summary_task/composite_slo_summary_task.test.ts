@@ -19,6 +19,7 @@ import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
+import { baseTaskConfig } from '../utils/task_fixtures.mock';
 import {
   CompositeSloSummaryTask,
   getCompositeSloSummaryTaskId,
@@ -73,12 +74,7 @@ describe('CompositeSloSummaryTask', () => {
   let task: CompositeSloSummaryTask;
 
   const baseConfig = {
-    sloOrphanSummaryCleanUpTaskEnabled: true,
-    tempSummaryCleanupTaskEnabled: true,
-    healthScanTaskEnabled: true,
-    staleInstancesCleanupTaskEnabled: false,
-    compositeSloSummaryTaskEnabled: true,
-    enabled: true,
+    ...baseTaskConfig,
     experimental: {
       ruleFormV2: { enabled: false },
     },

@@ -53,7 +53,6 @@ const renderMini = (props: Partial<React.ComponentProps<typeof RiskSummaryMini>>
         riskScore={80}
         riskLevel="High"
         riskStats={stats()}
-        privmonModifierEnabled
         watchlistEnabled
         {...props}
       />

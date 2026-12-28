@@ -75,6 +75,16 @@ export const triggerLabels = {
   messageContains: i18n.translate('xpack.nightshift.automations.flyout.messageContains', {
     defaultMessage: 'Message contains…',
   }),
+  messageMatches: i18n.translate('xpack.nightshift.automations.flyout.messageMatches', {
+    defaultMessage: 'Regular expression, for example ^FIRING',
+  }),
+  useRegex: i18n.translate('xpack.nightshift.automations.flyout.useRegex', {
+    defaultMessage: 'Use regex',
+  }),
+  regexHelp: i18n.translate('xpack.nightshift.automations.flyout.regexHelp', {
+    defaultMessage:
+      'Matches anywhere in the message, case sensitive. Start with (?i) to ignore case.',
+  }),
   anyone: i18n.translate('xpack.nightshift.automations.flyout.anyone', {
     defaultMessage: 'Anyone',
   }),

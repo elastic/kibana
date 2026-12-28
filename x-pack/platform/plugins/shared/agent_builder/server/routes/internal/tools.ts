@@ -152,6 +152,7 @@ export function registerInternalToolsRoutes({
           namespace: schema.maybe(schema.string()),
           tags: schema.arrayOf(schema.string(), { defaultValue: [] }),
           skip_existing: schema.boolean({ defaultValue: true }),
+          include_metadata: schema.maybe(schema.boolean()),
         }),
       },
       options: { access: 'internal' },
@@ -164,6 +165,7 @@ export function registerInternalToolsRoutes({
         namespace,
         tags,
         skip_existing: skipExisting,
+        include_metadata: includeMetadata,
       } = request.body;
       const { tools: toolService, auditLogService } = getInternalServices();
       const [, { actions }] = await coreSetup.getStartServices();
@@ -178,6 +180,7 @@ export function registerInternalToolsRoutes({
         namespace,
         tags,
         skipExisting,
+        includeMetadata,
       });
 
       auditLogService.logBulkCreateMcpToolResults(request, { results });

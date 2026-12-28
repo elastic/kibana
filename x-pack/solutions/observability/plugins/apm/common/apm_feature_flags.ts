@@ -72,3 +72,6 @@ export const APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY = 'apm.managedTa
 // The latency map of traces, in Discover and on the Traces page: one flag for both.
 export const OBSERVABILITY_TRACES_LATENCY_MAP_ENABLED_FEATURE_FLAG_KEY =
   'observability.tracesLatencyMapEnabled';
+
+// Off (fallback false) until Managed RUM is generally available
+export const APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY = 'apm.managedRumEnabled';

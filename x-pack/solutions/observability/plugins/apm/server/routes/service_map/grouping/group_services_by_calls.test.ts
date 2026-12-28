@@ -240,6 +240,16 @@ describe('groupServicesByCalls', () => {
     expect(new Set(strategy.groups.map(({ kind }) => kind))).toEqual(new Set(['calls']));
   });
 
+  it('puts every service in the not connected group when there are no calls', () => {
+    const idle = Array.from({ length: 100 }, (_, index) => `idle-${index}`);
+    const { strategy } = group(
+      syntheticEstate({ teams: 0, servicesPerTeam: 0, extraServices: idle })
+    );
+
+    expect(strategy.groups).toEqual([{ id: 'notConnected', kind: 'notConnected' }]);
+    expect(strategy.assignment).toEqual(idle.map(() => 0));
+  });
+
   /**
    * A clique of 4 on a map of 100: each member is called by 3, under a quarter of the map, and has
    * too few neighbours to be shared, so the clique is grouped as one. The rest have no calls.

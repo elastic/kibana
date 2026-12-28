@@ -117,6 +117,53 @@ apiTest.describe('Upsert rule API', { tag: testData.API_ENGINE_TAG }, () => {
   );
 
   apiTest(
+    'upsert: should reject a reason template that does not parse and keep the stored rule',
+    async ({ apiClient, apiServices }) => {
+      const created = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: { name: 'rule-with-reason' },
+          reason: { template: 'CPU on {{ data.host.name }}' },
+        })
+      );
+
+      const response = await apiClient.put(getRuleUrl(created.id), {
+        headers: writerHeaders,
+        body: buildCreateRuleData({
+          metadata: { name: 'replaced-with-invalid-reason' },
+          reason: { template: '{% bogus %}' },
+        }),
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.code).toBe('INVALID_REASON_TEMPLATE');
+      expect(response.body.details).toStrictEqual({ field: 'reason.template' });
+
+      const stored = await apiServices.alertingV2.rules.get(created.id);
+      expect(stored.metadata.name).toBe('rule-with-reason');
+      expect(stored.reason).toStrictEqual({ template: 'CPU on {{ data.host.name }}' });
+    }
+  );
+
+  apiTest(
+    'upsert: should reject a reason template that does not parse when creating the rule',
+    async ({ apiClient }) => {
+      const id = `rule-invalid-reason-${randomUUID()}`;
+      const response = await apiClient.put(getRuleUrl(id), {
+        headers: writerHeaders,
+        body: buildCreateRuleData({
+          metadata: { name: 'created-with-invalid-reason' },
+          reason: { template: '{% bogus %}' },
+        }),
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.code).toBe('INVALID_REASON_TEMPLATE');
+
+      const getResponse = await apiClient.get(getRuleUrl(id), { headers: writerHeaders });
+      expect(getResponse).toHaveStatusCode(404);
+      expect(getResponse.body.code).toBe('RULE_NOT_FOUND');
+    }
+  );
+
+  apiTest(
     'upsert: should create an enabled rule when the body omits enabled',
     async ({ apiClient, apiServices }) => {
       const id = `rule-created-enabled-by-default-${randomUUID()}`;

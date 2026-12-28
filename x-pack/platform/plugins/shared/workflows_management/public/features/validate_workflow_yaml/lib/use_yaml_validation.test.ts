@@ -22,8 +22,10 @@ jest.mock('./use_workflow_yaml_validation_context', () => {
   const { createMockWorkflowContextRegistry: createRegistry } = jest.requireActual(
     '../../../../common/lib/create_workflow_context_registry.mock'
   );
+  const { z: zod } = jest.requireActual('@kbn/zod/v4');
   const mockValidationContext = {
     registry: createRegistry(),
+    workflowZodSchema: zod.object({}),
     connectorTypes: { status: 'ready', value: {} },
     connectorsManagementUrl: 'http://test/connectors',
     workflows: { workflows: {}, totalWorkflows: 0 },
@@ -45,6 +47,7 @@ jest.mock(
 );
 
 import type { WorkflowLookup } from '@kbn/workflows-yaml';
+import { z as zod } from '@kbn/zod/v4';
 import type { WorkflowYamlValidationContext } from './collect_full_workflow_yaml_validation_results';
 import { useWorkflowYamlValidationContext } from './use_workflow_yaml_validation_context';
 import { useYamlValidation } from './use_yaml_validation';
@@ -64,6 +67,7 @@ const emptyRegistry = createMockWorkflowContextRegistry();
 const mockKibanaValue = createUseKibanaMockValue();
 const readyValidationContext: WorkflowYamlValidationContext = {
   registry: emptyRegistry,
+  workflowZodSchema: zod.object({}),
   isManaged: false,
   connectorTypes: { status: 'ready', value: {} },
   connectorsManagementUrl: 'http://test/connectors',
@@ -145,7 +149,8 @@ jest.mock('../../../../common/schema', () => ({
 // Helper to render hook with proper Redux context
 const renderHookWithProviders = (
   editor: monaco.editor.IStandaloneCodeEditor | null,
-  yamlContent: string
+  yamlContent: string,
+  isModelCurrent = true
 ) => {
   const store = createWorkflowsStore(createStartServicesMock());
 
@@ -161,9 +166,16 @@ const renderHookWithProviders = (
     );
   };
 
+  const model = { isCurrent: isModelCurrent };
+  const hook = renderHook(() => useYamlValidation(editor, model.isCurrent), { wrapper });
+
   return {
-    ...renderHook(() => useYamlValidation(editor), { wrapper }),
+    ...hook,
     store,
+    setIsModelCurrent: (isCurrent: boolean) => {
+      model.isCurrent = isCurrent;
+      hook.rerender();
+    },
   };
 };
 
@@ -530,6 +542,35 @@ steps:
     expect(result.current.validationResults).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ owner: 'variable-validation' })])
     );
+  });
+
+  it('writes no markers while the editor model lags the store, then validates once it caught up', async () => {
+    const yamlContent = `
+version: "1"
+name: "Test Workflow"
+enabled: true
+triggers:
+  - type: manual
+steps:
+  - name: step1
+    type: console
+    with:
+      message: "plain text"
+`;
+    const mockEditor = createMockEditor(yamlContent);
+    const { setIsModelCurrent } = renderHookWithProviders(mockEditor as any, yamlContent, false);
+
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(getBatchedMarkerCalls()).toHaveLength(0);
+    expect(mockEditor.createDecorationsCollection).not.toHaveBeenCalled();
+
+    setIsModelCurrent(true);
+    await waitForBatchedMarkers();
+
+    expect(getBatchedMarkerCalls()).toHaveLength(1);
   });
 
   it('surfaces unexpected validation failures outside diagnostic results', async () => {

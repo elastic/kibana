@@ -9,17 +9,14 @@ import type { EvalConnector } from '@kbn/evals';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import { ToolingLog } from '@kbn/tooling-log';
 import { createInvestigationJudges } from './investigation_judges';
+import { streamedToolCall } from './judges/streamed_tool_call.mock';
 
 it('scores both offline tool-call counts from one call to the registered scoring tool', async () => {
-  const prompt = jest.fn().mockResolvedValue({
-    toolCalls: [
-      {
-        function: {
-          arguments: { failed_calls: [{ step: 1, reason: 'Unknown column' }], empty_calls: [] },
-        },
-      },
-    ],
-  });
+  const prompt = jest
+    .fn()
+    .mockImplementation(() =>
+      streamedToolCall({ failed_calls: [{ step: 1, reason: 'Unknown column' }], empty_calls: [] })
+    );
   const judges = await createInvestigationJudges({
     inferenceClient: { prompt } as unknown as BoundInferenceClient,
     evaluationConnector: { id: 'judge' } as EvalConnector,
@@ -50,5 +47,6 @@ it('scores both offline tool-call counts from one call to the registered scoring
     prompt: { name: 'nightshift_tool_call_health_judge' },
     input: { question: 'Why did checkout fail?', trajectory: '1. search({})\n   → Unknown column' },
     toolChoice: { function: 'score' },
+    stream: true,
   });
 });

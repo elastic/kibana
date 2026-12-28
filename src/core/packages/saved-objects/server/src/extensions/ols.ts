@@ -16,6 +16,7 @@ import type {
   InitialAccess,
   StoredAcl,
 } from '@kbn/ols';
+import type { SavedObjectsAuditScope } from './audit_scope';
 
 /**
  * Repository operations that check object-level access. Consumer operations, such as running a
@@ -77,11 +78,16 @@ export interface ISavedObjectsOlsExtension {
    * without a policy have no entry, which means allowed. When `enabled` is `true`, the result has an
    * entry for every requested object of a type with an access policy, and a missing one is a
    * provider bug: Core must fail the request, never read it as allowed.
+   *
+   * Core calls it after the security extension has decided the same call, so that the provider can
+   * reuse that privilege check. The provider holds its audit events in `auditScope`, and Core
+   * commits them once it has applied the decisions.
    */
   authorizeObjects(params: {
     operation: OlsRepositoryOperation;
     namespace?: string;
     objects: OlsObject[];
+    auditScope: SavedObjectsAuditScope;
   }): Promise<Map<string, AclObjectDecision>>;
 
   /**

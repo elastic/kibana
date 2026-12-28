@@ -56,6 +56,7 @@ its stylesheet load when the first recording is ready to play.
 | `fullscreenTarget` | The element that goes fullscreen, for a host that wraps the player in its own chrome. Defaults to the player. The fullscreen button is left out where the browser cannot do it. |
 | `hasBorder` | Draws the theme's thin border around the player. Off by default. Named after `EuiPanel`'s prop. |
 | `borderRadius` | `'none'` (default) or `'m'`, the corner radius of the player and of the notice above the recording, as `EuiPanel` offers it. |
+| `togglePlaybackOnClick` | Clicking the recording plays or pauses it, and a translucent play or pause icon fades over it for one second. Playback started from the controls or the ref shows no icon. On by default; `false` leaves the recording unclickable. |
 | `onTimeUpdate(offsetMs, reason)` | Reports the position, at most four times a second while playing and once for every pause, seek and end. |
 
 The ref exposes `seek(offsetMs)`, `play()`, `pause()` and `getCurrentOffsetMs()`. The position stays

@@ -11,7 +11,7 @@ describe('createLastValueAggBucket', () => {
   it('only requires the field to exist when there is no metric filter', () => {
     const aggs = createLastValueAggBucket('aggregatedValue_A', '@timestamp', 'metric');
 
-    expect(aggs._aggregatedValue_A.filter).toEqual({
+    expect(aggs._aggregatedValue_A.filters.filters.matched).toEqual({
       bool: { must: [{ exists: { field: 'metric' } }] },
     });
   });
@@ -20,12 +20,15 @@ describe('createLastValueAggBucket', () => {
     const filterQuery = { term: { status: '500' } };
     const aggs = createLastValueAggBucket('aggregatedValue_A', '@timestamp', 'metric', filterQuery);
 
-    expect(aggs._aggregatedValue_A.filter).toEqual({
+    expect(aggs._aggregatedValue_A.filters.filters.matched).toEqual({
       bool: { must: [{ exists: { field: 'metric' } }, filterQuery] },
     });
     expect(aggs._aggregatedValue_A.aggs).toEqual({
       last_value: {
         top_metrics: { metrics: { field: 'metric' }, sort: { '@timestamp': 'desc' } },
+      },
+      has_value: {
+        bucket_selector: { buckets_path: { count: '_count' }, script: 'params.count > 0' },
       },
     });
   });

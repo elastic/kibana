@@ -36,7 +36,7 @@ export function convertToLegendStats(attributes: LensAttributes): LensAttributes
   };
 }
 
-export function getUpdatedVisualizationState(
+function getUpdatedVisualizationState(
   visualizationType: LensAttributes['visualizationType'],
   state: LensAttributes['state'] & { visualization?: unknown }
 ): LensAttributes['state'] {

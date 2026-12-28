@@ -462,6 +462,7 @@ describe('query tab with unified timeline', () => {
     it(
       'should load more records according to sample size correctly',
       async () => {
+        useStubbedGrid();
         render(
           <TestProviders
             store={createMockStore({
@@ -472,21 +473,16 @@ describe('query tab with unified timeline', () => {
           </TestProviders>
         );
 
-        expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
+        await waitFor(() => {
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(3);
+        });
+
+        act(() => {
+          getUnifiedTimelineBodyProps().onFetchMoreRecords();
+        });
 
         await waitFor(() => {
-          expect(screen.getByTestId('pagination-button-0')).toHaveAttribute('aria-current', 'page');
-          expect(screen.getByTestId('pagination-button-2')).toBeVisible();
-        });
-        // Go to last page
-        fireEvent.click(screen.getByTestId('pagination-button-2'));
-        await waitFor(() => {
-          expect(screen.getByTestId('dscGridSampleSizeFetchMoreLink')).toBeVisible();
-        });
-        fireEvent.click(screen.getByTestId('dscGridSampleSizeFetchMoreLink'));
-        await waitFor(() => {
-          expect(screen.getByTestId('pagination-button-2')).toHaveAttribute('aria-current', 'page');
-          expect(screen.getByTestId('pagination-button-5')).toBeVisible();
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(6);
         });
       },
       SPECIAL_TEST_TIMEOUT
@@ -576,48 +572,28 @@ describe('query tab with unified timeline', () => {
     );
   });
 
-  const openDisplaySettings = async () => {
-    expect(screen.getByTestId('dataGridDisplaySelectorButton')).toBeVisible();
-
-    fireEvent.click(screen.getByTestId('dataGridDisplaySelectorButton'));
-
-    await waitFor(() => {
-      expect(
-        screen
-          .getAllByTestId('unifiedDataTableSampleSizeInput')
-          .find((el) => el.getAttribute('type') === 'number')
-      ).toBeVisible();
-    });
-  };
-
-  const updateSampleSize = async (sampleSize: number) => {
-    const sampleSizeInput = screen
-      .getAllByTestId('unifiedDataTableSampleSizeInput')
-      .find((el) => el.getAttribute('type') === 'number');
-
-    expect(sampleSizeInput).toBeVisible();
-
-    fireEvent.change(sampleSizeInput as HTMLElement, {
-      target: { value: sampleSize },
-    });
-  };
-
-  // Failing: See https://github.com/elastic/kibana/issues/308158
-  describe.skip('controls', () => {
+  describe('controls', () => {
     it(
       'should reftech on sample size change',
       async () => {
-        renderTestComponents();
+        useStubbedGrid();
+        const store = createMockStore(structuredClone(mockState));
+        render(
+          <TestProviders store={store}>
+            <TestComponent />
+          </TestProviders>
+        );
 
         await waitFor(() => {
-          expect(screen.getByTestId('discoverDocTable')).toBeVisible();
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(1);
         });
-        expect(screen.queryByTestId('pagination-button-1')).not.toBeInTheDocument();
 
-        await openDisplaySettings();
-        await updateSampleSize(2);
+        act(() => {
+          store.dispatch(timelineActions.updateSampleSize({ id: TimelineId.test, sampleSize: 2 }));
+        });
+
         await waitFor(() => {
-          expect(screen.getByTestId('pagination-button-1')).toBeVisible();
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(2);
         });
       },
       SPECIAL_TEST_TIMEOUT

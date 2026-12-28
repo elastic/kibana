@@ -72,6 +72,28 @@ describe('TinesStoriesFileUpload', () => {
     ]);
   });
 
+  it('should create the migration with the parent story and its embedded sub-story', async () => {
+    renderUpload();
+
+    await selectFiles([
+      toFile({
+        ...story('Parent'),
+        send_to_stories: [story('Child')],
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByTestId('uploadTinesStoriesButton')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('uploadTinesStoriesButton'));
+
+    expect(defaultProps.createMigration).toHaveBeenCalledWith('My migration', [
+      expect.objectContaining({ name: 'Parent' }),
+      expect.objectContaining({ name: 'Child' }),
+    ]);
+    const uploaded = defaultProps.createMigration.mock.calls[0]?.[1] as Array<{
+      send_to_stories?: unknown;
+    }>;
+    expect(uploaded[0]).not.toHaveProperty('send_to_stories');
+  });
+
   it('should combine the stories of several files', async () => {
     renderUpload();
 

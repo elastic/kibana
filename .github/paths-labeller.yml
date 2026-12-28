@@ -27,6 +27,9 @@
 - 'Team:obs-signals-rum':
     - 'x-pack/solutions/observability/plugins/ux/**/*.*'
     - 'x-pack/solutions/observability/packages/kbn-session-replay-player/**/*.*'
+    - 'x-pack/solutions/observability/plugins/digital_experience/**/*.*'
+    - 'src/platform/packages/shared/kbn-workflows/managed/definitions/digital_experience/**/*.*'
+    - 'src/platform/packages/shared/kbn-synthtrace/src/**/digital_experience_*'
 - 'Team:obs-signals-traces':
     - 'x-pack/solutions/observability/plugins/apm/**/*.*'
     - 'x-pack/solutions/observability/test/apm_api_integration/**/*.*'

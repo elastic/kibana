@@ -75,7 +75,6 @@ const createSetupContractMock = () => {
     setAccessControlTransforms: jest.fn(),
     registerType: jest.fn(),
     getDefaultIndex: jest.fn().mockReturnValue(MAIN_SAVED_OBJECT_INDEX),
-    isAccessControlEnabled: jest.fn(),
   });
 
   return setupContract;

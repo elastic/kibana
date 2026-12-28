@@ -206,7 +206,6 @@
           "authorizationCode": {
             "authorizationUrl": "https://app.hubspot.com/oauth/authorize",
             "scopes": {
-              "automation": "",
               "crm.objects.owners.read": "",
               "crm.pipelines.approval.read": "",
               "crm.pipelines.governance.write": ""
@@ -286,11 +285,6 @@
           }
         },
         "security": [
-          {
-            "oauth2": [
-              "automation"
-            ]
-          },
           {
             "oauth2": [
               "crm.objects.owners.read"

@@ -79,6 +79,7 @@ describe('session memory', () => {
       { id: 'missing', outcome: 'not_found' },
     ]);
     await expect(service.hasAny(jdoe, 'ops-memory')).resolves.toBe(false);
+    await expect(service.list(jdoe, { size: 10 })).resolves.toEqual([]);
   });
 
   it('hides a memory from other users and other spaces', async () => {
@@ -121,6 +122,56 @@ describe('session memory', () => {
     await expect(service.forget(jdoe, ['live'])).resolves.toEqual([
       { id: 'live', outcome: 'already_forgotten' },
     ]);
+  });
+
+  it('lists live memories by their latest revision, behind any number of forgotten ones', async () => {
+    const lister = { space: 'default', userId: 'lister' };
+    const at = (minute: number) => `2026-11-08T09:${String(minute).padStart(2, '0')}:00.000Z`;
+    const inSession = (id: string, minute: number, sessionId: string): SeededRevision => ({
+      ...revision(id, at(minute), lister),
+      session_id: sessionId,
+    });
+    const tombstone = (id: string, minute: number): StoredTombstone => ({
+      ...revision(id, at(minute), lister),
+      deleted_at: at(minute),
+    });
+    await seed(
+      revision('old-live', at(1), lister),
+      revision('revised', at(2), lister),
+      revision('revised', at(3), lister),
+      revision('moved', at(4), lister),
+      inSession('moved', 5, 'session-2'),
+      revision('forgotten', at(6), lister),
+      tombstone('forgotten', 7),
+      // More forgotten memories than the list holds, all newer than every live one.
+      ...['a', 'b', 'c', 'd'].flatMap((id, index) => [
+        revision(`buried-${id}`, at(10 + index), lister),
+        tombstone(`buried-${id}`, 20 + index),
+      ]),
+      revision('other-user', at(30), { space: 'default', userId: 'asmith' }),
+      revision('other-space', at(30), { space: 'marketing', userId: 'lister' })
+    );
+
+    const idsOf = async (input: { sessionId?: string; size: number }) =>
+      (await service.list(lister, input)).map(({ id }) => id);
+
+    await expect(idsOf({ size: 3 })).resolves.toEqual(['moved', 'revised', 'old-live']);
+    await expect(idsOf({ size: 2 })).resolves.toEqual(['moved', 'revised']);
+    await expect(idsOf({ sessionId: 'session-1', size: 3 })).resolves.toEqual([
+      'revised',
+      'old-live',
+    ]);
+    await expect(idsOf({ sessionId: 'session-2', size: 3 })).resolves.toEqual(['moved']);
+
+    const [moved, revised] = await service.list(lister, { size: 2 });
+    expect(moved).toMatchObject({ sessionId: 'session-2', revisedAt: at(5) });
+    expect(revised).toMatchObject({
+      sessionId: 'session-1',
+      userId: 'lister',
+      aiIndexIds: ['ops-memory'],
+      attributes: { incident: 'INC-4211' },
+      revisedAt: at(3),
+    });
   });
 
   it('knows whether the caller saved a memory for an AI index, even after forgetting it', async () => {

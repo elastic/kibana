@@ -66,24 +66,21 @@ export const resetReactDomCreatePortalMock = () => {
   ReactDOM.createPortal = REAL_REACT_DOM_CREATE_PORTAL;
 };
 
-beforeAll(() => {
-  // Mocks the React DOM module to ensure compatibility with react-testing-library and avoid
-  // error like:
-  // ```
-  // TypeError: parentInstance.children.indexOf is not a function
-  //       at appendChild (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7183:39)
-  // ```
-  // @see https://github.com/facebook/react/issues/11565
-  ReactDOM.createPortal = jest.fn((...args) => {
-    REAL_REACT_DOM_CREATE_PORTAL(...args);
-    // Needed for react-Test-library. See:
-    // https://github.com/facebook/react/issues/11565
-    return args[0] as ReactPortal;
-  });
-});
-
-afterAll(() => {
-  resetReactDomCreatePortalMock();
+// Mocks the React DOM module to ensure compatibility with react-testing-library and avoid
+// error like:
+// ```
+// TypeError: parentInstance.children.indexOf is not a function
+//       at appendChild (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7183:39)
+// ```
+// @see https://github.com/facebook/react/issues/11565
+// Applied when this module loads rather than in a `beforeAll()`: Jest rejects hooks registered
+// while a test runs, which is where this module loads when imports are deferred. Each test file
+// gets its own `react-dom`, so nothing has to restore it after the file.
+ReactDOM.createPortal = jest.fn((...args) => {
+  REAL_REACT_DOM_CREATE_PORTAL(...args);
+  // Needed for react-Test-library. See:
+  // https://github.com/facebook/react/issues/11565
+  return args[0] as ReactPortal;
 });
 
 export type UiRender = (ui: React.ReactElement, options?: RenderOptions) => RenderResult;

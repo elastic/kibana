@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RegistryVarGroup } from '../../../../../../common';
+import type { RegistryVarGroup } from '../../../../../../common/types/models/package_spec';
 import type { AwsServiceMatrixEntry } from '../../../aws_service_matrix';
 import { getDefaultEnabledDataStreams } from '../../../aws_service_matrix';
 import type { AuthenticateAndDeployStepState } from '../../../onboarding_flow_context';

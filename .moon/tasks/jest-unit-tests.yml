@@ -31,7 +31,7 @@ tasks:
       - '!test/{functional,ftr}/**/*'
       - '!test/scout*/**/*playwright.config.ts'
       - '!test/scout*/**/.meta/**/*'
-      - '!**/integration_tests/**/*'
+      - '!**/integration_tests*/**/*'
       - '!**/jest.integration.config.{js,cjs,json}'
     options:
       mergeArgs: append

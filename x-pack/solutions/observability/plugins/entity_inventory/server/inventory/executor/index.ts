@@ -23,3 +23,5 @@ export type { MergeResult, PlanResult } from './types';
 export { executeEsql, toEsqlRequestBody } from './esql_client';
 export type { EsqlQueryResult, EsqlStats, ExecuteEsqlOptions } from './esql_client';
 export { toErrorDetail, isVerificationError } from './errors/source_error';
+export { mergeMetricSeries } from './metric_series';
+export type { MetricSeriesMergeResult } from './metric_series';

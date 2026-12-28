@@ -46,6 +46,11 @@ const meta: Meta<typeof ReplayStory> = {
   argTypes: {
     hasBorder: { control: 'boolean' },
     borderRadius: { control: 'inline-radio', options: ['none', 'm'] },
+    togglePlaybackOnClick: {
+      control: 'boolean',
+      description:
+        'Clicking the recording plays or pauses it, with a translucent icon as feedback.',
+    },
   },
   parameters: {
     docs: {
@@ -183,6 +188,20 @@ export const SegmentMarkers: StoryObj<typeof SegmentMarkersStory> = {
           'behind it, or drawn as squares, round dots, ticks or icons. Markers of one kind that ' +
           'follow each other closely merge into one cluster. ' +
           'The controls change the styles a host passes in `markerStyles`.',
+      },
+    },
+  },
+};
+
+export const WithoutClickToToggle: Story = {
+  args: { events: FIXTURES.checkoutFlow, withMeta: true, togglePlaybackOnClick: false },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Clicking the recording plays and pauses it by default, with a translucent play or ' +
+          'pause icon that fades over it. `togglePlaybackOnClick={false}` leaves the recording ' +
+          'unclickable, so only the controls change playback.',
       },
     },
   },

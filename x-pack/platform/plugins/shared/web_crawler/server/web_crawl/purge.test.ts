@@ -17,7 +17,7 @@ const CRAWL_SCOPE = 'scope-1';
 const STARTED_AT = '2026-03-01T12:00:00.000Z';
 const SCOPE_FILTERS = [
   { term: { crawl_scope: CRAWL_SCOPE } },
-  { range: { crawled_at: { lt: STARTED_AT } } },
+  { range: { last_crawled_at: { lt: STARTED_AT } } },
 ];
 
 describe('purgeStaleDocuments', () => {

@@ -80,7 +80,6 @@ describe('DeployPrivateLocationMonitors.getAllMonitorConfigs', () => {
 
     // verify returned structure contains expected keys
     expect(res).toHaveProperty('configsBySpaces');
-    expect(res).toHaveProperty('paramsBySpace');
     expect(res).toHaveProperty('maintenanceWindows');
   });
 });
@@ -135,7 +134,7 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
 
     // keep the test focused on the failed-create control flow, not on monitor formatting
     jest.spyOn(deployer, 'mixParamsWithMonitors').mockImplementation((monitors: any) => ({
-      configsBySpaces: { space1: monitors },
+      configsBySpaces: { space1: monitors.map((config: any) => ({ config, globalParams: {} })) },
       monitorSpaceIds: new Set(['space1']),
     }));
     jest
@@ -159,9 +158,8 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       const { deployer } = buildDeployer({ pages: [], editMonitors });
 
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
-        configsBySpaces: { space1: [{ id: 'm1' }] },
+        configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
@@ -179,9 +177,8 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       const { deployer } = buildDeployer({ pages: [], editMonitors });
 
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
-        configsBySpaces: { space1: [{ id: 'm1' }] },
+        configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
@@ -402,9 +399,8 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       const { deployer } = buildDeployer({ pages: [], editMonitors });
 
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
-        configsBySpaces: { space1: [{ id: 'm1' }] },
+        configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
@@ -419,6 +415,233 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
         expect.stringContaining('Failed to update 1 policies during sync for space space1')
       );
     });
+  });
+});
+
+describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () => {
+  // US clocks moved forward on 2026-03-08.
+  const fromMs = Date.parse('2026-03-07T12:00:00.000Z');
+  const toMs = Date.parse('2026-03-08T12:00:00.000Z');
+  const allPrivateLocations = [{ id: 'pl-1' }] as any;
+
+  const monitorSo = (
+    id: string,
+    schedule: Record<string, string>,
+    namespaces: string[] = ['space1']
+  ) => ({
+    id,
+    type: 'synthetics-monitor',
+    namespaces,
+    attributes: { schedule },
+  });
+
+  const buildDeployer = ({
+    pages,
+    editResult = { failedUpdates: [], failedCreates: [] },
+    failDecryptFor = [],
+    throwFor,
+    retryMonitorIds,
+  }: {
+    pages: Array<Array<ReturnType<typeof monitorSo>>>;
+    editResult?: { failedUpdates: unknown[]; failedCreates: unknown[] };
+    failDecryptFor?: string[];
+    throwFor?: string;
+    retryMonitorIds?: string[];
+  }) => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const soClient = {
+      createPointInTimeFinder: jest.fn().mockReturnValue({
+        find: () =>
+          (async function* () {
+            for (const page of pages) {
+              yield { saved_objects: page };
+            }
+          })(),
+        close,
+      }),
+    };
+    const encryptedClient = {
+      getDecryptedAsInternalUser: jest.fn((type: string, id: string) =>
+        failDecryptFor.includes(id)
+          ? Promise.reject(new Error('Unable to decrypt'))
+          : Promise.resolve({ ...monitorSo(id, {}), type })
+      ),
+    };
+    const editMonitors = jest.fn(async (configs: Array<{ config: { id: string } }>) => {
+      if (configs.some(({ config }) => config.id === throwFor)) {
+        throw new Error('Unable to build policy');
+      }
+      return editResult;
+    });
+    const scheduleRevisionBumps = jest.fn().mockResolvedValue(undefined);
+    const deployer = new DeployPrivateLocationMonitors(
+      {
+        ...mockServerSetup,
+        pluginsStart: { encryptedSavedObjects: { getClient: () => encryptedClient } },
+      } as unknown as SyntheticsServerSetup,
+      {
+        ...mockSyntheticsMonitorClient,
+        privateLocationAPI: { editMonitors, scheduleRevisionBumps },
+      } as any
+    );
+    jest.spyOn(deployer, 'mixParamsWithMonitors').mockImplementation((monitors: any) => ({
+      configsBySpaces: {
+        space1: monitors.map(({ id }: { id: string }) => ({ config: { id }, globalParams: {} })),
+      },
+      monitorSpaceIds: new Set(['space1']),
+    }));
+    jest
+      .spyOn(deployer, 'parseLocations')
+      .mockReturnValue({ privateLocations: [{ id: 'pl-1' }], publicLocations: [] } as any);
+
+    const sync = () =>
+      deployer.syncCronMonitorsAfterOffsetChange({
+        allPrivateLocations,
+        soClient: soClient as any,
+        fromMs,
+        toMs,
+        retryMonitorIds,
+      });
+    return { sync, soClient, encryptedClient, close, editMonitors, scheduleRevisionBumps };
+  };
+
+  const deployedIds = (editMonitors: jest.Mock) =>
+    editMonitors.mock.calls.flatMap(([configs]) =>
+      configs.map(({ config }: { config: { id: string } }) => config.id)
+    );
+
+  it('reads a monitor shared to all spaces from a space it is in, never from "*"', async () => {
+    const newYork = { cron: '0 9 * * 1-5', timezone: 'America/New_York' };
+    const { sync, encryptedClient } = buildDeployer({
+      pages: [
+        [
+          monitorSo('shared-and-default', newYork, ['*', 'default']),
+          monitorSo('shared-only', newYork, ['*']),
+        ],
+      ],
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
+    expect(encryptedClient.getDecryptedAsInternalUser.mock.calls).toEqual([
+      ['synthetics-monitor', 'shared-and-default', { namespace: 'default' }],
+      ['synthetics-monitor', 'shared-only', { namespace: undefined }],
+    ]);
+  });
+
+  it('reads only schedules, and decrypts and deploys only the cron monitors that moved', async () => {
+    const { sync, soClient, encryptedClient, editMonitors, scheduleRevisionBumps, close } =
+      buildDeployer({
+        pages: [
+          [
+            monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+            monitorSo('utc', { cron: '0 9 * * 1-5', timezone: 'UTC' }),
+            monitorSo('no-time-zone', { cron: '0 9 * * 1-5' }),
+            monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }),
+            monitorSo('interval', { number: '3', unit: 'm' }),
+          ],
+          [monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' })],
+        ],
+      });
+
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
+
+    expect(soClient.createPointInTimeFinder).toHaveBeenCalledWith(
+      expect.objectContaining({ fields: ['schedule'] })
+    );
+    expect(encryptedClient.getDecryptedAsInternalUser.mock.calls.map(([, id]) => id)).toEqual([
+      'new-york',
+      'chicago',
+    ]);
+    expect(deployedIds(editMonitors)).toEqual(['new-york', 'chicago']);
+    expect(scheduleRevisionBumps).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('decrypts nothing when no cron monitor moved', async () => {
+    const { sync, encryptedClient, editMonitors } = buildDeployer({
+      pages: [[monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })]],
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
+
+    expect(encryptedClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+    expect(editMonitors).not.toHaveBeenCalled();
+  });
+
+  it('reports a monitor it could not read, and still deploys the others', async () => {
+    const { sync, editMonitors } = buildDeployer({
+      pages: [
+        [
+          monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+          monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' }),
+        ],
+      ],
+      failDecryptFor: ['new-york'],
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: ['new-york'] });
+    expect(deployedIds(editMonitors)).toEqual(['chicago']);
+  });
+
+  it('deploys monitors that failed before, even when their UTC cron did not change', async () => {
+    const kolkata = { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' };
+    const { sync, editMonitors } = buildDeployer({
+      pages: [
+        [
+          monitorSo('failed', kolkata),
+          monitorSo('kolkata', kolkata),
+          monitorSo('now-interval', { number: '3', unit: 'm' }),
+        ],
+      ],
+      retryMonitorIds: ['failed', 'now-interval', 'deleted'],
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: [] });
+    expect(deployedIds(editMonitors)).toEqual(['failed']);
+  });
+
+  it('still deploys the rest of a batch when one monitor makes it throw', async () => {
+    const newYork = { cron: '0 9 * * 1-5', timezone: 'America/New_York' };
+    const { sync, editMonitors, scheduleRevisionBumps } = buildDeployer({
+      pages: [[monitorSo('bad', newYork), monitorSo('good', newYork)]],
+      throwFor: 'bad',
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds: ['bad'] });
+    expect(
+      editMonitors.mock.calls.map(([configs]) => configs.map(({ config }) => config.id))
+    ).toEqual([['bad', 'good'], ['bad'], ['good']]);
+    expect(scheduleRevisionBumps).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'the monitor of a failed create',
+      { failedUpdates: [], failedCreates: [{ packagePolicy: { id: 'new-york-pl-1' } }] },
+      ['new-york'],
+    ],
+    [
+      'the monitor of a failed update',
+      { failedUpdates: [{ packagePolicy: { id: 'new-york-pl-1' } }], failedCreates: [] },
+      ['new-york'],
+    ],
+    [
+      'every monitor when the policy matches none',
+      { failedUpdates: [{ packagePolicy: { id: 'p1' } }], failedCreates: [] },
+      ['new-york', 'chicago'],
+    ],
+  ])('reports %s', async (_, editResult, failedMonitorIds) => {
+    const { sync } = buildDeployer({
+      pages: [
+        [
+          monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+          monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' }),
+        ],
+      ],
+      editResult,
+    });
+
+    expect(await sync()).toEqual({ failedMonitorIds });
   });
 });
 
@@ -458,8 +681,93 @@ describe('DeployPrivateLocationMonitors.mixParamsWithMonitors', () => {
 
     expect(monitorSpaceIds.has('space1')).toBe(true);
     expect(configsBySpaces.space1).toHaveLength(1);
-    expect(JSON.parse(configsBySpaces.space1[0].params as string)).toEqual({
+    expect(JSON.parse(configsBySpaces.space1[0].config.params as string)).toEqual({
       GLOBAL_KEY: 'global_value',
     });
+    expect(configsBySpaces.space1[0].globalParams).toEqual({ GLOBAL_KEY: 'global_value' });
+  });
+});
+
+describe('DeployPrivateLocationMonitors.syncAllPackagePolicies monitor params', () => {
+  const privateLocation = { id: 'pl-1', label: 'Private Location 1', agentPolicyId: 'ap-1' };
+
+  const httpMonitor = (id: string, url: string, monitorParams: Record<string, string>) => ({
+    id,
+    type: 'synthetics-monitor-multi-space',
+    namespaces: ['space1'],
+    attributes: {
+      type: 'http',
+      name: `HTTP ${id}`,
+      urls: url,
+      schedule: { number: '3', unit: 'm' },
+      locations: [{ id: privateLocation.id, isServiceManaged: false }],
+      // project monitors pushed with `--params` keep them in the monitor's secrets
+      secrets: JSON.stringify({ params: JSON.stringify(monitorParams) }),
+    },
+  });
+
+  const syncWithMonitors = async (
+    monitors: unknown[],
+    paramsBySpace: Record<string, Record<string, string>>
+  ) => {
+    (MonitorConfigRepository as unknown as jest.Mock).mockImplementation(() => ({
+      findDecryptedMonitors: jest.fn().mockResolvedValue(monitors),
+    }));
+    const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [], failedCreates: [] });
+    const deployer = new DeployPrivateLocationMonitors(mockServerSetup, {
+      getSyntheticsParams: jest.fn().mockResolvedValue(paramsBySpace),
+      getMaintenanceWindows: jest.fn().mockResolvedValue([]),
+      privateLocationAPI: { editMonitors },
+    } as any);
+
+    await deployer.syncAllPackagePolicies({
+      allPrivateLocations: [privateLocation] as any,
+      soClient: mockSoClient as any,
+      encryptedSavedObjects: mockEncryptedSo,
+    });
+
+    expect(editMonitors).toHaveBeenCalledTimes(1);
+    return editMonitors.mock.calls[0][0] as Array<{
+      config: { id: string; urls: string };
+      globalParams: Record<string, string>;
+    }>;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('resolves lightweight monitor fields against params defined only on the monitor', async () => {
+    const [{ config, globalParams }] = await syncWithMonitors(
+      [httpMonitor('m1', 'https://${host}/health', { host: 'example.com' })],
+      { space1: { GLOBAL_KEY: 'global_value' } }
+    );
+
+    expect(config.urls).toBe('https://${host}/health');
+    expect(globalParams).toEqual({ GLOBAL_KEY: 'global_value', host: 'example.com' });
+  });
+
+  it('lets a monitor param override a global param with the same key', async () => {
+    const [{ globalParams }] = await syncWithMonitors(
+      [httpMonitor('m1', 'https://${host}/health', { host: 'monitor.example.com' })],
+      { space1: { host: 'global.example.com' } }
+    );
+
+    expect(globalParams).toEqual({ host: 'monitor.example.com' });
+  });
+
+  it('keeps each monitor its own params', async () => {
+    const configs = await syncWithMonitors(
+      [
+        httpMonitor('m1', 'https://${host}/health', { host: 'one.example.com' }),
+        httpMonitor('m2', 'https://${host}/health', { host: 'two.example.com' }),
+      ],
+      { space1: {} }
+    );
+
+    expect(configs.map(({ globalParams }) => globalParams)).toEqual([
+      { host: 'one.example.com' },
+      { host: 'two.example.com' },
+    ]);
   });
 });

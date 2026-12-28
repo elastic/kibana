@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { APPLIED_WRITE_STORES, type AppliedWriteStore } from '@kbn/nightshift-shared';
-import { z, lazySchema } from '@kbn/zod/v4';
+import type { AppliedWriteStore } from '@kbn/nightshift-shared';
 
 export interface WriteProvenance {
   conversationId?: string;
@@ -25,17 +24,3 @@ export interface AppliedWriteRecord {
   after_content?: string;
   replaced_ids?: string[];
 }
-
-export const appliedWriteSchema = lazySchema(() =>
-  z.object({
-    store: z.enum(APPLIED_WRITE_STORES),
-    item_id: z.string(),
-    action: z.string(),
-    version: z.union([z.string(), z.number()]).optional(),
-    before_status: z.string().optional(),
-    after_status: z.string().optional(),
-    before_content: z.string().optional(),
-    after_content: z.string().optional(),
-    replaced_ids: z.array(z.string()).optional(),
-  })
-);

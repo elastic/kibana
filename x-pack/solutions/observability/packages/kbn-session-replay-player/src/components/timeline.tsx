@@ -7,7 +7,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { mathWithUnits, useEuiTheme } from '@elastic/eui';
+import { mathWithUnits, useEuiTheme, useResizeObserver } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { useBoolean } from '@kbn/react-hooks';
 import { idleRangeAt } from '../model/idle_ranges';
@@ -21,7 +21,6 @@ import type { ReplayMarker, ReplayMarkerStyles } from '../types';
 import { TimelineMarker, markerOffsetOf } from './timeline_marker';
 import { timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
-import { useElementSize } from './use_element_size';
 
 const NO_MARKERS: readonly ReplayMarker[] = [];
 const NO_LINE_SEGMENTS: ReturnType<typeof layoutLineSegments> = { segments: [], breaks: [] };
@@ -123,7 +122,7 @@ export const Timeline = ({
   const styles = useMemoCss(timelineStyles);
   const [slider, setSlider] = useState<HTMLDivElement | null>(null);
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
-  const { width: railWidth } = useElementSize(rail);
+  const { width: railWidth } = useResizeObserver(rail, 'width');
   const [dragging, { on: startDragging, off: stopDragging }] = useBoolean(false);
 
   const safeDuration = Math.max(durationMs, 0);

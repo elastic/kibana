@@ -30,6 +30,7 @@ import {
   getElasticCloudEnvironmentFromHost,
   getCloudHostFromCloudId,
   getArtifactLaunchUrl,
+  getCloudFormationStackName,
   getStaticLaunchUrl,
   getStaticTemplate,
   getAwsStackConsoleUrl,
@@ -1610,15 +1611,26 @@ describe('IaC launch URL helpers', () => {
     ).toBeUndefined();
   });
 
-  it('getArtifactLaunchUrl does not add stack params to the stack-update deep link', () => {
+  it('getArtifactLaunchUrl sets stack params on the stack-update deep link', () => {
+    // A stack update keeps the stack's own parameter values, so only the parameters given here
+    // (the callback the updated stack reports to) go on the link.
     const url = getArtifactLaunchUrl({
       provider: 'aws',
       artifactUrl: ARTIFACT,
       deploymentId: STACK_ARN,
-      stackParams: { ElasticOrganizationId: '2070044029' },
+      stackParams: {
+        ElasticCallbackUrl: 'https://kb.example.com/cb?x=1',
+        ElasticCallbackToken: 'tok-1',
+      },
     });
 
-    expect(url).not.toContain('param_');
+    expect(url).toBe(
+      `https://console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/update/template?stackId=${encodeURIComponent(
+        STACK_ARN
+      )}&templateURL=${encodeURIComponent(ARTIFACT)}&param_ElasticCallbackUrl=${encodeURIComponent(
+        'https://kb.example.com/cb?x=1'
+      )}&param_ElasticCallbackToken=tok-1`
+    );
   });
 
   it('getArtifactLaunchUrl builds the stack-update deep link when a deployment id is known', () => {
@@ -1627,6 +1639,70 @@ describe('IaC launch URL helpers', () => {
         provider: 'aws',
         artifactUrl: ARTIFACT,
         deploymentId: STACK_ARN,
+      })
+    ).toBe(
+      `https://console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/update/template?stackId=${encodeURIComponent(
+        STACK_ARN
+      )}&templateURL=${encodeURIComponent(ARTIFACT)}`
+    );
+  });
+
+  it('getStaticLaunchUrl sets the stack name on a quick-create link', () => {
+    const url = getStaticLaunchUrl({
+      provider: 'aws',
+      staticUrl: STATIC_URL,
+      stackName: 'prod-security',
+    });
+
+    expect(url).toBe(`${STATIC_URL}&stackName=prod-security`);
+  });
+
+  it('getStaticLaunchUrl replaces the stack name the static URL already carries', () => {
+    const url = getStaticLaunchUrl({
+      provider: 'aws',
+      staticUrl: `${STATIC_URL}&stackName=Elastic-Cloud-Connector`,
+      stackName: 'prod-security',
+    });
+
+    expect(new URLSearchParams(url?.split('?')[1]).getAll('stackName')).toEqual(['prod-security']);
+  });
+
+  it('getStaticLaunchUrl does not set a stack name on a URL that is not a quick-create link', () => {
+    const rawTemplateUrl = 'https://static.example/t.yml?X-Amz-Signature=abc';
+
+    expect(
+      getStaticLaunchUrl({ provider: 'aws', staticUrl: rawTemplateUrl, stackName: 'prod' })
+    ).toBe(rawTemplateUrl);
+  });
+
+  it('getArtifactLaunchUrl sets the stack name on the quick-create link', () => {
+    expect(
+      getArtifactLaunchUrl({ provider: 'aws', artifactUrl: ARTIFACT, stackName: 'prod-security' })
+    ).toBe(
+      `https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateURL=${encodeURIComponent(
+        ARTIFACT
+      )}&stackName=prod-security`
+    );
+  });
+
+  it('getArtifactLaunchUrl replaces the stack name the static URL already carries', () => {
+    const url = getArtifactLaunchUrl({
+      provider: 'aws',
+      artifactUrl: ARTIFACT,
+      staticUrl: `${STATIC_URL}&stackName=Elastic-Cloud-Connector`,
+      stackName: 'prod-security',
+    });
+
+    expect(new URLSearchParams(url?.split('?')[1]).getAll('stackName')).toEqual(['prod-security']);
+  });
+
+  it('getArtifactLaunchUrl does not set the stack name on the stack-update deep link', () => {
+    expect(
+      getArtifactLaunchUrl({
+        provider: 'aws',
+        artifactUrl: ARTIFACT,
+        deploymentId: STACK_ARN,
+        stackName: 'prod-security',
       })
     ).toBe(
       `https://console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/update/template?stackId=${encodeURIComponent(
@@ -1912,5 +1988,41 @@ describe('getStaticTemplate', () => {
       url: undefined,
       unresolvedTokensError: undefined,
     });
+  });
+});
+
+describe('getCloudFormationStackName', () => {
+  it('keeps a name AWS already accepts', () => {
+    expect(getCloudFormationStackName('prod-security')).toBe('prod-security');
+  });
+
+  it('replaces each run of characters AWS does not allow with a hyphen', () => {
+    expect(getCloudFormationStackName('My Prod Account #1')).toBe('My-Prod-Account-1');
+  });
+
+  it('drops leading and trailing characters AWS does not allow', () => {
+    expect(getCloudFormationStackName('  (prod) ')).toBe('prod');
+  });
+
+  it('prefixes a name that does not start with a letter', () => {
+    const stackName = getCloudFormationStackName('123-account');
+
+    expect(stackName).toMatch(/^[A-Za-z]/);
+    expect(stackName).toContain('123-account');
+  });
+
+  it('cuts the name to 128 characters', () => {
+    expect(getCloudFormationStackName('a'.repeat(255))).toBe('a'.repeat(128));
+  });
+
+  it('cuts the name to 128 characters when a prefix is added', () => {
+    const stackName = getCloudFormationStackName('1'.repeat(255));
+
+    expect(stackName).toHaveLength(128);
+    expect(stackName).toMatch(/^[A-Za-z]/);
+  });
+
+  it.each([undefined, '', '   ', '#$% !', '---'])('returns undefined for %p', (name) => {
+    expect(getCloudFormationStackName(name)).toBeUndefined();
   });
 });

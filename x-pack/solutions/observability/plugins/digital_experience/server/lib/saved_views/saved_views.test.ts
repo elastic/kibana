@@ -8,6 +8,7 @@
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { SavedObject } from '@kbn/core/server';
+import { encode } from '@kbn/rison';
 import {
   SAVED_VIEW_TYPE,
   SAVED_VIEWS_MAX,
@@ -16,6 +17,7 @@ import {
 import { createSavedView, deleteSavedView, listSavedViews, updateSavedView } from './saved_views';
 
 const UPDATED_AT = '2026-11-07T10:00:00.000Z';
+const sessions = encode({ version: 1, withReplay: true });
 
 const savedObject = (
   id: string,
@@ -45,6 +47,38 @@ beforeEach(() => {
 });
 
 describe('listSavedViews', () => {
+  it('skips invalid mobile views without losing valid views', async () => {
+    const freezes = { name: 'Freezes', tab: 'mobileCrashes', crashKind: 'freezes' } as const;
+    client.find.mockResolvedValue({
+      saved_objects: [
+        { ...savedObject('a', freezes), score: 0 },
+        { ...savedObject('b', { ...freezes, mobileFilters: 'invalid' }), score: 0 },
+        { ...savedObject('c', { ...freezes, tab: 'mobileOverview' }), score: 0 },
+      ],
+      total: 3,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+    await expect(listSavedViews(client)).resolves.toEqual([
+      { id: 'a', ...freezes, updatedAt: UPDATED_AT },
+    ]);
+  });
+
+  it('keeps Sessions views and skips malformed ones instead of listing them as Overview', async () => {
+    client.find.mockResolvedValue({
+      saved_objects: [
+        { ...savedObject('a', { name: 'good', sessions }), score: 0 },
+        { ...savedObject('b', { name: 'bad', sessions: 'invalid' }), score: 0 },
+      ],
+      total: 2,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+    await expect(listSavedViews(client)).resolves.toEqual([
+      { id: 'a', name: 'good', sessions, updatedAt: UPDATED_AT },
+    ]);
+  });
+
   it('reads the views of the space whole, by name, with what they keep', async () => {
     client.find.mockResolvedValue({
       saved_objects: [
@@ -124,6 +158,31 @@ describe('listSavedViews', () => {
     ]);
   });
 
+  it('reads the experience filter back into the Sessions view, as kept in v3 or in the view itself', async () => {
+    const inView = encode({ experience: 'good', version: 1 });
+    client.find.mockResolvedValue({
+      saved_objects: [
+        {
+          ...savedObject('a', {
+            name: 'A',
+            sessions: encode({ version: 1 }),
+            sessionsExperience: 'good',
+          } as SavedViewAttributes),
+          score: 0,
+        },
+        { ...savedObject('b', { name: 'B', sessions: inView }), score: 0 },
+      ],
+      total: 2,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+
+    expect((await listSavedViews(client)).map(({ sessions: view }) => view)).toEqual([
+      inView,
+      inView,
+    ]);
+  });
+
   it('keeps what it knows of a view and ignores what it does not', async () => {
     client.find.mockResolvedValue({
       saved_objects: [
@@ -148,6 +207,40 @@ describe('listSavedViews', () => {
 });
 
 describe('createSavedView', () => {
+  it.each([
+    ['errors', 'network'],
+    ['mobileOverview', 'mobileCrashes'],
+    ['mobileCrashes', 'errors'],
+  ] as const)(
+    'allows the same name on %s and %s but not duplicates or cross-tab overwrites',
+    async (tab, otherTab) => {
+      const current = { name: 'Safari', tab };
+      const other = { name: 'Safari', tab: otherTab };
+      client.find.mockResolvedValue({
+        saved_objects: [{ ...savedObject('a', current), score: 0 }],
+        total: 1,
+        per_page: SAVED_VIEWS_MAX,
+        page: 1,
+      });
+      client.create.mockResolvedValue(savedObject('b', other));
+      await expect(createSavedView(client, other)).resolves.toMatchObject(other);
+      await expect(createSavedView(client, current)).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+      await expect(updateSavedView(client, 'a', other)).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+      expect(client.create).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('allows a Sessions view to use a name from Overview', async () => {
+    existing(['a', 'Safari']);
+    const attributes = { name: 'Safari', sessions };
+    client.create.mockResolvedValue(savedObject('b', attributes));
+    await expect(createSavedView(client, attributes)).resolves.toMatchObject(attributes);
+  });
+
   it('saves the view and returns it', async () => {
     client.create.mockResolvedValue(savedObject('new', { name: 'Safari', kuery: 'a: b' }));
 
@@ -158,6 +251,26 @@ describe('createSavedView', () => {
       updatedAt: UPDATED_AT,
     });
     expect(client.create).toHaveBeenCalledWith(SAVED_VIEW_TYPE, { name: 'Safari', kuery: 'a: b' });
+  });
+
+  it('keeps the experience filter beside the Sessions view, and gives it back inside it', async () => {
+    const stored = {
+      name: 'Frustrated in DE',
+      sessions: encode({ country: 'DE', version: 1 }),
+      sessionsExperience: 'frustrated' as const,
+    };
+    client.create.mockResolvedValue(savedObject('new', stored));
+    const attributes = {
+      name: 'Frustrated in DE',
+      sessions: encode({ country: 'DE', experience: 'frustrated', version: 1 }),
+    };
+
+    await expect(createSavedView(client, attributes)).resolves.toEqual({
+      id: 'new',
+      ...attributes,
+      updatedAt: UPDATED_AT,
+    });
+    expect(client.create).toHaveBeenCalledWith(SAVED_VIEW_TYPE, stored);
   });
 
   it('refuses a name another view has, whatever its case and spaces', async () => {
@@ -187,6 +300,14 @@ describe('createSavedView', () => {
 });
 
 describe('updateSavedView', () => {
+  it('does not overwrite a view from a different tab', async () => {
+    existing(['a', 'Safari']);
+    await expect(updateSavedView(client, 'a', { name: 'Safari', sessions })).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
   it('saves the view again under its id, in place of what it kept', async () => {
     existing(['a', 'checkout']);
     client.create.mockResolvedValue(savedObject('a', { name: 'checkout', kuery: 'a: b' }));

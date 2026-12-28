@@ -83,20 +83,19 @@ export const HeatmapLegendSettings = ({
   );
 };
 
-export const legendOptions: Array<{ id: string; value: 'auto' | 'show' | 'hide'; label: string }> =
-  [
-    {
-      id: `heatmap_legend_show`,
-      value: 'show',
-      label: i18n.translate('xpack.lens.heatmapChart.legendVisibility.show', {
-        defaultMessage: 'Show',
-      }),
-    },
-    {
-      id: `heatmap_legend_hide`,
-      value: 'hide',
-      label: i18n.translate('xpack.lens.heatmapChart.legendVisibility.hide', {
-        defaultMessage: 'Hide',
-      }),
-    },
-  ];
+const legendOptions: Array<{ id: string; value: 'auto' | 'show' | 'hide'; label: string }> = [
+  {
+    id: `heatmap_legend_show`,
+    value: 'show',
+    label: i18n.translate('xpack.lens.heatmapChart.legendVisibility.show', {
+      defaultMessage: 'Show',
+    }),
+  },
+  {
+    id: `heatmap_legend_hide`,
+    value: 'hide',
+    label: i18n.translate('xpack.lens.heatmapChart.legendVisibility.hide', {
+      defaultMessage: 'Hide',
+    }),
+  },
+];

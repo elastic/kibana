@@ -16,13 +16,18 @@ import deepmerge from 'deepmerge';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { run } from '@kbn/dev-cli-runner';
 import type { Package } from '@kbn/repo-packages';
-import type { PackageManifestBaseFields } from '@kbn/repo-packages/modern/types';
+import type { KibanaPackageManifest } from '@kbn/repo-packages/modern/types';
 import { getPackages } from '@kbn/repo-packages';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 import { createFailError } from '@kbn/dev-cli-errors';
 
-import { KIBANA_JSONC_FILENAME, MOON_CONFIG_KEY_ORDER, MOON_CONST } from '../const';
+import {
+  KIBANA_JSONC_FILENAME,
+  MOON_CONFIG_KEY_ORDER,
+  MOON_CONST,
+  REGISTRY_PUBLISHER_TAGS,
+} from '../const';
 import type { MoonProjectConfig } from './moon_project_type';
 import { findNestedProjects } from './nested_projects';
 import {
@@ -162,7 +167,7 @@ const getGeneratedPreambleForProject = (projectId: string) =>
 function buildBaseProjectConfig(
   projectConfigTemplate: string,
   pkg: Package,
-  kibanaJsonc: PackageManifestBaseFields
+  kibanaJsonc: KibanaPackageManifest
 ): MoonProjectConfig {
   const projectConfig: MoonProjectConfig = parse(projectConfigTemplate) as any;
   const mainOwner = Array.isArray(kibanaJsonc.owner) ? kibanaJsonc.owner[0] : kibanaJsonc.owner;
@@ -188,12 +193,21 @@ function buildBaseProjectConfig(
         kibanaJsonc.devOnly ? MOON_CONST.TAG_DEV : MOON_CONST.TAG_PROD,
         `${MOON_CONST.TAG_GROUP}-${kibanaJsonc.group}`,
         kibanaJsonc.visibility,
+        ...registryPublisherTags(kibanaJsonc),
       ].filter(Boolean)
     ),
   ];
 
   return projectConfig;
 }
+
+const registryPublisherTags = (kibanaJsonc: KibanaPackageManifest): string[] => {
+  if (kibanaJsonc.type !== 'plugin') return [];
+  const { requiredPlugins = [], optionalPlugins = [] } = kibanaJsonc.plugin;
+  return [...requiredPlugins, ...optionalPlugins].flatMap((pluginId) =>
+    Object.hasOwn(REGISTRY_PUBLISHER_TAGS, pluginId) ? [REGISTRY_PUBLISHER_TAGS[pluginId]] : []
+  );
+};
 
 interface ApplyTsConfigParams {
   tsConfigPath: string;

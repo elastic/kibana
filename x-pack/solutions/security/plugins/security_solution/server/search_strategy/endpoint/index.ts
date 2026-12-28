@@ -10,7 +10,7 @@ import { omit } from 'lodash';
 import type { ISearchStrategy, PluginStart } from '@kbn/data-plugin/server';
 import { shimHitsTotal } from '@kbn/data-plugin/server';
 import { ENHANCED_ES_SEARCH_STRATEGY } from '@kbn/data-plugin/common';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import { shouldUseInternalSearchClient } from '../../endpoint/utils/cps_read_routing';
 import { NotFoundError, ENDPOINT_AUTHZ_ERROR_MESSAGE } from '../../endpoint/errors';
 import { fetchActionRequestById } from '../../endpoint/services/actions/utils/fetch_action_request_by_id';

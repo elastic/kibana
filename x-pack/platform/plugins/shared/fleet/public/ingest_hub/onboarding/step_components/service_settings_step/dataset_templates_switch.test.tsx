@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
-jest.mock('../../../..', () => {
+jest.mock('../../../../components/lazy_package_policy_input_var_field', () => {
   const MockField = ({
     varDef,
     value,
@@ -25,13 +25,20 @@ jest.mock('../../../..', () => {
       onChange={(e) => onChange(e.target.value)}
     />
   );
-  return {
-    LazyPackagePolicyInputVarField: MockField,
-    DataStreamTypeSelector: () => null,
-    NamespaceComboBox: () => null,
-    useGetDataStreams: () => ({ data: undefined }),
-  };
+  return { LazyPackagePolicyInputVarField: MockField };
 });
+jest.mock('../../../../components/data_stream_type_selector', () => ({
+  ...jest.requireActual('../../../../components/data_stream_type_selector'),
+  DataStreamTypeSelector: () => null,
+}));
+jest.mock('../../../../components/namespace_combo_box', () => ({
+  ...jest.requireActual('../../../../components/namespace_combo_box'),
+  NamespaceComboBox: () => null,
+}));
+jest.mock('../../../../hooks/use_request/data_stream', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/data_stream'),
+  useGetDataStreams: () => ({ data: undefined }),
+}));
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { DuplicateServiceModal } from './duplicate_service_modal';

@@ -28,7 +28,7 @@ export interface ChartInfo {
   query: Query | AggregateQuery;
 }
 
-export interface ChartLayerDescriptor {
+interface ChartLayerDescriptor {
   dataView?: DataView;
   layerId: string;
   layerType: string;

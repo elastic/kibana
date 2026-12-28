@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 import type { EuiPanelProps, IconType } from '@elastic/eui';
 import type { eventWithTime } from '@rrweb/types';
+import type { VideoReplayEvent } from './model/video_events';
 
 /** A single rrweb event as recorded in the browser. */
 export type ReplayEvent = eventWithTime;
@@ -172,17 +173,31 @@ export interface SessionReplayPlayerProps {
    * Defaults to `'none'`.
    */
   readonly borderRadius?: NonNullable<EuiPanelProps['borderRadius']>;
+  /**
+   * Plays and pauses when the viewer clicks the recording, and shows a translucent play or pause
+   * icon over it for one second. Playback started from the controls or the handle shows no icon.
+   * Defaults to `true`.
+   */
+  readonly togglePlaybackOnClick?: boolean;
   /** Throttled while playing; reported once for every pause, seek and end. */
   readonly onTimeUpdate?: (offsetMs: number, reason: ReplayTimeUpdateReason) => void;
   readonly 'data-test-subj'?: string;
 }
 
 /** What a thumbnail is drawn from; produced by `extractThumbnailSnapshot`. */
-export interface ReplayThumbnailSnapshot {
-  readonly viewport: { readonly width: number; readonly height: number };
-  /** The first full snapshot of the recording. */
-  readonly fullSnapshot: ReplayEvent;
-}
+export type ReplayThumbnailSnapshot =
+  | {
+      readonly viewport: { readonly width: number; readonly height: number };
+      /** The first full snapshot of an rrweb recording. */
+      readonly fullSnapshot: ReplayEvent;
+      readonly videoEvent?: undefined;
+    }
+  | {
+      readonly viewport: { readonly width: number; readonly height: number };
+      /** The first video segment of a mobile B2 MP4/H.264 recording. */
+      readonly videoEvent: VideoReplayEvent;
+      readonly fullSnapshot?: undefined;
+    };
 
 export interface SessionReplayThumbnailProps {
   /** Absent while the host has not loaded it, or when the recording has none; a placeholder shows. */

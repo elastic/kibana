@@ -14,12 +14,12 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { termQuery } from '@kbn/es-query';
 import type { JsonObject } from '@kbn/utility-types';
 import { z, lazySchema } from '@kbn/zod/v4';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
   BROWSER_TAB_ID,
   EVENT_REPLAY_EVENT,
   REPLAY_CHUNK_COUNT,
   REPLAY_CHUNK_INDEX,
-  REPLAY_INDEX,
   REPLAY_PACKED,
   REPLAY_SEGMENT_ID,
   REPLAY_SEQUENCE,
@@ -30,6 +30,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import type { SessionReplayEventsResponse } from '../../../common/sessions';
+import { sessionIdVariants } from '../../services/sessions/mobile_summary_queries';
 import { attributeString } from './event_fields';
 import { groupByEvent, isComplete, toEvent, toRecord } from './replay_events';
 import type { ReadEvent } from './replay_events';
@@ -55,8 +56,125 @@ export class InvalidReplayCursorError extends Error {
   }
 }
 
-/** Longest id a cursor carries; the ids of tabs and segments are generated and far shorter. */
-const CURSOR_ID_MAX_LENGTH = 256;
+/** Longest id a cursor or replay segment carries; generated ids are far shorter. */
+export const REPLAY_SEGMENT_ID_MAX_LENGTH = 256;
+const CURSOR_ID_MAX_LENGTH = REPLAY_SEGMENT_ID_MAX_LENGTH;
+
+/** Event type for rrweb `EventType.Custom`, used by mobile B2 MP4 video segment envelopes. */
+const CUSTOM_EVENT_TYPE = 5;
+const VIDEO_EVENT_TAG = 'video';
+const VIDEO_MP4_MIME = 'video/mp4';
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const BYTE_RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/i;
+
+/** Same-origin path serving raw MP4 bytes for one mobile replay video segment. */
+export const buildSessionReplayVideoUrl = ({
+  basePath,
+  serviceName,
+  sessionId,
+  segmentId,
+  sequence,
+  cluster,
+}: {
+  basePath: string;
+  serviceName: string;
+  sessionId: string;
+  segmentId: string;
+  sequence: number;
+  cluster?: string;
+}): string => {
+  const normalizedBase = basePath.endsWith('/') ? basePath.slice(0, -1) : basePath;
+  const path =
+    `${normalizedBase}/internal/digital_experience/applications/` +
+    `${encodeURIComponent(serviceName)}/sessions/${encodeURIComponent(sessionId)}` +
+    `/replay/video/${encodeURIComponent(segmentId)}/${sequence}`;
+  // Native <video> requests cannot send x-elastic-internal-origin; Kibana's router accepts and strips this query param.
+  const query = new URLSearchParams({ elasticInternalOrigin: 'true' });
+  if (cluster) {
+    query.set('cluster', cluster);
+  }
+  return `${path}?${query.toString()}`;
+};
+
+export type ParsedByteRange =
+  | { readonly kind: 'valid'; readonly start: number; readonly end: number }
+  | { readonly kind: 'unsatisfiable' };
+
+/**
+ * Parses a single HTTP `Range` byte-range header (RFC 9110 §14.1.2) against `totalLength`.
+ * Multi-range requests and malformed or out-of-bounds specs are treated as unsatisfiable (`416`).
+ */
+export const parseByteRange = (rangeHeader: string, totalLength: number): ParsedByteRange => {
+  if (totalLength <= 0) {
+    return { kind: 'unsatisfiable' };
+  }
+  const match = BYTE_RANGE_PATTERN.exec(rangeHeader.trim());
+  if (!match) {
+    return { kind: 'unsatisfiable' };
+  }
+  const [, startStr, endStr] = match;
+  if (startStr === '' && endStr === '') {
+    return { kind: 'unsatisfiable' };
+  }
+  if (startStr === '') {
+    const suffixLength = Number(endStr);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+      return { kind: 'unsatisfiable' };
+    }
+    const start = Math.max(totalLength - suffixLength, 0);
+    return { kind: 'valid', start, end: totalLength - 1 };
+  }
+  const start = Number(startStr);
+  if (!Number.isSafeInteger(start) || start < 0 || start >= totalLength) {
+    return { kind: 'unsatisfiable' };
+  }
+  if (endStr === '') {
+    return { kind: 'valid', start, end: totalLength - 1 };
+  }
+  const requestedEnd = Number(endStr);
+  if (!Number.isSafeInteger(requestedEnd) || requestedEnd < start) {
+    return { kind: 'unsatisfiable' };
+  }
+  return { kind: 'valid', start, end: Math.min(requestedEnd, totalLength - 1) };
+};
+
+const isJsonRecord = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const decodeVideoBase64 = (base64: string): Buffer | null => {
+  const normalized = base64.replace(/\s+/g, '');
+  if (normalized.length === 0 || normalized.length % 4 !== 0 || !BASE64_PATTERN.test(normalized)) {
+    return null;
+  }
+  const decoded = Buffer.from(normalized, 'base64');
+  return decoded.byteLength > 0 ? decoded : null;
+};
+
+/**
+ * Replaces inline base64 MP4 bytes on a stored mobile video event with a same-origin video URL so
+ * `/replay/events` stays lean and `<video>` loads from `'self'` without `blob:` CSP exceptions.
+ */
+const rewriteVideoEvent = (event: JsonObject, videoUrl: string): JsonObject => {
+  if (event.type !== CUSTOM_EVENT_TYPE || !isJsonRecord(event.data)) {
+    return event;
+  }
+  if (event.data.tag !== VIDEO_EVENT_TAG || !isJsonRecord(event.data.payload)) {
+    return event;
+  }
+  const { data: base64Data, url: _untrustedUrl, ...restPayload } = event.data.payload;
+  const hasValidVideoData =
+    typeof restPayload.mime === 'string' &&
+    restPayload.mime.toLowerCase() === VIDEO_MP4_MIME &&
+    typeof base64Data === 'string' &&
+    base64Data.trim().length > 0;
+  return {
+    ...event,
+    data: {
+      ...event.data,
+      payload: hasValidVideoData ? { ...restPayload, url: videoUrl } : restPayload,
+    },
+  };
+};
 
 /**
  * Where a page starts: the browser tab whose segments are played, and the sort values of the last
@@ -117,12 +235,13 @@ const REPLAY_FIELDS = [
 
 const searchReplay = async (
   client: ElasticsearchClient,
+  { replay }: DigitalExperienceIndices,
   size: number,
   query: QueryDslQueryContainer[],
   options: { fields: string[]; sort?: SortCombinations[]; searchAfter?: SortResults }
 ) => {
   const response = await client.search({
-    index: REPLAY_INDEX,
+    index: replay,
     ignore_unavailable: true,
     allow_no_indices: true,
     size,
@@ -134,10 +253,22 @@ const searchReplay = async (
     query: { bool: { filter: query } },
   });
   // An incomplete answer would look like the end of the recording or skip events, so it fails
-  // the page and the player retries it.
-  if (response._shards.failed > 0 || response.timed_out) {
+  // the page and the player retries it. A cluster the search skipped (`skip_unavailable`) is one:
+  // it answers with no hit and no failed shard, which the player would take for the end.
+  const unreachableClusters = Object.entries(response._clusters?.details ?? {})
+    .filter(([, { status }]) => status === 'skipped' || status === 'failed')
+    .map(([name]) => name);
+  if (
+    response._shards.failed > 0 ||
+    response.timed_out ||
+    (response._clusters?.skipped ?? 0) > 0 ||
+    (response._clusters?.failed ?? 0) > 0 ||
+    unreachableClusters.length > 0
+  ) {
     throw new Error(
-      `The replay search was incomplete: ${response._shards.failed} shard failure(s), timed out: ${response.timed_out}`
+      `The replay search was incomplete: ${response._shards.failed} shard failure(s), timed out: ${
+        response.timed_out
+      }, skipped or failed clusters: ${unreachableClusters.join(', ') || 'none'}`
     );
   }
   return response;
@@ -158,14 +289,35 @@ const replayEventFilter = (sessionFilter: QueryDslQueryContainer[]): QueryDslQue
  */
 const firstTabId = async (
   client: ElasticsearchClient,
+  indices: DigitalExperienceIndices,
   sessionFilter: QueryDslQueryContainer[]
 ): Promise<string | undefined> => {
-  const response = await searchReplay(client, 1, replayEventFilter(sessionFilter), {
+  const response = await searchReplay(client, indices, 1, replayEventFilter(sessionFilter), {
     fields: [attributeField(BROWSER_TAB_ID)],
   });
   const [hit] = response.hits.hits;
   return hit?.fields ? (attributeString(hit.fields, BROWSER_TAB_ID) ?? undefined) : undefined;
 };
+
+const sessionFilterOf = (serviceName: string, sessionId: string): QueryDslQueryContainer[] => [
+  // Mobile summaries lowercase session IDs while EDOT iOS keeps uppercase UUIDs on raw events.
+  { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants([sessionId]) } },
+  ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
+];
+
+/**
+ * The browser tab whose recording the player plays for a session, or `undefined` when the session
+ * has no recording to play. Anything drawn on the replay belongs to this tab.
+ */
+export const getReplayTabId = (
+  client: ElasticsearchClient,
+  {
+    serviceName,
+    sessionId,
+    indices,
+  }: { serviceName: string; sessionId: string; indices: DigitalExperienceIndices }
+): Promise<string | undefined> =>
+  firstTabId(client, indices, sessionFilterOf(serviceName, sessionId));
 
 /**
  * One page of the recording of a session: its rrweb events in recording order, of the first
@@ -180,17 +332,29 @@ export const getSessionReplayEvents = async (
     sessionId,
     cursor,
     logger,
-  }: { serviceName: string; sessionId: string; cursor?: string; logger?: Logger }
+    indices,
+    basePath = '',
+    cluster,
+  }: {
+    serviceName: string;
+    sessionId: string;
+    cursor?: string;
+    logger?: Logger;
+    /** The index expressions the recording is read from: a session's records are on one cluster. */
+    indices: DigitalExperienceIndices;
+    /** Resolved Kibana base path (server basePath + space prefix) for same-origin video URLs. */
+    basePath?: string;
+    /** Remote cluster query parameter to preserve on same-origin video URLs. */
+    cluster?: string;
+  }
 ): Promise<SessionReplayEventsResponse> => {
-  const sessionFilter = [
-    ...termQuery(SOURCE_SESSION_ID_FIELD, sessionId),
-    ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
-  ];
+  const sessionFilter = sessionFilterOf(serviceName, sessionId);
   const position = cursor ? decodeCursor(cursor) : undefined;
-  const tabId = position ? position.tabId : await firstTabId(client, sessionFilter);
+  const tabId = position ? position.tabId : await firstTabId(client, indices, sessionFilter);
 
   const response = await searchReplay(
     client,
+    indices,
     SESSION_REPLAY_PAGE_RECORDS,
     [
       ...replayEventFilter(sessionFilter),
@@ -219,7 +383,15 @@ export const getSessionReplayEvents = async (
     readGroups++;
     const read: ReadEvent | null = isComplete(group) ? toEvent(group) : null;
     if (read) {
-      events.push(read.event);
+      const videoUrl = buildSessionReplayVideoUrl({
+        basePath,
+        serviceName,
+        sessionId,
+        segmentId: group[0].segmentId,
+        sequence: group[0].sequence,
+        cluster,
+      });
+      events.push(rewriteVideoEvent(read.event, videoUrl));
       pageBytes += read.bytes;
     } else {
       skippedEvents++;
@@ -246,4 +418,71 @@ export const getSessionReplayEvents = async (
     events,
     nextCursor: hasMore && after ? encodeCursor({ tabId, after }) : undefined,
   };
+};
+
+/**
+ * Loads and decodes the raw MP4 bytes for a single mobile replay video segment, or returns `null`
+ * when the segment does not exist, is incomplete, or does not contain a valid `video/mp4` payload.
+ */
+export const getSessionReplayVideo = async (
+  client: ElasticsearchClient,
+  {
+    serviceName,
+    sessionId,
+    segmentId,
+    sequence,
+    indices,
+  }: {
+    serviceName: string;
+    sessionId: string;
+    segmentId: string;
+    sequence: number;
+    indices: DigitalExperienceIndices;
+  }
+): Promise<Buffer | null> => {
+  const response = await searchReplay(
+    client,
+    indices,
+    SESSION_REPLAY_PAGE_RECORDS,
+    [
+      ...replayEventFilter(sessionFilterOf(serviceName, sessionId)),
+      ...termQuery(attributeField(REPLAY_SEGMENT_ID), segmentId),
+      ...termQuery(attributeField(REPLAY_SEQUENCE), sequence),
+    ],
+    {
+      fields: REPLAY_FIELDS,
+      sort: [
+        {
+          [attributeField(REPLAY_CHUNK_INDEX)]: { order: 'asc', unmapped_type: 'long', missing: 0 },
+        },
+      ],
+    }
+  );
+  const groups = groupByEvent(response.hits.hits.flatMap((hit) => toRecord(hit) ?? []));
+  const matching = groups.find(
+    (group) => group[0].segmentId === segmentId && group[0].sequence === sequence
+  );
+  if (!matching || !isComplete(matching)) {
+    return null;
+  }
+  const read = toEvent(matching);
+  if (!read) {
+    return null;
+  }
+  const { event } = read;
+  if (event.type !== CUSTOM_EVENT_TYPE || !isJsonRecord(event.data)) {
+    return null;
+  }
+  if (event.data.tag !== VIDEO_EVENT_TAG || !isJsonRecord(event.data.payload)) {
+    return null;
+  }
+  const { mime, data } = event.data.payload;
+  if (
+    typeof mime !== 'string' ||
+    mime.toLowerCase() !== VIDEO_MP4_MIME ||
+    typeof data !== 'string'
+  ) {
+    return null;
+  }
+  return decodeVideoBase64(data);
 };

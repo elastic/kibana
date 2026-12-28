@@ -9,9 +9,13 @@
 // Source of truth for deployment mechanism, signal types, auth, and required config per AWS service.
 // Drives the Services UI badges and Deployment UI stack composition in the AWS onboarding flow.
 
-import type { PackageInfo, RegistryVarGroup, RegistryVarsEntry } from '../../../common';
-import { DATA_STREAM_DATASET_VAR, DATA_STREAM_TYPE_VAR } from '../../../common';
-import type { DeploymentMethod } from '../..';
+import type { PackageInfo, RegistryVarsEntry } from '../../../common/types/models/epm';
+import type { RegistryVarGroup } from '../../../common/types/models/package_spec';
+import {
+  DATA_STREAM_DATASET_VAR,
+  DATA_STREAM_TYPE_VAR,
+} from '../../../common/services/policy_template';
+import type { DeploymentMethod } from '../../../common/types/models/cloud_onboarding_deployment';
 
 export type SignalType = 'logs' | 'metrics';
 

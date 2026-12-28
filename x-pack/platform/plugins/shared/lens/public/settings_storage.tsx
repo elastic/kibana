@@ -7,11 +7,6 @@
 
 import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
-export interface LocalStorageLens {
-  indexPatternId?: string;
-  skipDeleteModal?: boolean;
-}
-
 export const LOCAL_STORAGE_LENS_KEY = 'lens-settings';
 
 export const readFromStorage = (storage: IStorageWrapper, key: string) => {

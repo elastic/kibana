@@ -38,6 +38,8 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     'data.aggregate': SAFE,
     'data.concat': SAFE,
     'data.parseJson': SAFE,
+    'data.parseXml': SAFE,
+    'data.parseYaml': SAFE,
     'data.regexExtract': SAFE,
     'data.regexReplace': SAFE,
     'data.stringifyJson': SAFE,
@@ -77,6 +79,7 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     'security.compareEndpointPolicies': SAFE,
     'security.getEndpointPolicyRolloutStatus': SAFE,
     'security.assessEndpointPolicyChange': SAFE,
+    'security.applyEndpointPolicyChange': DESTRUCTIVE,
   })
 );
 

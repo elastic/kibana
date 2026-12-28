@@ -139,6 +139,7 @@ export const buildCustomContentConfig = async ({
     movedQueries,
     existingTemplate: existing?.template || undefined,
     esqlVariables: queriesToSample.length ? await getEsqlVariables(queriesToSample) : undefined,
+    timeRange,
   });
 
   return { esqlQueries, template, height };

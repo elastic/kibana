@@ -5,4 +5,5 @@
  * 2.0.
  */
 
+export * from './constants';
 export * from './set_alert_assignees_route.gen';

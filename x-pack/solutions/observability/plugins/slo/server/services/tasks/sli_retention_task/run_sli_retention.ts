@@ -6,11 +6,9 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { chunk } from 'lodash';
-import { isAbortError } from '../../../utils/with_deadline';
-import { DATED_SLI_INDICES_BY_MAJOR_VERSION, planSliRetention } from './plan_sli_retention';
-
-const DELETE_CHUNK_SIZE = 50;
+import { deleteSliIndices } from '../sli_indices/delete_sli_indices';
+import { SLI_INDEX_PATTERNS } from '../sli_indices/sli_indices';
+import { planSliRetention } from './plan_sli_retention';
 
 interface Dependencies {
   esClient: ElasticsearchClient;
@@ -29,9 +27,7 @@ export const runSliRetention = async ({
 }: Dependencies): Promise<void> => {
   const { indices } = await esClient.indices.resolveIndex(
     {
-      name: [...DATED_SLI_INDICES_BY_MAJOR_VERSION.values()].map(
-        ({ indexPattern }) => indexPattern
-      ),
+      name: [...SLI_INDEX_PATTERNS],
       expand_wildcards: 'all',
     },
     { signal }
@@ -47,19 +43,5 @@ export const runSliRetention = async ({
     `Deleting ${toDelete.length} SLI indices older than the ${periodDays}-day retention period`
   );
 
-  for (const names of chunk(toDelete, DELETE_CHUNK_SIZE)) {
-    signal.throwIfAborted();
-    try {
-      await esClient.indices.delete({ index: names, ignore_unavailable: true }, { signal });
-    } catch (error) {
-      // Aborting the request does not cancel the deletion on the Elasticsearch side.
-      if (isAbortError(error)) {
-        logger.warn(
-          `SLI retention aborted while deleting [${names.join(', ')}]: these indices may be deleted`
-        );
-      }
-      throw error;
-    }
-    logger.info(`Deleted aged-out SLI indices: [${names.join(', ')}]`);
-  }
+  await deleteSliIndices({ esClient, logger, signal, indices: toDelete });
 };

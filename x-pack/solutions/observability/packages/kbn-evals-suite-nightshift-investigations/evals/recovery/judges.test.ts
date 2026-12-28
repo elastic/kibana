@@ -6,11 +6,13 @@
  */
 
 import { AbortError } from 'p-retry';
+import { throwError } from 'rxjs';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { EvalConnector } from '@kbn/evals';
 import type { InvestigationTaskOutput } from '../investigation/types';
 import { CAUSAL_STRATEGY_IDS } from '@kbn/nightshift-investigation-evaluators';
+import { streamedToolCall } from '../investigation/judges/streamed_tool_call.mock';
 import { createRecoveryEvaluators } from './judges';
 
 const output: InvestigationTaskOutput = {
@@ -33,9 +35,7 @@ const output: InvestigationTaskOutput = {
 const input = { question: 'An alert fired.', prior_response: 'Hypothesis A: a bad deploy.' };
 
 const createDeps = (judgeOutput: unknown) => {
-  const prompt = jest
-    .fn()
-    .mockResolvedValue({ toolCalls: [{ function: { arguments: judgeOutput } }] });
+  const prompt = jest.fn().mockImplementation(() => streamedToolCall(judgeOutput));
   return {
     prompt,
     deps: {
@@ -131,7 +131,7 @@ describe('judge failures', () => {
   it('returns n/a instead of failing the experiment when the judge call throws', async () => {
     const { prompt, deps } = createDeps({});
     // An abort skips the judge call's retry backoff.
-    prompt.mockRejectedValue(new AbortError('model unavailable'));
+    prompt.mockImplementation(() => throwError(() => new AbortError('model unavailable')));
 
     for (const evaluator of createRecoveryEvaluators(deps)) {
       const result = await run(evaluator);

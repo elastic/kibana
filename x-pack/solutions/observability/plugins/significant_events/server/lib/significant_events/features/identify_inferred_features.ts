@@ -6,6 +6,11 @@
  */
 
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import {
+  AgentExecutionErrorCode,
+  isAgentExecutionError,
+  isRequestAbortedError,
+} from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
@@ -29,7 +34,11 @@ import {
   toFeatureSummary,
   toFeatureProjection,
 } from './reconcile_features';
-import { executeFeatureIdentificationAgent } from './identify_features_via_agent';
+import {
+  executeFeatureIdentificationAgent,
+  FeatureIdentificationAgentError,
+} from './identify_features_via_agent';
+import type { KnowledgeIndicatorFeaturesIdentificationFailureCode } from '../../telemetry/ebt';
 import { FeatureNotEnabledError } from '../../errors/feature_not_enabled_error';
 
 export { findSimilarFeatures } from './feature_similarity_search';
@@ -167,6 +176,7 @@ export interface FeaturesIdentifiedTelemetry {
   has_filtered_documents: boolean;
   duration_ms: number;
   state: 'success' | 'failure' | 'canceled';
+  error_code?: KnowledgeIndicatorFeaturesIdentificationFailureCode;
   features_new: number;
   features_updated: number;
   features_remapped: number;
@@ -190,11 +200,33 @@ export interface TelemetryContext {
   has_filtered_documents: boolean;
 }
 
+type FeatureIdentificationFailureCode = Exclude<
+  KnowledgeIndicatorFeaturesIdentificationFailureCode,
+  'aborted'
+>;
+
+export const isFeatureIdentificationCanceled = (error: unknown, signal: AbortSignal): boolean =>
+  signal.aborted || isRequestAbortedError(error);
+
+// Agent Builder rewraps a provider error that carries an HTTP status as connector_error.
+const isConnectorError = (error: unknown): boolean =>
+  isAgentExecutionError(error) && error.meta.errCode === AgentExecutionErrorCode.connectorError;
+
+export const toFeatureIdentificationFailureCode = (
+  error: unknown
+): FeatureIdentificationFailureCode => {
+  if (error instanceof FeatureIdentificationAgentError) {
+    return error.reason;
+  }
+  return isConnectorError(error) ? 'connector_error' : 'internal_error';
+};
+
 export function buildTelemetry(
   ctx: TelemetryContext,
   durationMs: number,
   outcome:
-    | { state: 'failure' | 'canceled' }
+    | { state: 'canceled' }
+    | { state: 'failure'; errorCode: FeatureIdentificationFailureCode }
     | {
         state: 'success';
         tokensUsed: ChatCompletionTokenCount;
@@ -210,6 +242,7 @@ export function buildTelemetry(
       ...ctx,
       duration_ms: durationMs,
       state: outcome.state,
+      error_code: outcome.state === 'canceled' ? 'aborted' : outcome.errorCode,
       features_new: 0,
       features_updated: 0,
       features_remapped: 0,
@@ -269,7 +302,7 @@ interface InferredIterationResult {
   filtersCapped: boolean;
   hasFilteredDocuments: boolean;
   outcome:
-    | { state: 'failure' }
+    | { state: 'failure'; errorCode: FeatureIdentificationFailureCode }
     | {
         state: 'success';
         tokensUsed: ChatCompletionTokenCount;
@@ -346,7 +379,7 @@ async function runInferredIteration({
     ignoredFeatures = result.ignoredFeatures;
     tokensUsed = result.tokensUsed;
   } catch (error) {
-    if (signal.aborted) {
+    if (isFeatureIdentificationCanceled(error, signal)) {
       throw error;
     }
     const errorMsg = error instanceof Error ? error.message : String(error);
@@ -357,7 +390,7 @@ async function runInferredIteration({
       totalFilters,
       filtersCapped,
       hasFilteredDocuments,
-      outcome: { state: 'failure' },
+      outcome: { state: 'failure', errorCode: toFeatureIdentificationFailureCode(error) },
     };
   }
 
@@ -501,7 +534,7 @@ export async function identifyInferredFeatures({
       updatedFeatures: [],
     };
 
-    trackFeaturesIdentified?.(buildTelemetry(telemetryCtx, durationMs, { state: 'failure' }));
+    trackFeaturesIdentified?.(buildTelemetry(telemetryCtx, durationMs, outcome));
 
     return {
       hasDocuments: true,

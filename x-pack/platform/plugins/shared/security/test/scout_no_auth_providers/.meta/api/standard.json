@@ -1,0 +1,34 @@
+{
+  "sha1": "9bbf3de31139c4a859a2a7c36d8d9c32b632da56",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "15e951f28d6a921-ed7fdef7add4f1a",
+      "title": "HTTP authentication without providers fail request without authorization request header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_no_auth_providers/api/tests/http_no_auth_providers.spec.ts",
+        "line": 21,
+        "column": 11
+      }
+    },
+    {
+      "id": "15e951f28d6a921-cdaaed7776528a3",
+      "title": "HTTP authentication without providers accept request with authorization request header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_no_auth_providers/api/tests/http_no_auth_providers.spec.ts",
+        "line": 26,
+        "column": 23
+      }
+    }
+  ]
+}

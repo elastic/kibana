@@ -18,6 +18,7 @@ const { MANAGEMENT_API } = testData;
 const BATCH_SIZE = 1_000;
 const TOTAL_OBJECTS = 12_000;
 const CONCURRENCY = 3;
+const TITLE_PREFIX = 'scrollcountlarge';
 
 // Generous timeout: 4 concurrent-batch rounds at worst-case ~60 s each = ~240 s.
 const HOOK_TIMEOUT = 300_000;
@@ -29,7 +30,7 @@ function generateVisualizationNdjson(startIdx: number, endIdx: number): string {
       type: 'visualization',
       id: `test-vis-${idx}`,
       attributes: {
-        title: `My visualization (${idx})`,
+        title: `${TITLE_PREFIX} visualization (${idx})`,
         uiStateJSON: '{}',
         visState: '{}',
       },
@@ -86,7 +87,7 @@ apiTest.describe('scroll_count - more than 10k objects', { tag: tags.deploymentA
   apiTest('returns the correct count for each included types', async ({ apiClient }) => {
     const response = await apiClient.post(MANAGEMENT_API.SCROLL_COUNT, {
       headers: { ...adminCredentials.apiKeyHeader, ...testData.COMMON_HEADERS },
-      body: { typesToInclude: ['visualization'] },
+      body: { typesToInclude: ['visualization'], searchString: TITLE_PREFIX },
     });
 
     expect(response).toHaveStatusCode(200);

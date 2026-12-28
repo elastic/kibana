@@ -15,6 +15,7 @@ import type { Stored } from '../types';
 export interface WorkflowMigrationAdapters {
   migrations: IndexPatternAdapter;
   workflows: IndexPatternAdapter;
+  resources: IndexPatternAdapter;
 }
 
 export type WorkflowMigrationAdapterId = keyof WorkflowMigrationAdapters;

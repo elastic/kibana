@@ -86,6 +86,7 @@ const setup = (
     getActions: () => ({ getActionsClientWithRequestInSpace }) as never,
     getIsomerRuntime: getTestIsomerRuntime,
     getRoutingClient,
+    getAutomationsSoClient: jest.fn(),
     getTriggerEmitter: () => emitter,
   });
   const controller = new AbortController();

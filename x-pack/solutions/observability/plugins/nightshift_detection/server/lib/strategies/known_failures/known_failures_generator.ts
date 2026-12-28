@@ -6,13 +6,17 @@
  */
 
 import { uniq } from 'lodash';
+import type { Feature } from '@kbn/significant-events-schema';
+import { getErrorMessage } from '../../errors/get_error_message';
+import { toSingleLine } from '../../errors/to_single_line';
 import type {
   DetectionSignalGenerator,
   DetectionSignalReading,
   GenerateResult,
   GeneratorContext,
 } from '../types';
-import { KNOWN_FAILURES_SETTINGS } from './constants';
+import { fillSeries } from './backfill_series';
+import { KNOWN_FAILURES_SETTINGS, MAX_LOGGED_ERROR_LENGTH } from './constants';
 import { getRunWindow } from './known_failure_row';
 import { memoizeDataStart } from './read_data_start';
 import { readMeasuredFailures, type MeasuredKnownFailure } from './read_measured_failures';
@@ -21,8 +25,7 @@ import { findRises, type RiseAtMinute } from './rises';
 import { resolveEntity } from './resolve_entity';
 import { toRiseReading, toUnusualMinuteReading } from './to_reading';
 import { findUnusualMinutes, type UnusualMinute } from './unusual_minutes';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../../common/time';
 
 /** What the judgement found for one knowledge indicator. */
 interface JudgedKnownFailure extends MeasuredKnownFailure {
@@ -31,40 +34,92 @@ interface JudgedKnownFailure extends MeasuredKnownFailure {
 }
 
 /**
- * Judges what the Known failures rules measured in the window. A rule writes one row per run with
- * its knowledge indicator's newest per-minute counts, normal level, latest step or trend change and
- * earlier level. The generator reports each unusual minute, and a rise that still holds, as a
- * breached reading.
+ * Judges the knowledge indicators the Known failures rules count. The rules store per-minute counts
+ * in `.rule-events`; once a tick, one query rebuilds every indicator's six-hour series from them,
+ * and the generator measures each series' newest minutes, normal level, latest step or trend change
+ * and earlier level. It reports each unusual minute, and a rise that still holds, as a breached
+ * reading.
+ *
+ * After judging, it counts the minutes no rule run stored, a new series' window or the runs a rule
+ * missed, and stores them for the next tick: a series is never judged on counts the tick holds
+ * only in memory.
  */
 export class KnownFailuresGenerator implements DetectionSignalGenerator {
   public async generate(context: GeneratorContext): Promise<GenerateResult> {
-    const { measured, notes, truncated } = await readMeasuredFailures(context);
-    if (measured.length === 0) {
-      return { readings: [], notes, truncated };
-    }
+    const { measured, toFill, notes, truncated } = await readMeasuredFailures(context);
+    const readings = await readBreaches({ context, measured, notes });
+    await fillSeries({ context, toFill, notes });
+    return { readings, notes, truncated };
+  }
+}
 
-    const judged = await judgeMeasuredFailures({ context, measured, notes });
-    const breached = judged.filter(({ unusual, rises }) => unusual.length > 0 || rises.length > 0);
-    if (breached.length === 0) {
-      return { readings: [], notes, truncated };
-    }
+/** The breached readings of the measured knowledge indicators. */
+async function readBreaches({
+  context,
+  measured,
+  notes,
+}: {
+  context: GeneratorContext;
+  measured: MeasuredKnownFailure[];
+  /** Filled with what the judgement could not do. */
+  notes: string[];
+}): Promise<DetectionSignalReading[]> {
+  if (measured.length === 0) {
+    return [];
+  }
+  const judged = await judgeMeasuredFailures({ context, measured, notes });
+  const breached = judged.filter(({ unusual, rises }) => unusual.length > 0 || rises.length > 0);
+  if (breached.length === 0) {
+    return [];
+  }
 
-    // One read for every source with a breach, instead of one per breach.
-    const features = await context.knowledge.listFeatures({
+  const features = await readEntityFeatures({ context, breached, notes });
+  const sourceTitleById = new Map(context.sources.map(({ id, title }) => [id, title]));
+  return breached.flatMap((failure) =>
+    toReadings({
+      failure,
+      entity: resolveEntity({ knowledgeIndicator: failure.knowledgeIndicator, features }),
+      sourceTitle: sourceTitleById.get(failure.knowledgeIndicator.source_id),
+      cpsEnabled: context.cpsEnabled,
+    })
+  );
+}
+
+/**
+ * Reads the entity features of every source with a breach, in one read instead of one per breach.
+ * A failed read gives no features, so each signal falls back to its source as entity, and is noted
+ * and logged instead of failing the window. A cancelled tick still fails.
+ */
+async function readEntityFeatures({
+  context,
+  breached,
+  notes,
+}: {
+  context: GeneratorContext;
+  breached: JudgedKnownFailure[];
+  /** Filled with what the read could not do. */
+  notes: string[];
+}): Promise<Feature[]> {
+  const { knowledge, abortSignal, logger } = context;
+  try {
+    return await knowledge.listFeatures({
       sourceIds: uniq(breached.map(({ knowledgeIndicator }) => knowledgeIndicator.source_id)),
       types: ['entity'],
     });
-    const sourceTitleById = new Map(context.sources.map(({ id, title }) => [id, title]));
-    const readings = breached.flatMap((failure) =>
-      toReadings({
-        failure,
-        entity: resolveEntity({ knowledgeIndicator: failure.knowledgeIndicator, features }),
-        sourceTitle: sourceTitleById.get(failure.knowledgeIndicator.source_id),
-        cpsEnabled: context.cpsEnabled,
-      })
+  } catch (error) {
+    if (abortSignal.aborted) {
+      throw error;
+    }
+    // The raw error stays in the log: notes reach readers without Elasticsearch privileges.
+    logger.warn(
+      `Could not read the entity features, so Known failures signals use their source as entity: ${toSingleLine(
+        getErrorMessage(error)
+      ).slice(0, MAX_LOGGED_ERROR_LENGTH)}`
     );
-
-    return { readings, notes, truncated };
+    notes.push(
+      'could not read the entity features, so signals use their source as entity, see the Kibana server log'
+    );
+    return [];
   }
 }
 
@@ -159,9 +214,10 @@ function toReadings({
   sourceTitle?: string;
   cpsEnabled: boolean;
 }): DetectionSignalReading[] {
-  const { knowledgeIndicator, measurements, unusual, rises } = failure;
+  const { knowledgeIndicator, series, measurements, unusual, rises } = failure;
   const context = {
     knowledgeIndicator,
+    series,
     ruleId: measurements[0].rule_id,
     entity,
     sourceTitle,

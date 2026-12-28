@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AwsStaticKeyCredentials } from '../../..';
+import type { AwsStaticKeyCredentials } from '../../../components/cloud_connector/aws_connect_setup/aws_static_keys_form';
 import type {
   AgentBasedDeploymentState,
   AuthenticateAndDeployStepState,

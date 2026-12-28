@@ -62,6 +62,7 @@ const MetricsExperienceGridWrapper = (
       gaugeAggregation: metricsState.gaugeAggregation,
       histogramPercentile: metricsState.histogramPercentile,
       histogramVisualization: metricsState.histogramVisualization,
+      showExemplars: metricsState.showExemplars,
       dimensions: metricsState.dimensions,
       searchTerm: metricsState.searchTerm,
     }),
@@ -70,6 +71,7 @@ const MetricsExperienceGridWrapper = (
       metricsState.gaugeAggregation,
       metricsState.histogramPercentile,
       metricsState.histogramVisualization,
+      metricsState.showExemplars,
       metricsState.dimensions,
       metricsState.searchTerm,
     ]
@@ -120,8 +122,9 @@ const MetricsExperienceGridWrapper = (
       docLinks,
       logger: logger.get(METRICS_DATA_SOURCE_PROFILE_ID),
       featureFlags: core.featureFlags,
+      chrome: core.chrome,
     }),
-    [discoverShared, dataViews, notifications, docLinks, logger, core.featureFlags]
+    [discoverShared, dataViews, notifications, docLinks, logger, core.featureFlags, core.chrome]
   );
 
   return (

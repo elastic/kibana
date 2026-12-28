@@ -13,6 +13,7 @@ export { LifecycleTimelineTrack } from './lifecycle_timeline_track';
 export type { LifecycleTimelineTrackProps } from './lifecycle_timeline_track';
 export { LifecycleTimelineTicks } from './lifecycle_timeline_ticks';
 export type { LifecycleTimelineTicksProps } from './lifecycle_timeline_ticks';
+export { getPeriodFadeInCss, useGridColumnsTransitionCss } from './animations';
 export { getLifecycleTimelineLayout } from './get_lifecycle_timeline_layout';
 export type {
   LifecycleTimelineLayout,

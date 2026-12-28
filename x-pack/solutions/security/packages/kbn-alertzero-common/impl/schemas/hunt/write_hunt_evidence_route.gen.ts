@@ -71,6 +71,15 @@ export const WriteHuntEvidenceRequestBody = lazySchema(() =>
         .describe(
           "From the coordinator's `retryable_reasons`: the reasons of the gaps that kept the run retryable. A retryable run whose reasons all came from the environment (an unavailable index or catalog, a partial search, enrichment not finished) leaves the retry count as it was, even when it searched something new. Omit or send none to count every retryable run."
         ),
+      /**
+       * True when the hunt child stopped polling before the coordinator finished, so it has no result to record. The other result fields are then ignored and the attempt is recorded as `incomplete_retryable` with no hit and no technique ids. It still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.
+       */
+      gaveUp: z
+        .boolean()
+        .optional()
+        .describe(
+          'True when the hunt child stopped polling before the coordinator finished, so it has no result to record. The other result fields are then ignored and the attempt is recorded as `incomplete_retryable` with no hit and no technique ids. It still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.'
+        ),
     })
     .strict()
 );
@@ -88,6 +97,24 @@ export const WriteHuntEvidenceResponse = lazySchema(() =>
       .optional()
       .describe(
         "True when a retryable run was settled and stamped as hunted instead of left eligible for a later sweep, either because the report's coverage ledger could not hold every technique or because the report reached the retry bound."
+      ),
+    /**
+     * True when this run confirmed no hit but the report still carries a confirmed hit an earlier run recorded. A give-up that retires the report keeps that hit, so the hunt child reports it instead of a hit-free retirement.
+     */
+    keptHit: z
+      .boolean()
+      .optional()
+      .describe(
+        'True when this run confirmed no hit but the report still carries a confirmed hit an earlier run recorded. A give-up that retires the report keeps that hit, so the hunt child reports it instead of a hit-free retirement.'
+      ),
+    /**
+     * False when the write left the report as it was, either because the run had nothing to record or because a give-up hit a report an earlier run already settled. The hunt child then says nothing was recorded rather than that the attempt counts toward retiring the report.
+     */
+    recorded: z
+      .boolean()
+      .optional()
+      .describe(
+        'False when the write left the report as it was, either because the run had nothing to record or because a give-up hit a report an earlier run already settled. The hunt child then says nothing was recorded rather than that the attempt counts toward retiring the report.'
       ),
   })
 );

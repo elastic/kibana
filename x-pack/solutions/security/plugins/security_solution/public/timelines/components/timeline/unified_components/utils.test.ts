@@ -42,6 +42,8 @@ describe('utils', () => {
         },
         flattened: {
           _id: testTimelineData[0]._id,
+          '@timestamp': ['2018-11-05T19:03:25.937Z'],
+          'destination.bytes': ['123456'],
           timestamp: '2018-11-05T19:03:25.937Z',
           'host.name': ['apache'],
           'host.ip': ['192.168.0.1'],
@@ -61,6 +63,32 @@ describe('utils', () => {
           'geo.country_iso_code': ['xx'],
         },
       });
+    });
+
+    it('exposes requested column values that are not part of the ecs object to cell actions', () => {
+      // Columns outside the ecs field list (e.g. url.full) only come back in `data`. Cell actions
+      // such as "Filter For" read the value from `flattened`, so it must contain them. Otherwise the
+      // action builds `NOT url.full: exists` instead of `url.full: <value>`.
+      const { tableRows } = transformTimelineItemToUnifiedRows({
+        events: [
+          {
+            _id: 'event-1',
+            _index: 'logs-test',
+            ecs: { _id: 'event-1', host: { name: ['host-a'] } },
+            data: [
+              { field: 'host.name', value: ['host-a'] },
+              { field: 'url.full', value: ['https://example.test/p1'] },
+            ],
+          },
+        ],
+        dataView: new DataView({
+          spec: mockDataViewSpec,
+          fieldFormats: fieldFormatsMock,
+        }),
+      });
+
+      expect(tableRows[0].flattened['url.full']).toEqual(['https://example.test/p1']);
+      expect(tableRows[0].flattened['host.name']).toEqual(['host-a']);
     });
 
     it('should return correct table styles', () => {

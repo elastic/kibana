@@ -28,54 +28,107 @@ export type InvalidateApiKeysAsInternalUser = (
   ids: string[]
 ) => Promise<InvalidateApiKeysResult | null>;
 
-interface UnitComponents {
+interface UnitSources {
   sources?: Array<{ id?: string }>;
-  destinations?: Array<{ id?: string; type?: string }>;
 }
 
 /**
- * Creating a local Elasticsearch destination mints and records its key, then saves the unit that
- * adds the destination. The create modal runs both steps back to back, so the user can't pause
- * between them and the gap is one request. (Sources save the unit first and mint afterwards, so
- * their component is already stored.) A save from another tab or user inside that gap would
- * otherwise revoke the new key, and the destination would stop ingesting until its key is
- * regenerated. So a unit save leaves a key younger than this alone unless its component was on the
- * previously stored unit. The period only has to outlast that one request, so it is generous on
- * purpose. Keys of components that are never saved (a tab closed mid-request) are revoked by the
- * first save after it.
+ * A source key this young, whose source a save has never seen, may belong to another save that is
+ * adding the source. Generous on purpose, as it only has to outlast one request.
  */
 export const PENDING_API_KEY_GRACE_PERIOD_MS = 10 * 60 * 1000;
 
-const componentIds = (components: Array<{ id?: string }> | undefined): Set<string> =>
-  new Set((components ?? []).flatMap((component) => (component.id ? [component.id] : [])));
-
-const isApiKeyOfUnitComponent = (unit: UnitComponents): ((apiKey: UnitApiKey) => boolean) => {
-  const sourceIds = componentIds(unit.sources);
-  const destinationIds = componentIds(
-    unit.destinations?.filter(({ type }) => type === 'elasticsearch')
-  );
-  return ({ component_type: componentType, component_id: componentId }) =>
-    componentType === 'source' ? sourceIds.has(componentId) : destinationIds.has(componentId);
-};
+/**
+ * Collectors may still write with a destination key no save stored, or with one a save replaced,
+ * until a rollout or the republish task catches up. Keep it longer than the 30 minute republish
+ * interval.
+ */
+export const REPLACED_API_KEY_RETIREMENT_PERIOD_MS = 60 * 60 * 1000;
 
 /**
- * Selects stored keys whose source or destination is not on `unit`. Kibana mints destination keys
- * only for local Elasticsearch destinations, so a destination that changed to another type counts
- * as removed. A key whose component was never on `previousUnit` may belong to a component that a
- * concurrent save is about to add, so it is selected only after the grace period.
+ * The id of an encoded API key, which is base64 of `id:api_key`. Never log the decoded text: it
+ * holds the secret.
  */
-export const isApiKeyOfRemovedComponent = (
-  unit: UnitComponents,
-  { previousUnit = {}, now = Date.now() }: { previousUnit?: UnitComponents; now?: number } = {}
-): ((apiKey: UnitApiKey) => boolean) => {
-  const isOnUnit = isApiKeyOfUnitComponent(unit);
-  const wasOnPreviousUnit = isApiKeyOfUnitComponent(previousUnit);
-  return (apiKey) =>
-    !isOnUnit(apiKey) &&
-    // A really removed component loses its key at once. Otherwise wait out the grace period,
-    // treating an unparseable `created_at` as expired so the key is not kept forever.
-    (wasOnPreviousUnit(apiKey) ||
-      !(now - Date.parse(apiKey.created_at) < PENDING_API_KEY_GRACE_PERIOD_MS));
+export const getEncodedApiKeyId = (encoded: string): string | undefined => {
+  const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+  const separator = decoded.indexOf(':');
+  return separator > 0 ? decoded.slice(0, separator) : undefined;
+};
+
+/** The ids of the encoded API keys among `secrets`. */
+export const getSecretApiKeyIds = (secrets: Record<string, string>): Set<string> =>
+  new Set(
+    Object.values(secrets).flatMap((secret) => {
+      const keyId = getEncodedApiKeyId(secret);
+      return keyId === undefined ? [] : [keyId];
+    })
+  );
+
+const sourceIdsOf = (unit: UnitSources): Set<string> =>
+  new Set((unit.sources ?? []).flatMap((source) => (source.id ? [source.id] : [])));
+
+/**
+ * Selects the registered keys the saved unit does not use, by the secrets it holds rather than by
+ * component, so a key a secret still holds is never selected.
+ */
+export const isApiKeyNoLongerInUse = (
+  unit: UnitSources,
+  {
+    previousUnit = {},
+    keyIdsInUse,
+    previousKeyIds,
+    now = Date.now(),
+  }: {
+    previousUnit?: UnitSources;
+    /** The key ids of the secrets the save wrote. */
+    keyIdsInUse: ReadonlySet<string>;
+    /** The key ids of the secrets stored before it. */
+    previousKeyIds: ReadonlySet<string>;
+    now?: number;
+  }
+): ((apiKey: UnitApiKey, registry: readonly UnitApiKey[]) => boolean) => {
+  const sourceIds = sourceIdsOf(unit);
+  const previousSourceIds = sourceIdsOf(previousUnit);
+  // An unparseable `created_at` counts as old, so the key is not kept forever.
+  const isYoungerThan = ({ created_at: createdAt }: UnitApiKey, period: number) =>
+    now - Date.parse(createdAt) < period;
+  // False when either date is unparseable.
+  const isAtLeastAsNew = (other: UnitApiKey, apiKey: UnitApiKey) =>
+    Date.parse(other.created_at) >= Date.parse(apiKey.created_at);
+  return (apiKey, registry) => {
+    const { key_id: keyId, component_type: componentType, component_id: componentId } = apiKey;
+    if (keyIdsInUse.has(keyId)) {
+      return false;
+    }
+    if (componentType === 'source') {
+      return (
+        !sourceIds.has(componentId) &&
+        (previousSourceIds.has(componentId) ||
+          !isYoungerThan(apiKey, PENDING_API_KEY_GRACE_PERIOD_MS))
+      );
+    }
+    const keysOfDestination = registry.filter(
+      (other) => other.component_type === 'destination' && other.component_id === componentId
+    );
+    if (
+      keysOfDestination.some(
+        (other) =>
+          keyIdsInUse.has(other.key_id) &&
+          isYoungerThan(other, REPLACED_API_KEY_RETIREMENT_PERIOD_MS)
+      )
+    ) {
+      return false;
+    }
+    // A removed, retyped or replaced destination's key was held by the previous secrets. A key
+    // older than one they held was replaced before. A save still holding it is refused at its write.
+    return (
+      previousKeyIds.has(keyId) ||
+      keysOfDestination.some(
+        (other) => previousKeyIds.has(other.key_id) && isAtLeastAsNew(other, apiKey)
+      ) ||
+      !isYoungerThan(apiKey, REPLACED_API_KEY_RETIREMENT_PERIOD_MS)
+    );
+  };
 };
 
 /**

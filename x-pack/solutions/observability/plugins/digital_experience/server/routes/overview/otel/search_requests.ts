@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import { termQuery, termsQuery } from '@kbn/es-query';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { percentileOf } from '../../../lib/helpers/aggregations';
 import type { HistogramParams } from '../../../lib/helpers/time_series';
 import { dateHistogram } from '../../../lib/helpers/time_series';
@@ -19,7 +20,6 @@ import {
   EVENT_NAVIGATION_TIMING,
   EVENT_WEB_VITAL,
   NAVIGATION_TIMING_LOAD_EVENT_END,
-  OTEL_LOGS_INDEX,
 } from '../../../../common/otel_data';
 import {
   browserDocuments,
@@ -48,10 +48,18 @@ export interface OverviewSearchParams {
   percentile?: OverviewPercentile;
   /** Only the documents this query (the Overview's KQL, as a query) matches. */
   kuery?: estypes.QueryDslQueryContainer;
+  /** The application's Apdex target T in milliseconds, which the trend's sessions are rated with. */
+  apdexThresholdMs: number;
   /** The buckets of the trend. */
   histogram: HistogramParams;
   /** Whether to aggregate the web vitals, which the session summaries can give instead. */
   withWebVitals?: boolean;
+  /** Only buckets the summaries could not answer; omitted for an events-only trend. */
+  eventRanges?: estypes.QueryDslQueryContainer[];
+  /** Session summaries can supply all listed filter options except page URLs. */
+  onlyPageOptions?: boolean;
+  /** The index expressions the logs are read from: this cluster's and the remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /**
@@ -75,8 +83,11 @@ export const logsSearch = ({
   kuery,
   histogram,
   withWebVitals = true,
+  eventRanges,
+  onlyPageOptions,
+  indices,
 }: OverviewSearchParams): estypes.SearchRequest => ({
-  ...otelSearchDefaults(OTEL_LOGS_INDEX),
+  ...otelSearchDefaults(indices.logs),
   runtime_mappings: { ...filterRuntimeMappings(), ...sessionWeightRuntimeMappings() },
   query: {
     bool: {
@@ -84,9 +95,14 @@ export const logsSearch = ({
         ...browserDocuments(start, end),
         ...serviceDocuments(serviceName),
         ...(kuery ? [kuery] : []),
-        // The events the metrics count, and the JS errors, which no metric here counts but whose
-        // environments the picker still lists, e.g. under a KQL query that keeps only them.
-        ...termsQuery(OTEL_EVENT_NAME, [EVENT_NAVIGATION_TIMING, EVENT_WEB_VITAL, EVENT_EXCEPTION]),
+        // Exceptions only contribute environments when the picker reads events.
+        ...(onlyPageOptions && !withWebVitals
+          ? termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION_TIMING)
+          : termsQuery(OTEL_EVENT_NAME, [
+              EVENT_NAVIGATION_TIMING,
+              EVENT_WEB_VITAL,
+              EVENT_EXCEPTION,
+            ])),
       ],
     },
   },
@@ -101,6 +117,9 @@ export const logsSearch = ({
               filter: [
                 ...termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION_TIMING),
                 ...pageLoadFilters(filters),
+                ...(eventRanges
+                  ? [eventRanges.length ? { bool: { should: eventRanges } } : { match_none: {} }]
+                  : []),
               ],
             },
           },
@@ -131,6 +150,6 @@ export const logsSearch = ({
       },
       documentFilters(filters)
     ),
-    ...filterOptionsAggs(filters, environment),
+    ...filterOptionsAggs(filters, environment, onlyPageOptions ? ['pageUrl'] : undefined),
   },
 });

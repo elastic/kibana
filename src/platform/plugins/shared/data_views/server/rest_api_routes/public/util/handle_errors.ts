@@ -9,7 +9,7 @@
 
 import type Boom from '@hapi/boom';
 import type { RequestHandler, RouteMethod, RequestHandlerContext } from '@kbn/core/server';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import type { ErrorIndexPatternNotFound } from '../../../error';
 
 interface ErrorResponseBody {

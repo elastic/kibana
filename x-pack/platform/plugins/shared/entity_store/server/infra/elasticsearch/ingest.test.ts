@@ -62,6 +62,28 @@ describe('ingestEntities', () => {
     expect(outcome).toEqual({ created: 2, updated: 1, noop: 1 });
   });
 
+  it('refreshes the target index after the bulk only when refresh is true', async () => {
+    const impl = mockHelpersBulk([], ['created']);
+
+    await ingestEntities({
+      esClient,
+      esqlResponse: makeEsqlResponse(1),
+      targetIndex: TARGET_INDEX,
+      logger,
+      refresh: false,
+    });
+    await ingestEntities({
+      esClient,
+      esqlResponse: makeEsqlResponse(1),
+      targetIndex: TARGET_INDEX,
+      logger,
+      refresh: true,
+    });
+
+    expect(impl.mock.calls[0][0].refreshOnCompletion).toBe(false);
+    expect(impl.mock.calls[1][0].refreshOnCompletion).toBe(TARGET_INDEX);
+  });
+
   it('accounts for every row sent: created + updated + noop + dropped', async () => {
     const onDropped = jest.fn();
     const rowCount = 5;

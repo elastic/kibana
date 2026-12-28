@@ -24,6 +24,7 @@
     "@kbn/nightshift-shared",
     "@kbn/agentic-investigations-plugin",
     "@kbn/significant-events-schema",
+    "@kbn/sse-utils-client",
     "@kbn/workflows",
     "@kbn/zod",
     "@kbn/config",

@@ -35,6 +35,9 @@ export class ResponseConsolePage {
   readonly actionLogDateQuickMenuButton: Locator;
   readonly actionLogDatesButton: Locator;
   readonly dateQuickMenu: Locator;
+  readonly helpButton: Locator;
+  /** The side panel the header help button opens; not the output of the typed `help` command. */
+  readonly helpPanel: Locator;
   private readonly last7DaysOption: Locator;
 
   constructor(private readonly page: ScoutPage) {
@@ -64,6 +67,13 @@ export class ResponseConsolePage {
     this.actionLogDatesButton = this.actionLogFlyout.getByTestId('superDatePickerShowDatesButton');
     this.dateQuickMenu = page.testSubj.locator('superDatePickerQuickMenu');
     this.last7DaysOption = page.testSubj.locator(LAST_7_DAYS_TEST_SUBJ);
+    this.helpButton = page.testSubj.locator(`${CONSOLE_PREFIX}-header-helpButton`);
+    this.helpPanel = page.testSubj.locator(`${CONSOLE_PREFIX}-sidePanel`);
+  }
+
+  /** The help panel row of a command in the "Response actions" group, e.g. `kill-process`. */
+  helpPanelResponseAction(command: string): Locator {
+    return this.helpPanel.getByTestId(`${CONSOLE_PREFIX}-commandList-Responseactions-${command}`);
   }
 
   /** Host status line in the pending or success output of a submitted `command`. */
@@ -86,6 +96,11 @@ export class ResponseConsolePage {
 
   async submitCommand(): Promise<void> {
     await this.submitButton.click();
+  }
+
+  async openHelpPanel(): Promise<void> {
+    await this.helpButton.click();
+    await this.helpPanel.waitFor({ state: 'visible' });
   }
 
   async openActionLog(): Promise<void> {

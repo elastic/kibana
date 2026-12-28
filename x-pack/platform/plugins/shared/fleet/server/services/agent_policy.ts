@@ -172,6 +172,7 @@ import {
   getFullAgentPolicy,
   validateOutputForPolicy,
   validateRequiredVersions,
+  isAutomaticAgentUpgradesAvailable,
 } from './agent_policies';
 import { auditLoggingService } from './audit_logging';
 import { licenseService } from './license';
@@ -1240,6 +1241,9 @@ class AgentPolicyService {
       'monitoring_pprof_enabled',
       'monitoring_http',
       'monitoring_diagnostics',
+      'advanced_settings',
+      'keep_monitoring_alive',
+      'required_versions',
     ]);
     // Policies saved before the OpenTelemetry collector keys were denied may still hold them in
     // `overrides`: do not carry them into the new policy.
@@ -1251,6 +1255,14 @@ class AgentPolicyService {
         );
       }
       copiedAttributes.overrides = overrides;
+    }
+    // `create` rejects required_versions without the feature flag or an Enterprise license: drop
+    // them rather than failing the copy.
+    if (copiedAttributes.required_versions && !isAutomaticAgentUpgradesAvailable()) {
+      logger.warn(
+        `Not copying required_versions of agent policy [${id}]: automatic agent upgrades are not available`
+      );
+      delete copiedAttributes.required_versions;
     }
 
     const newAgentPolicy = await this.create(
@@ -1850,7 +1862,21 @@ class AgentPolicyService {
     }
 
     if (agentPolicy.is_preconfigured && !options?.force) {
-      await soClient
+      // The deletion record is Fleet bookkeeping (it stops setup from recreating a user-deleted
+      // preconfigured policy), not a user-owned object. Write it with the internal client, scoped to
+      // the caller's space, so a role authorized to delete the policy (e.g. Agent policies: All) does
+      // not also need generic saved-object write on this type.
+      const internalSoClient = appContextService.getInternalUserSOClientForSpaceId(
+        soClient.getCurrentNamespace()
+      );
+      // The internal client bypasses the security extension, so emit the audit event explicitly to
+      // keep the deletion-marker create caller-attributed.
+      auditLoggingService.writeCustomSoAuditLog({
+        action: 'create',
+        id: String(id),
+        savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+      });
+      await internalSoClient
         .create(PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE, {
           id: String(id),
         })
@@ -2399,7 +2425,10 @@ class AgentPolicyService {
     agentVersion: string,
     options?: { standalone: boolean; redactSecrets?: boolean }
   ): Promise<string | null> {
-    const fullAgentPolicy = await getFullAgentPolicy(soClient, id, options);
+    const fullAgentPolicy = await getFullAgentPolicy(soClient, id, {
+      ...options,
+      kubernetes: true,
+    });
     if (fullAgentPolicy) {
       const fullAgentConfigMap: FullAgentConfigMap = {
         apiVersion: 'v1',

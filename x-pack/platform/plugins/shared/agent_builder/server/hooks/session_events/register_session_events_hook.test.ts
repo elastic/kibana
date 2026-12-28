@@ -42,7 +42,8 @@ const createContext = (
   round,
   conversationId: CONVERSATION_ID,
   conversationAccess: 'readWrite',
-  agentConfiguration: { tools: [], ai_indices: ['elastic', 'team-notes'] },
+  agentConfiguration: { tools: [], ai_indices: ['elastic', 'team-notes', 'runbooks'] },
+  memoryWritableAiIndexIds: ['team-notes', 'runbooks'],
   ...overrides,
 });
 
@@ -114,7 +115,7 @@ describe('registerSessionEventsHook', () => {
     expect(saveEvents).toHaveBeenCalledTimes(1);
   });
 
-  it('saves the round as the request with the conversation and AI indices', async () => {
+  it('saves the round as the request, tagged with the AI indices the run can write memories to', async () => {
     const { handler, saveEvents, getSetting, getSessionMemoryClient } = setup();
     const context = createContext();
 
@@ -125,10 +126,25 @@ describe('registerSessionEventsHook', () => {
     expect(saveEvents).toHaveBeenCalledTimes(1);
     expect(saveEvents).toHaveBeenCalledWith({
       sessionId: CONVERSATION_ID,
-      aiIndexIds: ['elastic', 'team-notes'],
+      aiIndexIds: ['team-notes', 'runbooks'],
       events: roundToSessionEvents(round),
     });
   });
+
+  it.each([[[]], [undefined]])(
+    'saves the round untagged when the AI indices the run can write memories to are %p',
+    async (memoryWritableAiIndexIds) => {
+      const { handler, saveEvents } = setup();
+
+      await handler(createContext({ memoryWritableAiIndexIds }));
+
+      expect(saveEvents).toHaveBeenCalledWith({
+        sessionId: CONVERSATION_ID,
+        aiIndexIds: [],
+        events: roundToSessionEvents(round),
+      });
+    }
+  );
 
   it('saves a round of a conversation that is explicitly private', async () => {
     const { handler, saveEvents } = setup();

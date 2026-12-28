@@ -23,11 +23,9 @@
 
 import { useMemo } from 'react';
 import useSessionStorage from 'react-use/lib/useSessionStorage';
-import {
-  useGetEnrollmentAPIKeysQuery,
-  useGetAgentStatusQuery,
-  useBulkGetAgentPoliciesQuery,
-} from '../../../../..';
+import { useGetEnrollmentAPIKeysQuery } from '../../../../../hooks/use_request/enrollment_api_keys';
+import { useGetAgentStatusQuery } from '../../../../../hooks/use_request/agents';
+import { useBulkGetAgentPoliciesQuery } from '../../../../../hooks/use_request/agent_policy';
 import { getOnboardingSessionKey } from '../../../core/onboarding_session_storage';
 
 interface PersistedAuthStep {

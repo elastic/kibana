@@ -24,14 +24,17 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
   }),
 }));
 const mockUseOutputs = jest.fn();
-jest.mock('../../../..', () => ({
-  useOutputs: (...args: unknown[]) => mockUseOutputs(...args),
-  PackagePolicyOutputSelect: jest.requireActual(
-    '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_output_select'
-  ).PackagePolicyOutputSelect,
-  PackagePolicyConditionField: jest.requireActual(
-    '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_condition_field'
-  ).PackagePolicyConditionField,
+jest.mock(
+  '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/hooks',
+  () => ({
+    ...jest.requireActual(
+      '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/hooks'
+    ),
+    useOutputs: (...args: unknown[]) => mockUseOutputs(...args),
+  })
+);
+jest.mock('../../../../components/namespace_combo_box', () => ({
+  ...jest.requireActual('../../../../components/namespace_combo_box'),
   NamespaceComboBox: ({
     namespace,
     onNamespaceChange,

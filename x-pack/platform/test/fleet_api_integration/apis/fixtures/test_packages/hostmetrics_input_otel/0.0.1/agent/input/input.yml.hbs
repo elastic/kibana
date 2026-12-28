@@ -1,0 +1,10 @@
+receivers:
+  hostmetrics:
+    collection_interval: {{period}}
+    scrapers:
+      cpu:
+      memory:
+service:
+  pipelines:
+    metrics:
+      receivers: [hostmetrics]

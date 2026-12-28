@@ -22,6 +22,16 @@ export const STORE_COLUMNS = [
 
 export const JOINED_ROW_COLUMNS = [...SCORE_COLUMNS, 'entity.id', ...STORE_COLUMNS] as const;
 
+export const RESOLUTION_JOINED_ROW_COLUMNS = [
+  'alert_count',
+  'scores',
+  'risk_inputs',
+  'contributing_entities_raw',
+  'entity.id',
+  ...STORE_COLUMNS,
+  'entity.relationships.resolution.resolved_to',
+] as const;
+
 const RISK_INPUT =
   '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a","rule_name":"rule"}';
 
@@ -54,3 +64,25 @@ export const inStoreRow = (entityId: string, cells: RowCells = {}): unknown[] =>
 
 export const notInStoreRow = (entityId: string, cells: Pick<RowCells, 'sources'> = {}): unknown[] =>
   joinedRow(entityId, cells);
+
+interface TargetCells {
+  aliasId?: string;
+  inStore?: boolean;
+  criticality?: unknown;
+  resolvedTo?: unknown;
+}
+
+export const targetRow = (
+  targetId: string,
+  { aliasId = 'alias', inStore = true, ...cells }: TargetCells = {}
+): unknown[] => [
+  1,
+  0.5,
+  RISK_INPUT,
+  `${aliasId}|entity.relationships.resolution.resolved_to`,
+  targetId,
+  inStore ? STORE_DOCUMENT_TIMESTAMP : null,
+  cells.criticality ?? null,
+  null,
+  cells.resolvedTo ?? null,
+];

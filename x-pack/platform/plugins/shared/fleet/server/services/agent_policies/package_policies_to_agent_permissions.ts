@@ -42,15 +42,59 @@ import { PackagePolicyRequestError, PackagePolicyValidationError } from '../../e
 
 import type { FullAgentPolicyInput, PackagePolicy, TemplateAgentPolicyInput } from '../../types';
 import { pkgToPkgKey } from '../epm/registry';
-import { packagePolicyInputAllowsUndefinedDataStreamType } from '../../../common/services';
+import {
+  dataStreamDeclaresTypeVar,
+  packagePolicyInputAllowsUndefinedDataStreamType,
+  VALID_DATA_STREAM_TYPES,
+} from '../../../common/services';
 
 import { extractSignalTypesFromPipelines } from './otel_collector';
 import { getEffectiveOtelStreamDataset } from './get_effective_otel_stream_dataset';
 import { getRoleDescriptorNames } from './role_descriptor_name';
+import { getDataStreamAllowedIndexPrivileges } from './data_stream_index_privileges';
 
 export const DEFAULT_CLUSTER_PERMISSIONS = ['monitor'];
 
 export const PACKAGE_POLICY_ALLOWED_CLUSTER_PRIVILEGES = new Set(['monitor']);
+
+// Values the data_stream.type var documents. A type outside this list is only
+// accepted when it is the manifest type of the data stream (e.g. `profiles`).
+const DATA_STREAM_TYPE_VAR_ALLOWED_VALUES = ['logs', 'metrics', 'traces', 'synthetics'];
+
+// Index privileges from the package manifest, filtered through the data stream
+// allow list.
+function filterDataStreamIndexPrivileges(indices?: string[]): string[] | undefined {
+  if (!indices?.length) {
+    return undefined;
+  }
+  const allowed = getDataStreamAllowedIndexPrivileges();
+  const valid = indices.filter((privilege) => allowed.has(privilege));
+  return valid.length ? valid : undefined;
+}
+
+const INDEX_PATTERN_CHARACTERS = /[*?]/;
+
+// A dataset used verbatim in an index name must not be a pattern: no `*` or `?`, and
+// no leading `.` or `/`. Compiled stream datasets come from parsed YAML, so non-string
+// scalars (e.g. numbers) are checked in their string form.
+function isConcreteDataset(value: unknown): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  const dataset = String(value);
+  return (
+    dataset.length > 0 &&
+    !INDEX_PATTERN_CHARACTERS.test(dataset) &&
+    !dataset.startsWith('.') &&
+    !dataset.startsWith('/')
+  );
+}
+
+// A namespace used verbatim in an index name must not contain `*` or `?`. It is the last
+// part of the index name, so a leading `.` (valid in a namespace) is literal.
+function isConcreteNamespace(value: string | undefined): boolean {
+  return !!value && !INDEX_PATTERN_CHARACTERS.test(value);
+}
 
 export const UNIVERSAL_PROFILING_PERMISSIONS = [
   'auto_configure',
@@ -271,26 +315,93 @@ export function storedPackagePoliciesToAgentPermissions(
                     ? getEffectiveOtelStreamDataset(stream)
                     : (stream.compiled_stream?.data_stream?.dataset ?? stream.data_stream.dataset);
 
-                  // Look up dataset_is_prefix from the registry data stream definition —
-                  // it is not stored on the policy stream's data_stream object.
+                  // Look up the registry data stream by dataset. Its type, dynamic
+                  // flags and index privileges (not dataset_is_prefix alone) are the
+                  // source of truth below, so the generated output permissions follow
+                  // the package manifest rather than the stored stream values.
                   const registryDs = dataStreams.find(
-                    (rds) =>
-                      rds.type === stream.data_stream.type &&
-                      rds.dataset === stream.data_stream.dataset
+                    (rds) => rds.dataset === stream.data_stream.dataset
                   );
                   const datasetIsPrefix = registryDs?.dataset_is_prefix;
 
+                  // Resolve the stream type from the data_stream.type var, then the
+                  // manifest, and only then the stored type. The var is only honoured
+                  // when the manifest data stream declares it (input packages). The
+                  // manifest type may be any supported data stream type; a type coming
+                  // from the var or the stored stream is limited to the values the var
+                  // documents, unless it matches the manifest type. Anything else is
+                  // skipped with a warning.
+                  const typeVar =
+                    registryDs && dataStreamDeclaresTypeVar(registryDs)
+                      ? (stream.vars?.[DATA_STREAM_TYPE_VAR_NAME]?.value as string | undefined)
+                      : undefined;
+                  const manifestType = registryDs?.type;
+                  const resolvedType = typeVar || manifestType || stream.data_stream.type;
+                  const allowedTypes: readonly string[] =
+                    manifestType && resolvedType === manifestType
+                      ? VALID_DATA_STREAM_TYPES
+                      : DATA_STREAM_TYPE_VAR_ALLOWED_VALUES;
+                  if (!resolvedType || !allowedTypes.includes(resolvedType)) {
+                    appContextService
+                      .getLogger()
+                      ?.warn(
+                        `Skipping data stream with unsupported type "${resolvedType}" in package "${pkg.name}" while building agent output permissions`
+                      );
+                    return;
+                  }
+
+                  // The agent config writes to the declared type var, or else the stored type.
+                  // Flag a type there that differs from the one the output permissions are
+                  // built for.
+                  const agentConfigType = typeVar || stream.data_stream.type;
+                  if (agentConfigType && agentConfigType !== resolvedType) {
+                    appContextService
+                      .getLogger()
+                      ?.warn(
+                        `Stream "${stream.id}" in package policy "${packagePolicy.id}" has data_stream.type "${agentConfigType}", but its agent output permissions are built for "${resolvedType}" from package "${pkg.name}"`
+                      );
+                  }
+
+                  const manifestEs = registryDs?.elasticsearch;
+                  // Dynamic dataset/namespace flags come from the manifest data stream on
+                  // every path, OTel included. Policies compiled by Fleet copy these flags
+                  // from the same manifest data stream, so the result is unchanged for them.
+                  const dynamicDataset = manifestEs?.dynamic_dataset;
+                  const dynamicNamespace = manifestEs?.dynamic_namespace;
+
+                  // The dataset is used verbatim in the index name unless the manifest
+                  // marks it dynamic, so it must not be a pattern.
+                  if (!dynamicDataset && !isConcreteDataset(rawDataset)) {
+                    appContextService
+                      .getLogger()
+                      ?.warn(
+                        `Skipping data stream with unsupported dataset "${rawDataset}" in package "${pkg.name}" while building agent output permissions`
+                      );
+                    return;
+                  }
+
                   const ds: DataStreamMeta = {
-                    type: effectiveStreamType,
+                    type: resolvedType,
                     dataset: applyOtelDatasetSuffixIfNeeded(rawDataset, {
                       isOtelInput,
-                      dynamicDataset: stream.data_stream.elasticsearch?.dynamic_dataset,
+                      dynamicDataset,
                       datasetIsPrefix,
                     }),
                   };
 
-                  if (stream.data_stream.elasticsearch) {
-                    ds.elasticsearch = stream.data_stream.elasticsearch;
+                  // Index privileges come from the manifest, filtered through the
+                  // data-stream allow list.
+                  const indexPrivileges = filterDataStreamIndexPrivileges(
+                    manifestEs?.privileges?.indices
+                  );
+                  if (dynamicDataset || dynamicNamespace || indexPrivileges?.length) {
+                    ds.elasticsearch = {
+                      ...(dynamicDataset ? { dynamic_dataset: dynamicDataset } : {}),
+                      ...(dynamicNamespace ? { dynamic_namespace: dynamicNamespace } : {}),
+                      ...(indexPrivileges?.length
+                        ? { privileges: { indices: indexPrivileges } }
+                        : {}),
+                    };
                   }
 
                   if (datasetIsPrefix) {
@@ -299,14 +410,13 @@ export function storedPackagePoliciesToAgentPermissions(
 
                   dataStreams_.push(ds);
 
-                  if (isOtelInput && stream.data_stream.type === 'traces') {
+                  if (isOtelInput && resolvedType === 'traces') {
                     // Span events use the same effective dataset as OTTL (getFullInputStreams merge +
                     // data_stream.dataset var, then generateOtelTypeTransforms). Propagate
-                    // dynamic_dataset from the traces stream so wildcard indices match traces-*-* when
-                    // the registry marks traces as dynamic (input-type OTel packages).
-                    const spanEventElasticsearch = getOtelSpanEventElasticsearchFromTracesStream(
-                      stream.data_stream.elasticsearch
-                    );
+                    // dynamic_dataset from the manifest traces data stream so wildcard indices match
+                    // traces-*-* when the registry marks traces as dynamic (input-type OTel packages).
+                    const spanEventElasticsearch =
+                      getOtelSpanEventElasticsearchFromTracesDataStream(manifestEs);
                     dataStreams_.push({
                       type: 'logs',
                       dataset: applyOtelDatasetSuffixIfNeeded(rawDataset, {
@@ -354,12 +464,31 @@ export function storedPackagePoliciesToAgentPermissions(
     // namespace is either the package policy's or the agent policy one
     const namespace = packagePolicy?.namespace || agentPolicyNamespace;
 
+    // The namespace is used verbatim in the index name unless the data stream is
+    // dynamic_namespace or Fleet-unmanaged, so it must not be a pattern.
+    const namespaceIsConcrete = isConcreteNamespace(namespace);
+    const dataStreamsWithValidNamespace = dataStreamsForPermissions.filter(
+      (ds) =>
+        namespaceIsConcrete ||
+        ds.elasticsearch?.dynamic_namespace ||
+        FLEET_UNMANAGED_DATA_STREAM_INDEX_PATTERNS[ds.type]
+    );
+    if (dataStreamsWithValidNamespace.length < dataStreamsForPermissions.length) {
+      appContextService
+        .getLogger()
+        ?.warn(
+          `Skipping data streams with unsupported namespace "${namespace}" in package policy "${packagePolicy.id}" while building agent output permissions`
+        );
+    }
+
     return [
       packagePolicy.id,
       maybeAddAdditionalPackagePoliciesPermissions(
         packagePolicy,
         maybeAddAgentlessPermissions(packagePolicy, pkg, {
-          indices: dataStreamsForPermissions.map((ds) => getDataStreamPrivileges(ds, namespace)),
+          indices: dataStreamsWithValidNamespace.map((ds) =>
+            getDataStreamPrivileges(ds, namespace)
+          ),
           ...clusterRoleDescriptor,
         })
       ),
@@ -389,16 +518,16 @@ export interface DataStreamMeta {
   };
 }
 
-/** Span-event logs inherit only dynamic_dataset/dynamic_namespace from the traces stream; omit when unset. */
-function getOtelSpanEventElasticsearchFromTracesStream(
-  traceElasticsearch: DataStreamMeta['elasticsearch'] | undefined
+/** Span-event logs inherit only dynamic_dataset/dynamic_namespace from the manifest traces data stream; omit when unset. */
+function getOtelSpanEventElasticsearchFromTracesDataStream(
+  tracesDataStreamElasticsearch: DataStreamMeta['elasticsearch'] | undefined
 ):
   | Pick<NonNullable<DataStreamMeta['elasticsearch']>, 'dynamic_dataset' | 'dynamic_namespace'>
   | undefined {
-  if (!traceElasticsearch) {
+  if (!tracesDataStreamElasticsearch) {
     return undefined;
   }
-  const { dynamic_dataset, dynamic_namespace } = traceElasticsearch;
+  const { dynamic_dataset, dynamic_namespace } = tracesDataStreamElasticsearch;
   if (dynamic_dataset === undefined && dynamic_namespace === undefined) {
     return undefined;
   }
@@ -544,7 +673,7 @@ function apmPermissions(packagePolicyId: string): [string, SecurityRoleDescripto
   return [
     packagePolicyId,
     {
-      cluster: ['cluster:monitor/main'],
+      cluster: ['monitor'],
       indices: [
         {
           names: ['traces-*', 'logs-*', 'metrics-*'],

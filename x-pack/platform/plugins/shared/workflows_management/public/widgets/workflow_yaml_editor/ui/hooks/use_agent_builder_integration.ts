@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux-v7';
 import { v4 } from 'uuid';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
@@ -16,6 +16,10 @@ import {
   type WorkflowEditorReadOnlyReason,
 } from '@kbn/workflows/common/constants';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import {
+  getValidationErrorFlags,
+  getWorkflowEditorConversationStarters,
+} from './workflow_editor_conversation_starters';
 import { setAiAssisted } from '../../../../entities/workflows/store/workflow_detail/slice';
 import {
   AttachmentBridge,
@@ -53,6 +57,12 @@ interface UseAgentBuilderIntegrationParams {
    * until the editor shows it.
    */
   workflowTabYaml?: string;
+  /**
+   * The latest document, read right before a proposal is shown. The editor can be hidden while
+   * another view shows, and then its model trails the store: without this, a proposal would be
+   * diffed against older text and replace the newest edit.
+   */
+  getLatestYaml?: () => string | undefined;
   /** Prompt from the agentic-first landing, sent when the chat auto-opens. */
   initialAgentMessage?: string;
   /** Attachments of that prompt (e.g. pasted images), added when the chat auto-opens. */
@@ -102,6 +112,7 @@ export const useAgentBuilderIntegration = ({
   canApplyProposals = true,
   onProposalDeferred,
   workflowTabYaml,
+  getLatestYaml,
   initialAgentMessage,
   initialAgentAttachments,
   autoOpenAgentChat = false,
@@ -128,6 +139,8 @@ export const useAgentBuilderIntegration = ({
   canApplyProposalsRef.current = canApplyProposals;
   const onProposalDeferredRef = useRef(onProposalDeferred);
   onProposalDeferredRef.current = onProposalDeferred;
+  const getLatestYamlRef = useRef(getLatestYaml);
+  getLatestYamlRef.current = getLatestYaml;
   const executionsTabYaml = readOnlyReason === 'executions_tab' ? workflowTabYaml : undefined;
   const executionsTabYamlRef = useRef(executionsTabYaml);
   executionsTabYamlRef.current = executionsTabYaml;
@@ -136,6 +149,24 @@ export const useAgentBuilderIntegration = ({
   const unsavedWorkflowIdRef = useRef<string>(v4());
   const workflowNameRef = useRef(workflowName);
   workflowNameRef.current = workflowName;
+
+  // Validation returns a new array on every run, so derive primitive flags and memoize on them.
+  // This keeps the chat config from being pushed again on every keystroke.
+  const { hasConnectorErrors, hasOtherErrors } = getValidationErrorFlags(validationErrors);
+  const isSavedWorkflow = workflowId != null;
+  const isReadOnly = readOnlyReason != null;
+  const conversationStarters = useMemo(
+    () =>
+      getWorkflowEditorConversationStarters({
+        isSavedWorkflow,
+        isReadOnly,
+        hasConnectorErrors,
+        hasOtherErrors,
+      }),
+    [isSavedWorkflow, isReadOnly, hasConnectorErrors, hasOtherErrors]
+  );
+  const conversationStartersRef = useRef(conversationStarters);
+  conversationStartersRef.current = conversationStarters;
   const [isChatAccessible, setIsChatAccessible] = useState(false);
 
   // Drives the chat session tag, which `carryConversationToWorkflow` rewrites
@@ -271,6 +302,11 @@ export const useAgentBuilderIntegration = ({
       workflowId,
       isReadOnly: () => !canApplyProposalsRef.current,
       onProposalDeferred: () => onProposalDeferredRef.current?.(),
+      beforeApply: () => {
+        const model = editorRef.current?.getModel();
+        const latest = getLatestYamlRef.current?.();
+        if (model && latest !== undefined && model.getValue() !== latest) model.setValue(latest);
+      },
       onProposalReceived: ({ proposalId, toolId }) => {
         telemetry.reportAiProposalReceived({
           workflowId,
@@ -323,6 +359,7 @@ export const useAgentBuilderIntegration = ({
       agentBuilder.setChatConfig({
         sessionTag: `workflow-editor:${sessionId}`,
         greetingMessage: WORKFLOW_EDITOR_GREETING,
+        conversationStarters: conversationStartersRef.current,
         attachments: [attachment],
       });
       agentBuilder.addAttachment(attachment);
@@ -506,6 +543,7 @@ export const useAgentBuilderIntegration = ({
       const { chatRef } = agentBuilder.openChat({
         sessionTag: `workflow-editor:${sessionId}`,
         greetingMessage: WORKFLOW_EDITOR_GREETING,
+        conversationStarters,
         initialMessage: options?.initialMessage,
         autoSendInitialMessage: options?.autoSendInitialMessage,
         newConversation: options?.newConversation,
@@ -554,6 +592,7 @@ export const useAgentBuilderIntegration = ({
       validationErrors,
       readOnlyReason,
       executionsTabYaml,
+      conversationStarters,
       telemetry,
     ]
   );
@@ -568,12 +607,12 @@ export const useAgentBuilderIntegration = ({
     }
     const yaml = editorRef.current?.getModel()?.getValue();
     if (yaml !== undefined) syncAttachmentRef.current?.(yaml);
-  }, [readOnlyReason, executionsTabYaml, editorRef]);
+  }, [readOnlyReason, executionsTabYaml, conversationStarters, editorRef]);
 
   // Auto-open only on an unsaved workflow that asked for it, or on a saved
-  // workflow whose sidebar the save thunk requested we restore. Never on an
-  // existing workflow the user navigated to directly. Guarded per-mount so a
-  // manual close stays.
+  // workflow whose sidebar the save thunk requested we restore. Plain /create
+  // never auto-opens. Never on an existing workflow the user navigated to directly. Guarded
+  // per-mount so a manual close stays.
   useEffect(() => {
     if (!isEditorMounted || !agentBuilder || !isChatAccessible) return;
     if (hasAutoOpenedRef.current) return;

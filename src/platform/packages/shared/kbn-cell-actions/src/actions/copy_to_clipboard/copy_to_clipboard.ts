@@ -12,6 +12,8 @@ import { i18n } from '@kbn/i18n';
 import type { NotificationsStart } from '@kbn/core/public';
 import { isString } from 'lodash/fp';
 import type { KBN_FIELD_TYPES } from '@kbn/field-types';
+import type { FieldSpec } from '@kbn/data-views-types';
+import { getDataViewFieldSubtypeNested } from '@kbn/es-query';
 import { COPY_CELL_ACTION_TYPE } from '../../constants';
 import { createCellActionFactory } from '../factory';
 import {
@@ -34,6 +36,19 @@ const COPY_TO_CLIPBOARD_SUCCESS = i18n.translate(
 );
 
 const escapeValue = (value: string) => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+
+const toKql = (field: FieldSpec, kqlValues: Array<string | number | boolean>): string => {
+  if (kqlValues.length === 0) {
+    return field.name;
+  }
+  const nestedPath = getDataViewFieldSubtypeNested(field)?.nested.path;
+  if (!nestedPath) {
+    return `${field.name}: ${kqlValues.join(' AND ')}`;
+  }
+  const childFieldName = field.name.slice(nestedPath.length + 1);
+  // Each nested document is matched on its own, so `path:{ name: "a" AND "b" }` would never match.
+  return kqlValues.map((v) => `${nestedPath}:{ ${childFieldName}: ${v} }`).join(' AND ');
+};
 
 export const createCopyToClipboardActionFactory = createCellActionFactory(
   ({ notifications }: { notifications: NotificationsStart }) => ({
@@ -62,9 +77,8 @@ export const createCopyToClipboardActionFactory = createCellActionFactory(
         return;
       }
 
-      const textValue = value.map((v) => (isString(v) ? `"${escapeValue(v)}"` : v)).join(' AND ');
-      const text = textValue !== '' ? `${field.name}: ${textValue}` : field.name;
-      const isSuccess = copy(text, { debug: true });
+      const kqlValues = value.map((v) => (isString(v) ? `"${escapeValue(v)}"` : v));
+      const isSuccess = copy(toKql(field, kqlValues), { debug: true });
 
       if (isSuccess) {
         notifications.toasts.addSuccess(

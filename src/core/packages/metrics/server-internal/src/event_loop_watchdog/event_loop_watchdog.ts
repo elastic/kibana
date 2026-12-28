@@ -12,6 +12,11 @@ import type { ManagedWorker, WorkerLoggingConfig } from '@kbn/core-threads-serve
 import { createManagedWorker } from '@kbn/core-threads-server-internal';
 import type { Logger } from '@kbn/logging';
 import { LogLevel } from '@kbn/logging';
+import {
+  installExecutionContextReader,
+  uninstallExecutionContextReader,
+  type ReadExecutionContext,
+} from './execution_context_reader';
 import type { Phase, WatchdogProfilingData, WatchdogWorkerData } from './types';
 import {
   HEARTBEAT_INTERVAL_MS,
@@ -31,6 +36,11 @@ export interface EventLoopWatchdogParams {
   thresholdsMs: Readonly<Record<Phase, number>>;
   logging: WorkerLoggingConfig;
   profiling: WatchdogProfilingData;
+  /**
+   * Returns the execution context of the running code. The worker samples it during a block while
+   * sampling is on (`setContextSampling`); otherwise blocks are reported without their context.
+   */
+  readExecutionContext?: ReadExecutionContext;
   /** Overrides the worker entry, for tests. */
   workerEntry?: string;
 }
@@ -45,6 +55,8 @@ export class EventLoopWatchdog {
   private profilingEnabled = false;
   private profilingLoggedOn = false;
   private startAfterMs: Readonly<Record<Phase, number>>;
+  private contextSamplingEnabled = false;
+  private contextSamplingOn = false;
 
   constructor(private readonly params: EventLoopWatchdogParams) {
     this.startAfterMs = params.profiling.startAfterMs;
@@ -69,6 +81,7 @@ export class EventLoopWatchdog {
     this.shared = shared;
     this.writeProfilingSlot();
     this.writeStartAfterSlots();
+    this.applyContextSampling();
     this.heartbeatTimer = setInterval(
       () => Atomics.store(shared, Slot.heartbeat, BigInt(monotonicUs())),
       HEARTBEAT_INTERVAL_MS
@@ -223,6 +236,37 @@ export class EventLoopWatchdog {
     }
   }
 
+  /**
+   * Turns the sampling of execution contexts during blocks on or off for the running worker. The
+   * setting is retained when the worker stops and applied if it starts again.
+   */
+  public setContextSampling(enabled: boolean): void {
+    this.contextSamplingEnabled = enabled;
+    this.applyContextSampling();
+  }
+
+  /** Sampling is on while the worker runs, the setting is on and there is a reader to call. */
+  private applyContextSampling(): void {
+    const { logger, readExecutionContext } = this.params;
+    const { shared } = this;
+    const on =
+      shared !== undefined && this.contextSamplingEnabled && readExecutionContext !== undefined;
+    // The reader is there before the worker is told to call it, and until after it is told not to.
+    if (on) {
+      installExecutionContextReader(readExecutionContext);
+    }
+    if (shared) {
+      Atomics.store(shared, Slot.contextSampling, on ? 1n : 0n);
+    }
+    if (!on) {
+      uninstallExecutionContextReader();
+    }
+    if (on !== this.contextSamplingOn) {
+      this.contextSamplingOn = on;
+      logger.info(`Event loop watchdog execution context sampling ${on ? 'on' : 'off'}`);
+    }
+  }
+
   public stop(): Promise<void> {
     if (this.stopping) {
       return this.stopping;
@@ -233,6 +277,7 @@ export class EventLoopWatchdog {
     }
     this.worker = undefined;
     this.shared = undefined;
+    this.applyContextSampling();
     this.logProfiling();
     this.clearHeartbeat();
     this.stopping = worker

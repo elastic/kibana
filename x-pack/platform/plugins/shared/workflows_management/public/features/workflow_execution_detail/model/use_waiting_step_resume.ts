@@ -15,6 +15,8 @@ import {
   getStepByNameFromNestedSteps,
 } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
+import { FormUiSchema } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { useStepExecution } from './use_step_execution';
 import type { ApprovalLabels } from '../ui/resume_execution_button';
 
@@ -23,7 +25,11 @@ export interface WaitingStepResume {
   waitingStepStartedAt: string | undefined;
   resumeMessage: string | undefined;
   resumeSchema: JsonModelSchemaType | undefined;
+  /** Layout hints for the form drawn from `resumeSchema`. */
+  resumeUi?: FormUi;
   approvalLabels: ApprovalLabels | undefined;
+  isBreakpointPause?: boolean;
+  pausedStepInput?: Record<string, unknown>;
   /** True when the waiting step is known but its input could not be fetched. */
   hasResumeError: boolean;
   retryResume: () => void;
@@ -39,6 +45,7 @@ const approvalLabelsFrom = (approveLabel?: string, rejectLabel?: string): Approv
 interface WaitingStepInput {
   message?: unknown;
   schema?: unknown;
+  ui?: unknown;
   approveLabel?: unknown;
   rejectLabel?: unknown;
 }
@@ -63,6 +70,14 @@ export function resumeSchemaForStepExecution(
     return undefined;
   }
   return schema as JsonModelSchemaType;
+}
+
+/** The layout hints of a waitForInput step's form, when the step has some the form can use. */
+export function resumeUiForStepExecution(
+  step: { input?: unknown } | undefined
+): FormUi | undefined {
+  const parsed = FormUiSchema.safeParse(waitingStepInput(step?.input)?.ui);
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** Approve/Reject labels for a selected wait step, including one that belongs to a child run. */
@@ -132,6 +147,31 @@ export function useWaitingStepResume(
   }, [waitingStepExecutionId, executionId, queryClient]);
 
   return useMemo(() => {
+    const isBreakpointPause =
+      waitingStep?.state?.breakpointPaused === true ||
+      pausedStepFullData?.state?.breakpointPaused === true;
+
+    if (waitingStepExecutionId && isBreakpointPause) {
+      const rawPausedInput = pausedStepFullData?.input ?? waitingStep?.input;
+      const pausedStepInput =
+        rawPausedInput != null &&
+        typeof rawPausedInput === 'object' &&
+        !Array.isArray(rawPausedInput)
+          ? (rawPausedInput as Record<string, unknown>)
+          : undefined;
+      return {
+        waitingStepExecutionId,
+        waitingStepStartedAt,
+        resumeMessage: undefined,
+        resumeSchema: undefined,
+        approvalLabels: undefined,
+        isBreakpointPause: true,
+        pausedStepInput,
+        hasResumeError,
+        retryResume,
+      };
+    }
+
     const inputReady =
       Boolean(waitingStepExecutionId) &&
       !isPausedStepLoading &&
@@ -194,6 +234,7 @@ export function useWaitingStepResume(
       waitingStepStartedAt,
       resumeMessage: stepInput?.message,
       resumeSchema: stepInput?.schema,
+      resumeUi: resumeUiForStepExecution({ input: stepInput }),
       approvalLabels: isApproval
         ? approvalLabelsFrom(stepInput?.approveLabel, stepInput?.rejectLabel)
         : undefined,
@@ -205,6 +246,8 @@ export function useWaitingStepResume(
     isPausedStepLoading,
     pausedStepFullData,
     retryResume,
+    waitingStep?.input,
+    waitingStep?.state?.breakpointPaused,
     waitingStepExecutionId,
     waitingStepId,
     waitingStepStartedAt,

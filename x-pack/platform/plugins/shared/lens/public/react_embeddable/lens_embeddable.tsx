@@ -27,6 +27,7 @@ import {
   searchContextComparators,
 } from './initializers/initialize_search_context';
 import { initializeActionApi } from './initializers/initialize_actions';
+import { getDiscoverLocationParams } from '../trigger_actions/open_in_discover_helpers';
 import { initializeIntegrations } from './initializers/initialize_integrations';
 import { initializeStateManagement } from './initializers/initialize_state_management';
 import { LensEmbeddableComponent } from './renderer/lens_embeddable_component';
@@ -207,6 +208,8 @@ export const createLensEmbeddableFactory = (
           ...inspectorConfig.api,
           ...searchContextConfig.api,
           ...actionsConfig.api,
+          getDiscoverParams: () =>
+            getDiscoverLocationParams({ embeddable: api, dataViews: services.dataViews }),
           ...integrationsConfig.api,
           ...stateConfig.api,
           ...dashboardConfig.api,

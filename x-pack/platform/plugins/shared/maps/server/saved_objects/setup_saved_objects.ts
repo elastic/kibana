@@ -11,8 +11,7 @@ import type { SavedObjectMigrationMap } from '@kbn/core/server';
 import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import { mergeSavedObjectMigrationMaps } from '@kbn/core/server';
 import { ANALYTICS_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
-import { getFullPath } from '../../common/constants';
-import { CONTENT_ID } from '../../common/content_management';
+import { getFullPath, MAP_SAVED_OBJECT_TYPE } from '../../common/constants';
 import { migrateDataPersistedState } from '../../common/migrations/migrate_data_persisted_state';
 import { migrateDataViewsPersistedState } from '../../common/migrations/migrate_data_view_persisted_state';
 import type { StoredMapAttributes } from './types';
@@ -24,7 +23,7 @@ export function setupSavedObjects(
   getDataViewMigrations: () => MigrateFunctionsObject
 ) {
   core.savedObjects.registerType<StoredMapAttributes>({
-    name: CONTENT_ID,
+    name: MAP_SAVED_OBJECT_TYPE,
     indexPattern: ANALYTICS_SAVED_OBJECT_INDEX,
     hidden: false,
     namespaceType: 'multiple-isolated',

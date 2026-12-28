@@ -47,6 +47,13 @@ interface KnowledgeIndicatorQueriesGeneratedProps
   external_content_tool_continuations?: number;
 }
 
+type KnowledgeIndicatorFeaturesIdentificationFailureCode =
+  | 'agent_did_not_finalize'
+  | 'invalid_finalize_output'
+  | 'connector_error'
+  | 'aborted'
+  | 'internal_error';
+
 interface KnowledgeIndicatorFeaturesIdentifiedProps
   extends
     EbtTelemetryContext,
@@ -73,6 +80,7 @@ interface KnowledgeIndicatorFeaturesIdentifiedProps
   code_ignored_count: number;
   source_id: string;
   state: 'success' | 'failure' | 'canceled';
+  error_code?: KnowledgeIndicatorFeaturesIdentificationFailureCode;
 }
 
 interface AgentBuilderKnowledgeIndicatorCreatedProps
@@ -302,6 +310,7 @@ export {
   type SignificantEventActor,
   type KnowledgeIndicatorQueriesGeneratedProps,
   type KnowledgeIndicatorFeaturesIdentifiedProps,
+  type KnowledgeIndicatorFeaturesIdentificationFailureCode,
   type KnowledgeIndicatorOnboardingScheduledProps,
   type OptionalWorkflowExecutionTelemetryProps,
   type ParentWorkflowExecutionTelemetryProps,

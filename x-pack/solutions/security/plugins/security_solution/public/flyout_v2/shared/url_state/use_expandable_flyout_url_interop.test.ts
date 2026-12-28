@@ -552,6 +552,49 @@ describe('useLegacyFlyoutUrlInterop', () => {
     expect(new URLSearchParams(history.location.search).get(LEGACY_PARAM)).toBeNull();
   });
 
+  it.each([
+    {
+      kind: 'document',
+      right: {
+        id: 'document-details-right',
+        params: { id: 'doc-1', indexName: 'idx', scopeId: 'sc' },
+      },
+      method: 'openDocumentFlyoutFromIndex' as const,
+      expected: { documentId: 'doc-1', indexName: 'idx' },
+    },
+    {
+      kind: 'attack',
+      right: { id: 'attack-details-right', params: { attackId: 'atk-1', indexName: 'atk-idx' } },
+      method: 'openAttackFlyout' as const,
+      expected: { attackId: 'atk-1', indexName: 'atk-idx' },
+    },
+  ])(
+    'opens a right-only $kind link with the latest flyout API, not the first render one',
+    ({ right, method, expected }) => {
+      // On the first render the Security app id is not known yet, so that render's API resolves
+      // Discover's doc viewer history key, whose writer never writes `flyoutV2` to the URL.
+      jest.useFakeTimers();
+      try {
+        const firstRenderApi = createFlyoutApiMock();
+        const latestApi = createFlyoutApiMock();
+        (useFlyoutApi as jest.Mock).mockReturnValueOnce(firstRenderApi).mockReturnValue(latestApi);
+
+        const { rerender } = renderInterop(buildLegacyUrl({ right }));
+        rerender();
+
+        act(() => {
+          jest.runAllTimers();
+        });
+
+        expect(firstRenderApi[method]).not.toHaveBeenCalled();
+        expect(latestApi[method]).toHaveBeenCalledTimes(1);
+        expect(latestApi[method]).toHaveBeenCalledWith(expected);
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  );
+
   it('opens tool + child for document right+left URL', async () => {
     const legacyState = {
       right: {

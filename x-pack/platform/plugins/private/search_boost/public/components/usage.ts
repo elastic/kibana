@@ -14,12 +14,25 @@ export interface BoostUsage {
   storageSizeInBytes?: number;
 }
 
+export const isApplied = ({ outrankedByRuleName }: BoostRuleMatch): boolean => !outrankedByRuleName;
+
 export const getUsage = (matches: readonly BoostRuleMatch[]): BoostUsage => {
-  const applied = matches.filter(({ outrankedByRuleName }) => !outrankedByRuleName);
+  const applied = matches.filter(isApplied);
   return {
     appliesTo: applied.length,
     storageSizeInBytes: applied.some(({ storageSizeInBytes }) => storageSizeInBytes === undefined)
       ? undefined
       : applied.reduce((total, { storageSizeInBytes = 0 }) => total + storageSizeInBytes, 0),
   };
+};
+
+export const withStorageSizes = <T extends BoostRuleMatch>(
+  matches: readonly T[],
+  storageSizes?: Record<string, number>
+): T[] => {
+  const sizes = new Map(Object.entries(storageSizes ?? {}));
+  return matches.map((match) => ({
+    ...match,
+    storageSizeInBytes: match.outrankedByRuleName ? undefined : sizes.get(match.name),
+  }));
 };

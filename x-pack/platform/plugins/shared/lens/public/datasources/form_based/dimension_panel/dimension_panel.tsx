@@ -17,17 +17,11 @@ import type {
   DateRange,
   FormBasedPrivateState,
   GenericIndexPatternColumn,
-  DatasourceDimensionTriggerProps,
   DatasourceDimensionEditorProps,
 } from '@kbn/lens-common';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import { DimensionEditor } from './dimension_editor';
 import { getOperationSupportMatrix } from './operation_support';
-
-export type FormBasedDimensionTriggerProps =
-  DatasourceDimensionTriggerProps<FormBasedPrivateState> & {
-    uniqueLabel: string;
-  };
 
 export type FormBasedDimensionEditorProps =
   DatasourceDimensionEditorProps<FormBasedPrivateState> & {

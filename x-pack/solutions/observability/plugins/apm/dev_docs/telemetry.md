@@ -14,12 +14,12 @@ Telemetry data is uploaded to the "xpack-phone-home" indices.
 
 Information that can be derived from a cluster's APM indices is queried and sent
 to the telemetry cluster using the
-[Usage Collection plugin](../../../../../src/platform/plugins/shared/usage_collection/README.mdx).
+[Usage Collection plugin](../../../../../../src/platform/plugins/shared/usage_collection/README.mdx).
 
 During the APM server-side plugin's setup phase a
 [Saved Object](https://www.elastic.co/guide/en/kibana/master/managing-saved-objects.html)
 for APM telemetry is registered and a
-[task manager](../../../task_manager/README.md) task is registered and started.
+[task manager](../../../../../platform/plugins/shared/task_manager/README.md) task is registered and started.
 The task periodically queries the APM indices and saves the results in the Saved
 Object, and the usage collector periodically gets the data from the saved object
 and uploads it to the telemetry cluster.
@@ -74,17 +74,29 @@ Please fill this in with more details.
 
 Event-based telemetry (EBT) allows sending raw or minimally prepared data to the telemetry endpoints.
 
-EBT is part of the core analytics service in Kibana and the `TelemetryService` provides an easy way to track custom events that are specific to `APM`.
+EBT is part of the core analytics service in Kibana (see the [`@kbn/core-analytics-browser` README](../../../../../../src/core/packages/analytics/browser/README.md)). APM uses it in two ways: custom events reported through the APM `TelemetryService`, and click tracking.
 
 #### Collect a new event type
 
-1. You need to define the event type in the [telemetry_events.ts](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/apm/public/services/telemetry/telemetry_events.ts#L36)
-2. Define the tracking method in the [telemetry_client.ts](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/apm/public/services/telemetry/telemetry_client.ts#L18)
-3. Use the tracking method with the telemetry client (`telemetry.reportSearchQuerySumbitted({property: test})`)
+The existing events are listed in the `TelemetryEventTypes` enum in [types.ts](../public/services/telemetry/types.ts). To add one:
+
+1. In [types.ts](../public/services/telemetry/types.ts), add a value to `TelemetryEventTypes`, a params interface, an entry in the `TelemetryEvent` union, and a `report...` method to `ITelemetryClient`.
+2. In [telemetry_events.ts](../public/services/telemetry/telemetry_events.ts), define the event with its `schema` (each property needs a `type` and a `_meta.description`) and add it to `apmTelemetryEventBasedTypes`. `TelemetryService.setup` registers every event in that list with the analytics service.
+3. In [telemetry_client.ts](../public/services/telemetry/telemetry_client.ts), implement the method with `this.analytics.reportEvent(...)`.
+4. Add the method to the two mocks that implement `ITelemetryClient`, otherwise type checking fails: [`telemetry_client_mock.ts`](../public/services/telemetry/__mocks__/telemetry_client_mock.ts) and `storybookTelemetry` in [`mock_apm_plugin_storybook.tsx`](../public/context/apm_plugin/mock_apm_plugin_storybook.tsx).
+5. Call it from a component. The client is available as `telemetry` in the Kibana services, for example `const { services } = useKibana<ApmPluginStartDeps & ApmServices>();` and then `services.telemetry.reportSearchQuerySubmitted({ ... })` (see [`unified_search_bar`](../public/components/shared/unified_search_bar/index.tsx)).
+
+Newer events use snake_case names (for example `service_flyout_viewed`).
 
 In addition to the custom properties, analytics module automatically sends context properties. The list of the properties can be found [here](https://docs.elastic.dev/telemetry/collection/event-based-telemetry-context#browser-context)
 
+#### Click tracking
+
+Clicks are tracked by Core for the whole window. To make a click carry structured information, add `data-ebt-*` attributes with `getEbtProps` from [`@kbn/ebt-click`](../../../../../../src/platform/packages/shared/kbn-ebt-click/README.md), as in [`apm_services_table.tsx`](../public/components/app/service_inventory/service_list/apm_services_table.tsx). The README explains how it works and links the instrumentation guidelines. Note that `stopPropagation()` on the way up to `window` silently drops the click event.
+
 #### How to check the events
+
+To see the events in the browser while developing, set `logging.browser.root.level: DEBUG` in `config/kibana.dev.yml`, because most event messages are logged at the `debug` level.
 
 In development, the events are sent to staging telemetry every hour and these events are stored in the `ebt-kibana-browser` dataview.
 

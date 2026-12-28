@@ -8,7 +8,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { type IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { DataView, DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { ControlPanelsState } from '@kbn/control-group-renderer';
 import useLatest from 'react-use/lib/useLatest';
