@@ -22,6 +22,13 @@ describe('WebhookAuth', () => {
     });
   });
 
+  it.each(['', 'hooks.slack.com/services/test', 'ftp://hooks.slack.com/services/test'])(
+    'rejects the webhook URL "%s"',
+    (webhookUrl) => {
+      expect(() => WebhookAuth.schema.parse({ webhookUrl })).toThrow('Enter a valid webhook URL');
+    }
+  );
+
   it('does not add authorization headers', async () => {
     const axiosInstance = axios.create();
 

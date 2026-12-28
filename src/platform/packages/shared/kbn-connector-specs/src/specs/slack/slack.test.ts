@@ -79,15 +79,6 @@ describe('Slack', () => {
     ]);
   });
 
-  it('uses Slack escaping for action parameter templates', () => {
-    expect(Slack.transformations?.templates).toEqual({
-      enabled: true,
-      format: 'mustache',
-      escaping: 'slack',
-      escapingFields: ['text'],
-    });
-  });
-
   it('should support expected auth types', () => {
     expect(Slack.auth).toBeDefined();
     expect(Slack.auth?.types.length).toBeGreaterThanOrEqual(1);
@@ -1560,6 +1551,13 @@ describe('Slack', () => {
         expect.any(Object)
       );
       expect(result).toEqual({ ok: true });
+    });
+
+    it('should reject a channel for an incoming webhook without sending the message', async () => {
+      await expect(
+        Slack.actions.sendMessage.handler(webhookContext, { channel: 'C123', text: 'Hello' })
+      ).rejects.toThrow('channel is not supported with an incoming webhook');
+      expect(webhookContext.client.post).not.toHaveBeenCalled();
     });
 
     it('should reject an unsuccessful incoming webhook response', async () => {

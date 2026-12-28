@@ -14,7 +14,10 @@ import {
   type StepInfo,
   type WorkflowLookup,
 } from '../../../entities/workflows/store/workflow_detail/utils/build_workflow_lookup';
-import { getUnavailableConnectorAction } from '../../../shared/lib/action_type_utils';
+import {
+  getSlackConnectorWithRequiredChannel,
+  getUnavailableConnectorAction,
+} from '../../../shared/lib/action_type_utils';
 
 const validateStep = (
   step: StepInfo,
@@ -26,35 +29,64 @@ const validateStep = (
     return undefined;
   }
 
-  const unavailable = getUnavailableConnectorAction(connectorTypes, connectorId, step.stepType);
   const typeRange = step.propInfos.type?.valueNode.range;
-
-  if (!unavailable || !typeRange) {
+  if (!typeRange) {
     return undefined;
   }
 
   const [startOffset, endOffset] = typeRange;
   const startPos = lineCounter.linePos(startOffset);
   const endPos = lineCounter.linePos(endOffset);
-  return {
-    id: `unsupported-connector-action-${step.stepId}-${startPos.line}-${startPos.col}`,
-    owner: 'connector-capability-validation',
-    ruleId: 'unsupportedConnectorAction',
-    severity: 'warning',
-    message: i18n.translate(
-      'workflows.validateUnavailableConnectorActions.unsupportedActionMessage',
-      {
-        defaultMessage:
-          'Action "{action}" is not available for connector "{connectorName}" because of its authentication method.',
-        values: { action: unavailable.subAction, connectorName: unavailable.connectorName },
-      }
-    ),
+  const location = {
     hoverMessage: null,
     startLineNumber: startPos.line,
     startColumn: startPos.col,
     endLineNumber: endPos.line,
     endColumn: endPos.col,
   };
+
+  const unavailable = getUnavailableConnectorAction(connectorTypes, connectorId, step.stepType);
+  if (unavailable) {
+    return {
+      id: `unsupported-connector-action-${step.stepId}-${startPos.line}-${startPos.col}`,
+      owner: 'connector-capability-validation',
+      ruleId: 'unsupportedConnectorAction',
+      severity: 'warning',
+      message: i18n.translate(
+        'workflows.validateUnavailableConnectorActions.unsupportedActionMessage',
+        {
+          defaultMessage:
+            'Action "{action}" is not available for connector "{connectorName}" because of its authentication method.',
+          values: { action: unavailable.subAction, connectorName: unavailable.connectorName },
+        }
+      ),
+      ...location,
+    };
+  }
+
+  const needsChannel = getSlackConnectorWithRequiredChannel(
+    connectorTypes,
+    connectorId,
+    step.stepType
+  );
+  if (needsChannel && !step.propInfos['with.channel']) {
+    return {
+      id: `missing-slack-channel-${step.stepId}-${startPos.line}-${startPos.col}`,
+      owner: 'connector-capability-validation',
+      ruleId: 'missingSlackChannel',
+      severity: 'warning',
+      message: i18n.translate(
+        'workflows.validateUnavailableConnectorActions.missingSlackChannelMessage',
+        {
+          defaultMessage: 'Connector "{connectorName}" needs a "channel" to send a message.',
+          values: { connectorName: needsChannel.connectorName },
+        }
+      ),
+      ...location,
+    };
+  }
+
+  return undefined;
 };
 
 export function validateUnavailableConnectorActions(

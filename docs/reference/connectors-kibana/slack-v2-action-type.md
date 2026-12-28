@@ -128,7 +128,7 @@ serverless: preview
 stack: preview 9.7+
 ```
 
-The connector can receive responses from interactive Slack messages posted by `waitForApproval` and `waitForInput` workflow steps. To have a step post buttons and fields in Slack instead of links to {{kib}}, set `interactive: true` on the step's `with.channels.slack2` channel. For step configuration, refer to [`waitForApproval`](docs-content://explore-analyze/workflows/steps/wait-for-approval.md#external-channels) and [`waitForInput`](docs-content://explore-analyze/workflows/steps/wait-for-input.md#external-channels).
+The connector can receive responses from interactive Slack messages posted by `waitForApproval` and `waitForInput` workflow steps. To have a step post buttons and fields in Slack instead of links to {{kib}}, set `interactive: true` on the step's `with.channels.slack2` channel. These steps need a channel, so they don't support **Incoming Webhook URL**. For step configuration, refer to [`waitForApproval`](docs-content://explore-analyze/workflows/steps/wait-for-approval.md#external-channels) and [`waitForInput`](docs-content://explore-analyze/workflows/steps/wait-for-input.md#external-channels).
 
 A response resumes the paused step. It doesn't start a workflow.
 
@@ -255,7 +255,7 @@ Invite to conversation
 
 Send message
 :   Send a message to a Slack conversation ID.
-    - `channel` (required, except with **Incoming Webhook URL**): Conversation ID (for example, `C123...`). Use **List channels** to browse IDs, or **Resolve channel ID** if you know the channel name.
+    - `channel` (required, but not supported with **Incoming Webhook URL**, which has a fixed channel): Conversation ID (for example, `C123...`). Use **List channels** to browse IDs, or **Resolve channel ID** if you know the channel name.
     - `text` (required): Message text (up to 40,000 characters). When you also send `blocks`, this is the notification and fallback text.
     - `blocks` (optional): Array of Slack Block Kit block objects (for example, `section`, `actions`, `image`). Maximum 50 blocks. This connector doesn't receive clicks, so don't rely on buttons or menus that expect a response. Link buttons with a `url` work.
     - `threadTs` (optional): Reply in a thread (timestamp of the parent message).
