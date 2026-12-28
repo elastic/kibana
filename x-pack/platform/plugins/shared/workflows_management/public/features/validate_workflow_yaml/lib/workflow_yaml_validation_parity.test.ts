@@ -13,6 +13,7 @@ import {
 import { collectFullWorkflowYamlValidationResults } from './collect_full_workflow_yaml_validation_results';
 import type { WorkflowYamlValidationContext } from './collect_full_workflow_yaml_validation_results';
 import { createMockWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry.mock';
+import { getWorkflowZodSchema } from '../../../../common/schema';
 import { performComputation } from '../../../entities/workflows/store/workflow_detail/utils/computation';
 
 const emptyRegistry = createMockWorkflowContextRegistry();
@@ -37,6 +38,7 @@ export const WORKFLOW_YAML_VALIDATION_PARITY_FIXTURE = [
 
 const testValidationContext: WorkflowYamlValidationContext = {
   registry: emptyRegistry,
+  workflowZodSchema: getWorkflowZodSchema({}, []),
   isManaged: false,
   connectorTypes: { status: 'ready', value: {} },
   connectorsManagementUrl: 'http://test/connectors',
