@@ -1,88 +1,40 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`refreshing a suite issue comments with the report's numbers for the suite, then how to skip it 1`] = `
-"This test suite still appears to be flaky, with 1 flaky test over 2–9 Sep 2026:
-
-| Test | Flaky branches | Dashboard |
-|---|---|---|
-| creates default alert, triggers on down status, and recovers | **\`main\` 10% (49 / 509)** | [dashboard](https://appex-qa.kb.europe-west1.gcp.cloud.es.io/s/scout/app/dashboards#/view/a06c26f6-23ac-479d-acb5-5a8b234793a8?_g=(filters:!((meta:(alias:'Test%20ID',disabled:!f,negate:!f),query:(bool:(must:!((match_phrase:(test.id:'playwright:default_status_alert:creates%20default%20alert'))))))))) |
-
-#### Failures by Error Message
-
-1 distinct error:
-
-<details>
-<summary><b>100% of failures</b> (61 in 49 builds) · <code>Error: Timed out 30000ms waiting for expect(locator).toBeVisible()</code> · 2–9 Sep 2026</summary>
-
-\`\`\`text
-Error: Timed out 30000ms waiting for expect(locator).toBeVisible()
-\`\`\`
-
-| Field | Value |
-|---|---|
-| **Pipelines** | \`kibana-on-merge\` (49), \`kibana-pull-request\` (12) |
-| **Branches** | \`main\`, 1 PR |
-| **Target** | \`stateful-classic\` |
-| **Last seen** | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-
-</details>
-
-#### Failures by Branch
-
-| Branch | Failed builds | Sample failure |
-|---|---|---|
-| 🔴 \`main\` | 49 / 509 (**10%**) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-
-#### Failures by Target
-
-| Target | Environment | Failed builds | Sample failure |
-|---|---|---|---|
-| 🔴 \`stateful-classic\` | Local deployment | 49 / 509 (**10%**) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-| ✅ \`serverless-observability_complete\` | Local serverless simulation | 0 / 426 |  |
-
-#### Failures by Pipeline
-
-Where it failed 2–9 Sep 2026, across all pipelines and branches:
-
-| Pipeline | Failed builds | Branches | Sample failure |
-|---|---|---|---|
-| [\`kibana-pull-request\`](https://buildkite.com/elastic/kibana-pull-request) | 70 / 661 (**11%**) | \`main\`, 63 PRs | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd) · 2026-09-08 16:05 UTC |
-| [\`kibana-on-merge\`](https://buildkite.com/elastic/kibana-on-merge) | 49 / 509 (**10%**) | \`main\` | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-| [\`kibana-elasticsearch-snapshot-verify\`](https://buildkite.com/elastic/kibana-elasticsearch-snapshot-verify) | 1 / 5 (**20%**) | 1 | 2026-09-09 06:12 UTC |
-
-> [!TIP]
-> Review the failures. If you'd like to skip the test, ask the #kibana-operations team to \`/skip\` it, or skip the test case manually."
-`;
-
 exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct failures, a skipped note and related issues 1`] = `
-"3 tests in the [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) suite appear to be flaky:
+"3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts):
 
-| Test | Flaky branches | Dashboard |
+|  | Test | Rank on \`main\` | Days failed | Failed builds on \`main\` |
+|---|---|---|---|---|
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22a%22'))) | \`does not keep a hidden histogram after visiting Dashboard\` | - | - | **20** of 200 (10%) · \`kibana-on-merge\` |
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22b%22'))) | \`reverts breakdown, interval, and visibility on a saved session\` | **Top 1** | **5** of last 7 | 🔴 **49** of 509 (10%) · \`kibana-on-merge\` |
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22c%22'))) | \`persists hide/show of the histogram on a saved session\` | **Top 1** | **5** of last 7 | 🔴 **49** of 509 (10%) |
+
+**Owners** \`elastic/obs-signals-logs-team\`, \`elastic/kibana-data-discovery\`, \`elastic/other-team\`
+
+### By branch
+
+⏭️ Latest run on \`main\` was skipped (2026-09-09).
+
+| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+|---|---|---|---|
+| \`main\` | - | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| \`9.2\` | - | **3**&nbsp;of&nbsp;64&nbsp;(5%) | [#12290](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200),&nbsp;7&nbsp;Sep |
+| \`9.1\` | - | 0&nbsp;of&nbsp;58 | - |
+
+### By environment
+
+| Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| does not keep a hidden histogram after visiting Dashboard | **\`main\` 10% (20 / 200)**<br>**\`9.2\` 5% (3 / 64)** | [dashboard](https://appex-qa.kb.europe-west1.gcp.cloud.es.io/s/scout/app/dashboards#/view/a06c26f6-23ac-479d-acb5-5a8b234793a8?_g=(filters:!((meta:(alias:'Test%20ID',disabled:!f,negate:!f),query:(bool:(must:!((match_phrase:(test.id:'a'))))))))) |
-| reverts breakdown, interval, and visibility on a saved session | **\`main\` 10% (49 / 509)** | [dashboard](https://appex-qa.kb.europe-west1.gcp.cloud.es.io/s/scout/app/dashboards#/view/a06c26f6-23ac-479d-acb5-5a8b234793a8?_g=(filters:!((meta:(alias:'Test%20ID',disabled:!f,negate:!f),query:(bool:(must:!((match_phrase:(test.id:'b'))))))))) |
-| persists hide/show of the histogram on a saved session | **\`main\` 10% (49 / 509)** | [dashboard](https://appex-qa.kb.europe-west1.gcp.cloud.es.io/s/scout/app/dashboards#/view/a06c26f6-23ac-479d-acb5-5a8b234793a8?_g=(filters:!((meta:(alias:'Test%20ID',disabled:!f,negate:!f),query:(bool:(must:!((match_phrase:(test.id:'c'))))))))) |
+| 🟡 Stateful, local | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟡 Serverless Security (complete), on Elastic Cloud (MKI) | **3**&nbsp;of&nbsp;64&nbsp;(5%) | 7&nbsp;Sep |
+| 🟢 Serverless Observability (complete), local | 0&nbsp;of&nbsp;426 | - |
 
-Latest run on \`main\` was skipped (2026-09-09).
+<sub>🟡 failed in some runs · 🟢 no failures</sub>
+<sub>**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on Elastic Cloud. Serverless is simulated.</sub>
 
-### Suite
+### Errors
 
-| Field | Value |
-|---|---|
-| **Framework** | Scout (Playwright) |
-| **Category** | UI test |
-| **File** | [\`x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) |
-| **Config** | [\`x-pack/solutions/observability/plugins/synthetics/test/scout/ui/playwright.config.ts\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/playwright.config.ts) |
-| **Owners** | \`elastic/obs-signals-logs-team\`, \`elastic/kibana-data-discovery\`, \`elastic/other-team\` |
-
-### Failures
-
-#### Failures by Error Message
-
-2 distinct errors:
-
-<details>
-<summary><b>96% of failures</b> (23 across 2 tests) · <code>Error: expect(locator).toBeVisible() failed</code> · 1–9 Sep 2026</summary>
+**100% of failed runs** (21 / 21) · Latest: [kibana-on-merge #12350](https://buildkite.com/elastic/kibana-on-merge/builds/12350#0199-b000), 9 Sep. Hit by \`does not keep a hidden histogram after visiting Dashboard\` and \`reverts breakdown, interval, and visibility on a saved session\`.
 
 \`\`\`text
 Error: expect(locator).toBeVisible() failed
@@ -92,116 +44,74 @@ Locator: chart | pipe
 from b
 \`\`\`
 
-| Field | Value |
-|---|---|
-| **Tests** | *does not keep a hidden histogram after visiting Dashboard*, *reverts breakdown, interval, and visibility on a saved session* |
-| **Pipelines** | \`kibana-on-merge\` (15), \`kibana-pull-request\` (8) |
-| **Branches** | \`main\`, \`9.2\`, 2 PRs |
-| **Targets** | \`serverless-security_complete\`, \`stateful-classic\` |
-| **Last seen** | [#12350](https://buildkite.com/elastic/kibana-on-merge/builds/12350#0199-b000) · 2026-09-09 12:00 UTC |
-
-</details>
-
 <details>
-<summary><b>4% of failures</b> (1 in 1 build) · <code>TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.</code> · 7 Sep 2026</summary>
+<summary>1 more error</summary>
+
+**5% of failed runs** (1 / 21) · Latest: [kibana-on-merge #12200](https://buildkite.com/elastic/kibana-on-merge/builds/12200), 7 Sep. Hit by \`reverts breakdown, interval, and visibility on a saved session\`.
 
 \`\`\`text
 TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.
 \`\`\`
 
-| Field | Value |
-|---|---|
-| **Tests** | *reverts breakdown, interval, and visibility on a saved session* |
-| **Pipelines** | \`kibana-on-merge\` only |
-| **Branches** | \`main\` |
-| **Last seen** | [#12200](https://buildkite.com/elastic/kibana-on-merge/builds/12200) · 2026-09-07 06:12 UTC |
-
 </details>
 
 *Errors that only appeared in PR builds were excluded.*
 
-#### Failures by Branch
-
-| Branch | Failed builds | Sample failure |
-|---|---|---|
-| 🔴 \`main\` | 49 / 509 (**10%**) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-| 🔴 \`9.2\` | 3 / 64 (**5%**) | [#12290](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200) · 2026-09-07 11:40 UTC |
-| ✅ \`9.1\` | 0 / 58 |  |
-
-#### Failures by Target
-
-| Target | Environment | Failed builds | Sample failure |
-|---|---|---|---|
-| 🔴 \`stateful-classic\` | Local deployment | 49 / 509 (**10%**) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-| 🔴 \`serverless-security_complete\` | MKI | 3 / 64 (**5%**) | 2026-09-07 11:40 UTC |
-| ✅ \`serverless-observability_complete\` | Local serverless simulation | 0 / 426 |  |
-
 Possibly related: #7, #8.
 
-<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"suite.branches\\":[\\"main\\",\\"9.2\\"],\\"suite.pipelines\\":[],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":264,\\"failedBuilds\\":23}]}} -->"
+> [!TIP]
+> An AI agent reviews these failures and comments here with the likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to \`/skip\` it, or skip it manually.
+
+<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"suite.branches\\":[\\"main\\",\\"9.2\\"],\\"suite.pipelines\\":[],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":264,\\"failedBuilds\\":23}],\\"report.shownTestIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;
 
 exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
-"1 test in the [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) suite appears to be flaky:
+"1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts):
 
-| Test | Flaky branches | Dashboard |
+|  | Test | Rank on \`main\` | Days failed | Failed builds on \`main\` |
+|---|---|---|---|---|
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22playwright%3Adefault_status_alert%3Acreates%20default%20alert%22'))) | \`creates default alert, triggers on down status, and recovers\` | **Top 1** | **5** of last 7 | 🔴 **49** of 509 (10%) · \`kibana-on-merge\` |
+
+**Owners** \`elastic/obs-signals-logs-team\`
+
+### By branch
+
+| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+|---|---|---|---|
+| Pull requests · \`main\`, 1 PR | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
+| \`main\` | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+
+<sub>🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first</sub>
+
+### By environment
+
+| Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| creates default alert, triggers on down status, and recovers | **\`main\` 10% (49 / 509)** | [dashboard](https://appex-qa.kb.europe-west1.gcp.cloud.es.io/s/scout/app/dashboards#/view/a06c26f6-23ac-479d-acb5-5a8b234793a8?_g=(filters:!((meta:(alias:'Test%20ID',disabled:!f,negate:!f),query:(bool:(must:!((match_phrase:(test.id:'playwright:default_status_alert:creates%20default%20alert'))))))))) |
+| 🟡 Stateful, local | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟢 Serverless Observability (complete), local | 0&nbsp;of&nbsp;426 | - |
 
-### Suite
-
-| Field | Value |
-|---|---|
-| **Framework** | Scout (Playwright) |
-| **Category** | UI test |
-| **File** | [\`x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) |
-| **Config** | [\`x-pack/solutions/observability/plugins/synthetics/test/scout/ui/playwright.config.ts\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/playwright.config.ts) |
-| **Owners** | \`elastic/obs-signals-logs-team\` |
-
-### Failures
-
-#### Failures by Error Message
-
-1 distinct error:
+<sub>🟡 failed in some runs · 🟢 no failures · pull requests not counted</sub>
+<sub>**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on Elastic Cloud. Serverless is simulated.</sub>
 
 <details>
-<summary><b>100% of failures</b> (61 in 49 builds) · <code>Error: Timed out 30000ms waiting for expect(locator).toBeVisible()</code> · 2–9 Sep 2026</summary>
+<summary>Other pipelines it failed on</summary>
+
+| Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+|---|---|---|---|
+| \`kibana-elasticsearch-snapshot-verify\` · 1 | - | 1&nbsp;of&nbsp;5&nbsp;(20%) | 9&nbsp;Sep |
+
+</details>
+
+### Errors
+
+**100% of failed runs** (49 / 49) · Latest: [kibana-on-merge #12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd), 9 Sep.
 
 \`\`\`text
 Error: Timed out 30000ms waiting for expect(locator).toBeVisible()
 \`\`\`
 
-| Field | Value |
-|---|---|
-| **Pipelines** | \`kibana-on-merge\` (49), \`kibana-pull-request\` (12) |
-| **Branches** | \`main\`, 1 PR |
-| **Target** | \`stateful-classic\` |
-| **Last seen** | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
+> [!TIP]
+> An AI agent reviews these failures and comments here with the likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to \`/skip\` it, or skip it manually.
 
-</details>
-
-#### Failures by Branch
-
-| Branch | Failed builds | Sample failure |
-|---|---|---|
-| 🔴 \`main\` | 49 / 509 (**10%**) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-
-#### Failures by Target
-
-| Target | Environment | Failed builds | Sample failure |
-|---|---|---|---|
-| 🔴 \`stateful-classic\` | Local deployment | 49 / 509 (**10%**) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-| ✅ \`serverless-observability_complete\` | Local serverless simulation | 0 / 426 |  |
-
-#### Failures by Pipeline
-
-Where it failed 2–9 Sep 2026, across all pipelines and branches:
-
-| Pipeline | Failed builds | Branches | Sample failure |
-|---|---|---|---|
-| [\`kibana-pull-request\`](https://buildkite.com/elastic/kibana-pull-request) | 70 / 661 (**11%**) | \`main\`, 63 PRs | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd) · 2026-09-08 16:05 UTC |
-| [\`kibana-on-merge\`](https://buildkite.com/elastic/kibana-on-merge) | 49 / 509 (**10%**) | \`main\` | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd) · 2026-09-09 06:12 UTC |
-| [\`kibana-elasticsearch-snapshot-verify\`](https://buildkite.com/elastic/kibana-elasticsearch-snapshot-verify) | 1 / 5 (**20%**) | 1 | 2026-09-09 06:12 UTC |
-
-<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"suite.branches\\":[\\"main\\"],\\"suite.pipelines\\":[\\"kibana-on-merge\\"],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":509,\\"failedBuilds\\":49}]}} -->"
+<!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"suite.branches\\":[\\"main\\"],\\"suite.pipelines\\":[\\"kibana-on-merge\\"],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":509,\\"failedBuilds\\":49}],\\"report.shownTestIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;

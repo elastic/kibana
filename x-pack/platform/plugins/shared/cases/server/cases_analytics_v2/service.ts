@@ -72,6 +72,12 @@ interface CasesAnalyticsV2ServiceDeps {
    * periodic ticks always use 0 (no throttle).
    */
   resetPageDelayMs: number;
+  /**
+   * Resolved value of `xpack.cases.incrementalId.enabled`. Without it no case
+   * is ever numbered, so the incremental id backfill would re-read every case
+   * on each start and repair nothing.
+   */
+  incrementalIdEnabled: boolean;
 }
 
 /**
@@ -150,6 +156,7 @@ export class CasesAnalyticsV2Service {
   private readonly enableAdminRoutes: boolean;
   private readonly resetTaskTimeoutMinutes: number;
   private readonly resetPageDelayMs: number;
+  private readonly incrementalIdEnabled: boolean;
   /**
    * Active writer. Starts as `V2_NOOP_WRITER` so calls before `start()`
    * (or when v2 is disabled) silently no-op. Replaced with a real
@@ -240,6 +247,7 @@ export class CasesAnalyticsV2Service {
     this.enableAdminRoutes = deps.enableAdminRoutes;
     this.resetTaskTimeoutMinutes = deps.resetTaskTimeoutMinutes;
     this.resetPageDelayMs = deps.resetPageDelayMs;
+    this.incrementalIdEnabled = deps.incrementalIdEnabled;
   }
 
   /**
@@ -279,9 +287,11 @@ export class CasesAnalyticsV2Service {
           writer: this.writerProxy,
           activityWriter: this.activityWriterProxy,
           attachmentsWriter: this.attachmentsWriterProxy,
+          casesWriterEnabled: this.writer !== V2_NOOP_WRITER,
           deletedSpacesSweepEnabled: this.spacesEnabled,
         };
       },
+      incrementalIdBackfillEnabled: this.incrementalIdEnabled,
     });
 
     // Register the one-shot reset task type. Scheduling an instance
@@ -398,6 +408,7 @@ export class CasesAnalyticsV2Service {
     if (caseBootstrap.status === 'fulfilled') {
       this.writer = new CasesAnalyticsV2Writer({
         esClient: deps.esClient,
+        savedObjectsClient: deps.internalSavedObjectsClient,
         logger: this.logger,
       });
     } else {
@@ -467,11 +478,8 @@ export class CasesAnalyticsV2Service {
    * Schedules a one-time full reset (backfill) of the analytics indices. Invoked once by the cases
    * templates migration when it finishes backfilling existing cases' `extended_fields`.
    *
-   * Why it's needed: that backfill writes `extended_fields` via a raw saved-objects `bulkUpdate`,
-   * which stamps only the SO-framework `updated_at` — NOT the case-domain `attributes.updated_at`
-   * that incremental reconciliation filters on (`runReconciliation`). So incremental ticks would
-   * never re-emit the backfilled cases on their own, and their `extended_fields` would be
-   * permanently missing from `.cases`. A single full walk after the backfill mirrors them reliably.
+   * A full walk covers the whole migration, including changes made on an older node before
+   * incremental reconciliation started tracking the SO-framework `updated_at`.
    *
    * Routes through the dedicated `cases.analyticsV2.fullReset` task (the same one the `/reset` route
    * schedules) rather than clearing the periodic reconciliation cursor. The reset task is

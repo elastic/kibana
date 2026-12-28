@@ -1,9 +1,1089 @@
 {
-  "sha1": "8ac52c8ef064d6b0624497ed47f61cd60f9c3022",
+  "sha1": "dff1982093cc80ad75eecb9c330448c32b989456",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "c2396b124788b27-ec81396f33929ce",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome clocks go back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-dfaa7e75a9195aa",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome clocks go forward",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-63bfb3e156e31e0",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York clocks go back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-eedb12894413e00",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York clocks go forward",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-87b9749a1d83ed1",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: St. Johns rollback one minute after midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-b97fb0751d970e0",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Santiago skipped midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-4e583dc684e6a53",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York ISO weeks across the clock change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-af7dc128e615be9",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome months and month multiples",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-f5f46bcbd20e1e5",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: UTC year multiples",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "521b554a260630a-5d4f9aa4d437166",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: UTC day",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-d540286cc1057ac",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: UTC day",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-6c9866c5351892f",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: UTC day",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-dfee58a8e7e5714",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: UTC 50 hours on aligned range ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-6729fd1dbd66dc0",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: UTC 50 hours on aligned range ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-eb994ba02045b23",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: UTC 50 hours on aligned range ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-d7406c8cc81ca9c",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Kolkata half-hour offset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-39736cc9600bf35",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Kolkata half-hour offset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-aade99480d4ea8b",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Kolkata half-hour offset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-96b5f7404b65d87",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: New York forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-e6951e290887423",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: New York forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-c38be6a4bc75f0e",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: New York forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-b9e1c553c9b768f",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: New York backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-3caf46f1342e795",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: New York backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-028faaedf5fdd82",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: New York backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-3a1813be20568c0",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Lord Howe 30m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-f6e110fb9138969",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Lord Howe 30m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-c0a0fb62d7be36e",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Lord Howe 30m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-6de47a5c7a99d8f",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Lord Howe 30m backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-b0d95bd4afa1f3d",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Lord Howe 30m backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-736aa1de879a5fa",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Lord Howe 30m backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-7255caf159bccca",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Chatham forward jump at :45",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-9545d20c0257e03",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Chatham forward jump at :45",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-7d5e5f6a841855c",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Chatham forward jump at :45",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-e04b426b34af109",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Beirut midnight forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-967a4075a78653c",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Beirut midnight forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-5cfeef683317612",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Beirut midnight forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-f7c3d67cc0a5ffe",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Santiago midnight forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-b1689bdcd1e873b",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Santiago midnight forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-e1c610e5926eb0f",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Santiago midnight forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-6fb101ca7dc65e8",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Kathmandu 15m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-86d331b1c06c190",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Kathmandu 15m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-be177e6cd8b4083",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Kathmandu 15m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-3faa786c7f7e2ca",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Guyana 45m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-2ec7b0172e5d021",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Guyana 45m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-0e68aa91b0ebd6f",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Guyana 45m forward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-ce18ab7a8f524ff",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: New York weeks across the backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-d658c73c114955e",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: New York weeks across the backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-d272819783bcd2d",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: New York weeks across the backward jump",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-8858a5fab1e40e2",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Havana weeks across a skipped and a repeated midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-8d0e4990db52f40",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Havana weeks across a skipped and a repeated midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-678f39deb9c708c",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Havana weeks across a skipped and a repeated midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
+    {
+      "id": "521b554a260630a-edf92538c91a14e",
+      "title": "ES date rounding parity for auto date histograms fitsInBuckets matches date_histogram bucket counts: Santiago months across midnight jumps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 335,
+        "column": 8
+      }
+    },
+    {
+      "id": "521b554a260630a-1ee83c700312fdd",
+      "title": "ES date rounding parity for auto date histograms roundToBucketKey matches date_histogram bucket keys: Santiago months across midnight jumps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 358,
+        "column": 17
+      }
+    },
+    {
+      "id": "521b554a260630a-767b977b0db0f07",
+      "title": "ES date rounding parity for auto date histograms pickDateRounding matches ES|QL BUCKET: Santiago months across midnight jumps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_parity.spec.ts",
+        "line": 368,
+        "column": 15
+      }
+    },
     {
       "id": "641219711c48a84-f1cec04c368de2f",
       "title": "KQL telemetry API should increment the opt *in* counter in the kql-telemetry document and report success",
@@ -20,7 +1100,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 53,
+        "line": 54,
         "column": 43
       }
     },
@@ -40,8 +1120,28 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 53,
+        "line": 54,
         "column": 43
+      }
+    },
+    {
+      "id": "641219711c48a84-1489d4f5d11c352",
+      "title": "KQL telemetry API should reject an unauthenticated request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
+        "line": 64,
+        "column": 18
       }
     },
     {
@@ -60,8 +1160,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -80,8 +1180,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -100,8 +1200,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -120,8 +1220,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -140,8 +1240,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -525,6 +1625,466 @@
       }
     },
     {
+      "id": "395668710c0e10d-1be3ba18e0e01d3",
+      "title": "Saved queries API find: should match non-ASCII titles for Han only search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-24fbfb87d3a94b0",
+      "title": "Saved queries API find: should match non-ASCII titles for Han substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-d0537a281cbb19c",
+      "title": "Saved queries API find: should match non-ASCII titles for Han mixed with an uppercase ASCII word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-c136e3ddea82fb6",
+      "title": "Saved queries API find: should match non-ASCII titles for Hiragana search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-fb9d3e53322ebd7",
+      "title": "Saved queries API find: should match non-ASCII titles for Katakana search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-665cd65d771b7b1",
+      "title": "Saved queries API find: should match non-ASCII titles for Katakana substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-1bdd98c352b5c74",
+      "title": "Saved queries API find: should match non-ASCII titles for Hangul search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-8e9b8db77adf427",
+      "title": "Saved queries API find: should match non-ASCII titles for Cyrillic search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-c6740d9a5fe7b2f",
+      "title": "Saved queries API find: should match non-ASCII titles for Cyrillic with different case search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-2354480b5c14424",
+      "title": "Saved queries API find: should match non-ASCII titles for Cyrillic substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-80553ebc5e4b78e",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-964a1f7dc7abee4",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin typed with combining marks search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-f5615d26bdf13e9",
+      "title": "Saved queries API find: should match non-ASCII titles for Thai substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-adb1c7b52a1eea2",
+      "title": "Saved queries API find: should match non-ASCII titles for partial middle word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-1d5bec3205de4c5",
+      "title": "Saved queries API find: should match non-ASCII titles for a standalone and word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-44508a3cbcff490",
+      "title": "Saved queries API find: should match non-ASCII titles for a standalone or word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-d034458cf7dbc1a",
+      "title": "Saved queries API find: should match non-ASCII titles for a standalone not word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-3ae7f66f48e8534",
+      "title": "Saved queries API find: should match non-ASCII titles for not inside a word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-6239f095a0f1b87",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin stored with combining marks search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-48eb3898554d713",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin typed and stored with combining marks search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-b081199d9e0bac4",
+      "title": "Saved queries API find: should match non-ASCII titles for Arabic search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-da5d9a2c964a565",
+      "title": "Saved queries API find: should still return every query when the search has no searchable characters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 617,
+        "column": 27
+      }
+    },
+    {
+      "id": "395668710c0e10d-c4dc483123b2e8e",
+      "title": "Saved queries API find: should keep matching ASCII words of a mixed-script title",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 633,
+        "column": 27
+      }
+    },
+    {
       "id": "395668710c0e10d-20fd96aa39e0085",
       "title": "Saved queries API count: should return 200 for saved query count",
       "expectedStatus": "passed",
@@ -540,8 +2100,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 302,
-        "column": 14
+        "line": 651,
+        "column": 27
       }
     },
     {
@@ -560,8 +2120,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 304,
-        "column": 71
+        "line": 654,
+        "column": 27
       }
     },
     {
@@ -580,8 +2140,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 318,
-        "column": 24
+        "line": 668,
+        "column": 27
       }
     },
     {
@@ -600,8 +2160,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 325,
-        "column": 11
+        "line": 675,
+        "column": 27
       }
     },
     {
@@ -620,8 +2180,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 329,
-        "column": 98
+        "line": 682,
+        "column": 27
       }
     },
     {
@@ -642,6 +2202,20 @@
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_query_shared_delete.spec.ts",
         "line": 38,
         "column": 23
+      }
+    },
+    {
+      "id": "4a974bedd6571c4-5517d0ff8e63591",
+      "title": "eql search strategy - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/eql_long_poll.spec.ts",
+        "line": 32,
+        "column": 79
       }
     },
     {
@@ -849,6 +2423,22 @@
       }
     },
     {
+      "id": "0faec1c28709e23-8d2bd49e9ed36c2",
+      "title": "ese search - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_long_poll.spec.ts",
+        "line": 38,
+        "column": 7
+      }
+    },
+    {
       "id": "d31b6baf5ea7a72-e563cb6fd7a2342",
       "title": "ese search - post async (SNAPSHOT only) should return 200 with search id and partial response if wait_for_completion_timeout is not long enough",
       "expectedStatus": "passed",
@@ -1014,8 +2604,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_rollup.spec.ts",
-        "line": 19,
-        "column": 57
+        "line": 25,
+        "column": 11
       }
     },
     {
@@ -1028,8 +2618,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_rollup.spec.ts",
-        "line": 30,
-        "column": 42
+        "line": 35,
+        "column": 26
       }
     },
     {
@@ -1042,8 +2632,36 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_rollup.spec.ts",
-        "line": 53,
+        "line": 57,
         "column": 28
+      }
+    },
+    {
+      "id": "3a19570ef837c26-88ab07c422e46cb",
+      "title": "esql_async search strategy - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/esql_async_long_poll.spec.ts",
+        "line": 33,
+        "column": 72
+      }
+    },
+    {
+      "id": "ee41a98c9010d40-5183a0735b023cb",
+      "title": "sql search strategy - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/sql_long_poll.spec.ts",
+        "line": 33,
+        "column": 72
       }
     },
     {

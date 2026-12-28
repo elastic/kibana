@@ -41,6 +41,7 @@ export const scoutOverrides: OxlintOverride[] = [
       '@kbn/eslint/scout_no_at_in_test_titles': 'warn',
       '@kbn/eslint/scout_no_promise_all_with_playwright_apis': 'error',
       '@kbn/eslint/scout_no_locators': ['error', { restricted: ['globalLoadingIndicator'] }],
+      '@kbn/eslint/scout_no_raw_locators': 'warn',
       '@kbn/eslint/require_include_in_check_a11y': 'warn',
     },
   },
@@ -55,6 +56,19 @@ export const scoutOverrides: OxlintOverride[] = [
       '@kbn/eslint/scout_require_api_client_in_api_test': [
         'error',
         { alternativeFixtures: ['esClient'] },
+      ],
+    },
+  },
+  {
+    // Security API tests call the Security endpoints through the `apiServices.security` fixture
+    files: [
+      'x-pack/platform/plugins/shared/security/test/scout/api/**/*.ts',
+      'x-pack/platform/plugins/shared/security/test/scout_token_http/api/**/*.ts',
+    ],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        { alternativeFixtures: ['esClient', 'apiServices'] },
       ],
     },
   },
@@ -83,6 +97,16 @@ export const scoutOverrides: OxlintOverride[] = [
     },
   },
   {
+    // Security OpenID Connect API tests call the endpoints through the `oidc` fixture
+    files: ['x-pack/platform/plugins/shared/security/test/scout_oidc*/api/**/*.ts'],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        { alternativeFixtures: ['esClient', 'oidc'] },
+      ],
+    },
+  },
+  {
     // Agent Builder API tests authenticate through role-scoped API client fixtures
     files: [
       'x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/*/api/**/*.ts',
@@ -98,8 +122,8 @@ export const scoutOverrides: OxlintOverride[] = [
   {
     // Workflows API tests use WorkflowsApiService (wrapping kbnClient/API) for workflow operations
     files: [
-      'src/platform/plugins/shared/workflows_management/test/scout/api/**/*.ts',
-      'src/platform/plugins/shared/workflows_management/test/scout_workflows_oom_testing/api/**/*.ts',
+      'x-pack/platform/plugins/shared/workflows_management/test/scout/api/**/*.ts',
+      'x-pack/platform/plugins/shared/workflows_management/test/scout_workflows_oom_testing/api/**/*.ts',
     ],
     rules: {
       '@kbn/eslint/scout_require_api_client_in_api_test': 'off',
@@ -127,6 +151,14 @@ export const scoutOverrides: OxlintOverride[] = [
     ],
     rules: {
       '@kbn/eslint/scout_prefer_both_arch_tags': 'warn',
+    },
+  },
+  {
+    // Observability Scout tests: every root describe must declare its tags (including the
+    // single-architecture plugins excluded above)
+    files: ['x-pack/solutions/observability/{packages,plugins}/*/test/{scout,scout_*}/**/*.ts'],
+    rules: {
+      '@kbn/eslint/scout_require_tags': 'error',
     },
   },
 ];

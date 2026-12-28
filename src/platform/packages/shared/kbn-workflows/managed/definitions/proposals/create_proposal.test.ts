@@ -239,7 +239,11 @@ describe('create-investigation-proposal workflow', () => {
 
       expect(settle?.condition).toContain('variables.completed != true');
       expect(record?.type).toBe('proposals.settleIncompleteProposal');
-      expect(record?.with?.status).toBe('expired');
+      // The deadline has not passed — the workflow stopped short of it.
+      expect(record?.with?.status).toBe('aborted');
+      expect(String(step('complete_unfinished')?.with?.final_status)).toContain(
+        'steps.record_unfinished.output.status'
+      );
       expect(top.indexOf('settle_unfinished')).toBeGreaterThan(top.indexOf('decision_loop'));
       expect(top.indexOf('settle_unfinished')).toBeLessThan(top.indexOf('output_result'));
     });
@@ -378,9 +382,10 @@ describe('create-investigation-proposal workflow', () => {
     });
 
     it.each(RESOLVE_STEPS)('%s passes exactly the inputs the child declares', (name) => {
+      // `releasedAt` is only for a run that a gateless approval starts.
       const declared = Object.keys(
         resolveWorkflow.triggers.find(({ type }) => type === 'manual')?.inputs?.properties ?? {}
-      );
+      ).filter((input) => input !== 'releasedAt');
       const inputs = step(name)?.with?.inputs as Record<string, unknown>;
 
       expect(Object.keys(inputs).sort()).toEqual(declared.sort());
@@ -587,6 +592,10 @@ describe('create-investigation-proposal workflow', () => {
       expect(record?.type).toBe('proposals.settleIncompleteProposal');
       expect(record?.with?.status).toBe('expired');
       expect(String(record?.with?.executionError)).toContain('variables.gate_error');
+      // Reports what the record holds, which stays `aborted` if it was already aborted.
+      expect(String(step('complete_gate_expiry')?.with?.final_status)).toContain(
+        'steps.record_gate_expiry.output.status'
+      );
       expect(step('break_gate_expiry')?.type).toBe('loop.break');
     });
 
@@ -646,7 +655,7 @@ describe('create-investigation-proposal workflow', () => {
       );
     });
 
-    it('omits status so the step discriminates decided→failed / undecided→expired', () => {
+    it('omits status so the step discriminates decided→failed / undecided→expired or aborted', () => {
       // All three timeout sources share `type: TimeoutError`, and
       // `ExecutionError` carries nothing else to tell them apart — so the
       // record's own decision is what chooses the terminal status.

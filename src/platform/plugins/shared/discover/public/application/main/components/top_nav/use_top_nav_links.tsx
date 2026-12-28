@@ -25,6 +25,7 @@ import { useGetRuleTypesPermissions } from '@kbn/alerts-ui-shared';
 import useObservable from 'react-use/lib/useObservable';
 import type { DiscoverSession } from '@kbn/saved-search-plugin/common';
 import { useI18n } from '@kbn/i18n-react';
+import { useChangeHistoryModal } from '@kbn/change-history-ui';
 import {
   isAlertingV2AvailableInSolution,
   shouldShowAlertingV2CreateRuleFlyout,
@@ -36,18 +37,20 @@ import type { AppMenuDiscoverParams } from './app_menu_actions';
 import {
   getAlertsAppMenuItem,
   getCreateRuleOptionsAppMenuItem,
+  getDeleteSessionAppMenuItem,
   getExportAppMenuItem,
   getNewSearchAppMenuItem,
   getOpenSearchAppMenuItem,
   getShareAppMenuItem,
   getInspectAppMenuItem,
+  getHistoryAppMenuItem,
   getBackgroundSearchFlyout,
   enhanceAppMenuItemWithRunAction,
 } from './app_menu_actions';
 import { useProfileAccessor } from '../../../../context_awareness';
 import {
   internalStateActions,
-  selectTabSavedSearchByValueAttributes,
+  selectTabEmbeddableTab,
   useCurrentDataView,
   useCurrentTabSelector,
   useCurrentTabDataStateContainer,
@@ -98,6 +101,7 @@ export const useTopNavLinks = ({
   onOpenSaveAsModal,
 }: UseTopNavLinksParams): UseTopNavLinksResult => {
   const intl = useI18n();
+  const { openModal: openChangeHistory } = useChangeHistoryModal();
   const dispatch = useInternalStateDispatch();
   const getState = useInternalStateGetState();
   const subscribe = useInternalStateSubscribe();
@@ -123,8 +127,8 @@ export const useTopNavLinks = ({
       )
       .map((ruleType) => ruleType.id);
 
-  const transferBackToEditor = useCallback(async () => {
-    const byValueState = await selectTabSavedSearchByValueAttributes({
+  const transferBackToEditor = useCallback(() => {
+    const tab = selectTabEmbeddableTab({
       tabId: currentTab.id,
       getState,
       runtimeStateManager,
@@ -133,7 +137,7 @@ export const useTopNavLinks = ({
 
     services.embeddableEditor.transferBackToEditor(TransferAction.SaveByValue, {
       state: {
-        byValueState,
+        tab,
         controlGroupState: currentTab.attributes.controlGroupState,
       },
     });
@@ -191,28 +195,9 @@ export const useTopNavLinks = ({
       items.push(alertsAppMenuItem);
     }
 
-    const { searchSessionsManagement } = services;
-    if (
-      !!appId &&
-      searchSessionsManagement &&
-      services.data.search.isBackgroundSearchEnabled &&
-      services.capabilities.discover_v2.storeSearchSession
-    ) {
-      const backgroundSearchFlyoutMenuItem = getBackgroundSearchFlyout({
-        onClick: ({ context: { onFinishAction } }) => {
-          searchSessionsManagement.openFlyout({
-            appId,
-            trackingProps: { openedFrom: 'background search button' },
-            onBackgroundSearchOpened: ({ session, event }) => {
-              event?.preventDefault();
-              void dispatch(
-                internalStateActions.openSearchSessionInNewTab({ searchSession: session })
-              );
-            },
-            onClose: onFinishAction,
-          });
-        },
-      });
+    const backgroundSearchFlyoutMenuItem = getBackgroundSearchFlyout({ appId, services, dispatch });
+
+    if (backgroundSearchFlyoutMenuItem) {
       items.push(backgroundSearchFlyoutMenuItem);
     }
 
@@ -223,8 +208,8 @@ export const useTopNavLinks = ({
       const locatorParams: DiscoverAppLocatorParams = defaultEsqlState
         ? defaultEsqlState
         : currentDataView.isPersisted()
-        ? { dataViewId: currentDataView.id }
-        : { dataViewSpec: currentDataView.toMinimalSpec() };
+          ? { dataViewId: currentDataView.id }
+          : { dataViewSpec: currentDataView.toMinimalSpec() };
       const newSearchMenuItem = getNewSearchAppMenuItem({
         newSearchUrl: services.locator.getRedirectUrl(locatorParams),
         onNewSearch: () => {
@@ -245,6 +230,16 @@ export const useTopNavLinks = ({
           dispatch(internalStateActions.openDiscoverSession({ discoverSessionId })),
       });
       items.push(openSearchMenuItem);
+    }
+
+    const deleteSessionMenuItem = getDeleteSessionAppMenuItem({
+      services,
+      persistedDiscoverSession,
+      dispatch,
+    });
+
+    if (deleteSessionMenuItem) {
+      items.push(deleteSessionMenuItem);
     }
 
     const exportAppMenuItem = getExportAppMenuItem({
@@ -294,6 +289,10 @@ export const useTopNavLinks = ({
       });
     }
 
+    if (persistedDiscoverSession?.id && !services.embeddableEditor.isEmbeddedEditor()) {
+      items.push(getHistoryAppMenuItem({ onOpenHistory: openChangeHistory }));
+    }
+
     items.push(getInspectAppMenuItem({ onOpenInspector: openInspector }));
 
     const firstTabScopedMenuItem = items
@@ -325,6 +324,7 @@ export const useTopNavLinks = ({
     runtimeStateManager,
     isDataViewMode,
     openInspector,
+    openChangeHistory,
     persistedDiscoverSession,
     hasUnsavedChanges,
     totalHitsState,
@@ -368,9 +368,9 @@ export const useTopNavLinks = ({
             }),
         testId: 'discoverSaveButton',
         iconType: isEmbeddedEditor ? 'checkCircleFill' : 'save',
-        run: async () => {
+        run: () => {
           if (isEmbeddedEditor && services.embeddableEditor.isByValueEditor()) {
-            await transferBackToEditor();
+            transferBackToEditor();
           } else {
             onOpenSaveModal();
           }
@@ -482,12 +482,14 @@ export const useTopNavLinks = ({
 
     return {
       menu: {
-        items: config.items?.map((item) =>
-          enhanceAppMenuItemWithRunAction({
-            appMenuItem: item,
-            services,
-          })
-        ),
+        items: config.items
+          ?.filter((item) => !isEmptyAlertsMenu(item))
+          .map((item) =>
+            enhanceAppMenuItemWithRunAction({
+              appMenuItem: item,
+              services,
+            })
+          ),
         primaryActionItem: config.primaryActionItem
           ? enhanceAppMenuItemWithRunAction({
               appMenuItem: config.primaryActionItem,
@@ -499,3 +501,7 @@ export const useTopNavLinks = ({
     };
   }, [appMenuRegistry, services, shareAction]);
 };
+
+/** Alerts menu left with no popover items and no action of its own after profiles register theirs. */
+const isEmptyAlertsMenu = ({ id, items, render, run, href }: DiscoverAppMenuItemType): boolean =>
+  id === AppMenuActionId.alerts && !items?.length && !render && !run && !href;

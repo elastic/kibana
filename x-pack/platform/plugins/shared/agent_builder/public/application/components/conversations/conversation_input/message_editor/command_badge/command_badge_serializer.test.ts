@@ -6,9 +6,9 @@
  */
 
 import { deserializeInputSegments } from './command_badge_serializer';
-import { serializeEditorContent, encodeImageName } from '../serialize';
+import { serializeEditorContent, encodeAttachmentName } from '../serialize';
 import { createCommandBadgeElement } from './create_badge_element';
-import { createImagePlaceholderElement } from '../image_placeholder';
+import { createAttachmentPlaceholderElement } from '../attachment_placeholder';
 import { CommandId } from '../command_menu/types';
 
 describe('serializeEditorContent', () => {
@@ -145,41 +145,78 @@ describe('serializeEditorContent', () => {
     expect(serializeEditorContent(div)).toBe('[#visualization/Pacific Sales](sml://entry-1)');
   });
 
+  it('serializes a mention badge with its kind', () => {
+    const div = document.createElement('div');
+    div.appendChild(
+      createCommandBadgeElement({
+        commandId: CommandId.Mention,
+        label: 'Julian Rosado',
+        id: 'u_julian_0',
+        metadata: { kind: 'user' },
+      })
+    );
+
+    expect(serializeEditorContent(div)).toBe('[@Julian Rosado](mention://u_julian_0?kind=user)');
+  });
+
   it('serializes an image placeholder element', () => {
     const div = document.createElement('div');
-    div.appendChild(createImagePlaceholderElement('photo.png'));
+    div.appendChild(createAttachmentPlaceholderElement('photo.png', 'image'));
 
     expect(serializeEditorContent(div)).toBe('[photo.png](image://photo.png)');
   });
 
   it('serializes an image placeholder with special characters in name', () => {
     const div = document.createElement('div');
-    div.appendChild(createImagePlaceholderElement('Screenshot (1).png'));
+    div.appendChild(createAttachmentPlaceholderElement('Screenshot (1).png', 'image'));
 
     expect(serializeEditorContent(div)).toBe(
       '[Screenshot (1).png](image://Screenshot%20%281%29.png)'
     );
   });
 
+  it('serializes a text file placeholder element with the text scheme', () => {
+    const div = document.createElement('div');
+    div.appendChild(createAttachmentPlaceholderElement('my notes (1).md', 'text'));
+
+    expect(serializeEditorContent(div)).toBe('[my notes (1).md](text://my%20notes%20%281%29.md)');
+  });
+
+  it('serializes a binary placeholder element with the binary scheme', () => {
+    const div = document.createElement('div');
+    div.appendChild(createAttachmentPlaceholderElement('My invoice (1).pdf', 'binary'));
+
+    expect(serializeEditorContent(div)).toBe(
+      '[My invoice (1).pdf](binary://My%20invoice%20%281%29.pdf)'
+    );
+  });
+
+  it('adds the attachment id of a binary placeholder as a query', () => {
+    const div = document.createElement('div');
+    div.appendChild(createAttachmentPlaceholderElement('invoice.pdf', 'binary', 'att 1'));
+
+    expect(serializeEditorContent(div)).toBe('[invoice.pdf](binary://invoice.pdf?id=att%201)');
+  });
+
   it('strips brackets from image display name', () => {
     const div = document.createElement('div');
-    div.appendChild(createImagePlaceholderElement('file[1].png'));
+    div.appendChild(createAttachmentPlaceholderElement('file[1].png', 'image'));
 
     expect(serializeEditorContent(div)).toBe('[file1.png](image://file%5B1%5D.png)');
   });
 });
 
-describe('encodeImageName', () => {
+describe('encodeAttachmentName', () => {
   it('encodes spaces', () => {
-    expect(encodeImageName('my file.png')).toBe('my%20file.png');
+    expect(encodeAttachmentName('my file.png')).toBe('my%20file.png');
   });
 
   it('encodes parentheses', () => {
-    expect(encodeImageName('Screenshot (1).png')).toBe('Screenshot%20%281%29.png');
+    expect(encodeAttachmentName('Screenshot (1).png')).toBe('Screenshot%20%281%29.png');
   });
 
   it('leaves normal filenames unchanged', () => {
-    expect(encodeImageName('photo.png')).toBe('photo.png');
+    expect(encodeAttachmentName('photo.png')).toBe('photo.png');
   });
 });
 
@@ -300,10 +337,66 @@ describe('deserializeInputSegments', () => {
     ]);
   });
 
+  it('parses a mention badge with its kind', () => {
+    const segments = deserializeInputSegments('[@Elastic AI Agent](mention://my-agent?kind=agent)');
+
+    expect(segments).toEqual([
+      {
+        type: 'badge',
+        data: {
+          commandId: CommandId.Mention,
+          label: 'Elastic AI Agent',
+          id: 'my-agent',
+          metadata: { kind: 'agent' },
+        },
+      },
+    ]);
+  });
+
   it('parses an image segment', () => {
     const segments = deserializeInputSegments('[photo.png](image://photo.png)');
 
-    expect(segments).toEqual([{ type: 'image', name: 'photo.png' }]);
+    expect(segments).toEqual([{ type: 'attachment', kind: 'image', name: 'photo.png' }]);
+  });
+
+  it('parses a text file segment', () => {
+    const segments = deserializeInputSegments('[my notes.md](text://my%20notes.md)');
+
+    expect(segments).toEqual([{ type: 'attachment', kind: 'text', name: 'my notes.md' }]);
+  });
+
+  it('parses the attachment id of a text file segment', () => {
+    const segments = deserializeInputSegments('[notes.md](text://notes.md?id=att-1)');
+
+    expect(segments).toEqual([
+      { type: 'attachment', kind: 'text', name: 'notes.md', attachmentId: 'att-1' },
+    ]);
+  });
+
+  it('preserves a text file link with malformed percent-encoding as text', () => {
+    const segments = deserializeInputSegments('[x](text://bad%.md)');
+
+    expect(segments).toEqual([{ type: 'text', value: '[x](text://bad%.md)' }]);
+  });
+
+  it('parses a binary segment', () => {
+    const segments = deserializeInputSegments('[My invoice.pdf](binary://My%20invoice.pdf)');
+
+    expect(segments).toEqual([{ type: 'attachment', kind: 'binary', name: 'My invoice.pdf' }]);
+  });
+
+  it('parses the attachment id of a binary segment', () => {
+    const segments = deserializeInputSegments('[invoice.pdf](binary://invoice.pdf?id=att%201)');
+
+    expect(segments).toEqual([
+      { type: 'attachment', kind: 'binary', name: 'invoice.pdf', attachmentId: 'att 1' },
+    ]);
+  });
+
+  it('preserves a binary link with malformed percent-encoding as text', () => {
+    const segments = deserializeInputSegments('[x](binary://bad%.pdf)');
+
+    expect(segments).toEqual([{ type: 'text', value: '[x](binary://bad%.pdf)' }]);
   });
 
   it('decodes percent-encoded image names', () => {
@@ -311,7 +404,7 @@ describe('deserializeInputSegments', () => {
       '[Screenshot (1).png](image://Screenshot%20%281%29.png)'
     );
 
-    expect(segments).toEqual([{ type: 'image', name: 'Screenshot (1).png' }]);
+    expect(segments).toEqual([{ type: 'attachment', kind: 'image', name: 'Screenshot (1).png' }]);
   });
 
   it('preserves an image link with malformed percent-encoding as text', () => {
@@ -325,7 +418,7 @@ describe('deserializeInputSegments', () => {
 
     expect(segments).toEqual([
       { type: 'text', value: 'See ' },
-      { type: 'image', name: 'photo.png' },
+      { type: 'attachment', kind: 'image', name: 'photo.png' },
       { type: 'text', value: ' here' },
     ]);
   });
@@ -365,6 +458,22 @@ describe('round-trip serialization', () => {
     expect(serializeEditorContent(div)).toBe(original);
   });
 
+  it('round-trips a mention badge', () => {
+    const original = 'Hi [@Julian Rosado](mention://u_julian_0?kind=user), look';
+    const segments = deserializeInputSegments(original);
+
+    const div = document.createElement('div');
+    for (const segment of segments) {
+      if (segment.type === 'text') {
+        div.appendChild(document.createTextNode(segment.value));
+      } else if (segment.type === 'badge') {
+        div.appendChild(createCommandBadgeElement(segment.data));
+      }
+    }
+
+    expect(serializeEditorContent(div)).toBe(original);
+  });
+
   it('round-trips SML badge', () => {
     const original = 'Ref [#visualization/Pacific Sales](sml://entry-1) here';
     const segments = deserializeInputSegments(original);
@@ -379,5 +488,25 @@ describe('round-trip serialization', () => {
     }
 
     expect(serializeEditorContent(div)).toBe(original);
+  });
+});
+
+describe('badges with special characters', () => {
+  it('round-trips a label with brackets and an id with a colon, parenthesis and question mark', () => {
+    const data = {
+      commandId: CommandId.Sml,
+      label: 'dashboard/[Elastic Security] Rules \\ v2',
+      id: 'dashboard:a b)c?d',
+      metadata: {},
+    };
+    const div = document.createElement('div');
+    div.appendChild(createCommandBadgeElement(data));
+
+    const serialized = serializeEditorContent(div);
+
+    expect(serialized).toBe(
+      '[#dashboard/\\[Elastic Security\\] Rules \\\\ v2](sml://dashboard%3Aa%20b%29c%3Fd)'
+    );
+    expect(deserializeInputSegments(serialized)).toEqual([{ type: 'badge', data }]);
   });
 });

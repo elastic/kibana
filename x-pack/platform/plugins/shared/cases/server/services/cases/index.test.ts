@@ -14,6 +14,7 @@
  */
 
 import { omit, unset } from 'lodash';
+import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import type { CaseAttributes, ExternalService, CaseConnector } from '../../../common/types/domain';
 import { CaseSeverity, CaseStatuses } from '../../../common/types/domain';
 import {
@@ -52,10 +53,13 @@ import {
   createSavedObjectReferences,
   createCaseSavedObjectResponse,
   basicCaseFields,
+  basicESCaseFields,
   createSOFindResponse,
   createErrorSO,
 } from '../test_utils';
 import { AttachmentService } from '../attachments';
+import type { ObservableServiceMock } from '../mocks';
+import { createObservableServiceMock } from '../mocks';
 import type {
   CaseSavedObjectTransformed,
   CasePersistedAttributes,
@@ -183,13 +187,16 @@ describe('CasesService', () => {
   });
 
   let service: CasesService;
+  let observableService: ObservableServiceMock;
 
   beforeEach(() => {
     jest.resetAllMocks();
+    observableService = createObservableServiceMock();
     service = new CasesService({
       log: mockLogger,
       unsecuredSavedObjectsClient,
       attachmentService,
+      observableService,
       // Tests don't exercise the analytics v2 path; the no-op writers
       // keep every hook a tight no-op.
       analyticsV2Writer: V2_NOOP_WRITER,
@@ -200,6 +207,58 @@ describe('CasesService', () => {
 
   describe('execution', () => {
     describe('bulkCreateCases', () => {
+      describe('extract_observables_source', () => {
+        it('writes the server-owned attribute per case and leaves unset cases without it', async () => {
+          unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue({
+            saved_objects: [
+              createCaseSavedObjectResponse({ caseId: '1' }),
+              createCaseSavedObjectResponse({ caseId: '2' }),
+            ],
+          });
+
+          await service.bulkCreateCases({
+            cases: [
+              {
+                ...createCasePostParams({ connector: getNoneCaseConnector() }),
+                id: '1',
+                extract_observables_source: 'rule',
+              },
+              { ...createCasePostParams({ connector: getNoneCaseConnector() }), id: '2' },
+            ],
+          });
+
+          const [requests] = unsecuredSavedObjectsClient.bulkCreate.mock.calls[0];
+          const [first, second] = requests.map(
+            ({ attributes }) => attributes as CasePersistedAttributes
+          );
+          expect(first.extract_observables_source).toBe('rule');
+          expect(second).not.toHaveProperty('extract_observables_source');
+        });
+
+        it('does not return the attribute in the created cases', async () => {
+          unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue({
+            saved_objects: [
+              createCaseSavedObjectResponse({
+                caseId: '1',
+                overrides: { extract_observables_source: 'rule' },
+              }),
+            ],
+          });
+
+          const res = await service.bulkCreateCases({
+            cases: [
+              {
+                ...createCasePostParams({ connector: getNoneCaseConnector() }),
+                id: '1',
+                extract_observables_source: 'rule',
+              },
+            ],
+          });
+
+          expect(res.saved_objects[0]).not.toHaveProperty('attributes.extract_observables_source');
+        });
+      });
+
       it('return cases with the SO errors correctly', async () => {
         unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue({
           // @ts-expect-error: SO client types are not correct
@@ -610,11 +669,9 @@ describe('CasesService', () => {
           originalCase: {} as CaseSavedObjectTransformed,
         });
 
-        expect(unsecuredSavedObjectsClient.update.mock.calls[0][2]).toMatchInlineSnapshot(`
-          Object {
-            "total_observables": 0,
-          }
-        `);
+        expect(unsecuredSavedObjectsClient.update.mock.calls[0][2]).toMatchInlineSnapshot(
+          `Object {}`
+        );
         const updateOptions = unsecuredSavedObjectsClient.update.mock
           .calls[0][3] as SavedObjectsUpdateOptions<unknown>;
         expect(updateOptions.references).toBeUndefined();
@@ -638,7 +695,6 @@ describe('CasesService', () => {
               "name": "none",
               "type": ".none",
             },
-            "total_observables": 0,
           }
         `);
       });
@@ -858,6 +914,84 @@ describe('CasesService', () => {
     });
 
     describe('createCase', () => {
+      describe('extract_observables_source', () => {
+        it('writes the server-owned extract_observables_source as a top-level attribute', async () => {
+          unsecuredSavedObjectsClient.create.mockResolvedValue(createCaseSavedObjectResponse());
+
+          await service.createCase({
+            attributes: {
+              ...createCasePostParams({ connector: getNoneCaseConnector() }),
+              extract_observables_source: 'rule',
+            },
+            id: '1',
+          });
+
+          const creationAttributes = unsecuredSavedObjectsClient.create.mock
+            .calls[0][1] as CasePersistedAttributes;
+          expect(creationAttributes.extract_observables_source).toBe('rule');
+        });
+
+        it('does not write the attribute when the caller did not set it', async () => {
+          unsecuredSavedObjectsClient.create.mockResolvedValue(createCaseSavedObjectResponse());
+
+          await service.createCase({
+            attributes: createCasePostParams({ connector: getNoneCaseConnector() }),
+            id: '1',
+          });
+
+          const creationAttributes = unsecuredSavedObjectsClient.create.mock
+            .calls[0][1] as CasePersistedAttributes;
+          expect(creationAttributes).not.toHaveProperty('extract_observables_source');
+        });
+
+        it('still drops other unknown top-level attributes', async () => {
+          unsecuredSavedObjectsClient.create.mockResolvedValue(createCaseSavedObjectResponse());
+
+          await service.createCase({
+            attributes: {
+              ...createCasePostParams({ connector: getNoneCaseConnector() }),
+              extract_observables_source: 'rule',
+              unknown_attribute: 'value',
+            } as CaseTransformedAttributes,
+            id: '1',
+          });
+
+          const creationAttributes = unsecuredSavedObjectsClient.create.mock
+            .calls[0][1] as CasePersistedAttributes;
+          expect(creationAttributes).not.toHaveProperty('unknown_attribute');
+        });
+
+        it('rejects a source value outside the allowed values', async () => {
+          unsecuredSavedObjectsClient.create.mockResolvedValue(createCaseSavedObjectResponse());
+
+          await expect(
+            service.createCase({
+              attributes: {
+                ...createCasePostParams({ connector: getNoneCaseConnector() }),
+                extract_observables_source: 'not-a-source',
+              } as unknown as CaseTransformedAttributes,
+              id: '1',
+            })
+          ).rejects.toThrow('extract_observables_source');
+        });
+
+        it('does not return the attribute in the created case', async () => {
+          unsecuredSavedObjectsClient.create.mockResolvedValue(
+            createCaseSavedObjectResponse({ overrides: { extract_observables_source: 'rule' } })
+          );
+
+          const res = await service.createCase({
+            attributes: {
+              ...createCasePostParams({ connector: getNoneCaseConnector() }),
+              extract_observables_source: 'rule',
+            },
+            id: '1',
+          });
+
+          expect(res.attributes).not.toHaveProperty('extract_observables_source');
+        });
+      });
+
       it('creates a null external_service field when the attribute was null in the creation parameters', async () => {
         unsecuredSavedObjectsClient.create.mockResolvedValue(createCaseSavedObjectResponse());
 
@@ -2420,6 +2554,16 @@ describe('CasesService', () => {
         await expect(service.getCase({ id: 'a' })).resolves.not.toThrow();
       });
 
+      it('does not return the server-owned extract_observables_source attribute', async () => {
+        unsecuredSavedObjectsClient.get.mockResolvedValue(
+          createCaseSavedObjectResponse({ overrides: { extract_observables_source: 'rule' } })
+        );
+
+        const res = await service.getCase({ id: 'a' });
+
+        expect(res.attributes).not.toHaveProperty('extract_observables_source');
+      });
+
       it.each(Object.keys(attributesToValidateIfMissing))(
         'throws if %s is omitted',
         async (key) => {
@@ -2837,6 +2981,18 @@ describe('CasesService', () => {
         unsecuredSavedObjectsClient.find.mockResolvedValue(findMockReturn);
 
         await expect(service.findCases()).resolves.not.toThrow();
+      });
+
+      it('does not return the server-owned extract_observables_source attribute', async () => {
+        unsecuredSavedObjectsClient.find.mockResolvedValue(
+          createSOFindResponse([
+            createFindSO({ caseId: '1', overrides: { extract_observables_source: 'rule' } }),
+          ])
+        );
+
+        const res = await service.findCases();
+
+        expect(res.saved_objects[0].attributes).not.toHaveProperty('extract_observables_source');
       });
 
       it.each(Object.keys(attributesToValidateIfMissing))(
@@ -3631,6 +3787,31 @@ describe('CasesService', () => {
       const namespaces = ['default'];
       const search = 'awesome case';
 
+      const unifiedCommentClause = {
+        bool: {
+          filter: [{ terms: { 'cases-attachments.type': ['comment'] } }],
+          must: [{ match_phrase: { 'cases-attachments.data.content': search } }],
+        },
+      };
+      const unifiedAlertClause = {
+        bool: {
+          filter: [
+            {
+              terms: {
+                'cases-attachments.type': ['security.alert', 'observability.alert', 'stack.alert'],
+              },
+            },
+          ],
+          must: [{ match: { 'cases-attachments.attachmentId': search } }],
+        },
+      };
+      const unifiedEventClause = {
+        bool: {
+          filter: [{ terms: { 'cases-attachments.type': ['security.event'] } }],
+          must: [{ match: { 'cases-attachments.attachmentId': search } }],
+        },
+      };
+
       const mockEmptySearchResponse = () => {
         // The SO mock doesn't include `search` by default, so wire it up here.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3648,6 +3829,7 @@ describe('CasesService', () => {
         const searchCall = (unsecuredSavedObjectsClient as any).search.mock.calls[0][0];
         expect(searchCall.query.bool.should).toEqual([
           { match_phrase: { 'cases-comments.comment': search } },
+          unifiedCommentClause,
         ]);
       });
 
@@ -3663,7 +3845,9 @@ describe('CasesService', () => {
         const searchCall = (unsecuredSavedObjectsClient as any).search.mock.calls[0][0];
         expect(searchCall.query.bool.should).toEqual([
           { match: { 'cases-comments.alertId': search } },
+          unifiedAlertClause,
           { match: { 'cases-comments.eventId': search } },
+          unifiedEventClause,
         ]);
       });
 
@@ -3679,8 +3863,71 @@ describe('CasesService', () => {
         const searchCall = (unsecuredSavedObjectsClient as any).search.mock.calls[0][0];
         expect(searchCall.query.bool.should).toEqual([
           { match: { 'cases-comments.alertId': search } },
+          unifiedAlertClause,
           { match_phrase: { 'cases-comments.comment': search } },
+          unifiedCommentClause,
         ]);
+      });
+
+      it('searches both the legacy and the unified attachment saved object types', async () => {
+        mockEmptySearchResponse();
+
+        await service.getCaseIdsByAttachmentSearch(namespaces, search, ['cases-comments.comment']);
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const searchCall = (unsecuredSavedObjectsClient as any).search.mock.calls[0][0];
+        expect(searchCall.type).toEqual(['cases-comments', 'cases-attachments']);
+      });
+
+      it('aggregates case ids over all matching attachments instead of reading one page of hits', async () => {
+        mockEmptySearchResponse();
+
+        await service.getCaseIdsByAttachmentSearch(namespaces, search, ['cases-comments.comment']);
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const searchCall = (unsecuredSavedObjectsClient as any).search.mock.calls[0][0];
+        expect(searchCall.size).toBe(0);
+        expect(searchCall.aggs).toEqual({
+          references: {
+            nested: { path: 'references' },
+            aggs: {
+              cases: {
+                filter: { term: { 'references.type': 'cases' } },
+                aggs: { caseIds: { terms: { field: 'references.id', size: 10000 } } },
+              },
+            },
+          },
+        });
+      });
+
+      it('returns the case ids from the aggregation buckets', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (unsecuredSavedObjectsClient as any).search = jest.fn().mockResolvedValue({
+          hits: { hits: [] },
+          aggregations: {
+            references: {
+              cases: { caseIds: { buckets: [{ key: 'case-1' }, { key: 'case-2' }] } },
+            },
+          },
+        });
+
+        const caseIds = await service.getCaseIdsByAttachmentSearch(namespaces, 'alert-1', [
+          'cases-comments.alertId',
+        ]);
+
+        expect(caseIds).toEqual(['case-1', 'case-2']);
+      });
+
+      it('ignores search fields that are not attachment fields', async () => {
+        mockEmptySearchResponse();
+
+        const caseIds = await service.getCaseIdsByAttachmentSearch(namespaces, search, [
+          'cases.title',
+        ]);
+
+        expect(caseIds).toEqual([]);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        expect((unsecuredSavedObjectsClient as any).search).not.toHaveBeenCalled();
       });
     });
 
@@ -3770,6 +4017,222 @@ describe('CasesService', () => {
         });
       });
     });
+
+    describe('searchCasesGroupedByID by observable value', () => {
+      const namespaces = ['default'];
+
+      const mockSearch = () => {
+        const searchMock = jest.fn().mockImplementation(async ({ type }: { type: string[] }) =>
+          type.includes(CASE_SAVED_OBJECT)
+            ? { hits: { hits: [], total: { value: 0 } } }
+            : {
+                hits: { hits: [] },
+                aggregations: {
+                  references: {
+                    cases: { caseIds: { buckets: [{ key: 'case-1' }, { key: 'case-2' }] } },
+                  },
+                },
+              }
+        );
+        Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+        jest
+          .spyOn(attachmentService.getter, 'getCaseAttatchmentStats')
+          .mockResolvedValue(new Map());
+        return searchMock;
+      };
+
+      it('joins the cases whose cases-observables objects match, once each, with the comment matches', async () => {
+        const searchMock = mockSearch();
+        observableService.getter.findCaseIdsByValue.mockResolvedValueOnce(['case-2', 'case-3']);
+
+        await service.searchCasesGroupedByID({
+          caseOptions: {
+            search: '10.0.0',
+            searchFields: ['cases.observables.value', 'cases-comments.comment'],
+          },
+          namespaces,
+          observableValueOwners: ['securitySolution'],
+        });
+
+        expect(observableService.getter.findCaseIdsByValue).toHaveBeenCalledWith({
+          search: '10.0.0',
+          owners: ['securitySolution'],
+          size: 1_000,
+        });
+        const listCall = searchMock.mock.calls.find(([{ type }]) =>
+          type.includes(CASE_SAVED_OBJECT)
+        )?.[0];
+        expect(listCall.query.bool.should).toContainEqual({
+          terms: { _id: ['cases:case-1', 'cases:case-2', 'cases:case-3'] },
+        });
+      });
+
+      it('rejects when the search of cases-observables objects fails', async () => {
+        const searchMock = mockSearch();
+        const error = new Error('cases-observables search failed');
+        observableService.getter.findCaseIdsByValue.mockRejectedValueOnce(error);
+
+        await expect(
+          service.searchCasesGroupedByID({
+            caseOptions: { search: '10.0.0', searchFields: ['cases.observables.value'] },
+            namespaces,
+          })
+        ).rejects.toThrow(error);
+
+        expect(searchMock.mock.calls.some(([{ type }]) => type.includes(CASE_SAVED_OBJECT))).toBe(
+          false
+        );
+      });
+
+      it.each([
+        ['observable values are not searched', { search: '10.0.0', searchFields: ['cases.title'] }],
+        ['there is no search', { searchFields: ['cases.observables.value'] }],
+      ])('does not search cases-observables objects when %s', async (_, caseOptions) => {
+        mockSearch();
+
+        await service.searchCasesGroupedByID({ caseOptions, namespaces });
+
+        expect(observableService.getter.findCaseIdsByValue).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('observables previews', () => {
+      const fieldObservable = {
+        id: 'field-1',
+        typeKey: 'observable-type-ipv4',
+        value: '10.0.0.1',
+        description: null,
+        createdAt: '2026-11-06T09:30:00.000Z',
+        updatedAt: null,
+      };
+      const typeObservable = { ...fieldObservable, id: 'type-1', value: '10.0.0.2' };
+
+      /**
+       * Resolves the attachment totals a macrotask later, and reports whether the previews were
+       * requested before then, which happens only when both run alongside.
+       */
+      const trackPreviewsRequestedBeforeTotals = (): (() => boolean) => {
+        let totalsResolved = false;
+        let previewsRequestedBeforeTotals = false;
+
+        jest
+          .spyOn(attachmentService.getter, 'getCaseAttatchmentStats')
+          .mockImplementation(async () => {
+            await new Promise(setImmediate);
+            totalsResolved = true;
+            return new Map();
+          });
+        observableService.getter.getPreviews.mockImplementation(async () => {
+          previewsRequestedBeforeTotals = !totalsResolved;
+          return new Map([['1', { count: 3, oldest: [typeObservable] }]]);
+        });
+
+        return () => previewsRequestedBeforeTotals;
+      };
+
+      describe('findCasesGroupedByID', () => {
+        beforeEach(() => {
+          unsecuredSavedObjectsClient.find.mockResolvedValue(
+            createSOFindResponse([
+              createFindSO({ caseId: '1', overrides: { observables: [fieldObservable] } }),
+              createFindSO({ caseId: '2' }),
+            ])
+          );
+        });
+
+        it('lists the field first, then the oldest objects, and counts both stores', async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          const { casesMap } = await service.findCasesGroupedByID({ caseOptions: {} });
+
+          expect(casesMap.get('1')).toMatchObject({
+            observables: [fieldObservable, typeObservable],
+            total_observables: 4,
+          });
+          expect(casesMap.get('2')).toMatchObject({ observables: [], total_observables: 0 });
+        });
+
+        it("requests every case's preview in one call, passing its field observables", async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          await service.findCasesGroupedByID({ caseOptions: {} });
+
+          expect(observableService.getter.getPreviews).toHaveBeenCalledTimes(1);
+          expect(observableService.getter.getPreviews).toHaveBeenCalledWith([
+            { id: '1', observables: [fieldObservable] },
+            { id: '2', observables: [] },
+          ]);
+        });
+
+        it('requests the previews alongside the attachment totals', async () => {
+          const previewsRequestedBeforeTotals = trackPreviewsRequestedBeforeTotals();
+
+          await service.findCasesGroupedByID({ caseOptions: {} });
+
+          expect(previewsRequestedBeforeTotals()).toBe(true);
+        });
+      });
+
+      describe('searchCasesGroupedByID', () => {
+        beforeEach(() => {
+          Object.assign(unsecuredSavedObjectsClient, {
+            search: jest.fn().mockResolvedValue({
+              hits: {
+                hits: [
+                  {
+                    _id: `${CASE_SAVED_OBJECT}:1`,
+                    _source: {
+                      cases: { ...basicESCaseFields, observables: [fieldObservable] },
+                      references: [],
+                    },
+                  },
+                  {
+                    _id: `${CASE_SAVED_OBJECT}:2`,
+                    _source: { cases: basicESCaseFields, references: [] },
+                  },
+                ],
+                total: { value: 2 },
+              },
+            }),
+          });
+        });
+
+        it('lists the field first, then the oldest objects, and counts both stores', async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          const { casesMap } = await service.searchCasesGroupedByID({
+            caseOptions: {},
+            namespaces: ['default'],
+          });
+
+          expect(casesMap.get('1')).toMatchObject({
+            observables: [fieldObservable, typeObservable],
+            total_observables: 4,
+          });
+          expect(casesMap.get('2')).toMatchObject({ observables: [], total_observables: 0 });
+        });
+
+        it("requests every case's preview in one call, passing its field observables", async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          await service.searchCasesGroupedByID({ caseOptions: {}, namespaces: ['default'] });
+
+          expect(observableService.getter.getPreviews).toHaveBeenCalledTimes(1);
+          expect(observableService.getter.getPreviews).toHaveBeenCalledWith([
+            expect.objectContaining({ id: '1', observables: [fieldObservable] }),
+            expect.objectContaining({ id: '2', observables: [] }),
+          ]);
+        });
+
+        it('requests the previews alongside the attachment totals', async () => {
+          const previewsRequestedBeforeTotals = trackPreviewsRequestedBeforeTotals();
+
+          await service.searchCasesGroupedByID({ caseOptions: {}, namespaces: ['default'] });
+
+          expect(previewsRequestedBeforeTotals()).toBe(true);
+        });
+      });
+    });
   });
 
   describe('cases-analytics v2 writer integration', () => {
@@ -3801,6 +4264,7 @@ describe('CasesService', () => {
         log: mockLogger,
         unsecuredSavedObjectsClient,
         attachmentService,
+        observableService,
         analyticsV2Writer,
         analyticsV2ActivityWriter,
         analyticsV2AttachmentsWriter,
@@ -3827,12 +4291,14 @@ describe('CasesService', () => {
         });
 
         const { svc, analyticsV2Writer, analyticsV2ActivityWriter } = makeServiceWithMockWriter();
-        await svc.bulkDeleteCaseEntities({
-          entities: [
-            { type: CASE_SAVED_OBJECT, id: 'case-A' },
-            { type: CASE_SAVED_OBJECT, id: 'case-B' },
-          ],
-        });
+        await expect(
+          svc.bulkDeleteCaseEntities({
+            entities: [
+              { type: CASE_SAVED_OBJECT, id: 'case-A' },
+              { type: CASE_SAVED_OBJECT, id: 'case-B' },
+            ],
+          })
+        ).resolves.toEqual(['case-A']);
 
         // Single bulk dispatch with only the successful case id — the
         // individual `deleteCase` path is unused on bulk operations now.
@@ -3878,6 +4344,20 @@ describe('CasesService', () => {
           'case-A',
         ]);
       });
+
+      it('logs the error and returns no case ids when the bulk delete fails', async () => {
+        unsecuredSavedObjectsClient.bulkDelete.mockRejectedValueOnce(new Error('es down'));
+
+        const { svc, analyticsV2Writer } = makeServiceWithMockWriter();
+        await expect(
+          svc.bulkDeleteCaseEntities({ entities: [{ type: CASE_SAVED_OBJECT, id: 'case-A' }] })
+        ).resolves.toEqual([]);
+
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('Error bulk deleting case entities')
+        );
+        expect(analyticsV2Writer.bulkDeleteCases).not.toHaveBeenCalled();
+      });
     });
 
     describe('deleteCase', () => {
@@ -3907,6 +4387,7 @@ describe('CasesService', () => {
         // carries `external_service.connector_id` into the strict mapping.
         const persistedSO = createCaseSavedObjectResponse({
           externalService: createExternalService({ connector_id: 'push-connector-1' }),
+          overrides: { observables: [], total_observables: 75 },
         });
         const externalModelOriginalCase = transformSavedObjectToExternalModel(persistedSO);
 
@@ -3934,6 +4415,7 @@ describe('CasesService', () => {
         // string external-model values.
         expect(dispatchedDoc.attributes.status).toBe(CasePersistedStatus.OPEN);
         expect(dispatchedDoc.attributes.severity).toBe(CasePersistedSeverity.LOW);
+        expect(dispatchedDoc.attributes.total_observables).toBe(75);
 
         // connector_id must not appear — it's stored as a reference, not a
         // mapping field. Its presence in the doc triggers a
@@ -3948,6 +4430,7 @@ describe('CasesService', () => {
         // synthesize-from-originalCase pattern and need the same fix.
         const persistedSO = createCaseSavedObjectResponse({
           externalService: createExternalService({ connector_id: 'push-connector-2' }),
+          overrides: { observables: [], total_observables: 80 },
         });
         const externalModelOriginalCase = transformSavedObjectToExternalModel(persistedSO);
 
@@ -3983,8 +4466,114 @@ describe('CasesService', () => {
 
         expect(dispatchedDoc.attributes.status).toBe(CasePersistedStatus.OPEN);
         expect(dispatchedDoc.attributes.severity).toBe(CasePersistedSeverity.LOW);
+        expect(dispatchedDoc.attributes.total_observables).toBe(80);
         expect(dispatchedDoc.attributes.external_service).not.toHaveProperty('connector_id');
       });
+    });
+  });
+
+  describe('searchCasesByObservableKeys', () => {
+    const keys = [{ typeKey: 'observable-type-ipv4', value: '10.0.0.8' }];
+    const fieldKeysQuery = {
+      nested: {
+        path: 'cases.observables',
+        query: {
+          bool: {
+            should: [
+              {
+                bool: {
+                  filter: [
+                    { term: { 'cases.observables.typeKey': 'observable-type-ipv4' } },
+                    { terms: { 'cases.observables.value': ['10.0.0.8'] } },
+                  ],
+                },
+              },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      },
+    };
+
+    const mockSearch = (
+      hits: unknown[],
+      total: unknown = { value: hits.length, relation: 'eq' }
+    ) => {
+      const searchMock = jest.fn().mockResolvedValue({ hits: { hits, total } });
+      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+      return searchMock;
+    };
+
+    it('pages and sorts like a find, with the exact total, and keeps only case hits', async () => {
+      const searchMock = mockSearch(
+        [
+          { _id: `${CASE_SAVED_OBJECT}:1`, _source: { cases: basicESCaseFields, references: [] } },
+          { _id: 'cases-comments:2', _source: { 'cases-comments': {}, references: [] } },
+        ],
+        { value: 7, relation: 'eq' }
+      );
+      const filter = fromKueryExpression('cases.owner: securitySolution');
+
+      const { cases, total } = await service.searchCasesByObservableKeys({
+        namespaces: ['space-1'],
+        keys,
+        candidateCaseIds: ['case-2', 'case-3'],
+        excludeCaseId: 'source-case',
+        caseOptions: { filter, page: 2, perPage: 5, sortField: 'created_at', sortOrder: 'desc' },
+      });
+
+      expect(cases.map(({ id }) => id)).toEqual(['1']);
+      expect(total).toBe(7);
+      expect(searchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: [CASE_SAVED_OBJECT],
+          namespaces: ['space-1'],
+          query: {
+            bool: {
+              filter: [toElasticsearchQuery(filter)],
+              must_not: [{ term: { _id: 'cases:source-case' } }],
+              should: [fieldKeysQuery, { terms: { _id: ['cases:case-2', 'cases:case-3'] } }],
+              minimum_should_match: 1,
+            },
+          },
+          track_total_hits: true,
+          from: 5,
+          size: 5,
+          sort: { 'cases.created_at': { order: 'desc' } },
+        })
+      );
+    });
+
+    it('matches only through the field without candidates, filter or excluded case', async () => {
+      const searchMock = mockSearch([]);
+
+      await service.searchCasesByObservableKeys({
+        namespaces: ['default'],
+        keys,
+        candidateCaseIds: [],
+        caseOptions: { page: 1, perPage: 10 },
+      });
+
+      expect(searchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: { bool: { filter: [], should: [fieldKeysQuery], minimum_should_match: 1 } },
+        })
+      );
+    });
+
+    it('keeps the whole id of a case whose id holds a colon', async () => {
+      mockSearch([
+        { _id: `${CASE_SAVED_OBJECT}:a:b`, _source: { cases: basicESCaseFields, references: [] } },
+      ]);
+
+      const { cases } = await service.searchCasesByObservableKeys({
+        namespaces: ['default'],
+        keys,
+        candidateCaseIds: [],
+        caseOptions: {},
+      });
+
+      expect(cases.map(({ id }) => id)).toEqual(['a:b']);
     });
   });
 });

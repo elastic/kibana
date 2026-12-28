@@ -32,7 +32,7 @@ export const createEmptyConversation = (
       id: 'unknown',
       username: 'unknown',
     },
-    permissions: { rename: true, delete: true, update_access_control: true },
+    permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
     ...parts,
   };
 };
@@ -60,9 +60,14 @@ export const createRound = (parts: Partial<ConversationRound>): ConversationRoun
 export const createConversationClientMock = (): ConversationClientMock => {
   return {
     get: jest.fn(),
+    getWithVersion: jest.fn(),
+    peekVersion: jest.fn(),
+    appendSteer: jest.fn(),
     exists: jest.fn(),
     getByOrigin: jest.fn(),
     create: jest.fn(),
+    createThread: jest.fn(),
+    listThreads: jest.fn(),
     update: jest.fn(),
     appendEvents: jest.fn(),
     addCustomEvents: jest.fn(),

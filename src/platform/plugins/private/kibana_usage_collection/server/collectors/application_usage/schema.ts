@@ -132,9 +132,11 @@ export const applicationUsageSchema = {
   kibanaOverview: commonSchema,
   r: commonSchema,
   workflows: commonSchema,
+  workflowsForms: commonSchema,
 
   // X-Pack
   agent_builder: commonSchema,
+  alertzero: commonSchema,
   apm: commonSchema,
   automaticImport: commonSchema,
   canvas: commonSchema,

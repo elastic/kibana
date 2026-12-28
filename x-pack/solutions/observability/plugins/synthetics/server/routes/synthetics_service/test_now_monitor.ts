@@ -18,6 +18,8 @@ import { SYNTHETICS_API_URLS } from '../../../common/constants';
 import { getPrivateLocationsForMonitor } from '../monitor_cruds/add_monitor/utils';
 import { getMonitorNotFoundResponse } from './service_errors';
 import { MONITOR_RUN_MANUALLY_API } from '../../feature';
+import { validatePermissions } from '../monitor_cruds/edit_monitor';
+import { getKerberosNtlmExecutionError } from '../monitor_cruds/monitor_validation';
 
 export const testNowMonitorRoute: SyntheticsRestApiRouteFactory<TestNowResponse> = () => ({
   method: 'POST',
@@ -64,6 +66,29 @@ export const triggerTestNow = async (
 
   try {
     const { normalizedMonitor } = await monitorConfigRepository.getDecrypted(monitorId, spaceId);
+
+    // Running on Elastic managed locations requires the same privilege as creating or editing
+    // a monitor there, so `monitor-run-manually` alone cannot bypass it.
+    const permissionError = await validatePermissions(
+      routeContext,
+      normalizedMonitor.attributes.locations
+    );
+    if (permissionError) {
+      return response.forbidden({ body: { message: permissionError } });
+    }
+
+    // `testNowConfigs` runs the monitor even when it is disabled, so the Kerberos/NTLM checks
+    // that `validateMonitor` skips for disabled monitors must still apply here. Only the static
+    // message is returned: callers with just the run-manually privilege cannot read the
+    // monitor's secrets, so the monitor itself must not be echoed back.
+    const executionError = getKerberosNtlmExecutionError(
+      normalizedMonitor.attributes as MonitorFields
+    );
+    if (executionError) {
+      return response.badRequest({
+        body: { message: executionError.reason, attributes: { details: executionError.details } },
+      });
+    }
 
     const privateLocations: PrivateLocationAttributes[] = await getPrivateLocationsForMonitor(
       savedObjectsClient,

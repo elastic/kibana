@@ -33,13 +33,13 @@ export const getLastAgentId = (): string => {
 export const useLastAgentId = (): { agentId: string; isReady: boolean } => {
   const spaceId = useActiveSpaceId();
   const [agentIdStorage] = useLocalStorage<string>(storageKeys.getAgentIdKey(spaceId));
-  const { effectiveDefaultAgentId, isReady, isRestricted } = useEffectiveSpaceDefaultAgent();
+  const { effectiveDefaultAgentId, isReady, pinnedAgentId } = useEffectiveSpaceDefaultAgent();
   const validateAgentId = useValidateAgentId();
 
   let agentId: string;
   if (isReady) {
-    if (isRestricted && effectiveDefaultAgentId) {
-      agentId = effectiveDefaultAgentId;
+    if (pinnedAgentId) {
+      agentId = pinnedAgentId;
     } else if (validateAgentId(agentIdStorage)) {
       agentId = agentIdStorage;
     } else {

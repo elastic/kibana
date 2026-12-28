@@ -460,6 +460,9 @@
               "_tier_preference": "",
               "_id": ""
             },
+            "require": {
+              "*": ""
+            },
             "initial_recovery": {
               "_id": ""
             },
@@ -537,16 +540,22 @@
             "*": {}
           },
           "char_filter": {
-            "*": ""
+            "*": {
+              "version": ""
+            }
           },
           "filter": {
-            "*": ""
+            "*": {
+              "version": ""
+            }
           },
           "normalizer": {
             "*": {}
           },
           "tokenizer": {
-            "*": ""
+            "*": {
+              "version": ""
+            }
           }
         },
         "settings": {},
@@ -563,6 +572,11 @@
                 false
               ]
             }
+          }
+        },
+        "requests": {
+          "cache": {
+            "enable": ""
           }
         },
         "similarity": {

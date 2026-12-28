@@ -49,7 +49,7 @@ export const metricsExporterConfigSchema: Type<MetricsExporterConfig> = schema.o
  */
 export const metricsConfigSchema: Type<MetricsConfig> = schema.object({
   enabled: schema.boolean({ defaultValue: false }),
-  interval: schema.duration({ defaultValue: '10s' }),
+  interval: schema.duration({ defaultValue: '30s' }),
   timeout: schema.maybe(schema.duration()),
   exporters: schema.oneOf(
     [metricsExporterConfigSchema, schema.arrayOf(metricsExporterConfigSchema, { maxSize: 25 })],

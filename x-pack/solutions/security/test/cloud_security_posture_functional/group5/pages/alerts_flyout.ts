@@ -14,9 +14,26 @@ import {
   waitForEntityStoreV2Running,
 } from '../../../cloud_security_posture_api/utils';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Alerts Page - Graph visualization', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  variant: EsArchiveVariant
+) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -35,9 +52,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
   const timelinePage = pageObjects.timeline;
 
-  describe('Security Alerts Page - Graph visualization', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       // Clean up any leftover alerts indices from previous failed runs
       for (const suffix of ['000001', '000002']) {
@@ -52,23 +67,16 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
 
       // security_alerts_modified_mappings - contains mappings for actor and target
       // security_alerts - does not contain mappings for actor and target
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/security_alerts_modified_mappings'
-      );
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await archiveLoader.loadAlerts(ES_ARCHIVES.securityAlertsModifiedMappings);
+      await archiveLoader.loadLogs(ES_ARCHIVES.logsGcpAudit);
 
       await waitForPluginInitialized({ retry, supertest, logger });
       await ebtUIHelper.setOptIn(true); // starts the recording of events from this moment
 
-      // Enable asset inventory and entity store v2 settings.
-      // Disable the new flyout so the graph preview panel uses its legacy expandable-flyout
-      // selectors (e.g. `previewSection`), which don't exist in the new flyout system.
+      // Enable asset inventory and entity store v2 settings
       await kibanaServer.uiSettings.update({
         'securitySolution:enableAssetInventory': true,
         'securitySolution:entityStoreEnableV2': true,
-        'securitySolution:enableNewFlyout': false,
       });
 
       // Initialize security-solution-default data-view (required by entity store)
@@ -87,10 +95,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         query: { match_all: {} },
         conflicts: 'proceed',
       });
-      await esArchiver.unload(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
-      await kibanaServer.uiSettings.unset('securitySolution:enableNewFlyout');
+      await esArchiver.unload(ES_ARCHIVES.logsGcpAudit);
     });
 
     it('expanded flyout - filter by node', async () => {
@@ -159,11 +164,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       await expandedFlyoutGraph.showEntityDetails(
         '788e996886e5d4eea273c24f7d591159076bca81e76bde03cf2936802da9c701'
       );
-      // check the preview panel grouped items rendered correctly
+      // check the grouped node panel items rendered correctly
       await alertsPage.flyout.assertPreviewPanelGroupedItemsNumber(4);
       await expandedFlyoutGraph.assertPreviewPanelGroupedItemTitleTextNumber(4);
 
-      await expandedFlyoutGraph.closePreviewSection();
+      await expandedFlyoutGraph.closeChildFlyout();
       // Hide events with the same action
       await expandedFlyoutGraph.hideEventsOfSameAction(
         'label(google.iam.admin.v1.CreateRole)ln(b0f4971b57721f2778832a4f81523af433a4f974671ce49770e1846d12e20760)oe(1)oa(1)'
@@ -224,7 +229,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       await expandedFlyoutGraph.showEventOrAlertDetails(
         'label(google.iam.admin.v1.CreateRole)ln(b0f4971b57721f2778832a4f81523af433a4f974671ce49770e1846d12e20760)oe(1)oa(1)'
       );
-      // An alert is always coupled with an event, so we open the group preview panel instead of the alert panel
+      // An alert is always coupled with an event, so we open the grouped node panel instead of the alert flyout
       await alertsPage.flyout.assertPreviewPanelIsOpen('group');
       await alertsPage.flyout.assertPreviewPanelGroupedItemsNumber(2);
 
@@ -236,6 +241,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         'admin@example.com',
         'projects/your-project-id/roles/customRole'
       );
+      // The event and its alert show the action, the source IP and the country from their documents
+      await expandedFlyoutGraph.assertGroupedItemsMetadata([
+        { title: 'google.iam.admin.v1.CreateRole', ip: '10.0.0.1', country: 'United States' },
+        { title: 'google.iam.admin.v1.CreateRole', ip: '10.0.0.1', country: 'United States' },
+      ]);
     });
 
     it('show related alerts', async () => {
@@ -263,7 +273,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       await expandedFlyoutGraph.showEventOrAlertDetails(
         'label(google.iam.admin.v1.CreateRole2)ln(fe63b16ddd48d7792e4391e9067cdf4f273045a23d5596074c89afe7c03b3083)oe(0)oa(0)'
       );
-      // An alert is always coupled with an event, so we open the group preview panel instead of the alert panel
+      // An alert is always coupled with an event, so we open the grouped node panel instead of the alert flyout
       await alertsPage.flyout.assertPreviewPanelIsOpen('group');
       await alertsPage.flyout.assertPreviewPanelGroupedItemsNumber(2);
     });
@@ -279,9 +289,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         });
 
         // Load alerts data
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/security_alerts_ecs_only_mappings'
-        );
+        await archiveLoader.loadAlerts(ES_ARCHIVES.securityAlertsEcsOnlyMappings);
       });
 
       // Shared test suite that registers all test cases - called from both v1 and v2 describe blocks
@@ -332,11 +340,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
           await expandedFlyoutGraph.showEntityDetails(
             'aee6fb9ccf55bf0e3e974083019a0a1ba7786ef99ed3fe59a1504f22ac94ee31'
           );
-          // check the preview panel grouped items rendered correctly
+          // check the grouped node panel items rendered correctly
           await alertsPage.flyout.assertPreviewPanelGroupedItemsNumber(3);
           await expandedFlyoutGraph.assertPreviewPanelGroupedItemTitleLinkNumber(3);
 
-          await expandedFlyoutGraph.closePreviewSection();
+          await expandedFlyoutGraph.closeChildFlyout();
 
           // Clear filters to reset state
           await expandedFlyoutGraph.clearAllFilters();
@@ -412,9 +420,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       describe('via LOOKUP JOIN (v2)', () => {
         before(async () => {
           // Load v2 entity data into the entity store index created by v2 install
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-          );
+          await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
           // Wait for entity data to be fully indexed
           await waitForEntityDataIndexed({
@@ -427,13 +433,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-          );
+          await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
         });
 
         runEnrichmentTests();
       });
     });
   });
-}
+};

@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/data-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/observability-plugin'
   - '@kbn/i18n'
@@ -56,6 +55,7 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/shared-ux-utility'
   - '@kbn/management-settings-components-field-row'
+  - '@kbn/management-settings-hooks'
   - '@kbn/deeplinks-observability'
   - '@kbn/react-kibana-context-render'
   - '@kbn/apm-data-access-plugin'
@@ -65,10 +65,12 @@ dependsOn:
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/licensing-types'
   - '@kbn/kql'
-  - '@kbn/core-spaces-common'
   - '@kbn/app-header'
   - '@kbn/ui-callout'
   - '@kbn/core-http-browser'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/core-spaces-common'
 tags:
   - plugin
   - prod

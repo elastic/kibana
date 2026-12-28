@@ -33,7 +33,7 @@ export interface UseAbortableAsyncOptions<T> {
 
 export type UseAbortableAsync<
   TAdditionalParameters extends Record<string, unknown> = Record<string, never>,
-  TAdditionalOptions extends Record<string, unknown> = Record<string, never>
+  TAdditionalOptions extends Record<string, unknown> = Record<string, never>,
 > = <T>(
   fn: ({}: { signal: AbortSignal } & TAdditionalParameters) => T | Promise<T>,
   deps: DependencyList,
@@ -109,7 +109,7 @@ export function useAbortableAsync<T>(
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps.concat(refreshId, clearValueOnNext));
+  }, [...deps, refreshId, clearValueOnNext]);
 
   const refresh = useCallback(() => {
     setRefreshId((id) => id + 1);

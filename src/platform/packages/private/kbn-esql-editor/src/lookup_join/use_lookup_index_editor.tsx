@@ -10,11 +10,15 @@
 import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { AggregateQuery } from '@kbn/es-query';
-import type { IndexAutocompleteItem } from '@kbn/esql-types';
+import {
+  ACTION_EDIT_LOOKUP_INDEX,
+  type EditLookupIndexContentContext,
+  type IndexAutocompleteItem,
+} from '@kbn/esql-types';
 import { getLookupIndicesFromQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
-import type { EditLookupIndexContentContext } from '@kbn/index-editor';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import { monaco } from '@kbn/code-editor';
 import { useDebounceFn } from '@kbn/react-hooks';
 import { isEqual } from 'lodash';
@@ -50,6 +54,15 @@ async function isCurrentAppSupported(
   return currentApp === 'discover';
 }
 
+async function isLookupIndexEditorAvailable(
+  uiActions: UiActionsStart,
+  currentAppId$: ApplicationStart['currentAppId$'] | undefined
+): Promise<boolean> {
+  return (
+    uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX) && (await isCurrentAppSupported(currentAppId$))
+  );
+}
+
 /**
  * Creates a command string for the lookup index badge in the ESQL editor.
  */
@@ -57,12 +70,18 @@ export function getMonacoCommandString(
   indexName: string,
   isExistingIndex: boolean,
   indexPrivileges: LookupIndexPrivileges,
-  isClosedIndex?: boolean
+  isClosedIndex?: boolean,
+  canOpenEditor = true
 ): string | undefined {
   if (isClosedIndex) {
     return i18n.translate('esqlEditor.lookupIndex.closed', {
       defaultMessage: '⚠ Index is closed — reopen it before using it in a lookup join.',
     });
+  }
+
+  // Create, edit and view all open the lookup index editor, which is registered by X-Pack
+  if (!canOpenEditor) {
+    return;
   }
 
   const { canEditIndex, canReadIndex, canCreateIndex } = indexPrivileges;
@@ -110,12 +129,12 @@ const DEBOUNCE_OPTIONS_PRIVILEGE_CHECK = { wait: 300, leading: true, trailing: f
  */
 export const useCanCreateLookupIndex = () => {
   const {
-    services: { application },
+    services: { uiActions, application },
   } = useKibana<ESQLEditorDeps>();
   const { getPermissions } = useLookupIndexPrivileges();
 
   const { run } = useDebounceFn(async (indexName?: string) => {
-    if ((await isCurrentAppSupported(application?.currentAppId$)) === false) {
+    if ((await isLookupIndexEditorAvailable(uiActions, application?.currentAppId$)) === false) {
       return false;
     }
 
@@ -204,6 +223,7 @@ export const useLookupIndexCommand = (
       (name) => !existingIndices.indices.find((i) => i.name === name)?.isClosed
     );
     const permissions = await getPermissions(nonClosedIndices);
+    const canOpenEditor = uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX);
     const newDecorations: monaco.editor.IModelDeltaDecoration[] = [];
 
     for (let i = 0; i < lookupIndices.length; i++) {
@@ -219,7 +239,8 @@ export const useLookupIndexCommand = (
         lookupIndex,
         isExistingIndex,
         permissions[lookupIndex],
-        isClosedIndex
+        isClosedIndex,
+        canOpenEditor
       );
 
       if (!commandString) continue;
@@ -301,7 +322,7 @@ export const useLookupIndexCommand = (
   const openFlyout = useCallback(
     async (
       indexName: string,
-      doesIndexExist?: boolean,
+      doesIndexExist = false,
       canEditIndex = true,
       triggerSource = 'esql_autocomplete'
     ) => {
@@ -323,7 +344,7 @@ export const useLookupIndexCommand = (
           );
         },
         onOpenIndexInDiscover,
-      } as EditLookupIndexContentContext);
+      } satisfies EditLookupIndexContentContext);
     },
     [onFlyoutClose, onOpenIndexInDiscover, uiActions]
   );

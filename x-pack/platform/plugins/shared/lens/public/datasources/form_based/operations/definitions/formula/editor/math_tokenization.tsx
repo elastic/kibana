@@ -10,7 +10,7 @@ import { monaco } from '@kbn/monaco';
 export const LANGUAGE_ID = 'lens_math';
 monaco.languages.register({ id: LANGUAGE_ID });
 
-export const languageConfiguration: monaco.languages.LanguageConfiguration = {
+const languageConfiguration: monaco.languages.LanguageConfiguration = {
   wordPattern: /[^()'"\s]+/g,
   brackets: [['(', ')']],
   autoClosingPairs: [
@@ -25,7 +25,7 @@ export const languageConfiguration: monaco.languages.LanguageConfiguration = {
   ],
 };
 
-export const lexerRules = {
+const lexerRules = {
   defaultToken: 'invalid',
   tokenPostfix: '',
   ignoreCase: true,

@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
-import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { brandSpaceId } from '@kbn/core-spaces-common';
 import type {
   SignificantEventsMaintenanceDeletedCounts,
   SignificantEventsMaintenanceSummary,
@@ -20,14 +21,12 @@ import {
 } from '../../../common/maintenance/state_machine';
 import type { SignificantEventsServer } from '../../types';
 import type { PausedFeatureSettings } from './feature_settings';
-import {
-  LEGACY_DEFAULT_SPACE_WORKFLOW_IDS,
-  type MaintenanceWorkflowTarget,
-} from './managed_workflow_targets';
+import type { MaintenanceWorkflowTarget } from './managed_workflow_targets';
 import {
   SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
   SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
   type SignificantEventsMaintenanceStateAttributes,
+  type StoredDiscoveryHandover,
 } from './saved_object';
 
 /**
@@ -44,10 +43,14 @@ export type LoadedMaintenanceState = Omit<
   lastSummary?: SignificantEventsMaintenanceSummary;
 };
 
-/** Maintenance state as handed to the store for writing; the store maps it to SO attributes. */
+/**
+ * Maintenance state as handed to the store for writing; the store maps it to SO attributes. It
+ * has no `handover`: only `writeHandover` changes that field, so a pause or resume built from an
+ * older read can't overwrite a handover written in between.
+ */
 export type MaintenanceStateToWrite = Omit<
   SignificantEventsMaintenanceStateAttributes,
-  'lastSummary'
+  'lastSummary' | 'handover'
 > & {
   lastSummary?: SignificantEventsMaintenanceSummary;
 };
@@ -159,18 +162,21 @@ const toStoredSummary = ({
   partialFailures: partialFailures.map(({ target, error }) => ({ target, error })),
 });
 
-const toStoredAttributes = ({
-  lastSummary,
-  ...rest
-}: MaintenanceStateToWrite): SignificantEventsMaintenanceStateAttributes => ({
-  ...rest,
-  ...(lastSummary ? { lastSummary: toStoredSummary(lastSummary) } : {}),
-});
+// Callers often spread a loaded state, which carries `handover`; it is dropped here.
+const toStoredAttributes = (
+  attributes: MaintenanceStateToWrite
+): SignificantEventsMaintenanceStateAttributes => {
+  const { lastSummary, ...rest } = omit(attributes, 'handover');
+  return {
+    ...rest,
+    ...(lastSummary ? { lastSummary: toStoredSummary(lastSummary) } : {}),
+  };
+};
 
 const isNotFound = (error: unknown): boolean =>
   error instanceof Error && SavedObjectsErrorHelpers.isNotFoundError(error);
 
-const isConflict = (error: unknown): boolean =>
+export const isConflict = (error: unknown): boolean =>
   error instanceof Error && SavedObjectsErrorHelpers.isConflictError(error);
 
 /**
@@ -199,23 +205,11 @@ const normalizePausedSettings = (
       }
     : undefined;
 
-/**
- * Brand SO-loaded workflow targets once at the SO → domain boundary. Targets
- * recorded for the pre-per-space continuous onboarding documents of the default
- * space are dropped: those documents are deleted at startup and would only
- * produce "not found" failures. The legacy sync document is kept, since startup
- * only removes it once its per-space replacement is enabled.
- *
- * TODO: drop the legacy filter with the legacy default-space cleanup.
- * https://github.com/elastic/kibana/issues/294271
- */
+/** Brands SO-loaded workflow targets once at the SO → domain boundary. */
 const brandDisabledWorkflows = (
   spaceId: SpaceId,
   workflows: SignificantEventsMaintenanceStateAttributes['disabledWorkflows'] | undefined
-): MaintenanceWorkflowTarget[] =>
-  brandOwnTargets(spaceId, workflows).filter(
-    ({ id }) => !(spaceId === DEFAULT_SPACE_ID && LEGACY_DEFAULT_SPACE_WORKFLOW_IDS.includes(id))
-  );
+): MaintenanceWorkflowTarget[] => brandOwnTargets(spaceId, workflows);
 
 /** Reads and writes the maintenance saved object of each space. */
 export interface IMaintenanceStateStore {
@@ -232,8 +226,18 @@ export interface IMaintenanceStateStore {
     current: VersionedMaintenanceState | undefined;
     updatedBy: string;
   }): Promise<LoadedMaintenanceState | undefined>;
-  /** Overwrites a space's document. */
+  /** Overwrites a space's document, keeping its stored `handover`. */
   writeState(spaceId: SpaceId, attributes: MaintenanceStateToWrite): Promise<void>;
+  /** Replaces only the `handover` field, creating an enabled document when the space has none. */
+  /**
+   * Writes the handover only if the document is unchanged since the read that returned `version`;
+   * with no `version`, only if there is no document yet. Throws a conflict error otherwise.
+   */
+  writeHandover(
+    spaceId: SpaceId,
+    handover: StoredDiscoveryHandover,
+    version: string | undefined
+  ): Promise<void>;
   /** Removes a space's document, which reads as enabled afterwards. A missing document is fine. */
   deleteState(spaceId: SpaceId): Promise<void>;
 }
@@ -332,10 +336,44 @@ export const createMaintenanceStateStore = (
     spaceId: SpaceId,
     attributes: MaintenanceStateToWrite
   ): Promise<void> => {
+    // The overwrite below would drop the handover, so it is read back first and the write is
+    // conditional on that read: a handover written by another node in between makes this write
+    // fail with a conflict instead of losing it. A node still on model version 4 can't see the
+    // handover and drops it when it overwrites during a rolling upgrade; the space then reads
+    // active until the engine calls retire again. With no document, the write only creates one.
+    const current = await readVersionedState(spaceId);
+    const handover = current?.attributes.handover;
     await getSoClient(spaceId).create<SignificantEventsMaintenanceStateAttributes>(
       SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
-      toStoredAttributes(attributes),
-      { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: true }
+      { ...toStoredAttributes(attributes), ...(handover ? { handover } : {}) },
+      current
+        ? {
+            id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
+            overwrite: true,
+            version: current.version,
+          }
+        : { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: false }
+    );
+  };
+
+  const writeHandover = async (
+    spaceId: SpaceId,
+    handover: StoredDiscoveryHandover,
+    version: string | undefined
+  ): Promise<void> => {
+    if (version) {
+      await getSoClient(spaceId).update<SignificantEventsMaintenanceStateAttributes>(
+        SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
+        SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID,
+        { handover },
+        { version }
+      );
+      return;
+    }
+    await getSoClient(spaceId).create<SignificantEventsMaintenanceStateAttributes>(
+      SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_TYPE,
+      { state: DEFAULT_MAINTENANCE_STATE, disabledWorkflows: [], disabledRules: [], handover },
+      { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: false }
     );
   };
 
@@ -353,5 +391,12 @@ export const createMaintenanceStateStore = (
     }
   };
 
-  return { readVersionedState, readState, claimPausedIntent, writeState, deleteState };
+  return {
+    readVersionedState,
+    readState,
+    claimPausedIntent,
+    writeState,
+    writeHandover,
+    deleteState,
+  };
 };

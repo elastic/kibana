@@ -1309,7 +1309,7 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
       'xpack.securitySolution.endpoint.policy.advanced.windows.advanced.utilization_limits.cpu',
       {
         defaultMessage:
-          'Restrict Endpoint CPU usage to a percentage of the total system CPU. The range is 20-100%. Values under 20 are ignored and trigger a policy warning. Default: 50.',
+          'Restrict Endpoint CPU usage to a percentage of the total system CPU. For 9.4.9+, 9.5.6+ and 9.6+, the range is 1-100%, but the effective limit is never below 20% of the first 32 CPUs. For earlier versions, the range is 20-100%. Values outside the range are ignored and trigger a policy warning. Default: 100.',
       }
     ),
   },
@@ -1320,7 +1320,7 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
       'xpack.securitySolution.endpoint.policy.advanced.linux.advanced.utilization_limits.cpu',
       {
         defaultMessage:
-          'Restrict Endpoint CPU usage to a percentage of the total system CPU. The range is 20-100%. Values under 20 are ignored and trigger a policy warning. Default: 50.',
+          'Restrict Endpoint CPU usage to a percentage of the total system CPU. For 9.4.9+, 9.5.6+ and 9.6+, the range is 1-100%, but the effective limit is never below 20% of the first 32 CPUs. For earlier versions, the range is 20-100%. Values outside the range are ignored and trigger a policy warning. Default: 50.',
       }
     ),
   },
@@ -2842,6 +2842,17 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
     ),
   },
   {
+    key: 'windows.advanced.events.system_dll_enrichment',
+    first_supported_version: '9.7',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.windows.advanced.events.system_dll_enrichment',
+      {
+        defaultMessage:
+          'Enrich memory events with additional data when they target certain system DLLs. Default: true.',
+      }
+    ),
+  },
+  {
     key: 'mac.advanced.events.script_capture',
     first_supported_version: '9.3',
     documentation: i18n.translate(
@@ -3170,6 +3181,39 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
       {
         defaultMessage:
           'How often, in seconds, to re-check the credential files of running AI coding agents for account changes that file events did not report. 0 disables the re-check. Default: 30.',
+      }
+    ),
+  },
+  {
+    key: 'linux.advanced.alerts.reputation_requests_transparency',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.linux.advanced.alerts.reputation_requests_transparency',
+      {
+        defaultMessage:
+          "Log all messages sent to Elastic reputation service, Personally Identifiable Information stripped, at desired log level. Log the PII filter during configuration. Allowed values are 'info' and 'debug'. Default: empty (disabled).",
+      }
+    ),
+  },
+  {
+    key: 'mac.advanced.alerts.reputation_requests_transparency',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.mac.advanced.alerts.reputation_requests_transparency',
+      {
+        defaultMessage:
+          "Log all messages sent to Elastic reputation service, Personally Identifiable Information stripped, at desired log level. Log the PII filter during configuration. Allowed values are 'info' and 'debug'. Default: empty (disabled).",
+      }
+    ),
+  },
+  {
+    key: 'windows.advanced.alerts.reputation_requests_transparency',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.windows.advanced.alerts.reputation_requests_transparency',
+      {
+        defaultMessage:
+          "Log all messages sent to Elastic reputation service, Personally Identifiable Information stripped, at desired log level. Log the PII filter during configuration. Allowed values are 'info' and 'debug'. Default: empty (disabled).",
       }
     ),
   },

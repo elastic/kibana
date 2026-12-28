@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { mockBrowserFields } from '../../mock';
 import { FIELD_BROWSER_WIDTH } from '../../helpers';
 import { FieldBrowserComponent } from './field_browser';
@@ -28,6 +28,25 @@ describe('FieldsBrowser', () => {
     const result = renderComponent();
 
     expect(result.getByTestId('show-field-browser')).toBeInTheDocument();
+  });
+
+  it('should not list the `_source` field, since a column for it can never show values', async () => {
+    const result = renderComponent({
+      browserFields: {
+        base: {
+          fields: {
+            _id: { name: '_id', type: 'string' },
+            _source: { name: '_source', type: '_source' },
+          },
+        },
+      },
+    });
+
+    result.getByTestId('show-field-browser').click();
+    await waitFor(() => {
+      expect(result.getByTestId('field-_id-checkbox')).toBeInTheDocument();
+    });
+    expect(result.queryByTestId('field-_source-checkbox')).toBeNull();
   });
 
   describe('toggleShow', () => {

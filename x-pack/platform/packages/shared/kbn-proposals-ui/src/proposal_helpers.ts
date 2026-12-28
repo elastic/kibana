@@ -16,6 +16,9 @@ import { formatDismissReason } from './dismiss_reason';
 /** The format of each full date and time in the proposal UI. The time uses 24 hours: "20 Oct 2026, 14:36". */
 export const DATE_TIME_FORMAT = 'D MMM YYYY, HH:mm';
 
+/** Formats an ISO 8601 timestamp the way every full date and time in the proposal UI reads. */
+export const formatDateTime = (iso: string): string => moment(iso).format(DATE_TIME_FORMAT);
+
 /** Stored lowercase (`configure`, `respond`, ...); the caption reads it in sentence case. */
 const toSentenceCase = (value: string): string =>
   value.length > 0 ? `${value[0].toUpperCase()}${value.slice(1)}` : value;
@@ -30,12 +33,19 @@ const impactCaptionPart = (proposal: ApprovalProposal): string | undefined => {
       });
 };
 
-/** Returns `undefined` when there is no deadline. A past deadline still returns text. */
+/**
+ * Returns `undefined` when there is no deadline, or once someone has decided, since the deadline
+ * no longer applies then. A past deadline still returns text. An aborted proposal says so instead
+ * of naming the deadline, which is usually still ahead and would read as live.
+ */
 const deadlineCaptionPart = (proposal: ApprovalProposal): string | undefined => {
-  if (!proposal.expiresAt) {
+  if (!proposal.expiresAt || proposal.decision) {
     return undefined;
   }
-  const deadline = moment(proposal.expiresAt).format(DATE_TIME_FORMAT);
+  if (isProposalAborted(proposal)) {
+    return APPROVAL_MODAL_TRANSLATIONS.abortedCaption;
+  }
+  const deadline = formatDateTime(proposal.expiresAt);
   if (isProposalExpired(proposal)) {
     return i18n.translate('xpack.proposals.approvalModal.caption.expired', {
       defaultMessage: 'Expired on {deadline}',
@@ -73,8 +83,8 @@ export const getProposalCaptionParts = (
     isReversible === undefined
       ? undefined
       : isReversible
-      ? { text: APPROVAL_MODAL_TRANSLATIONS.reversible }
-      : { text: APPROVAL_MODAL_TRANSLATIONS.irreversible, isIrreversible: true },
+        ? { text: APPROVAL_MODAL_TRANSLATIONS.reversible }
+        : { text: APPROVAL_MODAL_TRANSLATIONS.irreversible, isIrreversible: true },
     ...(includeRiskDetails
       ? [impactCaptionPart(proposal), deadlineCaptionPart(proposal)].map((text) =>
           text === undefined ? undefined : { text }
@@ -104,7 +114,7 @@ export const getProposalCaption = (
 /**
  * The read-only decision `ApprovalContent` renders in place of its Approve/Decline buttons.
  * `undefined` only while a proposal is genuinely still awaiting one: a proposal can reach a
- * terminal state — expired, chiefly — without a `decision` ever being made, so `!proposal.decision`
+ * terminal state — expired or aborted — without a `decision` ever being made, so `!proposal.decision`
  * alone is not sufficient to mean "pending". Missing `decidedBy`/`decidedAt` is not a reason to hide
  * a real decision: `decidedBy` can be genuinely absent (no resolvable identity), in which case a
  * fallback name still names *someone* rather than reverting to "awaiting a decision" for a proposal
@@ -115,20 +125,20 @@ export const getProposalCaption = (
  * caller falls back to its own plain caption rather than rendering a fabricated "by Unknown".
  */
 export const getProposalDecision = (proposal: ApprovalProposal): ApprovalDecision | undefined => {
-  if (!proposal.decision && !isProposalExpired(proposal)) {
+  if (!proposal.decision && !isProposalExpired(proposal) && !isProposalAborted(proposal)) {
     return undefined;
   }
   const actorName = proposal.decision
-    ? proposal.decidedBy?.fullName ??
+    ? (proposal.decidedBy?.fullName ??
       proposal.decidedBy?.username ??
-      APPROVAL_MODAL_TRANSLATIONS.unknownActorFallback
+      APPROVAL_MODAL_TRANSLATIONS.unknownActorFallback)
     : undefined;
   const status = approvedStatusFor(proposal);
   return {
     status,
     actorName,
     decidedAt: proposal.decidedAt,
-    // A failed action reports why it failed, so the analyst is not left with "Action failed"
+    // A failed action reports why it failed, so the analyst is not left with "Failed"
     // alone. A decline's reason is structured (`dismissReason`), with the free-text rationale
     // folded in when the decliner left one; an approval has no `dismissReason` at all, so it
     // falls back to `rationale` alone.
@@ -136,14 +146,14 @@ export const getProposalDecision = (proposal: ApprovalProposal): ApprovalDecisio
       status === 'failed' && proposal.executionError
         ? proposal.executionError
         : proposal.dismissReason
-        ? formatDismissReason(proposal.dismissReason, proposal.rationale)
-        : proposal.rationale,
+          ? formatDismissReason(proposal.dismissReason, proposal.rationale)
+          : proposal.rationale,
   };
 };
 
 /**
- * Expiry is checked first because it is orthogonal to the approved/declined axis below: a proposal
- * whose gate timed out never received a `decision` at all, so `proposal.decision !== 'approved'`
+ * Expiry and abortion are checked first because they are orthogonal to the approved/declined axis
+ * below: a proposal whose gate timed out or stopped never received a `decision` at all, so `proposal.decision !== 'approved'`
  * would otherwise read it as declined — an outcome nobody chose.
  *
  * Approving only resumes the gate workflow — the action it starts still runs afterward, so a
@@ -157,6 +167,9 @@ export const getProposalDecision = (proposal: ApprovalProposal): ApprovalDecisio
 const approvedStatusFor = (proposal: ApprovalProposal): Exclude<ApprovalPhase, 'pending'> => {
   if (isProposalExpired(proposal)) {
     return 'expired';
+  }
+  if (isProposalAborted(proposal)) {
+    return 'aborted';
   }
   if (proposal.decision !== 'approved') {
     return 'declined';
@@ -185,10 +198,17 @@ export const getProposalTone = (proposal: ApprovalProposal): 'primary' | 'danger
 };
 
 /**
- * `status: 'expired'` is the workflow's reliable settlement for an unanswered proposal (on
- * attempt exhaustion, or a failure) before the deadline itself passes. A deadline that has passed
- * but not yet been swept to this status still reads `pending` here; that lag is accepted rather
- * than compared against `expiresAt` directly.
+ * `status: 'expired'` is the workflow's settlement for a proposal nobody answered by its deadline.
+ * A deadline that has passed but not yet been swept to this status still reads `pending` here;
+ * that lag is accepted rather than compared against `expiresAt` directly. Records settled before
+ * `aborted` existed can also read `expired` with their deadline still ahead.
  */
 export const isProposalExpired = (proposal: ApprovalProposal): boolean =>
   proposal.status === 'expired';
+
+/**
+ * `status: 'aborted'` is the workflow's settlement for an unanswered proposal whose gate stopped
+ * before the deadline: cancelled, timed out, failed, or out of attempts.
+ */
+export const isProposalAborted = (proposal: ApprovalProposal): boolean =>
+  proposal.status === 'aborted';

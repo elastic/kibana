@@ -34,7 +34,7 @@ import { i18n } from '@kbn/i18n';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import { CREATE_CONNECTOR_PLUGIN } from '../../../../../common/constants';
 import { NewConnectorLogic } from '../../../new_index/method_connector/new_connector_logic';
 
@@ -69,7 +69,7 @@ export const ManualConfigurationFlyout: React.FC<ManualConfigurationFlyoutProps>
   });
   const {
     services: { http, application },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   const { connectorName } = useValues(
     NewConnectorLogic({ http, navigateToApp: application?.navigateToApp })
@@ -131,7 +131,7 @@ export const ManualConfigurationFlyout: React.FC<ManualConfigurationFlyoutProps>
                     {i18n.translate(
                       'xpack.contentConnectors.createConnector.manualConfiguration.connectorName',
                       {
-                        defaultMessage: 'Connector',
+                        defaultMessage: 'Content crawler',
                       }
                     )}
                   </h3>
@@ -141,7 +141,7 @@ export const ManualConfigurationFlyout: React.FC<ManualConfigurationFlyoutProps>
                   fullWidth
                   label={i18n.translate(
                     'xpack.contentConnectors.createConnector.startStep.euiFormRow.connectorNameLabel',
-                    { defaultMessage: 'Connector name' }
+                    { defaultMessage: 'Content crawler name' }
                   )}
                 >
                   <EuiFieldText
@@ -161,7 +161,7 @@ export const ManualConfigurationFlyout: React.FC<ManualConfigurationFlyoutProps>
                       'xpack.contentConnectors.createConnector.manualConfiguration.p.connectorNameDescription',
                       {
                         defaultMessage:
-                          "You'll be redirected to the connector page to complete your configuration.",
+                          "You'll be redirected to the content crawler page to complete your configuration.",
                       }
                     )}
                   </p>
@@ -218,7 +218,7 @@ export const ManualConfigurationFlyout: React.FC<ManualConfigurationFlyoutProps>
               <p>
                 <FormattedMessage
                   id="xpack.contentConnectors.createConnector.manualConfiguration.p.youCanAlsoUseLabel"
-                  defaultMessage="You can also use the {cliLink} to create and manage connectors. The following command creates a new connector using the {myIndex} index. Configuration is defined in your {configFile} file."
+                  defaultMessage="You can also use the {cliLink} to create and manage content crawlers. The following command creates a new content crawler using the {myIndex} index. Configuration is defined in your {configFile} file."
                   values={{
                     cliLink: (
                       <EuiLink

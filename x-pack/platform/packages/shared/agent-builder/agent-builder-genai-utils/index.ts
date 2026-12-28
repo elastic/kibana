@@ -11,6 +11,7 @@ export {
   cleanupMapping,
   getIndexMappings,
   executeEsql,
+  buildEsqlParams,
   isCcsTarget,
   partitionByCcs,
   getFieldsFromFieldCaps,
@@ -50,6 +51,8 @@ export {
   runSearchTool,
   type TopSnippetsConfig,
   setDefaultEsqlCacheKey,
+  extractQueryTarget,
+  type ExtractedQueryTarget,
 } from './tools';
 export {
   resolveResourceForEsqlWithSamplingStats,

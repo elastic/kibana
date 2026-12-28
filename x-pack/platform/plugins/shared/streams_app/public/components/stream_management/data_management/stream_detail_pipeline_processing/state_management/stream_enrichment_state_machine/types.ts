@@ -10,7 +10,7 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { IngestProcessorContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { GrokCollection } from '@kbn/grok-ui';
 import type { Pipeline } from '@kbn/ingest-pipelines-plugin/common/types';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import type { AnyActorRef } from 'xstate';
 import type { Streams } from '@kbn/streams-schema';

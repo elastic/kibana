@@ -33,7 +33,7 @@ const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord
     raw: {},
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const renderMitreAttack = (hit: DataTableRecord) =>
   render(
@@ -89,8 +89,8 @@ describe('<MitreAttack />', () => {
     const { getAllByTestId } = renderMitreAttack(hit);
 
     expect(getAllByTestId('threatFrameworkGroupTitle').map((title) => title.textContent)).toEqual([
-      'MITRE ATT&CK',
-      'MITRE ATLAS',
+      'MITRE ATT&CK®',
+      'MITRE ATLAS™',
     ]);
   });
 

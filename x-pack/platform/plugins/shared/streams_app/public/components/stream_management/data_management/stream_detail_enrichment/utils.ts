@@ -113,14 +113,8 @@ export const SPECIALISED_TYPES = [
 interface FormStateDependencies {
   grokCollection: StreamEnrichmentContextType['grokCollection'];
 }
-interface RecalcColumnWidthsParams {
-  columnId: string;
-  width: number | undefined; // undefined -> reset width
-  prevWidths: Record<string, number | undefined>;
-  visibleColumns: string[];
-}
-
 export { PRIORITIZED_CONTENT_FIELDS, getDefaultTextField };
+export { recalcColumnWidths } from '../shared/utils';
 
 const PRIORITIZED_DATE_FIELDS = [
   'timestamp',
@@ -976,27 +970,6 @@ export const getDefaultGrokProcessor = ({
   ignore_missing: true,
   where: ALWAYS_CONDITION,
 });
-
-export const recalcColumnWidths = ({
-  columnId,
-  width,
-  prevWidths,
-  visibleColumns,
-}: RecalcColumnWidthsParams): Record<string, number | undefined> => {
-  const next = { ...prevWidths };
-  if (width === undefined) {
-    delete next[columnId];
-  } else {
-    next[columnId] = width;
-  }
-
-  const allExplicit = visibleColumns.every((c) => next[c] !== undefined);
-  if (allExplicit) {
-    delete next[visibleColumns[visibleColumns.length - 1]];
-  }
-
-  return next;
-};
 
 // Get valid steps for simulation
 // This will return valid action blocks, and valid where blocks, where

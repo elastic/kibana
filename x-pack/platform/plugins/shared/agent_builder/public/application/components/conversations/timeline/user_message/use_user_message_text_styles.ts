@@ -17,8 +17,8 @@ export interface UserMessageTextStyles {
   badge: SerializedStyles;
   commandBadgeWrapper: SerializedStyles;
   commandBadgeInner: SerializedStyles;
-  imageBadgeWrapper: SerializedStyles;
-  imageBadgeInner: SerializedStyles;
+  hollowBadge: SerializedStyles;
+  attachmentBadgeInner: SerializedStyles;
 }
 
 export const useUserMessageTextStyles = (): UserMessageTextStyles => {
@@ -68,23 +68,15 @@ export const useUserMessageTextStyles = (): UserMessageTextStyles => {
         min-width: 0;
         ${euiTextTruncate('100%')}
       `,
-      imageBadgeWrapper: css`
-        display: inline-flex;
-        align-items: center;
-        gap: ${euiTheme.size.xs};
-        min-width: 0;
-        max-width: 24ch;
-        font-size: ${euiTheme.size.base};
-        height: 20px;
-        background: ${euiTheme.colors.backgroundFilledPrimary};
-        color: ${euiTheme.colors.textInverse};
-        border-radius: ${euiTheme.border.radius.small};
-        padding: 0 ${euiTheme.size.xs};
+      hollowBadge: css`
+        max-inline-size: 24ch;
+        vertical-align: baseline;
         &:hover {
-          background: ${euiTheme.colors.textPrimary};
+          background-color: ${euiTheme.colors.backgroundBaseInteractiveHover};
         }
       `,
-      imageBadgeInner: css`
+      attachmentBadgeInner: css`
+        display: block;
         min-width: 0;
         ${euiTextTruncate('100%')}
       `,

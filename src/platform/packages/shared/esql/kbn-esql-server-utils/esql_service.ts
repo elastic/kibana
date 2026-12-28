@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import {
   type IndicesAutocompleteResult,
@@ -28,6 +29,51 @@ import { getListOfCCSIndices } from './lookup_utils';
 export interface EsqlServiceOptions {
   client: ElasticsearchClient;
 }
+
+export interface GetSourcesByNameOptions {
+  /** With `local`, names on remote clusters are not looked up. */
+  scope?: 'local' | 'all';
+  projectRouting?: string;
+  signal?: AbortSignal;
+}
+
+// Elasticsearch rejects request lines above 4096 bytes by default. The names are URL-encoded in
+// the request path, which leaves the rest for the query string.
+const MAX_ENCODED_NAMES_LENGTH_PER_REQUEST = 2500;
+const ENCODED_COMMA_LENGTH = encodeURIComponent(',').length;
+// Elasticsearch answers with these when it rejects a name: an invalid one, one it does not let the
+// user resolve, or one on an unknown remote cluster.
+const REJECTED_NAME_STATUS_CODES = [400, 403, 404];
+
+const getClusterName = (name: string): string => {
+  const separatorIndex = name.indexOf(':');
+  return separatorIndex > 0 ? name.slice(0, separatorIndex) : '';
+};
+
+// Leaves out the names that Elasticsearch expands to other sources (wildcards, `_all`), that
+// exclude sources (`-name`), or that would change the request path (`.`, `..`).
+const canResolveName = (name: string): boolean => {
+  const indexName = name.slice(name.indexOf(':') + 1);
+  return (
+    !name.includes('*') && !name.startsWith('-') && !['', '_all', '.', '..'].includes(indexName)
+  );
+};
+
+const splitNamesByRequestLength = (names: string[]): string[][] => {
+  const groups: string[][] = [];
+  let length = 0;
+  for (const name of names) {
+    const nameLength = encodeURIComponent(name).length + ENCODED_COMMA_LENGTH;
+    if (!groups.length || length + nameLength > MAX_ENCODED_NAMES_LENGTH_PER_REQUEST) {
+      groups.push([]);
+      length = 0;
+    }
+    groups[groups.length - 1].push(name);
+    length += nameLength;
+  }
+
+  return groups;
+};
 
 export class EsqlService {
   constructor(public readonly options: EsqlServiceOptions) {}
@@ -152,6 +198,69 @@ export class EsqlService {
     return [...suggestedIndices, ...suggestedAliases, ...suggestedDataStreams];
   }
 
+  /**
+   * Get the indices, aliases and data streams that exist among the given names, without listing
+   * any other source. Wildcard names are not looked up and data streams are not checked for
+   * time series mode.
+   */
+  public async getSourcesByName(
+    names: string[],
+    { scope = 'local', projectRouting, signal }: GetSourcesByNameOptions = {}
+  ): Promise<ESQLSourceResult[]> {
+    const { client } = this.options;
+
+    const namesToResolve = [...new Set(names)].filter(
+      (name) => canResolveName(name) && (scope === 'all' || !getClusterName(name))
+    );
+    const cpsParams = projectRouting ? { project_routing: projectRouting } : {};
+
+    const resolveNames = async (group: string[]): Promise<ResolveIndexResponse[]> => {
+      try {
+        const response = await client.indices.resolveIndex(
+          {
+            name: group,
+            ignore_unavailable: true,
+            filter_path: [
+              'indices.name',
+              'indices.mode',
+              'indices.attributes',
+              'aliases.name',
+              'data_streams.name',
+            ],
+            ...cpsParams,
+          } as Parameters<typeof client.indices.resolveIndex>[0],
+          { signal }
+        );
+        return [response as ResolveIndexResponse];
+      } catch (error) {
+        const isRejectedName =
+          error instanceof errors.ResponseError &&
+          REJECTED_NAME_STATUS_CODES.includes(error.statusCode ?? 0);
+        if (!isRejectedName) throw error;
+        if (group.length === 1) return [];
+
+        // A rejected name fails the request for every name sent with it, so ask for each alone.
+        const responses: ResolveIndexResponse[] = [];
+        for (const name of group) {
+          responses.push(...(await resolveNames([name])));
+        }
+        return responses;
+      }
+    };
+
+    const responses = (
+      await Promise.all(splitNamesByRequestLength(namesToResolve).map(resolveNames))
+    ).flat();
+
+    return responses.flatMap(({ indices, aliases, data_streams: dataStreams }) => [
+      ...this.processSuggestedIndices(
+        indices?.filter(({ attributes }) => !attributes?.includes('closed'))
+      ),
+      ...this.processSuggestedAliases(aliases),
+      ...this.processSuggestedDataStreams(dataStreams, []),
+    ]);
+  }
+
   private getIndexSourceType(mode?: string): SOURCES_TYPES {
     const modeTypeMap: Record<string, SOURCES_TYPES> = {
       time_series: SOURCES_TYPES.TIMESERIES,
@@ -256,12 +365,10 @@ export class EsqlService {
     });
 
     return {
-      inferenceEndpoints: endpoints.map(
-        (endpoint): InferenceEndpointAutocompleteItem => ({
-          inference_id: endpoint.inference_id,
-          task_type: endpoint.task_type,
-        })
-      ),
+      inferenceEndpoints: endpoints.map((endpoint): InferenceEndpointAutocompleteItem => ({
+        inference_id: endpoint.inference_id,
+        task_type: endpoint.task_type,
+      })),
     };
   }
 

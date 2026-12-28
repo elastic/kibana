@@ -11,25 +11,38 @@ import type { Logger } from '@kbn/logging';
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
 import {
   assertTopicName,
+  PUBSUB_MAX_ID_LENGTH,
   type PubSubEvent,
   type PubSubEventInit,
-  type PubSubPublishResult,
   type PubSubSubscription,
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
+import { createEventStore, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
-import type { InternalPubSubSetup, InternalPubSubStart } from './internal_contracts';
+import type {
+  InternalPubSubSetup,
+  InternalPubSubStart,
+  InternalPubSubTopicOptions,
+  PubSubStartDeps,
+} from './internal_contracts';
 
 type Phase = 'created' | 'setup' | 'started' | 'stopped';
 
 type SubscriptionHandler = (event: PubSubEvent<unknown>) => void | Promise<void>;
 
+interface RegisteredTopic {
+  /** The plugin that registered the topic. Kept for diagnostics; it does not restrict publishing. */
+  readonly pluginId: string;
+  readonly durable: boolean;
+}
+
 /** An accepted event as queued: the data stays serialized until each consumer gets its own copy. */
 interface AcceptedEvent {
   readonly id: string;
   readonly topic: string;
+  readonly publisher: string;
   readonly acceptedAt: string;
   readonly serializedData: string;
 }
@@ -51,17 +64,15 @@ export const PUBSUB_MAX_PENDING_EVENTS = 1000;
 /** UTF-8 byte size of `JSON.stringify(data)`. */
 export const PUBSUB_MAX_DATA_BYTES = 256 * 1024;
 
-/** Characters in a producer-supplied event id. */
-export const PUBSUB_MAX_ID_LENGTH = 256;
-
 /** @internal */
 export class PubSubService implements CoreService<InternalPubSubSetup, InternalPubSubStart> {
   private readonly logger: Logger;
-  /** Topic name to the plugin that registered it. Kept for diagnostics; it does not restrict publishing. */
-  private readonly topics = new Map<string, string>();
+  private readonly topics = new Map<string, RegisteredTopic>();
   private readonly subscriptions: Subscription[] = [];
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
+  /** Only set when a durable topic is registered. */
+  private eventStore?: EventStore;
   private phase: Phase = 'created';
 
   constructor(coreContext: CoreContext) {
@@ -78,8 +89,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     this.logger.debug('Setting up pubsub service');
 
     return {
-      registerTopic: (pluginId, topic) => {
-        this.registerTopic(pluginId, topic);
+      registerTopic: (pluginId, topic, options) => {
+        this.registerTopic(pluginId, topic, options);
       },
       subscribe: (pluginId, topic, subscription) => {
         this.subscribe(pluginId, topic, subscription);
@@ -87,9 +98,25 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     };
   }
 
-  public start(): InternalPubSubStart {
+  public async start({
+    elasticsearchClient,
+    esCapabilities,
+  }: PubSubStartDeps): Promise<InternalPubSubStart> {
     if (this.phase !== 'setup') {
       throw new Error('Pubsub cannot start before setup.');
+    }
+
+    this.assertNoInMemorySubscriptionsOnDurableTopics();
+
+    const hasDurableTopics = [...this.topics.values()].some(({ durable }) => durable);
+    if (hasDurableTopics) {
+      const eventStore = createEventStore(
+        elasticsearchClient,
+        this.logger.get('durable'),
+        esCapabilities
+      );
+      await eventStore.ensureIndex();
+      this.eventStore = eventStore;
     }
 
     this.subscriptions
@@ -115,12 +142,13 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     pluginId: string,
     topic: Topic<TData>,
     init: PubSubEventInit<TData>
-  ): Promise<PubSubPublishResult> {
+  ): Promise<void> {
     if (this.phase !== 'started' && this.phase !== 'stopped') {
       throw new Error('Pubsub publish is only available after start.');
     }
 
-    if (!this.topics.has(topic.name)) {
+    const registered = this.topics.get(topic.name);
+    if (!registered) {
       throw new Error(`Topic "${topic.name}" is not registered.`);
     }
 
@@ -130,29 +158,62 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       this.assertJsonRoundTrip(topic.name, init.data, serializedData);
     }
 
-    if (this.phase === 'stopped') {
-      this.logger.debug(
-        `Dropping pubsub event "${init.id}" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
-      );
-      return { id: init.id, acceptedAt: new Date().toISOString() };
-    }
-
-    const event: AcceptedEvent = {
+    const accepted: AcceptedEvent = {
       id: init.id,
       topic: topic.name,
+      publisher: pluginId,
       acceptedAt: new Date().toISOString(),
       serializedData,
     };
+    if (registered.durable) {
+      await this.store(accepted);
+      return;
+    }
+
+    if (this.phase === 'stopped') {
+      this.logger.debug(
+        `Dropping pubsub event "${accepted.id}" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
+      );
+      return;
+    }
 
     this.logger.trace(
-      `Plugin "${pluginId}" published event "${event.id}" on topic "${topic.name}".`
+      `Plugin "${pluginId}" published event "${accepted.id}" on topic "${topic.name}".`
     );
-    this.enqueue(event);
-
-    return { id: event.id, acceptedAt: event.acceptedAt };
+    this.enqueue(accepted);
   }
 
-  private registerTopic<TData>(pluginId: string, topic: Topic<TData>): void {
+  /** A republished id is a retry of the stored event: it resolves and changes nothing. */
+  private store(accepted: AcceptedEvent): Promise<void> {
+    if (!this.eventStore) {
+      throw new Error(`Pubsub cannot store events on topic "${accepted.topic}" before start.`);
+    }
+    return this.eventStore.append(accepted);
+  }
+
+  /**
+   * Durable topics are delivered from the events index only. Topics and subscriptions can be
+   * registered in any plugin order, so this can only be checked once setup is over.
+   */
+  private assertNoInMemorySubscriptionsOnDurableTopics(): void {
+    const invalid = this.subscriptions.filter(
+      ({ topic }) => this.topics.get(topic)?.durable === true
+    );
+    if (invalid.length === 0) {
+      return;
+    }
+
+    const listed = invalid.map(({ consumer, topic }) => `"${consumer}" on "${topic}"`).join(', ');
+    throw new Error(
+      `Pubsub consumers cannot subscribe to durable topics in memory: ${listed}. Durable topics only store their events for now.`
+    );
+  }
+
+  private registerTopic<TData>(
+    pluginId: string,
+    topic: Topic<TData>,
+    { durable = false }: InternalPubSubTopicOptions = {}
+  ): void {
     if (this.phase !== 'setup') {
       throw new Error(`Cannot register topic "${topic.name}" outside of setup.`);
     }
@@ -160,12 +221,12 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     // A cast can still skip `defineTopic`. Re-check the name here.
     assertTopicName(topic.name);
 
-    const registeredBy = this.topics.get(topic.name);
-    if (registeredBy) {
-      throw new Error(`Topic "${topic.name}" is already registered by "${registeredBy}".`);
+    const registered = this.topics.get(topic.name);
+    if (registered) {
+      throw new Error(`Topic "${topic.name}" is already registered by "${registered.pluginId}".`);
     }
 
-    this.topics.set(topic.name, pluginId);
+    this.topics.set(topic.name, { pluginId, durable });
   }
 
   private subscribe<TData>(
@@ -282,10 +343,11 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private deliverable({
     id,
     topic,
+    publisher,
     acceptedAt,
     serializedData,
   }: AcceptedEvent): PubSubEvent<unknown> {
-    return Object.freeze({ id, topic, acceptedAt, data: JSON.parse(serializedData) });
+    return Object.freeze({ id, topic, publisher, acceptedAt, data: JSON.parse(serializedData) });
   }
 
   private assertEventId(id: string): void {
@@ -295,7 +357,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
 
     if (id.length > PUBSUB_MAX_ID_LENGTH) {
       throw new Error(
-        `Pubsub event id is ${id.length} characters, which exceeds the ${PUBSUB_MAX_ID_LENGTH} character limit.`
+        `Pubsub event id is ${id.length} UTF-16 code units, which exceeds the ${PUBSUB_MAX_ID_LENGTH} UTF-16 code unit limit.`
       );
     }
   }

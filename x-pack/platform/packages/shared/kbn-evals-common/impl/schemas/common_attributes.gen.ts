@@ -16,6 +16,13 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+import {
+  TurnId,
+  ConversationId,
+  EvaluatorScopeConfig,
+  Transcript,
+} from './multi_turn/multi_turn_attributes.gen';
+
 /**
  * Free-form labels used to organize datasets. Tags are lowercased and deduplicated on write, so `Golden` and `golden` are the same tag. Commas are not allowed because tag filters are comma-separated. Tags describe what a dataset is about; they never affect who can see it.
  */
@@ -280,9 +287,19 @@ export type EvaluationInstrumentationProfile = z.infer<typeof EvaluationInstrume
 export type EvaluationInstrumentationProfileEnum = typeof EvaluationInstrumentationProfile.enum;
 export const EvaluationInstrumentationProfileEnum = EvaluationInstrumentationProfile.enum;
 
-export const EvaluationSubject = lazySchema(() =>
+/**
+ * Optional instrumentation profile selection. When omitted, the elastic-inference profile is used.
+ */
+export const EvaluationInstrumentation = lazySchema(() =>
   z.object({
-    mode: z.enum(['single-turn', 'multi-turn']).optional().default('single-turn'),
+    profile: EvaluationInstrumentationProfile.default('elastic-inference'),
+  })
+);
+export type EvaluationInstrumentation = z.infer<typeof EvaluationInstrumentation>;
+
+export const SingleTurnEvaluationSubject = lazySchema(() =>
+  z.object({
+    mode: z.literal('single-turn').optional().default('single-turn'),
     traces: z
       .array(
         z.object({
@@ -304,6 +321,69 @@ export const EvaluationSubject = lazySchema(() =>
         'Optional instrumentation profile selection. When omitted, the elastic-inference profile is used.'
       ),
   })
+);
+export type SingleTurnEvaluationSubject = z.infer<typeof SingleTurnEvaluationSubject>;
+
+export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
+  z.object({
+    turn_id: TurnId,
+    conversation_id: ConversationId,
+    /**
+     * The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.
+     */
+    trace_ids: z
+      .array(EvaluationTraceId)
+      .min(1)
+      .max(50)
+      .describe(
+        'The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.'
+      ),
+    /**
+     * Reference data for this turn, such as its expected answer.
+     */
+    reference_data: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe('Reference data for this turn, such as its expected answer.'),
+  })
+);
+export type MultiTurnEvaluationSubjectTurn = z.infer<typeof MultiTurnEvaluationSubjectTurn>;
+
+/**
+ * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. A turn without a trace can't be graded, so clients leave it out. `scope` decides which turns each evaluator grades and applies to every evaluator in the request, so evaluators that need different scopes, such as a per-turn judge and a summed trace metric, go in separate requests; when omitted, each evaluator grades at its default scope. `completed` says whether the run reached its end. The optional `transcript` adds turn statuses, the failure reason, and the conversation for judges that read it; `turns[].trace_ids` decide which traces are read.
+ */
+export const MultiTurnEvaluationSubject = lazySchema(() =>
+  z.object({
+    mode: z.literal('multi-turn'),
+    /**
+     * Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out. The run also counts as incomplete when `transcript` records a failure outside teardown, whatever this says.
+     */
+    completed: z
+      .boolean()
+      .describe(
+        'Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out. The run also counts as incomplete when `transcript` records a failure outside teardown, whatever this says.'
+      ),
+    turns: z.array(MultiTurnEvaluationSubjectTurn).min(1).max(200),
+    /**
+     * Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to.
+     */
+    reference_data: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe(
+        "Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to."
+      ),
+    scope: EvaluatorScopeConfig.optional(),
+    transcript: Transcript.optional(),
+    instrumentation: EvaluationInstrumentation.optional(),
+  })
+);
+export type MultiTurnEvaluationSubject = z.infer<typeof MultiTurnEvaluationSubject>;
+
+export const EvaluationSubject = lazySchema(() =>
+  z.union([SingleTurnEvaluationSubject, MultiTurnEvaluationSubject])
 );
 export type EvaluationSubject = z.infer<typeof EvaluationSubject>;
 

@@ -1,5 +1,5 @@
 {
-  "sha1": "22d9d0276725654f653d8bccaf81b41eb7129742",
+  "sha1": "6c12fad165194fdef10a5ad43c0f7d0b4b271688",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,22 @@
         "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/data_source_update_settings.spec.ts",
         "line": 38,
         "column": 11
+      }
+    },
+    {
+      "id": "5663c0186cd655d-6f918766de76679",
+      "title": "ES|QL Data Federation — creating a dataset under an existing name creates a new name with create=true, then rejects it with 409 and keeps the dataset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search",
+        "@local-serverless-observability_complete",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/dataset_create_conflict.spec.ts",
+        "line": 71,
+        "column": 7
       }
     },
     {

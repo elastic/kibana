@@ -172,8 +172,8 @@ function extractAzureErrorMessage(error: unknown): string {
     typeof err.response?.data === 'string'
       ? err.response.data
       : err.response?.data
-      ? JSON.stringify(err.response.data)
-      : '';
+        ? JSON.stringify(err.response.data)
+        : '';
   const detail = rawBody ? ` — ${rawBody}` : '';
 
   if (err.response?.status === 401) {
@@ -198,9 +198,7 @@ export const AzureFunctions: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features, so 'workflows' is added in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

@@ -196,4 +196,113 @@ describe('invalidate api keys task - in-use guard', () => {
     expect(remainingKeyIds).toContain(stillRunningKeyId);
     expect(remainingKeyIds).not.toContain(rerunKeyId);
   });
+
+  test('keeps a key whose running-task marker is a newer object than the eligible ones', async () => {
+    const coreStart = kibanaServer.coreStart;
+    const esClient = coreStart.elasticsearch.client.asInternalUser;
+    const soClient = coreStart.savedObjects.createInternalRepository([INVALIDATE_API_KEY_SO_NAME]);
+
+    const stillRunningTaskId = uuidV4();
+    const rerunTaskId = uuidV4();
+    const stillRunningKeyId = `still-running-${uuidV4()}`;
+    const rerunKeyId = `rerun-${uuidV4()}`;
+    const replacedDuringRunStartedAt = new Date(Date.now() - 60_000);
+
+    const runningTask = (id: string, startedAt: Date) => ({
+      id,
+      taskType: 'sampleTask',
+      params: {},
+      state: {},
+      stateVersion: 1,
+      runAt: new Date(),
+      enabled: true,
+      scheduledAt: new Date(),
+      attempts: 1,
+      status: TaskStatus.Running,
+      startedAt,
+      retryAt: new Date(Date.now() + 60 * 60 * 1000),
+      ownerId: 'kibana-1',
+    });
+
+    // One task is still in the run its key was replaced in; the other has started a new run.
+    await injectTask(esClient, runningTask(stillRunningTaskId, replacedDuringRunStartedAt));
+    await injectTask(esClient, runningTask(rerunTaskId, new Date()));
+
+    // Each shared key was first replaced on idle tasks two hours ago, so those objects are past
+    // the removal delay and carry no marker. It was replaced again just now on a running task,
+    // so the marker is a separate object that is not past the removal delay. The still-running
+    // key has more old objects than one page holds, which puts its marker on the second page.
+    const eligibleCreatedAt = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const markerCreatedAt = new Date().toISOString();
+    const taskStartedAt = replacedDuringRunStartedAt.toISOString();
+    const eligibleObjectCount = 120;
+    await soClient.bulkCreate<ApiKeyToInvalidate>([
+      ...Array.from({ length: eligibleObjectCount }, () => ({
+        type: INVALIDATE_API_KEY_SO_NAME,
+        attributes: { apiKeyId: stillRunningKeyId, createdAt: eligibleCreatedAt },
+      })),
+      {
+        type: INVALIDATE_API_KEY_SO_NAME,
+        attributes: { apiKeyId: rerunKeyId, createdAt: eligibleCreatedAt },
+      },
+      {
+        type: INVALIDATE_API_KEY_SO_NAME,
+        attributes: {
+          apiKeyId: stillRunningKeyId,
+          createdAt: markerCreatedAt,
+          taskId: stillRunningTaskId,
+          taskStartedAt,
+        },
+      },
+      {
+        type: INVALIDATE_API_KEY_SO_NAME,
+        attributes: {
+          apiKeyId: rerunKeyId,
+          createdAt: markerCreatedAt,
+          taskId: rerunTaskId,
+          taskStartedAt,
+        },
+      },
+    ]);
+    await esClient.indices.refresh({ index: TASK_MANAGER_INDEX });
+
+    const invalidatedIds: string[] = [];
+    const invalidateApiKeyFn = jest.fn(async ({ ids }: { ids: string[] }) => {
+      invalidatedIds.push(...ids);
+      return { invalidated_api_keys: ids, previously_invalidated_api_keys: [], error_count: 0 };
+    });
+    const logger = loggingSystemMock.createLogger();
+
+    await taskRunner({
+      logger,
+      configInterval: '5m',
+      coreStartServices: async () => [
+        coreStart as unknown as CoreStart,
+        {} as unknown as TaskManagerPluginsStart,
+        {} as unknown as TaskManagerStartContract,
+      ],
+      getEncryptedSavedObjectsClient: () => undefined,
+      invalidateApiKeyFn,
+      invalidateUiamApiKeyFn: () => undefined,
+      removalDelay: '1h',
+    })({ taskInstance: { state: {} } }).run();
+
+    // The task runner logs a failed run instead of throwing, so a failed lookup would
+    // otherwise look like a key that was correctly left alone.
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(invalidatedIds).toContain(rerunKeyId);
+    expect(invalidatedIds).not.toContain(stillRunningKeyId);
+
+    const countPendingObjects = async (apiKeyId: string) => {
+      const { total } = await soClient.find<ApiKeyToInvalidate>({
+        type: INVALIDATE_API_KEY_SO_NAME,
+        perPage: 0,
+        filter: `${INVALIDATE_API_KEY_SO_NAME}.attributes.apiKeyId: "${apiKeyId}"`,
+      });
+      return total;
+    };
+    expect(await countPendingObjects(stillRunningKeyId)).toBe(eligibleObjectCount + 1);
+    // Only the marker is left. It is not past the removal delay yet.
+    expect(await countPendingObjects(rerunKeyId)).toBe(1);
+  });
 });

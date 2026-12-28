@@ -17,7 +17,8 @@ import { type Services } from '../common/services';
 export const createNavigationTree = (
   services: Services,
   chatExperience: AIChatExperience = AIChatExperience.Classic,
-  alertZeroEnabled: boolean = false
+  alertZeroEnabled: boolean = false,
+  isEntityAnalyticsNewNavigationEnabled: boolean = false
 ): NavigationTreeDefinition => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
 
@@ -33,20 +34,16 @@ export const createNavigationTree = (
   return {
     body: [
       // With AlertZero off, keep the original order: Context Engine stays at the top without Agents, and
-      // Agents and Context Engine follow Workflows. With AlertZero on, Agents and Context Engine sit
-      // between Escalations and Watches, and Context Engine follows Workflows without Agents.
+      // Agents and Context Engine follow Workflows. With AlertZero on, Agents sits between Escalations
+      // and Watches, and Context Engine follows Workflows.
       ...(!alertZeroEnabled && !showAgentBuilder ? [contextEngineLink] : []),
       ...(alertZeroEnabled
         ? [
             ...defaultNavigationTree.alertZero(),
-            ...(showAgentBuilder ? [agentBuilderLink, contextEngineLink] : []),
+            ...(showAgentBuilder ? [agentBuilderLink] : []),
             ...defaultNavigationTree.alertZeroSecondary(),
           ]
         : []),
-      {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
       {
         link: 'discover',
         icon: 'productDiscover',
@@ -61,8 +58,8 @@ export const createNavigationTree = (
             link: securityLink(SecurityPageName.alerts),
           },
       ...getWorkflowsNavPanel(services),
-      ...(!alertZeroEnabled && showAgentBuilder ? [agentBuilderLink, contextEngineLink] : []),
-      ...(alertZeroEnabled && !showAgentBuilder ? [contextEngineLink] : []),
+      ...(!alertZeroEnabled && showAgentBuilder ? [agentBuilderLink] : []),
+      ...(alertZeroEnabled || showAgentBuilder ? [contextEngineLink] : []),
       {
         id: SecurityPageName.attackDiscovery,
         icon: 'bolt',
@@ -74,7 +71,7 @@ export const createNavigationTree = (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsNewNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {
@@ -133,6 +130,10 @@ export const createNavigationTree = (
               {
                 id: SecurityPageName.siemMigrationsDashboards,
                 link: securityLink(SecurityPageName.siemMigrationsDashboards),
+              },
+              {
+                id: SecurityPageName.siemMigrationsWorkflows,
+                link: securityLink(SecurityPageName.siemMigrationsWorkflows),
               },
             ],
           },

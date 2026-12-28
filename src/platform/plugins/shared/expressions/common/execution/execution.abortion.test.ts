@@ -9,7 +9,7 @@
 
 import { waitFor } from '@testing-library/react';
 import { lastValueFrom } from 'rxjs';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { Execution } from './execution';
 import { parseExpression } from '../ast';
 import { createUnitTestExecutor } from '../test_helpers';

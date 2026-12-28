@@ -11,6 +11,9 @@ import { test } from '../../../common/ui/fixtures';
 
 test.describe('OverviewSaveLensVisualization', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ syntheticsServices }) => {
+    // Without it the overview redirects to Management when this spec runs alone, as the
+    // other specs of the config are the ones that enable the Synthetics service otherwise.
+    await syntheticsServices.enable();
     await syntheticsServices.cleanUp();
   });
 
@@ -26,6 +29,9 @@ test.describe('OverviewSaveLensVisualization', { tag: tags.stateful.classic }, (
   }) => {
     await test.step('login and navigate to overview', async () => {
       await browserAuth.loginAsViewer();
+      await page.addInitScript(() => {
+        window.localStorage.setItem('MissingRulesCalloutHidden', 'true');
+      });
       await pageObjects.syntheticsApp.navigateToOverview(15);
     });
 

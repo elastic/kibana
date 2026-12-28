@@ -41,6 +41,16 @@ exports.EcsCustomPropertyMappings = {
               },
             },
           },
+          event_loop: {
+            properties: {
+              max_delay: {
+                type: 'long',
+              },
+              blocked_duration: {
+                type: 'long',
+              },
+            },
+          },
           // arbitrary consumer-provided data for the current task run, owned by task manager.
           data: {
             type: 'flattened',
@@ -371,6 +381,10 @@ exports.EcsCustomPropertyMappings = {
             type: 'keyword',
             ignore_above: 1024,
           },
+          spec_version: {
+            type: 'keyword',
+            ignore_above: 1024,
+          },
           execution: {
             properties: {
               source: {
@@ -512,6 +526,14 @@ exports.EcsCustomPropertyMappings = {
                 ignore_above: 1024,
               },
               workflow_execution_ids: {
+                type: 'keyword',
+                ignore_above: 1024,
+              },
+              grouping_mode: {
+                type: 'keyword',
+                ignore_above: 1024,
+              },
+              throttle_strategy: {
                 type: 'keyword',
                 ignore_above: 1024,
               },

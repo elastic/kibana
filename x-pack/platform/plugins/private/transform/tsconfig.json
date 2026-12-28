@@ -34,7 +34,6 @@
     "@kbn/kibana-react-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/discover-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/core-http-browser",
     "@kbn/std",
@@ -95,7 +94,9 @@
     "@kbn/core-notifications-browser",
     "@kbn/cps-common",
     "@kbn/mock-idp-utils",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/shared-ux-label-formatter",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

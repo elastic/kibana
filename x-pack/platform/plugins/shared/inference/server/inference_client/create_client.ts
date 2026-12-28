@@ -7,9 +7,9 @@
 
 import type { Logger } from '@kbn/logging';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type {
-  BoundOptions,
   BoundInferenceClient,
   InferenceClient,
   InferenceCallbacks,
@@ -25,13 +25,14 @@ import type {
   ActionsClientProvider,
   InferenceServerClient,
   ScopedFeatureEndpointResolver,
+  ServerBoundOptions,
 } from '../types';
 import { createInferenceClient } from './inference_client';
 import { bindClient } from '../../common/inference_client/bind_client';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
 import type { TokenUsageLogger } from '../token_usage';
 
-interface CreateClientOptions {
+export interface CreateClientOptions {
   request: KibanaRequest;
   namespace?: string;
   actions: ActionsClientProvider;
@@ -53,7 +54,7 @@ interface CreateClientOptions {
 }
 
 interface BoundCreateClientOptions extends CreateClientOptions {
-  bindTo: BoundOptions;
+  bindTo: ServerBoundOptions;
 }
 
 export function createClient(options: CreateClientOptions): InferenceServerClient;
@@ -139,7 +140,7 @@ export const createClientWithoutRequest = ({
   };
 
   return createInferenceClient({
-    request: {} as KibanaRequest,
+    request: kibanaRequestFactory({ headers: {}, path: '/' }),
     namespace: 'default',
     actions,
     logger: logger.get('client'),

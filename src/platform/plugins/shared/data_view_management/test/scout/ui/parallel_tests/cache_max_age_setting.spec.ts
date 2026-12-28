@@ -18,7 +18,9 @@ const CACHE_SETTING_SUBJ = 'management-settings-editField-data_views:cache_max_a
 spaceTest.describe('Data view field caps cache advanced setting', () => {
   spaceTest.beforeEach(async ({ browserAuth, page }) => {
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/kibana/settings');
+    await page.gotoApp('management/kibana/settings', {
+      readyWhen: page.testSubj.locator('settingsSearchBar'),
+    });
     await page.testSubj.fill('settingsSearchBar', 'Field cache max age');
     await page.testSubj.locator('settingsSearchBar').press('Enter');
   });

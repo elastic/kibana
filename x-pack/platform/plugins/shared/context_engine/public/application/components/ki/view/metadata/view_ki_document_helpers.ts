@@ -5,16 +5,23 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import {
   isKiJsonObject,
   isKiJsonRecord,
   readKiDocumentLifecycleStatus,
 } from '../../../../../../common/ki_lifecycle_status';
 import type {
-  KiJsonValue,
   KiDocument,
+  KiReferenceView,
+  KiReferenceViewRelation,
 } from '../../../../../../common/http_api/knowledge_indicators';
 import { type KiLifecycleStatus } from '../../../../../../common/step_types/ki';
+import {
+  getKiAttributeLabel,
+  isKiDateAttribute,
+  isKiHiddenAttribute,
+} from './view_ki_attribute_labels';
 
 export interface KiGovernanceWriter {
   uri: string;
@@ -89,15 +96,38 @@ export const formatKiJsonValueAsString = (value: KiJsonValue): string => {
   return '';
 };
 
+export interface KiReferenceGroup {
+  relation: KiReferenceViewRelation;
+  items: KiReferenceView[];
+}
+
+const REFERENCE_GROUP_ORDER: readonly KiReferenceViewRelation[] = [
+  'derived_from',
+  'relates_to',
+  'supersedes',
+  'other',
+];
+
+/** Groups references by relation in a fixed order, `other` last. */
+export const groupKiReferences = (references: KiReferenceView[] | undefined): KiReferenceGroup[] =>
+  REFERENCE_GROUP_ORDER.flatMap((relation) => {
+    const items = (references ?? []).filter((reference) => reference.relation === relation);
+    return items.length > 0 ? [{ relation, items }] : [];
+  });
+
 export const documentAttributesToRows = (
   document: KiDocument
-): Array<{ key: string; value: string }> => {
+): Array<{ key: string; label: string; value: string; isDate: boolean }> => {
   const raw = document.attributes;
   if (!isKiJsonObject(raw)) {
     return [];
   }
-  return Object.entries(raw).map(([key, value]) => ({
-    key,
-    value: formatKiJsonValueAsString(value),
-  }));
+  return Object.entries(raw)
+    .filter(([key]) => !isKiHiddenAttribute(key))
+    .map(([key, value]) => ({
+      key,
+      label: getKiAttributeLabel(key),
+      value: formatKiJsonValueAsString(value),
+      isDate: isKiDateAttribute(key),
+    }));
 };

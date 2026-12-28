@@ -20,7 +20,7 @@ import {
   type AlertSeverity,
 } from '@kbn/rule-data-utils';
 import type { LocatorPublic } from '@kbn/share-plugin/common';
-import { RecoveredActionGroup } from '@kbn/alerting-plugin/common';
+import { parseDuration, RecoveredActionGroup } from '@kbn/alerting-plugin/common';
 import type { IBasePath, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { RuleExecutorOptions } from '@kbn/alerting-plugin/server';
@@ -108,7 +108,7 @@ export const createCustomThresholdExecutor = ({
       startedAt,
       executionId,
       spaceId,
-      rule: { id: ruleId },
+      rule: { id: ruleId, schedule },
       getTimeRange,
     } = options;
 
@@ -187,7 +187,8 @@ export const createCustomThresholdExecutor = ({
       esQueryConfig,
       runtimeMappings,
       state.lastRunTimestamp,
-      previousMissingGroups
+      previousMissingGroups,
+      parseDuration(schedule.interval)
     );
 
     const alertResults = criterionResults.map((r) => r.evaluations);
@@ -225,9 +226,17 @@ export const createCustomThresholdExecutor = ({
       // AND logic; because we need to evaluate all criteria, if one of them reports no data then the
       // whole alert is in a No Data/Error state
       const isNoDataFound = alertResults.some((result) => result[group]?.isNoData);
+      // A condition omits groups that are not breaching and have a value, so the group
+      // is not necessarily in the first condition. Its details are the same in every condition.
+      const groupEvaluation = alertResults.find((result) => result[group])?.[group];
+      if (!groupEvaluation) {
+        // Unreachable: `group` comes from the keys of `alertResults`.
+        thresholdLogger.warn(`Skipping group "${group}": no condition returned an evaluation`);
+        continue;
+      }
 
       if (isNoDataFound && group !== UNGROUPED_FACTORY_KEY) {
-        nextMissingGroups.add({ key: group, bucketKey: alertResults[0][group].bucketKey });
+        nextMissingGroups.add({ key: group, bucketKey: groupEvaluation.bucketKey });
       }
 
       const isIndeterminateState =
@@ -243,12 +252,12 @@ export const createCustomThresholdExecutor = ({
         isNoDataFound && isAlertOnNoDataEnabled
           ? AlertStates.NO_DATA
           : isIndeterminateState
-          ? AlertStates.ALERT
-          : shouldAlertFire
-          ? AlertStates.ALERT
-          : shouldAlertWarn
-          ? AlertStates.WARNING
-          : AlertStates.OK;
+            ? AlertStates.ALERT
+            : shouldAlertFire
+              ? AlertStates.ALERT
+              : shouldAlertWarn
+                ? AlertStates.WARNING
+                : AlertStates.OK;
 
       let reason;
       if (
@@ -295,25 +304,20 @@ export const createCustomThresholdExecutor = ({
         const timestamp = startedAt.toISOString();
         const threshold = getThreshold(criteria);
         const evaluationValues = getEvaluationValues(alertResults, group);
-        // alertResults is an array since there can be multiple conditions
-        // we use the first result as the group information is the same between different conditions
-        // and we should always have at least one condition
-        const flattenGrouping = alertResults[0][group].flattenGrouping;
+        const flattenGrouping = groupEvaluation.flattenGrouping;
         const groups = getFormattedGroups(flattenGrouping);
         const grouping = unflattenGrouping(flattenGrouping);
         const actionGroupId: CustomThresholdActionGroup =
           nextState === AlertStates.OK
             ? RecoveredActionGroup.id
             : nextState === AlertStates.NO_DATA
-            ? NO_DATA_ACTIONS_ID
-            : nextState === AlertStates.WARNING
-            ? WARNING_ACTIONS_ID
-            : FIRED_ACTIONS_ID;
+              ? NO_DATA_ACTIONS_ID
+              : nextState === AlertStates.WARNING
+                ? WARNING_ACTIONS_ID
+                : FIRED_ACTIONS_ID;
 
         const additionalContext = hasAdditionalContext(params.groupBy, validGroupByForContext)
-          ? alertResults && alertResults.length > 0
-            ? alertResults[0][group].context ?? {}
-            : {}
+          ? (groupEvaluation.context ?? {})
           : {};
 
         const contextTags = [additionalContext.tags ?? []].flat();

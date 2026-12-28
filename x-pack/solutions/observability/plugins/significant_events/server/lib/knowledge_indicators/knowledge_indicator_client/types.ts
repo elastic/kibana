@@ -35,12 +35,17 @@ interface KIBulkExcludeOperation {
 interface KIBulkRestoreOperation {
   restore: { id: string };
 }
+/** Re-indexes a feature with no `expires_at` (durable) or a fresh TTL (expiring). */
+interface KIBulkDurabilityOperation {
+  durability: { id: string; durable: boolean };
+}
 export type KIBulkOperation =
   | KIBulkIndexFeatureOperation
   | KIBulkIndexQueryOperation
   | KIBulkDeleteOperation
   | KIBulkExcludeOperation
-  | KIBulkRestoreOperation;
+  | KIBulkRestoreOperation
+  | KIBulkDurabilityOperation;
 
 export interface KnowledgeIndicatorClientDeps {
   dataStreamClient: KnowledgeIndicatorDataStreamClient;
@@ -49,6 +54,22 @@ export interface KnowledgeIndicatorClientDeps {
   logger: Logger;
   /** Kibana space every read is filtered by and every write is stamped with. */
   space: string;
+  /**
+   * Called after a write to a source's knowledge indicators commits. Must not throw or block: the
+   * write already happened. A bulk write that fails part-way is not reported, though some of its
+   * revisions may have committed; readers that must converge re-read on a schedule as well.
+   */
+  onWrite?: (sourceId: string) => void;
+  /**
+   * False when Discovery is off: query links are still written, but no Alerting v2 rule is created
+   * or updated for them. Defaults to `true`.
+   */
+  isRuleCreationEnabled?: boolean;
+  /**
+   * False once Discovery is retired in the space, or while the space is paused; the KI sync then
+   * creates no rule. Temporary.
+   */
+  isDiscoveryActive?: () => Promise<boolean>;
   /** Test seam for the `search_embedding` model lookup. */
   searchEmbeddingModelResolver?: SearchEmbeddingModelResolver;
   /**

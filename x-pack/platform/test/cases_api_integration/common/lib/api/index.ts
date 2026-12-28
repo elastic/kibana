@@ -15,9 +15,11 @@ import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
   CASE_CONFIGURE_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_REPORTERS_URL,
   CASE_SAVED_OBJECT,
   CASE_TAGS_URL,
+  CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
   CASES_INTERNAL_URL,
   CASES_URL,
@@ -32,6 +34,7 @@ import type {
   SingleCaseMetricsResponse,
 } from '@kbn/cases-plugin/common';
 import type { CasePersistedAttributes } from '@kbn/cases-plugin/server/common/types/case';
+import type { ObservablePersistedAttributes } from '@kbn/cases-plugin/server/common/types/observable';
 import type { SavedObjectsRawDocSource } from '@kbn/core/server';
 import type { ConfigurationPersistedAttributes } from '@kbn/cases-plugin/server/common/types/configure';
 import type {
@@ -51,6 +54,8 @@ import type {
   CaseWithUpdateSummary,
   CustomFieldPutRequest,
   DocumentResponse,
+  FindObservablesRequest,
+  FindObservablesResponse,
   GetRelatedCasesByAlertResponse,
   SimilarCasesSearchRequest,
   UpdateObservableRequest,
@@ -61,6 +66,7 @@ import {
   getCaseBulkDeleteObservablesUrl,
   getCaseCreateObservableUrl,
   getCaseDeleteObservableUrl,
+  getCaseFindObservablesUrl,
   getCaseFindUserActionsUrl,
   getCaseUpdateObservableUrl,
 } from '@kbn/cases-plugin/common/api';
@@ -155,7 +161,19 @@ export const deleteAllCaseItems = async (es: Client) => {
     deleteMappings(es),
     deleteTemplates(es),
     deleteFieldDefinitions(es),
+    deleteCaseObservables(es),
   ]);
+};
+
+export const deleteCaseObservables = async (es: Client): Promise<void> => {
+  await es.deleteByQuery({
+    index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+    q: `type:${CASE_OBSERVABLE_SAVED_OBJECT}`,
+    wait_for_completion: true,
+    refresh: true,
+    body: {},
+    conflicts: 'proceed',
+  });
 };
 
 export const deleteCasesUserActions = async (es: Client): Promise<void> => {
@@ -285,6 +303,115 @@ export const seedLegacyCommentAttachment = ({
 }: SeedAttachmentArgs & { attributes: Record<string, unknown> }): Promise<string> =>
   seedAttachmentRow({ ...args, id, soType: CASE_COMMENT_SAVED_OBJECT, attributes });
 
+/** Writes user actions for a case straight to the index, so a test can reach the user action cap quickly. */
+export const seedUserActions = async ({
+  es,
+  caseId,
+  count,
+  owner = 'securitySolutionFixture',
+}: {
+  es: Client;
+  caseId: string;
+  count: number;
+  owner?: string;
+}): Promise<void> => {
+  const operations = Array.from({ length: count }, (_, index) => [
+    {
+      index: {
+        _index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+        _id: `${CASE_USER_ACTION_SAVED_OBJECT}:seeded-${caseId}-${index}`,
+      },
+    },
+    {
+      type: CASE_USER_ACTION_SAVED_OBJECT,
+      [CASE_USER_ACTION_SAVED_OBJECT]: {
+        action: 'update',
+        type: 'tags',
+        payload: { tags: [`seeded-${index}`] },
+        owner,
+        created_at: '2024-01-01T00:00:00.000Z',
+        created_by: { username: 'elastic', full_name: null, email: null },
+      },
+      references: [{ type: CASE_SAVED_OBJECT, id: caseId, name: 'associated-cases' }],
+      namespaces: ['default'],
+      updated_at: '2024-01-01T00:00:00.000Z',
+      coreMigrationVersion: '8.8.0',
+    },
+  ]).flat();
+
+  const response = await es.bulk({ operations, refresh: 'wait_for' });
+  expect(response.errors).to.be(false);
+};
+
+export interface ObservableToSeed {
+  id: string;
+  typeKey: string;
+  value: string;
+  description?: string;
+  createdAt: string;
+  /** The case the object references, when not the case of the call. */
+  caseId?: string;
+}
+
+/** Writes `cases-observables` objects of a case straight to the index; no API writes them yet. */
+export const seedObservables = async ({
+  es,
+  caseId,
+  observables,
+  owner = 'securitySolutionFixture',
+  space = 'default',
+}: {
+  es: Client;
+  caseId: string;
+  observables: ObservableToSeed[];
+  owner?: string;
+  space?: string;
+}): Promise<void> => {
+  const operations = observables.flatMap((observable) => {
+    const { id, typeKey, value, description, createdAt, caseId: ownCaseId } = observable;
+    const attributes: ObservablePersistedAttributes = {
+      owner,
+      type_key: typeKey,
+      value,
+      description: description ?? null,
+      source_attachment_ids: [],
+      created_at: createdAt,
+      created_by: { username: 'elastic', full_name: null, email: null },
+      updated_at: null,
+      updated_by: null,
+    };
+
+    return [
+      {
+        index: {
+          _index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+          _id: `${CASE_OBSERVABLE_SAVED_OBJECT}:${id}`,
+        },
+      },
+      {
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        [CASE_OBSERVABLE_SAVED_OBJECT]: attributes,
+        references: [
+          {
+            type: CASE_SAVED_OBJECT,
+            id: ownCaseId ?? caseId,
+            name: `associated-${CASE_SAVED_OBJECT}`,
+          },
+        ],
+        namespaces: [space],
+        created_at: createdAt,
+        updated_at: createdAt,
+        managed: false,
+        coreMigrationVersion: '8.8.0',
+        typeMigrationVersion: '10.1.0',
+      },
+    ];
+  });
+
+  const response = await es.bulk({ operations, refresh: 'wait_for' });
+  expect(response.errors).to.be(false);
+};
+
 /** Checks the index directly, since the read APIs cannot return a corrupted row. */
 export const unifiedAttachmentExists = async ({
   es,
@@ -317,6 +444,48 @@ export const deleteMappings = async (es: Client): Promise<void> => {
     refresh: true,
     body: {},
     conflicts: 'proceed',
+  });
+};
+
+/**
+ * Replaces the YAML definition of the latest version of a template directly in Elasticsearch.
+ * Use it to set up old data that the API no longer accepts.
+ */
+export const storeTemplateDefinition = async ({
+  es,
+  templateId,
+  definition,
+}: {
+  es: Client;
+  templateId: string;
+  definition: string;
+}): Promise<void> => {
+  await es.indices.refresh({ index: ALERTING_CASES_SAVED_OBJECT_INDEX });
+  const { hits } = await es.search({
+    index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+    size: 2,
+    query: {
+      bool: {
+        filter: [
+          { term: { type: CASE_TEMPLATE_SAVED_OBJECT } },
+          { term: { [`${CASE_TEMPLATE_SAVED_OBJECT}.templateId`]: templateId } },
+          { term: { [`${CASE_TEMPLATE_SAVED_OBJECT}.isLatest`]: true } },
+        ],
+      },
+    },
+  });
+
+  if (hits.hits.length !== 1) {
+    throw new Error(
+      `Expected one latest version of template ${templateId}, found ${hits.hits.length}`
+    );
+  }
+
+  await es.update({
+    index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+    id: hits.hits[0]._id as string,
+    doc: { [CASE_TEMPLATE_SAVED_OBJECT]: { definition } },
+    refresh: true,
   });
 };
 
@@ -1060,6 +1229,33 @@ export const bulkDeleteObservables = async ({
     .expect(expectedHttpCode);
 
   return updatedCase;
+};
+
+export const findObservables = async ({
+  supertest,
+  caseId,
+  params = {},
+  expectedHttpCode = 200,
+  auth = { user: superUser, space: null },
+}: {
+  supertest: SuperTest.Agent;
+  caseId: string;
+  params?: FindObservablesRequest;
+  expectedHttpCode?: number;
+  auth?: { user: User; space: string | null } | null;
+}): Promise<FindObservablesResponse> => {
+  const apiCall = supertest.post(
+    `${getSpaceUrlPrefix(auth?.space)}${getCaseFindObservablesUrl(caseId)}`
+  );
+  void setupAuth({ apiCall, headers: {}, auth });
+
+  const { body } = await apiCall
+    .set('kbn-xsrf', 'true')
+    .set('x-elastic-internal-origin', 'foo')
+    .send(params)
+    .expect(expectedHttpCode);
+
+  return body;
 };
 
 export const similarCases = async ({

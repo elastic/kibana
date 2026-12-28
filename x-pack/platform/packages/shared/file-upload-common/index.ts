@@ -60,3 +60,9 @@ export {
   getFieldsFromGrokPattern,
   replaceFieldInGrokPattern,
 } from './src/grok_pattern_utils/grok_pattern';
+
+export {
+  getSupportedFieldType,
+  SUPPORTED_FIELD_TYPES,
+  type SupportedFieldType,
+} from './src/field_types';

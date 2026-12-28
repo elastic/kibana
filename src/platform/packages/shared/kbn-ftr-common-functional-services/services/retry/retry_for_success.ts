@@ -9,7 +9,7 @@
 
 import type { ToolingLog } from '@kbn/tooling-log';
 import { inspect } from 'util';
-import { delay } from '@kbn/test-jest-helpers';
+import { delay } from './delay';
 
 const returnTrue = () => true;
 
@@ -69,11 +69,12 @@ export async function retryForSuccess<T>(log: ToolingLog, options: Options<T>): 
   const start = Date.now();
   const criticalWebDriverErrors = ['NoSuchSessionError', 'NoSuchWindowError'];
   let lastError;
+  let hasAttempted = false;
   const addText = (str: string | undefined) => (str ? ` waiting for '${str}'` : '');
 
   while (true) {
     // Aborting if timeout is reached
-    if (Date.now() - start > timeout) {
+    if (hasAttempted && Date.now() - start > timeout) {
       onFailure(lastError, `reached timeout ${timeout} ms${addText(description)}`);
     }
     // Aborting if WebDriver session is invalid or browser window is closed
@@ -87,6 +88,7 @@ export async function retryForSuccess<T>(log: ToolingLog, options: Options<T>): 
     }
 
     const attempt = await runAttempt(block);
+    hasAttempted = true;
 
     if ('result' in attempt && accept(attempt.result)) {
       return attempt.result;

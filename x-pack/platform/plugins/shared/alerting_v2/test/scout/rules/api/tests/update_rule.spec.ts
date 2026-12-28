@@ -65,6 +65,28 @@ apiTest.describe('Update rule API', { tag: testData.API_ENGINE_TAG }, () => {
   );
 
   apiTest(
+    'update: should reject a reason template that does not parse and keep the stored one',
+    async ({ apiClient, apiServices }) => {
+      const created = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: { name: 'rule-with-reason' },
+          reason: { template: 'CPU on {{ data.host.name }}' },
+        })
+      );
+      const response = await apiClient.patch(getRuleUrl(created.id), {
+        headers: writerHeaders,
+        body: { reason: { template: '{% bogus %}' } },
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.code).toBe('INVALID_REASON_TEMPLATE');
+      expect(response.body.details).toStrictEqual({ field: 'reason.template' });
+
+      const stored = await apiServices.alertingV2.rules.get(created.id);
+      expect(stored.reason).toStrictEqual({ template: 'CPU on {{ data.host.name }}' });
+    }
+  );
+
+  apiTest(
     'update: should reject a body containing enabled and never toggle lifecycle',
     async ({ apiClient, apiServices }) => {
       const created = await apiServices.alertingV2.rules.create(
@@ -826,6 +848,25 @@ apiTest.describe('Update rule API', { tag: testData.API_ENGINE_TAG }, () => {
       });
       expect(response).toHaveStatusCode(200);
       expect(response.body.metadata.builder).toBeUndefined();
+    }
+  );
+
+  apiTest(
+    'builder: should reject a patch that sets an unregistered builder type',
+    async ({ apiClient, apiServices }) => {
+      const created = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({ metadata: { name: 'esql-rule-to-builder' } })
+      );
+      const response = await apiClient.patch(getRuleUrl(created.id), {
+        headers: writerHeaders,
+        body: { metadata: { builder: { type: 'not-a-builder' } } },
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.code).toBe('BUILDER_TYPE_UNKNOWN');
+      expect(response.body.details).toStrictEqual({ builder_type: 'not-a-builder' });
+
+      const stored = await apiServices.alertingV2.rules.get(created.id);
+      expect(stored.metadata.builder).toBeUndefined();
     }
   );
 

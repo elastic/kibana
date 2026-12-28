@@ -13,7 +13,10 @@ import { platformCoreTools, ToolType } from '@kbn/agent-builder-common';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
-import { hasWorkflowExecutionReadPrivilege } from '@kbn/agent-builder-tools-base/workflows';
+import {
+  hasWorkflowExecutionReadManagedPrivilege,
+  hasWorkflowExecutionReadPrivilege,
+} from '@kbn/agent-builder-tools-base/workflows';
 
 const executionStatusSchema = z.enum(ExecutionStatusValues as [string, ...string[]]);
 
@@ -73,11 +76,8 @@ export const listWorkflowExecutionsTool = ({
     },
     handler: async ({ workflowId, statuses, limit, page }, { spaceId, request }) => {
       try {
-        const authorized = await hasWorkflowExecutionReadPrivilege({
-          security: getSecurity(),
-          request,
-          spaceId,
-        });
+        const security = getSecurity();
+        const authorized = await hasWorkflowExecutionReadPrivilege({ security, request, spaceId });
         if (!authorized) {
           return {
             results: [
@@ -86,6 +86,11 @@ export const listWorkflowExecutionsTool = ({
           };
         }
 
+        const canReadManagedExecutions = await hasWorkflowExecutionReadManagedPrivilege({
+          security,
+          request,
+          spaceId,
+        });
         const result = await workflowApi.getWorkflowExecutions(
           {
             workflowId,
@@ -93,6 +98,7 @@ export const listWorkflowExecutionsTool = ({
             page: page ?? 1,
             size: limit ?? 10,
             omitStepRuns: true,
+            excludeManagedExecutions: !canReadManagedExecutions,
             request,
           },
           spaceId

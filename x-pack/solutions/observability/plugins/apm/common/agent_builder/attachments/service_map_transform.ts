@@ -12,8 +12,8 @@
  * components (`ContextualServiceMapGraph`, popovers, service flyout).
  *
  * NOT exported from the attachments barrel (`./index.ts`): that barrel is
- * imported by server-side code and `createEdgeMarker` pulls `@xyflow/react`
- * at runtime. Import this file directly from browser code and tests.
+ * imported by server-side code, which has no use for this transform. Import
+ * this file directly from browser code and tests.
  */
 
 import type {
@@ -22,6 +22,7 @@ import type {
   ServiceConnectionNode,
   ServiceMapEdge,
   ServiceMapEdgeData,
+  ServiceMapEdgeDirection,
   ServiceMapNode,
 } from '@kbn/apm-types';
 import type { AgentName } from '@kbn/apm-types';
@@ -36,13 +37,31 @@ import {
 import { DEFAULT_EDGE_STYLE } from '../../service_map/constants';
 import { getConnectionNodeLabel } from '../../service_map/get_service_map_nodes';
 import { groupResourceNodes } from '../../service_map/group_resource_nodes';
-import { createEdgeMarker, getEdgeId, getExitSpanNodeId } from '../../service_map/utils';
+import {
+  createEdgeMarker,
+  getEdgeDirection,
+  getEdgeId,
+  getExitSpanNodeId,
+} from '../../service_map/utils';
 import type { ServiceMapAttachmentData } from './service_map';
 
 type TopologyConnection = ServiceMapAttachmentData['connections'][number];
 type TopologyNode = TopologyConnection['source'];
 type TopologyServiceNode = Extract<TopologyNode, { 'service.name': string }>;
 type TopologyExternalNode = Exclude<TopologyNode, TopologyServiceNode>;
+
+type ConnectionMetrics = TopologyConnection['metrics'];
+
+/** One direction of an edge, with the tool's metrics for that direction. */
+type AgentEdgeDirection = ServiceMapEdgeDirection & { metrics: ConnectionMetrics };
+
+/** Edge data of this map: the drawn direction and the dropped one both carry metrics. */
+type AgentEdgeData = ServiceMapEdgeData & {
+  metrics?: ConnectionMetrics;
+  reverse?: AgentEdgeDirection;
+};
+
+type AgentServiceMapEdge = ServiceMapEdge & { data: AgentEdgeData };
 
 function isTopologyServiceNode(node: TopologyNode): node is TopologyServiceNode {
   return SERVICE_NAME in node;
@@ -74,6 +93,27 @@ function toConnectionNode(node: TopologyNode): ConnectionNode {
   return isTopologyServiceNode(node)
     ? toServiceConnectionNode(node)
     : toExternalConnectionNode(node);
+}
+
+/** The ends of one direction, in the shape the request flyout reads from `data.reverse`. */
+function toEdgeDirection(
+  sourceData: ConnectionNode,
+  targetData: ConnectionNode,
+  metrics: ConnectionMetrics
+): AgentEdgeDirection {
+  return {
+    ...getEdgeDirection({
+      sourceLabel: getConnectionNodeLabel(sourceData),
+      targetLabel: getConnectionNodeLabel(targetData),
+      sourceData,
+      targetData,
+      resources:
+        SPAN_DESTINATION_SERVICE_RESOURCE in targetData
+          ? [targetData[SPAN_DESTINATION_SERVICE_RESOURCE]]
+          : [],
+    }),
+    metrics,
+  };
 }
 
 /** Whether `serviceName` is a service node of the topology (as a source or a target). */
@@ -141,11 +181,9 @@ export interface TopologyServiceMap {
  * {@link transformTopologyToServiceMap}. `ServiceMapEdgeData` is an open
  * record, so this is the single place the stored shape is asserted.
  */
-export function getEdgeMetrics(edge: ServiceMapEdge): TopologyConnection['metrics'] {
-  return edge.data?.metrics as TopologyConnection['metrics'];
+export function getEdgeMetrics(edge: ServiceMapEdge): ConnectionMetrics {
+  return edge.data?.metrics as ConnectionMetrics;
 }
-
-type EdgeWithData = ServiceMapEdge & { data: ServiceMapEdgeData };
 
 /**
  * Builds service map nodes/edges from attachment connections, merging
@@ -167,7 +205,7 @@ export function transformTopologyToServiceMap({
   groupResources?: boolean;
 }): TopologyServiceMap {
   const nodesById = new Map<string, ServiceMapNode>();
-  const edgesById = new Map<string, EdgeWithData>();
+  const edgesById = new Map<string, AgentServiceMapEdge>();
 
   for (const connection of connections) {
     const sourceData = toConnectionNode(connection.source);
@@ -198,9 +236,14 @@ export function transformTopologyToServiceMap({
     if (inverse) {
       inverse.markerStart = createEdgeMarker();
       inverse.data.isBidirectional = true;
+      // This connection is dropped. Keep its ends and metrics; the flyout spreads `reverse`.
+      if (!inverse.data.reverse) {
+        inverse.data.reverse = toEdgeDirection(sourceData, targetData, connection.metrics);
+      }
       continue;
     }
 
+    const direction = toEdgeDirection(sourceData, targetData, connection.metrics);
     edgesById.set(edgeId, {
       id: edgeId,
       source: sourceData.id,
@@ -210,19 +253,10 @@ export function transformTopologyToServiceMap({
       markerEnd: createEdgeMarker(),
       data: {
         isBidirectional: false,
-        sourceData,
-        targetData,
-        sourceLabel: getConnectionNodeLabel(sourceData),
-        targetLabel: getConnectionNodeLabel(targetData),
-        // The edge popover only fetches dependency stats for exit-span
-        // targets (mirrors `mapEdges` in the full service map).
-        resources:
-          SPAN_DESTINATION_SERVICE_RESOURCE in targetData
-            ? [targetData[SPAN_DESTINATION_SERVICE_RESOURCE]]
-            : [],
-        // Not rendered by the edge component today; kept for a future
-        // edge-label follow-up so the tool's RED metrics aren't lost.
-        metrics: connection.metrics,
+        // The edge popover fetches dependency stats only when `resources` is set
+        // (mirrors `mapEdges` in the full service map). Service-to-service edges
+        // have none, so the flyout shows the metrics on this direction instead.
+        ...direction,
       },
     });
   }

@@ -16,26 +16,31 @@ const createMockField = (overrides: Partial<DataViewField> & { name: string }): 
     name: overrides.name,
     customLabel: overrides.customLabel ?? '',
     visualizable: overrides.visualizable ?? true,
-  } as unknown as DataViewField);
+  }) as unknown as DataViewField;
 
 const mockFields: DataViewField[] = [
   createMockField({ name: 'entity.name', customLabel: 'Entity Name', visualizable: true }),
   createMockField({ name: 'entity.type', customLabel: 'Type', visualizable: true }),
   createMockField({ name: 'host.ip', customLabel: '', visualizable: true }),
   createMockField({ name: '_index', customLabel: '', visualizable: true }),
+  createMockField({ name: '_ignored', customLabel: '', visualizable: true }),
+  createMockField({ name: '_id', customLabel: '', visualizable: true }),
+  createMockField({ name: '_source', customLabel: '', visualizable: true }),
   createMockField({ name: 'hidden.field', customLabel: '', visualizable: false }),
 ];
 
 describe('filterFieldsBySearch', () => {
-  it('returns all visualizable fields excluding _index', () => {
+  it('returns all visualizable fields excluding metadata fields', () => {
     const result = filterFieldsBySearch(mockFields);
     const names = result.map((f) => f.name);
 
-    expect(names).toContain('entity.name');
-    expect(names).toContain('entity.type');
-    expect(names).toContain('host.ip');
-    expect(names).not.toContain('_index');
-    expect(names).not.toContain('hidden.field');
+    expect(names).toEqual(['entity.name', 'entity.type', 'host.ip']);
+  });
+
+  it('excludes metadata fields even when they are selected', () => {
+    const result = filterFieldsBySearch(mockFields, ['_ignored', 'host.ip'], undefined, true);
+
+    expect(result.map((f) => f.name)).toEqual(['host.ip']);
   });
 
   it('uses customLabel as displayName', () => {
@@ -104,7 +109,7 @@ const createMockDataView = (fields: DataViewField[]): DataView =>
       getAll: () => fields,
       length: fields.length,
     },
-  } as unknown as DataView);
+  }) as unknown as DataView;
 
 describe('FieldsSelectorTable', () => {
   const defaultProps = {
@@ -155,6 +160,17 @@ describe('FieldsSelectorTable', () => {
     expect(entityNameCheckbox.checked).toBe(true);
     expect(entityTypeCheckbox.checked).toBe(false);
     expect(hostIpCheckbox.checked).toBe(true);
+  });
+
+  it('gives each checkbox an accessible name containing its field name', () => {
+    render(
+      <TestProviders>
+        <FieldsSelectorTable {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(screen.getByRole('checkbox', { name: 'Toggle entity.name column' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Toggle host.ip column' })).toBeInTheDocument();
   });
 
   it('calls onAddColumn when an unchecked checkbox is checked', () => {

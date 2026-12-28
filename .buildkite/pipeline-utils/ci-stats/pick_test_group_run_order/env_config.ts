@@ -8,6 +8,7 @@
  */
 
 import { MAX_MINUTES, RETRIES, PREVENT_SELECTIVE_TESTS_LABEL, PIPELINES } from './const.ts';
+import { parseOnMergeSelectiveMode } from '../../on-merge/selection.ts';
 import { collectEnvFromLabels, getRequiredEnv } from '#pipeline-utils';
 import {
   ftrTestChannel,
@@ -36,6 +37,7 @@ const DEFAULT_TEST_GROUP_TYPE_FUNCTIONAL = 'Functional Tests';
 export function loadRunOrderConfig() {
   const pipelineSlug = getRequiredEnv('BUILDKITE_PIPELINE_SLUG');
   const isMergeQueue = pipelineSlug === PIPELINES.MERGE_QUEUE;
+  const isOnMerge = pipelineSlug === PIPELINES.ON_MERGE;
 
   return {
     ownBranch: getRequiredEnv('BUILDKITE_BRANCH'),
@@ -59,6 +61,7 @@ export function loadRunOrderConfig() {
     limitConfigType: parseLimitConfigType(),
     limitSolutions: parseLimitSolutions(),
     ftrConfigPatterns: parseCsvEnv('FTR_CONFIG_PATTERNS'),
+    statefulTestsOnly: Boolean(process.env.STATEFUL_TESTS_ONLY),
     ftrTestChannels: new Set(
       parseCsvEnv('FTR_TEST_CHANNELS')?.map(ftrTestChannel.fromString) || ftrTestChannels.default
     ),
@@ -85,6 +88,10 @@ export function loadRunOrderConfig() {
     envFromLabels: collectEnvFromLabels(),
 
     isMergeQueue,
+    isOnMerge,
+    onMergeSelectiveMode: isOnMerge
+      ? parseOnMergeSelectiveMode(process.env.ON_MERGE_SELECTIVE_MODE)
+      : 'off',
     useSelectiveTesting:
       (Boolean(process.env.GITHUB_PR_NUMBER) || isMergeQueue) &&
       !(parseCsvEnv('GITHUB_PR_LABELS') ?? []).includes(PREVENT_SELECTIVE_TESTS_LABEL),

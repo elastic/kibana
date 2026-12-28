@@ -12,6 +12,7 @@ import { getOrElse, map } from 'fp-ts/Option';
 
 import { getBasicAuthHeader } from '@kbn/actions-plugin/server';
 import { request } from '@kbn/actions-plugin/server/lib/axios_utils';
+import { getSentSecretHeaderNames } from '@kbn/actions-plugin/server/lib';
 import { getProxySettings } from '@kbn/actions-utils';
 import {
   WorkflowsConnectorFeatureId,
@@ -40,6 +41,7 @@ import type { QueryParamValue } from '@kbn/connector-schemas/http/schemas/v1';
 import { SecretsSchema } from '@kbn/connector-schemas/http/schemas/v1';
 import type { HttpFormDataField } from '@kbn/connector-schemas/http/types/v1';
 import { safeJsonStringify } from '@kbn/std';
+import { getSandboxHosts as getSpecSandboxHosts } from '@kbn/connector-specs';
 import type {
   HttpConnectorType,
   HttpConnectorTypeExecutorOptions,
@@ -93,6 +95,7 @@ export const getConnectorType = (): HttpConnectorType => ({
   // rather than connector-spec auth type defs.
   isSandboxCapable,
   getSandboxAuthHeaders,
+  getSandboxHosts,
   validate: {
     config: {
       schema: ConfigSchema,
@@ -201,6 +204,11 @@ function isSandboxCapable({
     authType === AuthType.OAuth2ClientCredentials ||
     authType === AuthType.OAuth2Password
   );
+}
+
+// Sandbox commands may only send this connector's headers to the host of its configured URL.
+function getSandboxHosts({ config }: { config: Record<string, unknown> }): string[] {
+  return getSpecSandboxHosts({ hostsFromConfig: ['url'] }, config);
 }
 
 async function getSandboxAuthHeaders(
@@ -574,6 +582,10 @@ export async function executor(
       connectorUsageCollector,
       keepAlive,
       maxRedirects,
+      secretHeaderNames: getSentSecretHeaderNames(
+        normalizeSecretHeaders(execOptions.secrets.secretHeaders),
+        finalHeaders
+      ),
       ...(fetcher?.max_content_length != null && {
         maxContentLength: fetcher.max_content_length,
         maxBodyLength: fetcher.max_content_length,

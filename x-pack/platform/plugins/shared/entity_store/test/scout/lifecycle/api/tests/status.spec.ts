@@ -14,8 +14,9 @@ import {
   stopAllEntityTypes,
   stopEntityTypes,
   uninstallAllEntityTypes,
+  waitForDualProcessFlag,
 } from '../../../common/fixtures/helpers';
-import { FF_ENABLE_ENTITY_STORE_V2 } from '../../../../../common';
+import { FF_ENABLE_ENTITY_STORE_V2, FF_DUAL_PROCESS_ENABLED } from '../../../../../common';
 import {
   LOG_EXTRACTION_MAX_LOGS_PER_WINDOW_DEFAULT,
   LOG_EXTRACTION_CAP_BEHAVIOR_DEFAULT,
@@ -23,11 +24,10 @@ import {
 
 const ALL_ENTITY_TYPES = ['generic', 'host', 'service', 'user'];
 
-// Failing: See https://github.com/elastic/kibana/issues/294028
-apiTest.describe.skip('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, () => {
+apiTest.describe('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, () => {
   let defaultHeaders: Record<string, string>;
 
-  apiTest.beforeAll(async ({ samlAuth, kbnClient }) => {
+  apiTest.beforeAll(async ({ samlAuth, kbnClient, apiClient, apiServices }) => {
     const credentials = await samlAuth.asInteractiveUser('admin');
     defaultHeaders = {
       ...credentials.cookieHeader,
@@ -36,10 +36,27 @@ apiTest.describe.skip('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS 
     await kbnClient.uiSettings.update({
       [FF_ENABLE_ENTITY_STORE_V2]: true,
     });
+    // This suite asserts the generic single-process engine defaults (e.g.
+    // maxLogsPerWindowCapBehavior), not priority/non-priority specific behavior.
+    await apiServices.core.settings({
+      'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: false },
+    });
+
+    // waitForDualProcessFlag check requires entity store to be installed.
+    const install = await installAllEntityTypes(apiClient, defaultHeaders);
+    expect([200, 201]).toContain(install.statusCode);
+    await waitForDualProcessFlag(apiClient, defaultHeaders, false);
   });
 
   apiTest.afterEach(async ({ apiClient }) => {
     await uninstallAllEntityTypes(apiClient, defaultHeaders);
+  });
+
+  apiTest.afterAll(async ({ apiServices }) => {
+    // Only `null` removes the override, see per_process_config.spec.ts.
+    await apiServices.core.settings({
+      'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: null },
+    });
   });
 
   apiTest(

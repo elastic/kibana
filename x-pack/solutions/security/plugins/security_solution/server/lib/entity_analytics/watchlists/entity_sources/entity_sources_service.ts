@@ -12,6 +12,7 @@ import type {
   StartServicesAccessor,
 } from '@kbn/core/server';
 import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
+import { isNotFoundError } from '@kbn/es-errors';
 import { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/server';
 import { getFakeKibanaRequest } from '@kbn/security-plugin/server/authentication/api_keys/fake_kibana_request';
@@ -28,6 +29,8 @@ import type { IdentityProvider, WatchlistsByEuid } from '../entities/service';
 import { createWatchlistEntitiesService } from '../entities/service';
 import { getIndexForWatchlist } from '../entities/utils';
 import { createIndexSyncService } from './sync/index_sync';
+import type { FullSyncState } from './sync/update_detection/update_detection';
+import type { SyncResult } from './sync/sources_sync';
 import { applyBulkRemoveSource } from './bulk/soft_delete';
 import type { StaleEntity } from './bulk/soft_delete';
 import { MANUAL_SOURCE_ID } from './manual/constants';
@@ -277,14 +280,28 @@ export const createEntitySourcesService = ({
     ignoredSourceIds: string[] = [MANUAL_SOURCE_ID],
     abortSignal?: AbortSignal
   ) => {
-    const aggResponse = await esClient.search({
-      index: meta.index,
-      size: 0,
-      query: { term: { 'watchlist.id': meta.id } },
-      aggs: {
-        source_ids: { terms: { field: 'labels.source_ids', size: 100 } },
-      },
-    });
+    const aggResponse = await esClient
+      .search({
+        index: meta.index,
+        size: 0,
+        query: { term: { 'watchlist.id': meta.id } },
+        aggs: {
+          source_ids: { terms: { field: 'labels.source_ids', size: 100 } },
+        },
+      })
+      .catch((error) => {
+        // The index does not exist in a space where the Entity Store was never installed, so there
+        // is nothing to clean up. Other failures (e.g. a closed index) must still surface.
+        if (isNotFoundError(error)) return undefined;
+        throw error;
+      });
+
+    if (!aggResponse) {
+      logger.debug(
+        `[WatchlistSync] Watchlist index ${meta.index} does not exist, skipping cleanup`
+      );
+      return;
+    }
 
     const excludedIds = new Set([...ignoredSourceIds, ...activeSourceIds]);
     const orphanedSourceIds: string[] = (
@@ -359,16 +376,40 @@ export const createEntitySourcesService = ({
         let prevMaxEntityId: string | undefined;
         let lastWatchlistsByEuid: WatchlistsByEuid = new Map();
 
+        // Resolved once per source, before paging, and reused for every page below plus the tail pass
+        let fullSyncState: FullSyncState & { completedAt?: string } = { hasNewFullSync: false };
+        try {
+          fullSyncState = await indexSyncService.resolveFullSyncState(source);
+        } catch (error) {
+          logger.warn(
+            `[WatchlistSync] Failed to resolve full-sync state for source ${source.id}: ${String(
+              error
+            )}`
+          );
+        }
+
+        let anySourceCallFailed = false;
+        const trackResult = ([result]: SyncResult[]) => {
+          if (!result || result.failed) {
+            anySourceCallFailed = true;
+          }
+        };
+
         for await (const page of watchlistEntitiesService.listEntityStoreEntities(identity)) {
-          await indexSyncService.plainIndexSync([
-            {
-              source,
-              entityStoreEntityIdsByType: page.entityIdsByType,
-              correlationMap: page.correlationMap,
-              watchlistsByEuid: page.watchlistsByEuid,
-              pageRange: { gt: prevMaxEntityId, lte: page.maxEntityId },
-            },
-          ]);
+          trackResult(
+            await indexSyncService.plainIndexSync(
+              [
+                {
+                  source,
+                  entityStoreEntityIdsByType: page.entityIdsByType,
+                  correlationMap: page.correlationMap,
+                  watchlistsByEuid: page.watchlistsByEuid,
+                  pageRange: { gt: prevMaxEntityId, lte: page.maxEntityId },
+                },
+              ],
+              fullSyncState
+            )
+          );
           prevMaxEntityId = page.maxEntityId;
           lastWatchlistsByEuid = page.watchlistsByEuid;
           if (abortSignal?.aborted) return;
@@ -378,15 +419,32 @@ export const createEntitySourcesService = ({
 
         // Tail pass: catch watchlist entries with entity.id beyond the last store page.
         // Empty correlationMap causes detectForIndexSource to no-op (no correlation values to query).
-        await indexSyncService.plainIndexSync([
-          {
-            source,
-            entityStoreEntityIdsByType: { user: [], host: [], service: [], generic: [] },
-            correlationMap: new Map(),
-            watchlistsByEuid: lastWatchlistsByEuid,
-            pageRange: prevMaxEntityId ? { gt: prevMaxEntityId } : undefined,
-          },
-        ]);
+        trackResult(
+          await indexSyncService.plainIndexSync(
+            [
+              {
+                source,
+                entityStoreEntityIdsByType: { user: [], host: [], service: [], generic: [] },
+                correlationMap: new Map(),
+                watchlistsByEuid: lastWatchlistsByEuid,
+                pageRange: prevMaxEntityId ? { gt: prevMaxEntityId } : undefined,
+              },
+            ],
+            fullSyncState
+          )
+        );
+
+        if (fullSyncState.hasNewFullSync && fullSyncState.completedAt && !anySourceCallFailed) {
+          try {
+            await indexSyncService.markFullSyncProcessed(source, fullSyncState.completedAt);
+          } catch (error) {
+            logger.warn(
+              `[WatchlistSync] Failed to persist full-sync marker for source ${source.id}: ${String(
+                error
+              )}`
+            );
+          }
+        }
       })
     );
 

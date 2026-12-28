@@ -52,7 +52,7 @@ const createContext = ({ escalationsEnabled = true }: { escalationsEnabled?: boo
     config: {
       get: () => ({ enabled: true, escalations: { enabled: escalationsEnabled } }),
     },
-  } as unknown as ConstructorParameters<typeof AgenticInvestigationsPlugin>[0]);
+  }) as unknown as ConstructorParameters<typeof AgenticInvestigationsPlugin>[0];
 
 const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = {}) => {
   const plugin = new AgenticInvestigationsPlugin(createContext({ escalationsEnabled }));
@@ -107,7 +107,6 @@ const startPlugin = (plugin: AgenticInvestigationsPlugin) => {
     coreStart as never,
     {
       agentBuilder,
-      spaces: undefined,
       security: undefined,
     } as never
   );
@@ -270,6 +269,7 @@ describe('AgenticInvestigationsPlugin', () => {
       ).toEqual([
         'investigation_severity_changed',
         'investigation_run_failed',
+        'investigation_run_timed_out',
         'escalation_created_from_investigation',
         'escalation_investigation_linked',
         'escalation_attachments_synced',
@@ -281,7 +281,11 @@ describe('AgenticInvestigationsPlugin', () => {
 
       expect(
         agentBuilder.conversationEvents.register.mock.calls.map(([definition]) => definition.type)
-      ).toEqual(['investigation_severity_changed', 'investigation_run_failed']);
+      ).toEqual([
+        'investigation_severity_changed',
+        'investigation_run_failed',
+        'investigation_run_timed_out',
+      ]);
     });
 
     it('registers the HTTP routes for every entity', () => {

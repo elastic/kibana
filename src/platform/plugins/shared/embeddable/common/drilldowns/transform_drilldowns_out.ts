@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import {
   ON_APPLY_FILTER,
   ON_CLICK_IMAGE,
@@ -22,11 +22,11 @@ import { transformEnhancementsOut } from '../bwc/enhancements/transform_enhancem
 export function getTransformDrilldownsOut(
   getTranformOut: (
     type: string
-  ) => ((state: DrilldownState, references?: Reference[]) => DrilldownState) | undefined
+  ) => ((state: DrilldownState, references?: SavedObjectReference[]) => DrilldownState) | undefined
 ) {
   function transformDrilldownsOut<StoredState extends SerializedDrilldowns>(
     storedState: StoredState,
-    references?: Reference[]
+    references?: SavedObjectReference[]
   ): StoredState {
     const { drilldowns, ...restOfState } = transformEnhancementsOut(storedState);
     return drilldowns?.length

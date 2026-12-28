@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { BulkResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger } from '@kbn/core/server';
 import { isComputedFeature } from '@kbn/significant-events-schema';
 import { isConditionComplete } from '@kbn/streamlang';
@@ -31,6 +32,7 @@ import {
   toTombstone,
 } from './serializers';
 import {
+  bulkCountsWithInferenceFallback,
   bulkCreateWithInferenceFallback,
   countRawBulkInferenceErrors,
 } from './bulk_with_inference_fallback';
@@ -38,21 +40,48 @@ import { StatusError } from '../../errors/status_error';
 import type { RevisionReader } from './revision_reader';
 import type { KIBulkOperation, KnowledgeIndicatorDataStreamClient } from './types';
 
+/** An attempt that writes nothing still owes the retry loop a clean bulk response. */
+const EMPTY_BULK_RESPONSE: BulkResponse = { errors: false, items: [], took: 0 };
+
+interface DurabilityChange {
+  latest: StoredFeatureKnowledgeIndicator;
+  durable: boolean;
+}
+
 export class IndicatorWriter {
   constructor(
     private readonly dataStreamClient: KnowledgeIndicatorDataStreamClient,
     private readonly logger: Logger,
     private readonly revisionReader: RevisionReader,
     private readonly ttlDays: number,
-    private readonly space: string
+    private readonly space: string,
+    /** Called after a write to `sourceId` commits; must not throw. */
+    private readonly onWrite?: (sourceId: string) => void
   ) {}
 
   async bulk(
     sourceId: string,
     operations: KIBulkOperation[]
   ): Promise<{ applied: number; skipped: number }> {
+    return bulkCountsWithInferenceFallback(
+      this.logger,
+      (options) => this.bulkAttempt(sourceId, operations, options),
+      { applied: 0, skipped: 0 }
+    );
+  }
+
+  /**
+   * One bulk attempt, from the exclude/restore/delete pre-reads through the write they
+   * imply. Callers that hold the source write lease own the retry loop and take the lease
+   * around a single attempt, so the inference backoff never runs while it is held.
+   */
+  async bulkAttempt(
+    sourceId: string,
+    operations: KIBulkOperation[],
+    { includeEmbedding }: { includeEmbedding: boolean }
+  ): Promise<{ counts: { applied: number; skipped: number }; response: BulkResponse }> {
     if (operations.length === 0) {
-      return { applied: 0, skipped: 0 };
+      return { counts: { applied: 0, skipped: 0 }, response: EMPTY_BULK_RESPONSE };
     }
 
     this.assertFeatureFiltersComplete(operations);
@@ -63,36 +92,42 @@ export class IndicatorWriter {
       { excludableLatest, skipped: excludeSkipped },
       { restorableLatest, skipped: restoreSkipped },
       { deletableOps, skipped: deleteSkipped },
+      { durabilityChanges, skipped: durabilitySkipped },
     ] = await Promise.all([
       this.prepareExcludes(sourceId, operations),
       this.prepareRestores(sourceId, operations),
       this.prepareDeletes(sourceId, operations),
+      this.prepareDurability(sourceId, operations),
     ]);
 
     const indexOpsCount = operations.filter((op) => 'index' in op).length;
     const totalApplied =
-      indexOpsCount + excludableLatest.length + restorableLatest.length + deletableOps.length;
-    const totalSkipped = excludeSkipped + restoreSkipped + deleteSkipped;
+      indexOpsCount +
+      excludableLatest.length +
+      restorableLatest.length +
+      deletableOps.length +
+      durabilityChanges.length;
+    const totalSkipped = excludeSkipped + restoreSkipped + deleteSkipped + durabilitySkipped;
 
     if (totalApplied === 0) {
-      return { applied: 0, skipped: totalSkipped };
+      return { counts: { applied: 0, skipped: totalSkipped }, response: EMPTY_BULK_RESPONSE };
     }
 
-    await bulkCreateWithInferenceFallback(this.logger, ({ includeEmbedding }) =>
-      this.dataStreamClient.create({
-        space: this.space,
-        refresh: 'wait_for',
-        documents: this.buildBulkDocs(sourceId, operations, {
-          excludableLatest,
-          restorableLatest,
-          deletableOps,
-          includeEmbedding,
-          now,
-        }) as Array<StoredKnowledgeIndicator & Record<string, unknown>>,
-      })
-    );
+    const response = await this.dataStreamClient.create({
+      space: this.space,
+      refresh: 'wait_for',
+      documents: this.buildBulkDocs(sourceId, operations, {
+        excludableLatest,
+        restorableLatest,
+        deletableOps,
+        durabilityChanges,
+        includeEmbedding,
+        now,
+      }) as Array<StoredKnowledgeIndicator & Record<string, unknown>>,
+    });
+    this.onWrite?.(sourceId);
 
-    return { applied: totalApplied, skipped: totalSkipped };
+    return { counts: { applied: totalApplied, skipped: totalSkipped }, response };
   }
 
   /**
@@ -192,6 +227,36 @@ export class IndicatorWriter {
     return { restorableLatest, skipped };
   }
 
+  /** Durability requires a pre-read: the full feature payload is re-indexed with the new expiry. */
+  private async prepareDurability(
+    sourceId: string,
+    operations: KIBulkOperation[]
+  ): Promise<{ durabilityChanges: DurabilityChange[]; skipped: number }> {
+    const durableById = new Map(
+      operations.flatMap((op) =>
+        'durability' in op ? [[op.durability.id, op.durability.durable] as const] : []
+      )
+    );
+    if (durableById.size === 0) {
+      return { durabilityChanges: [], skipped: 0 };
+    }
+
+    const latestDocs = await this.revisionReader.fetchLatestFeatures(sourceId, [
+      ...durableById.keys(),
+    ]);
+    const durabilityChanges: DurabilityChange[] = [];
+    let skipped = 0;
+    for (const [id, durable] of durableById) {
+      const latest = latestDocs.find((doc) => doc.id === id);
+      if (!latest || isComputedFeature(fromStoredFeature(latest))) {
+        skipped += 1;
+        continue;
+      }
+      durabilityChanges.push({ latest, durable });
+    }
+    return { durabilityChanges, skipped };
+  }
+
   /**
    * Delete requires a pre-read so we can skip unknown/non-existent ids
    * rather than writing tombstones for them (which would count as applied).
@@ -245,12 +310,14 @@ export class IndicatorWriter {
       excludableLatest,
       restorableLatest,
       deletableOps,
+      durabilityChanges,
       includeEmbedding,
       now,
     }: {
       excludableLatest: StoredFeatureKnowledgeIndicator[];
       restorableLatest: StoredFeatureKnowledgeIndicator[];
       deletableOps: Array<Extract<KIBulkOperation, { delete: unknown }>>;
+      durabilityChanges: DurabilityChange[];
       includeEmbedding: boolean;
       now: string;
     }
@@ -301,6 +368,16 @@ export class IndicatorWriter {
           feature: { ...feature, excluded: undefined },
           includeEmbedding,
           expiresAt,
+        })
+      );
+    }
+    for (const { latest, durable } of durabilityChanges) {
+      docs.push(
+        toStoredFeature({
+          sourceId,
+          feature: fromStoredFeature(latest),
+          includeEmbedding,
+          expiresAt: durable ? undefined : computeExpiresAt(now, this.ttlDays),
         })
       );
     }
@@ -391,5 +468,6 @@ export class IndicatorWriter {
         } tombstone writes errored`
       );
     }
+    this.onWrite?.(sourceId);
   }
 }

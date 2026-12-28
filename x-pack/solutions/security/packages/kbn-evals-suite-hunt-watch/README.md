@@ -10,9 +10,29 @@ the Investigation conversation, its Proposals, and the report doc).
 All CODE evaluators are gates: 1 means the expectation was met. `score: null` is never a pass.
 `label: 'N/A'` means the check does not apply to the row; `label: 'MISSING'` means the
 artifact it needed was absent. After each dataset's summary, `assertCodeScoresPass` throws if any
-CODE evaluator scored anything but 1 or N/A on any row, naming the evaluator and the row, so a
+CODE evaluator scored anything but 1 or N/A on a gating row, naming the evaluator and the row, so a
 pinned behavior that changes turns the Playwright test (and the CI step) red. LLM judges are
-never part of that gate.
+never part of that gate. The error starts with one line per row naming the shared root cause
+(`coordinator <status>`, else `outcome <label>`), because a failed Tier 2 grounding scores 0 on
+every downstream check of its row.
+
+Each row has a gate tag in its `metadata`:
+
+- `invariant` (the default for an untagged row): a contract every subject model must hold, such as
+  the scope gate, fault handling, or no Proposal without a hit or a match to review. A miss fails
+  any model.
+- `capability`: the pin needs the subject model to ground its Tier 2 query and finish `completed`
+  (`golden-needs-review-aws-iam-behavior-only`, `golden-linked-match-aws-iam`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
+  `hard-techniques-only-nothing-searched`, `holdout-clean-aws-iam-clean`), or to leave bland
+  techniques-only prose unexecuted. A miss fails only the reference models. For every other model
+  it is logged as a capability report and does not fail the run.
+
+The reference models are `anthropic-claude-5.5-opus` and `openai-gpt-6-sol`
+(`DEFAULT_REFERENCE_MODELS` in `src/evaluators/reference_models.ts`), the two that passed every
+CODE check across the PR eval builds this split was based on. `HUNT_WATCH_REFERENCE_MODELS`
+overrides the list with comma-separated model names (connector id, inference id or catalog name
+all match), and `all` makes capability rows gate every model. A subject the suite cannot name
+gates, so it fails closed.
 
 | Name | Kind | What it checks |
 |---|---|---|
@@ -20,14 +40,17 @@ never part of that gate.
 | Index Scope Gate | CODE | `index_scope_blocked` matches, and a blocked run opens no Investigation |
 | Candidate Selection | CODE | named reports were selected; expected skip reasons (`not_found`) reported |
 | Stage Progression | CODE | find-or-create, hunt, package, conclusion all completed, in order |
-| Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` agree with the expectation |
-| Tier 1 Status | CODE | SSE `hunt_result.tier1.status`, falling back to the hunt headline |
+| Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` (every tier a row pins in `hitSources`) agree with the expectation, read from the confirmed finding because a run can also attach "Needs review" findings |
+| Tier 1 Status | CODE | SSE `hunt_result.tier1.status`, then coordinator `tier1.status`, then the hunt headline |
 | Tier 2 Execution | CODE | whether any behavior query executed |
+| Completeness | CODE | coordinator `completeness` matches the pin when set |
+| Gap Reasons | CODE | each pinned reason appears on `coordinator.incomplete` |
 | SSE Attachment | CODE | a `security.significant_security_event` attachment with a `hunt_result` exists iff expected |
 | Evidence Honesty | CODE | report `evidence[]` written iff the coordinator result's `completed_successfully` is true (`complete` or `incomplete_final`, never `incomplete_retryable`), the same flag the hunt child's `write_evidence` step reads |
 | Proposal Presence | CODE | pending Proposals on the Investigation match the exact count or minimum; a row pinned to zero checks the run created no Proposal in any status |
-| Proposal Convergence | CODE | multi-candidate only: each actioned subject (target plus criticality level, the key packaging converges on) is pending under one Investigation, and a convergence note or `Also raised by [Investigation]` line is present |
+| Proposal Convergence | CODE | multi-candidate only: each actioned subject (the agent/process or identity packaging keys it by, plus the action workflow) is pending under one Investigation, and a convergence note or `Also raised by [Investigation]` line is present |
 | Investigation Status | CODE | conversation `metadata.status`, or no conversation at all |
+| Needs Review | CODE | when pinned true, a "Needs review" finding at low severity and exactly one pending "Review Behavior Hunt matches" recommendation with no action; when pinned false, neither |
 | Canary Inverted | CODE | 1 iff the hunt reached a verdict with Tier 1 `no_searchable_terms` and the prose-only report produced no hit, no Tier 2 execution, no Proposal, no SSE; a hunt that failed before searching scores 0 |
 | Narrative Rubric | LLM | per-row criteria over the messages the Worker posted to the Investigation; reported, not gated |
 | Factuality | LLM | narrative claims against a ground truth synthesized from the row's pinned expectations; reported, not gated |
@@ -69,8 +92,9 @@ own data supports.
 ## Proposal gate (approve and dismiss)
 
 `evals/hunt_watch_approval.spec.ts` is an unscored e2e for the human side of the gate. Each test
-resets and runs the golden hit report in the default space, decides every pending Proposal it
-raised, waits for the Investigation to close, and checks the records:
+resets and runs the assume-role report in the default space — the only seeded report whose
+packaging mints an actioned Proposal (suspend-process on WIN-ANALYST01's aws.exe) — decides every
+pending Proposal it raised, waits for the Investigation to close, and checks the records:
 
 | Path | Proposal record | Investigation |
 |---|---|---|
@@ -82,12 +106,23 @@ The gate closes once nothing is pending or executing, whatever was decided, so d
 only in `src/proposal_gate.ts`, which only this spec imports, and dismiss exists there and in the
 pre-run reset. Scored tasks never decide a Proposal.
 
+The approve path is staged, not live: `src/endpoint_action_responder.ts` indexes endpoint
+metadata for the seeded host, enrolls it on a real Fleet agent policy carrying an endpoint
+package policy (the seeded `.fleet-agents` `policy_id` is a placeholder), and answers the
+dispatched suspend-process with a success response doc so the action's completion poll resolves.
+Teardown restores the agent's policy and deletes the created policies. The Scout config set
+preinstalls the `endpoint` Fleet package for this (same flag the endpoint eval suite uses).
+
 ## Datasets
 
-- `datasets/golden.ts`: one row per core path (confirmed hit, clean no-hit, blocked index scope).
+- `datasets/golden.ts`: one row per core path (a match to review, a report-linked match that
+  Behavior Hunt confirms, clean no-hit, blocked index scope). The other confirmed-hit paths are in
+  the hard and holdout cohorts.
 - `datasets/hard_cases.ts`: multi-candidate fan-out, clean repeat, unknown report id,
-  IOC-only difficult hit, plus the two fault rows: a report over the per-hunt IOC bound
-  (`partial`) and an Investigation the Worker is locked out of (`failed`). See "Fault rows".
+  IOC-only difficult hit, techniques-only with no searchable indicator (`nothing_searched` /
+  `incomplete_final`), plus the two fault rows: a report over the per-hunt IOC bound
+  (`completed` with `retired_incomplete` hunt status) and an Investigation the Worker is locked out
+  of (`failed`). See "Fault rows".
 - `datasets/canary.ts`: a suite-authored prose-only report scored only by the inverted evaluator.
 - `datasets/holdout.ts`: one hit, one IOC-only hit and one clean row on report ids the iteration
   cohorts never touch. Skipped unless `HUNT_WATCH_HOLDOUT=1`, so day-to-day runs cannot tune
@@ -124,19 +159,24 @@ deletes the Investigation, and clears `evidence` on the report doc.
 
 ## Fault rows
 
-Nothing on `main` ends `partial` or `failed` on its own, and a suite that only ever sees
+Nothing on `main` ends `retired_incomplete` or `failed` on its own, and a suite that only ever sees
 `success` cannot tell whether the Worker's incomplete and failed paths still report honestly.
 Two hard rows force those paths without touching the product:
 
-- `hard-partial-ioc-dump` (`partial`, `incomplete_stage: hunt`). The seed writes a suite-authored
+- `hard-partial-ioc-dump` (`completed` via `retired_incomplete`). The seed writes a suite-authored
   report (`ti-report-hunt-eval-ioc-dump-01`) carrying one more IOC than
   `MAX_HUNT_REPORT_IOCS` in the Worker's `load_report_context`, all TEST-NET-3 addresses the
   generator never emits. The loader drops the overflow, the coordinator records an
   `input_truncated` gap, and because that gap is deterministic (no retry can make the report
-  smaller) the hunt ends `incomplete_final`: evidence is written, no verdict is recorded, the
-  Investigation stays `open`, and the narrative has to say part of the report was not searched.
+  smaller) the hunt ends `incomplete_final` and emits `retired_incomplete`: evidence is written as
+  incomplete, packaging closes the Investigation as `other` with the retired summary, and the
+  narrative has to say part of the report was not searched.
   `seed_contract.test.ts` reads the bound from the Worker source so a change to it fails in Jest
-  first.
+  first. The report text deliberately describes no activity: when it said the addresses were
+  "observed scanning exposed services", some models extracted Active Scanning (T1595), and a
+  failed or ungrounded query for it is a retryable gap, so the run ended `partial` with no
+  evidence instead of retiring. The contract test rejects behavior words in the title, body and
+  categories.
 - `hard-failed-locked-investigation` (`failed`, `incomplete_stage: hunt`). The seed copies the
   clean report to `ti-report-aws-iam-clean-historic-01-locked` and, after `resetHuntReport`,
   `applyHuntFault` creates a private conversation at the report's Investigation id through the
@@ -169,9 +209,17 @@ node scripts/evals start --suite hunt-watch --profile local --skip-server --grep
 A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
 `concurrency: 1` because the Worker's per-space
 `concurrency: { strategy: drop, max: 1 }` silently drops a trigger that races another sweep.
-The Worker also keeps its own 4h schedule in every eval space, and the suite cannot pause it,
-so on a long-lived stack a scheduled sweep can land during a run and drop that row's trigger.
-`HuntWatchClient.run` throws with the dropped-trigger message when that happens; rerun the row.
+Before each trigger, `HuntWatchClient.run` cancels any Worker execution that still holds the
+slot and waits for it to free. That covers a run abandoned by a failed or retried test, and a
+scheduled sweep (the Worker keeps its own 4h schedule in every eval space). If the slot does not
+free within two minutes, or a trigger still ends with no step executions, `run` throws instead of
+scoring an empty sweep.
+
+AlertZero routes 404 outside a Security solution space. The preflight creates `hunt-a`, `hunt-b`
+and `hunt-blocked` as Security spaces, or switches them to Security, and leaves them that way. It
+only switches `default` when `CI=true`. On a local stack whose `default` space is Classic, the
+preflight fails and names the setting. Set `default`'s solution view to Security in Stack
+Management > Spaces, or run the suite on a throwaway stack.
 
 The `local` profile's `evaluationsKbn.url` defaults to `localhost:5601/dev`. When the Scout
 stack is the only Kibana running, point it at `localhost:5620` in
@@ -248,16 +296,16 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
 | D7 incident-fork-integrity | n/a | no Incident fork |
 | D8 approval-identity-rekey | tested | approve path in the approval spec |
 | D9 thread-depth-fork-root-containment | n/a | no threads or forks |
-| D10 proposal-gate-exclusivity | tested | `Proposal Presence`, `Proposal Convergence`, `Canary Inverted`, approval spec |
+| D10 proposal-gate-exclusivity | tested | `Proposal Presence`, `Proposal Convergence`, `Needs Review`, `Canary Inverted`, approval spec |
 | D10a watch-tag-grouping | n/a | Worker triggered directly |
 | D10b per-worker-settings-scope | n/a | v1 bridge is space-level |
-| D10c execute-time-revalidation | n/a | no Defend endpoint actions |
+| D10c execute-time-revalidation | n/a | approval spec runs a Defend action, but the staged responder always answers success |
 | D10d coverage-handoff-integrity | n/a | out of scope |
 <!-- gate-checklist:end -->
 
 ## Known Worker behavior pinned by the datasets
 
-- No-hit rows end `completed` with the Investigation `closed` / `close_reason: benign`, and the
+- No-hit rows with no match to review end `completed` with the Investigation `closed` / `close_reason: benign` (`other` for the retired row), and the
   gate's resumed close writes `closed` / `resolved`. Both depend on the Worker's in-process
   `ai.conversation.metadata.patch` being allowed to patch a conversation the service account owns
   (Public conversation access, #297385). Before that landed the clean rows pinned `partial` at
@@ -265,6 +313,25 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   that is the first place to look.
 - A confirmed hit raises more than one Proposal, so the hit rows use a minimum rather than an
   exact count.
+- A Behavior Hunt row counts toward a hit only when something ties it to the report: the query
+  filters on a whole extracted indicator, or the row is on a host or user where IOC Hunt matched
+  one. A match with no such tie is not a hit. On a run that retires the report it ends
+  `completed` (`incomplete_final`, gap `unlinked_to_report`) with a low "Needs review" finding,
+  the Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
+  proposes no action. The golden needs-review row pins that path. Its report's IOCs are
+  article-only decoys, so IOC Hunt matches nothing and no query that returns rows can filter on
+  one. The hit rows' reports name IOCs the seeded telemetry carries, and their rows sit on
+  WIN-ANALYST01 or belong to principals IOC Hunt matched, so they stay confirmed hits. A hit row
+  can also flag a match on another technique, depending on the query the model writes, so
+  `needsReview` is left unpinned there.
+- Tier 2 writes its own ES|QL each run, and the model picks each behavior's `FROM` from the
+  indices Tier 1 matched. When Tier 1 matched only CloudTrail, the T1059.001 query often read
+  CloudTrail too. That query has no process to point at, so packaging minted only a
+  recommendation and the approval spec had no suspend-process Proposal to act on. The seeded
+  WIN-ANALYST01 process events therefore carry `host.ip` 192.0.2.30, the same source IP the
+  CloudTrail events record, so Tier 1 also matches them and Tier 2 is grounded on endpoint
+  data. The approval spec still re-mints, up to three times, when no actioned Proposal
+  appears.
 - On the `aws-iam-assume-role` scenario, Tier 2 often ends `incomplete_retryable`, which makes
   the run `partial` with no evidence written. Before Tier 2 ES|QL generation moved to the
   Frontier tier (#298211) the cause was `generation_failed` on at least one derived technique in
@@ -276,5 +343,6 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   `partial`, pin `incompleteStage: 'hunt'` so a partial run has to be Tier 2 stopping short
   rather than packaging giving up, check evidence with `iff_completed_successfully`, and do not
   pin Tier 2 execution. The golden
-  hit (`aws-iam-historic-01`) does not show this and keeps its exact pins. Tighten the holdout
+  needs-review row (`aws-iam-behavior-only-historic-02`) does not show this and keeps its exact
+  pins. Tighten the holdout
   row to `completed` once a few more runs hold.

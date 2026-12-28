@@ -13,17 +13,9 @@ import type { AggregateQuery } from '@kbn/es-query';
 import { QuerySource, type TelemetryQuerySubmittedProps } from '@kbn/esql-types';
 import { prettifyQuery } from '@kbn/esql-utils';
 import { monaco } from '@kbn/code-editor';
+import type { PendingReviewActions } from '../comment_to_esql/use_review_host';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
-import { getToggleCommentLines } from '../helpers';
 import type { ESQLEditorProps } from '../types';
-
-/** Hooks a pending AI review into the query actions: running accepts it, replacing the query discards it. */
-export interface PendingReviewActions {
-  /** Accepts the pending review, which submits the resulting query itself; false if nothing was pending. */
-  accept: () => boolean;
-  /** Tears down the pending review without touching the editor content. */
-  discard: () => void;
-}
 
 interface UseQueryActionsParams {
   editorRef: React.MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
@@ -96,7 +88,8 @@ export const useQueryActions = ({
         telemetryService.trackQueryHistoryClicked(querySource === QuerySource.STARRED);
       }
       // The new query supersedes whatever a pending AI proposal was about to change.
-      pendingReviewRef.current.discard();
+      pendingReviewRef.current.cancel();
+      pendingReviewRef.current.dismiss();
       // Update the query state first, then submit on the next tick so React
       // processes the state change before the submit reads the editor value.
       onQueryUpdate(newQuery);
@@ -108,6 +101,8 @@ export const useQueryActions = ({
   );
 
   const onPrettifyQuery = useCallback(() => {
+    // Format the query itself, not a query with a pending suggestion inserted in it.
+    pendingReviewRef.current.dismiss();
     const qs = editorRef.current?.getValue();
     if (qs) {
       const editor = editorRef.current;
@@ -121,7 +116,7 @@ export const useQueryActions = ({
         onQueryUpdate(prettyCode);
       }
     }
-  }, [editorRef, onQueryUpdate, measuredEditorWidth]);
+  }, [editorRef, onQueryUpdate, measuredEditorWidth, pendingReviewRef]);
 
   const onCommentLine = useCallback(() => {
     const currentSelection = editorRef?.current?.getSelection();
@@ -187,4 +182,25 @@ export const useQueryActions = ({
     queryRunButtonProperties,
     isQueryLoading,
   };
+};
+
+/**
+ * Computes toggled comment lines for a set of lines, following standard IDE behavior:
+ * comment all lines if any line is uncommented, uncomment all only if every line
+ * is already commented.
+ */
+export const getToggleCommentLines = (lines: string[]): string[] => {
+  const allCommented = lines.every((line) => line.startsWith('//'));
+  const shouldComment = !allCommented;
+
+  return lines.map((line) => {
+    const isCommented = line.startsWith('//');
+    if (shouldComment && !isCommented) {
+      return `//${line}`;
+    }
+    if (!shouldComment && isCommented) {
+      return line.replace('//', '');
+    }
+    return line;
+  });
 };

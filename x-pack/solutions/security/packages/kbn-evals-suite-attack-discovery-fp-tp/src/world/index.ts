@@ -48,6 +48,7 @@ export { asRecord, withFieldMessage } from './event_message';
 export { joinKibanaUrl } from './join_kibana_url';
 export {
   withCommandLine,
+  withDiscoveryNote,
   withFilePath,
   withNetworkDestination,
   withoutEventCategory,

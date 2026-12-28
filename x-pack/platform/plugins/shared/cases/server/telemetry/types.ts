@@ -66,29 +66,6 @@ export interface AssigneesFilters {
   };
 }
 
-export interface ObservablesAggregationResult {
-  doc_count: number;
-  byDescription: {
-    buckets: Array<{
-      key: string;
-      doc_count: number;
-      byType: {
-        buckets: Array<{
-          key: string;
-          doc_count: number;
-        }>;
-      };
-    }>;
-  };
-}
-
-export interface TotalWithMaxObservablesAggregationResult {
-  buckets: Array<{
-    key: number;
-    doc_count: number;
-  }>;
-}
-
 export interface FileAttachmentAggsResult {
   averageSize: {
     value: number;
@@ -132,21 +109,18 @@ export type CaseAggregationResult = Record<
     counts: Buckets;
     totalAssignees: ValueCount;
     assigneeFilters: AssigneesFilters;
-    observables: ObservablesAggregationResult;
-    totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
   }
 > & {
   assigneeFilters: AssigneesFilters;
   counts: Buckets;
   syncAlerts: Buckets;
   extractObservables: Buckets;
-  observables: ObservablesAggregationResult;
+  extractObservablesSource: Buckets;
   status: Buckets;
   users: Cardinality;
   tags: Cardinality;
   totalAssignees: ValueCount;
   totalsByOwner: Buckets;
-  totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
 };
 
 export interface Assignees {
@@ -350,6 +324,19 @@ export interface UserActionsSourceTelemetry {
   bySource: UserActionsBySourceRow[];
 }
 
+/** Number of security solution configurations that disable one default path of a built-in type. */
+export interface DisabledDefaultFieldRow {
+  typeKey: string;
+  path: string;
+  count: number;
+}
+
+export interface ObservableTypeSettingsTelemetry {
+  configurationsWithSettings: number;
+  customFieldsAdded: number;
+  disabledDefaultFields: DisabledDefaultFieldRow[];
+}
+
 export interface CasesTelemetry {
   cases: {
     all: Count &
@@ -360,6 +347,10 @@ export interface CasesTelemetry {
         syncAlertsOff: number;
         extractObservablesOn: number;
         extractObservablesOff: number;
+        extractObservablesSourceExplicit: number;
+        extractObservablesSourceTemplate: number;
+        extractObservablesSourceSpaceDefault: number;
+        extractObservablesSourceRule: number;
         observables: ObservablesTelemetry;
         totalWithMaxObservables: number;
         totalUsers: number;
@@ -401,6 +392,8 @@ export interface CasesTelemetry {
         manually: number;
         automatic: number;
       };
+      extractObservablesDefaultOn: number;
+      extractObservablesDefaultOff: number;
       customFields: CustomFieldsTelemetry;
     };
     sec: CustomFieldsSolutionTelemetry;
@@ -419,6 +412,7 @@ export interface CasesTelemetry {
     obs: WorkflowsSolutionTelemetry;
     main: WorkflowsSolutionTelemetry;
   };
+  observableTypeSettings: ObservableTypeSettingsTelemetry;
 }
 
 export type CountSchema = MakeSchemaFrom<Count>;

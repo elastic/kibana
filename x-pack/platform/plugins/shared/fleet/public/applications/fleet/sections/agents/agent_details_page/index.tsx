@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useCallback, useState, useEffect } from 'react';
+import React, { useMemo, useCallback, useState, useEffect, useRef } from 'react';
 import { useRouteMatch, useLocation } from 'react-router-dom';
 import { Routes, Route } from '@kbn/shared-ux-router';
 import {
@@ -37,6 +37,7 @@ import {
   sendGetAgentTagsForRq,
   useAgentlessResources,
   useGetInfoOutputsForPolicy,
+  useRestartAgentAction,
 } from '../../../hooks';
 import { WithHeaderLayout } from '../../../layouts';
 import { ExperimentalFeaturesService } from '../../../services';
@@ -58,6 +59,7 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
   } = useRouteMatch<{ agentId: string; tabId?: string }>();
   const { getHref } = useLink();
   const { showAgentless } = useAgentlessResources();
+  const { isRestartAgentActionEnabled } = useRestartAgentAction();
   const {
     isLoading,
     isInitialRequest,
@@ -68,6 +70,7 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
     pollIntervalMs: 5000,
     query: {
       withMetrics: true,
+      withPendingRestart: isRestartAgentActionEnabled,
     },
   });
   const {
@@ -162,6 +165,7 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
 
   const [tagsPopoverButton, setTagsPopoverButton] = useState<HTMLElement>();
   const [showTagsAddRemove, setShowTagsAddRemove] = useState(false);
+  const closeTagsActionsMenuRef = useRef<() => void>();
 
   const [allTags, setAllTags] = useState<string[]>();
 
@@ -205,9 +209,10 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
                       ? reassignCancelClickHandler
                       : undefined
                   }
-                  onAddRemoveTagsClick={(button) => {
+                  onAddRemoveTagsClick={(button, closeMenu) => {
                     setTagsPopoverButton(button);
                     setShowTagsAddRemove(!showTagsAddRemove);
+                    closeTagsActionsMenuRef.current = closeMenu;
                   }}
                 />
               </EuiFlexItem>
@@ -316,6 +321,8 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
                 }}
                 onClosePopover={() => {
                   setShowTagsAddRemove(false);
+                  closeTagsActionsMenuRef.current?.();
+                  closeTagsActionsMenuRef.current = undefined;
                 }}
               />
             )}

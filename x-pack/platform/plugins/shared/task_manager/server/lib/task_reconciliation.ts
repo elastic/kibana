@@ -12,6 +12,7 @@ import type { PartialConcreteTaskInstance } from '../task';
 import type { TaskStore } from '../task_store';
 import { isOk } from './result_type';
 import { mustBeAllOf, shouldBeOneOf } from '../queries/query_clauses';
+import { createWrappedLogger } from './wrapped_logger';
 
 export const MAX_TASKS_TO_RESET = 10_000;
 const RESET_BATCH_SIZE = 100;
@@ -30,10 +31,14 @@ interface ResetInFlightTasksOpts {
  * Best-effort: never rejects. On failure the error is logged and the normal
  * `retryAt` timeout path remains the safety net.
  */
-export async function resetInFlightTasksOwnedByThisNode({
-  logger,
-  taskStore,
-}: ResetInFlightTasksOpts): Promise<void> {
+export async function resetInFlightTasksOwnedByThisNode(
+  opts: ResetInFlightTasksOpts
+): Promise<void> {
+  const logger = createWrappedLogger({
+    logger: opts.logger,
+    tags: ['resetInFlightTasks'],
+  });
+  const taskStore = opts.taskStore;
   try {
     const { docs } = await taskStore.fetch(
       {
@@ -88,10 +93,12 @@ export async function resetInFlightTasksOwnedByThisNode({
       const results = await taskStore.bulkPartialUpdate(batch);
       for (const result of results) {
         if (isOk(result)) {
-          const task = tasksById.get(result.value.id);
+          const id = result.value.id;
+          const task = tasksById.get(id);
           const taskType = task?.taskType ?? 'unknown';
           logger.info(
-            `Reset in-flight task "${result.value.id}" of type "${taskType}" from status "${task?.status}" to "idle" following an unclean shutdown`
+            `Reset in-flight task "${id}" of type "${taskType}" from status "${task?.status}" to "idle" following an unclean shutdown`,
+            { tags: [`id:${id}`, `type:${taskType}`] }
           );
           resetCountsByType[taskType] = (resetCountsByType[taskType] ?? 0) + 1;
           resetCount++;
@@ -102,10 +109,12 @@ export async function resetInFlightTasksOwnedByThisNode({
             // update; leave it alone
             conflictCount++;
           } else {
+            const taskType = tasksById.get(id)?.taskType ?? 'unknown';
             logger.error(
               `Error resetting in-flight task "${id}" following an unclean shutdown: ${JSON.stringify(
                 error
-              )}`
+              )}`,
+              { tags: [`id:${id}`, `type:${taskType}`] }
             );
             errorCount++;
           }

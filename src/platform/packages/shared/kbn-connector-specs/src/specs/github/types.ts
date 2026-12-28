@@ -9,6 +9,22 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+// GitHub rejects issue and pull request titles longer than 256 characters.
+const GITHUB_TITLE_MAX_LENGTH = 256;
+// https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
+const GITHUB_MAX_ASSIGNEES = 10;
+// GitHub documents no limit on requested reviewers per call.
+const GITHUB_MAX_REQUESTED_REVIEWERS = 25;
+// GitHub documents no limit on commit titles or messages.
+const COMMIT_TITLE_MAX_LENGTH = 1024;
+const COMMIT_MESSAGE_MAX_LENGTH = 65536;
+// GitHub documents no size limit for writing a file through the contents API, and returns
+// files of at most 1 MB as JSON: https://docs.github.com/en/rest/repos/contents#get-repository-content
+const GITHUB_CONTENTS_MAX_FILE_BYTES = 1024 * 1024;
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs
+const WORKFLOW_DISPATCH_MAX_INPUTS = 25;
+const WORKFLOW_DISPATCH_MAX_INPUTS_PAYLOAD = 65535;
+
 // =============================================================================
 // Action input schemas & inferred types
 // =============================================================================
@@ -22,8 +38,15 @@ export type ListToolsInput = z.infer<typeof ListToolsInputSchema>;
 export const SearchCodeInputSchema = lazySchema(() =>
   z.object({
     query: z.string().min(1).max(2000).describe('GitHub code search query'),
-    page: z.number().optional().default(1).describe('Page number (1-based)'),
-    perPage: z.number().optional().default(10).describe('Results per page (max 100)'),
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type SearchCodeInput = z.infer<typeof SearchCodeInputSchema>;
@@ -31,8 +54,15 @@ export type SearchCodeInput = z.infer<typeof SearchCodeInputSchema>;
 export const SearchRepositoriesInputSchema = lazySchema(() =>
   z.object({
     query: z.string().min(1).max(2000).describe('GitHub repository search query'),
-    page: z.number().optional().default(1).describe('Page number (1-based)'),
-    perPage: z.number().optional().default(10).describe('Results per page (max 100)'),
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type SearchRepositoriesInput = z.infer<typeof SearchRepositoriesInputSchema>;
@@ -46,15 +76,31 @@ export const SearchIssuesInputSchema = lazySchema(() =>
       .default('desc')
       .describe('Sort direction: "asc" or "desc" (default "desc")'),
     sort: z
-      .string()
-      .max(50)
+      .enum([
+        'comments',
+        'reactions',
+        'reactions-+1',
+        'reactions--1',
+        'reactions-smile',
+        'reactions-thinking_face',
+        'reactions-heart',
+        'reactions-tada',
+        'interactions',
+        'created',
+        'updated',
+      ])
       .optional()
       .default('created')
-      .describe(
-        'Field to sort results by: "comments", "reactions", "reactions-+1", "reactions--1", "reactions-smile", "reactions-thinking_face", "reactions-heart", "reactions-tada", "interactions", "created", or "updated" (default "created")'
-      ),
-    page: z.number().optional().default(1).describe('Page number (1-based)'),
-    perPage: z.number().optional().default(10).describe('Results per page (max 100)'),
+      .describe('Field to sort results by (default "created")'),
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type SearchIssuesInput = z.infer<typeof SearchIssuesInputSchema>;
@@ -68,15 +114,31 @@ export const SearchPullRequestsInputSchema = lazySchema(() =>
       .default('desc')
       .describe('Sort direction: "asc" or "desc" (default "desc")'),
     sort: z
-      .string()
-      .max(50)
+      .enum([
+        'comments',
+        'reactions',
+        'reactions-+1',
+        'reactions--1',
+        'reactions-smile',
+        'reactions-thinking_face',
+        'reactions-heart',
+        'reactions-tada',
+        'interactions',
+        'created',
+        'updated',
+      ])
       .optional()
       .default('created')
-      .describe(
-        'Field to sort results by: "comments", "reactions", "reactions-+1", "reactions--1", "reactions-smile", "reactions-thinking_face", "reactions-heart", "reactions-tada", "interactions", "created", or "updated" (default "created")'
-      ),
-    page: z.number().optional().default(1).describe('Page number (1-based)'),
-    perPage: z.number().optional().default(10).describe('Results per page (max 100)'),
+      .describe('Field to sort results by (default "created")'),
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type SearchPullRequestsInput = z.infer<typeof SearchPullRequestsInputSchema>;
@@ -84,8 +146,15 @@ export type SearchPullRequestsInput = z.infer<typeof SearchPullRequestsInputSche
 export const SearchUsersInputSchema = lazySchema(() =>
   z.object({
     query: z.string().min(1).max(2000).describe('GitHub user search query'),
-    page: z.number().optional().default(1).describe('Page number (1-based)'),
-    perPage: z.number().optional().default(10).describe('Results per page (max 100)'),
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type SearchUsersInput = z.infer<typeof SearchUsersInputSchema>;
@@ -99,7 +168,14 @@ export const ListIssuesInputSchema = lazySchema(() =>
       .optional()
       .default('open')
       .describe('Filter by state: "open", "closed", or "all" (default "open")'),
-    first: z.number().optional().default(10).describe('Number of results to return'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
     after: z
       .string()
       .max(2048)
@@ -118,12 +194,15 @@ export const ListPullRequestsInputSchema = lazySchema(() =>
       .optional()
       .default('open')
       .describe('Filter by state: "open", "closed", or "all" (default "open")'),
-    first: z.number().optional().default(10).describe('Number of results to return'),
-    after: z
-      .string()
-      .max(2048)
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
       .optional()
-      .describe('Cursor for pagination (endCursor from previous response)'),
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type ListPullRequestsInput = z.infer<typeof ListPullRequestsInputSchema>;
@@ -133,12 +212,15 @@ export const ListCommitsInputSchema = lazySchema(() =>
     owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
     repo: z.string().min(1).max(200).describe('Repository name'),
     sha: z.string().max(200).optional().describe('Branch name or commit SHA to start listing from'),
-    first: z.number().optional().default(10).describe('Number of results to return'),
-    after: z
-      .string()
-      .max(2048)
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
       .optional()
-      .describe('Cursor for pagination (endCursor from previous response)'),
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type ListCommitsInput = z.infer<typeof ListCommitsInputSchema>;
@@ -147,12 +229,15 @@ export const ListBranchesInputSchema = lazySchema(() =>
   z.object({
     owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
     repo: z.string().min(1).max(200).describe('Repository name'),
-    first: z.number().optional().default(10).describe('Number of results to return'),
-    after: z
-      .string()
-      .max(2048)
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
       .optional()
-      .describe('Cursor for pagination (endCursor from previous response)'),
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type ListBranchesInput = z.infer<typeof ListBranchesInputSchema>;
@@ -161,12 +246,15 @@ export const ListReleasesInputSchema = lazySchema(() =>
   z.object({
     owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
     repo: z.string().min(1).max(200).describe('Repository name'),
-    first: z.number().optional().default(10).describe('Number of results to return'),
-    after: z
-      .string()
-      .max(2048)
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
       .optional()
-      .describe('Cursor for pagination (endCursor from previous response)'),
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type ListReleasesInput = z.infer<typeof ListReleasesInputSchema>;
@@ -175,12 +263,15 @@ export const ListTagsInputSchema = lazySchema(() =>
   z.object({
     owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
     repo: z.string().min(1).max(200).describe('Repository name'),
-    first: z.number().optional().default(10).describe('Number of results to return'),
-    after: z
-      .string()
-      .max(2048)
+    page: z.number().int().min(1).optional().default(1).describe('Page number (1-based)'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
       .optional()
-      .describe('Cursor for pagination (endCursor from previous response)'),
+      .default(10)
+      .describe('Results per page (1-100, default 10)'),
   })
 );
 export type ListTagsInput = z.infer<typeof ListTagsInputSchema>;
@@ -248,6 +339,68 @@ export const GetIssueCommentsInputSchema = lazySchema(() =>
 );
 export type GetIssueCommentsInput = z.infer<typeof GetIssueCommentsInputSchema>;
 
+const KNOWN_TIMELINE_EVENT_TYPES = [
+  'labeled',
+  'unlabeled',
+  'commented',
+  'cross-referenced',
+  'referenced',
+  'connected',
+  'disconnected',
+  'closed',
+  'reopened',
+  'assigned',
+  'unassigned',
+  'review_requested',
+  'review_request_removed',
+  'reviewed',
+  'ready_for_review',
+  'merged',
+  'renamed',
+  'committed',
+  'project_v2_item_status_changed',
+];
+
+export const GetIssueTimelineInputSchema = lazySchema(() =>
+  z.object({
+    owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
+    repo: z.string().min(1).max(200).describe('Repository name'),
+    issueNumber: z.number().int().positive().describe('Issue or pull request number'),
+    eventTypes: z
+      .array(z.string().max(100))
+      .max(50)
+      .optional()
+      .describe(
+        `Only return these event types, for example ["labeled","unlabeled"]. Known types: ${KNOWN_TIMELINE_EVENT_TYPES.join(
+          ', '
+        )}. Omit for all types. Filtering happens after the page is fetched, so an empty page does not mean you are done: keep paging while hasMore is true.`
+      ),
+    excludeEventTypes: z
+      .array(z.string().max(100))
+      .max(50)
+      .optional()
+      .describe(
+        'Event types GitHub should leave out, for example ["subscribed","mentioned"], which are most of a typical timeline. Applied by GitHub before paging, so it reduces the number of pages.'
+      ),
+    page: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .default(1)
+      .describe('Page number (1-based). Pass lastPage from a previous call for the latest events.'),
+    perPage: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .default(100)
+      .describe('Events per page (1 to 100)'),
+  })
+);
+export type GetIssueTimelineInput = z.infer<typeof GetIssueTimelineInputSchema>;
+
 export const CallToolInputSchema = lazySchema(() =>
   z.object({
     name: z.string().min(1).max(200).describe('Name of the MCP tool to call'),
@@ -270,11 +423,11 @@ export const CreateIssueInputSchema = lazySchema(() =>
   z.object({
     owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
     repo: z.string().min(1).max(200).describe('Repository name'),
-    title: z.string().min(1).max(200).describe('Issue title'),
+    title: z.string().min(1).max(GITHUB_TITLE_MAX_LENGTH).describe('Issue title'),
     body: z.string().max(65536).optional().describe('Issue body in Markdown'),
     assignees: z
       .array(z.string().max(200))
-      .max(25)
+      .max(GITHUB_MAX_ASSIGNEES)
       .optional()
       .describe('Logins of users to assign to this issue'),
     labels: z
@@ -303,12 +456,12 @@ export const UpdateIssueInputSchema = lazySchema(() =>
       owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
       repo: z.string().min(1).max(200).describe('Repository name'),
       issueNumber: z.number().describe('Issue number to update'),
-      title: z.string().min(1).max(200).optional().describe('New issue title'),
+      title: z.string().min(1).max(GITHUB_TITLE_MAX_LENGTH).optional().describe('New issue title'),
       body: z.string().max(65536).optional().describe('New issue body in Markdown'),
       state: z.enum(['open', 'closed']).optional().describe('New issue state: "open" or "closed"'),
       assignees: z
         .array(z.string().max(200))
-        .max(25)
+        .max(GITHUB_MAX_ASSIGNEES)
         .optional()
         .describe('Logins to assign (replaces all existing assignees)'),
       labels: z
@@ -342,7 +495,7 @@ export const CreatePullRequestInputSchema = lazySchema(() =>
   z.object({
     owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
     repo: z.string().min(1).max(200).describe('Repository name'),
-    title: z.string().min(1).max(200).describe('Pull request title'),
+    title: z.string().min(1).max(GITHUB_TITLE_MAX_LENGTH).describe('Pull request title'),
     head: z
       .string()
       .min(1)
@@ -368,12 +521,12 @@ export const MergePullRequestInputSchema = lazySchema(() =>
     pullNumber: z.number().describe('Pull request number'),
     commitTitle: z
       .string()
-      .max(200)
+      .max(COMMIT_TITLE_MAX_LENGTH)
       .optional()
       .describe('Title for the merge commit (not used with the rebase method)'),
     commitMessage: z
       .string()
-      .max(2000)
+      .max(COMMIT_MESSAGE_MAX_LENGTH)
       .optional()
       .describe('Extra detail appended to the automatic commit message'),
     mergeMethod: z
@@ -407,7 +560,7 @@ export const AddAssigneeInputSchema = lazySchema(() =>
     assignees: z
       .array(z.string().max(200))
       .min(1)
-      .max(25)
+      .max(GITHUB_MAX_ASSIGNEES)
       .describe('Logins of users to add as assignees'),
   })
 );
@@ -441,11 +594,18 @@ export const CreateOrUpdateFileInputSchema = lazySchema(() =>
         message: 'path must not contain empty, ".", or ".." segments',
       })
       .describe('File path within the repository (e.g. "src/README.md")'),
-    message: z.string().min(1).max(2000).describe('Commit message for this file change'),
+    message: z
+      .string()
+      .min(1)
+      .max(COMMIT_MESSAGE_MAX_LENGTH)
+      .describe('Commit message for this file change'),
     content: z
       .string()
       .min(1)
-      .max(100000)
+      .max(Math.ceil(GITHUB_CONTENTS_MAX_FILE_BYTES / 3) * 4)
+      .refine((value) => Buffer.byteLength(value, 'base64') <= GITHUB_CONTENTS_MAX_FILE_BYTES, {
+        message: `File must not exceed ${GITHUB_CONTENTS_MAX_FILE_BYTES} bytes once decoded`,
+      })
       .describe('New file contents, Base64-encoded (required by the GitHub API)'),
     sha: z
       .string()
@@ -469,7 +629,12 @@ export const UpdatePullRequestInputSchema = lazySchema(() =>
       owner: z.string().min(1).max(200).describe('Repository owner (user or org)'),
       repo: z.string().min(1).max(200).describe('Repository name'),
       pullNumber: z.number().describe('Pull request number to update'),
-      title: z.string().min(1).max(200).optional().describe('New title for the pull request'),
+      title: z
+        .string()
+        .min(1)
+        .max(GITHUB_TITLE_MAX_LENGTH)
+        .optional()
+        .describe('New title for the pull request'),
       body: z.string().max(65536).optional().describe('New description in Markdown'),
       state: z.enum(['open', 'closed']).optional().describe('New state: "open" or "closed"'),
       base: z
@@ -505,12 +670,12 @@ export const RequestReviewersInputSchema = lazySchema(() =>
       pullNumber: z.number().describe('Pull request number'),
       reviewers: z
         .array(z.string().max(200))
-        .max(25)
+        .max(GITHUB_MAX_REQUESTED_REVIEWERS)
         .optional()
         .describe('Logins of individual users to request reviews from'),
       teamReviewers: z
         .array(z.string().max(200))
-        .max(25)
+        .max(GITHUB_MAX_REQUESTED_REVIEWERS)
         .optional()
         .describe('Team slugs to request reviews from (slug only, without the org prefix)'),
     })
@@ -534,9 +699,12 @@ export const TriggerWorkflowInputSchema = lazySchema(() =>
       .describe('Workflow file name (e.g. "ci.yml") or numeric workflow ID'),
     ref: z.string().min(1).max(200).describe('Branch name or tag to run the workflow on'),
     inputs: z
-      .record(z.string().max(200), z.string().max(2000))
-      .refine((v) => Object.keys(v).length <= 25, {
-        message: 'inputs must have at most 25 entries',
+      .record(z.string().max(200), z.string().max(WORKFLOW_DISPATCH_MAX_INPUTS_PAYLOAD))
+      .refine((v) => Object.keys(v).length <= WORKFLOW_DISPATCH_MAX_INPUTS, {
+        message: `inputs must have at most ${WORKFLOW_DISPATCH_MAX_INPUTS} entries`,
+      })
+      .refine((v) => JSON.stringify(v).length <= WORKFLOW_DISPATCH_MAX_INPUTS_PAYLOAD, {
+        message: `inputs must serialize to at most ${WORKFLOW_DISPATCH_MAX_INPUTS_PAYLOAD} characters`,
       })
       .optional()
       .describe(

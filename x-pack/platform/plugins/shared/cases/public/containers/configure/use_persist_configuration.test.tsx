@@ -262,6 +262,71 @@ describe('usePersistConfiguration', () => {
     });
   });
 
+  describe('observableTypeSettings', () => {
+    const observableTypeSettings = [
+      { key: 'observable-type-agent-id', paths: [{ path: 'agent.id', enabled: false }] },
+    ];
+
+    it('sends the settings to postCaseConfigure', async () => {
+      const spyPost = jest.spyOn(api, 'postCaseConfigure');
+
+      const { result } = renderHook(() => usePersistConfiguration(), {
+        wrapper: TestProviders,
+      });
+
+      act(() => {
+        result.current.mutate({ ...request, observableTypeSettings });
+      });
+
+      await waitFor(() => {
+        expect(spyPost).toHaveBeenCalledWith(expect.objectContaining({ observableTypeSettings }));
+      });
+    });
+
+    it('sends the settings to patchCaseConfigure', async () => {
+      const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+
+      const { result } = renderHook(() => usePersistConfiguration(), {
+        wrapper: TestProviders,
+      });
+
+      act(() => {
+        result.current.mutate({
+          ...request,
+          observableTypeSettings,
+          id: 'test-id',
+          version: 'test-version',
+        });
+      });
+
+      await waitFor(() => {
+        expect(spyPatch).toHaveBeenCalledWith(
+          'test-id',
+          expect.objectContaining({ observableTypeSettings })
+        );
+      });
+    });
+
+    it('does not send the settings to patchCaseConfigure when they are not specified', async () => {
+      const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
+
+      const { result } = renderHook(() => usePersistConfiguration(), {
+        wrapper: TestProviders,
+      });
+
+      act(() => {
+        result.current.mutate({ ...request, id: 'test-id', version: 'test-version' });
+      });
+
+      await waitFor(() => {
+        expect(spyPatch).toHaveBeenCalled();
+      });
+
+      const [[, body]] = spyPatch.mock.calls;
+      expect(body.observableTypeSettings).toBeUndefined();
+    });
+  });
+
   it('sends workflowTags to patchCaseConfigure', async () => {
     const spyPatch = jest.spyOn(api, 'patchCaseConfigure');
 

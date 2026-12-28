@@ -34,11 +34,11 @@ jest.mock('../../../../shared/components/tools_flyout_header', () => ({
   ),
 }));
 
-jest.mock('../../../../../flyout/entity_details/user_details_left/tabs/asset_document', () => ({
+jest.mock('../shared/asset_document', () => ({
   AssetDocumentTab: () => <div data-test-subj="mockAssetDocumentTab" />,
 }));
 
-jest.mock('../../../../../flyout/document_details/shared/context', () => ({
+jest.mock('../../../../shared/context/document_details_context', () => ({
   DocumentDetailsProvider: ({
     id,
     indexName,

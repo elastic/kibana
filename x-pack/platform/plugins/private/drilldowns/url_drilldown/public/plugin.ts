@@ -7,7 +7,7 @@
 
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import { URL_DRILLDOWN_TYPE } from '../common/constants';
 
 export interface SetupDependencies {
@@ -23,9 +23,12 @@ export interface SetupContract {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface StartContract {}
 
-export class UrlDrilldownPlugin
-  implements Plugin<SetupContract, StartContract, SetupDependencies, StartDependencies>
-{
+export class UrlDrilldownPlugin implements Plugin<
+  SetupContract,
+  StartContract,
+  SetupDependencies,
+  StartDependencies
+> {
   constructor(protected readonly context: PluginInitializerContext) {}
 
   public setup(core: CoreSetup<StartDependencies>, plugins: SetupDependencies): SetupContract {

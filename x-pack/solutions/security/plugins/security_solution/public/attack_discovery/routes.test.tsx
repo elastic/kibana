@@ -13,13 +13,13 @@ import { useSearchParams } from '@kbn/shared-ux-router';
 import {
   ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX,
   ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX,
+  buildAttackDetailPath,
 } from '@kbn/elastic-assistant-common';
 
 import { AttackDiscoveryRoutes } from './routes';
 import { useIsExperimentalFeatureEnabled } from '../common/hooks/use_experimental_features';
 import { useSpaceId } from '../common/hooks/use_space_id';
 import { useIdsFromUrl } from './pages/results/history/use_ids_from_url';
-import { buildAttackDetailPath } from '../../common/utils/attack_detail_path';
 import { ATTACKS_PATH } from '../../common/constants';
 
 jest.mock('react-router-dom', () => ({
@@ -48,7 +48,8 @@ jest.mock('./pages/results/history/use_ids_from_url', () => ({
   useIdsFromUrl: jest.fn(),
 }));
 
-jest.mock('../../common/utils/attack_detail_path', () => ({
+jest.mock('@kbn/elastic-assistant-common', () => ({
+  ...jest.requireActual('@kbn/elastic-assistant-common'),
   buildAttackDetailPath: jest.fn(),
 }));
 

@@ -10,6 +10,7 @@ import type { Logger } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { createReadySignal } from '../lib/ready_signal';
 import type { estypes } from '@elastic/elasticsearch';
+import { setImmediate as flushImmediates } from 'timers/promises';
 
 // Not importing because it'd run the tests in that file again
 // import { GetDataStreamsResponse } from './cluster_client_adapter.test';
@@ -50,7 +51,7 @@ beforeEach(() => {
 });
 
 describe('createEsContext', () => {
-  test('should return is ready state as falsy if not initialized', () => {
+  test('should return is ready state as falsy if not initialized', async () => {
     const context = createEsContext({
       logger,
       shouldSetExistingAssetsToHidden: true,
@@ -62,6 +63,7 @@ describe('createEsContext', () => {
 
     context.initialize();
     expect(context.initialized).toBeTruthy();
+    await context.waitTillReady();
   });
 
   test('should return esNames', () => {
@@ -122,6 +124,7 @@ describe('createEsContext', () => {
       context.esNames.indexTemplate
     );
     expect(doesIndexTemplateExist).toBeTruthy();
+    await context.waitTillReady();
   });
 
   test('should cancel initialization in case of server shutdown', async () => {
@@ -131,8 +134,8 @@ describe('createEsContext', () => {
     const signal = jest.fn((value) => readySignal.signal(value));
     const isEmitted = jest.fn(() => readySignal.isEmitted());
     const createReadySignalMock = jest.fn(() => ({ wait, signal, isEmitted }));
-    mockCreateReadySignal.mockReset();
-    mockCreateReadySignal.mockImplementation(createReadySignalMock);
+    mockCreateReadySignal.mockClear();
+    mockCreateReadySignal.mockImplementationOnce(createReadySignalMock);
 
     const context = createEsContext({
       logger,
@@ -147,6 +150,10 @@ describe('createEsContext', () => {
     await context.shutdown();
     expect(signal).toHaveBeenCalledTimes(1);
     expect(signal).toHaveBeenCalledWith(false);
+
+    // the initialization scheduled by initialize() still runs; let it finish before the test ends
+    await flushImmediates();
+    expect(jest.requireMock('./init').initializeEs).toHaveBeenCalledWith(context);
   });
 
   test('should handled failed initialization', async () => {

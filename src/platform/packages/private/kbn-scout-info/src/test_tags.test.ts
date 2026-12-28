@@ -19,8 +19,24 @@ describe('testTags', () => {
   });
 
   it('keeps limit tags out of the selection tags', () => {
-    expect(testTags.limit).toEqual(['@limit/only-fips', '@limit/except-fips']);
+    expect(testTags.limit).toEqual([
+      '@limit/only-fips',
+      '@limit/only-upgradeAssistant',
+      '@limit/except-fips',
+      '@limit/except-upgradeAssistant',
+    ]);
     testTags.limit.forEach((tag) => expect(testTags.selection).not.toContain(tag));
+  });
+
+  it('keeps subset tags out of the selection tags', () => {
+    expect(testTags.subset).toEqual(['@subset/stagingGate']);
+    testTags.subset.forEach((tag) => expect(testTags.selection).not.toContain(tag));
+  });
+
+  it('treats limit and subset tags as non-selection tags', () => {
+    expect(testTags.isNonSelectionTag('@limit/only-fips')).toBe(true);
+    expect(testTags.isNonSelectionTag('@subset/stagingGate')).toBe(true);
+    expect(testTags.isNonSelectionTag('@local-stateful-classic')).toBe(false);
   });
 
   describe('findIssues', () => {
@@ -66,6 +82,29 @@ describe('testTags', () => {
           ),
         },
       ]);
+    });
+
+    it('accepts a test target tag alongside a subset tag', () => {
+      expect(testTags.findIssues(['@local-stateful-classic', '@subset/stagingGate'])).toEqual([]);
+    });
+
+    it('accepts a subset tag next to a limit tag', () => {
+      expect(
+        testTags.findIssues(['@local-stateful-classic', '@limit/only-fips', '@subset/stagingGate'])
+      ).toEqual([]);
+    });
+
+    it('reports malformed tags in the subset namespace separately from other unsupported tags', () => {
+      expect(testTags.findIssues(['@local-stateful-classic', '@subset/typo'])).toEqual([
+        {
+          kind: 'invalid-subset-tag',
+          message: expect.stringContaining('Invalid subset tag(s): @subset/typo'),
+        },
+      ]);
+    });
+
+    it('reports a subset tag without a selection tag', () => {
+      expect(kinds(['@subset/stagingGate'])).toEqual(['missing-selection-tag']);
     });
 
     it('reports a test without any selection tag', () => {

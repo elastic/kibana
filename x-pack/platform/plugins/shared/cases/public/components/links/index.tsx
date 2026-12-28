@@ -31,7 +31,7 @@ export const LinkButton: LinkButtonProps = ({ children, isEmpty, ...props }) =>
 LinkButton.displayName = 'LinkButton';
 
 // TODO: Fix this manually. Issue #123375
-// eslint-disable-next-line react/display-name
+// eslint-disable-next-line @kbn/compat/react-display-name
 export const LinkAnchor: React.FC<EuiLinkProps> = ({ children, ...props }) => (
   <EuiLink {...props}>{children}</EuiLink>
 );
@@ -40,14 +40,17 @@ export interface CaseDetailsLinkProps {
   children?: React.ReactNode;
   detailName: string;
   title?: string;
+  /** Opens the case in a new tab, for contexts that should not navigate away (e.g. flyouts). */
+  target?: '_blank';
 }
 
 // TODO: Fix this manually. Issue #123375
-// eslint-disable-next-line react/display-name
+// eslint-disable-next-line @kbn/compat/react-display-name
 const CaseDetailsLinkComponent: React.FC<CaseDetailsLinkProps> = ({
   children,
   detailName,
   title,
+  target,
 }) => {
   const { getCaseViewUrl, navigateToCaseView } = useCaseViewNavigation();
   const navigateToCaseViewClick = useCallback(
@@ -57,6 +60,20 @@ const CaseDetailsLinkComponent: React.FC<CaseDetailsLinkProps> = ({
     },
     [navigateToCaseView, detailName]
   );
+
+  if (target === '_blank') {
+    // The browser opens the href itself. No aria-label: it would hide the "opens in a new tab"
+    // text EuiLink adds, so the link is named by its text and that notice.
+    return (
+      <LinkAnchor
+        href={getCaseViewUrl({ detailName })}
+        target="_blank"
+        data-test-subj="case-details-link"
+      >
+        {children ? children : detailName}
+      </LinkAnchor>
+    );
+  }
 
   return (
     <LinkAnchor
@@ -81,7 +98,7 @@ export interface ConfigureCaseButtonProps {
 }
 
 // TODO: Fix this manually. Issue #123375
-// eslint-disable-next-line react/display-name
+// eslint-disable-next-line @kbn/compat/react-display-name
 const ConfigureCaseButtonComponent: React.FC<ConfigureCaseButtonProps> = ({
   label,
   msgTooltip,

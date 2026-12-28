@@ -76,10 +76,12 @@ export function getCommonDefaultAsyncGetParams(
     config.sessions.enabled && !!options.sessionId && !overrides?.disableSearchSessions;
 
   return {
-    // Wait up to the timeout for the response to return
-    ...(config.asyncSearch.pollLength
-      ? { wait_for_completion_timeout: `${config.asyncSearch.pollLength.asMilliseconds()}ms` }
-      : {}),
+    // Wait up to the timeout for the response to return; the client asks for a long-poll over HTTP/2
+    ...(options.pollLength
+      ? { wait_for_completion_timeout: options.pollLength }
+      : config.asyncSearch.pollLength
+        ? { wait_for_completion_timeout: `${config.asyncSearch.pollLength.asMilliseconds()}ms` }
+        : {}),
     ...(useSearchSessions && options.isStored
       ? // Use session's keep_alive if search belongs to a stored session
         options.isSearchStored || options.isRestore // if search was already stored and extended, then no need to extend keepAlive

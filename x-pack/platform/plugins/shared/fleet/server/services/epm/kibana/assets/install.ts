@@ -41,6 +41,7 @@ import { appContextService } from '../../..';
 
 import { tagKibanaAssets } from './tag_assets';
 import { getSpaceAwareSaveobjectsClients } from './saved_objects';
+import { KibanaSavedObjectTypeMapping } from './saved_object_type_mapping';
 
 const MAX_ASSETS_TO_INSTALL_IN_PARALLEL = 200;
 
@@ -84,27 +85,6 @@ export type ArchiveAsset = Pick<
   | 'typeMigrationVersion'
 > & {
   type: KibanaSavedObjectType;
-};
-
-// KibanaSavedObjectTypes are used to ensure saved objects being created for a given
-// KibanaAssetType have the correct type
-export const KibanaSavedObjectTypeMapping: Record<KibanaAssetType, KibanaSavedObjectType> = {
-  [KibanaAssetType.dashboard]: KibanaSavedObjectType.dashboard,
-  [KibanaAssetType.indexPattern]: KibanaSavedObjectType.indexPattern,
-  [KibanaAssetType.map]: KibanaSavedObjectType.map,
-  [KibanaAssetType.search]: KibanaSavedObjectType.search,
-  [KibanaAssetType.visualization]: KibanaSavedObjectType.visualization,
-  [KibanaAssetType.lens]: KibanaSavedObjectType.lens,
-  [KibanaAssetType.mlModule]: KibanaSavedObjectType.mlModule,
-  [KibanaAssetType.securityAIPrompt]: KibanaSavedObjectType.securityAIPrompt,
-  [KibanaAssetType.securityRule]: KibanaSavedObjectType.securityRule,
-  [KibanaAssetType.cloudSecurityPostureRuleTemplate]:
-    KibanaSavedObjectType.cloudSecurityPostureRuleTemplate,
-  [KibanaAssetType.alertingRuleTemplate]: KibanaSavedObjectType.alertingRuleTemplate,
-  [KibanaAssetType.sloTemplate]: KibanaSavedObjectType.sloTemplate,
-  [KibanaAssetType.tag]: KibanaSavedObjectType.tag,
-  [KibanaAssetType.osqueryPackAsset]: KibanaSavedObjectType.osqueryPackAsset,
-  [KibanaAssetType.osquerySavedQuery]: KibanaSavedObjectType.osquerySavedQuery,
 };
 
 const AssetFilters: Record<string, (kibanaAssets: ArchiveAsset[]) => ArchiveAsset[]> = {
@@ -331,7 +311,7 @@ export async function deleteOrphanedMultipleIsolatedAssets({
     const refsForSpace =
       !spaceId || spaceId === installedSpaceId
         ? installedPkg.attributes.installed_kibana
-        : installedPkg.attributes.additional_spaces_installed_kibana?.[spaceId] ?? [];
+        : (installedPkg.attributes.additional_spaces_installed_kibana?.[spaceId] ?? []);
 
     for (const ref of refsForSpace) {
       trackedIds.add(ref.id);
@@ -478,7 +458,7 @@ export async function installKibanaAssetsAndReferences({
         id: destinationId ?? id,
         ...(destinationId ? { originId: id } : {}),
         type,
-      } as KibanaAssetReference)
+      }) as KibanaAssetReference
   );
 
   await replaceInMarkdown({

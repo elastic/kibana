@@ -24,7 +24,12 @@ import type {
 import { DATE_RANGE_INPUT_DELIMITER, DEFAULT_DATE_FORMAT, UNIT_DISPLAY_ABBREV } from './constants';
 import { textToTimeRange, getNamedRangeAlias, getPresetLabel } from './parse';
 import type { RangePart } from './parse/parse_range_parts';
-import { dateMathToRelativeParts, timeRangeToDisplayText, applyTimePrecision } from './format';
+import {
+  dateMathToRelativeParts,
+  timeRangeToDisplayText,
+  applyTimePrecision,
+  resolveDateFormat,
+} from './format';
 import { MS_PER } from './format/format_duration';
 
 /**
@@ -38,14 +43,31 @@ import { MS_PER } from './format/format_duration';
 const pad = (n: number, width: number): string =>
   String(Math.max(0, Math.floor(n))).padStart(width, '0');
 
+/** Auto-refresh counts keep up to two decimals, e.g. 1.5 minutes. */
+const AUTO_REFRESH_COUNT_PRECISION = 100;
+
+/** Milliseconds in one auto-refresh interval unit. */
+const msPerAutoRefreshUnit = (unit: AutoRefreshIntervalUnit): number => {
+  switch (unit) {
+    case 'h':
+      return MS_PER.hour;
+    case 'm':
+      return MS_PER.minute;
+    case 's':
+    default:
+      return MS_PER.second;
+  }
+};
+
 /**
  * Converts an interval in milliseconds to a count and unit for display.
  *
  * @param intervalMs - The interval in milliseconds.
- * @param unit - The unit to use for the display.
- * If `unit` is provided, that unit is used (count is rounded to the nearest whole step).
- * If omitted, picks the largest unit (hours, then minutes, then seconds) that divides
- * `intervalMs` evenly so common values round-trip without drifting (e.g. 90s stays 90s, not 2m).
+ * @param unit - The preferred unit for the display.
+ * `unit` is used when the interval is a count of it with up to two decimals (e.g. 1.5 minutes).
+ * Otherwise, or when `unit` is omitted, picks the largest unit (hours, then minutes, then seconds)
+ * that divides `intervalMs` evenly so the count never rounds the interval away (e.g. 90s stays
+ * 90s, not 2m; 10s never shows as 0m).
  *
  * @returns The count and unit for the display.
  */
@@ -57,14 +79,8 @@ export function msToAutoRefreshInterval(
     return { count: 0, unit: 's' };
   }
 
-  if (unit === 'h') {
-    return { count: Math.round(intervalMs / MS_PER.hour), unit: 'h' };
-  }
-  if (unit === 'm') {
-    return { count: Math.round(intervalMs / MS_PER.minute), unit: 'm' };
-  }
-  if (unit === 's') {
-    return { count: Math.round(intervalMs / MS_PER.second), unit: 's' };
+  if (unit && (intervalMs * AUTO_REFRESH_COUNT_PRECISION) % msPerAutoRefreshUnit(unit) === 0) {
+    return { count: intervalMs / msPerAutoRefreshUnit(unit), unit };
   }
 
   if (intervalMs % MS_PER.hour === 0) {
@@ -81,7 +97,8 @@ export function msToAutoRefreshInterval(
 }
 
 /**
- * Converts a count and unit to milliseconds.
+ * Converts a count and unit to milliseconds. The count is rounded to two decimals, the precision
+ * `msToAutoRefreshInterval` shows, so decimal counts don't pick up floating-point noise.
  *
  * @param count - The count to convert to milliseconds.
  * @param unit - The unit to convert to milliseconds.
@@ -89,15 +106,10 @@ export function msToAutoRefreshInterval(
  * @returns The milliseconds.
  */
 export function autoRefreshIntervalToMs(count: number, unit: AutoRefreshIntervalUnit): number {
-  switch (unit) {
-    case 'h':
-      return count * MS_PER.hour;
-    case 'm':
-      return count * MS_PER.minute;
-    case 's':
-    default:
-      return count * MS_PER.second;
-  }
+  return (
+    (Math.round(count * AUTO_REFRESH_COUNT_PRECISION) * msPerAutoRefreshUnit(unit)) /
+    AUTO_REFRESH_COUNT_PRECISION
+  );
 }
 
 /**
@@ -147,6 +159,14 @@ export function msToSeconds(intervalMs: number): number {
  */
 export function formatAbsoluteDate(d: Date, precision: TimePrecision = 's'): string {
   return moment(d).format(applyTimePrecision(DEFAULT_DATE_FORMAT, precision));
+}
+
+/**
+ * Formats a Date as re-parseable input text at full millisecond precision,
+ * in the custom `dateFormat` when one is used.
+ */
+export function formatInputDate(d: Date, dateFormat?: string): string {
+  return moment(d).format(resolveDateFormat(dateFormat)?.input ?? DEFAULT_DATE_FORMAT);
 }
 
 /**
@@ -254,7 +274,7 @@ export function resolveInitialFocus(
  */
 function resolveOptionLabel(
   option: TimeRangeBoundsOption,
-  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale'>
+  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale' | 'dateFormat'>
 ): string | null {
   const own = getPresetLabel(option, options);
   if (own) return own;
@@ -277,7 +297,7 @@ function resolveOptionLabel(
  */
 export function getOptionDisplayLabel(
   option: TimeRangeBoundsOption,
-  options?: Pick<TimeRangeTransformOptions, 'timePrecision' | 'presets' | 'locale'>
+  options?: Pick<TimeRangeTransformOptions, 'timePrecision' | 'presets' | 'locale' | 'dateFormat'>
 ): string {
   const label = resolveOptionLabel(option, options);
   if (label) return label;
@@ -334,13 +354,13 @@ export function getOptionShorthand(option: TimeRangeBoundsOption): string | null
  */
 export function getOptionInputText(
   option: TimeRangeBoundsOption,
-  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale'>
+  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale' | 'dateFormat'>
 ): string {
   const label = resolveOptionLabel(option, options);
   if (label) return label;
 
-  const startFragment = boundToInputFragment(option.start);
-  const endFragment = boundToInputFragment(option.end);
+  const startFragment = boundToInputFragment(option.start, options?.dateFormat);
+  const endFragment = boundToInputFragment(option.end, options?.dateFormat);
 
   if (startFragment.isNow && endFragment.isNow) return 'now';
   if (startFragment.isNow) return endFragment.text;
@@ -396,8 +416,11 @@ export function formatDateRange(start: Date, end: Date, precision: TimePrecision
  * truncated to the display `timePrecision`: e.g. a calendar day selection must
  * round-trip as `23:59:59.999`, not `23:59:59` or `23:59`.
  */
-export function formatInputDateRange(start: Date, end: Date): string {
-  return formatDateRange(start, end, 'ms');
+export function formatInputDateRange(start: Date, end: Date, dateFormat?: string): string {
+  return `${formatInputDate(start, dateFormat)} ${DATE_RANGE_INPUT_DELIMITER} ${formatInputDate(
+    end,
+    dateFormat
+  )}`;
 }
 
 /**
@@ -432,14 +455,17 @@ function boundToRelativeShorthand(bound: string): string | 'now' | null {
  *   unchanged instead of leaking the raw ISO string into the input.
  * - Rounding-only datemath (e.g. `now/d`) and anything unrecognised pass through as-is.
  */
-function boundToInputFragment(bound: string): { text: string; isNow: boolean } {
+function boundToInputFragment(
+  bound: string,
+  dateFormat?: string
+): { text: string; isNow: boolean } {
   const shorthand = boundToRelativeShorthand(bound);
   if (shorthand === 'now') return { text: '', isNow: true };
   if (shorthand !== null) return { text: shorthand, isNow: false };
 
   const parsed = moment(bound, moment.ISO_8601, true);
   if (parsed.isValid()) {
-    return { text: formatAbsoluteDate(parsed.toDate(), 'ms'), isNow: false };
+    return { text: formatInputDate(parsed.toDate(), dateFormat), isNow: false };
   }
 
   return { text: bound, isNow: false };

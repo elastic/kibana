@@ -8,5 +8,6 @@
 export default function loadTests({ loadTestFile }) {
   describe('Preconfiguration updates', () => {
     loadTestFile(require.resolve('./default_output_and_fleet_server_host'));
+    loadTestFile(require.resolve('./reset_privileges'));
   });
 }

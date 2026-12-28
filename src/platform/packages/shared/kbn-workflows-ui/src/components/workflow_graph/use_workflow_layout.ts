@@ -9,10 +9,12 @@
 
 import type { Edge, Node } from '@xyflow/react';
 import { Position } from '@xyflow/react';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
+import useLatest from 'react-use/lib/useLatest';
+import { i18n } from '@kbn/i18n';
 import {
-  computeTopologyFingerprint,
   ExecutionStatus,
+  getIfGuardStepId,
   getTriggerName,
   transformWorkflowToGraph,
 } from '@kbn/workflows';
@@ -26,6 +28,7 @@ import type {
 } from '@kbn/workflows';
 import { computeWorkflowLayout } from './workflow_layout_pipeline';
 import type { LayoutSnapshot } from './workflow_layout_pipeline';
+import { nodeLabel, nodeStepType } from './workflow_node_data';
 import { useOptionalWorkflowsUiServices } from '../../context';
 
 /** Stable empty result used when no workflow is loaded, avoiding `as TransformResult` casts. */
@@ -36,25 +39,78 @@ const EMPTY_TRANSFORM: TransformResult = {
   bypassLaneNodes: [],
   nodeRefs: {},
   fallbackLanes: [],
+  forkNodeToJoinId: new Map(),
   structure: { triggers: [], items: [] },
 };
 
 /**
- * The part of a workflow's content the layout depends on beyond its topology: an empty
- * branch is a bypass lane that reserves the width of its edge label, so its head and
- * label belong in the layout key. Labels of branches with steps do not move anything.
+ * Everything in a branch structure the layout depends on. Labels of branches with steps
+ * do not move anything, but an empty branch is a bypass lane that reserves the width of
+ * its edge label, so its head and label are part of the key.
  */
-const emptyBranchSignature = (items: StructureSequence): string[] =>
+const structureSignature = (items: StructureSequence): string[] =>
   items.flatMap((item) => [
+    `${item.kind}:${item.id}`,
     ...(item.kind === 'fork'
       ? item.branches.flatMap(({ head, items: branchItems, label }) =>
-          branchItems.length === 0 ? [`${head}:${label}`] : emptyBranchSignature(branchItems)
+          branchItems.length === 0
+            ? [`${head}:${label}`]
+            : [`${head}`, ...structureSignature(branchItems)]
         )
       : []),
-    ...(item.kind === 'container' ? emptyBranchSignature(item.body) : []),
-    ...(item.kind === 'step' && item.attached ? emptyBranchSignature(item.attached) : []),
-    ...item.lanes.flatMap((lane) => emptyBranchSignature(lane.items)),
+    ...(item.kind === 'container' ? structureSignature(item.body) : []),
+    ...item.lanes.flatMap((lane) => [
+      `lane:${lane.head}:${lane.rejoins}`,
+      ...structureSignature(lane.items),
+    ]),
   ]);
+
+type SizedNode = TransformResult['nodes'][number];
+
+const nodeSignature = ({ id, style }: Pick<SizedNode, 'id' | 'style'>): string =>
+  `${id}:${style.width}x${style.height}`;
+
+const edgeSignature = ({ id, source, target }: TransformResult['edges'][number]): string =>
+  `${id}:${source}>${target}`;
+
+/**
+ * Stable string capturing only what `computeWorkflowLayout` reads: node ids/sizes, edge
+ * endpoints, groups, fallback lanes and the branch structure. Non-structural edits
+ * (descriptions, params, expressions, labels of non-empty branches) produce the same key
+ * → dagre never re-runs for them. Derived from `transformed` so it is always consistent
+ * with the graph the layout actually reads, whether or not a `workflow` was passed.
+ */
+const computeLayoutKey = (transformed: TransformResult): string =>
+  [
+    ...transformed.nodes.map(nodeSignature),
+    ...transformed.bypassLaneNodes.map(nodeSignature),
+    ...transformed.edges.map(edgeSignature),
+    ...transformed.foreachGroups.flatMap((g) => [
+      `group:${g.id}`,
+      ...g.innerNodes.map(nodeSignature),
+      ...g.bypassLaneNodes.map(nodeSignature),
+      ...g.innerEdges.map(edgeSignature),
+    ]),
+    ...transformed.fallbackLanes.map(
+      (lane) => `fallback:${lane.owner}:${lane.depth}:${lane.graphId ?? ''}:${lane.nodes.join(',')}`
+    ),
+    ...[...transformed.forkNodeToJoinId.keys()].map((id) => `fork:${id}`),
+    `triggers:${transformed.structure.triggers.join(',')}`,
+    ...structureSignature(transformed.structure.items),
+  ].join('\n');
+
+/**
+ * The engine records an `if:` guard as its own `if_<step>` execution. A completed guard with no
+ * execution of the step itself means the guard was false, and execution went on past the step.
+ */
+const isSkippedByGuard = (
+  stepExecutionMap: Record<string, WorkflowStepExecutionDto> | null,
+  label: string | undefined,
+  stepExecution: WorkflowStepExecutionDto | undefined
+): boolean =>
+  stepExecution === undefined &&
+  label !== undefined &&
+  stepExecutionMap?.[getIfGuardStepId(label)]?.status === ExecutionStatus.COMPLETED;
 
 const HANDLE_SIDE_TO_POSITION: Record<HandleSide, Position> = {
   top: Position.Top,
@@ -71,6 +127,11 @@ interface UseWorkflowLayoutParams {
    */
   transformed?: TransformResult;
   stepExecutions?: WorkflowStepExecutionDto[];
+  /**
+   * The trigger type that fired the run being shown. Only trigger nodes of that type are lit;
+   * none are when no trigger matches. Left out, every trigger is lit.
+   */
+  triggeredBy?: string;
   /** Dagre rank direction: `'TB'` (default) or `'LR'`. */
   direction?: LayoutDirection;
   onPerfMark?: (name: 'transform_ms' | 'layout_ms', ms: number) => void;
@@ -80,6 +141,10 @@ interface UseWorkflowLayoutParams {
 interface UseWorkflowLayoutResult {
   nodes: Node[];
   edges: Edge[];
+  /** The graph transform the layout was computed from (for edit-mode overlays). */
+  transformed: TransformResult;
+  /** Why the layout failed; the nodes then carry no computed positions. */
+  layoutError?: string;
 }
 
 /**
@@ -93,10 +158,16 @@ export function useWorkflowLayout({
   workflow,
   transformed: transformedProp,
   stepExecutions,
+  triggeredBy,
   direction = 'TB',
   onPerfMark,
   onLayoutFailed,
 }: UseWorkflowLayoutParams): UseWorkflowLayoutResult {
+  // Callers often pass inline arrows; read the latest through refs so a new
+  // identity never re-runs the transform or dagre.
+  const onPerfMarkRef = useLatest(onPerfMark);
+  const onLayoutFailedRef = useLatest(onLayoutFailed);
+
   const services = useOptionalWorkflowsUiServices();
   const transformed: TransformResult = useMemo(() => {
     if (transformedProp) return transformedProp;
@@ -108,39 +179,38 @@ export function useWorkflowLayout({
         services?.workflowsExtensions.getTriggerDefinition(triggerType)?.title
       )
     );
-    onPerfMark?.('transform_ms', performance.now() - t0);
+    onPerfMarkRef.current?.('transform_ms', performance.now() - t0);
     return next;
-  }, [transformedProp, workflow, onPerfMark, services]);
+  }, [transformedProp, workflow, onPerfMarkRef, services]);
 
-  // Stable string capturing only topology (step names/types/nesting/trigger
-  // types). Non-structural edits (descriptions, params, expressions) produce
-  // the same fingerprint → dagre never re-runs for them.
-  const topologyFingerprint = computeTopologyFingerprint(workflow);
-  // The fingerprint skips empty branches, but each one is a bypass node whose size
-  // comes from its label, so adding one or editing its label must re-run the layout.
-  const layoutKey = useMemo(
-    () => `${topologyFingerprint}\n${emptyBranchSignature(transformed.structure.items).join('\n')}`,
-    [topologyFingerprint, transformed]
-  );
+  // Keyed on the layout inputs (not `transformed` identity) so edits that change
+  // neither the topology nor an empty branch's label never retrigger dagre.
+  const layoutKey = useMemo(() => computeLayoutKey(transformed), [transformed]);
 
-  const layoutSnapshot = useMemo<LayoutSnapshot>(() => {
-    if (!workflow) return { nodes: [], edges: [] };
+  // Hold on to the `transformed` the current key was computed from, so the layout memo
+  // below only sees a new input when the key changes. Idempotent render-time cache.
+  const layoutInputRef = useRef({ key: layoutKey, transformed });
+  if (layoutInputRef.current.key !== layoutKey) {
+    layoutInputRef.current = { key: layoutKey, transformed };
+  }
+  const { transformed: layoutInput } = layoutInputRef.current;
+
+  const { snapshot: layoutSnapshot, error: layoutError } = useMemo<{
+    snapshot: LayoutSnapshot;
+    error?: string;
+  }>(() => {
+    if (layoutInput.nodes.length === 0) return { snapshot: { nodes: [] } };
     try {
       const t1 = performance.now();
-      const snap = computeWorkflowLayout(transformed, { direction });
-      onPerfMark?.('layout_ms', performance.now() - t1);
-      return snap;
+      const snap = computeWorkflowLayout(layoutInput, { direction });
+      onPerfMarkRef.current?.('layout_ms', performance.now() - t1);
+      return { snapshot: snap };
     } catch (err) {
-      onLayoutFailed?.(err instanceof Error ? err.message : 'unknown');
-      return { nodes: [], edges: [] };
+      const reason = err instanceof Error ? err.message : 'unknown';
+      onLayoutFailedRef.current?.(reason);
+      return { snapshot: { nodes: [] }, error: reason };
     }
-    // Keyed on `layoutKey` (not `workflow` or `transformed` object identity) so that
-    // edits which change neither the topology nor an empty branch's label never
-    // retrigger dagre. `transformed` is read directly — it is always consistent with
-    // the key because both are computed from the same `workflow`/`transformedProp`
-    // on the same render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutKey, direction, onLayoutFailed, onPerfMark]);
+  }, [layoutInput, direction, onPerfMarkRef, onLayoutFailedRef]);
 
   const stepExecutionMap = useMemo(() => {
     if (!stepExecutions) return null;
@@ -148,6 +218,19 @@ export function useWorkflowLayout({
       acc[e.stepId] = e;
       return acc;
     }, {});
+  }, [stepExecutions]);
+
+  // Steps that failed and whose `on-failure: continue` let the run go on: the engine marks their
+  // `state`. Read from every record, not the map above: a step with a fallback has two, and the
+  // marker is not on the last.
+  const continuedStepIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const exec of stepExecutions ?? []) {
+      if (exec.status === ExecutionStatus.FAILED && exec.state?.continued === true) {
+        ids.add(exec.stepId);
+      }
+    }
+    return ids;
   }, [stepExecutions]);
 
   // Which branch scopes each gate (`if`/`switch`) actually entered, keyed by the
@@ -179,6 +262,16 @@ export function useWorkflowLayout({
     return { status: ExecutionStatus.COMPLETED } as WorkflowStepExecutionDto;
   }, [stepExecutions]);
 
+  const firedTrigger = useCallback(
+    (
+      node:
+        | { readonly type?: string; readonly data?: Readonly<Record<string, unknown>> }
+        | undefined
+    ): boolean =>
+      node?.type === 'trigger' && (triggeredBy === undefined || nodeStepType(node) === triggeredBy),
+    [triggeredBy]
+  );
+
   // Topology-only metadata: computed once per structural change, never on
   // status polls. Avoids re-running the O(E) merge scan and inner-node index
   // builds for every live-execution update.
@@ -189,23 +282,57 @@ export function useWorkflowLayout({
     ]);
 
     const innerNodeToGroupId = new Map<string, string>();
+    const innerNodeCountByGroupId = new Map<string, number>();
     for (const g of transformed.foreachGroups) {
       for (const n of g.innerNodes) {
         innerNodeToGroupId.set(n.id, g.id);
       }
+      // Bypass and join nodes for forks inside this group must also be parented
+      // so they render inside the container, not at absolute screen coordinates.
+      for (const n of g.bypassLaneNodes) {
+        innerNodeToGroupId.set(n.id, g.id);
+      }
+      // Count only real body nodes, not structural bypass-lane pass-throughs.
+      innerNodeCountByGroupId.set(
+        g.id,
+        g.innerNodes.filter((n) => !allBypassLaneIds.has(n.id)).length
+      );
     }
 
     const allDomainNodes = [
       ...transformed.nodes,
       ...transformed.foreachGroups.flatMap((g) => g.innerNodes),
-    ] as const;
+    ];
 
     const nodeById = new Map(allDomainNodes.map((n) => [n.id, n]));
+    const fallbackNodesByOwner = new Map<string, string[]>();
+    const fallbackOwnerByNode = new Map<string, string>();
+    const addToLane = (ownerId: string, nodeId: string) => {
+      if (fallbackOwnerByNode.has(nodeId)) return;
+      fallbackOwnerByNode.set(nodeId, ownerId);
+      const laneNodes = fallbackNodesByOwner.get(ownerId);
+      if (laneNodes) laneNodes.push(nodeId);
+      else fallbackNodesByOwner.set(ownerId, [nodeId]);
+    };
+    allDomainNodes.forEach((node) => {
+      if (node.type === 'trigger' || node.data.fallbackOf === undefined) return;
+      addToLane(node.data.fallbackOf, node.id);
+    });
+    // The joins and bypasses of an if/switch inside a lane belong to it too, but are not domain nodes.
+    transformed.fallbackLanes.forEach(({ owner, nodes }) =>
+      nodes.forEach((nodeId) => addToLane(owner, nodeId))
+    );
+    // So do the bypasses and joins of the forks inside a loop of the lane: they stay on the loop,
+    // not on the lane, and would otherwise read as ways out of it.
+    transformed.foreachGroups.forEach((g) => {
+      const owner = fallbackOwnerByNode.get(g.id);
+      if (owner !== undefined) g.bypassLaneNodes.forEach((n) => addToLane(owner, n.id));
+    });
 
     const allEdges = [
       ...transformed.edges,
       ...transformed.foreachGroups.flatMap((g) => g.innerEdges),
-    ] as const;
+    ];
 
     const incomingByTarget = new Map<string, string[]>();
     for (const e of allEdges) {
@@ -217,8 +344,7 @@ export function useWorkflowLayout({
     for (const [target, sources] of incomingByTarget) {
       // Every fan-in joins on the shared bus just above its target, so the lane
       // change happens as late as possible. Synthetic bypass lanes are not special
-      // here — this is exactly the set of edges for which applyDagre blanks
-      // `points` (predecessorCount > 1), so nothing usable is being discarded.
+      // here.
       // Array length is safe as a distinct-source count: transformWorkflowToGraph
       // dedupes exit ids (`dedupeIds`) before emitting sequential edges.
       if (sources.length > 1) mergeNodeIds.add(target);
@@ -227,8 +353,11 @@ export function useWorkflowLayout({
     return {
       allBypassLaneIds,
       innerNodeToGroupId,
+      innerNodeCountByGroupId,
       allDomainNodes,
       nodeById,
+      fallbackNodesByOwner,
+      fallbackOwnerByNode,
       allEdges,
       mergeNodeIds,
     };
@@ -237,19 +366,18 @@ export function useWorkflowLayout({
     transformed.foreachGroups,
     transformed.nodes,
     transformed.edges,
+    transformed.fallbackLanes,
   ]);
 
-  // Branch-aware execution highlighting. Computes which fork edges (and which
-  // bypass lanes) belong to the branch that actually executed, so only the
-  // taken path is drawn as traversed. Recomputed on status polls (cheap) but
-  // not on structural changes.
+  const { forkNodeToJoinId } = transformed;
+
+  // Resolve the taken fork edges, empty branches and completed joins on each status update.
   const branchTraversal = useMemo(() => {
     const { allBypassLaneIds, nodeById, allEdges } = topologyMeta;
     type ForkEdge = (typeof allEdges)[number];
 
     const getStatus = (nodeId: string): ExecutionStatus | undefined => {
-      const nodeData = nodeById.get(nodeId)?.data as Record<string, unknown> | undefined;
-      const label = typeof nodeData?.label === 'string' ? nodeData.label : undefined;
+      const label = nodeLabel(nodeById.get(nodeId));
       const exec = (label ? stepExecutionMap?.[label] : undefined) ?? stepExecutionMap?.[nodeId];
       return exec?.status;
     };
@@ -264,31 +392,34 @@ export function useWorkflowLayout({
     // lane instead. Static matches (`'a'`, `42`, `true`) align exactly.
     const resolveSwitchTakenEdges = (
       forkEdges: ForkEdge[],
-      scopeIds: Set<string> | undefined
+      scopeIds: Set<string> | undefined,
+      gateCompleted: boolean
     ): ForkEdge[] => {
       const matched = forkEdges.filter((e) =>
-        scopeIds?.has(e.label === 'default' ? 'default' : `case_${e.label}`)
+        scopeIds?.has(e.branchIndex === undefined ? 'default' : `case_${e.label}`)
       );
-      if (matched.length > 0) return matched;
+      if (matched.length > 0 || !gateCompleted) return matched;
       // No case matched and no default body ran → the completed switch fell
       // through its default lane (the transform always emits one default edge,
       // whether a real branch or a synthesized bypass).
-      const defaultEdge = forkEdges.find((e) => e.label === 'default');
+      const defaultEdge = forkEdges.find((e) => e.branchIndex === undefined);
       return defaultEdge ? [defaultEdge] : [];
     };
 
     // `if`: 'true' → then branch, 'false' → else branch.
     const resolveIfTakenEdges = (
       forkEdges: ForkEdge[],
-      scopeIds: Set<string> | undefined
+      scopeIds: Set<string> | undefined,
+      gateCompleted: boolean
     ): ForkEdge[] => {
       let thenTaken = scopeIds?.has('true') ?? false;
       let elseTaken = scopeIds?.has('false') ?? false;
 
       // Empty taken branch (no child steps → no scope). Resolve by elimination:
       // if exactly one branch is a bypass lane, the completed gate must have
-      // taken that empty branch. (A both-empty `if` produces no bypass lanes.)
-      if (!thenTaken && !elseTaken) {
+      // taken that empty branch. (A both-empty `if` has two bypass lanes, so it
+      // stays ambiguous and neither branch is marked taken.)
+      if (!thenTaken && !elseTaken && gateCompleted) {
         const thenEdge = forkEdges.find((e) => e.branchType === 'then');
         const elseEdge = forkEdges.find((e) => e.branchType === 'else');
         const thenEmpty = thenEdge ? allBypassLaneIds.has(thenEdge.target) : false;
@@ -314,18 +445,26 @@ export function useWorkflowLayout({
     const traversedBypassIds = new Set<string>();
 
     forkEdgesByGate.forEach((forkEdges, gateId) => {
-      // Only completed gates highlight a branch; running/unfinished gates stay
-      // neutral until they resolve.
-      if (getStatus(gateId) !== ExecutionStatus.COMPLETED) return;
+      // A branch whose child ran is shown whatever became of the gate (it may have failed or still
+      // be running). Only a completed gate lets us infer an empty branch, or the way out.
+      const gateCompleted = getStatus(gateId) === ExecutionStatus.COMPLETED;
 
-      const nodeData = nodeById.get(gateId)?.data as Record<string, unknown> | undefined;
-      const gateLabel = typeof nodeData?.label === 'string' ? nodeData.label : gateId;
+      // The engine completes the gate when control reaches its join.
+      const joinId = forkNodeToJoinId.get(gateId);
+      if (gateCompleted && joinId !== undefined) traversedBypassIds.add(joinId);
+
+      const gateLabel = nodeLabel(nodeById.get(gateId)) ?? gateId;
       const scopeIds = scopeIdsByStepId.get(gateLabel) ?? scopeIdsByStepId.get(gateId);
 
+      const isParallel = forkEdges.some((e) => e.branchType === 'parallel');
       const isSwitch = forkEdges.some((e) => e.branchType === 'switch');
-      const takenEdges = isSwitch
-        ? resolveSwitchTakenEdges(forkEdges, scopeIds)
-        : resolveIfTakenEdges(forkEdges, scopeIds);
+      const takenEdges = isParallel
+        ? gateCompleted
+          ? forkEdges
+          : []
+        : isSwitch
+          ? resolveSwitchTakenEdges(forkEdges, scopeIds, gateCompleted)
+          : resolveIfTakenEdges(forkEdges, scopeIds, gateCompleted);
 
       for (const edge of takenEdges) {
         traversedForkEdgeIds.add(edge.id);
@@ -334,10 +473,11 @@ export function useWorkflowLayout({
     });
 
     return { traversedForkEdgeIds, traversedBypassIds };
-  }, [stepExecutionMap, scopeIdsByStepId, topologyMeta]);
+  }, [stepExecutionMap, scopeIdsByStepId, topologyMeta, forkNodeToJoinId]);
 
   const derivedNodes = useMemo<Node[]>(() => {
-    const { allBypassLaneIds, innerNodeToGroupId, allDomainNodes } = topologyMeta;
+    const { allBypassLaneIds, innerNodeToGroupId, innerNodeCountByGroupId, allDomainNodes } =
+      topologyMeta;
     const positionedById = new Map(layoutSnapshot.nodes.map((n) => [n.id, n]));
 
     const isHorizontal = direction === 'LR';
@@ -347,7 +487,17 @@ export function useWorkflowLayout({
     const domainNodes = allDomainNodes.map((n) => {
       const pos = positionedById.get(n.id);
       if (!pos) {
-        return { id: n.id, type: n.type, position: { x: 0, y: 0 }, data: n.data };
+        // Node not yet in the layout snapshot (e.g. a new preview inner node
+        // before dagre has run). Preserve parentId so an inner foreach node
+        // renders inside the container rather than at absolute {0,0}.
+        const parentId = innerNodeToGroupId.get(n.id);
+        return {
+          id: n.id,
+          type: n.type,
+          position: { x: 0, y: 0 },
+          data: n.data,
+          ...(parentId ? { parentId, extent: 'parent' as const } : {}),
+        };
       }
 
       // dagLayout returns absolute coordinates. React Flow expects positions
@@ -364,11 +514,10 @@ export function useWorkflowLayout({
         position = { x: pos.x, y: pos.y };
       }
 
-      const data = n.data as Record<string, unknown>;
-      const label = typeof data.label === 'string' ? data.label : undefined;
+      const label = nodeLabel(n);
       const explicitExec = stepExecutionMap?.[label ?? n.id] ?? stepExecutionMap?.[n.id];
       const exec =
-        explicitExec ?? (n.type === 'trigger' ? syntheticTriggerExecution ?? undefined : undefined);
+        explicitExec ?? (firedTrigger(n) ? (syntheticTriggerExecution ?? undefined) : undefined);
 
       return {
         id: n.id,
@@ -378,11 +527,25 @@ export function useWorkflowLayout({
         extent: parentId ? ('parent' as const) : undefined,
         width: pos.width,
         height: pos.height,
+        // Preserve `handleBounds` across layout changes by forwarding the
+        // layout-computed dimensions as `measured`. React Flow's `parseHandles`
+        // uses `userNode.measured` to decide whether to keep the existing
+        // `handleBounds` or reset it to `undefined`, which forces a
+        // ResizeObserver round-trip before edges can render. Seeding `measured`
+        // from the dagre layout avoids that timing gap for every non-bypass node.
+        measured: { width: pos.width, height: pos.height },
         targetPosition,
         sourcePosition,
+        // Without `nopan`, panOnDrag swallows clicks on the card so selection
+        // never reaches onNodeClick / the config panel.
+        className: 'nopan',
         data: {
-          ...(n.data as Record<string, unknown>),
+          ...n.data,
           stepExecution: exec,
+          ...(isSkippedByGuard(stepExecutionMap, label, exec) ? { skippedByGuard: true } : {}),
+          ...(n.type === 'foreachGroup'
+            ? { hasBodySteps: (innerNodeCountByGroupId.get(n.id) ?? 0) > 0 }
+            : {}),
         },
       };
     });
@@ -405,23 +568,53 @@ export function useWorkflowLayout({
       } else {
         position = { x: 0, y: 0 };
       }
+      const w = pos?.width ?? 1;
+      const h = pos?.height ?? 1;
       return {
         id,
         type: 'bypassLane',
         position,
         parentId,
         extent: parentId ? ('parent' as const) : undefined,
-        width: pos?.width ?? 1,
-        height: pos?.height ?? 1,
+        width: w,
+        height: h,
         selectable: false,
         style: {
-          width: pos?.width ?? 1,
-          height: pos?.height ?? 1,
+          width: w,
+          height: h,
           pointerEvents: 'none' as const,
         },
         targetPosition,
         sourcePosition,
-        data: { traversed: branchTraversal.traversedBypassIds.has(id) },
+        // Provide explicit handles so React Flow can resolve edge endpoints
+        // immediately, without waiting for the ResizeObserver to fire. This
+        // fixes a race where bypass lane nodes — invisible structural nodes
+        // that represent empty branches — never get `handleBounds` set before
+        // EdgeWrapper calls `getEdgePosition`, causing all branch edges to
+        // render as null even when the bypass nodes are already in the DOM.
+        handles: [
+          {
+            type: 'target' as const,
+            position: targetPosition,
+            id: null,
+            x: 0,
+            y: 0,
+            width: w,
+            height: h,
+          },
+          {
+            // Anchored where the target is, not on the far side: the edge out of the lane then
+            // starts where the edges into it end, with no gap to bridge.
+            type: 'source' as const,
+            position: sourcePosition,
+            id: null,
+            x: isHorizontal ? -w : 0,
+            y: isHorizontal ? 0 : -h,
+            width: w,
+            height: h,
+          },
+        ],
+        data: {},
       };
     });
 
@@ -430,72 +623,121 @@ export function useWorkflowLayout({
     layoutSnapshot.nodes,
     stepExecutionMap,
     syntheticTriggerExecution,
+    firedTrigger,
     topologyMeta,
     direction,
-    branchTraversal,
   ]);
 
   const derivedEdges = useMemo<Edge[]>(() => {
-    const { allBypassLaneIds, nodeById, allEdges, mergeNodeIds } = topologyMeta;
-    const layoutEdgeById = new Map(layoutSnapshot.edges.map((e) => [e.id, e]));
+    const {
+      allBypassLaneIds,
+      nodeById,
+      allEdges,
+      mergeNodeIds,
+      fallbackNodesByOwner,
+      fallbackOwnerByNode,
+    } = topologyMeta;
     const { traversedForkEdgeIds, traversedBypassIds } = branchTraversal;
-
+    // Regular step cards with a failure route mount named continuation handles.
+    const nodesWithFailureHandle = new Set(
+      allEdges
+        .filter((e) => e.isFailure && nodeById.get(e.source)?.type === 'step')
+        .map((e) => e.source)
+    );
     const getExec = (nodeId: string): WorkflowStepExecutionDto | undefined => {
-      const nodeData = nodeById.get(nodeId)?.data as Record<string, unknown> | undefined;
-      const label = typeof nodeData?.label === 'string' ? nodeData.label : undefined;
+      const label = nodeLabel(nodeById.get(nodeId));
       return (label ? stepExecutionMap?.[label] : undefined) ?? stepExecutionMap?.[nodeId];
     };
 
-    // Pre-build a map from fallback owner id → Set of lane node ids so the
-    // failure-edge traversal check is O(1) per node, not O(lane-size²).
-    const laneNodesByOwner = new Map<string, Set<string>>();
-    for (const [nodeId, node] of nodeById) {
-      const fof = (node.data as Record<string, unknown>).fallbackOf;
-      if (typeof fof === 'string') {
-        let s = laneNodesByOwner.get(fof);
-        if (!s) {
-          s = new Set();
-          laneNodesByOwner.set(fof, s);
+    const continuedLabel = i18n.translate('workflowsUi.graph.continuedEdgeLabel', {
+      defaultMessage: 'continued',
+    });
+    const hasContinued = (nodeId: string): boolean => {
+      const label = nodeLabel(nodeById.get(nodeId));
+      return (label !== undefined && continuedStepIds.has(label)) || continuedStepIds.has(nodeId);
+    };
+    // A step that failed and continued carries a fallback only as a side branch: the run went on
+    // from the step itself (the continued edge), not from the end of the lane. So the edge that
+    // leaves such a lane is not a path the run took, and stays grey.
+    const leavesContinuedFallbackLane = (e: {
+      source: string;
+      target: string;
+      isFailure?: boolean;
+    }): boolean => {
+      const fallbackOf = fallbackOwnerByNode.get(e.source);
+      return (
+        !e.isFailure &&
+        fallbackOf !== undefined &&
+        hasContinued(fallbackOf) &&
+        !fallbackNodesByOwner.get(fallbackOf)?.includes(e.target)
+      );
+    };
+    // The continued path runs on through the joins after the step, to the next node.
+    const continuedLaneIds = new Set<string>();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const e of allEdges) {
+        const intoNewLane =
+          !e.isFailure &&
+          allBypassLaneIds.has(e.target) &&
+          !continuedLaneIds.has(e.target) &&
+          !leavesContinuedFallbackLane(e);
+        if (intoNewLane && (hasContinued(e.source) || continuedLaneIds.has(e.source))) {
+          continuedLaneIds.add(e.target);
+          grew = true;
         }
-        s.add(nodeId);
       }
     }
 
-    const mapped = allEdges.map((e) => {
-      const laid = layoutEdgeById.get(e.id);
-      const isFailure = (e as { isFailure?: boolean }).isFailure === true;
+    // The edge out of a plain step (not a failure, branch or bypass edge) is lit once the step is
+    // done, or was skipped by its guard.
+    const isStepEdgeTraversed = (e: { source: string; target: string }): boolean => {
+      // Trigger nodes have no persisted step execution; mirror the node's
+      // synthetic "completed" status so the trigger's outgoing edge highlights
+      // alongside it once the run has started.
+      const sourceExec =
+        getExec(e.source) ??
+        (firedTrigger(nodeById.get(e.source))
+          ? (syntheticTriggerExecution ?? undefined)
+          : undefined);
+      return (
+        sourceExec?.status === ExecutionStatus.COMPLETED ||
+        isSkippedByGuard(stepExecutionMap, nodeLabel(nodeById.get(e.source)), sourceExec)
+      );
+    };
 
-      // Fork edges (if/switch branches) highlight only for the branch that ran;
-      // edges leaving an empty (bypass) lane inherit that lane's traversal;
-      // failure edges traverse when any lane node has started (third rule, see
-      // plan assumption 8 — step records are created at RUNNING, never SKIPPED);
-      // everything else falls back to source-step completion.
+    const mapped = allEdges.map((e) => {
+      const isFailure = e.isFailure === true;
+      const exitsLane = leavesContinuedFallbackLane(e);
+      const leavesContinuedStep =
+        !isFailure && !exitsLane && !e.branchType && hasContinued(e.source);
+      const continued =
+        leavesContinuedStep || (!isFailure && !exitsLane && continuedLaneIds.has(e.source));
+
       let traversed: boolean;
-      if (e.branchType) {
+      if (exitsLane) {
+        traversed = false;
+      } else if (isFailure) {
+        // A guard can skip the lane head while a later step still runs.
+        traversed =
+          fallbackNodesByOwner.get(e.source)?.some((nodeId) => {
+            const status = getExec(nodeId)?.status;
+            return status !== undefined && status !== ExecutionStatus.SKIPPED;
+          }) ?? false;
+      } else if (e.branchType) {
         traversed = traversedForkEdgeIds.has(e.id);
       } else if (allBypassLaneIds.has(e.source)) {
         traversed = traversedBypassIds.has(e.source);
-      } else if (isFailure) {
-        // Probe the whole lane, not just the head: guards (if:) on lane steps
-        // mean the head may never have run even if a later step did.
-        // SKIPPED step records are not emitted by the engine today but the union
-        // type allows them; excluding them guards a representable-but-unemitted
-        // state (plan assumption 9).
-        const laneNodes = laneNodesByOwner.get(e.source) ?? new Set<string>();
-        traversed = [...laneNodes].some((nodeId) => {
-          const exec = getExec(nodeId);
-          return exec !== undefined && exec.status !== ExecutionStatus.SKIPPED;
-        });
       } else {
-        // Trigger nodes have no persisted step execution; mirror the node's
-        // synthetic "completed" status so the trigger's outgoing edge highlights
-        // alongside it once the run has started.
-        const sourceExec =
-          getExec(e.source) ??
-          (nodeById.get(e.source)?.type === 'trigger'
-            ? syntheticTriggerExecution ?? undefined
-            : undefined);
-        traversed = sourceExec?.status === ExecutionStatus.COMPLETED;
+        traversed = isStepEdgeTraversed(e);
+      }
+      let sourceHandle: string | undefined;
+      if (isFailure) {
+        sourceHandle = 'fallback';
+      } else if (e.branchType === 'then' || e.branchType === 'else') {
+        sourceHandle = e.branchType;
+      } else if (nodesWithFailureHandle.has(e.source)) {
+        sourceHandle = 'step';
       }
       return {
         id: e.id,
@@ -503,13 +745,15 @@ export function useWorkflowLayout({
         target: e.target,
         // Failure edges exit via the dedicated bottom-right handle so React Flow
         // hands computeEdgePath the correct sourceX (right edge, not centre).
-        sourceHandle: isFailure ? 'fallback' : undefined,
+        sourceHandle,
         type: 'workflowEdge',
         data: {
-          label: e.label,
+          // Said once, where the path leaves the failed step.
+          label: leavesContinuedStep ? continuedLabel : e.label,
           traversed,
-          points: laid?.points,
+          continued,
           branchType: e.branchType,
+          branchIndex: e.branchIndex,
           isMerge: mergeNodeIds.has(e.target),
           hideEndMarker: allBypassLaneIds.has(e.target),
           isFailure,
@@ -522,16 +766,17 @@ export function useWorkflowLayout({
     // render traversed edges last to ensure the green (taken) path is never
     // hidden under a grey sibling's trunk/bus. Stable sort preserves the
     // original order within each group.
-    return mapped.sort(
-      (a, b) => Number(Boolean(a.data.traversed)) - Number(Boolean(b.data.traversed))
-    );
+    const paintRank = ({ data }: { data: { traversed: boolean; continued: boolean } }): number =>
+      data.continued ? 2 : Number(data.traversed);
+    return mapped.sort((a, b) => paintRank(a) - paintRank(b));
   }, [
-    layoutSnapshot.edges,
     stepExecutionMap,
+    continuedStepIds,
     topologyMeta,
     branchTraversal,
     syntheticTriggerExecution,
+    firedTrigger,
   ]);
 
-  return { nodes: derivedNodes, edges: derivedEdges };
+  return { nodes: derivedNodes, edges: derivedEdges, transformed, layoutError };
 }

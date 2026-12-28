@@ -8,7 +8,7 @@
  */
 
 import Path from 'path';
-import { x as tarExtract } from 'tar';
+import { extract as tarExtract, type ExtractOptions } from 'tar';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 
@@ -33,10 +33,14 @@ export function isRestorableArchiveEntry(entryPath: string, entryType: string): 
 }
 
 /**
- * Creates a tar extraction stream into REPO_ROOT that only writes restorable entries.
+ * Extracts a tar archive into REPO_ROOT, writing only restorable entries.
  */
-export function createArchiveExtractor(log: SomeDevLog) {
+export function createArchiveExtractor(
+  log: SomeDevLog,
+  input: NonNullable<ExtractOptions['input']>
+) {
   return tarExtract({
+    input,
     cwd: REPO_ROOT,
     preserveOwner: false,
     filter: (entryPath, entry) => {

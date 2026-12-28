@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { isEvidenceQuoteGrounded, assertEsqlGroundedInReport } from './report_grounding';
+import {
+  isEvidenceQuoteGrounded,
+  assertEsqlGroundedInReport,
+  clausesOf,
+  esqlHuntsExtractedIoc,
+  rewrittenColumns,
+} from './report_grounding';
 import { UNGROUNDED_QUERY_FIXTURES } from './ungrounded_query_fixtures';
 
 describe('isEvidenceQuoteGrounded', () => {
@@ -64,6 +70,39 @@ describe('isEvidenceQuoteGrounded', () => {
 
   it('rejects an empty or whitespace-only quote', () => {
     expect(isEvidenceQuoteGrounded('   ', text)).toBe(false);
+  });
+
+  it('ignores punctuation and typography differences', () => {
+    const report =
+      'The service stops accepting connections while the device keeps running normally, and the actor’s tool – a loader – retries.';
+    expect(
+      isEvidenceQuoteGrounded(
+        'The service stops accepting connections while the device keeps running normally.',
+        report
+      )
+    ).toBe(true);
+    expect(isEvidenceQuoteGrounded("the actor's tool - a loader - retries", report)).toBe(true);
+  });
+
+  it('rejects a quote with one word changed', () => {
+    expect(isEvidenceQuoteGrounded('called sts.AssumeRole into escalated-group', text)).toBe(false);
+  });
+
+  it('accepts a verbatim quote of a report that uses an ellipsis itself', () => {
+    const report =
+      'It adds tool definitions (apex_score, apex_code_review, …) to outgoing requests.';
+    expect(
+      isEvidenceQuoteGrounded(
+        'tool definitions (apex_score, apex_code_review, …) to outgoing requests',
+        report
+      )
+    ).toBe(true);
+  });
+
+  it('rejects a quote word that only matches part of a report word', () => {
+    const report = 'The login was successfully blocked.';
+    expect(isEvidenceQuoteGrounded('The login was successful.', report)).toBe(false);
+    expect(isEvidenceQuoteGrounded('ogin was successfully', report)).toBe(false);
   });
 });
 
@@ -656,6 +695,10 @@ describe('assertEsqlGroundedInReport', () => {
         'FROM logs-aws.* | EVAL label = "AssumeRole" | RENAME label AS tag | WHERE tag == "AssumeRole"',
       ],
       [
+        'a constant alias renamed with the assignment form',
+        'FROM logs-aws.* | EVAL label = "AssumeRole" | RENAME tag = label | WHERE tag == "AssumeRole"',
+      ],
+      [
         'a constant alias wrapped in a function',
         'FROM logs-aws.* | EVAL label = "AssumeRole" | WHERE TO_UPPER(label) == "ASSUMEROLE"',
       ],
@@ -882,6 +925,136 @@ describe('assertEsqlGroundedInReport', () => {
   });
 });
 
+describe('esqlHuntsExtractedIoc', () => {
+  const iocValues = [
+    'C:\\Users\\Public\\svchost.exe',
+    'https://cdn.evil-example.net/update/setup.exe',
+    'evil-example.org',
+    'admin@evil-corp.example',
+  ];
+  const hunts = (query: string) => esqlHuntsExtractedIoc(query, { iocValues });
+  const FROM = 'FROM logs-* | WHERE';
+
+  describe.each(
+    Object.entries({
+      'a piece of an indicator': [
+        `${FROM} process.name LIKE "*svchost*"`,
+        `${FROM} process.command_line LIKE "*update*"`,
+        `${FROM} url.full LIKE "*https*"`,
+        `${FROM} url.full LIKE "*cdn.evil-example.net*"`,
+        `${FROM} process.name == "schtasks.exe" AND user.name LIKE "*admin*"`,
+      ],
+      'an indicator inside a longer word': [
+        `${FROM} dns.question.name == "notevil-example.org"`,
+        `${FROM} dns.question.name LIKE "*evil-example.organic*"`,
+      ],
+      'an indicator that a hostname character continues': [
+        `${FROM} url.full LIKE "*://evil-example.org.attacker.test/*"`,
+        `${FROM} url.full LIKE "*://evil-example.org-attacker.test/*"`,
+        `${FROM} url.full LIKE "*://attacker-evil-example.org/*"`,
+        `${FROM} url.full LIKE "*://evil-example.org.attacker.test"`,
+        `${FROM} url.full RLIKE ".*://evil-example\\\\.org\\\\.attacker\\\\.test/.*"`,
+        `${FROM} url.full RLIKE "^https://evil-example\\\\.org\\\\.attacker\\\\.test$"`,
+        `${FROM} dns.question.name == "evil-example.org.attacker.test"`,
+        `${FROM} process.command_line == "ping -c 1 evil-example.org.attacker.test"`,
+        `${FROM} user.email LIKE "*.admin@evil-corp.example"`,
+        `${FROM} url.full LIKE "*.https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org@"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org<1-5>"`,
+        `${FROM} dns.question.name == COALESCE(dns.question.name, "evil-example.org")`,
+        `${FROM} COALESCE(dns.question.name, "evil-example.org") == "evil-example.org"`,
+        `${FROM} CASE(dns.question.name IS NULL, "evil-example.org", "x") == "evil-example.org"`,
+      ],
+      'a pattern that lets the indicator grow': [
+        `${FROM} url.full LIKE "*evil-example.org*"`,
+        `${FROM} url.full LIKE "evil-example.org*"`,
+        `${FROM} url.full LIKE "*evil-example.org"`,
+        `${FROM} url.full LIKE "evil-example.or?"`,
+        `${FROM} url.full LIKE "*curl evil-example.org*"`,
+        `${FROM} url.full LIKE "evil-example.org" OR url.full LIKE "*evil-example.org*"`,
+        `${FROM} url.full RLIKE ".*evil-example\\\\.org.*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org.*"`,
+        `${FROM} url.full RLIKE ".*evil-example\\\\.org"`,
+        `${FROM} url.full RLIKE "^evil-example\\\\.org.*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org|.*evil-example\\\\.org.*"`,
+      ],
+      'a phrase or an any-word match without a whole indicator': [
+        `${FROM} MATCH_PHRASE(process.command_line, "curl update")`,
+        `${FROM} MATCH_PHRASE(process.command_line, "curl cdn.evil-example.net")`,
+        `${FROM} MATCH(process.command_line, "curl evil-example.org")`,
+      ],
+    })
+  )('does not take %s for the indicator', (_label, queries) => {
+    it.each(queries)('%s', (query) => {
+      expect(hunts(query)).toBe(false);
+    });
+  });
+
+  describe.each(
+    Object.entries({
+      'a filter on a whole indicator': [
+        `${FROM} dns.question.name == "evil-example.org"`,
+        `${FROM} url.full LIKE "evil-example.org"`,
+        `${FROM} url.full LIKE "*.evil-example.org"`,
+        `${FROM} url.full == "https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} process.name == "schtasks.exe" AND user.email == "admin@evil-corp.example"`,
+      ],
+      'a whole indicator with fixed text around it': [
+        `${FROM} process.command_line LIKE "*curl https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} process.command_line LIKE "*nslookup evil-example.org *"`,
+        `${FROM} process.command_line == "ping -c 1 evil-example.org"`,
+      ],
+      'a pattern that holds the indicator fenced in': [
+        `${FROM} url.full LIKE "evil-example.org"`,
+        `${FROM} url.full LIKE "*.evil-example.org"`,
+        `${FROM} url.full LIKE "*://evil-example.org/*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org"`,
+        `${FROM} url.full RLIKE "^evil-example\\\\.org$"`,
+        `${FROM} url.full RLIKE ".*://evil-example\\\\.org/.*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org|^evil-example\\\\.org$"`,
+        `${FROM} url.full LIKE "*://evil-example.org"`,
+        `${FROM} url.full LIKE "*\\"evil-example.org\\" *"`,
+        `${FROM} url.full LIKE "*://evil-example.org:8080/*"`,
+        `${FROM} url.full RLIKE ".*\\"evil-example\\\\.org\\".*"`,
+      ],
+      'a phrase that carries a whole indicator': [
+        `${FROM} MATCH_PHRASE(process.command_line, "curl https://cdn.evil-example.net/update/setup.exe")`,
+        `${FROM} MATCH_PHRASE(process.command_line, "nslookup evil-example.org")`,
+        `${FROM} MATCH_PHRASE(dns.question.name, "evil-example.org")`,
+      ],
+    })
+  )('accepts %s', (_label, queries) => {
+    it.each(queries)('%s', (query) => {
+      expect(hunts(query)).toBe(true);
+    });
+  });
+
+  it.each([
+    ['a wildcard after an address', 'source.ip LIKE "10.1.1.1*"', false],
+    ['a wildcard before an address', 'source.ip LIKE "*10.1.1.1"', false],
+    ['the whole address', 'source.ip LIKE "10.1.1.1"', true],
+  ])('on %s, says %p for the address', (_name, filter, expected) => {
+    expect(esqlHuntsExtractedIoc(`${FROM} ${filter}`, { iocValues: ['10.1.1.1'] })).toBe(expected);
+  });
+
+  it.each([
+    [
+      'AS form',
+      'FROM logs-* | EVAL label = "evil-example.org" | RENAME label AS dns.question.name | WHERE dns.question.name == "evil-example.org"',
+    ],
+    [
+      'assignment form',
+      'FROM logs-* | EVAL label = "evil-example.org" | RENAME dns.question.name = label | WHERE dns.question.name == "evil-example.org"',
+    ],
+  ])(
+    'does not take a constant renamed onto a document column (%s) for the indicator',
+    (_form, query) => {
+      // Every row satisfies the WHERE; accepting it would confirm a hit with no document filter.
+      expect(hunts(query)).toBe(false);
+    }
+  );
+});
+
 describe('UNGROUNDED_QUERY_FIXTURES', () => {
   it.each(UNGROUNDED_QUERY_FIXTURES)(
     '$name: rejects the ungrounded query and accepts the rewrite',
@@ -895,4 +1068,81 @@ describe('UNGROUNDED_QUERY_FIXTURES', () => {
       });
     }
   );
+});
+
+describe('clausesOf', () => {
+  it('extracts ==, IN and LIKE clauses with their literals', () => {
+    expect(
+      clausesOf(
+        'FROM logs-* | WHERE event.action == "AssumeRole" AND user.name IN ("alice", "bob") AND process.name LIKE "cmd*"'
+      )
+    ).toEqual([
+      { column: 'event.action', operator: '==', literals: ['AssumeRole'] },
+      { column: 'user.name', operator: 'in', literals: ['alice', 'bob'] },
+      { column: 'process.name', operator: 'like', literals: ['cmd*'] },
+    ]);
+  });
+
+  it('flattens nested OR and AND into one clause per leaf comparison', () => {
+    expect(
+      clausesOf(
+        'FROM logs-* | WHERE (event.action == "AssumeRole" OR event.action == "GetCallerIdentity") AND host.name == "WIN-1"'
+      )
+    ).toEqual([
+      { column: 'event.action', operator: '==', literals: ['AssumeRole'] },
+      { column: 'event.action', operator: '==', literals: ['GetCallerIdentity'] },
+      { column: 'host.name', operator: '==', literals: ['WIN-1'] },
+    ]);
+  });
+
+  it('yields no literals for rlike, match, or colon operators', () => {
+    expect(clausesOf('FROM logs-* | WHERE message RLIKE "Assume.*"')).toEqual([]);
+    expect(clausesOf('FROM logs-* | WHERE MATCH(message, "AssumeRole")')).toEqual([]);
+    expect(clausesOf('FROM logs-* | WHERE message:"AssumeRole"')).toEqual([]);
+  });
+
+  it('returns an empty list when the query does not parse', () => {
+    expect(clausesOf('FROM logs-* | WHERE !!!')).toEqual([]);
+  });
+});
+
+describe('rewrittenColumns', () => {
+  it.each([
+    ['an EVAL assignment', 'FROM logs-* | EVAL host.name = "web-host" | LIMIT 5', ['host.name']],
+    ['a RENAME target', 'FROM logs-* | RENAME agent.name AS host.name | LIMIT 5', ['host.name']],
+    [
+      'a RENAME target in the assignment form',
+      'FROM logs-* | RENAME host.name = agent.name | LIMIT 5',
+      ['host.name'],
+    ],
+    [
+      'a STATS aggregation',
+      'FROM logs-* | STATS host.name = MAX(host.name) BY user.name',
+      ['host.name'],
+    ],
+    [
+      'a STATS grouping alias',
+      'FROM logs-* | STATS c = COUNT(*) BY user.name = TO_LOWER(user.name)',
+      ['c', 'user.name'],
+    ],
+    [
+      'nothing, for a query that only reads and filters',
+      'FROM logs-* METADATA _id, _index | WHERE host.name == "web-host" | KEEP host.name, _id | LIMIT 5',
+      [],
+    ],
+  ])('lists the columns written by %s', (_name, query, expected) => {
+    expect([...(rewrittenColumns(query) ?? [])].sort()).toEqual(expected);
+  });
+
+  it.each([
+    'FROM logs-* | GROK message "%{IP:host.name}" | LIMIT 5',
+    'FROM logs-* | DISSECT message "%{host.name}" | LIMIT 5',
+    'FROM logs-* | CHANGE_POINT count ON @timestamp AS type, pvalue',
+    'FROM logs-* | RERANK "x" ON message WITH { "inference_id": "a" }',
+    'FROM logs-* | MMR [1.0, 2.0] ON message LIMIT 5 WITH { "lambda": 0.5 }',
+    'FROM logs-* | FUSE',
+    'this is not esql',
+  ])('says every column may be rewritten when it cannot tell: %s', (query) => {
+    expect(rewrittenColumns(query)).toBeUndefined();
+  });
 });

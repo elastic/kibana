@@ -10,7 +10,11 @@
 import React from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import { hasChangePointCommand, getChangePointOutputColumnNames } from '@kbn/esql-utils';
+import {
+  hasChangePointCommand,
+  getChangePointOutputColumnNames,
+  getChangePointTableColumns,
+} from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import type {
   DataGridCellValueElementProps,
@@ -48,9 +52,9 @@ const CHANGE_POINT_CHART_LOCAL_STORAGE_KEY = 'discover:changePointExperience';
  * must NOT be included here.
  */
 interface ChangePointDataSourceProfileContext
-  extends ChangePointPvalueCellContext,
-    ChangePointSummaryContext {
+  extends ChangePointPvalueCellContext, ChangePointSummaryContext {
   typeColumnId: string;
+  defaultColumnIds: string[];
   chartSectionProps$: ChangePointChartSectionProps$;
 }
 
@@ -63,11 +67,7 @@ export const createChangePointDataSourceProfileProvider = (
       (prev, { context }) =>
       (params) => ({
         ...prev(params),
-        columns: [
-          { name: context.typeColumnId },
-          { name: SOURCE_COLUMN },
-          { name: context.pvalueColumnId },
-        ],
+        columns: context.defaultColumnIds.map((name) => ({ name })),
         rowHeight: ROWS_HEIGHT_OPTIONS.default,
       }),
     getChartSectionConfiguration:
@@ -197,6 +197,7 @@ export const createChangePointDataSourceProfileProvider = (
         category: DataSourceCategory.Default,
         typeColumnId,
         pvalueColumnId,
+        defaultColumnIds: getChangePointTableColumns(query.esql, SOURCE_COLUMN),
         chartSectionProps$,
         summarySeriesCache: createChangePointSummarySeriesCache(),
       },

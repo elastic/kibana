@@ -9,13 +9,14 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import { getEntityAnomalyOverview } from './get_anomaly_overview';
-import { getJobConfig, getSecurityMlJobIds } from '../ml_anomaly_detection';
+import { getJobConfig, getSecurityMlModuleJobs } from '../ml_anomaly_detection';
+import { makeModuleJobs } from '../ml_anomaly_detection/test_helpers';
 import type { RawAnomalyRecord } from '../ml_anomaly_detection/types';
 
 jest.mock('../ml_anomaly_detection', () => ({
   ...jest.requireActual('../ml_anomaly_detection'),
   getJobConfig: jest.fn(),
-  getSecurityMlJobIds: jest.fn(),
+  getSecurityMlModuleJobs: jest.fn(),
 }));
 
 jest.mock('@kbn/entity-store/common/euid_helpers', () => ({
@@ -31,7 +32,7 @@ jest.mock('@kbn/entity-store/common/euid_helpers', () => ({
 }));
 
 const mockGetJobConfig = getJobConfig as jest.Mock;
-const mockGetSecurityMlJobIds = getSecurityMlJobIds as jest.Mock;
+const mockGetSecurityMlModuleJobs = getSecurityMlModuleJobs as jest.Mock;
 
 const mockMlAnomalySearch = jest.fn();
 const mockMl = {
@@ -132,7 +133,7 @@ beforeEach(() => {
 describe('getEntityAnomalyOverview', () => {
   describe('when there are no security ML jobs', () => {
     it('returns empty result without calling mlAnomalySearch', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([]));
 
       const result = await getEntityAnomalyOverview(baseParams);
 
@@ -143,7 +144,7 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('when no ML jobs are installed in the current space', () => {
     it('returns empty result without calling mlAnomalySearch', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-1']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-1']));
       // getJobConfig returns empty — simulates jobs defined in module templates but not installed
       mockGetJobConfig.mockResolvedValue(new Map());
 
@@ -156,7 +157,7 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('when the search returns no anomalies', () => {
     it('returns empty result when all_jobs buckets is empty', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-1']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-1']));
       mockGetJobConfig.mockResolvedValue(
         new Map([['job-1', { threatTactics: [], threatTechniques: [] }]])
       );
@@ -170,7 +171,7 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('when mlAnomalySearch throws', () => {
     it('logs a warning and returns empty result', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-1']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-1']));
       mockGetJobConfig.mockResolvedValue(
         new Map([['job-1', { threatTactics: [], threatTechniques: [] }]])
       );
@@ -218,7 +219,7 @@ describe('getEntityAnomalyOverview', () => {
     );
 
     beforeEach(() => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB_A, JOB_B]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB_A, JOB_B]));
       mockGetJobConfig.mockResolvedValue(jobConfigMap);
       mockMlAnomalySearch.mockResolvedValue(searchResponse);
     });
@@ -323,7 +324,7 @@ describe('getEntityAnomalyOverview', () => {
     );
 
     beforeEach(() => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB_A, JOB_B]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB_A, JOB_B]));
       mockMlAnomalySearch.mockResolvedValue(searchResponse);
     });
 
@@ -370,7 +371,7 @@ describe('getEntityAnomalyOverview', () => {
     const JOB = 'job-a';
 
     it('includes recordId from the ES hit _id', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
       mockGetJobConfig.mockResolvedValue(
         new Map([
           [JOB, { threatTactics: [], threatTechniques: [], detectors: [], jobName: 'Test Job' }],
@@ -407,7 +408,7 @@ describe('getEntityAnomalyOverview', () => {
     });
 
     it('populates jobId, jobName and timestamp', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
       mockGetJobConfig.mockResolvedValue(
         new Map([
           [JOB, { threatTactics: [], threatTechniques: [], detectors: [], jobName: 'Auth Job' }],
@@ -448,7 +449,7 @@ describe('getEntityAnomalyOverview', () => {
     });
 
     it('derives anomalousValue from the first cause on population-analysis records', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
       mockGetJobConfig.mockResolvedValue(
         new Map([
           [
@@ -506,7 +507,7 @@ describe('getEntityAnomalyOverview', () => {
     });
 
     it("uses the entity's cause by_field_value for rare population records lacking it at the top level", async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
       mockGetJobConfig.mockResolvedValue(
         new Map([
           [
@@ -570,7 +571,7 @@ describe('getEntityAnomalyOverview', () => {
     it('resolves causes against the group member each hit matched, not the whole group', async () => {
       const henry = { entity: { id: 'user:henry' }, user: { name: 'henry.clark' } };
       const olivia = { entity: { id: 'user:olivia' }, user: { name: 'olivia.perez' } };
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
       mockGetJobConfig.mockResolvedValue(
         new Map([
           [
@@ -649,7 +650,9 @@ describe('getEntityAnomalyOverview', () => {
         ['job-persistence', { threatTactics: ['Persistence'], threatTechniques: [] }],
       ]);
 
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-execution', 'job-persistence']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(
+        makeModuleJobs(['job-execution', 'job-persistence'])
+      );
       mockGetJobConfig.mockResolvedValue(jobConfigMap);
       mockMlAnomalySearch.mockResolvedValue(makeSearchResponse([], [], 0));
 
@@ -668,7 +671,7 @@ describe('getEntityAnomalyOverview', () => {
         ['job-b', { threatTactics: ['Persistence'], threatTechniques: [] }],
       ]);
 
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-a', 'job-b']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-a', 'job-b']));
       mockGetJobConfig.mockResolvedValue(jobConfigMap);
       mockMlAnomalySearch.mockResolvedValue(makeSearchResponse([], [], 0));
 
@@ -684,7 +687,7 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('buckets with null max_score', () => {
     it('excludes buckets where max_score is null', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-a']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-a']));
       mockGetJobConfig.mockResolvedValue(
         new Map([['job-a', { threatTactics: [], threatTechniques: [] }]])
       );
@@ -725,7 +728,7 @@ describe('getEntityAnomalyOverview', () => {
     };
 
     beforeEach(() => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-a']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-a']));
       mockGetJobConfig.mockResolvedValue(
         new Map([['job-a', { threatTactics: [], threatTechniques: [] }]])
       );
@@ -762,7 +765,7 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('default time range', () => {
     it('defaults to the last 30 days when fromMs/toMs are omitted', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([]));
 
       const before = Date.now();
       const result = await getEntityAnomalyOverview({

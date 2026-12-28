@@ -52,6 +52,13 @@ import {
   type RootlyAcknowledgeAlertInput,
   type RootlyResolveAlertInput,
 } from './types';
+import {
+  ALERT_SOURCE_AUTH_TYPE,
+  isAlertSourceAuth,
+  withApiKeyGuard,
+  sendAlertEvent,
+  testAlertSourceConnection,
+} from './alert_source';
 
 const ROOTLY_BASE_URL = 'https://api.rootly.com/v1';
 const JSON_API_HEADERS = {
@@ -109,7 +116,7 @@ export const Rootly: ConnectorSpec = {
     displayName: 'Rootly',
     description: i18n.translate('connectorSpecs.rootly.metadata.description', {
       defaultMessage:
-        'Declare, read, and drive Rootly incidents through their lifecycle, and triage, acknowledge, and resolve Rootly alerts.',
+        'Page Rootly on-call from Kibana alerts, drive Rootly incidents, and triage and resolve Rootly alerts.',
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
@@ -121,6 +128,9 @@ export const Rootly: ConnectorSpec = {
       {
         type: 'bearer',
         isRecommended: true,
+        // Sandbox use is turned off until Night Shift has evals for this connector.
+        // Set back to true to re-enable it (elastic/nightshift-program#2256).
+        supportsSandbox: false,
         defaults: {},
         overrides: {
           meta: {
@@ -135,12 +145,35 @@ export const Rootly: ConnectorSpec = {
           },
         },
       },
+      {
+        type: ALERT_SOURCE_AUTH_TYPE,
+        supportsSandbox: false,
+        defaults: { headerField: 'Authorization' },
+        overrides: {
+          label: i18n.translate('connectorSpecs.rootly.auth.alertSource.label', {
+            defaultMessage: 'Kibana alert source secret',
+          }),
+          meta: {
+            Authorization: {
+              label: i18n.translate('connectorSpecs.rootly.auth.alertSource.secret.label', {
+                defaultMessage: 'Alert source secret',
+              }),
+              helpText: i18n.translate('connectorSpecs.rootly.auth.alertSource.secret.helpText', {
+                defaultMessage:
+                  'The secret of a Kibana alert source in Rootly (Alerts > Sources > Kibana). A connector with this secret can only send alert events (sendAlertEvent); the other actions need a Rootly API key.',
+              }),
+            },
+          },
+        },
+      },
     ],
   },
 
   schema: lazySchema(() => z.object({})),
 
-  actions: {
+  sandbox: { hosts: ['api.rootly.com'] },
+
+  actions: withApiKeyGuard({
     createIncident: {
       isTool: true,
       scope: 'write',
@@ -413,12 +446,14 @@ export const Rootly: ConnectorSpec = {
         'List action items on a Rootly incident (or org-wide if incidentId is omitted), filtered by status or priority.',
       input: RootlyListActionItemsInputSchema,
       handler: async (ctx, input: RootlyListActionItemsInput) => {
+        const { incidentId, status, priority } = input;
+        // Only the org-wide endpoint documents filter[status] and filter[priority].
         const params: Record<string, string> = {};
-        if (input.status) params['filter[status]'] = input.status;
-        if (input.priority) params['filter[priority]'] = input.priority;
+        if (!incidentId && status) params['filter[status]'] = status;
+        if (!incidentId && priority) params['filter[priority]'] = priority;
 
-        const url = input.incidentId
-          ? `${ROOTLY_BASE_URL}/incidents/${input.incidentId}/action_items`
+        const url = incidentId
+          ? `${ROOTLY_BASE_URL}/incidents/${incidentId}/action_items`
           : `${ROOTLY_BASE_URL}/action_items`;
 
         try {
@@ -426,7 +461,15 @@ export const Rootly: ConnectorSpec = {
             params,
             headers: JSON_API_HEADERS,
           });
-          return flattenList(response.data);
+          if (!incidentId) {
+            return flattenList(response.data);
+          }
+          const data = response.data.data.filter(
+            ({ attributes }) =>
+              (!status || attributes?.status === status) &&
+              (!priority || attributes?.priority === priority)
+          );
+          return flattenList({ ...response.data, data });
         } catch (error) {
           throw formatRootlyError('listActionItems', error);
         }
@@ -608,14 +651,20 @@ export const Rootly: ConnectorSpec = {
         }
       },
     },
-  },
+
+    sendAlertEvent,
+  }),
 
   test: {
     enabled: true,
     description: i18n.translate('connectorSpecs.rootly.test.description', {
-      defaultMessage: 'Verifies the Rootly connection by listing severities',
+      defaultMessage:
+        'Verifies an API key by listing severities, or an alert source secret by sending Rootly an empty event that it rejects without creating an alert',
     }),
     handler: async (ctx) => {
+      if (isAlertSourceAuth(ctx)) {
+        return testAlertSourceConnection(ctx);
+      }
       try {
         const response = await ctx.client.get<JsonApiListResponse>(
           `${ROOTLY_BASE_URL}/severities`,
@@ -639,5 +688,6 @@ export const Rootly: ConnectorSpec = {
     'assignIncidentUser requires both a user ID and an incident role ID (e.g. Incident Commander) — you must already know the role ID, Rootly does not expose a lookup in this connector.',
     'Use createActionItem and listActionItems to track follow-up work, and createTimelineEvent to record notes/milestones responders will see in the incident history.',
     'Use listAlerts/getAlert to triage monitoring signal before declaring an incident, then acknowledgeAlert once on-call is handling it and resolveAlert (optionally with resolveRelatedIncidents) once the condition clears.',
+    'A connector is created either with a Rootly API key, for all the actions above, or with a Kibana alert source secret, which only supports sendAlertEvent. sendAlertEvent pages on-call from a workflow and is not available to agents.',
   ].join('\n'),
 };

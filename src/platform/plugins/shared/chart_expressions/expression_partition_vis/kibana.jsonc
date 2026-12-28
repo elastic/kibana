@@ -22,7 +22,6 @@
       "usageCollection"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "presentationUtil"
     ],
     "extraPublicDirs": [

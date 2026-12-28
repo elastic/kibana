@@ -5,18 +5,22 @@
  * 2.0.
  */
 
-import { spaceTest as baseSpaceTest, tags } from '@kbn/scout-security';
+import { spaceTest as baseSpaceTest, test as baseTest, tags } from '@kbn/scout-security';
 import type {
   ScoutPage,
   SecurityPageObjects,
   SecurityParallelTestFixtures,
+  SecurityParallelWorkerFixtures,
+  SecurityTestFixtures,
+  SecurityWorkerFixtures,
 } from '@kbn/scout-security';
 import type { PolicyData } from '../../../../../common/endpoint/types';
+import { EndpointArtifactItemTracker } from './endpoint_artifact_items';
 import {
   createScoutEndpointPolicy,
   deleteScoutEndpointPolicy,
   getCreatedPackagePolicy,
-} from './endpoint_policy';
+} from '../../../edr_response_actions/common/endpoint_policy';
 import { extendPageObjects } from './page_objects';
 import type { ArtifactTabPageObjects } from './page_objects';
 
@@ -24,6 +28,12 @@ export type { PolicyArtifactKind, BlocklistOperator, BlocklistMatchField } from 
 
 export interface ArtifactTabTestFixtures extends SecurityParallelTestFixtures {
   pageObjects: ArtifactTabPageObjects;
+  /**
+   * Items this test creates on an agnostic artifact list. Deleted by
+   * `item_id` after the test, whether it passed, failed, or was skipped
+   * mid-run, so nothing another spec file created is touched.
+   */
+  endpointArtifactItems: EndpointArtifactItemTracker;
 }
 
 export interface ArtifactTabWorkerFixtures {
@@ -45,8 +55,9 @@ const ENDPOINT_POLICY_FIXTURE_TIMEOUT_MS = 300_000;
 
 /**
  * One endpoint package policy per Playwright worker, created in that worker's
- * Scout space. Artifact lists stay agnostic (cluster-wide); files isolate by
- * owning a single list id.
+ * Scout space. Artifact lists stay agnostic (cluster-wide): files on the
+ * shared-list suites isolate by owning a single list id, and files on the
+ * item-scoped suites by touching only the items they create.
  *
  * Do not call `scoutSpace.savedObjects.cleanStandardList()` from a spec
  * `afterAll`: that list includes ingest agent/package policies, and a worker
@@ -58,6 +69,14 @@ export const spaceTest = baseSpaceTest.extend<ArtifactTabTestFixtures, ArtifactT
     use: (pageObjects: ArtifactTabPageObjects) => Promise<void>
   ) => {
     await use(extendPageObjects(pageObjects, page));
+  },
+  endpointArtifactItems: async (
+    { apiServices }: { apiServices: SecurityParallelWorkerFixtures['apiServices'] },
+    use: (tracker: EndpointArtifactItemTracker) => Promise<void>
+  ) => {
+    const tracker = new EndpointArtifactItemTracker(apiServices.endpointArtifacts);
+    await use(tracker);
+    await tracker.cleanup();
   },
   endpointPolicy: [
     async ({ kbnClient, scoutSpace, log }, use) => {
@@ -72,6 +91,35 @@ export const spaceTest = baseSpaceTest.extend<ArtifactTabTestFixtures, ArtifactT
     },
     { scope: 'worker', timeout: ENDPOINT_POLICY_FIXTURE_TIMEOUT_MS },
   ],
+});
+
+export interface ArtifactSequentialTestFixtures extends SecurityTestFixtures {
+  pageObjects: ArtifactTabPageObjects;
+  /** Same tracker as `ArtifactTabTestFixtures.endpointArtifactItems`. */
+  endpointArtifactItems: EndpointArtifactItemTracker;
+}
+
+/**
+ * For the sequential config (`playwright.config.ts`): the same two fixtures
+ * `spaceTest` adds, over the single-thread `test`. There is no Scout space and
+ * no `endpointPolicy` worker fixture, because the specs there need neither
+ * and the config has no Fleet global setup.
+ */
+export const test = baseTest.extend<ArtifactSequentialTestFixtures, SecurityWorkerFixtures>({
+  pageObjects: async (
+    { pageObjects, page }: { pageObjects: SecurityPageObjects; page: ScoutPage },
+    use: (pageObjects: ArtifactTabPageObjects) => Promise<void>
+  ) => {
+    await use(extendPageObjects(pageObjects, page));
+  },
+  endpointArtifactItems: async (
+    { apiServices }: { apiServices: SecurityWorkerFixtures['apiServices'] },
+    use: (tracker: EndpointArtifactItemTracker) => Promise<void>
+  ) => {
+    const tracker = new EndpointArtifactItemTracker(apiServices.endpointArtifacts);
+    await use(tracker);
+    await tracker.cleanup();
+  },
 });
 
 export { tags };

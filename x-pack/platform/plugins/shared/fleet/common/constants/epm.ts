@@ -13,6 +13,11 @@ export const MAX_TIME_COMPLETE_INSTALL = 30 * 60 * 1000; // 30 minutes
 export const MAX_REINSTALL_RETRIES = 3;
 
 export const FLEET_SYSTEM_PACKAGE = 'system';
+/**
+ * Package installed instead of `system` for host monitoring on agent policies whose data output
+ * is OTLP, as `system` only has Beats inputs.
+ */
+export const FLEET_HOSTMETRICS_OTEL_PACKAGE = 'hostmetrics_input_otel';
 export const FLEET_ELASTIC_AGENT_PACKAGE = 'elastic_agent';
 export const FLEET_SERVER_PACKAGE = 'fleet_server';
 export const FLEET_ENDPOINT_PACKAGE = 'endpoint';
@@ -31,6 +36,14 @@ export const FLEET_CLOUD_SECURITY_POSTURE_CNVM_POLICY_TEMPLATE = 'vuln_mgmt';
 export const FLEET_CLOUD_DEFEND_PACKAGE = 'cloud_defend';
 export const FLEET_CLOUD_BEAT_PACKAGE = 'cloudbeat';
 export const FLEET_CONNECTORS_PACKAGE = 'elastic_connectors';
+
+/**
+ * Packages that are not FIPS compatible but do not declare `fips_compatible: false` in their manifest,
+ * so the generic policy template check cannot detect them.
+ * Remove an entry once a version of the package flagging all its templates as `fips_compatible: false`
+ * is published and older versions are no longer relevant.
+ */
+export const FIPS_INCOMPATIBLE_PACKAGES: readonly string[] = [FLEET_CONNECTORS_PACKAGE];
 
 export const GLOBAL_DATA_TAG_EXCLUDED_INPUTS = new Set<string>([
   FLEET_APM_PACKAGE,
@@ -155,3 +168,6 @@ export const OTEL_COLLECTOR_INPUT_TYPE = 'otelcol';
 
 /** Observability catalogue filters. Fleet's serverless default and Add Data Browse all both use this list. */
 export const OBLT_DEFAULT_CATEGORIES: readonly string[] = ['opentelemetry', 'observability'];
+
+export const ACKNOWLEDGE_BREAKING_CHANGES_DESCRIPTION =
+  'When true, acknowledge the breaking changes listed in the package changelog for the versions being upgraded. Without it, an upgrade whose version range includes breaking changes is rejected. The `force` flag does not bypass this check.';

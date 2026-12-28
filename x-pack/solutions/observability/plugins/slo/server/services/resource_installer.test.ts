@@ -5,137 +5,314 @@
  * 2.0.
  */
 
+jest.mock('timers/promises');
+import { errors as EsErrors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   COMPOSITE_SLO_RESOURCES_VERSION,
   COMPOSITE_SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME,
+  COMPOSITE_SUMMARY_INDEX_NAME,
   COMPOSITE_SUMMARY_INDEX_TEMPLATE_NAME,
+  HEALTH_DATA_STREAM_NAME,
   HEALTH_INDEX_TEMPLATE_NAME,
   SLI_COMPONENT_TEMPLATE_MAPPINGS_NAME,
   SLI_COMPONENT_TEMPLATE_SETTINGS_NAME,
+  SLI_DESTINATION_INDEX_NAME,
   SLI_INDEX_TEMPLATE_NAME,
+  SLI_ROUTING_PIPELINE_NAME,
   SLO_RESOURCES_VERSION,
   SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME,
   SUMMARY_COMPONENT_TEMPLATE_SETTINGS_NAME,
+  SUMMARY_DESTINATION_INDEX_NAME,
   SUMMARY_INDEX_TEMPLATE_NAME,
+  SUMMARY_TEMP_INDEX_NAME,
 } from '../../common/constants';
+import { getSLIRoutingPipelineTemplate } from '../assets/ingest_templates/sli_routing_pipeline_template';
 import { DefaultResourceInstaller } from './resource_installer';
+import type { SLOGlobalSettingsRepository } from './global_settings/slo_global_settings_repository';
+import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
+
+type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
+
+const NOW = new Date('2026-12-10T10:00:00.000Z');
+const SCHEDULE: RoundingSchedule = [
+  { from: null, rounding: 'legacy' },
+  { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
+];
+
+// The stored schedule already applies the default rounding: installing does not change it.
+const createSettingsRepository = (): jest.Mocked<
+  Pick<SLOGlobalSettingsRepository, 'getRoundingState' | 'saveInternal'>
+> => ({
+  getRoundingState: jest.fn().mockResolvedValue({
+    requested: undefined,
+    internal: { defaultRounding: 'M', roundingSchedule: SCHEDULE },
+    version: 'v1',
+  }),
+  saveInternal: jest.fn().mockResolvedValue(undefined),
+});
+
+const createInstaller = (esClient: EsClientMock, settingsRepository = createSettingsRepository()) =>
+  new DefaultResourceInstaller(esClient, loggerMock.create(), {
+    settingsRepository,
+    now: () => NOW,
+  });
+
+const installedRoutingPipeline = (schedule: RoundingSchedule) => {
+  const { id, ...pipeline } = getSLIRoutingPipelineTemplate(schedule);
+  return { [id]: pipeline };
+};
+
+const mockTemplatesUpToDate = (esClient: EsClientMock) => {
+  esClient.cluster.getComponentTemplate.mockImplementation((params) => {
+    const name = params?.name ?? '';
+    const version = name.includes('composite')
+      ? COMPOSITE_SLO_RESOURCES_VERSION
+      : SLO_RESOURCES_VERSION;
+    return Promise.resolve({
+      component_templates: [
+        { name, component_template: { _meta: { version }, template: { settings: {} } } },
+      ],
+    });
+  });
+  esClient.indices.getIndexTemplate.mockImplementation((params) => {
+    const name = params?.name ?? '';
+    const version = name.includes('composite')
+      ? COMPOSITE_SLO_RESOURCES_VERSION
+      : SLO_RESOURCES_VERSION;
+    return Promise.resolve({
+      index_templates: [
+        { name, index_template: { index_patterns: name, composed_of: [], _meta: { version } } },
+      ],
+    });
+  });
+};
 
 describe('resourceInstaller', () => {
   it('installs the common resources (including composite SLO) when there is a version mismatch', async () => {
-    const mockClusterClient = elasticsearchServiceMock.createElasticsearchClient();
-    mockClusterClient.cluster.getComponentTemplate.mockResponse({
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.cluster.getComponentTemplate.mockResponse({
       component_templates: [
         {
           name: SLI_INDEX_TEMPLATE_NAME,
-          component_template: {
-            _meta: {
-              version: 2,
-            },
-            template: {
-              settings: {},
-            },
-          },
+          component_template: { _meta: { version: 2 }, template: { settings: {} } },
         },
       ],
     });
-    mockClusterClient.indices.getIndexTemplate.mockResponse({
+    esClient.indices.getIndexTemplate.mockResponse({
       index_templates: [
         {
           name: SLI_INDEX_TEMPLATE_NAME,
           index_template: {
             index_patterns: SLI_INDEX_TEMPLATE_NAME,
             composed_of: [SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME],
-            _meta: {
-              version: 2,
-            },
+            _meta: { version: 2 },
           },
         },
       ],
     });
 
-    const installer = new DefaultResourceInstaller(mockClusterClient, loggerMock.create());
+    await createInstaller(esClient).install();
 
-    await installer.ensureCommonResourcesInstalled();
-
-    expect(mockClusterClient.cluster.putComponentTemplate).toHaveBeenCalledTimes(5);
-    expect(mockClusterClient.cluster.putComponentTemplate).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ name: SLI_COMPONENT_TEMPLATE_MAPPINGS_NAME })
+    expect(esClient.cluster.putComponentTemplate.mock.calls.map(([params]) => params.name)).toEqual(
+      [
+        SLI_COMPONENT_TEMPLATE_MAPPINGS_NAME,
+        SLI_COMPONENT_TEMPLATE_SETTINGS_NAME,
+        SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME,
+        SUMMARY_COMPONENT_TEMPLATE_SETTINGS_NAME,
+        COMPOSITE_SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME,
+      ]
     );
-    expect(mockClusterClient.cluster.putComponentTemplate).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ name: SLI_COMPONENT_TEMPLATE_SETTINGS_NAME })
+    expect(esClient.indices.putIndexTemplate.mock.calls.map(([params]) => params.name)).toEqual([
+      SLI_INDEX_TEMPLATE_NAME,
+      SUMMARY_INDEX_TEMPLATE_NAME,
+      COMPOSITE_SUMMARY_INDEX_TEMPLATE_NAME,
+      HEALTH_INDEX_TEMPLATE_NAME,
+    ]);
+    expect(esClient.indices.create.mock.calls.map(([params]) => params.index)).toEqual([
+      SLI_DESTINATION_INDEX_NAME,
+      SUMMARY_DESTINATION_INDEX_NAME,
+      SUMMARY_TEMP_INDEX_NAME,
+      COMPOSITE_SUMMARY_INDEX_NAME,
+    ]);
+    expect(esClient.indices.putMapping).toHaveBeenCalledWith(
+      expect.objectContaining({ index: COMPOSITE_SUMMARY_INDEX_NAME }),
+      { signal: undefined }
     );
-    expect(mockClusterClient.cluster.putComponentTemplate).toHaveBeenNthCalledWith(
-      3,
-      expect.objectContaining({ name: SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME })
-    );
-    expect(mockClusterClient.cluster.putComponentTemplate).toHaveBeenNthCalledWith(
-      4,
-      expect.objectContaining({ name: SUMMARY_COMPONENT_TEMPLATE_SETTINGS_NAME })
-    );
-    expect(mockClusterClient.cluster.putComponentTemplate).toHaveBeenNthCalledWith(
-      5,
-      expect.objectContaining({ name: COMPOSITE_SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME })
-    );
-    expect(mockClusterClient.indices.putIndexTemplate).toHaveBeenCalledTimes(4);
-    expect(mockClusterClient.indices.putIndexTemplate).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ name: SLI_INDEX_TEMPLATE_NAME })
-    );
-    expect(mockClusterClient.indices.putIndexTemplate).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ name: SUMMARY_INDEX_TEMPLATE_NAME })
-    );
-    expect(mockClusterClient.indices.putIndexTemplate).toHaveBeenNthCalledWith(
-      3,
-      expect.objectContaining({ name: COMPOSITE_SUMMARY_INDEX_TEMPLATE_NAME })
-    );
-    expect(mockClusterClient.indices.putIndexTemplate).toHaveBeenNthCalledWith(
-      4,
-      expect.objectContaining({ name: HEALTH_INDEX_TEMPLATE_NAME })
+    expect(esClient.indices.createDataStream).toHaveBeenCalledWith(
+      { name: HEALTH_DATA_STREAM_NAME },
+      { signal: undefined }
     );
   });
 
   it('does not install the common resources when there is a version match', async () => {
-    const mockClusterClient = elasticsearchServiceMock.createElasticsearchClient();
-    mockClusterClient.cluster.getComponentTemplate.mockImplementation((params) => {
-      const name = params?.name ?? '';
-      const version = name.includes('composite')
-        ? COMPOSITE_SLO_RESOURCES_VERSION
-        : SLO_RESOURCES_VERSION;
-      return Promise.resolve({
-        component_templates: [
-          { name, component_template: { _meta: { version }, template: { settings: {} } } },
-        ],
-      });
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    mockTemplatesUpToDate(esClient);
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.cluster.putComponentTemplate).not.toHaveBeenCalled();
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+  });
+
+  it('stops at the first resource that fails, naming it', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.cluster.putComponentTemplate.mockImplementation((params) =>
+      params.name === SLI_COMPONENT_TEMPLATE_MAPPINGS_NAME
+        ? Promise.reject(new Error('boom'))
+        : Promise.resolve({ acknowledged: true })
+    );
+
+    const result = createInstaller(esClient).install();
+
+    await expect(result).rejects.toThrow(
+      `Failed to install SLO resource [${SLI_COMPONENT_TEMPLATE_MAPPINGS_NAME}]: boom`
+    );
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(esClient.indices.create).not.toHaveBeenCalled();
+  });
+
+  it('names the health data stream when it cannot be created', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.indices.createDataStream.mockRejectedValue(new Error('blocked'));
+
+    await expect(createInstaller(esClient).install()).rejects.toThrow(
+      `Failed to install SLO resource [${HEALTH_DATA_STREAM_NAME}]: blocked`
+    );
+  });
+
+  it('ignores resources that already exist', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const alreadyExists = new EsErrors.ResponseError(
+      elasticsearchServiceMock.createApiResponse({
+        statusCode: 400,
+        body: { error: { type: 'resource_already_exists_exception' } },
+      })
+    );
+    esClient.indices.create.mockRejectedValue(alreadyExists);
+    esClient.indices.createDataStream.mockRejectedValue(alreadyExists);
+
+    await expect(createInstaller(esClient).install()).resolves.toBeUndefined();
+  });
+
+  it('retries transient Elasticsearch errors', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.indices.createDataStream
+      .mockRejectedValueOnce(new EsErrors.ConnectionError('connection reset'))
+      .mockResolvedValueOnce({ acknowledged: true });
+
+    await expect(createInstaller(esClient).install()).resolves.toBeUndefined();
+    expect(esClient.indices.createDataStream).toHaveBeenCalledTimes(2);
+  });
+
+  it('installs the routing pipeline rendered from the rounding schedule when it is missing', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue({});
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(SCHEDULE),
+      { signal: undefined }
+    );
+  });
+
+  it('keeps an installed routing pipeline rendered from the same schedule', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue(installedRoutingPipeline(SCHEDULE));
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.getPipeline).toHaveBeenCalledWith(
+      { id: SLI_ROUTING_PIPELINE_NAME },
+      expect.objectContaining({ ignore: [404] })
+    );
+    expect(esClient.ingest.putPipeline).not.toHaveBeenCalled();
+  });
+
+  it('updates the routing pipeline when the schedule changed', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue(
+      installedRoutingPipeline([{ from: null, rounding: 'legacy' }])
+    );
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(SCHEDULE),
+      { signal: undefined }
+    );
+  });
+
+  it('measures the SLI data volume when the schedule is created', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const settingsRepository = createSettingsRepository();
+    settingsRepository.getRoundingState.mockResolvedValue({
+      requested: undefined,
+      internal: {},
+      version: undefined,
     });
-    mockClusterClient.indices.getIndexTemplate.mockImplementation((params) => {
-      const name = params?.name ?? '';
-      const version = name.includes('composite')
-        ? COMPOSITE_SLO_RESOURCES_VERSION
-        : SLO_RESOURCES_VERSION;
-      return Promise.resolve({
-        index_templates: [
-          {
-            name,
-            index_template: {
-              index_patterns: name,
-              composed_of: [],
-              _meta: { version },
-            },
-          },
-        ],
-      });
+    const { signal } = new AbortController();
+
+    await createInstaller(esClient, settingsRepository).install(signal);
+
+    expect(esClient.indices.stats).toHaveBeenCalledWith(
+      expect.objectContaining({ metric: 'docs' }),
+      { signal }
+    );
+    expect(settingsRepository.saveInternal).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultRounding: expect.any(String) }),
+      undefined
+    );
+  });
+
+  it('does not install the routing pipeline when the schedule cannot be stored, naming it', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const settingsRepository = createSettingsRepository();
+    settingsRepository.getRoundingState.mockRejectedValue(new Error('conflict'));
+
+    await expect(createInstaller(esClient, settingsRepository).install()).rejects.toThrow(
+      'Failed to install SLO resource [SLI index rounding schedule]: conflict'
+    );
+    expect(esClient.ingest.putPipeline).not.toHaveBeenCalled();
+  });
+
+  it('passes the abort signal to every Elasticsearch call', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const { signal } = new AbortController();
+
+    await createInstaller(esClient).install(signal);
+
+    const calls: unknown[][] = [
+      ...esClient.cluster.getComponentTemplate.mock.calls,
+      ...esClient.cluster.putComponentTemplate.mock.calls,
+      ...esClient.indices.getIndexTemplate.mock.calls,
+      ...esClient.indices.putIndexTemplate.mock.calls,
+      ...esClient.indices.create.mock.calls,
+      ...esClient.indices.putMapping.mock.calls,
+      ...esClient.indices.createDataStream.mock.calls,
+      ...esClient.ingest.getPipeline.mock.calls,
+      ...esClient.ingest.putPipeline.mock.calls,
+    ];
+    expect(calls.length).toBeGreaterThan(0);
+    calls.forEach((call) => {
+      expect(call[call.length - 1]).toEqual(expect.objectContaining({ signal }));
     });
+  });
 
-    const installer = new DefaultResourceInstaller(mockClusterClient, loggerMock.create());
+  it('names the template that failed when an earlier request was aborted', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.cluster.putComponentTemplate.mockImplementation(({ name }) =>
+      name === SLI_COMPONENT_TEMPLATE_MAPPINGS_NAME
+        ? Promise.reject(new EsErrors.RequestAbortedError('Request aborted'))
+        : name === SLI_COMPONENT_TEMPLATE_SETTINGS_NAME
+          ? Promise.reject(new Error('boom'))
+          : Promise.resolve({ acknowledged: true })
+    );
 
-    await installer.ensureCommonResourcesInstalled();
-
-    expect(mockClusterClient.cluster.putComponentTemplate).not.toHaveBeenCalled();
-    expect(mockClusterClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    await expect(createInstaller(esClient).install()).rejects.toThrow(
+      `Failed to install SLO resource [${SLI_COMPONENT_TEMPLATE_SETTINGS_NAME}]: boom`
+    );
   });
 });

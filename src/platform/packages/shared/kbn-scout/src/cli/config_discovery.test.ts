@@ -64,7 +64,7 @@ jest.mock('../tests_discovery/search_configs', () => ({
 
 jest.mock('@kbn/scout-reporting/src/registry', () => {
   // Access the module-level store
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const testModule = require('./config_discovery.test');
   return {
     ...jest.requireActual('@kbn/scout-reporting/src/registry'),
@@ -347,6 +347,18 @@ describe('runDiscoverPlaywrightConfigs', () => {
       firstTest().tags = ['@local-stateful-classic', '@limit/onlyfips'];
 
       expect(runValidate).toThrow(/Invalid limit tag\(s\): @limit\/onlyfips/);
+    });
+
+    it('reports a malformed subset tag, which would otherwise skip the subset run silently', () => {
+      firstTest().tags = ['@local-stateful-classic', '@subset/stagingGat'];
+
+      expect(runValidate).toThrow(/Invalid subset tag\(s\): @subset\/stagingGat/);
+    });
+
+    it('accepts a well-formed subset tag', () => {
+      firstTest().tags = ['@local-stateful-classic', '@subset/stagingGate'];
+
+      expect(runValidate).not.toThrow();
     });
 
     it('names the offending file and test', () => {
