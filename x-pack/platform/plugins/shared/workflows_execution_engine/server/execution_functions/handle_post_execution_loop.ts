@@ -7,7 +7,7 @@
 
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { Logger } from '@kbn/core/server';
-import { isTerminalStatus } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { resumeSyncParentIfNeeded } from './resume_sync_parent_if_needed';
 import {
   drainConcurrencyQueueSlots,
@@ -120,6 +120,14 @@ export async function handlePostExecutionLoop({
       id: finalExecution.id,
       context: { ...finalExecution.context, serviceAccountFailureCleanupPending: false },
     });
+  }
+
+  // Cancellation can arrive before the input step schedules its wake task.
+  if (
+    finalExecution.status === ExecutionStatus.WAITING_FOR_INPUT &&
+    finalExecution.cancelRequested
+  ) {
+    await workflowTaskManager?.runExistingResumeTask(workflowRunId);
   }
 
   if (isTerminalStatus(finalExecution.status) && workflowTaskManager) {
