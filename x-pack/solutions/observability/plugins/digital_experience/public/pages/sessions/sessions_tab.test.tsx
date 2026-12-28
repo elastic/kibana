@@ -1184,6 +1184,17 @@ describe('SessionsTab', () => {
     await waitFor(() => expect(searchParams(history).experience).toBeUndefined());
   });
 
+  it('says how many of the sessions of a journey the list found, and why it can be fewer', async () => {
+    respondWith();
+    renderTab({ search: '&sessionIds=session-1,session-2,session-3' });
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+
+    const pill = screen.getByTestId('digitalExperienceSessionsPill-sessionIds');
+    // The list found 1 of the 3.
+    await waitFor(() => expect(pill).toHaveTextContent('From a journey: 1 of 3 sessions'));
+    expect(pill).toHaveAttribute('title', expect.stringContaining('waiting to be summarized'));
+  });
+
   it('clears the experience filter from its own list with "Any"', async () => {
     respondWith();
     const history = renderTab();

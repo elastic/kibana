@@ -44,6 +44,7 @@ import { useGetWatchlists } from '../api/hooks/use_get_watchlists';
 import { useErrorToast } from '../../common/hooks/use_error_toast';
 import { useAppToasts } from '../../common/hooks/use_app_toasts';
 import { DataViewContext } from '../components/home/entities_table';
+import { useEntityAnalyticsTimeRange } from '../components/home/use_entity_analytics_time_range';
 import {
   EntitiesGroups,
   EntitiesGrid,
@@ -87,7 +88,10 @@ import { useInvalidateEntityGrid } from '../components/home/entities_grid/hooks/
 import { useCanAttachToCase } from '../../cases/attachments/hooks/use_can_attach_to_case';
 import { generateEntityAttachmentsWithoutOwner } from '../../cases/attachments/entity';
 import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';
-import { SecurityAgentBuilderAttachments } from '../../../common/constants';
+import {
+  ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
+  SecurityAgentBuilderAttachments,
+} from '../../../common/constants';
 import { ENTITY_PROMPT } from '../../agent_builder/components/prompts';
 import { useAgentBuilderAvailability } from '../../agent_builder/hooks/use_agent_builder_availability';
 import { useReportAddToChat } from '../../agent_builder/hooks/use_report_add_to_chat';
@@ -296,7 +300,13 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     openEntityAnomalyInsights,
     openEntityGraphView,
   } = useFlyoutApi();
-  const { agentBuilder, cases } = useKibana().services;
+  const { agentBuilder, cases, featureFlags } = useKibana().services;
+  // With the new navigation the AI brief is on the Overview. Without it there is no Overview, and
+  // this page is where the brief is offered.
+  const isNewNavigationEnabled = featureFlags.useBooleanValue(
+    ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
+    false
+  );
   const invalidateEntityGrid = useInvalidateEntityGrid();
   const selectCaseModal = cases.hooks.useCasesAddToExistingCaseModal({
     onSuccess: invalidateEntityGrid,
@@ -307,9 +317,8 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     entityAttachmentsEnabled && cases.config.attachmentsEnabled && canAttachToCase;
   const { isAgentChatExperienceEnabled } = useAgentBuilderAvailability();
   const reportAddToChat = useReportAddToChat();
+  const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
   const {
-    timeRange,
-    setTimeRange,
     entityFilters,
     setEntityFilters,
     groupsSelected,
@@ -546,7 +555,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
   const resolvedSpaceId = spaceId ?? 'default';
   const {
     cards: signalCards,
-    tileEntityIds,
+    signalsEntityIds,
     isAnySignalCountPending,
   } = useNeedsAttentionSignals({
     page: 'all_entities',
@@ -571,10 +580,10 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     spaceId: resolvedSpaceId,
     searchExpression: tileSearchExpression,
     isReady: !isSearchOverridesPending && !isAnySignalCountPending,
-    tileEntityIds,
+    tileEntityIds: signalsEntityIds,
   });
 
-  const shownTileEntityIds = searchedTileEntityIds ?? tileEntityIds;
+  const shownTileEntityIds = searchedTileEntityIds ?? signalsEntityIds;
   const selectedEntityIds = activeTile ? shownTileEntityIds[activeTile] : EMPTY_ENTITY_IDS;
 
   const cappedTileEntityIds = useMemo(
@@ -902,14 +911,16 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
                 </EuiTitle>
               </EuiFlexItem>
               {/* The buttons are taller than the heading; keep the row as tall as the heading. */}
-              <EuiFlexItem grow={false} css={headerActionCss}>
-                <GenerateAiBriefButton
-                  cards={shownSignalCards}
-                  timeRange={timeRange}
-                  entityFilters={entityFilters}
-                  focusTileId={activeTile ?? undefined}
-                />
-              </EuiFlexItem>
+              {!isNewNavigationEnabled && (
+                <EuiFlexItem grow={false} css={headerActionCss}>
+                  <GenerateAiBriefButton
+                    cards={shownSignalCards}
+                    timeRange={timeRange}
+                    entityFilters={entityFilters}
+                    focusTileId={activeTile ?? undefined}
+                  />
+                </EuiFlexItem>
+              )}
               <EuiFlexItem grow={false} css={headerActionCss}>
                 <HuntWithAiButton />
               </EuiFlexItem>

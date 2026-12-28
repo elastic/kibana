@@ -25,6 +25,7 @@ plugins:
     - cross_cluster_replication
     - custom_branding
     - custom_content
+    - custom_integrations
     - dashboard
     - dashboard_markdown
     - data
