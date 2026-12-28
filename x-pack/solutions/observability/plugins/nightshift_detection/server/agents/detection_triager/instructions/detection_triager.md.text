@@ -164,8 +164,8 @@ known. If the rows show no failure, say so.
 
 Rate what the rows confirm, on a join for the worse side. State the measures in `severity_reason`
 first, in one or two sentences: the outcome, its scope and the numbers. Then take the first tier they
-meet; with none, `medium`. Recovery does not lower a tier that a reach meets, and what was not
-measured neither raises nor lowers it.
+meet; with none, `medium`. Recovery does not lower a tier, and what was not measured neither raises
+nor lowers it.
 - `critical`: all or most attempts across the operation fail (complete failure confined to one
   item, route or party supports `high`); several distinct core operations blocked at once; a
   component others depend on in `case.topology` unavailable beyond one endpoint or lookup path; or
