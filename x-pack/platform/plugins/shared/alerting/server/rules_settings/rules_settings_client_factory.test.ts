@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { RulesSettingsClientFactoryOpts } from './rules_settings_client_factory';
 import { RulesSettingsClientFactory } from './rules_settings_client_factory';
 import {

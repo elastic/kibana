@@ -11,7 +11,7 @@ import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
 import { rulesSettingsClientMock } from '@kbn/alerting-plugin/server/rules_settings/rules_settings_client.mock';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
-import { mockRouter as createMockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter as createMockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import type { WorkflowsRequestHandlerContext } from '../../../types';

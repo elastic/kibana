@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { BasePath } from './base_path_service';
 
 describe('BasePath', () => {

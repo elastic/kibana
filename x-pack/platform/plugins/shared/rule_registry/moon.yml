@@ -36,7 +36,7 @@ dependsOn:
   - '@kbn/securitysolution-io-ts-utils'
   - '@kbn/share-plugin'
   - '@kbn/alerts-as-data-utils'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/core-http-server'
   - '@kbn/alerting-types'
   - '@kbn/management-settings-ids'

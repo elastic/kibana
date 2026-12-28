@@ -30,7 +30,7 @@
     "@kbn/logging",
     "@kbn/ml-plugin",
     "@kbn/elastic-assistant-common",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/data-stream-adapter",
     "@kbn/core-saved-objects-utils-server",
     "@kbn/core-elasticsearch-client-server",

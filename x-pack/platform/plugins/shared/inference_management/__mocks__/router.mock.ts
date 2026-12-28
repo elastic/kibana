@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type {
   IRouter,
   KibanaRequest,

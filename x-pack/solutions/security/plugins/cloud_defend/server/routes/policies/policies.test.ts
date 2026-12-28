@@ -5,7 +5,7 @@
  * 2.0.
  */
 import { httpServerMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { policiesQueryParamsSchema } from '../../../common';
 import { DEFAULT_POLICIES_PER_PAGE } from '../../../common/constants';
 import {

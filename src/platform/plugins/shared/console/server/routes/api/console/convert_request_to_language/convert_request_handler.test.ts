@@ -8,7 +8,7 @@
  */
 
 import { kibanaResponseFactory } from '@kbn/core/server';
-import { mockRouter as coreRouterMock } from '@kbn/core-http-router-server-mocks';
+import { mockRouter as coreRouterMock } from '@kbn/core-http-router-server-internal/mocks';
 import type { RouteValidatorFullConfigRequest } from '@kbn/core-http-server';
 import type { MockRouter } from '../../__mocks__/routes.mock';
 import { createMockRouter, routeHandlerContextMock } from '../../__mocks__/routes.mock';

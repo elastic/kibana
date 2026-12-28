@@ -19,7 +19,7 @@ import { getContentManagementServicesTransforms } from '@kbn/object-versioning';
 
 import { coreMock } from '@kbn/core/server/mocks';
 import type { RequestHandlerContext, SavedObject } from '@kbn/core/server';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { savedObjectSchema, objectTypeToGetResultSchema, createResultSchema } from './schema';
 import type { ContentManagementCrudTypes } from '../types';
 import { SOContentStorage } from '../saved_object_content_storage';

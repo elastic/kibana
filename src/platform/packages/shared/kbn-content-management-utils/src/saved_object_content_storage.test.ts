@@ -23,7 +23,7 @@ import { savedObjectSchema, objectTypeToGetResultSchema, createResultSchema } fr
 
 import { coreMock } from '@kbn/core/server/mocks';
 import type { RequestHandlerContext, SavedObject } from '@kbn/core/server';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 
 interface MockAttributes {
   title: string;

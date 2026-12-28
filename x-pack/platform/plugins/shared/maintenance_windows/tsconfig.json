@@ -21,7 +21,7 @@
     "@kbn/utility-types",
     "@kbn/core-ui-settings-server",
     "@kbn/std",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/features-plugin",
     "@kbn/lazy-object",
     "@kbn/task-manager-plugin",

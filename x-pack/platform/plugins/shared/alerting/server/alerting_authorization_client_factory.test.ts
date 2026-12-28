@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { ruleTypeRegistryMock } from './rule_type_registry.mock';
 import { securityMock } from '@kbn/security-plugin/server/mocks';

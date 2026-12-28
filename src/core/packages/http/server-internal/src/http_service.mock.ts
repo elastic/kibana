@@ -25,8 +25,8 @@ import type {
   IStaticAssets,
 } from '@kbn/core-http-server';
 import { AuthStatus } from '@kbn/core-http-server';
-import type { RouterMock } from '@kbn/core-http-router-server-mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import type { RouterMock } from '@kbn/core-http-router-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 
 import { lazyObject } from '@kbn/lazy-object';
 import { CspConfig, cspConfig } from './csp';

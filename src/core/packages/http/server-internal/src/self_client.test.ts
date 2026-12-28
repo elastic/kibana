@@ -21,7 +21,7 @@ import {
 } from '@kbn/core-security-server';
 import { X_ELASTIC_INTERNAL_ORIGIN_REQUEST } from '@kbn/core-http-common';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { AuthHeadersStorage } from './auth_headers_storage';
 import type { HttpConfig } from './http_config';
 import {

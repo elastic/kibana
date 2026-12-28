@@ -35,7 +35,7 @@ import type {
   SearchItemError,
 } from './event_types';
 import type { ContentStorage, ContentTypeDefinition, StorageContext } from './types';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { RequestHandlerContext } from '@kbn/core/server';
 import { createMockedMSearchStorage } from './mocks/in_memory_storage';
 

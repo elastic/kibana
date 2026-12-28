@@ -13,7 +13,7 @@ import type {
   KibanaRouteOptions,
   OnPostAuthToolkit,
 } from '@kbn/core-http-server';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import {
   classifyProvenance,
   createProvenanceTelemetryPostAuthHandler,

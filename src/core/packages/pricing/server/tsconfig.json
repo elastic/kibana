@@ -21,7 +21,7 @@
     "@kbn/core-base-server",
     "@kbn/logging",
     "@kbn/core-http-server-internal",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/utility-types",
     "@kbn/lazy-object"
   ]

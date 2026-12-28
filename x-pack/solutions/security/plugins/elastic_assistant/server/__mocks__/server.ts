@@ -17,7 +17,7 @@ import { requestMock } from './request';
 import { responseMock as responseFactoryMock } from './response';
 import { requestContextMock } from './request_context';
 import { responseAdapter } from './test_adapters';
-import type { RegisteredVersionedRoute } from '@kbn/core-http-router-server-mocks';
+import type { RegisteredVersionedRoute } from '@kbn/core-http-router-server-internal/mocks';
 
 interface Route {
   validate: RouteConfig<

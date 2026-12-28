@@ -13,7 +13,7 @@ import { ContentRegistry } from './registry';
 import { createMockedStorage } from './mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { StorageContext } from '.';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 
 const SEARCH_LISTING_LIMIT = 100;
 const SEARCH_PER_PAGE = 10;

@@ -41,15 +41,15 @@ import {
   ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
-import { RouteValidator } from './validator';
+import { RouteValidator } from '../validator';
 import {
   RequestValidationFailure,
   type RequestValidationSource,
 } from './request_validation_failure';
-import { isSafeMethod } from './route';
+import { isSafeMethod } from '../route';
 import { KibanaSocket, resolveRawSocket } from './socket';
 import { patchRequest } from './patch_requests';
-import { RequestTimingImpl } from './timing';
+import { RequestTimingImpl } from '../timing';
 
 // patching at module load
 patchRequest();

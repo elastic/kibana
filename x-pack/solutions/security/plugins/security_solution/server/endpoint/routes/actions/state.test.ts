@@ -20,7 +20,7 @@ import type { EndpointAuthz } from '../../../../common/endpoint/types/authz';
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 
 import { registerActionStateRoutes } from './state';
-import type { RouterMock } from '@kbn/core-http-router-server-mocks';
+import type { RouterMock } from '@kbn/core-http-router-server-internal/mocks';
 import { ACTION_STATE_ROUTE } from '../../../../common/endpoint/constants';
 
 interface CallRouteInterface {

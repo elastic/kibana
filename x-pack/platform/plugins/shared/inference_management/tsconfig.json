@@ -37,7 +37,7 @@
     "@kbn/object-utils",
     "@kbn/react-query",
     "@kbn/cloud-plugin",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/cloud-connect-plugin",
     "@kbn/core-logging-server",
     "@kbn/core-security-server",

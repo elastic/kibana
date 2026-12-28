@@ -20,7 +20,7 @@ import type {
   GetAuthState,
 } from '@kbn/core-http-server';
 import { AuthStatus } from '@kbn/core-http-server';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import {
   INTERNAL_API_RESTRICTED_LOGGER_NAME,
   createBuildNrMismatchLoggerPreResponseHandler,

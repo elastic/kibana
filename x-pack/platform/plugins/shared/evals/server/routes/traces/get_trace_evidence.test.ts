@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { kibanaResponseFactory } from '@kbn/core/server';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import {

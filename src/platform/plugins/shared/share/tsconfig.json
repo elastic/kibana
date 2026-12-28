@@ -32,7 +32,7 @@
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/core-test-helpers-test-utils",
     "@kbn/core-logging-server",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/licensing-types",
     "@kbn/es-query",
     "@kbn/scout",

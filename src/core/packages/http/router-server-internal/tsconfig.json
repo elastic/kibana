@@ -7,7 +7,9 @@
       "node"
     ]
   },
-  "include": [ "**/*.ts" ],
+  "include": [
+    "**/*.ts"
+  ],
   "kbn_references": [
     "@kbn/std",
     "@kbn/utility-types",
@@ -24,9 +26,10 @@
     "@kbn/config-mocks",
     "@kbn/config",
     "@kbn/core-security-server",
-    "@kbn/tracing-utils"
+    "@kbn/tracing-utils",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

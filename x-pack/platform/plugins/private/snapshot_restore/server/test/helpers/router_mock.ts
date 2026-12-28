@@ -9,7 +9,7 @@ import type { IRouter } from '@kbn/core/server';
 import { get } from 'lodash';
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { createVersionedRouterMock } from '@kbn/core-http-router-server-mocks';
+import { createVersionedRouterMock } from '@kbn/core-http-router-server-internal/mocks';
 
 type RequestHandler = (...params: any[]) => any;
 

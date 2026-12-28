@@ -9,7 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { EVALS_EXAMPLE_SCORES_URL, API_VERSIONS, buildSpaceFilter } from '@kbn/evals-common';
 import { UNBOUNDED_SCORE_FIELDS } from '../utils/score_source_fields';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';

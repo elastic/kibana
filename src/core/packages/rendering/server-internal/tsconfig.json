@@ -25,7 +25,7 @@
     "@kbn/core-ui-settings-common",
     "@kbn/core-ui-settings-server",
     "@kbn/core-plugins-base-server-internal",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/config",
     "@kbn/core-base-common",
     "@kbn/utility-types",
