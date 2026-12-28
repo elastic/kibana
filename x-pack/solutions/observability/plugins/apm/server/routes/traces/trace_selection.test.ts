@@ -169,7 +169,12 @@ describe('estimateSelectedMeanDuration', () => {
   });
 
   it('is undefined when Elasticsearch could not tell the ranks', () => {
-    expect(estimateSelectedMeanDuration(points, points.map(() => null))).toBeUndefined();
+    expect(
+      estimateSelectedMeanDuration(
+        points,
+        points.map(() => null)
+      )
+    ).toBeUndefined();
     expect(estimateSelectedMeanDuration(points, [])).toBeUndefined();
   });
 });
