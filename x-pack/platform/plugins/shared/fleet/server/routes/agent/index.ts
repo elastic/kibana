@@ -1899,6 +1899,19 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
         },
         options: {
           oasOperationObject: () => ({
+            requestBody: {
+              content: {
+                'application/json': {
+                  examples: {
+                    uninstallAgentRequest: {
+                      value: {
+                        delay_seconds: 7200,
+                      },
+                    },
+                  },
+                },
+              },
+            },
             responses: {
               200: {
                 content: {
