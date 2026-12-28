@@ -88,11 +88,24 @@ export const refreshEndpoints = async ({
     file
   );
   const target = path.join(path.dirname(vendorApiDirectory), ENDPOINTS_FILE);
-  const original = JSON.parse(await fs.readFile(target, 'utf8')) as Record<string, unknown>;
-  // Keep the file's own keys ($schema, comments of structure): only choices and variables change.
+  const original = JSON.parse(await fs.readFile(target, 'utf8')) as {
+    variables?: Record<string, unknown>;
+  };
+  // The file's own keys stay as written; the variables of included sets stay in their sets.
+  const variables = Object.fromEntries(
+    Object.entries(updated.variables ?? {}).filter(([name]) => name in (original.variables ?? {}))
+  );
   await fs.writeFile(
     target,
-    `${JSON.stringify({ ...original, variables: updated.variables, choices: updated.choices }, null, 2)}\n`
+    `${JSON.stringify(
+      {
+        ...original,
+        ...(original.variables ? { variables } : {}),
+        choices: updated.choices,
+      },
+      null,
+      2
+    )}\n`
   );
   return drift.added.map(({ key }) => key);
 };

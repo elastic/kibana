@@ -8,6 +8,8 @@
  */
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   SearchEventsInputSchema,
   GetEventInputSchema,
@@ -23,7 +25,8 @@ import type {
   FreeBusyInput,
 } from './types';
 // Google Calendar API constants
-const GOOGLE_CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GOOGLE_CALENDAR_API_BASE = `${serverUrl(ENDPOINTS, 'apis')}/calendar/v3`;
 const DEFAULT_MAX_RESULTS = 50;
 const MAX_RESULTS_LIMIT = 2500;
 
@@ -72,8 +75,8 @@ export const GoogleCalendar: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: 'https://oauth2.googleapis.com/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'https://www.googleapis.com/auth/calendar.readonly',
         },
       },

@@ -55,7 +55,6 @@ gcp_secret_manager
 github
 gitlab
 gmail
-google_calendar
 google_cloud_monitoring
 google_cloud_storage
 google_docs
@@ -88,7 +87,6 @@ netskope
 notion
 nvd
 okta
-one_drive
 one_password
 onelogin
 opensearch_aws_opensearch_service

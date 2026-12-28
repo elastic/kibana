@@ -94,8 +94,8 @@ describe('connector specs conventions', () => {
       expect(result.success ? [] : result.error.issues.map(({ message }) => message)).toEqual([]);
     });
 
-    it.each(migrated)('is the only place %s names its hosts', (connector) => {
-      const violations = sourceFiles(path.join(SPECS, connector))
+    const hostLiteralsIn = (directory: string): string[] =>
+      sourceFiles(directory)
         .filter((file) => !/test_helpers?\.ts$/.test(file))
         .flatMap((file) => {
           const source = fs.readFileSync(file, 'utf8');
@@ -111,7 +111,14 @@ describe('connector specs conventions', () => {
                 `${path.relative(SRC, file)}:${lineAt(source, index)} ${literal}`
             );
         });
-      expect(violations).toEqual([]);
+
+    it.each(migrated)('is the only place %s names its hosts', (connector) => {
+      expect(hostLiteralsIn(path.join(SPECS, connector))).toEqual([]);
+    });
+
+    it('is the only place auth types name their hosts', () => {
+      // They take their URLs from the shared sets in auth_types/endpoints.
+      expect(hostLiteralsIn(path.join(SRC, 'auth_types'))).toEqual([]);
     });
   });
 });

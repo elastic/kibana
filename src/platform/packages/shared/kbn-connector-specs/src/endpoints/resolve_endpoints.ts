@@ -290,3 +290,10 @@ export const addOption = (
     },
   });
 };
+
+/** The URL template of a server in the file, which has no choices; with values filled in. */
+export const serverUrl = (file: EndpointsFile, serverId: string, values: Values = {}): string => {
+  const server = file.servers.find(({ id: candidate }) => candidate === serverId);
+  if (!server) throw new Error(`No server "${serverId}" in the endpoints file.`);
+  return fill(server.url, values);
+};

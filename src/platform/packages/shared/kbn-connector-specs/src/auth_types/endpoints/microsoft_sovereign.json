@@ -1,0 +1,28 @@
+{
+  "variables": { "tenantId": { "label": "Tenant ID" } },
+  "servers": [
+    {
+      "id": "tokenUs",
+      "url": "https://login.microsoftonline.us/{tenantId}/oauth2/v2.0/token",
+      "purpose": "token"
+    },
+    {
+      "id": "authorizeUs",
+      "url": "https://login.microsoftonline.us/{tenantId}/oauth2/v2.0/authorize",
+      "purpose": "authorize"
+    },
+    {
+      "id": "tokenCn",
+      "url": "https://login.partner.microsoftonline.cn/{tenantId}/oauth2/v2.0/token",
+      "purpose": "token"
+    },
+    {
+      "id": "authorizeCn",
+      "url": "https://login.partner.microsoftonline.cn/{tenantId}/oauth2/v2.0/authorize",
+      "purpose": "authorize"
+    },
+    { "id": "graphUs", "url": "https://graph.microsoft.us", "purpose": "api" },
+    { "id": "graphDod", "url": "https://dod-graph.microsoft.us", "purpose": "api" },
+    { "id": "graphCn", "url": "https://microsoftgraph.chinacloudapi.cn", "purpose": "api" }
+  ]
+}

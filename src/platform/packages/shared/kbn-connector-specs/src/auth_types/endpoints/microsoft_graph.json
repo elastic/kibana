@@ -1,0 +1,3 @@
+{
+  "servers": [{ "id": "graph", "url": "https://graph.microsoft.com", "purpose": "api" }]
+}

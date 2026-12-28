@@ -8,6 +8,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { SHARED_SETS } from './shared_sets';
 import { parseUrlTemplate, type TemplatePart } from './url_template';
 
 const ID = /^[a-z][a-zA-Z0-9]*$/;
@@ -414,6 +415,51 @@ const checkChoices = (
   }
 };
 
+/**
+ * Adds the servers and variables of the shared sets the file includes, ahead of its own, so
+ * every rule below sees the whole file. A variable two sets or a set and the file declare must be
+ * declared the same way; a server id may be declared once.
+ */
+const mergeIncludes = (
+  file: EndpointsFile,
+  context: z.core.$RefinementCtx<EndpointsFile>
+): EndpointsFile => {
+  const { include = [] } = file;
+  const fail = (message: string): void => {
+    context.issues.push({ code: 'custom', message, input: file, path: ['include'] });
+  };
+  const variables: Record<string, EndpointVariable> = {};
+  const servers: EndpointsFile['servers'] = [];
+  for (const name of include) {
+    const set = SHARED_SETS[name];
+    if (!set) {
+      fail(`No shared set named "${name}".`);
+      continue;
+    }
+    for (const [variable, declared] of Object.entries(set.variables ?? {})) {
+      const known = variables[variable];
+      if (known && JSON.stringify(known) !== JSON.stringify(declared)) {
+        fail(`The shared sets declare {${variable}} differently.`);
+      }
+      variables[variable] = declared as EndpointVariable;
+    }
+    servers.push(...(set.servers as EndpointsFile['servers']));
+  }
+  for (const [variable, declared] of Object.entries(file.variables ?? {})) {
+    const known = variables[variable];
+    if (known && JSON.stringify(known) !== JSON.stringify(declared)) {
+      fail(`{${variable}} is declared differently in the file and in a shared set.`);
+    }
+  }
+  return include.length === 0
+    ? file
+    : {
+        ...file,
+        variables: { ...variables, ...file.variables },
+        servers: [...servers, ...file.servers],
+      };
+};
+
 const checkEndpointsFile = (file: EndpointsFile, context: z.RefinementCtx): void => {
   const issue: Issue = (message, path) =>
     context.addIssue({ code: 'custom', message, path: [...path] });
@@ -485,5 +531,5 @@ const checkEndpointsFile = (file: EndpointsFile, context: z.RefinementCtx): void
 
 /** The schema of a connector's `endpoints.json`, with the rules that relate its parts. */
 export const endpointsFileSchema = lazySchema(() =>
-  endpointsFileShape.superRefine(checkEndpointsFile)
+  endpointsFileShape.transform(mergeIncludes).superRefine(checkEndpointsFile)
 );
