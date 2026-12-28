@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { HttpHandler } from '@kbn/core/public';
+import type { HttpFetchOptions, HttpHandler, HttpResponse } from '@kbn/core/public';
+import type { ServerSentEvent } from '@kbn/sse-utils';
+import { ServerSentEventError } from '@kbn/sse-utils';
+import { httpResponseIntoObservable } from '@kbn/sse-utils-client';
+import { lastValueFrom, of, tap } from 'rxjs';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import pRetry from 'p-retry';
@@ -132,6 +136,36 @@ const isConversationBusyError = (error: unknown): boolean => {
   return status === 409 && typeof message === 'string' && message.includes('conversationBusy');
 };
 
+/** The event that ended an Agent Builder turn. An interrupted turn ends with an `error`. */
+export type AgentBuilderTurnTerminal = 'round_complete' | 'error';
+
+export interface AgentBuilderExecutionStream {
+  /** The event that ended the turn; absent when the stream ended without one, such as a dropped connection. */
+  terminal?: AgentBuilderTurnTerminal;
+  /**
+   * The stream broke before Agent Builder closed it. A turn is only stored once its stream
+   * closes cleanly, so a dropped stream needs following even when `terminal` arrived.
+   */
+  dropped?: boolean;
+  error?: { code?: string; message: string };
+  conversationId?: string;
+  /** Events read in this stream. */
+  eventCount: number;
+}
+
+export interface AgentBuilderStartTurnParams extends AgentBuilderConverseParams {
+  /** Client-generated id of the turn. Agent Builder rejects a second turn with the same id. */
+  executionId: string;
+  /** Where the turn runs. When omitted, Agent Builder decides. */
+  executionMode?: 'local' | 'task_manager';
+  signal?: AbortSignal;
+}
+
+export interface AgentBuilderFollowParams {
+  executionId: string;
+  signal?: AbortSignal;
+}
+
 export interface AgentBuilderClient {
   createConversation(params: CreateAgentBuilderConversationParams): Promise<{ id: string }>;
   converse(params: AgentBuilderConverseParams): Promise<AgentBuilderClientResponse>;
@@ -143,6 +177,81 @@ export interface AgentBuilderClient {
   getConversation<T = unknown>(conversationId: string): Promise<T>;
 }
 
+/** Runs turns as Agent Builder executions, which conversation targets follow and abort. */
+export interface AgentBuilderExecutionsClient {
+  /**
+   * Starts a turn through `converse/async` under a client-generated execution id and reads
+   * its events until the stream ends. Never retried, so a turn is not started twice; follow
+   * the execution to recover from a dropped connection.
+   */
+  startTurn(params: AgentBuilderStartTurnParams): Promise<AgentBuilderExecutionStream>;
+  /**
+   * Reconnects to a running or finished turn and reads all its events, from the first, until
+   * the stream ends. Agent Builder ends it once the turn is stored.
+   */
+  followExecution(params: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream>;
+  /** Stops a running turn and waits until the interruption is recorded on the conversation. */
+  abortExecution(executionId: string): Promise<void>;
+}
+
+/** Matches Agent Builder's 400 for a repeated execution id. */
+export const isExecutionAlreadyExistsError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const { status } = error as Error & { status?: number };
+  return status === 400 && /Execution with id \S+ already exists/.test(error.message);
+};
+
+const readStringField = (value: unknown, field: string): string | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const fieldValue = (value as Record<string, unknown>)[field];
+  return typeof fieldValue === 'string' ? fieldValue : undefined;
+};
+
+const CONVERSATION_ID_EVENTS = new Set<string>(['conversation_id_set', 'conversation_created']);
+
+/**
+ * Reads an execution's events until the stream ends. An `error` event ends the turn; any
+ * other read error after the request succeeded is a dropped connection, reported as `dropped`.
+ */
+const consumeExecutionStream = async (
+  response: HttpResponse,
+  { signal }: { signal?: AbortSignal }
+): Promise<AgentBuilderExecutionStream> => {
+  const result: AgentBuilderExecutionStream = { eventCount: 0 };
+  try {
+    await lastValueFrom(
+      of(response).pipe(
+        httpResponseIntoObservable<ServerSentEvent>(),
+        tap(({ type, data }) => {
+          result.eventCount += 1;
+          if (CONVERSATION_ID_EVENTS.has(type)) {
+            result.conversationId =
+              readStringField(data, 'conversation_id') ?? result.conversationId;
+          }
+          if (type === 'round_complete') {
+            result.terminal = 'round_complete';
+          }
+        })
+      ),
+      { defaultValue: undefined }
+    );
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error;
+    }
+    if (error instanceof ServerSentEventError) {
+      result.eventCount += 1;
+      result.terminal = 'error';
+      result.error = { code: error.code, message: error.message };
+    } else {
+      result.dropped = true;
+    }
+  }
+  return result;
+};
+
 export function createAgentBuilderClient({
   fetch,
   log,
@@ -151,7 +260,7 @@ export function createAgentBuilderClient({
   fetch: HttpHandler;
   log: ToolingLog;
   connectorId: string;
-}): AgentBuilderClient {
+}): AgentBuilderClient & AgentBuilderExecutionsClient {
   const retryOnFail = <T>(operationName: string, fn: () => Promise<T>): Promise<T> =>
     pRetry(fn, {
       retries: RETRIES,
@@ -304,5 +413,68 @@ export function createAgentBuilderClient({
     });
   };
 
-  return { createConversation, converse, getConversation };
+  // Core's HttpHandler only streams with `asResponse`, handing back the body on the response.
+  const fetchStream = async (path: string, options: HttpFetchOptions) => {
+    const httpResponse = await fetch(path, { ...options, rawResponse: true, asResponse: true });
+    if (!httpResponse.response?.body) {
+      throw new Error(`${path} returned no response body`);
+    }
+    return httpResponse;
+  };
+
+  const startTurn = async ({
+    agentId,
+    input,
+    conversationId,
+    promptResponses,
+    attachments,
+    executionId,
+    executionMode,
+    signal,
+  }: AgentBuilderStartTurnParams): Promise<AgentBuilderExecutionStream> => {
+    const stream = await fetchStream('/api/agent_builder/converse/async', {
+      method: 'POST',
+      version: '2023-10-31',
+      signal,
+      body: JSON.stringify({
+        agent_id: agentId,
+        connector_id: connectorId,
+        execution_id: executionId,
+        ...(promptResponses ? { prompts: promptResponses } : { input }),
+        ...(executionMode ? { _execution_mode: executionMode } : {}),
+        ...(conversationId ? { conversation_id: conversationId } : {}),
+        ...(attachments ? { attachments } : {}),
+      }),
+    });
+    return consumeExecutionStream(stream, { signal });
+  };
+
+  // Replays from the first event: Agent Builder counts stored events, which merge text chunks,
+  // so a count of received events can skip past the end of the turn.
+  const followExecution = async ({
+    executionId,
+    signal,
+  }: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream> => {
+    const stream = await fetchStream(
+      `/internal/agent_builder/executions/${encodeURIComponent(executionId)}/follow`,
+      { method: 'GET', signal }
+    );
+    return consumeExecutionStream(stream, { signal });
+  };
+
+  const abortExecution = async (executionId: string): Promise<void> => {
+    await fetch(`/internal/agent_builder/executions/${encodeURIComponent(executionId)}/abort`, {
+      method: 'POST',
+      query: { wait_for_terminal: true },
+    });
+  };
+
+  return {
+    createConversation,
+    converse,
+    getConversation,
+    startTurn,
+    followExecution,
+    abortExecution,
+  };
 }

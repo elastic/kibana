@@ -173,6 +173,7 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
         { name: 'conclusion_quality', connector_id: 'judge-connector' },
         { name: 'rca_reward', version: '1.0.0', connector_id: 'judge-connector' },
       ],
+      interactionId: 'investigation-exec-1',
     });
     expect(reportOnlineEvalScore).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -198,6 +199,26 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
     );
     expect(reportOnlineEvalScore.mock.calls[0][0].scores[0]).not.toHaveProperty('explanation');
   });
+
+  it.each([
+    ['is missing', undefined],
+    ['is empty', ''],
+    ['is not header-safe', 'investigation-exec-1\r\nX-Injected: 1'],
+  ])(
+    'attributes judge calls to the scoring run when the investigation run %s',
+    async (_, investigationExecutionId) => {
+      const evaluate = jest
+        .fn<ReturnType<EvaluateFn>, Parameters<EvaluateFn>>()
+        .mockResolvedValue([okResult('conclusion_quality')]);
+      const { run } = setup({ evaluate });
+
+      await run({ investigation_execution_id: investigationExecutionId });
+
+      expect(evaluate).toHaveBeenCalledWith(
+        expect.objectContaining({ interactionId: 'scoring-exec-1' })
+      );
+    }
+  );
 
   describe('an alert recovery round', () => {
     const RECOVERY = {

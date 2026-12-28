@@ -90,6 +90,9 @@ export * from './server/constants';
 export * from './server/repositories/workflow_repository';
 
 // Trigger schemas
+export { getQuotaWindow } from './common/quota_window';
+export { buildTriggerQuotaSkipReason } from './common/trigger_quota_skip_reason';
+export type { TriggerQuota, TriggerQuotaUsage } from './spec/schema/triggers/trigger_quota_schema';
 export {
   AlertRuleTriggerSchema,
   ScheduledTriggerSchema,

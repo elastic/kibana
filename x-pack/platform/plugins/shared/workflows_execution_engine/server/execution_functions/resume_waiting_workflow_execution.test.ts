@@ -420,6 +420,30 @@ describe('resumeWaitingWorkflowExecution', () => {
         resumedBy: 'external_resume:step-1',
       });
 
+    it.each(['owner', 'initiator'])(
+      'refuses %s from the execution definition before waking the parked task',
+      async (mode) => {
+        deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+          waitingExecution({
+            workflowDefinition: {
+              name: 'Waiting workflow',
+              enabled: true,
+              version: '1',
+              triggers: [],
+              steps: [],
+              settings: { run_as: mode },
+            },
+          })
+        );
+
+        await expect(resumeExternally()).rejects.toThrow(
+          `Run as ${mode} isn't supported on this path yet.`
+        );
+        expect(deps.internalResumeWorkflowExecution).not.toHaveBeenCalled();
+        expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+      }
+    );
+
     it('stores the response and hands it off in one call, as before', async () => {
       await expect(resumeExternally()).resolves.toEqual({ resumedBy: 'external_resume:step-1' });
 
