@@ -11,7 +11,10 @@ import { HuntIocType, isHuntEligibleIoc } from '@kbn/alertzero-common';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { buildHuntSpaceFilterTerms } from './space_filter';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
-import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  technologyGateSkipExpiredBefore,
+} from './technology_gate_version';
 import { readReportTechnologies } from './report_technologies';
 import type { ReportTechnologies } from './report_technologies';
 
@@ -356,13 +359,16 @@ export const loadReportHuntContext = async ({
   const pending = (Array.isArray(ledger?.pending_technique_ids) ? ledger.pending_technique_ids : [])
     .filter(isHuntTechnique)
     .slice(0, MAX_HUNT_TECHNIQUE_IDS);
-  // A skip stamp from an older gate version says nothing about this one, so it is not a hunt.
+  // A skip stamp from an older gate version, or one that has expired, says nothing about the
+  // environment now, so it is not a hunt.
   const staleSkip =
     ledger?.last_hunt_status === 'not_applicable' &&
-    !(
+    (!(
       typeof ledger.hunt_skip_version === 'number' &&
       ledger.hunt_skip_version >= CURRENT_TECHNOLOGY_GATE_VERSION
-    );
+    ) ||
+      (typeof ledger.last_hunted_at === 'string' &&
+        ledger.last_hunted_at < technologyGateSkipExpiredBefore()));
   const huntedBefore =
     ledger !== undefined &&
     ((typeof ledger.last_hunted_at === 'string' && !staleSkip) ||

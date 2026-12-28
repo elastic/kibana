@@ -9,7 +9,6 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { HuntModels } from './types';
-import { huntCoordinator } from './hunt_coordinator';
 import { evaluateTechnologyGate } from './common/evaluate_technology_gate';
 
 jest.mock('./common/resolve_index_scope', () => ({ resolveHuntScope: jest.fn() }));
@@ -24,15 +23,6 @@ jest.mock('./common/load_report_context', () => ({
 jest.mock('./tier1/hunt_for_threat', () => ({
   ...jest.requireActual('./tier1/hunt_for_threat'),
   huntForThreat: jest.fn(),
-}));
-jest.mock('./tier2/hunt_behavior', () => ({
-  huntBehavior: jest.fn().mockResolvedValue({
-    status: 'no_behaviors_found',
-    behaviors: [],
-    indexed_behaviors: [],
-    has_hit: false,
-    next_step: 'Lower threshold.',
-  }),
 }));
 
 const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
@@ -223,7 +213,7 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-describe('the technology gate route and the coordinator agree on whether to skip', () => {
+describe('the technology gate decides whether to skip', () => {
   beforeEach(() => {
     mockScope.mockReset();
     mockReport.mockReset();
@@ -240,19 +230,6 @@ describe('the technology gate route and the coordinator agree on whether to skip
     mockT1.mockResolvedValue(tier1Searched(scenario.tier1));
     modelAnswers(scenario.model?.status ?? 'empty', scenario.model?.emptyAnswer ?? 'named_nothing');
 
-    const coordinator = await huntCoordinator(
-      { esClient, reportsEsClient: esClient },
-      models,
-      logger,
-      {
-        spaceId: 'default',
-        indexPatterns: INDEX_PATTERNS,
-        trigger,
-        run_id: 'run-parity',
-        report_id: 'report-1',
-        tier2_when: tier2When,
-      }
-    );
     const gate = await evaluateTechnologyGate(
       {
         esClient,
@@ -267,32 +244,7 @@ describe('the technology gate route and the coordinator agree on whether to skip
       { signal: new AbortController().signal }
     );
 
-    const coordinatorSkips = coordinator.tier2_skipped_reason === 'no_data_for_technology';
-    expect({ coordinatorSkips, gateSkips: gate.outcome === 'no_data' }).toEqual({
-      coordinatorSkips: scenario.skips,
-      gateSkips: scenario.skips,
-    });
-  });
-});
-
-describe('the coordinator with the technology check turned off', () => {
-  it('hunts a report it would otherwise skip', async () => {
-    mockScope.mockResolvedValue(scopeOf());
-    mockReport.mockResolvedValue(reportOf());
-    mockT1.mockResolvedValue(tier1Searched());
-    modelAnswers('empty', 'named_nothing');
-    const run = (technologyGateEnabled?: boolean) =>
-      huntCoordinator({ esClient, reportsEsClient: esClient }, allTiers, logger, {
-        spaceId: 'default',
-        indexPatterns: INDEX_PATTERNS,
-        trigger: 'scheduled',
-        run_id: 'run-switch',
-        report_id: 'report-1',
-        technologyGateEnabled,
-      });
-
-    expect((await run(true)).tier2_skipped_reason).toBe('no_data_for_technology');
-    expect((await run(false)).tier2_skipped_reason).not.toBe('no_data_for_technology');
+    expect(gate.outcome === 'no_data').toBe(scenario.skips);
   });
 });
 

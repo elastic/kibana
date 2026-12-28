@@ -9,7 +9,10 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { HuntCompleteness, HuntIncompleteReason } from '@kbn/alertzero-common';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
-import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  technologyGateSkipExpiredBefore,
+} from './technology_gate_version';
 
 export type LastHuntStatus = 'hit' | 'clean' | 'incomplete';
 
@@ -120,8 +123,9 @@ export const deriveLastHuntStatus = ({
  * A third mode, `params.not_applicable`, is the technology gate's skip stamp. It writes
  * `not_applicable`, the `hunt_skip_*` fields and a settled ledger, and changes nothing on an
  * element that already carries a stamp or any hunt work, except a skip from an older gate version
- * (`staleSkip`), which it overwrites. A real hunt treats any skip stamp as unsettled, so a re-hunt of one (an older gate version, or the setting turned off) is bounded by the retry count like a first hunt. A real hunt that stamps
- * clears the skip fields.
+ * or an expired one (`staleSkip`), which it overwrites. A real hunt treats any skip stamp as
+ * unsettled, so a re-hunt of one is bounded by the retry count like a first hunt. A real hunt that
+ * stamps clears the skip fields.
  */
 const EVIDENCE_SCRIPT = `
 if (!(ctx._source.evidence instanceof List)) { ctx._source.evidence = new ArrayList(); }
@@ -139,7 +143,7 @@ if (targets.isEmpty()) {
 }
 boolean wrote = false;
 for (def el : targets) {
-  boolean staleSkip = el.last_hunt_status == 'not_applicable' && (el.hunt_skip_version == null || ((Number) el.hunt_skip_version).intValue() < params.current_gate_version);
+  boolean staleSkip = el.last_hunt_status == 'not_applicable' && (el.hunt_skip_version == null || ((Number) el.hunt_skip_version).intValue() < params.current_gate_version || (el.last_hunted_at != null && ((String) el.last_hunted_at).compareTo(params.skip_expired_before) < 0));
   if (params.not_applicable) {
     boolean hunted = (el.last_hunted_at != null && !staleSkip) || el.coverage_pending == true
       || (el.hunted_technique_ids instanceof List && !el.hunted_technique_ids.isEmpty())
@@ -251,11 +255,6 @@ export interface WriteHuntEvidenceParams {
    * settled is left as it was.
    */
   gaveUp?: boolean;
-  /**
-   * The coordinator's `technology_gate_skip_detail`. A run with no hit is then written as the
-   * technology gate's skip stamp, not as `incomplete`, unless the report already has hunt work.
-   */
-  technologyGateSkipDetail?: string;
 }
 
 /** What a give-up records whatever else the caller sent: an attempt, with no result. */
@@ -333,17 +332,7 @@ export const writeHuntEvidence = async (
     replayedWholeReport = false,
     retryableReasons,
     gaveUp = false,
-    technologyGateSkipDetail,
   }: WriteHuntEvidenceParams = params.gaveUp ? { ...params, ...GAVE_UP_RUN } : params;
-  if (technologyGateSkipDetail && !gaveUp && !hasConfirmedHit) {
-    const { recorded } = await writeTechnologyGateStamp(
-      esClient,
-      { spaceId, reportId, runId, skipDetail: technologyGateSkipDetail },
-      logger
-    );
-    // The skip stamp declines a report with earlier hunt work, which the run below still settles.
-    if (recorded) return { settledByCap: false, keptHit: false, recorded };
-  }
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a
@@ -389,6 +378,7 @@ export const writeHuntEvidence = async (
         max_ids: MAX_HUNT_TECHNIQUE_IDS,
         max_retries: MAX_HUNT_RETRY_ATTEMPTS,
         ...NOT_A_GATE_STAMP,
+        skip_expired_before: technologyGateSkipExpiredBefore(),
       },
     },
   });
@@ -463,6 +453,7 @@ export const writeTechnologyGateStamp = async (
         max_retries: MAX_HUNT_RETRY_ATTEMPTS,
         not_applicable: true,
         current_gate_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        skip_expired_before: technologyGateSkipExpiredBefore(),
         skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
         skip_detail: skipDetail.slice(0, MAX_SKIP_DETAIL_LENGTH),
         skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,

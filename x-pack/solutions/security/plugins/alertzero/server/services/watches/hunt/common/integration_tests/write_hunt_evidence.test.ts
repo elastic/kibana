@@ -985,6 +985,12 @@ describe('writeHuntEvidence against Elasticsearch', () => {
         logger
       );
 
+    const currentSkip = (): StoredElement => ({
+      ...olderSkip(),
+      last_hunted_at: new Date().toISOString(),
+      hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+    });
+
     const olderSkip = (): StoredElement => ({
       space_id: SPACE,
       last_hunted_at: '2026-01-01T00:00:00.000Z',
@@ -1116,10 +1122,26 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       );
     });
 
-    it('does not overwrite a stamp from the current gate version', async () => {
+    it('is overwritten by a restamp once the skip has expired', async () => {
       const reportId = await newReport([
-        { ...olderSkip(), hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION },
+        {
+          ...currentSkip(),
+          last_hunted_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+        },
       ]);
+
+      expect(await stamp(reportId, 'recheck-run')).toEqual({ recorded: true });
+
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          last_hunt_run_id: 'recheck-run',
+          hunt_skip_detail: 'Siemens APE1808: nothing matched',
+        })
+      );
+    });
+
+    it('does not overwrite a stamp from the current gate version', async () => {
+      const reportId = await newReport([currentSkip()]);
 
       expect(await stamp(reportId, 'again')).toEqual({ recorded: false });
 
@@ -1127,9 +1149,7 @@ describe('writeHuntEvidence against Elasticsearch', () => {
     });
 
     it('lets a real re-hunt of a current skip stamp retire as incomplete, clearing the gate record', async () => {
-      const reportId = await newReport([
-        { ...olderSkip(), hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION },
-      ]);
+      const reportId = await newReport([currentSkip()]);
       const retryable = (runId: string) => ({
         runId,
         hasConfirmedHit: false,
@@ -1149,9 +1169,7 @@ describe('writeHuntEvidence against Elasticsearch', () => {
     });
 
     it('lets a re-hunt of a current skip stamp give up and retire as incomplete, so it stops being picked', async () => {
-      const reportId = await newReport([
-        { ...olderSkip(), hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION },
-      ]);
+      const reportId = await newReport([currentSkip()]);
       const gaveUp = (runId: string) => ({
         runId,
         hasConfirmedHit: false,

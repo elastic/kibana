@@ -13,7 +13,10 @@ import { buildCandidateQuery } from './build_candidate_query';
 import { NOTHING_TO_HUNT_FILTER } from './nothing_to_hunt_filter';
 import { buildHuntInvestigationConversationId } from './hunt_investigation_id';
 import { buildHuntSpaceFilterTerms } from './space_filter';
-import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  TECHNOLOGY_GATE_SKIP_TTL_DAYS,
+} from './technology_gate_version';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 
 const logger = loggingSystemMock.createLogger();
@@ -312,10 +315,12 @@ describe('buildCandidateQuery', () => {
     const anySkipStamp = { term: { 'evidence.last_hunt_status': 'not_applicable' } };
     const staleSkipStamp = {
       bool: {
-        filter: [
-          anySkipStamp,
+        filter: [anySkipStamp],
+        should: [
           { range: { 'evidence.hunt_skip_version': { lt: CURRENT_TECHNOLOGY_GATE_VERSION } } },
+          { range: { 'evidence.last_hunted_at': { lt: `now-${TECHNOLOGY_GATE_SKIP_TTL_DAYS}d` } } },
         ],
+        minimum_should_match: 1,
       },
     };
 

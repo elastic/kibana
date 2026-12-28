@@ -7,6 +7,6 @@
 
 const CHECKED_SEPARATOR = '. Checked: ';
 
-/** The detail of a `no_data_for_technology` gap: the technology, then what was checked. */
+/** The detail of a technology gate skip stamp: the technology, then what was checked. */
 export const buildNoDataGapDetail = (technology: string, checked: readonly string[]): string =>
   `${technology}${CHECKED_SEPARATOR}${checked.join('; ')}.`;

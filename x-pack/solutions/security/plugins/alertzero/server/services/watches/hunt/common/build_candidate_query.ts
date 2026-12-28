@@ -12,7 +12,10 @@ import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { buildHuntSpaceFilterTerms } from './space_filter';
 import { buildHuntInvestigationConversationId } from './hunt_investigation_id';
 import { MIN_HUNT_RELEVANCE, NOTHING_TO_HUNT_FILTER } from './nothing_to_hunt_filter';
-import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  TECHNOLOGY_GATE_SKIP_TTL_DAYS,
+} from './technology_gate_version';
 
 export interface CandidateQueryParams {
   trigger: 'manual' | 'scheduled';
@@ -141,13 +144,14 @@ const buildScheduledClauses = (
                   ],
                   must_not: [
                     { term: { 'evidence.coverage_pending': true } },
-                    // A skip stamp is not a hunt when the setting is off, or when an older gate
-                    // version wrote it: the report is hunted, or the gate decides again.
+                    // A skip stamp is not a hunt when the setting is off, when an older gate
+                    // version wrote it, or when it has expired: the report is hunted, or the gate
+                    // decides again.
                     technologyGateEnabled
                       ? {
                           bool: {
-                            filter: [
-                              skipStamp,
+                            filter: [skipStamp],
+                            should: [
                               {
                                 range: {
                                   'evidence.hunt_skip_version': {
@@ -155,7 +159,15 @@ const buildScheduledClauses = (
                                   },
                                 },
                               },
+                              {
+                                range: {
+                                  'evidence.last_hunted_at': {
+                                    lt: `now-${TECHNOLOGY_GATE_SKIP_TTL_DAYS}d`,
+                                  },
+                                },
+                              },
                             ],
+                            minimum_should_match: 1,
                           },
                         }
                       : skipStamp,

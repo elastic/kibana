@@ -158,6 +158,20 @@ describe('buildCandidateQuery against Elasticsearch', () => {
       ],
     },
     {
+      id: 'skipped-expired',
+      title: 'KEV-shaped, skipped by the current gate too long ago',
+      method: 'kev',
+      relevance: 0.5,
+      evidence: [
+        {
+          space_id: SPACE,
+          last_hunted_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+          last_hunt_status: 'not_applicable',
+          hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        },
+      ],
+    },
+    {
       id: 'skipped-older-gate',
       title: 'KEV-shaped, skipped by an older gate',
       method: 'kev',
@@ -288,9 +302,10 @@ describe('buildCandidateQuery against Elasticsearch', () => {
           'no-relevance',
           'hunted-and-pending',
           'skipped-older-gate',
+          'skipped-expired',
         ].sort()
       );
-      expect(result.total).toBe(8);
+      expect(result.total).toBe(9);
     });
 
     it('does not hold back a report enrich read only in part', async () => {
@@ -323,6 +338,11 @@ describe('buildCandidateQuery against Elasticsearch', () => {
     it('selects again a report an older gate skipped', async () => {
       const { result } = await sweep();
       expect(result.ids).toContain('skipped-older-gate');
+    });
+
+    it('selects again a report the current gate skipped too long ago', async () => {
+      const { result } = await sweep();
+      expect(result.ids).toContain('skipped-expired');
     });
 
     it('keeps hunt-once for a hunted report that is not pending', async () => {

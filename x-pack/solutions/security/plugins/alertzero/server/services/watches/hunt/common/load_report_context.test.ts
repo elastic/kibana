@@ -8,7 +8,10 @@
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loadReportHuntContext } from './load_report_context';
-import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  TECHNOLOGY_GATE_SKIP_TTL_DAYS,
+} from './technology_gate_version';
 
 const respond = (hits: unknown[]): SearchResponse<unknown, unknown> =>
   ({
@@ -1088,13 +1091,29 @@ describe('loadReportHuntContext', () => {
         withEvidence([
           {
             space_id: 'hunt-a',
-            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            last_hunted_at: new Date().toISOString(),
             last_hunt_status: 'not_applicable',
             hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
           },
         ])
       );
       expect((await load())?.hunted_before).toBe(true);
+    });
+
+    it('is false from a skip stamp that has expired, so the report is gated again', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-a',
+            last_hunted_at: new Date(
+              Date.now() - (TECHNOLOGY_GATE_SKIP_TTL_DAYS + 1) * 24 * 60 * 60 * 1000
+            ).toISOString(),
+            last_hunt_status: 'not_applicable',
+            hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(false);
     });
 
     it('is false from a skip stamp an older gate wrote, so the report is gated again', async () => {
