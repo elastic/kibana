@@ -11,7 +11,7 @@ import {
   triageMatchFpDecisionsPublicStepDefinition,
   triageRevokeFpDecisionPublicStepDefinition,
   triageStoreFpDecisionsPublicStepDefinition,
-} from './triage_decision_steps';
+} from '../workers/alert_triage/triage_decision_steps';
 import {
   triageGroupFpCandidatesPublicStepDefinition,
   triageHeadroomPublicStepDefinition,
@@ -20,7 +20,7 @@ import {
   triagePlanSweepPublicStepDefinition,
   triageRetagProposalAlertsPublicStepDefinition,
   triageTagPatternKeysPublicStepDefinition,
-} from './alert_triage_steps';
+} from '../workers/alert_triage/alert_triage_steps';
 import { resolveProposalsPublicStepDefinition } from './resolve_proposals_step';
 import { summarizeInvestigationPublicStepDefinition } from './summarize_investigation_step';
 import { packageReportPublicStepDefinition } from './package_report_step';

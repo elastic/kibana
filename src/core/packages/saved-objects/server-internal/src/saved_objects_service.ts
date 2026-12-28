@@ -53,6 +53,7 @@ import {
 import {
   SavedObjectsClient,
   SavedObjectsClientProvider,
+  createFailClosedOlsExtension,
 } from '@kbn/core-saved-objects-api-server-internal';
 import { KibanaMigrator } from '@kbn/core-saved-objects-migration-server-internal';
 import { SavedObjectsRepository } from '@kbn/core-saved-objects-api-server-internal';
@@ -376,7 +377,11 @@ export class SavedObjectsService implements CoreService<
         createRepository(
           client.asScoped(req).asCurrentUser,
           includedHiddenTypes,
-          extensions,
+          // Extensions without OLS would check Kibana privileges but no ACLs, so the repository gets
+          // the fail-closed OLS extension. Without extensions, it is a system path with none.
+          extensions && !extensions.olsExtension
+            ? { ...extensions, olsExtension: createFailClosedOlsExtension(this.typeRegistry) }
+            : extensions,
           req.serverTiming
         ),
     };

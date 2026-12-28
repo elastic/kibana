@@ -23042,6 +23042,10 @@
               }
             ]
           },
+          "param_any_value": {
+            "default": "__ANY__",
+            "type": "string"
+          },
           "time_zone": {
             "type": "string"
           },

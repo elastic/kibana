@@ -18,7 +18,11 @@ import {
 } from '../common/feature';
 import { SAVED_VIEW_TYPE } from '../common/saved_views';
 import { ALL_SESSIONS_INDEX_PATTERN } from '../common/sessions';
-import { SESSIONS_SETTINGS_SO_TYPE, SETTINGS_SO_TYPE } from './saved_objects';
+import {
+  APPLICATION_SETTINGS_SO_TYPE,
+  SESSIONS_SETTINGS_SO_TYPE,
+  SETTINGS_SO_TYPE,
+} from './saved_objects';
 
 /** The saved object type of the share plugin's short URLs. */
 const SHORT_URL_TYPE = 'url';
@@ -44,8 +48,8 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
         // Saving, updating and deleting the views of the space. Its settings are changed through
         // the sub-feature privilege that `all` includes.
         savedObject: {
-          all: [SAVED_VIEW_TYPE],
-          read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE],
+          all: [SAVED_VIEW_TYPE, APPLICATION_SETTINGS_SO_TYPE],
+          read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE, APPLICATION_SETTINGS_SO_TYPE],
         },
       },
       read: {
@@ -53,7 +57,10 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
         api: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
         ui: [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show],
         // Applying the views of the space and reading its settings, not changing them.
-        savedObject: { all: [], read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE] },
+        savedObject: {
+          all: [],
+          read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE, APPLICATION_SETTINGS_SO_TYPE],
+        },
       },
     },
     subFeatures: [

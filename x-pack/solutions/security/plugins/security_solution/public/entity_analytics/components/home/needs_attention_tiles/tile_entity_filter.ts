@@ -6,7 +6,7 @@
  */
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import { toList } from '../entities_grid/queries/esql';
+import { toList } from '../entities_grid/queries/esql_fragments';
 import type { RowsMode } from '../entities_grid/common';
 
 /** Cap tile → table IN-list size; ES|QL IN lists and ES terms queries both have practical limits. */

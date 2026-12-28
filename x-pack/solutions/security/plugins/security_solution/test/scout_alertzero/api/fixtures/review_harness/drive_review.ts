@@ -12,7 +12,7 @@ import {
   type ListProposalsResponse,
   type Proposal,
 } from '@kbn/proposals-common';
-import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { isTerminalStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import { pollFor, spaceUrl } from '../helpers';
 import { waitForExecution } from '../workflow_runs';
 import {
@@ -22,7 +22,12 @@ import {
   type PollHook,
   type SpaceArgs,
 } from './api';
-import { waitForInvestigation, waitForReviewExecution } from './executions';
+import {
+  cancelExecution,
+  getExecution,
+  waitForInvestigation,
+  waitForReviewExecution,
+} from './executions';
 
 /**
  * A proposal the review stops at for the analyst's decision: `entry_proposal` (manual mode only,
@@ -31,7 +36,8 @@ import { waitForInvestigation, waitForReviewExecution } from './executions';
  */
 export type ReviewGate = 'entry_proposal' | 'tuning_proposal' | 'coverage_proposal';
 
-export type ReviewAction = 'approve' | 'dismiss';
+/** `cancel` is no decision: it cancels the gate's own run, so the gate fails. */
+export type ReviewAction = 'approve' | 'dismiss' | 'cancel';
 
 /** The analyst's decision at one gate. */
 export interface GateDecision {
@@ -46,41 +52,84 @@ export interface GateDecision {
 const isAtGate = (gate: ReviewGate, { title }: Proposal, entryProposalTitle: string): boolean =>
   gate === 'entry_proposal' ? title === entryProposalTitle : title !== entryProposalTitle;
 
-/** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
-export const waitForGateProposal = ({
+/** The proposals of the investigation, or undefined while the route answers a transient status. */
+const fetchProposals = async ({
   apiClient,
   headers,
   spaceId,
+  conversationId,
+  status,
+}: SpaceArgs & { conversationId: string; status?: Proposal['status'] }): Promise<
+  Proposal[] | undefined
+> => {
+  const statusFilter = status ? `&status=${status}` : '';
+  const listed = await apiClient.get<ListProposalsResponse>(
+    spaceUrl(
+      `${PROPOSALS_INTERNAL_URL}?conversationId=${encodeURIComponent(
+        conversationId
+      )}${statusFilter}`,
+      spaceId
+    ),
+    { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
+  );
+  if (isTransientStatus(listed.statusCode)) {
+    return undefined;
+  }
+  expectStatus('List the proposals', listed);
+  return listed.body.proposals;
+};
+
+/** Lists every proposal of the investigation. Reading one whose gate run has ended settles it. */
+export const listProposals = (
+  args: SpaceArgs & { conversationId: string; timeoutMs: number }
+): Promise<Proposal[]> =>
+  pollFor(`the proposals of conversation ${args.conversationId}`, () => fetchProposals(args), {
+    timeoutMs: args.timeoutMs,
+  });
+
+/** Waits for the review to raise its proposal at `gate`, and returns it. Fails once the review ended. */
+export const waitForGateProposal = ({
+  executionId,
+  reviewHeaders,
   conversationId,
   gate,
   entryProposalTitle,
   timeoutMs,
   onPoll,
+  ...space
 }: SpaceArgs & {
+  /** The review's run. */
+  executionId: string;
+  /** Who reads the review, when not the user that lists the proposals. */
+  reviewHeaders?: Record<string, string>;
   conversationId: string;
   gate: ReviewGate;
   entryProposalTitle: string;
   timeoutMs: number;
   onPoll?: PollHook;
-}): Promise<string> =>
+}): Promise<Proposal> =>
   pollFor(
     `the ${gate} in conversation ${conversationId}`,
     async () => {
-      const listed = await apiClient.get<ListProposalsResponse>(
-        spaceUrl(
-          `${PROPOSALS_INTERNAL_URL}?conversationId=${encodeURIComponent(
-            conversationId
-          )}&status=pending`,
-          spaceId
-        ),
-        { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
-      );
-      if (isTransientStatus(listed.statusCode)) {
-        return undefined;
+      const pending = await fetchProposals({ ...space, conversationId, status: 'pending' });
+      const proposal = pending?.find((listed) => isAtGate(gate, listed, entryProposalTitle));
+      if (proposal) {
+        return proposal;
       }
-      expectStatus('List the pending proposals', listed);
-      return listed.body.proposals.find((proposal) => isAtGate(gate, proposal, entryProposalTitle))
-        ?.id;
+      // An ended review raises no more proposals: fail with its error rather than time out.
+      const review = await getExecution({
+        ...space,
+        headers: reviewHeaders ?? space.headers,
+        executionId,
+      });
+      if (review && isTerminalStatus(review.status)) {
+        throw new Error(
+          `Review ${executionId} ended ${review.status} before the ${gate}: ${JSON.stringify(
+            review.error
+          )}`
+        );
+      }
+      return undefined;
     },
     { timeoutMs, onPoll }
   );
@@ -96,7 +145,7 @@ const decideOnceParked = async ({
   onPoll,
 }: SpaceArgs & {
   proposalId: string;
-  action: ReviewAction;
+  action: Exclude<ReviewAction, 'cancel'>;
   timeoutMs: number;
   onPoll?: PollHook;
 }): Promise<void> => {
@@ -151,6 +200,7 @@ export const driveReview = async ({
   headers,
   spaceId,
   workflowId,
+  sweepWorkflowId,
   entryProposalTitle,
   decisionHeaders = headers,
   decisions,
@@ -162,6 +212,8 @@ export const driveReview = async ({
 }: SpaceArgs & {
   /** The review workflow the worker starts. */
   workflowId: string;
+  /** The sweep workflow the worker starts, which starts the review. */
+  sweepWorkflowId: string;
   /** The title the review gives its entry proposal. */
   entryProposalTitle: string;
   /** Who lists and decides the proposals, when not the user that reads the review. */
@@ -183,6 +235,7 @@ export const driveReview = async ({
   const executionId = await waitForReviewExecution({
     ...space,
     workflowId,
+    sweepWorkflowId,
     timeoutMs: stepTimeoutMs,
     onPoll,
   });
@@ -196,9 +249,11 @@ export const driveReview = async ({
   for (const { gate, action } of decisions) {
     // Both waits share the decision's budget.
     const deadline = Date.now() + decisionTimeoutMs;
-    const proposalId = await waitForGateProposal({
+    const proposal = await waitForGateProposal({
       ...space,
       headers: decisionHeaders,
+      executionId,
+      reviewHeaders: headers,
       conversationId,
       gate,
       entryProposalTitle,
@@ -206,14 +261,22 @@ export const driveReview = async ({
       onPoll,
     });
     await beforeDecision?.(gate);
-    await decideOnceParked({
-      ...space,
-      headers: decisionHeaders,
-      proposalId,
-      action,
-      timeoutMs: deadline - Date.now(),
-      onPoll,
-    });
+    if (action === 'cancel') {
+      if (!proposal.workflowExecutionId) {
+        throw new Error(`The ${gate} has no gate run to cancel`);
+      }
+      // As an admin: the analyst decides proposals but does not manage workflow runs.
+      await cancelExecution({ ...space, executionId: proposal.workflowExecutionId });
+    } else {
+      await decideOnceParked({
+        ...space,
+        headers: decisionHeaders,
+        proposalId: proposal.id,
+        action,
+        timeoutMs: deadline - Date.now(),
+        onPoll,
+      });
+    }
   }
   return waitForExecution(apiClient, headers, executionId, stepTimeoutMs, spaceId);
 };

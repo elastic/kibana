@@ -1,5 +1,5 @@
 {
-  "sha1": "ad27d534983c6d9a8f4183b5657b1219d8fe559e",
+  "sha1": "2b476f8824c0a4c73477cea6dfb23286b06e1cad",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1925,8 +1925,8 @@
       }
     },
     {
-      "id": "255f47105e596af-72a6ec06eda2460",
-      "title": "Create external source API should return 400 for routing tags on a signal external source",
+      "id": "255f47105e596af-accfc414da80744",
+      "title": "Create external source API should return 400 for an id that starts with an underscore",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1941,6 +1941,22 @@
       }
     },
     {
+      "id": "255f47105e596af-72a6ec06eda2460",
+      "title": "Create external source API should return 400 for routing tags on a signal external source",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/create_external_source.spec.ts",
+        "line": 129,
+        "column": 38
+      }
+    },
+    {
       "id": "255f47105e596af-c5b4efa39652b74",
       "title": "Create external source API space: should create the external source and its connector in the non-default space in the URL",
       "expectedStatus": "passed",
@@ -1952,8 +1968,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/create_external_source.spec.ts",
-        "line": 129,
-        "column": 22
+        "line": 140,
+        "column": 77
       }
     },
     {
@@ -1968,8 +1984,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/create_external_source.spec.ts",
-        "line": 161,
-        "column": 4
+        "line": 168,
+        "column": 14
       }
     },
     {
@@ -1984,8 +2000,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/create_external_source.spec.ts",
-        "line": 172,
-        "column": 62
+        "line": 182,
+        "column": 17
       }
     },
     {
@@ -2000,8 +2016,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/create_external_source.spec.ts",
-        "line": 184,
-        "column": 15
+        "line": 192,
+        "column": 20
       }
     },
     {
@@ -3350,6 +3366,38 @@
       }
     },
     {
+      "id": "9ea11e312ab64a2-8d315e78082310c",
+      "title": "List external source types API should report every external source type as available with the default license and config",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_external_source_types.spec.ts",
+        "line": 17,
+        "column": 17
+      }
+    },
+    {
+      "id": "9ea11e312ab64a2-c3d45fcf8204dba",
+      "title": "List external source types API authorization: should return 403 for a user without alerting_v2 privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_external_source_types.spec.ts",
+        "line": 38,
+        "column": 15
+      }
+    },
+    {
       "id": "03aab53e459709f-8d70b0066d1db39",
       "title": "List external sources API should return the supported external sources in the current space with default pagination",
       "expectedStatus": "passed",
@@ -4351,8 +4399,8 @@
       }
     },
     {
-      "id": "f824799b9714a5e-904bc1ee9ff9b28",
-      "title": "Upsert external source API space: should create the external source and its connector in the non-default space in the URL",
+      "id": "f824799b9714a5e-3553e4d303bed15",
+      "title": "Upsert external source API should return 400 for an id that starts with an underscore",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -4367,6 +4415,22 @@
       }
     },
     {
+      "id": "f824799b9714a5e-904bc1ee9ff9b28",
+      "title": "Upsert external source API space: should create the external source and its connector in the non-default space in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 144,
+        "column": 16
+      }
+    },
+    {
       "id": "f824799b9714a5e-e0948bc41d8a2c9",
       "title": "Upsert external source API authorization: should return 403 for a user with read-only alerts privileges",
       "expectedStatus": "passed",
@@ -4378,8 +4442,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
-        "line": 167,
-        "column": 20
+        "line": 174,
+        "column": 30
       }
     },
     {
@@ -4394,8 +4458,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
-        "line": 176,
-        "column": 11
+        "line": 184,
+        "column": 28
       }
     },
     {
@@ -4410,7 +4474,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
-        "line": 190,
+        "line": 198,
         "column": 16
       }
     },
@@ -4426,8 +4490,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
-        "line": 206,
-        "column": 18
+        "line": 213,
+        "column": 47
       }
     },
     {

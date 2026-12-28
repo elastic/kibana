@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import type { TopPage } from '../../../../../common/types/usage';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
@@ -53,6 +53,8 @@ jest.mock('@elastic/eui', () => ({
 
 const NO_SIGNALS = {
   routeChanges: 0,
+  apdex: null,
+  apdexSamples: 0,
   lcpP75Ms: null,
   inpP75Ms: null,
   clsP75: null,
@@ -68,6 +70,8 @@ const routePage = (overrides: Partial<TopPage> = {}): TopPage => ({
   pageLoads: 148,
   routeChanges: 60,
   loadTimeP75Ms: 2080,
+  apdex: 0.9,
+  apdexSamples: 148,
   lcpP75Ms: 2100,
   inpP75Ms: 260,
   clsP75: 0.31,
@@ -139,6 +143,84 @@ describe('TopPagesPanel', () => {
       'poor'
     );
     expect(screen.getByText('12')).toBeInTheDocument();
+  });
+
+  describe('Apdex', () => {
+    const SCORED: TopPage[] = [
+      {
+        url: '/checkout',
+        pageLoads: 300,
+        loadTimeP75Ms: 2000,
+        ...NO_SIGNALS,
+        apdex: 0.8,
+        apdexSamples: 300,
+      },
+      {
+        url: '/cart',
+        pageLoads: 200,
+        loadTimeP75Ms: 5000,
+        ...NO_SIGNALS,
+        apdex: 0.35,
+        apdexSamples: 200,
+      },
+      { url: '/search', pageLoads: 100, loadTimeP75Ms: null, ...NO_SIGNALS, apdex: null },
+      {
+        url: '/home',
+        pageLoads: 50,
+        loadTimeP75Ms: 1000,
+        ...NO_SIGNALS,
+        apdex: 0.95,
+        apdexSamples: 50,
+      },
+    ];
+
+    const pageOrder = () => {
+      return screen
+        .getAllByTestId('digitalExperienceOverviewTopPageFilter')
+        .map((link) => link.textContent);
+    };
+
+    it('shows the Apdex of each page with two decimals, and "—" without one, with its explanation in the header', async () => {
+      renderPanel(SCORED);
+
+      const header = screen.getByRole('columnheader', { name: /Apdex/ });
+      fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+      expect(await screen.findByTestId('digitalExperienceApdexExplanation')).toHaveTextContent(
+        'Satisfied: load time up to'
+      );
+      expect(
+        screen.getAllByTestId('digitalExperienceTopPageApdex').map((cell) => cell.textContent)
+      ).toEqual(['0.80', '0.35', '0.95']);
+      expect(
+        screen
+          .getAllByTestId('digitalExperienceTopPageApdex')
+          .map((cell) => cell.getAttribute('data-rating'))
+      ).toEqual(['fair', 'poor', 'good']);
+      expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    });
+
+    it('keeps the pages as given until the column is sorted', () => {
+      renderPanel(SCORED);
+
+      expect(pageOrder()).toEqual(['/checkout', '/cart', '/search', '/home']);
+    });
+
+    it('puts the lowest-scoring page first when sorted ascending, and pages without a score last', () => {
+      renderPanel(SCORED);
+
+      fireEvent.click(screen.getByRole('button', { name: /Apdex/ }));
+
+      expect(pageOrder()).toEqual(['/cart', '/checkout', '/home', '/search']);
+    });
+
+    it('keeps the pages without a score last when sorted descending', () => {
+      renderPanel(SCORED);
+
+      fireEvent.click(screen.getByRole('button', { name: /Apdex/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Apdex/ }));
+
+      expect(pageOrder()).toEqual(['/home', '/checkout', '/cart', '/search']);
+    });
   });
 
   it('leaves the vitals and errors empty for a page without them, e.g. without a route', () => {

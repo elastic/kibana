@@ -61,6 +61,7 @@ describe('WorkflowsPlugin', () => {
       available: true,
       library: { ttlMs: 600_000 },
       forms: { enabled: false },
+      runAsModes: { enabled: true },
     });
 
     const plugin = new WorkflowsPlugin(initializerContext);
@@ -83,6 +84,7 @@ describe('WorkflowsPlugin', () => {
       encryptedSavedObjects: encryptedSavedObjectsMock.createStart(),
     });
 
+    expect(MockedWorkflowsService.mock.calls[0][5]).toBe(true);
     expect(start).toEqual({});
     expect(cleanupUnregisteredOrphans).toHaveBeenCalled();
     expect(setStopping).toHaveBeenCalledWith(false);
@@ -101,6 +103,7 @@ describe('WorkflowsPlugin', () => {
         available: true,
         library: { ttlMs: 600_000 },
         forms: { enabled: formsEnabled },
+        runAsModes: { enabled: false },
       });
       const coreSetup = coreMock.createSetup();
       const encryptedSavedObjects = encryptedSavedObjectsMock.createSetup();
@@ -126,6 +129,7 @@ describe('WorkflowsPlugin', () => {
       available: true,
       library: { ttlMs: 600_000 },
       forms: { enabled: false },
+      runAsModes: { enabled: false },
     });
 
     const plugin = new WorkflowsPlugin(initializerContext);
@@ -159,6 +163,7 @@ describe('WorkflowsPlugin', () => {
       available: true,
       library: { ttlMs: 600_000 },
       forms: { enabled: false },
+      runAsModes: { enabled: false },
     });
     const plugin = new WorkflowsPlugin(initializerContext);
     const coreSetup = coreMock.createSetup();
@@ -216,6 +221,7 @@ describe('WorkflowsPlugin', () => {
         available: true,
         library: { ttlMs: 600_000 },
         forms: { enabled: false },
+        runAsModes: { enabled: false },
       })
     );
 
@@ -246,6 +252,7 @@ describe('WorkflowsPlugin', () => {
         available: true,
         library: { ttlMs: 600_000 },
         forms: { enabled: false },
+        runAsModes: { enabled: false },
       })
     );
 

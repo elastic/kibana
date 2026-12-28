@@ -17,6 +17,7 @@ import {
   EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIconTip,
   EuiScreenReaderOnly,
   EuiSpacer,
   useGeneratedHtmlId,
@@ -31,6 +32,8 @@ import type { ObservableTypeRow } from './observable_type_rows';
 import { toObservableTypeSettings } from './observable_type_rows';
 import { ObservableTypePathsTable } from './observable_type_paths_table';
 import * as i18n from './translations';
+
+const MAX_VISIBLE_EXTRACTED_FIELDS = 3;
 
 const DEFAULT_PATHS_BY_KEY: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   Object.values(DEFAULT_OBSERVABLE_TYPES).map(({ key, paths }) => [
@@ -143,7 +146,19 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     };
 
     const valuePatternColumn: EuiBasicTableColumn<ObservableTypeRow> = {
-      name: i18n.VALUE_PATTERN_COLUMN,
+      name: (
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>{i18n.VALUE_PATTERN_COLUMN}</EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiIconTip
+              type="info"
+              content={i18n.MATCH_PATTERN_TOOLTIP}
+              aria-label={i18n.MATCH_PATTERN_TOOLTIP}
+              data-test-subj="observable-types-match-pattern-tooltip"
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ),
       render: (row: ObservableTypeRow) => {
         // The row of a built-in type has no pattern, but extraction applies the built-in one.
         const valuePattern = row.isBuiltin
@@ -159,15 +174,42 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     };
 
     const fieldsColumn: EuiBasicTableColumn<ObservableTypeRow> = {
-      name: i18n.FIELDS_COLUMN,
-      render: (row: ObservableTypeRow) => (
-        <span data-test-subj={`observable-type-fields-count-${row.key}`}>
-          {i18n.EXTRACTION_STATUS(
-            row.paths.filter(({ enabled }) => enabled).length,
-            row.paths.length
-          )}
-        </span>
-      ),
+      name: i18n.EXTRACTED_FROM_COLUMN,
+      render: (row: ObservableTypeRow) => {
+        const enabledPaths = row.paths.filter(({ enabled }) => enabled).map(({ path }) => path);
+        const visiblePaths = enabledPaths.slice(0, MAX_VISIBLE_EXTRACTED_FIELDS);
+        const hiddenCount = enabledPaths.length - visiblePaths.length;
+
+        const summary = (
+          <span
+            tabIndex={hiddenCount > 0 ? 0 : undefined}
+            data-test-subj={`observable-type-fields-count-${row.key}`}
+          >
+            {enabledPaths.length === 0
+              ? i18n.EXTRACTION_STATUS(row.paths.length)
+              : [
+                  visiblePaths.join(', '),
+                  ...(hiddenCount > 0 ? [i18n.EXTRACTED_FROM_MORE(hiddenCount)] : []),
+                ].join(' ')}
+          </span>
+        );
+
+        return hiddenCount > 0 ? (
+          <EuiToolTip
+            content={
+              <ul data-test-subj={`observable-type-fields-tooltip-${row.key}`}>
+                {enabledPaths.map((path) => (
+                  <li key={path}>{path}</li>
+                ))}
+              </ul>
+            }
+          >
+            {summary}
+          </EuiToolTip>
+        ) : (
+          summary
+        );
+      },
     };
 
     const actionsColumn: EuiBasicTableColumn<ObservableTypeRow> = {

@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-export {
-  ATTACK_DISCOVERY_ALERTS_AAD_CONFIG,
-  ATTACK_DISCOVERY_ALERTS_CONTEXT,
-  SECURITY_APP_PATH,
-} from './constants';
+export { ATTACK_DISCOVERY_ALERTS_AAD_CONFIG, ATTACK_DISCOVERY_ALERTS_CONTEXT } from './constants';
 
 export {
   AttackDiscoveryScheduleDataClient,
