@@ -239,6 +239,7 @@ export const Content = ({
             openDetailsPanel={enableGraphAndResolutionNavigation ? openDetailsPanel : undefined}
             hideHeaderIcons={hideHeaderIcons}
             graphEntryPoint={graphEntryPoint}
+            mode={mode}
           />
           <EuiHorizontalRule margin="m" />
         </>
