@@ -116,12 +116,12 @@ const makeDeps = ({
     logger,
     getSpaceId: () => spaceId,
     getClusterClient: () => clusterClient,
-    isMatchValidationEnabled: () => matchValidationEnabled,
     isCpsEnabled: () => cpsEnabled,
     getHuntServices: () =>
       ({
         getInference: () => ({}),
         getSearchInferenceEndpoints: () => undefined,
+        isMatchValidationEnabled: () => matchValidationEnabled,
       }) as unknown as ReturnType<RouteDependencies['getHuntServices']>,
     getAgentBuilderAttachments: () => {
       if (!agentBuilderStarted) {
@@ -295,7 +295,7 @@ describe('registerHuntCoordinatorRoute', () => {
   });
 
   it.each([true, false])(
-    'tells the coordinator whether to check each match with the model when the flag is %s',
+    'tells the coordinator whether to check each match with the model when the Hunt services flag is %s',
     async (enabled) => {
       const { handler, context } = makeDeps({ matchValidationEnabled: enabled });
 

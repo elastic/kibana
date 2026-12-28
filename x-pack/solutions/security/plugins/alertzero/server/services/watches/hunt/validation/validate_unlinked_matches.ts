@@ -9,6 +9,7 @@ import { countBy, partition, uniqBy } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import { isUnlinkedExecution } from '@kbn/alertzero-common';
 import type { HuntForThreatHit, HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+import type { WorkerFeatureFlag } from '../../../../workers/types';
 import { runWithinDeadline } from '../../../../step_types/report_worker_outcome/run_within_deadline';
 import type { HuntCoordinatorTier1 } from '../hunt_coordinator';
 import { isUnlinkedMatch } from '../common/completeness';
@@ -20,7 +21,10 @@ import type { HuntMatchInput, HuntMatchRow, HuntMatchValidation } from './valida
 import { unlinkedMatchGapDetail } from './unlinked_match_text';
 
 /** Core feature flag that turns the model check of each match off; on unless set to false. */
-export const MATCH_VALIDATION_FEATURE_FLAG = 'alertzero.hunt.matchValidation.enabled';
+export const MATCH_VALIDATION_FEATURE_FLAG: WorkerFeatureFlag<boolean> = {
+  key: 'alertzero.hunt.matchValidation.enabled',
+  fallback: true,
+};
 
 const HUNT_BUDGET_MS = 60_000;
 const MIN_CALL_MS = 5_000;

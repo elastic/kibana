@@ -267,7 +267,6 @@ export const registerHuntCoordinatorRoute = ({
   logger,
   getSpaceId,
   getClusterClient,
-  isMatchValidationEnabled,
   isCpsEnabled,
   getHuntServices,
   getAgentBuilderAttachments,
@@ -304,7 +303,12 @@ export const registerHuntCoordinatorRoute = ({
           // scoped by the explicit space filter.
           const esClient = huntEsClient({ getClusterClient, request });
           const reportsEsClient = core.elasticsearch.client.asInternalUser;
-          const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
+          const {
+            getInference,
+            getSearchInferenceEndpoints,
+            isMatchValidationEnabled,
+            mitreDataClient,
+          } = getHuntServices();
 
           const { patterns: indexPatterns, policySkipped } = await resolveHuntUniverse(
             context,

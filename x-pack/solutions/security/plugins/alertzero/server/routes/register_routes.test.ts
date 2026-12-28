@@ -20,7 +20,6 @@ const setup = () => {
     logger: loggerMock.create(),
     getSpaceId: service,
     getClusterClient: service,
-    isMatchValidationEnabled: () => true,
     isCpsEnabled: () => false,
     getWatchesService: service,
     getWorkersService: service,

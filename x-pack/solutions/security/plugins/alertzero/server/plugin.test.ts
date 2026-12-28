@@ -462,25 +462,33 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       expect(routeDependencies().getClusterClient()).toBe(coreStart.elasticsearch.client);
     });
 
-    it('hands routes the match validation flag, on before start, then following core feature flags until stop', async () => {
+    it('hands routes Hunt services whose match validation flag follows core feature flags until stop', async () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       setupEnabled(plugin);
       const coreStart = coreMock.createStart();
+      jest.spyOn(coreStart.security.serviceAccounts, 'isEnabled').mockReturnValue(true);
       const flag = new BehaviorSubject(true);
       coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
         key === 'alertzero.hunt.matchValidation.enabled' ? flag : of(fallback)
       );
-      const { isMatchValidationEnabled } = routeDependencies();
-      const seen = [isMatchValidationEnabled()];
 
-      await plugin.start(coreStart, {} as never);
+      await plugin.start(coreStart, {
+        spaces: undefined,
+        agentBuilder: { agents: { ensure: jest.fn() } },
+        workflowsExtensions: { initManagedWorkflowsClient: jest.fn() },
+        proposals: { getProposalsService: jest.fn().mockReturnValue({}) },
+        agenticInvestigations: { getImpactClient: jest.fn() },
+        inference: {},
+      } as never);
+      const huntServices = routeDependencies().getHuntServices();
+      const seen = [huntServices.isMatchValidationEnabled()];
       flag.next(false);
-      seen.push(isMatchValidationEnabled());
+      seen.push(huntServices.isMatchValidationEnabled());
       flag.next(true);
-      seen.push(isMatchValidationEnabled());
+      seen.push(huntServices.isMatchValidationEnabled());
       plugin.stop();
       flag.next(false);
-      seen.push(isMatchValidationEnabled());
+      seen.push(huntServices.isMatchValidationEnabled());
 
       expect({
         seen,
