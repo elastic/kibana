@@ -168644,13 +168644,37 @@ components:
             rule_type_id:
               type: string
             schedule:
-              additionalProperties: false
-              type: object
-              properties:
-                interval:
-                  type: string
-              required:
-                - interval
+              anyOf:
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    interval:
+                      description: The interval is specified in seconds, minutes, hours, or days.
+                      type: string
+                  required:
+                    - interval
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    rrule:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        expression:
+                          description: The recurrence rule, as an RFC 5545 `RRULE` value without the `RRULE:` prefix. For example `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0`.
+                          type: string
+                        start:
+                          description: The date and time of the first run, in the `timezone` and in the `YYYY-MM-DDTHH:mm:ss` format. For example `2026-01-05T09:00:00`.
+                          type: string
+                        timezone:
+                          description: The IANA timezone the rule runs in. For example `Europe/Rome` or `UTC`.
+                          type: string
+                      required:
+                        - expression
+                        - timezone
+                  required:
+                    - rrule
+              description: The schedule, which specifies how frequently the rule conditions are checked. It has either an `interval` or an `rrule`.
             tags:
               items:
                 type: string
@@ -192208,14 +192232,37 @@ components:
           nullable: true
           type: boolean
         schedule:
-          additionalProperties: false
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    expression:
+                      description: The recurrence rule, as an RFC 5545 `RRULE` value without the `RRULE:` prefix. For example `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0`.
+                      type: string
+                    start:
+                      description: The date and time of the first run, in the `timezone` and in the `YYYY-MM-DDTHH:mm:ss` format. For example `2026-01-05T09:00:00`.
+                      type: string
+                    timezone:
+                      description: The IANA timezone the rule runs in. For example `Europe/Rome` or `UTC`.
+                      type: string
+                  required:
+                    - expression
+                    - timezone
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. It has either an `interval` or an `rrule`.
         scheduled_task_id:
           description: Identifier of the scheduled task.
           type: string
