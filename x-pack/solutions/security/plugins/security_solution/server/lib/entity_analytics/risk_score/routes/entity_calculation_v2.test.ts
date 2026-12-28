@@ -10,6 +10,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { getLatestEntityIndexPattern } from '@kbn/entity-store/common';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
 import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
+import { getLatestEntitiesIndexName } from '@kbn/entity-store/common/domain/entity_index';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../../common/entity_analytics/risk_engine';
@@ -112,7 +113,8 @@ describe('entity risk score V2 calculation route', () => {
   };
 
   beforeEach(() => {
-    (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(getLatestEntityIndexPattern('default'));
+    // the resolver returns the CONCRETE name of the index that exists, not the pattern
+    (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(getLatestEntitiesIndexName('default'));
     (checkEntityStoreIndexPrivileges as jest.Mock).mockResolvedValue({
       has_read_permissions: true,
       has_write_permissions: true,
@@ -287,7 +289,8 @@ describe('entity risk score V2 calculation route', () => {
 
   it.each([
     ['the alerts index', 'default-alerts-index'],
-    ['the entity store latest index', getLatestEntityIndexPattern('default')],
+    // deny the CONCRETE name: that is what the helper requests (the resolver's return value)
+    ['the entity store latest index', getLatestEntitiesIndexName('default')],
   ])(
     'returns 403 with the missing privileges message and skips scoring when view_index_metadata is missing on %s',
     async (_, deniedIndex) => {

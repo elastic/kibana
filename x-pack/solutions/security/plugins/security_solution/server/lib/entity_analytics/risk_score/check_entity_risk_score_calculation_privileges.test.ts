@@ -14,6 +14,10 @@ import {
   getLatestEntityIndexPattern,
   getLegacySecurityLatestEntityIndexPattern,
 } from '@kbn/entity-store/common';
+import {
+  getLatestEntitiesIndexName,
+  getLegacySecurityLatestEntitiesIndexName,
+} from '@kbn/entity-store/common/domain/entity_index';
 import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
 import { getConfiguration } from './configuration/saved_object_configuration';
 import { getRiskInputsIndex } from './get_risk_inputs_index';
@@ -31,13 +35,18 @@ const esClient = elasticsearchClientMock.createInternalClient();
 const ALERTS_INDEX = '.alerts-security.alerts-default';
 const ENTITY_STORE_LATEST = getLatestEntityIndexPattern('default');
 const ENTITY_STORE_LATEST_LEGACY = getLegacySecurityLatestEntityIndexPattern('default');
+// The two above are PATTERNS (used to say which index exists). resolveLatestEntitiesIndexName
+// returns that index's CONCRETE name, and the privilege check is keyed by what it requests —
+// the concrete name. Grants must be keyed the same way or the lookup never matches.
+const LATEST_CONCRETE = getLatestEntitiesIndexName('default');
+const LEGACY_CONCRETE = getLegacySecurityLatestEntitiesIndexName('default');
 
 type Granted = Record<string, string[]>;
 
 const fullGrants: Granted = {
   [ALERTS_INDEX]: ['read', 'view_index_metadata'],
   'risk-score.risk-score-*': ['read', 'write'],
-  [ENTITY_STORE_LATEST]: ['view_index_metadata'],
+  [LATEST_CONCRETE]: ['view_index_metadata'],
 };
 
 // Answers the check from the grants, so dropping a requested index or privilege changes the result.
@@ -67,8 +76,10 @@ const buildSecurity = (granted: Granted) => {
 
 // Which latest index physically exists, i.e. the one the calculation will target. The check must
 // agree with this selector: it is how the entity store itself picks where to write.
-const mockLatestIndexExists = (name: string) =>
-  (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(name);
+const mockLatestIndexExists = (pattern: string) =>
+  (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(
+    pattern === ENTITY_STORE_LATEST_LEGACY ? LEGACY_CONCRETE : LATEST_CONCRETE
+  );
 
 // Like the real helper, returns the privileges of the latest index name that read/write passed on.
 const mockEntityStoreAccess = (latestName: string, perms = { read: true, write: true }) =>
@@ -129,7 +140,7 @@ describe('checkEntityRiskScoreCalculationPrivileges', () => {
   });
 
   it('is false when view_index_metadata is missing on the entity store latest index', async () => {
-    expect(await run({ ...fullGrants, [ENTITY_STORE_LATEST]: [] })).toBe(false);
+    expect(await run({ ...fullGrants, [LATEST_CONCRETE]: [] })).toBe(false);
   });
 
   it('accepts view_index_metadata granted on the legacy Security-scoped latest index name when that is the index that exists', async () => {
@@ -139,8 +150,8 @@ describe('checkEntityRiskScoreCalculationPrivileges', () => {
     expect(
       await run({
         ...fullGrants,
-        [ENTITY_STORE_LATEST]: [],
-        [ENTITY_STORE_LATEST_LEGACY]: ['view_index_metadata'],
+        [LATEST_CONCRETE]: [],
+        [LEGACY_CONCRETE]: ['view_index_metadata'],
       })
     ).toBe(true);
   });
@@ -155,8 +166,8 @@ describe('checkEntityRiskScoreCalculationPrivileges', () => {
     expect(
       await run({
         ...fullGrants,
-        [ENTITY_STORE_LATEST]: [],
-        [ENTITY_STORE_LATEST_LEGACY]: ['view_index_metadata'],
+        [LATEST_CONCRETE]: [],
+        [LEGACY_CONCRETE]: ['view_index_metadata'],
       })
     ).toBe(true);
   });
@@ -175,8 +186,8 @@ describe('checkEntityRiskScoreCalculationPrivileges', () => {
     expect(
       await run({
         ...fullGrants,
-        [ENTITY_STORE_LATEST]: [],
-        [ENTITY_STORE_LATEST_LEGACY]: ['view_index_metadata'],
+        [LATEST_CONCRETE]: [],
+        [LEGACY_CONCRETE]: ['view_index_metadata'],
       })
     ).toBe(false);
   });

@@ -6,10 +6,6 @@
  */
 
 import type { ElasticsearchClient, KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
-import {
-  getLatestEntityIndexPattern,
-  getLegacySecurityLatestEntityIndexPattern,
-} from '@kbn/entity-store/common';
 import { checkEntityStoreIndexPrivileges, resolveLatestEntitiesIndexName } from '@kbn/entity-store/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../common/entity_analytics/risk_engine';
@@ -69,9 +65,6 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
       .map((name) => [name, ['read', 'view_index_metadata']])
   );
 
-  const neutralLatest = getLatestEntityIndexPattern(namespace);
-  const legacyLatest = getLegacySecurityLatestEntityIndexPattern(namespace);
-
   const [indexPrivileges, entityStorePrivileges, latestMetadataPrivileges] = await Promise.all([
     checkAndFormatPrivileges({
       request,
@@ -94,10 +87,10 @@ export const checkEntityRiskScoreCalculationPrivileges = async ({
       privilegesToCheck: {
         elasticsearch: {
           cluster: [],
-          index: {
-            [neutralLatest]: ['view_index_metadata'],
-            [legacyLatest]: ['view_index_metadata'],
-          },
+          // The concrete name, not the pattern: the privilege response is keyed by what is
+          // requested, and this lookup must match it. (Requesting the two patterns instead made
+          // the lookup below miss for every user.)
+          index: { [targetedLatest]: ['view_index_metadata'] },
         },
       },
     }),
