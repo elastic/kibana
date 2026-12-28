@@ -32,10 +32,12 @@ import { getColumnDisplayName, OPEN_DETAILS, SELECT_ROW } from '../data_table_co
 import { DocumentSelectionCheckbox } from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
 import type { UnifiedDataTableProps } from '../data_table';
+import { SourceDocument } from '../source_document';
 import {
   SourceDocumentJsonMode,
   type SourceDocumentJsonModeProps,
 } from '../source_document_json_mode';
+import { SourcePopoverContent } from '../source_popover_content';
 import { CustomCell } from './custom_cell';
 import { useDefaultCellActions } from './use_default_cell_actions';
 import { useTriggerActions } from './use_trigger_actions';
@@ -83,6 +85,7 @@ interface DiscoverDataGridProps
       SourceDocumentJsonModeProps,
       'selectedColumns' | 'shouldShowFieldHandler' | 'jsonModeSettings'
     > {
+  maxDocFieldsDisplayed: number;
   isCompressed: boolean;
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
@@ -106,6 +109,7 @@ export const DiscoverDataGrid = ({
   visibleColumns,
   selectedColumns,
   shouldShowFieldHandler,
+  maxDocFieldsDisplayed,
   jsonModeSettings,
   settings,
   services,
@@ -198,8 +202,6 @@ export const DiscoverDataGrid = ({
             : undefined;
         const isExpandable =
           allowActions && (visibleCellActions !== undefined || Boolean(renderer));
-        const getText = (index: number) =>
-          valueToStringConverter(offset + index, columnId).formattedString;
         const renderValue = (
           {
             row,
@@ -245,18 +247,43 @@ export const DiscoverDataGrid = ({
               />
             );
           }
-          const content =
-            columnId === SOURCE_COLUMN
-              ? getText(displayIndex)
-              : formatFieldValueReact({
-                  value,
-                  hit: row.raw,
-                  fieldFormats,
-                  dataView,
-                  field,
-                  options: { isInteractive },
-                  maxDisplayLength: isDetails ? undefined : MAX_RENDERED_FIELD_VALUE_LENGTH,
-                });
+          if (columnId === SOURCE_COLUMN) {
+            if (isDetails) {
+              return (
+                <SourcePopoverContent
+                  row={row}
+                  columnId={columnId}
+                  useTopLevelObjectColumns={false}
+                  width="100%"
+                />
+              );
+            }
+            const summary = (
+              <SourceDocument
+                row={row}
+                columnId={columnId}
+                dataView={dataView}
+                dataSource={dataSource}
+                fieldFormats={fieldFormats}
+                shouldShowFieldHandler={shouldShowFieldHandler}
+                maxEntries={maxDocFieldsDisplayed}
+                isCompressed={isCompressed}
+                isInteractive={isInteractive}
+                useTopLevelObjectColumns={false}
+              />
+            );
+            return cellRef ? <span ref={cellRef}>{summary}</span> : summary;
+          }
+
+          const content = formatFieldValueReact({
+            value,
+            hit: row.raw,
+            fieldFormats,
+            dataView,
+            field,
+            options: { isInteractive },
+            maxDisplayLength: isDetails ? undefined : MAX_RENDERED_FIELD_VALUE_LENGTH,
+          });
           return isDetails ? (
             content
           ) : (
@@ -280,7 +307,8 @@ export const DiscoverDataGrid = ({
             resizable: isInteractive,
           },
           getValue: (row) => row.flattened[columnId],
-          getTextValue: ({ displayIndex }) => getText(displayIndex),
+          getTextValue: ({ displayIndex }) =>
+            valueToStringConverter(offset + displayIndex, columnId).formattedString,
           getActions: allowActions
             ? ({ row, displayIndex }) => {
                 const rowIndex = offset + displayIndex;
@@ -302,6 +330,7 @@ export const DiscoverDataGrid = ({
       visibleColumns,
       selectedColumns,
       shouldShowFieldHandler,
+      maxDocFieldsDisplayed,
       jsonModeSettings,
       dataView,
       dataSource,

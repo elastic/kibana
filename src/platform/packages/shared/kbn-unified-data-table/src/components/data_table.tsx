@@ -1710,6 +1710,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                 visibleColumns={visibleColumns}
                 selectedColumns={columns}
                 shouldShowFieldHandler={shouldShowFieldHandler}
+                maxDocFieldsDisplayed={maxDocFieldsDisplayed}
                 jsonModeSettings={jsonModeSettings}
                 settings={settings}
                 services={services}

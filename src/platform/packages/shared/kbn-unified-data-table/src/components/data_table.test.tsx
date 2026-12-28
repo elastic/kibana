@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import '@kbn/code-editor-mock/jest_helper';
 import type { DataTableRecord, EsHitRecord } from '@kbn/discover-utils/types';
 import type {
   EuiDataGridCellValueElementProps,
@@ -449,6 +450,38 @@ describe('UnifiedDataTable', () => {
       expect(await screen.findByRole('gridcell', { name: 'Tromsø' })).toBeVisible();
     });
 
+    it('renders the default Summary as formatted fields and keeps copy and details independent', async () => {
+      const row = { ...rows[2], raw: rows[2].flattened };
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          rows={[row]}
+          columns={['_source']}
+          maxDocFieldsDisplayed={1}
+          visibleCellActions={3}
+          copyValueConverters={{ _source: () => 'Copied document' }}
+        />
+      );
+
+      const summary = await screen.findByTestId('discoverCellDescriptionList');
+      expect(within(summary).getByText('name')).toBeVisible();
+      expect(within(summary).getByText('Tromsø')).toBeVisible();
+      expect(summary).not.toHaveTextContent('bytes');
+
+      const cell = screen.getByRole('gridcell', { name: /Tromsø/ });
+      await userEvent.click(cell);
+      const setData = jest.fn();
+      fireEvent.copy(cell, { clipboardData: { setData } });
+      expect(setData).toHaveBeenCalledWith('text/plain', 'Copied document');
+
+      await userEvent.keyboard('{Enter}');
+      const details = within(await screen.findByRole('dialog', { name: 'Cell details' }));
+      expect(
+        details.getByLabelText('Read only JSON view of an elasticsearch document')
+      ).toHaveValue(JSON.stringify(row.raw, null, 2));
+    });
+
     it('renders custom Summary details and lets the renderer close them and restore focus', async () => {
       const props = getRendererProps();
       render(
@@ -602,7 +635,7 @@ describe('UnifiedDataTable', () => {
       const message = await enterCell('connection ended');
       await userEvent.click(message.getByRole('button', { name: 'Find similar values' }));
       rerender(table('_source'));
-      const summary = await enterCell('Summary text');
+      const summary = await enterCell('message connection ended');
       expect(summary.getByRole('button', { name: 'Copy value' })).toBeVisible();
       expect(summary.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
       await userEvent.click(summary.getByRole('button', { name: 'Find similar values' }));
