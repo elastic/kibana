@@ -247,14 +247,24 @@ run(
       const connectors = endpointsId ? [await findConnector(endpointsId)] : await listConnectors();
       const entries: Array<Record<string, unknown>> = [];
       const surfaced: EndpointsDriftEntry[] = [];
+      // Connectors that share a source (the Microsoft Graph spec is 45 MB) fetch it once per run.
+      const fetched = new Map<string, Promise<string>>();
+      const fetchOnce = (url: string): Promise<string> => {
+        const known = fetched.get(url) ?? fetchText(url);
+        fetched.set(url, known);
+        return known;
+      };
       for (const { connector, directory } of connectors) {
         const id = connector.metadata.id;
         try {
-          const drift = await detectEndpointsDrift({ vendorApiDirectory: directory, fetchText });
+          const drift = await detectEndpointsDrift({
+            vendorApiDirectory: directory,
+            fetchText: fetchOnce,
+          });
           if (!drift) continue;
-          // Uncached, so the vendor's current page is compared.
+          // Not read from the spec cache, so the vendor's current page is compared.
           const written = refresh
-            ? await refreshEndpoints({ vendorApiDirectory: directory, fetchText })
+            ? await refreshEndpoints({ vendorApiDirectory: directory, fetchText: fetchOnce })
             : [];
           log.info(`${id}: ${describeEndpointsDrift(drift, written)}`);
           entries.push({ connector: id, endpoints: drift, written });

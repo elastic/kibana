@@ -430,6 +430,7 @@ const mergeIncludes = (
   };
   const variables: Record<string, EndpointVariable> = {};
   const servers: EndpointsFile['servers'] = [];
+  let inheritedSource: EndpointsFile['source'];
   for (const name of include) {
     const set = SHARED_SETS[name];
     if (!set) {
@@ -444,6 +445,7 @@ const mergeIncludes = (
       variables[variable] = declared as EndpointVariable;
     }
     servers.push(...(set.servers as EndpointsFile['servers']));
+    inheritedSource ??= set.source as EndpointsFile['source'];
   }
   for (const [variable, declared] of Object.entries(file.variables ?? {})) {
     const known = variables[variable];
@@ -451,12 +453,16 @@ const mergeIncludes = (
       fail(`{${variable}} is declared differently in the file and in a shared set.`);
     }
   }
+  const source = file.source ?? (file.combinations ? undefined : inheritedSource);
   return include.length === 0
     ? file
     : {
         ...file,
         variables: { ...variables, ...file.variables },
         servers: [...servers, ...file.servers],
+        // The file's own source wins; otherwise the first included set that has one. A file with
+        // combinations names its options, which a set's host-keyed source cannot match.
+        ...(source ? { source } : {}),
       };
 };
 

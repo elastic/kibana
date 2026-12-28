@@ -1,9 +1,8 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
-  "include": ["microsoft_login", "microsoft_graph"],
-  "servers": [],
-  "source": {
-    "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml",
-    "extractor": "openapi-servers"
-  }
+  "include": [
+    "microsoft_login",
+    "microsoft_graph"
+  ],
+  "servers": []
 }

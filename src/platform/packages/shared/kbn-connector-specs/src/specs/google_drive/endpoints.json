@@ -1,9 +1,8 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
-  "include": ["google_oauth", "google_apis"],
-  "servers": [],
-  "source": {
-    "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
-    "extractor": "google-discovery-root"
-  }
+  "include": [
+    "google_oauth",
+    "google_apis"
+  ],
+  "servers": []
 }

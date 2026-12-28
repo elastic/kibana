@@ -74,6 +74,37 @@ describe('include', () => {
     expect(expandServers(result.data).map(({ server }) => server.id)).toEqual(['graph']);
   });
 
+  it('takes the source of an included set, unless the file has its own or names its options', () => {
+    const inherited = parse({ include: ['microsoft_login', 'microsoft_graph'], servers: [] });
+    if (!inherited.success) throw new Error(inherited.error.message);
+    expect(inherited.data.source).toEqual(SHARED_SETS.microsoft_graph.source);
+
+    const own = { url: 'https://vendor.example.com/spec.json', extractor: 'openapi-servers' };
+    const overridden = parse({ include: ['microsoft_graph'], servers: [], source: own });
+    if (!overridden.success) throw new Error(overridden.error.message);
+    expect(overridden.data.source).toEqual(own);
+
+    const named = parse({
+      include: ['microsoft_graph', 'microsoft_sovereign'],
+      servers: [],
+      combinations: {
+        field: 'cloud',
+        label: 'Cloud',
+        default: 'commercial',
+        options: {
+          commercial: { servers: ['graph'], values: {} },
+          gcchigh: { servers: ['graphUs'], values: {} },
+        },
+      },
+    });
+    if (!named.success) throw new Error(named.error.message);
+    expect(named.data.source).toBeUndefined();
+
+    const none = parse({ include: ['microsoft_login'], servers: [] });
+    if (!none.success) throw new Error(none.error.message);
+    expect(none.data.source).toBeUndefined();
+  });
+
   it.each([
     ['an unknown set', { include: ['nope'], servers: [] }, 'No shared set named "nope".'],
     [

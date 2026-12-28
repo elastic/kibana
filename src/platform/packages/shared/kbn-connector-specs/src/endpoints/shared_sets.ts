@@ -25,6 +25,16 @@ export interface SharedSet {
     readonly url: string;
     readonly purpose: string;
   }>;
+  /** Where the vendor publishes these hosts; connectors that include the set inherit it. */
+  readonly source?: {
+    readonly url: string;
+    readonly extractor: string;
+    readonly accepted?: {
+      readonly extra?: readonly string[];
+      readonly missing?: readonly string[];
+      readonly reason: string;
+    };
+  };
 }
 
 export const SHARED_SETS: Readonly<Record<string, SharedSet>> = {
