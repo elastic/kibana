@@ -146,6 +146,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__ANOMALI_THREATSTREAM_CONNECTOR_ID__',
+        name: 'scout-rebuild-anomali-threatstream',
+        connectorTypeId: '.anomali_threatstream',
+        config: { url: 'https://api.threatstream.com' },
+        // Creating a connector does not call out, so the API is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'apikey scout:scout' },
+      },
     ],
     knownGaps: [],
   },

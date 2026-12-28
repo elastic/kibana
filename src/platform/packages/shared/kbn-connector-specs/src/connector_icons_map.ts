@@ -654,6 +654,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIcontenablesc" */ './specs/tenable_sc/icon')),
   ],
   [
+    '.anomali_threatstream',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAnomaliThreatstream" */ './specs/anomali_threatstream/icon'
+        )
+    ),
+  ],
+  [
     '.tenable_vm',
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
   ],
