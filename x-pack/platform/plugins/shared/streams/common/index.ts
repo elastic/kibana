@@ -21,6 +21,7 @@ export {
   MAX_STATS_STREAM_NAMES,
   UNIT_METRICS_STREAM,
   UNIT_REJECTED_BEFORE_WRITE_CODE,
+  UNIT_CHANGED_CODE,
 } from './constants';
 
 export type { StreamDocsStat } from './doc_counts';

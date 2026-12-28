@@ -10,6 +10,7 @@ import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-id
 import { expect } from '@kbn/scout/ui';
 import { test } from '../fixtures';
 import { generateLogsData } from '../fixtures/generators';
+import { mockUnitRevision } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 
 const INGESTION_DURATION_MINUTES = 5;
 const INGESTION_RATE = 10;
@@ -63,7 +64,7 @@ const mockUnitDefinition = async (page: ScoutPage) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(MOCK_UNIT),
+      body: JSON.stringify({ ...MOCK_UNIT, revision: mockUnitRevision(1) }),
     });
   });
   await page.route('**/internal/streams/unit/*/_resolve_indices?**', async (route) => {

@@ -22,6 +22,7 @@ export {
   streamsUnitHealthResponseSchema,
   streamsUnitIdentifierSchema,
   streamsUnitResponseSchema,
+  streamsUnitRevisionSchema,
   streamsUnitSchema,
   streamsUnitSecretsSchema,
   MAX_STREAMS_UNIT_STATS_COMPONENTS,

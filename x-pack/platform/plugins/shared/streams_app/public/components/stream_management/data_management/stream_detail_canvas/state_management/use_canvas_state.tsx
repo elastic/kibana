@@ -9,7 +9,11 @@ import { createActorContext } from '@xstate/react';
 import type { SnapshotFrom } from 'xstate';
 import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import type { Unit } from '../../../../../services/unit_repository';
+import type {
+  Unit,
+  UnitConflict,
+  UnitPersistOptions,
+} from '../../../../../services/unit_repository';
 import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
 import {
   diffUnits,
@@ -116,6 +120,21 @@ export const useCanvasSaveDiagnostics = (): string[] => {
   );
 };
 
+/** The stored unit was not the one this Map holds when its last Save was refused. */
+export const useCanvasSaveConflict = (): UnitConflict | undefined =>
+  useCanvasStateSelector((state) => state.context.saveConflict);
+
+/** The Map is idle and editable, so a check of the stored unit cannot race a load or Save. */
+export const useCanvasCanWatchSavedUnit = (): boolean =>
+  useCanvasStateSelector(
+    (state) =>
+      state.matches({ ready: { unit: 'ready' } }) ||
+      state.matches({ ready: { unit: 'saveFailed' } })
+  );
+
+export const useCanvasIsReloading = (): boolean =>
+  useCanvasStateSelector((state) => state.matches({ ready: { unit: 'reloading' } }));
+
 export const useCanvasIsSaving = () => {
   return useCanvasStateSelector(
     (state) =>
@@ -196,9 +215,17 @@ export const useCanvasEvents = () => {
         service.send({ type: 'nodes.positions.restore', positions });
       },
       /** Returns whether the Map started saving. `canSaveUnit` can refuse. */
-      saveUnit: (): boolean => {
-        service.send({ type: 'unit.save' });
+      saveUnit: (options?: UnitPersistOptions): boolean => {
+        service.send({ type: 'unit.save', options });
         return service.getSnapshot().matches({ ready: { unit: 'validating' } });
+      },
+      /**
+       * Returns whether a reload over the draft runs after the call, which is also true while an
+       * earlier one runs. A retry after a failed first load starts a load but returns false.
+       */
+      reloadUnit: (): boolean => {
+        service.send({ type: 'unit.reload' });
+        return service.getSnapshot().matches({ ready: { unit: 'reloading' } });
       },
       /** Returns whether the Map discarded locally or started loading the stored unit. */
       discardUnit: (): boolean => {

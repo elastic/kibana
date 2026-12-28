@@ -9,6 +9,7 @@ import {
   collectUnitComponentIds,
   findDuplicateUnitComponentIds,
   MAX_STREAMS_UNIT_STATS_COMPONENTS,
+  streamsUnitRevisionSchema,
   streamsUnitSchema,
   streamsUnitSecretsSchema,
   streamsUnitStatsRequestSchema,
@@ -113,6 +114,38 @@ describe('streams unit schema', () => {
         ],
       })
     ).toEqual(['otlp-input']);
+  });
+});
+
+describe('streams unit expected revision', () => {
+  const REVISION = '0123456789abcdef'.repeat(4);
+  const upsert = { unit: { sources: validUnit.sources }, ui_metadata: {} };
+
+  it('accepts an omitted, null or lowercase SHA-256 hex expected_revision on upsert', () => {
+    expect(streamsUnitUpsertRequestSchema.parse(upsert)).not.toHaveProperty('expected_revision');
+    expect(
+      streamsUnitUpsertRequestSchema.parse({ ...upsert, expected_revision: null }).expected_revision
+    ).toBeNull();
+    expect(
+      streamsUnitUpsertRequestSchema.parse({ ...upsert, expected_revision: REVISION })
+        .expected_revision
+    ).toBe(REVISION);
+    expect(streamsUnitRevisionSchema.parse(REVISION)).toBe(REVISION);
+  });
+
+  it.each([
+    ['short', REVISION.slice(1)],
+    ['uppercase', REVISION.toUpperCase()],
+    ['overlong', `${REVISION}0`],
+    ['empty', ''],
+    ['a number', 1],
+    ['a boolean', true],
+    ['an object', { revision: REVISION }],
+  ])('rejects an expected_revision that is %s', (_, value) => {
+    expect(streamsUnitRevisionSchema.safeParse(value).success).toBe(false);
+    expect(
+      streamsUnitUpsertRequestSchema.safeParse({ ...upsert, expected_revision: value }).success
+    ).toBe(false);
   });
 });
 

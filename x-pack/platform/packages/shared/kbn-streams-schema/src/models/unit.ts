@@ -172,21 +172,34 @@ export const streamsUnitSecretsSchema = z
     message: 'At most 500 unit secrets are allowed',
   });
 
+/** Content revision of an authored unit: the lowercase hex SHA-256 the unit routes return. */
+export const streamsUnitRevisionSchema = lazySchema(() =>
+  z
+    .string()
+    .max(64)
+    .regex(/^[0-9a-f]{64}$/)
+);
+
 export const streamsUnitResponseSchema = z.object({
   unit: streamsUnitSchema,
   ui_metadata: streamsUnitUiMetadataSchema,
 });
 
-export const streamsUnitUpsertRequestSchema = z.object({
-  unit: streamsUnitSchema,
-  ui_metadata: streamsUnitUiMetadataSchema,
-  // Omitted on PUT means keep the stored secrets. Provided keys merge with the
-  // stored keys (the UI only sends newly entered values; GET does not return them).
-  // Every provided key must be referenced as `{ credential: <key> }` (400 otherwise),
-  // and every reference needs a provided or stored secret (400 otherwise).
-  // Stored secrets no config value references any more are dropped.
-  secrets: streamsUnitSecretsSchema.optional(),
-});
+export const streamsUnitUpsertRequestSchema = lazySchema(() =>
+  z.object({
+    unit: streamsUnitSchema,
+    ui_metadata: streamsUnitUiMetadataSchema,
+    // Omitted on PUT means keep the stored secrets. Provided keys merge with the
+    // stored keys (the UI only sends newly entered values; GET does not return them).
+    // Every provided key must be referenced as `{ credential: <key> }` (400 otherwise),
+    // and every reference needs a provided or stored secret (400 otherwise).
+    // Stored secrets no config value references any more are dropped.
+    secrets: streamsUnitSecretsSchema.optional(),
+    // Omitted means an unconditional save. null expects no stored unit. A stored unit with
+    // another revision gets a 409 with the `unit_changed` code.
+    expected_revision: streamsUnitRevisionSchema.nullable().optional(),
+  })
+);
 
 /**
  * The most components one stats request can name. The UI shows at most 50 rows of a kind at
@@ -554,6 +567,8 @@ export namespace StreamsUnit {
   export type PipelineRoute = z.infer<typeof streamsPipelineRouteSchema>;
   export type UiMetadata = z.infer<typeof streamsUnitUiMetadataSchema>;
   export type Secrets = z.infer<typeof streamsUnitSecretsSchema>;
+  /** A stored unit's revision, or `null` when no unit is stored. */
+  export type Revision = string | null;
   export type GetResponse = z.infer<typeof streamsUnitResponseSchema>;
   export type UpsertRequest = z.infer<typeof streamsUnitUpsertRequestSchema>;
   export type StatsRequest = z.infer<typeof streamsUnitStatsRequestSchema>;
@@ -613,5 +628,8 @@ export namespace StreamsUnit {
     valid: boolean;
     diagnostics: Diagnostic[];
     remote_destinations_unverified?: RemoteDestinationUnverified[];
+    /** Set, with `current_revision`, when the stored unit is not the expected one. */
+    unit_changed?: true;
+    current_revision?: Revision;
   }
 }

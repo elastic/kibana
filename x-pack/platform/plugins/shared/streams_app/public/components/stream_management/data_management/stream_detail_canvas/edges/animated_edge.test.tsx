@@ -18,7 +18,10 @@ jest.mock('@xyflow/react', () => ({
   EdgeLabelRenderer: ({ children }: React.PropsWithChildren) => <>{children}</>,
 }));
 
+let mockIsReloading = false;
+
 jest.mock('../state_management', () => ({
+  useCanvasIsReloading: () => mockIsReloading,
   useCanvasEvents: () => ({
     openRoutingFlyout: jest.fn(),
     openProcessingFlyout: jest.fn(),
@@ -51,6 +54,10 @@ const renderSelectedEdge = (connection: PendingConnection | null) =>
 const menuButton = () => screen.queryByTestId('streamsCanvasEdgeMenuButton');
 
 describe('AnimatedEdge', () => {
+  beforeEach(() => {
+    mockIsReloading = false;
+  });
+
   it('shows the add menu button on a selected line', () => {
     renderSelectedEdge(null);
 
@@ -59,6 +66,13 @@ describe('AnimatedEdge', () => {
 
   it('hides the add menu button while a line is dragged', () => {
     renderSelectedEdge({ originId: 'c', targetIds: new Set() });
+
+    expect(menuButton()).toBeNull();
+  });
+
+  it('hides the add menu button while the Map reloads', () => {
+    mockIsReloading = true;
+    renderSelectedEdge(null);
 
     expect(menuButton()).toBeNull();
   });

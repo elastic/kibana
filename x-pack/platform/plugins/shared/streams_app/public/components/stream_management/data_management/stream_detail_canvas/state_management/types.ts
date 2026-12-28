@@ -9,7 +9,12 @@ import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { CoreStart } from '@kbn/core/public';
 import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
+import type {
+  Unit,
+  UnitConflict,
+  UnitPersistOptions,
+  UnitRepository,
+} from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
 import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
 import type {
@@ -121,6 +126,10 @@ export interface CanvasState {
   discardError?: Error;
   /** The last Discard loaded a stored unit other than `unit`, so an unanswered Save may have landed. */
   savedUnitChangedOnDiscard?: boolean;
+  /** The last Save was refused because the stored unit is not the one this Map loaded or saved. */
+  saveConflict?: UnitConflict;
+  /** Options of the running Save attempt, cleared when it ends. */
+  saveOptions?: UnitPersistOptions;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -147,7 +156,7 @@ export type CanvasUrlEvent =
   | { type: 'unit.restore'; unitDefinition: Unit; routingSignalEdits?: RoutingSignalEdits }
   /** Raised once an edit is stored, so guards see the unit it left. */
   | { type: 'unit.edited' }
-  | { type: 'unit.save' }
+  | { type: 'unit.save'; options?: UnitPersistOptions }
   | { type: 'unit.discard' }
   | { type: 'unit.reload' }
   /** The review check found the unit invalid: mark the nodes its diagnostics point at. */

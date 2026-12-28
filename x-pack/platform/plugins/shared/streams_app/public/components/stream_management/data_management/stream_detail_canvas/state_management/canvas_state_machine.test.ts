@@ -13,6 +13,7 @@ import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-
 import { createStreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import {
   STREAMS_DEFAULT_UNIT_ID,
+  UNIT_CHANGED_CODE,
   UNIT_REJECTED_BEFORE_WRITE_CODE,
 } from '@kbn/streams-plugin/common';
 import { createActor, createMachine, waitFor, type Actor, type SnapshotFrom } from 'xstate';
@@ -1091,6 +1092,53 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
+  it('holds Reload while a remote destination check runs', async () => {
+    const { canvas, http, load } = startCanvas(async (unit: Unit) => unit);
+    await waitForUnitReady(canvas);
+    const { destinationsRef } = canvas.getSnapshot().context;
+    let rejectCheck: (error: Error) => void = () => undefined;
+    http.fetch.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectCheck = reject;
+        })
+    );
+    destinationsRef.send({ type: 'modal.openCreate' });
+    destinationsRef.send({
+      type: 'destination.create',
+      formData: {
+        ...EMPTY_DESTINATION_CREATION_FORM,
+        storageKind: 'remote_elasticsearch',
+        destinationName: 'Central',
+        remoteElasticsearch: {
+          ...EMPTY_DESTINATION_CREATION_FORM.remoteElasticsearch,
+          endpoint: 'https://es.example.com:443',
+          apiKey: 'wrong-key',
+        },
+      },
+    });
+    expect(
+      destinationsRef.getSnapshot().matches({ configuring: 'checkingRemoteDestination' })
+    ).toBe(true);
+
+    canvas.send({ type: 'unit.reload' });
+    expect(canvas.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    rejectCheck(
+      Object.assign(new Error('Bad Request'), {
+        name: 'HttpFetchError',
+        request: {},
+        body: { statusCode: 400, message: 'The remote cluster rejected the API key.' },
+      })
+    );
+    await waitFor(destinationsRef, (snapshot) => Boolean(snapshot.context.remoteDestinationError));
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+    expect(load).toHaveBeenCalledTimes(2);
+    canvas.stop();
+  });
+
   it('stages a destination with the wiring and drops both on reload without saving', async () => {
     const saved = loadedUnit();
     const withNewDestination = withArchive(saved);
@@ -1377,6 +1425,19 @@ describe('canvas saves and discards with local destinations and new sources', ()
       body: { statusCode, error: 'Error', message: 'Rejected' },
     });
   const lostResponse = () => new TypeError('Failed to fetch');
+  const UNIT_CHANGED_MESSAGE = 'The saved Map has changed. Reload the page and try again.';
+  const R2 = '2'.repeat(64);
+  const R3 = '3'.repeat(64);
+  const draftSecrets = { 'local-es-api-key': 'synthetic' };
+  const conflictError = (currentRevision: string | null) =>
+    Object.assign(kibanaError(409), {
+      body: {
+        statusCode: 409,
+        error: 'Conflict',
+        message: UNIT_CHANGED_MESSAGE,
+        attributes: { data: { code: UNIT_CHANGED_CODE, current_revision: currentRevision } },
+      },
+    });
 
   let persist: jest.Mock;
   let load: jest.Mock;
@@ -1793,6 +1854,449 @@ describe('canvas saves and discards with local destinations and new sources', ()
     expect(toasts.addWarning).not.toHaveBeenCalled();
     canvas.stop();
   });
+
+  describe('a Save refused because the saved Map changed', () => {
+    const stageWithSecrets = () => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: unitWithLocal,
+        destinationIds: ['local-es'],
+        intent: 'create',
+        secrets: draftSecrets,
+      });
+    };
+    const saveAnyway = async (
+      confirmedRevision: string | null,
+      outcome: (snapshot: CanvasSnapshot) => boolean
+    ) => {
+      actor.send({ type: 'unit.save', options: { confirmedRevision } });
+      await waitFor(actor, outcome);
+    };
+    const withDuplicateDestination = withUnitDestinations(unitWithLocal, [
+      ...getUnitDestinations(unitWithLocal),
+      localDestination('local-es'),
+    ]);
+
+    it('keeps the draft, credentials, history and saved unit and shows no toast for it', async () => {
+      stageWithSecrets();
+      historyMock.reset.mockClear();
+      persist.mockRejectedValueOnce(conflictError(R2));
+
+      await save(failed);
+
+      expect(persist.mock.calls).toEqual([[unitWithLocal, draftSecrets]]);
+      expect(context().saveConflict).toEqual({ currentRevision: R2 });
+      expect(context().saveOutcomeUnknown).toBe(false);
+      expect(context().unit).toBe(unit);
+      expect(context().nextUnit).toBe(unitWithLocal);
+      expect(context().draftDestinations).toEqual({ 'local-es': { secrets: draftSecrets } });
+      expect(context().error?.message).toBe(UNIT_CHANGED_MESSAGE);
+      expect(historyMock.reset).not.toHaveBeenCalled();
+      expect(core.notifications.toasts.addError).not.toHaveBeenCalled();
+    });
+
+    it('keeps the outcome unknown when the refusal follows a Save with no answer', async () => {
+      stageWithSecrets();
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      persist.mockRejectedValueOnce(conflictError(R2));
+
+      await save(failed);
+
+      expect(context().saveConflict).toEqual({ currentRevision: R2 });
+      expect(context().saveOutcomeUnknown).toBe(true);
+      expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the usual error and drops the conflict for another 409 or a failed local check', async () => {
+      stageWithSecrets();
+      persist.mockRejectedValueOnce(conflictError(R2));
+      await save(failed);
+
+      persist.mockRejectedValueOnce(kibanaError(409));
+      await save(failed);
+      expect(context().saveConflict).toBeUndefined();
+      expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
+
+      persist.mockRejectedValueOnce(conflictError(R2));
+      await save(failed);
+      actor.send({ type: 'unit.stage', unitDefinition: withDuplicateDestination });
+      await save(failed);
+      expect(persist).toHaveBeenCalledTimes(3);
+      expect(context().saveConflict).toBeUndefined();
+      expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops the conflict on a local Discard without loading the saved Map', async () => {
+      stageWithSecrets();
+      persist.mockRejectedValueOnce(conflictError(R2));
+      await save(failed);
+      expect(context().saveConflict).toEqual({ currentRevision: R2 });
+
+      actor.send({ type: 'unit.discard' });
+      await waitFor(actor, ready);
+
+      expect(context().nextUnit).toBe(unit);
+      expect(context().saveConflict).toBeUndefined();
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the confirmed revision for one attempt and keeps the newest conflict', async () => {
+      stageWithSecrets();
+      persist.mockRejectedValueOnce(conflictError(R2));
+      await save(failed);
+      persist.mockRejectedValueOnce(conflictError(R3));
+
+      await saveAnyway(R2, failed);
+
+      expect(persist.mock.calls[1][2]).toEqual({ confirmedRevision: R2 });
+      expect(context().saveConflict).toEqual({ currentRevision: R3 });
+      expect(context().saveOptions).toBeUndefined();
+      expect(core.notifications.toasts.addError).not.toHaveBeenCalled();
+
+      await save(ready);
+      expect(persist.mock.calls[2]).toHaveLength(2);
+      expect(context().saveConflict).toBeUndefined();
+    });
+
+    it('keeps a removed saved Map as a null revision through the confirmation', async () => {
+      stageWithSecrets();
+      persist.mockRejectedValueOnce(conflictError(null));
+      await save(failed);
+      expect(context().saveConflict).toStrictEqual({ currentRevision: null });
+
+      await saveAnyway(null, ready);
+
+      expect(persist.mock.calls[1][2]).toStrictEqual({ confirmedRevision: null });
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      [
+        'a failed local check',
+        async () => {
+          actor.send({ type: 'unit.stage', unitDefinition: withDuplicateDestination });
+          await saveAnyway(R2, failed);
+          expect(persist).toHaveBeenCalledTimes(1);
+          actor.send({ type: 'unit.stage', unitDefinition: unitWithLocal });
+        },
+      ],
+      [
+        'a Save with no answer',
+        async () => {
+          persist.mockRejectedValueOnce(lostResponse());
+          await saveAnyway(R2, failed);
+          expect(persist.mock.calls[1][2]).toEqual({ confirmedRevision: R2 });
+        },
+      ],
+      [
+        'a successful Save',
+        async () => {
+          await saveAnyway(R2, ready);
+          expect(persist.mock.calls[1][2]).toEqual({ confirmedRevision: R2 });
+          stageLocal(withLocal(unitWithLocal, 'other-es'), 'other-es');
+        },
+      ],
+    ])('sends no confirmed revision with the Save after %s', async (_, confirm) => {
+      stageWithSecrets();
+      persist.mockRejectedValueOnce(conflictError(R2));
+      await save(failed);
+
+      await confirm();
+      expect(context().saveOptions).toBeUndefined();
+
+      await save(ready);
+      expect(persist.mock.lastCall).toHaveLength(2);
+    });
+  });
+
+  describe('reload', () => {
+    type EditableState = 'ready' | 'saveFailed';
+    const EDITABLE_STATES: EditableState[] = ['ready', 'saveFailed'];
+    const line = { origin: { kind: 'source' as const, id: 'src' }, destinationId: 'es' };
+    const reloading = (snapshot: CanvasSnapshot) =>
+      snapshot.matches({ ready: { unit: 'reloading' } });
+    const storedElsewhere = (): Unit =>
+      withUnitSources(loadedUnit(), [
+        ...getUnitSources(loadedUnit()),
+        { id: 'other', type: 'otlp', supported_telemetry: ['logs'] },
+      ]);
+
+    // Both start after a Save with no answer. Ready adds a failed Discard, saveFailed a conflict.
+    const startEdited = async (from: EditableState) => {
+      const persistUnit = jest.fn(async (unitDefinition: Unit) => unitDefinition);
+      const history = { record: jest.fn(), reset: jest.fn() };
+      const started = startCanvas(persistUnit, loadedUnit(), history);
+      const { canvas, load: loadUnit, toasts } = started;
+      await waitForUnitReady(canvas);
+      const saved = canvas.getSnapshot().context.unit;
+      const draft = withLocal(saved, 'local-es');
+      canvas.send({
+        type: 'unit.changed',
+        unitDefinition: draft,
+        destinationIds: ['local-es'],
+        intent: 'create',
+        secrets: draftSecrets,
+      });
+      persistUnit.mockRejectedValueOnce(lostResponse());
+      canvas.send({ type: 'unit.save' });
+      await waitFor(canvas, failed);
+      if (from === 'saveFailed') {
+        persistUnit.mockRejectedValueOnce(conflictError(R2));
+        canvas.send({ type: 'unit.save' });
+        await waitFor(canvas, failed);
+      } else {
+        loadUnit.mockRejectedValueOnce(new Error('unavailable'));
+        canvas.send({ type: 'unit.discard' });
+        await waitForUnitReady(canvas);
+      }
+      canvas.send({ type: 'processing.open', slot: sourceSlot });
+      canvas.send({ type: 'routing.open', target: { kind: 'line', line } });
+      history.reset.mockClear();
+      toasts.addError.mockClear();
+      return { ...started, persist: persistUnit, history, saved, draft };
+    };
+
+    it.each(EDITABLE_STATES)(
+      'loads the saved Map from %s and drops the draft, flyouts, conflict and history',
+      async (from) => {
+        const { canvas, load: loadUnit, history, persist: persistUnit } = await startEdited(from);
+        const before = canvas.getSnapshot().context;
+        expect(before.processingFlyout).toBeDefined();
+        expect(before.routingFlyout?.ref).toBeDefined();
+        expect(before.saveOutcomeUnknown).toBe(true);
+        const stored = storedElsewhere();
+        loadUnit.mockResolvedValueOnce(stored);
+
+        canvas.send({ type: 'unit.reload' });
+        expect(reloading(canvas.getSnapshot())).toBe(true);
+        await waitFor(canvas, (snapshot) => !reloading(snapshot));
+
+        const snapshot = canvas.getSnapshot();
+        const { context: after } = snapshot;
+        expect(snapshot.matches({ ready: { unit: 'ready' } })).toBe(true);
+        expect(after.unit).toBe(stored);
+        expect(after.nextUnit).toBe(stored);
+        expect(after.draftDestinations).toEqual({});
+        expect(after.saveConflict).toBeUndefined();
+        expect(after.saveOutcomeUnknown).toBeUndefined();
+        expect(after.discardError).toBeUndefined();
+        expect(after.processingFlyout).toBeUndefined();
+        expect(after.routingFlyout).toBeUndefined();
+        expect(history.reset).toHaveBeenCalled();
+        expect(after.sourcesRef.getSnapshot().context.unitDefinition).toBe(stored);
+        expect(after.destinationsRef.getSnapshot().context.unitDefinition).toBe(stored);
+        expect(persistUnit).toHaveBeenCalledTimes(from === 'saveFailed' ? 2 : 1);
+
+        const next = withLocal(stored, 'next-es');
+        canvas.send({ type: 'unit.stage', unitDefinition: next });
+        expect(canvas.getSnapshot().context.nextUnit).toBe(next);
+        canvas.stop();
+      }
+    );
+
+    it.each(EDITABLE_STATES)(
+      'keeps the draft, flyouts, history and unknown outcome when a reload from %s fails',
+      async (from) => {
+        const { canvas, load: loadUnit, history, toasts, draft } = await startEdited(from);
+        const before = canvas.getSnapshot().context;
+        loadUnit.mockRejectedValueOnce(new Error('unavailable'));
+
+        canvas.send({ type: 'unit.reload' });
+        await waitFor(canvas, (snapshot) => !reloading(snapshot));
+
+        const snapshot = canvas.getSnapshot();
+        const { context: after } = snapshot;
+        expect(snapshot.matches({ ready: { unit: 'ready' } })).toBe(true);
+        expect(after.unit).toBe(before.unit);
+        expect(after.nextUnit).toBe(draft);
+        expect(after.draftDestinations).toEqual({ 'local-es': { secrets: draftSecrets } });
+        expect(after.saveOutcomeUnknown).toBe(true);
+        expect(after.saveConflict).toEqual(before.saveConflict);
+        expect(after.discardError).toBe(before.discardError);
+        expect(after.processingFlyout).toBe(before.processingFlyout);
+        expect(after.routingFlyout).toBe(before.routingFlyout);
+        expect(history.reset).not.toHaveBeenCalled();
+        expect(toasts.addError).toHaveBeenCalledTimes(1);
+        expect(toasts.addError).toHaveBeenCalledWith(new Error('unavailable'), {
+          title: 'Unable to update the Map configuration',
+        });
+        canvas.stop();
+      }
+    );
+
+    it.each(EDITABLE_STATES)(
+      'discards, saves and reloads again after a reload from %s fails',
+      async (from) => {
+        const {
+          canvas,
+          load: loadUnit,
+          persist: persistUnit,
+          saved,
+          draft,
+        } = await startEdited(from);
+        loadUnit.mockRejectedValueOnce(new Error('unavailable'));
+        canvas.send({ type: 'unit.reload' });
+        await waitFor(canvas, (snapshot) => !reloading(snapshot));
+
+        canvas.send({ type: 'unit.discard' });
+        expect(selectIsDiscardRunning(canvas.getSnapshot())).toBe(true);
+        await waitForUnitReady(canvas);
+        expect(canvas.getSnapshot().context.nextUnit).toBe(canvas.getSnapshot().context.unit);
+
+        canvas.send({ type: 'unit.stage', unitDefinition: draft });
+        canvas.send({ type: 'unit.save' });
+        await waitForUnitReady(canvas);
+        expect(persistUnit).toHaveBeenLastCalledWith(draft, undefined);
+        expect(canvas.getSnapshot().context.unit).toBe(draft);
+
+        loadUnit.mockResolvedValueOnce(saved);
+        canvas.send({ type: 'unit.reload' });
+        expect(reloading(canvas.getSnapshot())).toBe(true);
+        await waitForUnitReady(canvas);
+        expect(canvas.getSnapshot().context.unit).toBe(saved);
+        canvas.stop();
+      }
+    );
+
+    it('drops the changed Map marker of an earlier Discard', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      load.mockResolvedValueOnce(unitWithLocal);
+      actor.send({ type: 'unit.discard' });
+      await waitFor(actor, ready);
+      expect(context().savedUnitChangedOnDiscard).toBe(true);
+
+      actor.send({ type: 'unit.reload' });
+      await waitFor(actor, ready);
+
+      expect(context().savedUnitChangedOnDiscard).toBeUndefined();
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no second load, Save or Discard while a reload runs', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      let finishLoad: (value: Unit) => void = () => undefined;
+      load.mockImplementationOnce(
+        () =>
+          new Promise<Unit>((resolve) => {
+            finishLoad = resolve;
+          })
+      );
+
+      actor.send({ type: 'unit.reload' });
+      actor.send({ type: 'unit.reload' });
+      actor.send({ type: 'unit.save' });
+      actor.send({ type: 'unit.discard' });
+
+      expect(reloading(actor.getSnapshot())).toBe(true);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(persist).not.toHaveBeenCalled();
+      finishLoad(unit);
+      await waitFor(actor, ready);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(context().nextUnit).toBe(unit);
+    });
+
+    it('takes no edit, Undo or Redo of the unit while a reload runs', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      const draft = context().nextUnit;
+      let finishLoad: (value: Unit) => void = () => undefined;
+      load.mockImplementationOnce(
+        () =>
+          new Promise<Unit>((resolve) => {
+            finishLoad = resolve;
+          })
+      );
+
+      actor.send({ type: 'unit.reload' });
+      actor.send({ type: 'unit.stage', unitDefinition: unit });
+      actor.send({ type: 'unit.restore', unitDefinition: unit });
+
+      expect(reloading(actor.getSnapshot())).toBe(true);
+      expect(context().nextUnit).toBe(draft);
+      finishLoad(unit);
+      await waitFor(actor, ready);
+      expect(context().nextUnit).toBe(unit);
+    });
+
+    it('opens no processing or routing flyout while a reload runs', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      let finishLoad: (value: Unit) => void = () => undefined;
+      load.mockImplementationOnce(
+        () =>
+          new Promise<Unit>((resolve) => {
+            finishLoad = resolve;
+          })
+      );
+
+      actor.send({ type: 'unit.reload' });
+      actor.send({ type: 'processing.open', slot: sourceSlot });
+      actor.send({ type: 'routing.open', target: { kind: 'line', line } });
+
+      expect(reloading(actor.getSnapshot())).toBe(true);
+      expect(context().processingFlyout).toBeUndefined();
+      expect(context().routingFlyout).toBeUndefined();
+      finishLoad(unit);
+      await waitFor(actor, ready);
+      expect(context().processingFlyout).toBeUndefined();
+      expect(context().routingFlyout).toBeUndefined();
+
+      actor.send({ type: 'processing.open', slot: sourceSlot });
+      expect(context().processingFlyout).toBeDefined();
+    });
+
+    it.each(['discarding', 'resyncing'] as const)(
+      'starts no reload while %s loads the saved Map',
+      async (busyState) => {
+        stageLocal(unitWithLocal, 'local-es');
+        persist.mockRejectedValueOnce(lostResponse());
+        await save(failed);
+        let finishLoad: (value: Unit) => void = () => undefined;
+        load.mockImplementationOnce(
+          () =>
+            new Promise<Unit>((resolve) => {
+              finishLoad = resolve;
+            })
+        );
+        if (busyState === 'discarding') {
+          actor.send({ type: 'unit.discard' });
+        } else {
+          actor.send({ type: 'unit.restore', unitDefinition: unit });
+        }
+        expect(actor.getSnapshot().matches({ ready: { unit: busyState } })).toBe(true);
+
+        actor.send({ type: 'unit.reload' });
+
+        expect(actor.getSnapshot().matches({ ready: { unit: busyState } })).toBe(true);
+        expect(load).toHaveBeenCalledTimes(2);
+        finishLoad(unit);
+        await waitFor(actor, ready);
+        expect(load).toHaveBeenCalledTimes(2);
+      }
+    );
+
+    it('starts no reload while a Save runs', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      let finishSave: (value: Unit) => void = () => undefined;
+      persist.mockImplementationOnce(
+        () =>
+          new Promise<Unit>((resolve) => {
+            finishSave = resolve;
+          })
+      );
+      actor.send({ type: 'unit.save' });
+      await waitFor(actor, (snapshot) => snapshot.matches({ ready: { unit: 'persisting' } }));
+
+      actor.send({ type: 'unit.reload' });
+
+      expect(actor.getSnapshot().matches({ ready: { unit: 'persisting' } })).toBe(true);
+      expect(load).toHaveBeenCalledTimes(1);
+      finishSave(unitWithLocal);
+      await waitFor(actor, ready);
+      expect(context().unit).toBe(unitWithLocal);
+    });
+  });
 });
 
 describe('canvas save diagnostics', () => {
@@ -1873,6 +2377,37 @@ describe('canvas save diagnostics', () => {
     expect(
       canvas.getSnapshot().context.processingFlyout?.ref.getSnapshot().context.diagnostics
     ).toEqual([{ code: 'E034', message: 'invalid fields', processorId: 'add-fields-1' }]);
+    canvas.stop();
+  });
+
+  it('keeps the diagnostics of a failed save when a reload fails', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    persist.mockRejectedValueOnce(
+      rejected([
+        {
+          severity: 'error',
+          code: 'E050',
+          message: 'unexpected end of condition',
+          path: '/pipelines/0/config/1/value/0/when',
+        },
+      ])
+    );
+    const { canvas, load } = startCanvas(persist, routedUnit());
+    await waitForUnitReady(canvas);
+    const staged = routedUnit();
+    staged.unit.pipelines[0].name = 'Routing';
+    canvas.send({ type: 'unit.stage', unitDefinition: staged });
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, failed);
+    const { routingDiagnostics } = canvas.getSnapshot().context;
+    expect(routingDiagnostics).toHaveLength(1);
+    load.mockRejectedValueOnce(new Error('unavailable'));
+
+    canvas.send({ type: 'unit.reload' });
+    await waitFor(canvas, (snapshot) => !snapshot.matches({ ready: { unit: 'reloading' } }));
+
+    expect(canvas.getSnapshot().context.routingDiagnostics).toBe(routingDiagnostics);
+    expect(canvas.getSnapshot().context.nextUnit).toBe(staged);
     canvas.stop();
   });
 
