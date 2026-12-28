@@ -278,6 +278,7 @@ actions:
     description: Hide system-managed fields from editMonitorRequest
     remove: true
 # Hide Elasticsearch field-name aliases from the Synthetics sortField values; the friendly names (name, tags, ...) are the documented ones
-  - target: "$.paths['/api/synthetics/monitors']['get'].parameters[?(@.name=='sortField')].schema.enum[?(@ =~ /[.]keyword$/)]"
+# The values are listed because the =~ regex filter only works in the Bump CLI. Keep the list in step with MonitorSortFieldSchema.
+  - target: "$.paths['/api/synthetics/monitors']['get'].parameters[?(@.name=='sortField')].schema.enum[?(@ == 'name.keyword' || @ == 'tags.keyword' || @ == 'project_id.keyword' || @ == 'type.keyword' || @ == 'schedule.keyword')]"
     description: Hide legacy .keyword sort values
     remove: true
