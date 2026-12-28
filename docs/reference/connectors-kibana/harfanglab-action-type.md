@@ -13,6 +13,8 @@ The HarfangLab EDR connector finds and isolates endpoints, triages alerts and th
 
 You can use this connector in **Agent Builder** and **Workflows**. Some actions aren't exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
+To bring HarfangLab alerts and telemetry into {{es}}, use the [HarfangLab EDR integration](https://www.elastic.co/docs/reference/integrations/harfanglab).
+
 ::::{warning}
 This connector can cut endpoints off from the network. An isolated endpoint only talks to the HarfangLab manager. Before you isolate an endpoint or a group, refer to [Isolation](#harfanglab-isolation).
 ::::
@@ -21,7 +23,8 @@ This connector can cut endpoints off from the network. An isolated endpoint only
 
 Before you create a HarfangLab EDR connector:
 
-- You need an Elastic Enterprise subscription (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - The HarfangLab manager must be served over `https`.
 - {{kib}} must be able to reach the manager over the network.
 
@@ -47,7 +50,7 @@ To find out which HarfangLab permissions to select, ask your HarfangLab administ
 
 ### Get API credentials [harfanglab-api-credentials]
 
-If you don't manage users in HarfangLab, ask your HarfangLab administrator to do the first two steps and give you the token.
+If you don't manage users in HarfangLab, ask your HarfangLab administrator to create the user and give you its API token.
 
 1. In HarfangLab, create a user for the connector, with the [required permissions](#harfanglab-required-permissions).
 2. Create an API token for this user in the manager.
@@ -87,8 +90,9 @@ Unless its description says otherwise, an action returns the answer of HarfangLa
 
 - In endpoint, group, job, and IOC source IDs, the connector accepts only letters, digits, hyphens, and underscores, up to 64 characters.
 - A threat ID, in `threatId` or in the `threatIds` list, is a whole number: the `id` of a threat in `listThreats`.
-- When a number, a `true` or `false` value, or a list comes from another workflow step, write it with `${{ }}`. With `{{ }}`, it becomes text, and the action fails. When a `${{ }}` expression finds nothing, the input is left out, and a search runs without that filter. Check first that the step found something, for example that its `count` is above `0`.
-- When a `{{ }}` expression finds nothing, it puts an empty text in its place. The connector refuses an input that is empty or blank, except the `description` of `createIoc`.
+- When a number, a `true` or `false` value, or a list comes from another workflow step, write it with `${{ }}`. With `{{ }}`, it becomes text, and the action fails.
+- When a `${{ }}` expression finds nothing, the input is left out, and a search runs without that filter. Check first that the step found something, for example that its `count` is above `0`.
+- When a `{{ }}` expression finds nothing, it puts empty text in its place. The connector refuses an input that is empty or blank, except the `description` of `createIoc`.
 - Dates are in ISO 8601 format with a time zone, for example `2026-01-31T09:00:00Z`.
 - When an input takes a list of statuses, severities, or alert types, a row matches if it has any one of them.
 
@@ -98,9 +102,11 @@ For the `limit` and `offset` inputs, refer to [Paging](#harfanglab-paging).
 
 Agents in Agent Builder can use every read action. They can also use these actions, which change something in HarfangLab or start work on an endpoint: `updateThreatStatus`, `addThreatComment`, `listProcesses`, and `searchForIndicator`. Agent Builder doesn't ask for a confirmation before an agent runs them.
 
-To keep agents from using them, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows, so create a second connector if your workflows need more actions.
+To keep agents from using them, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows. If your workflows need more actions, create a second connector for them.
 
-Agents can't use the actions marked _(Not exposed to agents)_, which isolate an endpoint or a whole group, lift an isolation, copy a file from an endpoint, or add an indicator. This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector. A workflow can also run them, including a workflow that an agent starts. A workflow published as an Agent Builder tool doesn't ask for confirmation by default, so set its **Require user confirmation** option to **Always** before you give it to an agent. The option applies only in Agent Builder conversations: clients of the Agent Builder MCP server can still run the workflow without confirmation.
+The actions marked _(Not exposed to agents)_ isolate an endpoint or a whole group, lift an isolation, copy a file from an endpoint, or add an indicator. Agents can't use them, but a {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector. A workflow can also run them, including a workflow that an agent starts.
+
+Before you give an agent a workflow published as an Agent Builder tool, set the tool's **Require user confirmation** option to **Always**, because these tools don't ask for confirmation by default. The option applies only in Agent Builder conversations: clients of the Agent Builder MCP server can still run the workflow without confirmation.
 
 ### Endpoints [harfanglab-endpoint-actions]
 
@@ -124,7 +130,7 @@ Agents can't use the actions marked _(Not exposed to agents)_, which isolate an 
 
 ### Alerts and threats [harfanglab-detection-actions]
 
-`listAlerts` and `listThreats` have no filter by endpoint. To find the endpoints of a threat, use `searchEndpoints` with its `threatId`. To find the alerts of an endpoint, set `from` and `to`, read every page of `listAlerts`, and keep the alerts whose `agent.agentid` is the ID of the endpoint.
+To find the endpoints of a threat, use `searchEndpoints` with its `threatId`. To find the alerts of an endpoint, set `from` and `to`, read every page of `listAlerts`, and keep the alerts whose `agent.agentid` is the ID of the endpoint. `listAlerts` and `listThreats` have no filter by endpoint.
 
 `listAlerts`
 :   List alerts, newest first. Without a filter, it lists every alert. Returns a page of alerts. In each alert, `agent.agentid` is the ID of the endpoint. Optional inputs:
@@ -145,10 +151,10 @@ Agents can't use the actions marked _(Not exposed to agents)_, which isolate an 
     - `limit` and `offset`.
 
 `updateThreatStatus`
-:   Set the status of one or more threats. The new status replaces the previous one of each threat. Required inputs: `threatIds` (1 to 1,000) and `status`, one of the `statuses` of `listThreats`. Optional input: `updateAlerts` (default `false`). With `updateAlerts` set to `true`, all alerts of these threats also get the new status. Their own statuses are lost, because no action sets the status of a single alert.
+:   Set the status of one or more threats. The new status replaces the previous one of each threat. Required inputs: `threatIds` (1 to 1,000) and `status`, one of the `statuses` of `listThreats`. Optional input: `updateAlerts` (default `false`). With `updateAlerts` set to `true`, the new status also overwrites the status of every alert of these threats. The connector can't restore the previous alert statuses, because no action sets the status of a single alert.
 
 `addThreatComment`
-:   Add a comment to one threat. Required inputs: `threatId` and `comment` (up to 5,000 characters). Don't add a retry to this step. After a timeout or an error, look at the threat in HarfangLab before you send the comment again, because it might already be there.
+:   Add a comment to one threat. Required inputs: `threatId` and `comment` (up to 5,000 characters). In a workflow, don't add a retry to the step that runs this action. After a timeout or an error, look at the threat in HarfangLab before you send the comment again, because it might already be there.
 
 ### Telemetry and jobs [harfanglab-investigation-actions]
 
@@ -189,7 +195,7 @@ Agents can't use the actions marked _(Not exposed to agents)_, which isolate an 
 :   List the sources that hold IOCs, with the `id` of each. Returns a page of sources. Optional inputs: `search` (text to look for, up to 255 characters), `limit`, `offset`.
 
 `createIoc` _(Not exposed to agents)_
-:   Add one indicator to a source and enable it. The action fails if the source already has the indicator. Which endpoints use the source, and whether they block, also depends on the HarfangLab configuration, so check it there. Required inputs:
+:   Add one indicator to a source and enable it. The action fails if the source already has the indicator. The HarfangLab configuration also controls which endpoints use the source and whether they block a match. Check those settings in HarfangLab. Required inputs:
 
     - `sourceId`: the `id` of the source in `listIocSources`.
     - `type`: `hash` (a whole MD5, SHA-1, or SHA-256 hash), `ip_both` (an IPv4 or IPv6 address, as source or destination), `domain_name`, or `url`.
@@ -223,14 +229,14 @@ The answer of `isolateEndpoint` tells you what HarfangLab did with the request:
 
 The endpoint can also be in neither list. In every case, only `isolation_state` tells you whether it's isolated.
 
-The connector can't list the endpoints of a group. Before you run `isolateGroup` or `deisolateGroup`, check in HarfangLab which endpoints the group holds. After the action, check there which ones are isolated or released.
+Before you run `isolateGroup` or `deisolateGroup`, check in HarfangLab which endpoints the group holds, because the connector can't list them. After the action, check there which ones are isolated or released.
 
 ### Jobs [harfanglab-jobs]
 
 An action that starts a job returns before the job is done. To get the results:
 
 1. Run `getJob` with the `jobId` and the `kind` that the action returned. Repeat until the job succeeds or fails.
-2. When the job succeeded, run `getJobResults` with the same values.
+2. When the job succeeds, run `getJobResults` with the same values.
 
 `getJob` returns counters. Where to find them depends on the `kind` of the job:
 
@@ -248,7 +254,7 @@ To find out the state of the job, compare the counters with the number of tasks:
 
 A job might never end. Stop polling after about 10 minutes, and read `status` and `lastseen` with `getEndpoint` to check whether the endpoint is still in contact with the manager.
 
-An empty list in `getJobResults` means that nothing was found only when the job succeeded. The list can still fill up for a few seconds after the end of the job, so read an empty list a second time.
+An empty list in `getJobResults` means that nothing was found only when the job succeeded. Results can still arrive for a few seconds after the job ends. If the list is empty, read it again.
 
 For a `file` job, `download_status` is `0` when the file was copied to the manager. Any other value means that the copy failed.
 
@@ -318,7 +324,7 @@ steps:
 The workflow doesn't request an isolation in these cases, and `log_no_isolation` shows what the search returned:
 
 - The search returns no endpoint, or several.
-- The endpoint has another host name. The comparison is case-sensitive, so enter the host name as HarfangLab shows it.
+- The endpoint has another host name. The comparison is case-sensitive. Enter the host name as HarfangLab shows it.
 - The endpoint is already isolated, for example when you run the workflow a second time.
 
 Otherwise, `log_state` shows the result after two minutes. If `isolation_state` is `false` and `policy_not_allowed` doesn't list the endpoint, read the state again later with `getEndpoint`. Don't run the workflow again before the state changes, because it would send a second request.
