@@ -6,7 +6,7 @@
  */
 
 import { setTimeout as delay } from 'timers/promises';
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type { GetResponse, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { StorageIndexAdapter } from '@kbn/storage-adapter';
 import { SUBJECT_CLAIM_INDEX_NAME } from '../../../common/subjects/constants';
@@ -15,6 +15,7 @@ import {
   hashInvestigationAttachmentId,
   InvestigationAttachmentConflictError,
   type InvestigationAttachmentStorage,
+  retryWhileShardUnavailable,
   withTransientSearchRetry,
 } from '../../investigation_attachments';
 import { isVersionConflict } from '../../investigation_attachments/errors';
@@ -33,9 +34,10 @@ export const SUBJECT_CLAIM_PENDING_MS = 2 * 60 * 1000;
 
 const MAX_CLAIM_ATTEMPTS = 5;
 /**
- * Claims are read by search, which only sees a concurrent start's new claim after the next index
- * refresh. Backing off between attempts gives that claim time to become searchable, so the
- * start that lost the create follows up on it instead of failing.
+ * Claims are read with a real-time get by id, so a start that loses the create to a concurrent
+ * one sees that claim at once, without waiting for an index refresh. Attempts are retried, with
+ * backoff, only when a write still conflicts: another start changed the claim between the read
+ * and the write, as when two starts take over the same stale claim.
  */
 const CLAIM_RETRY_BASE_DELAY_MS = 100;
 const MAX_DELETE_PAGES = 100;
@@ -56,8 +58,14 @@ export interface ClaimSubjectsParams {
   isHolderOpen: (conversationId: string) => Promise<boolean>;
 }
 
-/** The subject claim index, as the storage adapter provides it. */
-export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDocument>;
+/**
+ * The subject claim index, as the storage adapter provides it, plus a real-time get by id. The
+ * storage adapter's own `get` is a search, which misses a claim written since the last refresh.
+ */
+export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDocument> & {
+  /** Elasticsearch's real-time get: throws a 404 response error for a missing claim or index. */
+  getRealtime: (id: string) => Promise<GetResponse<SubjectClaimDocument>>;
+};
 
 export const createSubjectClaimStorageClient = ({
   esClient,
@@ -65,12 +73,17 @@ export const createSubjectClaimStorageClient = ({
 }: {
   esClient: ElasticsearchClient;
   logger: Logger;
-}): SubjectClaimStorage =>
-  new StorageIndexAdapter<SubjectClaimStorageSettings, SubjectClaimDocument>(
+}): SubjectClaimStorage => ({
+  ...new StorageIndexAdapter<SubjectClaimStorageSettings, SubjectClaimDocument>(
     esClient,
     logger,
     subjectClaimStorageSettings
-  ).getClient();
+  ).getClient(),
+  // The storage adapter writes through an alias over a single index (it never rolls over), so a
+  // get by id through the alias is unambiguous.
+  getRealtime: (id) =>
+    esClient.get<SubjectClaimDocument>({ index: SUBJECT_CLAIM_INDEX_NAME, id, realtime: true }),
+});
 
 /** One claim document per space and subject. */
 export const subjectClaimId = (spaceId: string, { type, id }: InvestigationSubjectKey): string =>
@@ -93,7 +106,7 @@ type ClaimOneOutcome = { taken: boolean } | { heldBy: string };
 export class SubjectClaimsService {
   private readonly now: () => number;
   private readonly wait: (ms: number) => Promise<unknown>;
-  /** Every read of the claim index: a missing index has no hits, unallocated shards are retried. */
+  /** Every search of the claim index: a missing index has no hits, unallocated shards are retried. */
   private readonly search: SubjectClaimStorage['search'];
 
   constructor(
@@ -346,21 +359,41 @@ export class SubjectClaimsService {
     }
   }
 
+  /**
+   * Versioned read of one claim by id. Real time, unlike a search: a claim a concurrent start has
+   * just created is seen before the next index refresh. A missing claim, or a claim index that
+   * does not exist yet on a fresh cluster, reads as no claim; unallocated shards are retried.
+   */
   private async findVersioned(id: string): Promise<VersionedClaim | undefined> {
-    const response = await this.search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      seq_no_primary_term: true,
-      query: { bool: { filter: [{ term: { _id: id } }] } },
-    });
-    const hit = response.hits.hits[0];
-    if (!hit) {
+    let response: GetResponse<SubjectClaimDocument>;
+    try {
+      response = await retryWhileShardUnavailable(() => this.deps.storage.getRealtime(id));
+    } catch (error) {
+      if (isNotFound(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+    if (!response.found) {
       return undefined;
     }
-    if (!hit._source || hit._seq_no === undefined || hit._primary_term === undefined) {
+    if (
+      !response._source ||
+      response._seq_no === undefined ||
+      response._primary_term === undefined
+    ) {
       throw new Error(`Subject claim [${id}] is missing concurrency metadata`);
     }
-    return { claim: hit._source, seqNo: hit._seq_no, primaryTerm: hit._primary_term };
+    return {
+      claim: response._source,
+      seqNo: response._seq_no,
+      primaryTerm: response._primary_term,
+    };
   }
 }
+
+/** A get by id answers 404 both for a missing document and for a missing index. */
+const isNotFound = (error: unknown): boolean => {
+  const candidate = error as { statusCode?: number; meta?: { statusCode?: number } } | undefined;
+  return (candidate?.statusCode ?? candidate?.meta?.statusCode) === 404;
+};

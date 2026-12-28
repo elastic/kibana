@@ -7,6 +7,7 @@
 
 import { createInMemoryStorage } from '../../investigation_attachments/in_memory_storage.mock';
 import type { SubjectClaimDocument } from '../storage/subject_storage';
+import { InvestigationAttachmentConflictError } from '../../investigation_attachments';
 import {
   SUBJECT_CLAIM_PENDING_MS,
   SubjectClaimsService,
@@ -245,12 +246,13 @@ describe('SubjectClaimsService', () => {
     ).resolves.toEqual({ claimed: false, heldBy: 'conv-1' });
   });
 
-  it('waits for a concurrent claim that is not searchable yet and reports its holder', async () => {
+  it('follows up on a concurrent claim that is not searchable yet', async () => {
     const { storage, service, wait } = setup();
     const id = subjectClaimId(SPACE_ID, ALERT);
     const index = storage.index as jest.Mock;
     const realIndex = index.getMockImplementation();
     index.mockImplementationOnce(async (request) => {
+      // Another start creates the claim between this call's read and its write.
       storage.put(id, {
         spaceId: SPACE_ID,
         conversationId: 'conv-1',
@@ -260,11 +262,9 @@ describe('SubjectClaimsService', () => {
       });
       return realIndex?.(request);
     });
-    // The concurrent claim only shows up in searches after an index refresh.
-    const search = storage.search as jest.Mock;
-    for (let read = 0; read < 3; read++) {
-      search.mockResolvedValueOnce({ hits: { hits: [] } });
-    }
+    // The index is not refreshed for the whole call: a search never sees the concurrent claim,
+    // only a real-time get does.
+    jest.mocked(storage.search).mockResolvedValue({ hits: { hits: [] } });
 
     await expect(
       service.claim({
@@ -274,12 +274,70 @@ describe('SubjectClaimsService', () => {
         isHolderOpen: isOpen(true),
       })
     ).resolves.toEqual({ claimed: false, heldBy: 'conv-1' });
-    expect(wait.mock.calls).toEqual([[100], [200], [400]]);
+    expect(storage.getRealtime).toHaveBeenCalledWith(id);
+    expect(storage.search).not.toHaveBeenCalled();
+    expect(wait.mock.calls).toEqual([[100]]);
+    expect(storage.entries.get(id)?.source.conversationId).toBe('conv-1');
+  });
+
+  it('follows up on the start that took over a stale claim first', async () => {
+    const { storage, service, advance, holderOf, wait } = setup();
+    await service.claim({
+      spaceId: SPACE_ID,
+      conversationId: 'conv-1',
+      subjects: [ALERT],
+      isHolderOpen: isOpen(true),
+    });
+    advance(SUBJECT_CLAIM_PENDING_MS + 1);
+    const id = subjectClaimId(SPACE_ID, ALERT);
+    const index = storage.index as jest.Mock;
+    const realIndex = index.getMockImplementation();
+    index.mockImplementationOnce(async (request) => {
+      // Another start takes over the same stale claim between this call's read and its write.
+      storage.put(id, {
+        spaceId: SPACE_ID,
+        conversationId: 'conv-3',
+        subjectType: 'alert',
+        subjectId: 'alert-1',
+        claimedAt: new Date(
+          Date.parse('2026-09-01T00:00:00.000Z') + SUBJECT_CLAIM_PENDING_MS + 1
+        ).toISOString(),
+      });
+      return realIndex?.(request);
+    });
+
+    await expect(
+      service.claim({
+        spaceId: SPACE_ID,
+        conversationId: 'conv-2',
+        subjects: [ALERT],
+        isHolderOpen: isOpen(false),
+      })
+    ).resolves.toEqual({ claimed: false, heldBy: 'conv-3' });
+    expect(wait.mock.calls).toEqual([[100]]);
+    expect(holderOf(ALERT)).toBe('conv-3');
+  });
+
+  it('gives up after repeated version conflicts', async () => {
+    const { storage, service, wait } = setup();
+    jest
+      .mocked(storage.index)
+      .mockRejectedValue(Object.assign(new Error('version_conflict'), { statusCode: 409 }));
+
+    await expect(
+      service.claim({
+        spaceId: SPACE_ID,
+        conversationId: 'conv-2',
+        subjects: [ALERT],
+        isHolderOpen: isOpen(true),
+      })
+    ).rejects.toThrow(InvestigationAttachmentConflictError);
+    expect(wait.mock.calls).toEqual([[100], [200], [400], [800]]);
   });
 
   it('claims on a fresh cluster whose claim index does not exist yet', async () => {
     const { service, storage, holderOf } = setup();
-    jest.mocked(storage.search).mockRejectedValueOnce(
+    jest.mocked(storage.getRealtime).mockRejectedValue(
       Object.assign(new Error('no such index'), {
         statusCode: 404,
         body: { error: { type: 'index_not_found_exception' } },
@@ -295,6 +353,7 @@ describe('SubjectClaimsService', () => {
       })
     ).resolves.toEqual({ claimed: true });
     expect(holderOf(ALERT)).toBe('conv-1');
+    await expect(service.findHolder(SPACE_ID, ALERT)).resolves.toBeUndefined();
   });
 
   it('retries a claim read while the new claim index has no available shard', async () => {
@@ -307,15 +366,10 @@ describe('SubjectClaimsService', () => {
         subjects: [ALERT],
         isHolderOpen: isOpen(true),
       });
-      jest.mocked(storage.search).mockRejectedValueOnce(
-        Object.assign(new Error('all shards failed'), {
+      storage.getRealtime.mockRejectedValueOnce(
+        Object.assign(new Error('no shard available'), {
           statusCode: 503,
-          body: {
-            error: {
-              type: 'search_phase_execution_exception',
-              root_cause: [{ type: 'no_shard_available_action_exception' }],
-            },
-          },
+          body: { error: { type: 'no_shard_available_action_exception' } },
         })
       );
 
@@ -331,6 +385,23 @@ describe('SubjectClaimsService', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('rethrows other claim read errors', async () => {
+    const { service, storage } = setup();
+    storage.getRealtime.mockRejectedValueOnce(
+      Object.assign(new Error('forbidden'), { statusCode: 403 })
+    );
+
+    await expect(
+      service.claim({
+        spaceId: SPACE_ID,
+        conversationId: 'conv-1',
+        subjects: [ALERT],
+        isHolderOpen: isOpen(true),
+      })
+    ).rejects.toThrow('forbidden');
+    expect(storage.index).not.toHaveBeenCalled();
   });
 
   it('releases the claims a failed start took', async () => {

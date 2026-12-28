@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type { GetResponse, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { StoredInvestigationAttachment } from '../../common/investigation_attachments';
 import type { InvestigationAttachmentStorage } from './attachment_doc_service';
 
@@ -15,6 +15,8 @@ interface StoredEntry<TStored> {
 }
 
 const conflict = () => Object.assign(new Error('version_conflict'), { statusCode: 409 });
+/** What Elasticsearch's client throws for a get of a missing document. */
+const notFound = () => Object.assign(new Error('not_found'), { statusCode: 404 });
 
 const fieldValue = (id: string, source: object, field: string): string | undefined => {
   if (field === '_id') {
@@ -52,7 +54,7 @@ const matches = (
 
 /**
  * Just enough of the storage adapter for service tests: term / terms filters and bool
- * filter / should, versioned reads,
+ * filter / should, versioned reads (search, or a real-time get by id),
  * `op_type: 'create'` and `if_seq_no` conflicts, bulk deletes.
  */
 export const createInMemoryStorage = <TStored extends StoredInvestigationAttachment>() => {
@@ -63,6 +65,8 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
     entries: Map<string, StoredEntry<TStored>>;
     /** Writes as another writer would, bumping the version. */
     put: (id: string, source: TStored) => void;
+    /** Elasticsearch's real-time get by id, for storage clients that expose it. */
+    getRealtime: jest.Mock<Promise<GetResponse<TStored>>, [string]>;
   } = {
     entries,
     put: (id, source) => {
@@ -85,6 +89,20 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
           ...(request.seq_no_primary_term && { _seq_no: entry.seqNo, _primary_term: 1 }),
         }));
       return { hits: { hits } };
+    }),
+    getRealtime: jest.fn(async (id: string) => {
+      const entry = entries.get(id);
+      if (!entry) {
+        throw notFound();
+      }
+      return {
+        _index: '.kibana-test',
+        _id: id,
+        found: true,
+        _source: entry.source,
+        _seq_no: entry.seqNo,
+        _primary_term: 1,
+      };
     }),
     index: jest.fn(async (request) => {
       const existing = entries.get(request.id ?? '');
