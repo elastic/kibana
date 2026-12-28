@@ -101,4 +101,17 @@ describe('useScheduledDiscoverySettings', () => {
     expect(result.current.saved).toEqual(result.current.draft);
     expect(result.current.hasChanged).toBe(false);
   });
+
+  it('follows the maintenance status without writing the setting when the settings cache disagrees', () => {
+    const client = createClient({
+      [OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED]: true,
+    });
+    const { result } = renderHook(() =>
+      useScheduledDiscoverySettings({ client, http: createHttp(), enabledFromStatus: false })
+    );
+
+    expect(result.current.saved.enabled).toBe(false);
+    expect(result.current.draft.enabled).toBe(false);
+    expect(client.set).not.toHaveBeenCalled();
+  });
 });

@@ -20,7 +20,10 @@ import { createFakeMonacoEditor } from '../test_utils/fake_monaco_editor';
 jest.mock('@kbn/code-editor', () => ({
   monaco: { editor: { InjectedTextCursorStops: { None: 3 } } },
 }));
-jest.mock('@kbn/workflows-ui', () => ({ loadTypeIconMasks: jest.fn() }));
+jest.mock('@kbn/workflows-ui', () => ({
+  loadTypeIconMasks: jest.fn(),
+  getWorkflowsEditorSelectionColor: jest.fn(() => '#0b64dd1a'),
+}));
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
@@ -171,6 +174,116 @@ describe('useReferenceDecorations', () => {
     expect(fake.collections[1].decorations).toHaveLength(8);
   });
 
+  describe('with a selection', () => {
+    // `Hi {{ a }}`: the opening delimiter is [3, 5), the expression [5, 8), the closing one [8, 10).
+    const text = 'Hi {{ a }}';
+    const last = (fake: ReturnType<typeof createFakeMonacoEditor>) =>
+      fake.collections[fake.collections.length - 1].decorations;
+    /** What each decoration of the chip is, and whether the selection covers it. */
+    const describeParts = (decorations: readonly monaco.editor.IModelDeltaDecoration[]) =>
+      decorations.map(({ range, options }) => {
+        const name = options.inlineClassName ?? options.before?.inlineClassName ?? '';
+        return `${range.startColumn - 1}-${range.endColumn - 1}${name.includes('--selected') ? ' selected' : ''}`;
+      });
+    const select = (fake: ReturnType<typeof createFakeMonacoEditor>, from: number, to: number) =>
+      act(() => fake.selectRange(from, to));
+
+    it('lights only the selected part of the expression, and splits it at the edges', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      select(fake, 6, 7);
+      expect(describeParts(last(fake))).toEqual([
+        '3-3',
+        '3-5',
+        '5-6',
+        '6-7 selected',
+        '7-8',
+        '8-10',
+      ]);
+    });
+
+    it('lights the icon and the opening delimiter whole when the selection reaches into the chip from the left', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      select(fake, 1, 6);
+      expect(describeParts(last(fake))).toEqual([
+        '3-3 selected',
+        '3-5 selected',
+        '5-6 selected',
+        '6-8',
+        '8-10',
+      ]);
+    });
+
+    it('lights the whole chip when it is all selected', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      select(fake, 3, 10);
+      expect(describeParts(last(fake))).toEqual([
+        '3-3 selected',
+        '3-5 selected',
+        '5-8 selected',
+        '8-10 selected',
+      ]);
+    });
+
+    it('lights a closing delimiter whole for one selected character of it, and not the icon', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      select(fake, 9, 10);
+      expect(describeParts(last(fake))).toEqual(['3-3', '3-5', '5-8', '8-10 selected']);
+    });
+
+    it('lights nothing when the selection does not touch the chip', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      select(fake, 0, 2);
+      expect(describeParts(last(fake))).toEqual(['3-3', '3-5', '5-8', '8-10']);
+    });
+
+    it('lights every chip a selection covers, and the expression of each by its own edges', () => {
+      const both = '{{ a }} {{ b }}';
+      const fake = createFakeMonacoEditor(both);
+      draw(fake.editor, both);
+      select(fake, 5, 11);
+      expect(describeParts(last(fake))).toEqual([
+        '0-0',
+        '0-2',
+        '2-5',
+        '5-7 selected',
+        '8-8 selected',
+        '8-10 selected',
+        '10-11 selected',
+        '11-13',
+        '13-15',
+      ]);
+    });
+
+    it('goes back to the plain chip once the selection is gone', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      select(fake, 6, 7);
+      select(fake, 6, 6);
+      expect(describeParts(last(fake))).toEqual(['3-3', '3-5', '5-8', '8-10']);
+    });
+
+    it('does not draw again for a caret that moves without selecting', () => {
+      const fake = createFakeMonacoEditor(text);
+      draw(fake.editor, text);
+      expect(fake.collections).toHaveLength(1);
+      select(fake, 6, 6);
+      expect(fake.collections).toHaveLength(1);
+    });
+
+    it('stops listening to the selection on unmount', () => {
+      const fake = createFakeMonacoEditor(text);
+      const { unmount } = draw(fake.editor, text);
+      expect(fake.listenerCount()).toBe(1);
+      unmount();
+      expect(fake.listenerCount()).toBe(0);
+    });
+  });
+
   it('clears the chips on unmount', () => {
     const fake = createFakeMonacoEditor('{{ a }}');
     const { unmount } = draw(fake.editor, '{{ a }}');
@@ -239,6 +352,19 @@ describe('getReferenceChipEditorCss', () => {
     });
     expect(css['.workflowRefChipIcon--array::after']).toBeDefined();
     expect(css['.workflowRefChipIcon--number::after']).toBeUndefined();
+  });
+
+  it('layers the selection colour over a selected part, keeping its own background', () => {
+    const css = buildCss();
+    const layer = { backgroundImage: 'linear-gradient(#0b64dd1a, #0b64dd1a)' };
+    expect(css['.workflowRefChip--selected']).toEqual(layer);
+    // The icon tile sits on top of the slot, so it takes the layer too.
+    expect(css['.workflowRefChipIcon--selected, .workflowRefChipIcon--selected::before']).toEqual(
+      layer
+    );
+    // A layer on top of the colour, never instead of it.
+    expect(css['.workflowRefChip--selected']).not.toHaveProperty('backgroundColor');
+    expect(css['.workflowRefChip--selected']).not.toHaveProperty('background');
   });
 
   it('never changes the width of a character: edges are shadows, not padding or borders', () => {

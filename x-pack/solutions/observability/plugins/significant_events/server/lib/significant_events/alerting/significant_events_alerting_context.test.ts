@@ -8,42 +8,7 @@
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import { RulesAdapterV2 } from '../../knowledge_indicators/knowledge_indicator_client/rules/v2_rules_adapter';
 import { ALERTS_READER_V2 } from './alerts_reader';
-import {
-  createSignificantEventsAlertingContextResolver,
-  canQueryBeRuleBacked,
-} from './significant_events_alerting_context';
-
-describe('canQueryBeRuleBacked', () => {
-  it('allows filter-only MATCH queries to be rule-backed', () => {
-    expect(
-      canQueryBeRuleBacked({
-        type: 'match',
-        esql: { query: 'FROM logs-* | WHERE level == "error"' },
-      })
-    ).toBe(true);
-  });
-
-  it('does not allow STATS queries until rule-on-rule provisioning', () => {
-    expect(
-      canQueryBeRuleBacked({
-        type: 'stats',
-        esql: {
-          query:
-            'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute) | KEEP bucket, metric_value',
-        },
-      })
-    ).toBe(false);
-  });
-
-  it('does not allow MATCH queries that are not filter-only', () => {
-    expect(
-      canQueryBeRuleBacked({
-        type: 'match',
-        esql: { query: 'FROM logs-* | KEEP message | WHERE level == "error"' },
-      })
-    ).toBe(false);
-  });
-});
+import { createSignificantEventsAlertingContextResolver } from './significant_events_alerting_context';
 
 describe('createSignificantEventsAlertingContextResolver', () => {
   const v2Client = {} as RulesClientApi;

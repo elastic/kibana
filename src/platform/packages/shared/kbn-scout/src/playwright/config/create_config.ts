@@ -22,6 +22,7 @@ import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
 import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
+const DEFAULT_CI_GLOBAL_TIMEOUT_MS = 30 * 60 * 1000;
 
 /**
  * Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps its
@@ -56,6 +57,28 @@ const resolveRetries = (): number => {
   }
 
   return parsed;
+};
+
+/**
+ * Deadline for a whole config run in ms: 30 min on CI, none locally. Reports are only written when
+ * Playwright finishes, so a deadline it enforces itself keeps them where an outside kill would not.
+ * `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` overrides it, and 0 turns it off.
+ */
+const resolveGlobalTimeoutMs = (): number => {
+  const override = process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS;
+
+  if (!override) {
+    return process.env.CI ? DEFAULT_CI_GLOBAL_TIMEOUT_MS : 0;
+  }
+
+  const parsed = Number(override);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(
+      `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS must be a non-negative integer, got '${override}'`
+    );
+  }
+
+  return parsed * 1000;
 };
 
 export function createPlaywrightConfig(options: ScoutPlaywrightOptions): PlaywrightTestConfig {
@@ -167,6 +190,7 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     forbidOnly: !!process.env.CI,
     /* Retries happen immediately, in a fresh worker. See resolveRetries(). */
     retries: options.retries ?? resolveRetries(),
+    globalTimeout: resolveGlobalTimeoutMs(),
     /* Opt out of parallel tests on CI. */
     workers: options.workers ?? 1,
     /* Reporter to use. See https://playwright.dev/docs/test-reporters */

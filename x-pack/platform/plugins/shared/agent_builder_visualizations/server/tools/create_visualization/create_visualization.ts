@@ -290,7 +290,7 @@ You say what to build via "target", discriminated by "target.type":
       ', '
     )}).
 - "vega" for a custom Vega-Lite specification when no Lens chart type can express the request, e.g. small multiples / faceting, layered or combination charts (bars plus an overlaid line), scatter / bubble plots with an encoded size dimension, or custom tooltips/encodings. "chartType" is optional for Vega and acts only as a styling hint.
-- "custom_content" for an HTML/CSS layout neither chart grammar can express — a KPI scorecard with status badges, a health or status board, a panel mixing narrative text with live values. The HTML is generated server-side from your natural-language "query"; never author markup yourself. Always say whether the panel has data, since there is no default: "dataQueries" for live data, one entry per query, each describing what that query returns (the template reads the first as rows and the n-th as queries[n].rows, and "query" stays the layout), or "removeAllQueries": true when the panel genuinely has no data (a banner, a legend, a note). Put an ES|QL query the user supplied on its "dataQueries" entry as "esql".
+- "custom_content" for an HTML/CSS layout neither chart grammar can express — a KPI scorecard with status badges, a health or status board, a panel mixing narrative text with live values. The HTML is generated server-side from your natural-language "query"; never author markup yourself. Always say whether the panel has data, since there is no default: "dataQueries" for live data, one entry per query, each describing what that query returns (the template reads the first as rows and the n-th as queries[n].rows, and "query" stays the layout), or "removeAllQueries": true when the panel genuinely has no data (a banner without images, a legend, a note). Put an ES|QL query the user supplied on its "dataQueries" entry as "esql". It cannot show images from a URL: say so, and offer a dashboard with a markdown panel for them.
 - "attachment" with "attachment_id" to update an existing visualization; edits keep its renderer. "chartType" is optional on updates. For Lens and Vega use "esql" to supply a query and omit it to keep the stored one. For a custom content edit, layout, copy and style edits (colors, sizes, wording) keep the stored queries, so pass no "dataQueries". An edit that needs different data (a new measure, grouping, filter or time window, for example "also show the average bytes") needs a "dataQueries" entry at the position of the query to change: without it the stored query is kept and the new data can never appear. {} keeps a query, unlisted queries are kept, and "removeAllQueries": true removes every query.
 
 Only pass "time_range" when the user explicitly named a time window (e.g. "last 7 days", "May 20–24"). Do not set it otherwise: create applies a data-aware default, and edits keep the existing range.
@@ -451,6 +451,8 @@ Ground first: make sure the target index exists and every field you reference is
             visualization: validatedConfig,
             chart_type: selectedChartType,
             esql: esqlQuery,
+            ...(existingData &&
+              'panel_settings' in existingData && { panel_settings: existingData.panel_settings }),
           };
           selectedChartTypeForResult = selectedChartType;
         }

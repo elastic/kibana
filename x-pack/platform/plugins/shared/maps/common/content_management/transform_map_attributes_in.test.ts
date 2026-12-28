@@ -20,6 +20,19 @@ describe('transformMapIn', () => {
     `);
   });
 
+  test('filters are converted from as code filters to stored filters', () => {
+    const { attributes } = transformMapAttributesIn({
+      title: 'my map',
+      filters: [
+        { type: 'condition', condition: { field: 'host.name', operator: 'is', value: 'a' } } as any,
+      ],
+    });
+    const { filters } = JSON.parse(attributes.mapStateJSON as string);
+    expect(filters).toHaveLength(1);
+    expect(filters[0].meta.key).toBe('host.name');
+    expect(filters[0].query.match_phrase).toEqual({ 'host.name': 'a' });
+  });
+
   test('layerListJSON', () => {
     expect(
       transformMapAttributesIn({

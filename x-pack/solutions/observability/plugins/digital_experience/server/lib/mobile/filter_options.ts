@@ -37,6 +37,7 @@ const OPERATION_SUFFIXES: Readonly<Record<MobileFilterName, string>> = {
   device: 'device_models',
   network: 'network_types',
   country: 'countries',
+  screen: 'screens',
 };
 
 /**
@@ -56,14 +57,19 @@ export interface GetMobileFilterOptionsParams {
   esClient: TracedElasticsearchClient;
   /** Prefixes the name of each filter's query. */
   operationName: string;
-  /** The summaries the options are read from, anew for each query, as piping changes a query. */
-  sourceOf: () => ComposerQuery;
+  /**
+   * What the options are read from, anew for each query, as piping changes a query; given the
+   * filters besides the option's own, for a source that applies them itself.
+   */
+  sourceOf: (filters: MobileFilters) => ComposerQuery;
   fields: MobileFilterFields;
   /** The aggregation each option counts, e.g. `COUNT(*)` for sessions. */
   count: string;
   filters?: MobileFilters;
-  /** The summaries in scope with `filters` applied. */
+  /** The documents of the source in scope, with `filters` applied unless the source applies them. */
   scopeOf: (filters: MobileFilters) => estypes.QueryDslQueryContainer;
+  /** The time zone the source's dates are read in, e.g. by a `KQL()` query; UTC unless set. */
+  timeZone?: string;
 }
 
 /**
@@ -78,14 +84,17 @@ export const getMobileFilterOptions = async ({
   count,
   filters = {},
   scopeOf,
+  timeZone,
 }: GetMobileFilterOptionsParams): Promise<MobileFilterOptions> => {
   const options = await Promise.all(
     MOBILE_FILTER_NAMES.map(async (name) => {
+      const otherFilters = omitMobileFilters(filters, [name]);
       const rows = await runEsql<FilterOptionRow>(
         esClient,
         `${operationName}_${OPERATION_SUFFIXES[name]}`,
-        mobileFilterOptionsQuery(sourceOf(), name, { fields, count }),
-        scopeOf(omitMobileFilters(filters, [name]))
+        mobileFilterOptionsQuery(sourceOf(otherFilters), name, { fields, count }),
+        scopeOf(otherFilters),
+        timeZone
       );
       return [name, toFilterOptions(name, rows)] as const;
     })

@@ -7,9 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { toValue } from 'liquidjs';
 import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
+import { registerAesGcmFilters } from './aes_gcm';
 import { registerDigestFilters } from './digest';
+import { registerJwtFilters } from './jwt';
+import { flattenObjectKeys } from '../flatten_object_keys/flatten_object_keys';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
 /**
@@ -107,6 +111,8 @@ const fromBase64Url = (value: string): string => {
  */
 export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
   registerDigestFilters(engine);
+  registerJwtFilters(engine);
+  registerAesGcmFilters(engine);
 
   engine.registerFilter('base64url_encode', function (value: unknown): string {
     const text = value == null ? '' : String(value);
@@ -156,6 +162,13 @@ export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void =>
       value,
       paths.filter((path): path is string => typeof path === 'string')
     );
+  });
+
+  // Flattens a nested object into one whose keys are the dotted paths to its leaves, so a name
+  // that was split on its dots (`{ session: { ips } }`) reads as one entry again (`session.ips`).
+  // `toValue` unwraps Liquid literals such as `nil`, which evaluate to Drop instances.
+  engine.registerFilter('flatten_keys', function (value: unknown): unknown {
+    return flattenObjectKeys(toValue(value), (size) => this.context.memoryLimit.use(size));
   });
 
   // Splits an array into consecutive groups of at most `size` items, so a `foreach` can

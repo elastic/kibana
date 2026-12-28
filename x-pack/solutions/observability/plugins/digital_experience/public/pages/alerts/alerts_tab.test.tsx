@@ -577,12 +577,8 @@ describe('AlertsTab', () => {
       '/kbn/s/obs/app/digital_experience/otel-shop/sessions/sess-replay-1234?focus=replay'
     );
 
-    fireEvent.click(screen.getByTestId('digitalExperienceAlertsCreateButton'));
-    expect(openCreateAlert).toHaveBeenCalledWith({
-      serviceName: 'otel-shop',
-      isMobile: false,
-      environment: 'production',
-    });
+    expect(screen.getByTestId('digitalExperienceAlertsRefresh')).toBeEnabled();
+    expect(screen.queryByTestId('digitalExperienceAlertsCreateButton')).not.toBeInTheDocument();
   });
 
   it('asks for the Universal Alerting Rules read privilege instead of showing empty lists', () => {

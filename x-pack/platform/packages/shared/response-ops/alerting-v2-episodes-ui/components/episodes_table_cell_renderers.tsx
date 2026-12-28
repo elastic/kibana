@@ -30,11 +30,11 @@ import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import type { AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import { DURATION_LOWER_BOUND_FIELD } from '@kbn/alerting-v2-common-queries';
-import { parseEpisodeDataJson } from '@kbn/alerting-v2-utils';
+import { getValueByFieldPath, parseEpisodeDataJson } from '@kbn/alerting-v2-utils';
 import type { SnoozeCondition, SnoozeConditionOperator } from '@kbn/response-ops-alerts-apis/types';
 import type { EpisodeActionState, EpisodeStatusGroupAction } from '../types/action';
 import { isNativeV2Rule, isSourceEpisode, type AlertEpisode } from '../queries/episodes_query';
-import { getNonEmptyGroupingFields } from '../utils/episode_grouping_data';
+import { formatGroupingValue, getNonEmptyGroupingFields } from '../utils/episode_grouping_data';
 import { AlertingEpisodeGroupingTags } from './grouping/alerting_episode_grouping_tags';
 import { AlertEpisodeStatusBadges } from './status/status_badges';
 import { TagBadges } from './actions/tags';
@@ -154,26 +154,40 @@ export const EpisodeStatusCell = ({ row, columnId }: CellRendererProps) => {
   );
 };
 
-/**
- * Renders the episode duration, marked as a lower bound when the query did not
- * see the episode start because it predates the selected time range.
- */
-export const EpisodeDurationCell = ({ row, columnId, dataView }: CellRendererProps) => {
-  const duration = row.flattened[columnId] as number | null | undefined;
-  if (duration == null) {
-    return <>{EMPTY_VALUE}</>;
+export const formatAlertDuration = (
+  row: CellRendererProps['row'],
+  columnId: string,
+  dataView: DataView
+): string | undefined => {
+  const duration = row.flattened[columnId];
+  if (typeof duration !== 'number') {
+    return undefined;
   }
   const field = dataView.getFieldByName(columnId);
   const formatted = field
     ? dataView.getFormatterForField(field).convertToText(duration)
     : `${duration}`;
+  return row.flattened[DURATION_LOWER_BOUND_FIELD]
+    ? i18n.getDurationLowerBoundLabel(formatted)
+    : formatted;
+};
+
+/**
+ * Renders the episode duration, marked as a lower bound when the query did not
+ * see the episode start because it predates the selected time range.
+ */
+export const EpisodeDurationCell = ({ row, columnId, dataView }: CellRendererProps) => {
+  const formatted = formatAlertDuration(row, columnId, dataView);
+  if (formatted == null) {
+    return <>{EMPTY_VALUE}</>;
+  }
   if (!row.flattened[DURATION_LOWER_BOUND_FIELD]) {
     return <>{formatted}</>;
   }
   return (
     <EuiToolTip content={i18n.DURATION_LOWER_BOUND_TOOLTIP}>
       <span tabIndex={0} data-test-subj="episodeDurationLowerBound">
-        {i18n.getDurationLowerBoundLabel(formatted)}
+        {formatted}
       </span>
     </EuiToolTip>
   );
@@ -251,6 +265,30 @@ export interface EpisodeGroupingCellProps extends CellRendererProps {
   /** Source data views keyed by rule id, used to format grouping values via `fieldFormats`. */
   sourceDataViewsByRule?: Map<string, DataView>;
 }
+
+export const getAlertGroupingCopyValues = (
+  row: CellRendererProps['row'],
+  rulesCache: Record<string, Rule>,
+  sourceDataViewsByRule?: Map<string, DataView>
+): string[] | undefined => {
+  const rawRuleId = row.flattened['rule.id'];
+  const ruleId = typeof rawRuleId === 'string' ? rawRuleId : undefined;
+  const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
+  const dataView = ruleId ? sourceDataViewsByRule?.get(ruleId) : undefined;
+  const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
+    row,
+    rule?.grouping?.fields ?? [],
+    dataView
+  );
+
+  if (groupingFields.length === 0) {
+    return undefined;
+  }
+
+  return groupingFields.map((field) =>
+    formatGroupingValue(field, getValueByFieldPath(groupingData, field), dataView)
+  );
+};
 
 /** Renders the episode's grouping values in a dedicated column. */
 export const EpisodeGroupingCell = ({
@@ -375,6 +413,31 @@ export interface EpisodeRuleCellProps extends CellRendererProps {
   sourceDataViewsByRule?: Map<string, DataView>;
 }
 
+const getFallbackRuleDisplayName = (row: CellRendererProps['row']): string | undefined => {
+  const rawEventRuleName = row.flattened['rule.name'];
+  const eventRuleName =
+    typeof rawEventRuleName === 'string' && rawEventRuleName.length > 0
+      ? rawEventRuleName
+      : undefined;
+  const alertData = parseEpisodeDataJson(row.flattened.episode_data);
+  const dataRuleName =
+    typeof alertData.rule_name === 'string' && alertData.rule_name.length > 0
+      ? alertData.rule_name
+      : undefined;
+  return dataRuleName ?? eventRuleName;
+};
+
+export const getAlertRuleCopyValue = (
+  row: CellRendererProps['row'],
+  columnId: string,
+  rulesCache: Record<string, Rule>
+): string | undefined => {
+  const rawRuleId = row.flattened[columnId];
+  const ruleId = typeof rawRuleId === 'string' ? rawRuleId : undefined;
+  const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
+  return rule?.metadata.name || getFallbackRuleDisplayName(row) || ruleId || undefined;
+};
+
 /**
  * Rule name in the table cell, and rule name + grouping + breach query in the expanded cell view
  * (`isDetails`). Grouping values live in their own column, see `EpisodeGroupingCell`.
@@ -404,11 +467,7 @@ export const EpisodeRuleCell = ({
   }
 
   if (!rule || !ruleId) {
-    const eventRuleName = row.flattened['rule.name'] as string | undefined;
-    const episodeData = parseEpisodeDataJson(row.flattened.episode_data);
-    const dataRuleName =
-      typeof episodeData.rule_name === 'string' ? episodeData.rule_name : undefined;
-    const displayName = dataRuleName ?? eventRuleName;
+    const displayName = getFallbackRuleDisplayName(row);
 
     if (displayName) {
       const displayNameNode = <span css={nameCss}>{displayName}</span>;

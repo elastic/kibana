@@ -18,7 +18,6 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/agent_builder
 dependsOn:
   - '@kbn/isomer-components'
-  - '@kbn/core-ui-settings-browser'
   - '@kbn/core'
   - '@kbn/datemath'
   - '@kbn/alerting-plugin'

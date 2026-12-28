@@ -6,6 +6,30 @@
  */
 
 import type { EsClient } from '@kbn/scout';
+import type { BoostLimitsByType } from '../../../common/types';
+import type { ValidBoosts } from './elasticsearch';
+import { getEsBoostLimits, getValidBoosts } from './elasticsearch';
+
+/** The settings of an indices profile with the boosts. */
+export const getIndicesSettings = ({ minBoost, maxBoost }: ValidBoosts) =>
+  ({
+    type: 'indices',
+    min_boost: minBoost,
+    max_boost: maxBoost,
+    prewarm: true,
+    pinned: false,
+  }) as const;
+
+/** The settings of a data streams profile, with the boosts in each period. */
+export const getDataStreamsSettings = ({ minBoost, maxBoost }: ValidBoosts) => {
+  const period = { min_boost: minBoost, max_boost: maxBoost };
+  return {
+    type: 'data_streams',
+    recent: { ...period, max_age: '1d' },
+    standard: { ...period, max_age: '7d' },
+    background: period,
+  } as const;
+};
 
 /** Deletes the rules, then the profiles, since Elasticsearch keeps a profile that rules use. */
 export const deleteBoostItems = async (
@@ -64,22 +88,13 @@ export const getBoostTestData = (namespace: string) => {
   // In hours, since Elasticsearch returns a retention in the unit it was set in.
   const dataStreamRetention = '36h';
 
-  const profiles = {
-    [indicesProfile]: {
-      type: 'indices',
-      min_boost: 1,
-      max_boost: 2,
-      prewarm: true,
-      pinned: false,
-    },
-    [dataStreamsProfile]: {
-      type: 'data_streams',
-      // A VectorDB project limits data stream boosts to exactly 1.
-      recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
-      standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
-      background: { min_boost: 1, max_boost: 1 },
-    },
-  };
+  const profileNames = [indicesProfile, dataStreamsProfile];
+
+  /** The profiles, with boosts that the limits Elasticsearch sets accept. */
+  const getProfiles = (limits: BoostLimitsByType) => ({
+    [indicesProfile]: getIndicesSettings(getValidBoosts(limits.indices)),
+    [dataStreamsProfile]: getDataStreamsSettings(getValidBoosts(limits.data_streams)),
+  });
 
   const rules = {
     [patternRule]: {
@@ -111,7 +126,7 @@ export const getBoostTestData = (namespace: string) => {
   const remove = async (esClient: EsClient) => {
     await deleteBoostItems(esClient, {
       rules: Object.keys(rules),
-      profiles: Object.keys(profiles),
+      profiles: profileNames,
     });
     for (const name of [dataStream, deletableDataStream]) {
       await esClient.indices.deleteDataStream({ name }, { ignore: [404] });
@@ -125,6 +140,7 @@ export const getBoostTestData = (namespace: string) => {
   };
 
   const create = async (esClient: EsClient) => {
+    const profiles = getProfiles(await getEsBoostLimits(esClient));
     for (const [name, body] of Object.entries(profiles)) {
       await esClient.transport.request({ method: 'PUT', path: `/_boost/profile/${name}`, body });
     }

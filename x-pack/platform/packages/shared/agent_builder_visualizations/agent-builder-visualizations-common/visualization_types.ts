@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import type { AsCodeFilter } from '@kbn/as-code-filters-schema';
+import type { AsCodeQuery } from '@kbn/as-code-shared-schemas';
+import type { ESQLControlVariable } from '@kbn/esql-types';
+
 /**
  * Which engine renders a generated visualization. Lens is the default for
  * standard charts; Vega is used for requests Lens cannot express; custom content
@@ -13,10 +17,16 @@
  */
 export type VisualizationRenderer = 'lens' | 'vega' | 'custom_content' | 'embeddable';
 
-/** The page query and filters a copied panel was shown with. */
+/** The page settings a copied panel was shown with, and the dashboard panel it was copied from. */
 export interface VisualizationContext {
-  query?: { expression: string | Record<string, unknown>; language: string };
-  filters?: Array<Record<string, unknown>>;
+  query?: AsCodeQuery;
+  filters?: AsCodeFilter[];
+  /** The dashboard attachment holding the panel the copy was made from. */
+  dashboard_attachment_id?: string;
+  panel_id?: string;
+  /** Pinned controls; their type is in the dashboards common package, which depends on this one. */
+  controls?: Array<Record<string, unknown>>;
+  esql_variables?: Array<Pick<ESQLControlVariable, 'key' | 'value' | 'type'>>;
 }
 
 interface VisualizationAttachmentDataBase {
@@ -41,6 +51,8 @@ export interface ChartVisualizationAttachmentData extends VisualizationAttachmen
   chart_type?: string;
   /** The ES|QL query backing the visualization. */
   esql?: string;
+  /** Dashboard panel settings of a copied Lens chart, e.g. `hide_title`, kept apart from its config. */
+  panel_settings?: Record<string, unknown>;
 }
 
 /** Any other Kibana panel, stored as its embeddable type and serialized state. Read-only. */

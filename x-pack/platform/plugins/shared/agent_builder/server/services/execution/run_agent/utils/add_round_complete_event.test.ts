@@ -37,7 +37,7 @@ import { createRootStateChunkEvent } from '../../../../test_utils/graph_stream';
 import { RunTracker } from '../run_tracker';
 import type { StateType } from '../state';
 import { applyStepUpdates, stepUpdates, type RunStepUpdate } from '../step_state';
-import { RunAttachmentEvents } from '../run_attachment_events';
+import { RunNoticeEvents } from '../run_notice_events';
 import { eventsToRounds } from '../../../conversation/client/events_to_rounds';
 import {
   roundToEvents,
@@ -138,7 +138,7 @@ describe('addRoundCompleteEvent', () => {
     mainConnectorId: 'default-connector',
     stateManager: {} as unknown as ConversationStateManager,
     attachmentStateManager,
-    runAttachmentEvents: new RunAttachmentEvents({
+    runNoticeEvents: new RunNoticeEvents({
       attachmentStateManager,
       roundId: 'round-1',
       triggerEventId: 'round-1::user_message',
@@ -176,11 +176,11 @@ describe('addRoundCompleteEvent', () => {
 
     const runOperator = async ({
       attachmentStateManager,
-      runAttachmentEvents,
+      runNoticeEvents,
       userInput,
     }: {
       attachmentStateManager: AttachmentStateManager;
-      runAttachmentEvents?: RunAttachmentEvents;
+      runNoticeEvents?: RunNoticeEvents;
       userInput: RoundInput;
     }) => {
       const deps = createDeps(attachmentStateManager);
@@ -188,7 +188,7 @@ describe('addRoundCompleteEvent', () => {
         completedRunEvents().pipe(
           addRoundCompleteEvent({
             ...deps,
-            runAttachmentEvents: runAttachmentEvents ?? deps.runAttachmentEvents,
+            runNoticeEvents: runNoticeEvents ?? deps.runNoticeEvents,
             roundId: 'round-1',
             userInput,
             startTime: new Date('2026-01-01T00:00:00.000Z'),
@@ -206,7 +206,7 @@ describe('addRoundCompleteEvent', () => {
       const event = await runOperator({ attachmentStateManager, userInput: { message: 'hi' } });
 
       expect(event.data.round.input).toEqual({ message: 'hi' });
-      expect(event.data.attachment_events).toEqual([
+      expect(event.data.notice_events).toEqual([
         expect.objectContaining({
           execution_id: 'round-1::execution',
           trigger_event_id: 'round-1::user_message',
@@ -217,20 +217,20 @@ describe('addRoundCompleteEvent', () => {
 
     it('persists the events drained earlier in the run before the remaining changes', async () => {
       const attachmentStateManager = createAttachmentStateManager([], typeDefs);
-      const { runAttachmentEvents } = createDeps(attachmentStateManager);
+      const { runNoticeEvents } = createDeps(attachmentStateManager);
       await attachmentStateManager.add({ id: 'user-sent', type: 'text', data: 'x' });
-      runAttachmentEvents.drainChatInput();
+      runNoticeEvents.drainChatInput();
       await attachmentStateManager
         .forToolCall('c1')
         .add({ id: 'tool-made', type: 'text', data: { content: 'from a tool' } }, 'agent');
 
       const event = await runOperator({
         attachmentStateManager,
-        runAttachmentEvents,
+        runNoticeEvents,
         userInput: { message: 'here is a file' },
       });
 
-      expect(event.data.attachment_events).toEqual([
+      expect(event.data.notice_events).toEqual([
         expect.objectContaining({
           type: TimelineEventType.attachmentAdded,
           actor: { type: EventActorType.user, id: 'u1' },
@@ -250,11 +250,11 @@ describe('addRoundCompleteEvent', () => {
       expect(attachmentStateManager.drainChanges()).toEqual([]);
     });
 
-    it('omits attachment_events when nothing changed', async () => {
+    it('omits notice_events when nothing changed', async () => {
       const attachmentStateManager = createAttachmentStateManager([], typeDefs);
       const event = await runOperator({ attachmentStateManager, userInput: { message: 'hi' } });
 
-      expect(event.data.attachment_events).toBeUndefined();
+      expect(event.data.notice_events).toBeUndefined();
     });
   });
 

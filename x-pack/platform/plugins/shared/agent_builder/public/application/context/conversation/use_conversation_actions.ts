@@ -10,6 +10,10 @@ import type { QueryClient } from '@kbn/react-query';
 import { isThread, type Conversation } from '@kbn/agent-builder-common';
 import type { ConversationsService } from '../../../services/conversations';
 import { queryKeys } from '../../query_keys';
+import {
+  collectCachedThreadIds,
+  patchConversationList,
+} from '../../utils/conversation_sidebar_list_cache';
 
 export interface ConversationActions {
   invalidateConversation: () => void;
@@ -57,10 +61,20 @@ export const createConversationActions = ({
     });
   };
   const refreshConversationList = () => {
-    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
   };
   const refreshParentThreads = () => {
     invalidateParentThreads(queryClient, queryClient.getQueryData<Conversation>(queryKey));
+  };
+  // A thread reads its parent's attachments and the server reads them fresh on every run, so the
+  // cached parent is read again with the thread. Started first so it is in flight when the thread
+  // lands.
+  const refreshParentConversation = () => {
+    const conversation = queryClient.getQueryData<Conversation>(queryKey);
+    const parentId = isThread(conversation) ? conversation?.parent_conversation?.id : undefined;
+    if (parentId) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId(parentId) });
+    }
   };
 
   return {
@@ -80,14 +94,22 @@ export const createConversationActions = ({
 
     // A request already in flight was sent before the execution was persisted and would be
     // returned by `fetchQuery` as-is; cancel it so the response reflects the completed execution.
-    refetchConversation: () => queryClient.cancelQueries({ queryKey }).then(fetchConversation),
+    refetchConversation: () => {
+      refreshParentConversation();
+      return queryClient.cancelQueries({ queryKey }).then(fetchConversation);
+    },
 
     deleteConversation: async (id: string) => {
       await conversationsService.delete({ conversationId: id });
 
-      const isCurrentConversation = conversationId === id;
+      const threadIds = collectCachedThreadIds(queryClient, id);
+      const isCurrentConversation =
+        conversationId === id || (conversationId !== undefined && threadIds.has(conversationId));
 
       queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(id) });
+      for (const threadId of threadIds) {
+        queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(threadId) });
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
 
       if (onDeleteConversation) {
@@ -106,6 +128,7 @@ export const createConversationActions = ({
         });
       }
 
+      patchConversationList({ queryClient, conversationId: id, values: { title } });
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
     },
   };

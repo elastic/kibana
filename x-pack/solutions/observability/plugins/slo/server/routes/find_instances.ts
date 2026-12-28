@@ -8,7 +8,6 @@
 import { findSLOInstancesParamsSchema } from '@kbn/slo-schema';
 import { findSLOInstances } from '../services/find_slo_instances';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 import { SLODefinitionClient } from '../services/slo_definition_client';
 
 export const findSLOInstancesRoute = createSloServerRoute({
@@ -20,8 +19,7 @@ export const findSLOInstancesRoute = createSloServerRoute({
     },
   },
   params: findSLOInstancesParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, spaceId, repository } = await getScopedClients({
       request,
       logger,

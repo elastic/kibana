@@ -15,6 +15,7 @@ import {
   TARGETS_API_PATH,
 } from '../common/constants';
 import {
+  getDefaultRuleProfileApiPath,
   getProfileApiPath,
   getProfileDeletedRulesApiPath,
   getRuleApiPath,
@@ -173,4 +174,15 @@ export const saveRule = async (
     return;
   }
   await http.put(getRuleApiPath(name), { body: JSON.stringify(settings) });
+};
+
+/** Changes the profile a default rule uses. */
+export const saveDefaultRuleProfile = async (
+  http: HttpStart,
+  ruleName: string,
+  profileName: string
+): Promise<void> => {
+  await http.put(getDefaultRuleProfileApiPath(ruleName), {
+    body: JSON.stringify({ boost_profile: profileName }),
+  });
 };

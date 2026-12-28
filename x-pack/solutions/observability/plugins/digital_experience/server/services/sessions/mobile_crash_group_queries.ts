@@ -6,8 +6,7 @@
  */
 
 import { esql } from '@elastic/esql';
-import { TELEMETRY_SDK_NAME } from '@kbn/apm-types';
-import { CRASH_EVENTS, resourceAttributeField } from '../../../common/otel_data';
+import { CRASH_EVENTS } from '../../../common/otel_data';
 import { withCrashFingerprint } from '../../../common/mobile/crash_groups';
 import {
   isIosReport,
@@ -46,7 +45,8 @@ const PAGE_KEY_SEPARATOR = '\n';
  * as the session summaries clean them so the same filter matches both. The session's network and
  * country come from its summary row of the same batch (`toMobileCrashGroupDocuments`). The rows
  * are sorted on a key per group, so a session with more groups than a response holds is read in
- * pages, each from `after` the last.
+ * pages, each from `after` the last. `screen_names` lists every occurrence's screen, unpaired with
+ * its time in `times` (see the README).
  */
 export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   { rebuildFrom, changedTo },
@@ -93,12 +93,12 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       times = VALUES(${crashTime}),
       release = LAST(${crashRelease}, ${crashTime}),
       os_name = LAST(${cleanedValueOf(mobileColumn('osName'))}, ${crashTime}),
-      sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
       device_model = LAST(${cleanedValueOf(mobileColumn('deviceModelIdentifier'))}, ${crashTime}),
       device_model_name = LAST(${deviceModelOf()}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),
       environment = LAST(${environment}, ${crashTime}),
+      screen_names = VALUES(${mobileColumn('screenName')}),
       ios_reports = COUNT(*) WHERE ${isIosReport()},
       javascript_crashes = COUNT(*) WHERE ${isJavascriptCrash()}
     BY service = ${esql.col(SOURCE_SERVICE_NAME_FIELD)},

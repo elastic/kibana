@@ -14,7 +14,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface PutConnectorFilteringArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export type PutConnectorFilteringResponse = FilteringRules;
@@ -24,7 +24,7 @@ export const putConnectorFiltering = async ({ connectorId, http }: PutConnectorF
     connectorId
   )}/filtering`;
 
-  return await http?.put(route);
+  return await http.put(route);
 };
 
 export const ConnectorFilteringApiLogic = createApiLogic(

@@ -33,7 +33,6 @@ import {
   MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-  MAX_INDEX_NAME_BYTES,
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
@@ -130,7 +129,8 @@ export const feedbackAnalysisSchema = schema.object(
     enabled: schema.boolean({
       meta: {
         description:
-          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.',
+          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+        deprecated: true,
       },
     }),
     agent_id: schema.maybe(
@@ -147,7 +147,8 @@ export const feedbackAnalysisSchema = schema.object(
           maxLength: MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
           validate: validateFeedbackAnalysisInterval,
           meta: {
-            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes.`,
+            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.`,
+            deprecated: true,
           },
         }),
       },
@@ -492,25 +493,7 @@ export const listKiTypeCountsResponseSchema = () =>
   });
 
 export const getKiQuerySchema = schema.object({
-  index: schema.string({
-    minLength: 1,
-    maxLength: MAX_INDEX_NAME_BYTES,
-    meta: { description: 'The Elasticsearch index that stores the Knowledge Indicator.' },
-  }),
   lifecycle_status: schema.maybe(kiLifecycleStatusesQuerySchema),
-});
-
-export const updateKiQuerySchema = schema.object({
-  index: schema.maybe(
-    schema.string({
-      minLength: 1,
-      maxLength: MAX_INDEX_NAME_BYTES,
-      meta: {
-        description:
-          'The backing Elasticsearch index for this Knowledge Indicator. Only needed when the AI index destination matches more than one physical index; omit it otherwise.',
-      },
-    })
-  ),
 });
 
 export const updateKiBodySchema = schema.object({
@@ -610,7 +593,11 @@ const feedbackAnalysisResponseSchema = () =>
   schema.object(
     {
       enabled: schema.boolean({
-        meta: { description: 'Whether the recurring feedback analysis is desired to run.' },
+        meta: {
+          description:
+            'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+          deprecated: true,
+        },
       }),
       agent_id: schema.maybe(
         schema.string({ meta: { description: 'Agent Builder agent ID that runs the analysis.' } })
@@ -619,7 +606,11 @@ const feedbackAnalysisResponseSchema = () =>
         schema.object(
           {
             interval: schema.string({
-              meta: { description: 'How often to analyze, for example `1h`.' },
+              meta: {
+                description:
+                  'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+                deprecated: true,
+              },
             }),
           },
           { meta: { description: 'When the analysis runs.' } }

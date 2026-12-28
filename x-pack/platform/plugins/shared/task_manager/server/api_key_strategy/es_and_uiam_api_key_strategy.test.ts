@@ -349,6 +349,49 @@ describe('EsAndUiamApiKeyStrategy', () => {
         { apiKeyId: 'uiam-key-id', uiamApiKey: 'essu_uiam-key' },
       ]);
     });
+
+    test('returns the UIAM target for a UIAM key stored as base64(id:secret)', () => {
+      const { strategy, logger } = createStrategy();
+      const uiamApiKey = Buffer.from('uiam-key-id:essu_uiam-key').toString('base64');
+      const task = mockTaskInstance({
+        apiKey: 'es-key',
+        uiamApiKey,
+        userScope: {
+          apiKeyId: 'es-key-id',
+          uiamApiKeyId: 'uiam-key-id',
+          spaceId: asSpaceId('default'),
+          apiKeyCreatedByUser: false,
+        },
+      });
+
+      expect(strategy.getApiKeyIdsForInvalidation(task)).toEqual([
+        { apiKeyId: 'es-key-id' },
+        { apiKeyId: 'uiam-key-id', uiamApiKey },
+      ]);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    test('returns only ES target and logs when the UIAM key is not a UIAM credential', () => {
+      const { strategy, logger } = createStrategy();
+      const task = mockTaskInstance({
+        // What a task carries when its API keys could not be decrypted.
+        apiKey: 'ZW5jcnlwdGVkLWVzLWtleQ==',
+        uiamApiKey: 'ZW5jcnlwdGVkLXVpYW0ta2V5',
+        userScope: {
+          apiKeyId: 'es-key-id',
+          uiamApiKeyId: 'uiam-key-id',
+          spaceId: asSpaceId('default'),
+          apiKeyCreatedByUser: false,
+        },
+      });
+
+      expect(strategy.getApiKeyIdsForInvalidation(task)).toEqual([{ apiKeyId: 'es-key-id' }]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'UIAM API key "uiam-key-id" will not be invalidated because its stored value is not a UIAM credential.',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+    });
   });
 
   describe('grantApiKeys', () => {

@@ -13,16 +13,11 @@ import {
   CASE_COMMENT_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
-  MAX_OBSERVABLES_PER_CASE,
   OBSERVABILITY_ALERT_ATTACHMENT_TYPE,
   OWNERS,
   SECURITY_ALERT_ATTACHMENT_TYPE,
   STACK_ALERT_ATTACHMENT_TYPE,
 } from '../../../common/constants';
-import {
-  AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
-  OBSERVABLE_TYPES_BUILTIN_KEYS,
-} from '../../../common/constants/observables';
 import type {
   CaseAggregationResult,
   Buckets,
@@ -31,9 +26,6 @@ import type {
   FileAttachmentAggregationResults,
   CustomFieldsTelemetry,
   AlertBuckets,
-  ObservablesAggregationResult,
-  ObservablesTelemetry,
-  TotalWithMaxObservablesAggregationResult,
 } from '../types';
 import type { AttachmentsByTypeRaw } from './attachments_by_type';
 import { buildAttachmentFramework } from './attachments_by_type';
@@ -187,51 +179,6 @@ export const bucketsToOwnerRecord = <T extends { key: string }>(
   return record;
 };
 
-export const getObservablesTotalsByType = (
-  observablesAggs?: ObservablesAggregationResult
-): ObservablesTelemetry => {
-  const result: ObservablesTelemetry = {
-    manual: { default: 0, custom: 0 },
-    auto: { default: 0, custom: 0 },
-    total: 0,
-  };
-
-  if (!observablesAggs || !observablesAggs.byDescription?.buckets) {
-    return result;
-  }
-
-  observablesAggs.byDescription.buckets.forEach((bucket) => {
-    const description = bucket.key;
-
-    bucket.byType.buckets.forEach((typeBucket) => {
-      const type = OBSERVABLE_TYPES_BUILTIN_KEYS.includes(typeBucket.key) ? 'default' : 'custom';
-      const count = typeBucket.doc_count;
-
-      if (description === AUTO_EXTRACT_OBSERVABLE_DESCRIPTION) {
-        result.auto[type] += count;
-      } else {
-        result.manual[type] += count;
-      }
-      result.total += count;
-    });
-  });
-  return result;
-};
-
-export const getTotalWithMaxObservables = (
-  totalWithMaxObservablesAgg?: TotalWithMaxObservablesAggregationResult['buckets']
-): number => {
-  if (!totalWithMaxObservablesAgg || totalWithMaxObservablesAgg.length === 0) {
-    return 0;
-  }
-
-  // Sum doc_count for all buckets where key (total_observables value) >= 50
-  return totalWithMaxObservablesAgg.reduce((sum, bucket) => {
-    const key = typeof bucket.key === 'number' ? bucket.key : Number(bucket.key);
-    return key >= MAX_OBSERVABLES_PER_CASE ? sum + (bucket.doc_count ?? 0) : sum;
-  }, 0);
-};
-
 interface MaxCounterAggs {
   maxCounter: { value: number | null };
   byOwner?: {
@@ -363,12 +310,14 @@ export const getBucketFromAggregation = ({
 
 export const getSolutionValues = ({
   caseAggregations,
+  observableMetrics,
   attachmentsByType,
   filesAggregations,
   totalWithAlertsByOwner,
   owner,
 }: {
   caseAggregations?: CaseAggregationResult;
+  observableMetrics: Pick<SolutionTelemetry, 'observables' | 'totalWithMaxObservables'>;
   attachmentsByType?: AttachmentsByTypeRaw;
   filesAggregations?: FileAttachmentAggregationResults;
   totalWithAlertsByOwner?: Record<Owner, number>;
@@ -405,10 +354,7 @@ export const getSolutionValues = ({
       filesAggregations: fileAttachmentsForOwner,
       totalCasesForOwner,
     }),
-    observables: getObservablesTotalsByType(caseAggregations?.[owner]?.observables),
-    totalWithMaxObservables: getTotalWithMaxObservables(
-      caseAggregations?.[owner]?.totalWithMaxObservables?.buckets ?? []
-    ),
+    ...observableMetrics,
     totalWithAlerts: totalWithAlertsByOwner?.[owner] ?? 0,
     assignees: {
       total: caseAggregations?.[owner].totalAssignees.value ?? 0,

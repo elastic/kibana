@@ -146,7 +146,26 @@ describe('toolToLangchain', () => {
       source: 'agent',
     });
 
-    expect(JSON.parse(results).results).toEqual([{ type: ToolResultType.other, data: 'foo' }]);
+    expect(JSON.parse(results)).toBe('foo');
+  });
+
+  it('returns plain text to the model while preserving the structured artifact', async () => {
+    const content = 'first line\n"second line"';
+    const artifact = {
+      results: [{ type: ToolResultType.text, tool_result_id: 'r1', data: { content } }],
+    };
+    const tool = createTool('toolA', {
+      getSchema: () => z.object({}),
+      execute: jest.fn().mockResolvedValue(artifact),
+    });
+    const langchainTool = await toolToLangchain({ tool, toolId: tool.id, logger });
+    const message = await langchainTool.invoke({
+      type: 'tool_call',
+      id: 'call-1',
+      name: tool.id,
+      args: {},
+    });
+    expect(message).toMatchObject({ content, artifact, tool_call_id: 'call-1' });
   });
 
   it('uses buildContent to build the LLM-facing content when provided', async () => {

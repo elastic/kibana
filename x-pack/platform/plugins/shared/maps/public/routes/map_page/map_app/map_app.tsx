@@ -40,6 +40,7 @@ import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { AppHeader, type AppHeaderBadge } from '@kbn/app-header';
 import { getManagedContentBadge } from '@kbn/managed-content-badge';
+import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import {
   getData,
   getExecutionContextService,
@@ -362,7 +363,12 @@ export class MapApp extends React.Component<Props, State> {
   _initMapAndLayerSettings(mapState?: MapAttributes) {
     const globalState = this._getGlobalState();
 
-    const savedObjectFilters = mapState?.filters ? mapState.filters : [];
+    // toStoredFilters does not restore $state. Tag filters as app state so
+    // "Pin filters by default" does not reclassify them as global.
+    const savedObjectFilters = (toStoredFilters(mapState?.filters) ?? []).map((filter) => ({
+      ...filter,
+      $state: { store: FilterStateStore.APP_STATE },
+    }));
     const appFilters = this._appStateManager.getFilters() || [];
 
     const query = getInitialQuery({

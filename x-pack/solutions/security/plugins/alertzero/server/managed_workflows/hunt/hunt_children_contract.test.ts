@@ -212,6 +212,7 @@ describe('system-security-hunt-execute', () => {
       expect(withFallback.map((step) => step.name)).toEqual([
         'run_hunt_coordinator',
         'add_sse_attachment',
+        'add_unconfirmed_sse_attachment',
       ]);
       for (const step of withFallback) {
         for (const fallback of step['on-failure']?.fallback ?? []) {
