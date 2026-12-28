@@ -11,6 +11,7 @@ import React from 'react';
 
 import { coreMock } from '@kbn/core/public/mocks';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
+import { getUserAvatarColor, getUserAvatarInitials } from '@kbn/user-profile-components';
 
 import { getUiApi } from '.';
 import * as roleSelector from '../management/service_accounts/service_account_role_selector';
@@ -50,6 +51,12 @@ const renderComponent = async ({
   return { core, account, onCreated, onClose };
 };
 
+// The initials and color the create form fills in from the name, until the person edits them.
+const derivedAvatar = (name: string) => ({
+  initials: getUserAvatarInitials({ username: name }),
+  color: getUserAvatarColor({ username: name }),
+});
+
 describe('getCreateServiceAccount UI API', () => {
   it('loads the standalone flyout and reports the created account', async () => {
     const selector = jest
@@ -78,6 +85,7 @@ describe('getCreateServiceAccount UI API', () => {
       expect(core.security.serviceAccounts.create).toHaveBeenCalledWith({
         name: account.name,
         roles: account.roles,
+        ...derivedAvatar(account.name),
       });
       expect(core.http.get).toHaveBeenCalledWith(
         '/api/security/role',
@@ -132,6 +140,7 @@ describe('getCreateServiceAccount UI API', () => {
     expect(core.security.serviceAccounts.create).toHaveBeenLastCalledWith({
       name: account.name,
       roles: account.roles,
+      ...derivedAvatar(account.name),
     });
   });
 

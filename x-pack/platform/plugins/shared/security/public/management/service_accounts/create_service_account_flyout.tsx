@@ -35,6 +35,8 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import {
+  getUserAvatarColor,
+  getUserAvatarInitials,
   isValidUserProfileAvatarInitials,
   USER_AVATAR_MAX_INITIALS_CODE_UNITS,
 } from '@kbn/user-profile-components';
@@ -84,9 +86,12 @@ export const CreateServiceAccountFlyout = ({
   const rolesId = useGeneratedHtmlId({ prefix: 'createServiceAccountRoles' });
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [initials, setInitials] = useState('');
+  // `undefined` means the field follows the name, until the person edits it. An edit, including
+  // clearing the field, is kept as typed, as the user profile form does. Both fields are required,
+  // so a cleared field is an error and is never sent as blank.
+  const [initialsOverride, setInitialsOverride] = useState<string>();
   const [initialsTouched, setInitialsTouched] = useState(false);
-  const [color, setColor] = useState('');
+  const [colorOverride, setColorOverride] = useState<string>();
   const [colorTouched, setColorTouched] = useState(false);
   const [roles, setRoles] = useState<string[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -134,9 +139,39 @@ export const CreateServiceAccountFlyout = ({
   const isNameInvalid =
     !SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
     normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH;
+  const derivedInitials = normalizedName ? getUserAvatarInitials({ username: normalizedName }) : '';
+  const derivedColor = normalizedName ? getUserAvatarColor({ username: normalizedName }) : '';
+  const initials = initialsOverride ?? derivedInitials;
+  const color = colorOverride ?? derivedColor;
   const normalizedInitials = initials.trim();
-  const isInitialsInvalid = !isValidUserProfileAvatarInitials(normalizedInitials);
-  const isColorInvalid = color !== '' && !SERVICE_ACCOUNT_COLOR_REGEX.test(color);
+  const isInitialsMissing = normalizedInitials === '';
+  const isInitialsTooLong = !isValidUserProfileAvatarInitials(normalizedInitials);
+  const isInitialsInvalid = isInitialsMissing || isInitialsTooLong;
+  const isColorMissing = color === '';
+  const isColorMalformed = !isColorMissing && !SERVICE_ACCOUNT_COLOR_REGEX.test(color);
+  const isColorInvalid = isColorMissing || isColorMalformed;
+  // Both fields are empty until a name is typed, and the name error already blocks submit, so an
+  // empty field only reports itself once there is a name.
+  const initialsError = isInitialsTooLong
+    ? i18n.translate('xpack.security.management.serviceAccounts.create.initialsErrorMessage', {
+        defaultMessage: 'Enter no more than 2 characters.',
+      })
+    : isInitialsMissing && normalizedName
+      ? i18n.translate('xpack.security.management.serviceAccounts.create.initialsRequiredError', {
+          defaultMessage: 'Add initials',
+        })
+      : undefined;
+  const colorError = isColorMalformed
+    ? i18n.translate('xpack.security.management.serviceAccounts.create.colorErrorMessage', {
+        defaultMessage: 'Enter a valid HEX color code.',
+      })
+    : isColorMissing && normalizedName
+      ? i18n.translate('xpack.security.management.serviceAccounts.create.colorRequiredError', {
+          defaultMessage: 'Select a color.',
+        })
+      : undefined;
+  const showInitialsError = (hasSubmitted || initialsTouched) && initialsError !== undefined;
+  const showColorError = (hasSubmitted || colorTouched) && colorError !== undefined;
 
   const submit = async () => {
     if (saving.current) return;
@@ -160,8 +195,8 @@ export const CreateServiceAccountFlyout = ({
         name: normalizedName,
         roles,
         ...(description.trim() ? { description: description.trim() } : {}),
-        ...(normalizedInitials ? { initials: normalizedInitials } : {}),
-        ...(color ? { color } : {}),
+        initials: normalizedInitials,
+        color,
       });
     } catch (error) {
       if (!isMounted()) return;
@@ -271,7 +306,14 @@ export const CreateServiceAccountFlyout = ({
               disabled={isSaving}
             />
           </EuiFormRow>
-          <EuiFlexGroup responsive={false} gutterSize="m" alignItems="flexStart">
+          {/* Not a form row, so it brings no gap of its own: give it the one form rows have. */}
+          <EuiFlexGroup
+            responsive={false}
+            gutterSize="m"
+            alignItems="flexStart"
+            css={({ euiTheme }) => ({ marginBlock: euiTheme.size.base })}
+            data-test-subj="serviceAccountAvatarFields"
+          >
             <EuiFlexItem grow={false}>
               <EuiFormRow hasEmptyLabelSpace data-test-subj="serviceAccountAvatarPreview">
                 <ServiceAccountAvatar
@@ -279,9 +321,8 @@ export const CreateServiceAccountFlyout = ({
                   account={{
                     name: normalizedName,
                     // An entry that cannot be saved previews the default, as does an empty one.
-                    initials:
-                      isInitialsInvalid || !normalizedInitials ? undefined : normalizedInitials,
-                    color: isColorInvalid || !color ? undefined : color,
+                    initials: isInitialsInvalid ? undefined : normalizedInitials,
+                    color: isColorInvalid ? undefined : color,
                   }}
                 />
               </EuiFormRow>
@@ -291,20 +332,17 @@ export const CreateServiceAccountFlyout = ({
                 id={initialsId}
                 label={i18n.translate(
                   'xpack.security.management.serviceAccounts.create.initialsLabel',
-                  { defaultMessage: 'Initials (optional)' }
+                  { defaultMessage: 'Initials' }
                 )}
-                isInvalid={(hasSubmitted || initialsTouched) && isInitialsInvalid}
-                error={i18n.translate(
-                  'xpack.security.management.serviceAccounts.create.initialsErrorMessage',
-                  { defaultMessage: 'Enter no more than 2 characters.' }
-                )}
+                isInvalid={showInitialsError}
+                error={initialsError}
               >
                 <EuiFieldText
                   value={initials}
                   maxLength={USER_AVATAR_MAX_INITIALS_CODE_UNITS}
-                  onChange={(event) => setInitials(event.target.value)}
+                  onChange={(event) => setInitialsOverride(event.target.value)}
                   onBlur={() => setInitialsTouched(true)}
-                  isInvalid={(hasSubmitted || initialsTouched) && isInitialsInvalid}
+                  isInvalid={showInitialsError}
                   disabled={isSaving}
                   css={{ width: 64 }}
                   data-test-subj="serviceAccountInitialsInput"
@@ -317,21 +355,17 @@ export const CreateServiceAccountFlyout = ({
                 fullWidth
                 label={i18n.translate(
                   'xpack.security.management.serviceAccounts.create.colorLabel',
-                  { defaultMessage: 'Color (optional)' }
+                  { defaultMessage: 'Color' }
                 )}
-                isInvalid={(hasSubmitted || colorTouched) && isColorInvalid}
-                error={i18n.translate(
-                  'xpack.security.management.serviceAccounts.create.colorErrorMessage',
-                  { defaultMessage: 'Enter a valid HEX color code.' }
-                )}
+                isInvalid={showColorError}
+                error={colorError}
               >
                 <EuiColorPicker
                   color={color}
-                  onChange={(value) => setColor(value)}
+                  onChange={(value) => setColorOverride(value)}
                   onBlur={() => setColorTouched(true)}
-                  isClearable
                   fullWidth
-                  isInvalid={(hasSubmitted || colorTouched) && isColorInvalid}
+                  isInvalid={showColorError}
                   disabled={isSaving}
                   data-test-subj="serviceAccountColorInput"
                 />
