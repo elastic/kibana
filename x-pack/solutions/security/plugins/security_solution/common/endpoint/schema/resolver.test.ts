@@ -16,6 +16,14 @@ jest.mock('@kbn/schema-string-helpers', () => ({
 
 const charsOfLength = (length: number): string => 'a'.repeat(length);
 
+/** Mirrors server `urlEncodeCursor` so this common test stays free of a server import. */
+const encodeResolverCursor = (data: { timestamp: number; eventID: string }): string =>
+  Buffer.from(JSON.stringify(data), 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+
 describe('validateTree', () => {
   const validBody = {
     schema: { id: 'entity-id', parent: 'parent-id' },
@@ -140,22 +148,37 @@ describe('validateEvents', () => {
   });
 
   describe('maxLength bounds', () => {
-    it('accepts afterEvent at 2048 characters', () => {
+    it('accepts afterEvent at 8192 characters', () => {
       expect(() =>
         validateEvents.query.validate({
           ...validQuery,
-          afterEvent: charsOfLength(2048),
+          afterEvent: charsOfLength(8192),
         })
       ).not.toThrow();
     });
 
-    it('rejects afterEvent longer than 2048 characters', () => {
+    it('rejects afterEvent longer than 8192 characters', () => {
       expect(() =>
         validateEvents.query.validate({
           ...validQuery,
-          afterEvent: charsOfLength(2049),
+          afterEvent: charsOfLength(8193),
         })
       ).toThrow();
+    });
+
+    it('accepts a cursor encoded from a 1024-character multibyte eventID', () => {
+      const afterEvent = encodeResolverCursor({
+        timestamp: Number.MAX_SAFE_INTEGER,
+        eventID: '\u4e00'.repeat(1024),
+      });
+      expect(afterEvent.length).toBeGreaterThan(2048);
+      expect(afterEvent.length).toBeLessThanOrEqual(8192);
+      expect(() =>
+        validateEvents.query.validate({
+          ...validQuery,
+          afterEvent,
+        })
+      ).not.toThrow();
     });
 
     it('accepts timeRange.from and timeRange.to at 64 characters', () => {

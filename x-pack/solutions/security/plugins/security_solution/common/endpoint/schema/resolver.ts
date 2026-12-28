@@ -18,8 +18,12 @@ const FIELD_OR_ID_MAX_LENGTH = 1024;
  * 1000-character alias + ':' + 256-character pattern (Session View / K8s Security peer).
  */
 const INDEX_PATTERN_MAX_LENGTH = 1257;
-/** Base64url pagination cursor for related events. */
-const AFTER_EVENT_CURSOR_MAX_LENGTH = 2048;
+/**
+ * Base64url pagination cursor for related events.
+ * Sized for JSON+utf8+base64url of `{timestamp, eventID}` when `eventID` is at
+ * FIELD_OR_ID_MAX_LENGTH with multibyte characters (CJK worst case ~4154).
+ */
+const AFTER_EVENT_CURSOR_MAX_LENGTH = 8192;
 /** Coarse entity type label on related-events requests. */
 const ENTITY_TYPE_MAX_LENGTH = 128;
 /** Elasticsearch `_id` for the entities route. */
