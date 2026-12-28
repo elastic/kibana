@@ -16,6 +16,13 @@ describe('getBaseUrl', () => {
   it('builds the OneLogin host from the subdomain', () => {
     expect(getBaseUrl(ctxWith({ subdomain: 'acme-corp' }))).toBe('https://acme-corp.onelogin.com');
   });
+
+  it.each(['evil.example#', 'evil.example/', 'a.b', ''])(
+    'refuses the subdomain %j instead of moving the host',
+    (subdomain) => {
+      expect(() => getBaseUrl(ctxWith({ subdomain }))).toThrow('is not valid for {subdomain}');
+    }
+  );
 });
 
 describe('user paths', () => {

@@ -1,0 +1,9 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [],
+  "fromConfig": [
+    { "field": "instanceUrl", "in": "config", "kind": "url", "purpose": "api" },
+    { "field": "authorizationUrl", "in": "secrets", "kind": "url", "purpose": "authorize" },
+    { "field": "tokenUrl", "in": "secrets", "kind": "url", "purpose": "token" }
+  ]
+}

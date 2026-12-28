@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^(?!cn-)(?![a-z]{2}-iso)[a-z]{2}(-[a-z]+)+-\\d$"
+    }
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://ssm.{region}.amazonaws.com/",
+      "purpose": "api"
+    }
+  ]
+}

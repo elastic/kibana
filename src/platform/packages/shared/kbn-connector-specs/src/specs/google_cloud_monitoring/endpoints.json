@@ -1,0 +1,4 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [{ "id": "api", "url": "https://monitoring.googleapis.com/v3", "purpose": "api" }]
+}

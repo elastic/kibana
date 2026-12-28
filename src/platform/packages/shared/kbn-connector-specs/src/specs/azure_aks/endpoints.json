@@ -1,0 +1,5 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["microsoft_login"],
+  "servers": [{ "id": "arm", "url": "https://management.azure.com", "purpose": "api" }]
+}

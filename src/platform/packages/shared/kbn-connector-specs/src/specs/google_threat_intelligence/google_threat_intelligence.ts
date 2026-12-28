@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
   AdvancedSearchInputSchema,
@@ -62,7 +64,8 @@ import type {
   SearchCollectionsInput,
 } from './types';
 
-const GTI_DEFAULT_BASE_URL = 'https://www.virustotal.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GTI_DEFAULT_BASE_URL = serverUrl(ENDPOINTS, 'api');
 const GTI_HEADERS = { 'x-tool': 'Elastic' };
 const GTI_FORM_HEADERS = { ...GTI_HEADERS, 'Content-Type': 'application/x-www-form-urlencoded' };
 

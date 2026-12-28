@@ -1,0 +1,22 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "global", "url": "https://api.sse.cisco.com", "purpose": "api" },
+    { "id": "globalToken", "url": "https://api.sse.cisco.com/auth/v2/token", "purpose": "token" },
+    { "id": "australia", "url": "https://api.au.sse.cisco.com", "purpose": "api" },
+    {
+      "id": "australiaToken",
+      "url": "https://api.au.sse.cisco.com/auth/v2/token",
+      "purpose": "token"
+    }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Region",
+    "default": "global",
+    "options": {
+      "global": { "servers": ["global", "globalToken"], "values": {} },
+      "australia": { "servers": ["australia", "australiaToken"], "values": {} }
+    }
+  }
+}

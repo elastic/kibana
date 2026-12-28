@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^[a-z][a-z0-9-]+-\\d+$"
+    }
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://dynamodb.{region}.amazonaws.com/",
+      "purpose": "api"
+    }
+  ]
+}

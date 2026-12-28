@@ -11,6 +11,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosRequestConfig } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   CensEyeJobResultInputSchema,
   RescanInputSchema,
@@ -35,7 +37,8 @@ import type {
   CensEyeJobStatusInput,
 } from './types';
 
-const CENSYS_API_BASE_URL = 'https://api.platform.censys.io';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const CENSYS_API_BASE_URL = serverUrl(ENDPOINTS, 'api');
 const CENSYS_INTEGRATION_VERSION = '1.0.0';
 const NODE_VERSION = process.versions.node;
 

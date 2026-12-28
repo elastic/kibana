@@ -1,0 +1,21 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^[a-z0-9-]+$"
+    }
+  },
+  "servers": [
+    {
+      "id": "metrics",
+      "url": "https://monitoring.{region}.amazonaws.com/",
+      "purpose": "api"
+    },
+    {
+      "id": "logs",
+      "url": "https://logs.{region}.amazonaws.com/",
+      "purpose": "api"
+    }
+  ]
+}

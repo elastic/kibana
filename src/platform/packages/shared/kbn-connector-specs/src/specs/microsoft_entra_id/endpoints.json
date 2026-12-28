@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["microsoft_login", "microsoft_graph", "microsoft_sovereign"],
+  "servers": [],
+  "combinations": {
+    "field": "cloud",
+    "label": "Microsoft cloud",
+    "default": "global",
+    "options": {
+      "global": { "servers": ["graph"], "values": {} },
+      "usGovL4": { "servers": ["graphUs"], "values": {} },
+      "usGovL5": { "servers": ["graphDod"], "values": {} },
+      "china": { "servers": ["graphCn"], "values": {} }
+    }
+  }
+}

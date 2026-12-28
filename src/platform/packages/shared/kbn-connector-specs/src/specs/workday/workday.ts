@@ -127,11 +127,10 @@ export const Workday: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      tenantUrl: UISchemas.url('https://<tenant>.workday.com')
+      tenantUrl: UISchemas.url()
         .describe(
           'Base URL of your Workday tenant, e.g. https://mycompany.workday.com. ' +
-            'Used to construct API endpoint URLs in the form ' +
-            'https://<tenant>.workday.com/api/<module>/<version>/<tenantName>/...'
+            'Used to construct API endpoint URLs in the form https://<tenant>.workday.com/api/<module>/<version>/<tenantName>/...'
         )
         .meta({
           label: 'Tenant URL',

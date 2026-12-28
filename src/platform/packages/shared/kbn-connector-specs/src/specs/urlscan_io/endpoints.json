@@ -1,0 +1,4 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [{ "id": "api", "url": "https://urlscan.io", "purpose": "api" }]
+}

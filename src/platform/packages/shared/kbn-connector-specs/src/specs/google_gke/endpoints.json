@@ -1,0 +1,4 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [{ "id": "api", "url": "https://container.googleapis.com/v1", "purpose": "api" }]
+}

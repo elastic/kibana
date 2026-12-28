@@ -8,14 +8,23 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import type { Region } from './constants';
-import { API_HOSTS, DEFAULT_REGION } from './constants';
+import { defineEndpoints, resolveServerUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+export const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** Token URL of every region: the only token URLs the auth config accepts. */
+export const TOKEN_URLS: readonly string[] = ENDPOINTS.servers
+  .filter(({ purpose }) => purpose === 'token')
+  .map(({ url }) => url);
+
+/** Token URL of the default region. */
+export const DEFAULT_TOKEN_URL = resolveServerUrl(ENDPOINTS, {}, 'globalToken');
 
 export type Params = Record<string, string | number | boolean | undefined>;
 
 /** The Secure Access API origin of the configured region. */
-export const getApiOrigin = (ctx: ActionContext): string =>
-  `https://${API_HOSTS[(ctx.config?.region as Region | undefined) ?? DEFAULT_REGION]}`;
+export const getApiOrigin = (ctx: ActionContext): string => resolveServerUrl(ENDPOINTS, ctx.config);
 
 /** The absolute URL of an API path, for example /policies/v2/destinationlists. */
 export const apiUrl = (ctx: ActionContext, path: string): string => `${getApiOrigin(ctx)}${path}`;

@@ -11,14 +11,6 @@ export const ABNORMAL_SECURITY_CONNECTOR_TYPE_ID = '.abnormal_security';
 export const VENDOR = 'Abnormal';
 
 /** Abnormal regions and the API host of each (the servers of the Abnormal REST API spec). */
-export const REGION_HOSTS = {
-  us: 'api.abnormalplatform.com',
-  eu: 'eu.rest.abnormalsecurity.com',
-} as const;
-export const REGIONS = ['us', 'eu'] as const;
-export type Region = (typeof REGIONS)[number];
-export const DEFAULT_REGION: Region = 'us';
-
 export const API_PREFIX = '/v1';
 
 /*

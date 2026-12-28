@@ -8,14 +8,16 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import type { Region } from './constants';
-import { API_PREFIX, DEFAULT_REGION, REGION_HOSTS } from './constants';
+import { defineEndpoints, resolveServerUrl } from '../../endpoints/resolve_endpoints';
+import { API_PREFIX } from './constants';
+import endpointsJson from './endpoints.json';
+
+export const ENDPOINTS = defineEndpoints(endpointsJson);
 
 export type Params = Record<string, string | number | string[] | undefined>;
 
 /** The Abnormal REST API origin of the configured region. */
-export const getApiOrigin = (ctx: ActionContext): string =>
-  `https://${REGION_HOSTS[(ctx.config?.region as Region | undefined) ?? DEFAULT_REGION]}`;
+export const getApiOrigin = (ctx: ActionContext): string => resolveServerUrl(ENDPOINTS, ctx.config);
 
 /** The absolute URL of a path below /v1; every path segment is encoded. */
 export const apiUrl = (ctx: ActionContext, ...segments: Array<string | number>): string =>

@@ -33,6 +33,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   GetFunctionAppInputSchema,
   GetFunctionInputSchema,
@@ -60,7 +62,8 @@ import type {
   StopFunctionAppInput,
 } from './types';
 
-const ARM_BASE = 'https://management.azure.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const ARM_BASE = serverUrl(ENDPOINTS, 'arm');
 
 /**
  * Every route this connector calls lives in the Microsoft.Web provider, which

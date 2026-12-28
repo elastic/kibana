@@ -11,11 +11,14 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { setConnectorActionErrorMeta, getConnectorActionErrorMeta } from '../../connector_utils';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type { ReadDocInput, UpdateDocInput } from './types';
 import { ReadDocInputSchema, UpdateDocInputSchema } from './types';
 
-const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
-const DOCS_API_BASE = 'https://docs.googleapis.com/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const DRIVE_API_BASE = `${serverUrl(ENDPOINTS, 'apis')}/drive/v3`;
+const DOCS_API_BASE = serverUrl(ENDPOINTS, 'docs');
 const GOOGLE_DOCS_MIME_TYPE = 'application/vnd.google-apps.document';
 const SCOPES =
   'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents';
@@ -83,8 +86,8 @@ export const GoogleDocsConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: 'https://oauth2.googleapis.com/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: SCOPES,
         },
       },

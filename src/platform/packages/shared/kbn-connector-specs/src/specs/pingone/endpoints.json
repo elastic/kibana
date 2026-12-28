@@ -1,0 +1,79 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "tld": {}
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://api.pingone.{tld}",
+      "purpose": "api"
+    },
+    {
+      "id": "auth",
+      "url": "https://auth.pingone.{tld}",
+      "purpose": "token"
+    }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Region",
+    "default": "com",
+    "options": {
+      "com": {
+        "servers": [
+          "api",
+          "auth"
+        ],
+        "values": {
+          "tld": "com"
+        }
+      },
+      "ca": {
+        "servers": [
+          "api",
+          "auth"
+        ],
+        "values": {
+          "tld": "ca"
+        }
+      },
+      "eu": {
+        "servers": [
+          "api",
+          "auth"
+        ],
+        "values": {
+          "tld": "eu"
+        }
+      },
+      "com.au": {
+        "servers": [
+          "api",
+          "auth"
+        ],
+        "values": {
+          "tld": "com.au"
+        }
+      },
+      "sg": {
+        "servers": [
+          "api",
+          "auth"
+        ],
+        "values": {
+          "tld": "sg"
+        }
+      },
+      "asia": {
+        "servers": [
+          "api",
+          "auth"
+        ],
+        "values": {
+          "tld": "asia"
+        }
+      }
+    }
+  }
+}

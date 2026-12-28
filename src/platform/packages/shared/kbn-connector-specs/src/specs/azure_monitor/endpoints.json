@@ -1,0 +1,8 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["microsoft_login"],
+  "servers": [
+    { "id": "arm", "url": "https://management.azure.com", "purpose": "api" },
+    { "id": "logAnalytics", "url": "https://api.loganalytics.azure.com/v1", "purpose": "api" }
+  ]
+}

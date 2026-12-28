@@ -21,9 +21,11 @@ import type { AxiosError, AxiosHeaders, AxiosHeaderValue } from 'axios';
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { serverUrl } from '../../endpoints/resolve_endpoints';
 import {
   apiUrl,
   assertV1Success,
+  ENDPOINTS,
   getBaseUrl,
   SUBDOMAIN_PATTERN,
   userPath,
@@ -66,13 +68,12 @@ const tokenUrlSchema = lazySchema(() =>
       // A value that is not a URL already failed z.url(); refinements still run, so do not throw on it.
       if (!URL.canParse(value)) return;
       const url = new URL(value);
-      const [subdomain, ...domain] = url.hostname.split('.');
+      const [subdomain] = url.hostname.split('.');
       const valid =
         url.protocol === 'https:' &&
         SUBDOMAIN_PATTERN.test(subdomain) &&
-        domain.join('.') === 'onelogin.com' &&
+        url.href === serverUrl(ENDPOINTS, 'token', { subdomain }) &&
         url.port === '' &&
-        url.pathname === '/auth/oauth2/v2/token' &&
         !value.includes('?') &&
         !value.includes('#') &&
         !url.username &&

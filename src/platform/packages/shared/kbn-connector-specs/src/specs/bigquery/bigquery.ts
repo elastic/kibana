@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { BIGQUERY_READ_ONLY_PREFIXES, isReadOnlySql } from '../../lib/generic_db_connector';
 import type {
   ExecuteQueryInput,
@@ -24,7 +26,8 @@ import {
   RunQueryInputSchema,
 } from './types';
 
-const BIGQUERY_API_BASE = 'https://bigquery.googleapis.com/bigquery/v2';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BIGQUERY_API_BASE = serverUrl(ENDPOINTS, 'api');
 const DEFAULT_LOCATION = 'US';
 const DEFAULT_MAX_RESULTS = 1000;
 const BIGQUERY_USER_AGENT = 'Kibana-BigQuery-Connector/1.0';

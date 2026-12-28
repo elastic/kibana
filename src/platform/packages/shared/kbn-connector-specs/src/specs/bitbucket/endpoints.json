@@ -1,0 +1,7 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://api.bitbucket.org/2.0", "purpose": "api" },
+    { "id": "web", "url": "https://bitbucket.org", "purpose": "api", "sandbox": false }
+  ]
+}

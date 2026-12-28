@@ -11,6 +11,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError, AxiosResponse } from 'axios';
 import type { ConnectorSpec, ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { SLACK_CONNECTOR_TYPE_ID } from './constants';
 import { slackEvents } from './events';
 import { slackRelay } from './relay';
@@ -71,7 +73,8 @@ import {
 } from './types';
 import { isRecord } from '../../lib/is_record';
 
-const SLACK_API_BASE = 'https://slack.com/api';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const SLACK_API_BASE = serverUrl(ENDPOINTS, 'api');
 
 const SLACK_RETRY_DEFAULT_BASE_DELAY_MS = 1000;
 const SLACK_RETRY_JITTER_MAX_MS = 250;
@@ -243,8 +246,8 @@ export const Slack: ConnectorSpec = {
       {
         type: 'oauth_authorization_code',
         defaults: {
-          authorizationUrl: 'https://slack.com/oauth/v2/authorize',
-          tokenUrl: 'https://slack.com/api/oauth.v2.access',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           // History scopes (channels/groups/im/mpim:history) are needed for getConversationHistory.
           // users:read.email is needed for lookupUserByEmail.
           // reactions:write needed for addReaction; files:write needed for uploadFile.

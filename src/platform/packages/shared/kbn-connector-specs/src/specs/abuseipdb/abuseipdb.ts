@@ -14,8 +14,11 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-const ABUSEIPDB_API = 'https://api.abuseipdb.com/api/v2';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const ABUSEIPDB_API = serverUrl(ENDPOINTS, 'api');
 
 /** AbuseIPDB accepts IPv4 and IPv6 on check/report endpoints. */
 const IpAddressSchema = lazySchema(() => z.union([z.ipv4().max(15), z.ipv6().max(45)]));

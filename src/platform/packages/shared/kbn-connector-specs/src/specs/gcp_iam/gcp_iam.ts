@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   CreateServiceAccountInput,
   CreateServiceAccountKeyInput,
@@ -47,8 +49,10 @@ import {
   UndeleteServiceAccountInputSchema,
 } from './types';
 
-const IAM_API = 'https://iam.googleapis.com/v1';
-const CRM_API = 'https://cloudresourcemanager.googleapis.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const IAM_API = serverUrl(ENDPOINTS, 'iam');
+const CRM_HOST = new URL(serverUrl(ENDPOINTS, 'resourceManager')).host;
+const CRM_API = serverUrl(ENDPOINTS, 'resourceManager');
 
 /**
  * Resolve the policy endpoint for a target.
@@ -708,7 +712,7 @@ Gotchas:
         try {
           const response = await ctx.client.post(`${IAM_API}/roles:queryGrantableRoles`, {
             // The API wants a full resource name, not a bare id.
-            fullResourceName: `//cloudresourcemanager.googleapis.com/${input.resourceType}/${input.resourceId}`,
+            fullResourceName: `//${CRM_HOST}/${input.resourceType}/${input.resourceId}`,
             pageSize: input.pageSize,
             pageToken: input.pageToken,
           });

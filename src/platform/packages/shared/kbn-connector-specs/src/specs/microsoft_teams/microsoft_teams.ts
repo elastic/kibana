@@ -10,7 +10,9 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
 import { MICROSOFT_TEAMS_CONNECTOR_TYPE_ID } from './constants';
+import endpointsJson from './endpoints.json';
 import { microsoftTeamsEvents } from './events';
 import {
   ListJoinedTeamsInputSchema,
@@ -38,6 +40,9 @@ import type {
   GetUserInput,
   CreateChatInput,
 } from './types';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GRAPH_BASE = `${serverUrl(ENDPOINTS, 'graph')}/v1.0`;
+
 const userPath = (userId?: string): string =>
   userId ? `/users/${encodeURIComponent(userId)}` : '/me';
 
@@ -196,14 +201,11 @@ export const MicrosoftTeams: ConnectorSpec = {
         }
         const base = userPath(input?.userId);
         ctx.log.debug('Microsoft Teams listing joined teams');
-        const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0${base}/joinedTeams`,
-          {
-            params: {
-              $select: 'id,displayName,description,isArchived,tenantId',
-            },
-          }
-        );
+        const response = await ctx.client.get(`${GRAPH_BASE}${base}/joinedTeams`, {
+          params: {
+            $select: 'id,displayName,description,isArchived,tenantId',
+          },
+        });
         return response.data;
       },
     },
@@ -219,7 +221,7 @@ export const MicrosoftTeams: ConnectorSpec = {
       handler: async (ctx, input: ListChannelsInput) => {
         ctx.log.debug(`Microsoft Teams listing channels for team ${input.teamId}`);
         const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(input.teamId)}/channels`,
+          `${GRAPH_BASE}/teams/${encodeURIComponent(input.teamId)}/channels`,
           {
             params: {
               $select: 'id,displayName,description,createdDateTime,membershipType,webUrl',
@@ -243,7 +245,7 @@ export const MicrosoftTeams: ConnectorSpec = {
           `Microsoft Teams listing messages for channel ${input.channelId} in team ${input.teamId}`
         );
         const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(
+          `${GRAPH_BASE}/teams/${encodeURIComponent(
             input.teamId
           )}/channels/${encodeURIComponent(input.channelId)}/messages`,
           {
@@ -273,7 +275,7 @@ export const MicrosoftTeams: ConnectorSpec = {
         }
         const base = userPath(input.userId);
         ctx.log.debug('Microsoft Teams listing chats');
-        const response = await ctx.client.get(`https://graph.microsoft.com/v1.0${base}/chats`, {
+        const response = await ctx.client.get(`${GRAPH_BASE}${base}/chats`, {
           params: {
             $select: 'id,topic,createdDateTime,lastUpdatedDateTime,chatType,webUrl',
             ...(input.top !== undefined && { $top: input.top }),
@@ -294,7 +296,7 @@ export const MicrosoftTeams: ConnectorSpec = {
       handler: async (ctx, input: ListChatMessagesInput) => {
         ctx.log.debug(`Microsoft Teams listing messages for chat ${input.chatId}`);
         const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(input.chatId)}/messages`,
+          `${GRAPH_BASE}/chats/${encodeURIComponent(input.chatId)}/messages`,
           {
             params: {
               ...(input.top !== undefined && { $top: input.top }),
@@ -353,10 +355,7 @@ export const MicrosoftTeams: ConnectorSpec = {
         };
 
         ctx.log.debug('Microsoft Teams searching messages');
-        const response = await ctx.client.post(
-          'https://graph.microsoft.com/v1.0/search/query',
-          searchRequest
-        );
+        const response = await ctx.client.post(`${GRAPH_BASE}/search/query`, searchRequest);
         return response.data;
       },
     },
@@ -396,7 +395,7 @@ export const MicrosoftTeams: ConnectorSpec = {
           requestBody.subject = input.subject;
         }
         const response = await ctx.client.post(
-          `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(
+          `${GRAPH_BASE}/teams/${encodeURIComponent(
             input.teamId
           )}/channels/${encodeURIComponent(input.channelId)}/messages`,
           requestBody
@@ -435,7 +434,7 @@ export const MicrosoftTeams: ConnectorSpec = {
           },
         };
         const response = await ctx.client.post(
-          `https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(input.chatId)}/messages`,
+          `${GRAPH_BASE}/chats/${encodeURIComponent(input.chatId)}/messages`,
           requestBody
         );
         return response.data;
@@ -465,13 +464,13 @@ export const MicrosoftTeams: ConnectorSpec = {
         };
         let url: string;
         if (input.teamId !== undefined && input.channelId !== undefined) {
-          url = `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(
+          url = `${GRAPH_BASE}/teams/${encodeURIComponent(
             input.teamId
           )}/channels/${encodeURIComponent(input.channelId)}/messages/${encodeURIComponent(
             input.messageId
           )}`;
         } else if (input.chatId !== undefined) {
-          url = `https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(
+          url = `${GRAPH_BASE}/chats/${encodeURIComponent(
             input.chatId
           )}/messages/${encodeURIComponent(input.messageId)}`;
         } else {
@@ -507,7 +506,7 @@ export const MicrosoftTeams: ConnectorSpec = {
       handler: async (ctx, input: GetUserInput) => {
         ctx.log.debug(`Microsoft Teams getting user ${input.userId}`);
         const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(input.userId)}`,
+          `${GRAPH_BASE}/users/${encodeURIComponent(input.userId)}`,
           {
             params: {
               $select: 'id,displayName,mail,userPrincipalName,jobTitle,department',
@@ -544,9 +543,7 @@ export const MicrosoftTeams: ConnectorSpec = {
         const members = input.memberIds.map((userId) => ({
           '@odata.type': '#microsoft.graph.aadUserConversationMember',
           roles: ['owner'],
-          'user@odata.bind': `https://graph.microsoft.com/v1.0/users('${encodeURIComponent(
-            userId
-          )}')`,
+          'user@odata.bind': `${GRAPH_BASE}/users('${encodeURIComponent(userId)}')`,
         }));
         const requestBody: Record<string, unknown> = {
           chatType: input.chatType,
@@ -555,10 +552,7 @@ export const MicrosoftTeams: ConnectorSpec = {
         if (input.topic !== undefined && input.chatType === 'group') {
           requestBody.topic = input.topic;
         }
-        const response = await ctx.client.post(
-          'https://graph.microsoft.com/v1.0/chats',
-          requestBody
-        );
+        const response = await ctx.client.post(`${GRAPH_BASE}/chats`, requestBody);
         return response.data;
       },
     },
@@ -601,8 +595,8 @@ export const MicrosoftTeams: ConnectorSpec = {
     handler: async (ctx) => {
       ctx.log.debug('Microsoft Teams test handler');
       const url = isAppOnlyAuth(ctx.secrets?.authType)
-        ? 'https://graph.microsoft.com/v1.0/teams'
-        : 'https://graph.microsoft.com/v1.0/me/joinedTeams';
+        ? `${GRAPH_BASE}/teams`
+        : `${GRAPH_BASE}/me/joinedTeams`;
       const response = await ctx.client.get(url, {
         params: { $select: 'id,displayName' },
       });

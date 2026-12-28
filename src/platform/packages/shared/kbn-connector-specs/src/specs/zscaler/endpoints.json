@@ -1,0 +1,25 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "vanity": {
+      "label": "Vanity domain",
+      "match": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+    }
+  },
+  "servers": [
+    { "id": "api", "url": "https://api.zsapi.net", "purpose": "api" },
+    { "id": "login", "url": "https://{vanity}.zslogin.net", "purpose": "token" },
+    { "id": "apiBeta", "url": "https://api.beta.zsapi.net", "purpose": "api" },
+    { "id": "loginBeta", "url": "https://{vanity}.zsloginbeta.net", "purpose": "token" },
+    { "id": "audience", "url": "https://api.zscaler.com", "purpose": "token", "sandbox": false }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Zscaler cloud",
+    "default": "production",
+    "options": {
+      "production": { "servers": ["api", "login"], "values": {} },
+      "beta": { "servers": ["apiBeta", "loginBeta"], "values": {} }
+    }
+  }
+}

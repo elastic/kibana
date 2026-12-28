@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   ScrapeInputSchema,
   SearchInputSchema,
@@ -18,7 +20,8 @@ import {
   CrawlAndWaitInputSchema,
   GetCrawlStatusInputSchema,
 } from './types';
-const FIRECRAWL_API_BASE = 'https://api.firecrawl.dev';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const FIRECRAWL_API_BASE = serverUrl(ENDPOINTS, 'api');
 
 /** Max characters of markdown to include per page in crawlAndWait output. */
 const MARKDOWN_SNIPPET_LENGTH = 500;

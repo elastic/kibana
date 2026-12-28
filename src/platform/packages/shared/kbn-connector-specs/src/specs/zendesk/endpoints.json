@@ -1,0 +1,21 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "subdomain": { "label": "Subdomain" }
+  },
+  "servers": [
+    { "id": "api", "url": "https://{subdomain}.zendesk.com/api/v2", "purpose": "api" },
+    {
+      "id": "authorize",
+      "url": "https://{subdomain}.zendesk.com/oauth/authorizations/new",
+      "purpose": "authorize",
+      "authTypes": ["oauth_authorization_code"]
+    },
+    {
+      "id": "token",
+      "url": "https://{subdomain}.zendesk.com/oauth/tokens",
+      "purpose": "token",
+      "authTypes": ["oauth_authorization_code"]
+    }
+  ]
+}

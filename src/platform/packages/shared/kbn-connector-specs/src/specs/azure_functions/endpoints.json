@@ -1,0 +1,13 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["microsoft_login"],
+  "servers": [{ "id": "arm", "url": "https://management.azure.com", "purpose": "api" }],
+  "runtime": [
+    {
+      "id": "invoke",
+      "purpose": "api",
+      "pattern": "*.azurewebsites.net",
+      "reason": "The invoke action calls the defaultHostName of the function app, which the Azure management API returns for the app."
+    }
+  ]
+}

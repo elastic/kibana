@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "us", "url": "https://api.abnormalplatform.com", "purpose": "api" },
+    { "id": "eu", "url": "https://eu.rest.abnormalsecurity.com", "purpose": "api" }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Region",
+    "default": "us",
+    "options": {
+      "us": { "servers": ["us"], "values": {} },
+      "eu": { "servers": ["eu"], "values": {} }
+    }
+  }
+}

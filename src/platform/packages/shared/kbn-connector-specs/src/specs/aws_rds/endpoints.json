@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^[a-z]{2}(-[a-z0-9]+)+$"
+    }
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://rds-data.{region}.amazonaws.com/Execute",
+      "purpose": "api"
+    }
+  ]
+}

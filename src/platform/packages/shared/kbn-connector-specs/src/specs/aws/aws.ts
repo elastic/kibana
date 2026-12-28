@@ -12,12 +12,15 @@ import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { i18n } from '@kbn/i18n';
 import type { AwsSigningRequestConfig } from '../../auth_types/aws_credentials';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type { RequestInput } from './types';
 import { RequestInputSchema } from './types';
 
-const GLOBAL_STS_URL = 'https://sts.amazonaws.com/';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GLOBAL_STS_URL = serverUrl(ENDPOINTS, 'stsGlobal');
 // GovCloud credentials are unknown to the commercial partition's global endpoint.
-const GOVCLOUD_STS_URL = 'https://sts.us-gov-west-1.amazonaws.com/';
+const GOVCLOUD_STS_URL = serverUrl(ENDPOINTS, 'stsGovCloud');
 
 const getCallerIdentity = (ctx: ActionContext, url: string): Promise<AxiosResponse> =>
   ctx.client.get(url, { params: { Action: 'GetCallerIdentity', Version: '2011-06-15' } });
@@ -61,10 +64,12 @@ export const AwsConnector: ConnectorSpec = {
       input: RequestInputSchema,
       handler: async (ctx, input: RequestInput) => {
         const { service, signingName, region, method, path, query, headers, body } = input;
-        const host = region ? `${service}.${region}.amazonaws.com` : `${service}.amazonaws.com`;
+        const baseUrl = region
+          ? serverUrl(ENDPOINTS, 'regional', { service, region })
+          : serverUrl(ENDPOINTS, 'global', { service });
         const requestConfig: AxiosRequestConfig & AwsSigningRequestConfig = {
           method,
-          url: `https://${host}${path}`,
+          url: `${baseUrl}${path}`,
           params: query,
           headers,
           data: body === undefined || typeof body === 'string' ? body : JSON.stringify(body),

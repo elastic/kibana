@@ -1,0 +1,28 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "us1", "url": "https://api.crowdstrike.com", "purpose": "api" },
+    { "id": "us2", "url": "https://api.us-2.crowdstrike.com", "purpose": "api" },
+    { "id": "us3", "url": "https://api.us-3.crowdstrike.com", "purpose": "api" },
+    { "id": "eu1", "url": "https://api.eu-1.crowdstrike.com", "purpose": "api" },
+    { "id": "usGov1", "url": "https://api.laggar.gcw.crowdstrike.com", "purpose": "api" },
+    { "id": "usGov2", "url": "https://api.us-gov-2.crowdstrike.mil", "purpose": "api" }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Falcon cloud",
+    "default": "us-1",
+    "options": {
+      "us-1": { "servers": ["us1"], "values": {} },
+      "us-2": { "servers": ["us2"], "values": {} },
+      "us-3": { "servers": ["us3"], "values": {} },
+      "eu-1": { "servers": ["eu1"], "values": {} },
+      "us-gov-1": { "servers": ["usGov1"], "values": {} },
+      "us-gov-2": { "servers": ["usGov2"], "values": {} }
+    }
+  },
+  "fromConfig": [
+    { "field": "apiUrl", "in": "config", "kind": "url", "purpose": "api" },
+    { "field": "tokenUrl", "in": "secrets", "kind": "url", "purpose": "token" }
+  ]
+}

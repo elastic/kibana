@@ -11,6 +11,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec_ui';
+import { defineEndpoints, sandboxFromEndpoints } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { callEsApi, EsApiError, esApiKeyHeaderSchema } from './elasticsearch_api';
 import {
   EsqlInputSchema,
@@ -43,6 +45,8 @@ const CREATE_API_KEY_REQUEST = `POST /_security/api_key
     }
   }
 }`;
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 export const Elasticsearch: ConnectorSpec = {
   metadata: {
@@ -135,7 +139,7 @@ export const Elasticsearch: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      url: UISchemas.url('https://my-cluster.es.us-east-1.aws.elastic.cloud')
+      url: UISchemas.url('https://elasticsearch.example.com:9200')
         .describe(
           'The Elasticsearch cluster endpoint URL. For Elastic Cloud, use the Elasticsearch endpoint shown in your deployment (e.g. https://my-deployment.es.us-east-1.aws.elastic.cloud). For self-managed clusters, use the full URL including port, e.g. https://elasticsearch.example.com:9200.'
         )
@@ -149,7 +153,7 @@ export const Elasticsearch: ConnectorSpec = {
 
   validateUrls: { fields: ['url'] },
 
-  sandbox: { hostsFromConfig: ['url'] },
+  sandbox: sandboxFromEndpoints(ENDPOINTS),
 
   actions: {
     search: {

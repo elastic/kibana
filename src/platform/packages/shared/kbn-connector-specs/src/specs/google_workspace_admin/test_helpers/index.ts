@@ -9,10 +9,10 @@
 
 import type { ActionContext } from '../../../connector_spec';
 import { GoogleWorkspaceAdmin } from '../google_workspace_admin';
-import { REQUEST_TIMEOUT_MS } from '../client';
+import { API_URL, REQUEST_TIMEOUT_MS } from '../client';
 
 /** Shared fixtures for the Google Workspace Admin connector tests (not a test file itself). */
-export const API_URL = 'https://admin.googleapis.com';
+export { API_URL };
 export const DIRECTORY = `${API_URL}/admin/directory/v1`;
 export const REPORTS = `${API_URL}/admin/reports/v1`;
 

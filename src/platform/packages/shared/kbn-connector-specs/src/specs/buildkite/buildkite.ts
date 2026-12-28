@@ -21,6 +21,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ActionContext, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { withMcpClient, callToolJson, parseJsonTextFromContentParts } from '../../lib/mcp';
 import type {
   CallToolInput,
@@ -60,7 +62,8 @@ import {
   UnblockJobInputSchema,
 } from './types';
 
-const BUILDKITE_MCP_SERVER_URL = 'https://mcp.buildkite.com/direct';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BUILDKITE_MCP_SERVER_URL = serverUrl(ENDPOINTS, 'mcp');
 const DEFAULT_LOG_LIMIT = 500;
 // Jobs in these states can be retried; "broken" jobs never ran (e.g. a branch
 // filter or upstream dependency prevented execution) but Buildkite still

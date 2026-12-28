@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   ListProjectsInputSchema,
   ListBucketsInputSchema,
@@ -24,8 +26,9 @@ import type {
   DownloadObjectInput,
 } from './types';
 
-const GCS_API_BASE = 'https://storage.googleapis.com/storage/v1';
-const RESOURCE_MANAGER_API_BASE = 'https://cloudresourcemanager.googleapis.com/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GCS_API_BASE = serverUrl(ENDPOINTS, 'storage');
+const RESOURCE_MANAGER_API_BASE = serverUrl(ENDPOINTS, 'resourceManager');
 const DEFAULT_PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 1000;
 
@@ -66,8 +69,8 @@ export const GoogleCloudStorageConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: 'https://oauth2.googleapis.com/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope:
             'https://www.googleapis.com/auth/devstorage.read_only https://www.googleapis.com/auth/cloudplatformprojects.readonly',
         },
@@ -247,7 +250,7 @@ export const GoogleCloudStorageConnector: ConnectorSpec = {
     }),
     handler: async (ctx) => {
       // A 200 or 400 (missing project id) both prove the token is valid
-      await ctx.client.get('https://storage.googleapis.com/storage/v1/b', {
+      await ctx.client.get(`${GCS_API_BASE}/b`, {
         params: { project: 'test', maxResults: 1 },
         validateStatus: (status) => status === 200 || status === 400,
       });

@@ -12,6 +12,12 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import type { ConnectorSpec } from '../../connector_spec';
 import {
+  defineEndpoints,
+  sandboxFromEndpoints,
+  serverUrl,
+} from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+import {
   RootlyCreateIncidentInputSchema,
   RootlyGetIncidentInputSchema,
   RootlyListIncidentsInputSchema,
@@ -60,7 +66,8 @@ import {
   testAlertSourceConnection,
 } from './alert_source';
 
-const ROOTLY_BASE_URL = 'https://api.rootly.com/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const ROOTLY_BASE_URL = serverUrl(ENDPOINTS, 'api');
 const JSON_API_HEADERS = {
   'Content-Type': 'application/vnd.api+json',
   Accept: 'application/vnd.api+json',
@@ -171,7 +178,7 @@ export const Rootly: ConnectorSpec = {
 
   schema: lazySchema(() => z.object({})),
 
-  sandbox: { hosts: ['api.rootly.com'] },
+  sandbox: sandboxFromEndpoints(ENDPOINTS),
 
   actions: withApiKeyGuard({
     createIncident: {

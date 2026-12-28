@@ -16,6 +16,8 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
 const JINA_READER_TITLE = 'Jina Reader';
 const JINA_READER_CONNECTOR_ID = '.jina';
@@ -29,8 +31,9 @@ enum RETURN_FORMAT {
   FULL_SCREENSHOT = 'fullPageScreenshot',
 }
 
-const JINA_READER_BROWSE_URL = 'https://r.jina.ai' as const;
-const JINA_READER_SEARCH_URL = 'https://s.jina.ai' as const;
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const JINA_READER_BROWSE_URL = serverUrl(ENDPOINTS, 'browse');
+const JINA_READER_SEARCH_URL = serverUrl(ENDPOINTS, 'search');
 
 const MAX_URL_LENGTH = 2048;
 const MAX_OPTION_KEY_LENGTH = 200;

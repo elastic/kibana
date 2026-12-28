@@ -23,6 +23,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   ListSubscriptionsInputSchema,
   ListResourceGroupsInputSchema,
@@ -46,7 +48,8 @@ import type {
   RunCommandInput,
 } from './types';
 
-const ARM_BASE = 'https://management.azure.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const ARM_BASE = serverUrl(ENDPOINTS, 'arm');
 const AKS_API_VERSION = '2024-02-01';
 const SUBSCRIPTIONS_API_VERSION = '2022-12-01';
 const RESOURCE_GROUPS_API_VERSION = '2021-04-01';

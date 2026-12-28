@@ -9,18 +9,18 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { isRecord } from '../../lib/is_record';
-import type { Region } from './constants';
-import { API_PREFIX, DEFAULT_REGION, REGIONS } from './constants';
+import { resolveServerUrl } from '../../endpoints/resolve_endpoints';
+import { API_PREFIX, DEFAULT_REGION, ENDPOINTS, REGIONS } from './constants';
 
 export type Params = Record<string, string | number | undefined>;
 type JsonObject = Record<string, unknown>;
 
-const isRegion = (value: unknown): value is Region => REGIONS.some((region) => region === value);
+const isRegion = (value: unknown): value is string => REGIONS.some((region) => region === value);
 
 /** The PingOne Platform API origin of the configured region. */
 export const getApiOrigin = (ctx: ActionContext): string => {
   const region = ctx.config?.region;
-  return `https://api.pingone.${isRegion(region) ? region : DEFAULT_REGION}`;
+  return resolveServerUrl(ENDPOINTS, { region: isRegion(region) ? region : DEFAULT_REGION });
 };
 
 /** The absolute URL of a path below /v1. */

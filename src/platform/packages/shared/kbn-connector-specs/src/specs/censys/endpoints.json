@@ -1,0 +1,6 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://api.platform.censys.io", "purpose": "api" }
+  ]
+}

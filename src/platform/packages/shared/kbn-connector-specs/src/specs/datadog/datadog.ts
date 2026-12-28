@@ -14,16 +14,22 @@ import type { AxiosError } from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
+  combinationDefault,
+  combinationOptionKeys,
+  defineEndpoints,
+  describeOptions,
+  resolveServerUrl,
+} from '../../endpoints/resolve_endpoints';
+import {
   toConnectorSpecEvent,
   type ConnectorIngressContext,
   type HandleEventsResult,
 } from '../../connector_spec_events';
 import { DATADOG_ALERT_EVENT_KEY, DATADOG_CONNECTOR_TYPE_ID } from './constants';
+import endpointsJson from './endpoints.json';
 import {
   CancelDowntimeInputSchema,
   CreateIncidentInputSchema,
-  DATADOG_SITE_API_URLS,
-  DATADOG_SITES,
   GetAlertEventsInputSchema,
   GetMonitorInputSchema,
   ListMonitorsInputSchema,
@@ -36,7 +42,6 @@ import {
   UpdateIncidentInputSchema,
   type CancelDowntimeInput,
   type CreateIncidentInput,
-  type DatadogSite,
   type GetAlertEventsInput,
   type GetMonitorInput,
   type ListMonitorsInput,
@@ -74,17 +79,19 @@ const applyDatadogAuthHeaders = (ctx: ActionContext): void => {
   delete ctx.client.defaults.auth;
 };
 
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const DATADOG_SITES = combinationOptionKeys(ENDPOINTS);
+
 const getBaseUrl = (ctx: ActionContext): string => {
-  const site = (ctx.config?.site as DatadogSite | undefined) ?? 'datadoghq.com';
-  const baseUrl = DATADOG_SITE_API_URLS[site];
-  if (!baseUrl) {
+  const site = (ctx.config?.site as string | undefined) ?? combinationDefault(ENDPOINTS);
+  if (!DATADOG_SITES.includes(site)) {
     throw new Error(
       `Datadog connector has an unrecognized site "${site}". Choose one of: ${DATADOG_SITES.join(
         ', '
       )}.`
     );
   }
-  return baseUrl;
+  return resolveServerUrl(ENDPOINTS, { site });
 };
 
 function formatDatadogError(action: string, error: unknown): Error {
@@ -205,7 +212,7 @@ export const Datadog: ConnectorSpec = {
     z.object({
       site: z
         .enum(DATADOG_SITES)
-        .default('datadoghq.com')
+        .default(combinationDefault(ENDPOINTS))
         .describe(
           'Datadog site (region) where the account lives. Maps to the regional API host, e.g. datadoghq.com → api.datadoghq.com.'
         )
@@ -215,7 +222,8 @@ export const Datadog: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.datadog.config.site.helpText', {
             defaultMessage:
-              'Select the Datadog site shown in your Datadog URL (for example datadoghq.com for US1, datadoghq.eu for EU1, us3.datadoghq.com for US3). Requests go to the matching api.* host.',
+              'Select the Datadog site shown in your Datadog URL. Requests go to the matching API host: {hosts}.',
+            values: { hosts: describeOptions(ENDPOINTS) },
           }),
         }),
     })
@@ -627,7 +635,7 @@ export const Datadog: ConnectorSpec = {
     '',
     '### Gotchas',
     '- Auth needs both an API key and an Application key; requests fail with 403 if either is missing or lacks permission for the action.',
-    '- Pick the correct Datadog site (region). Keys from US1 (`datadoghq.com`) will not authenticate against EU (`datadoghq.eu`) or other sites.',
+    '- Pick the correct Datadog site (region). Keys from one site (for example US1) will not authenticate against another (for example EU1).',
     '- Monitor IDs are numeric; downtime and incident IDs from the v2 APIs are UUID strings. Always use IDs returned by prior actions.',
     '- `scheduleDowntime` uses the v2 downtime API (JSON:API body). `cancelDowntime` expects the v2 downtime UUID.',
     '- `getAlertEvents` prefixes `source:alert` when the query does not already include a `source:` clause.',

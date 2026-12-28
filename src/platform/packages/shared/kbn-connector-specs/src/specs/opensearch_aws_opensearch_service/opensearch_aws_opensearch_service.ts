@@ -141,11 +141,12 @@ export const OpensearchAwsOpensearchService: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      endpoint: UISchemas.url('https://my-domain.us-east-1.es.amazonaws.com')
+      endpoint: UISchemas.url()
         .describe(
           'The domain or cluster endpoint URL. For AWS OpenSearch Service, use the auto-generated domain endpoint (e.g. https://search-my-domain-abc123.us-east-1.es.amazonaws.com) — a custom CNAME endpoint cannot be used with AWS access key/secret auth, because request signing derives the region from this hostname. For a self-managed cluster, use its full URL, e.g. https://opensearch.example.com:9200.'
         )
         .meta({
+          placeholder: 'https://my-domain.us-east-1.es.amazonaws.com',
           label: i18n.translate(
             'connectorSpecs.opensearchAwsOpensearchService.config.endpoint.label',
             { defaultMessage: 'Endpoint URL' }

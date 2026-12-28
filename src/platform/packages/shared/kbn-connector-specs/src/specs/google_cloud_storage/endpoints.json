@@ -1,0 +1,12 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["google_oauth"],
+  "servers": [
+    { "id": "storage", "url": "https://storage.googleapis.com/storage/v1", "purpose": "api" },
+    {
+      "id": "resourceManager",
+      "url": "https://cloudresourcemanager.googleapis.com/v1",
+      "purpose": "api"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "service": { "from": "input", "match": "^[a-z0-9][a-z0-9-]*$" },
+    "region": { "from": "input", "match": "^(?!cn-)[a-z]{2}(-[a-z]+)+-\\d+$" }
+  },
+  "servers": [
+    { "id": "regional", "url": "https://{service}.{region}.amazonaws.com", "purpose": "api" },
+    { "id": "global", "url": "https://{service}.amazonaws.com", "purpose": "api" },
+    { "id": "stsGlobal", "url": "https://sts.amazonaws.com/", "purpose": "api" },
+    { "id": "stsGovCloud", "url": "https://sts.us-gov-west-1.amazonaws.com/", "purpose": "api" }
+  ]
+}

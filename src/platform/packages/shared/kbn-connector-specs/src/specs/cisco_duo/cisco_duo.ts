@@ -101,9 +101,10 @@ export const CiscoDuo: ConnectorSpec = {
   schema: lazySchema(() =>
     z
       .object({
-        apiUrl: UISchemas.url('https://api-XXXXXXXX.duosecurity.com')
+        apiUrl: UISchemas.url()
           .describe('Duo API hostname')
           .meta({
+            placeholder: 'https://api-XXXXXXXX.duosecurity.com',
             label: i18n.translate('connectorSpecs.ciscoDuo.config.apiUrl.label', {
               defaultMessage: 'Duo API hostname',
             }),

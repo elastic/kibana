@@ -21,17 +21,18 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import {
+  combinationDefault,
+  combinationOptionKeys,
+  describeOptions,
+} from '../../endpoints/resolve_endpoints';
 import { adminActions } from './admin_actions';
-import { apiUrl } from './client';
+import { apiUrl, DEFAULT_TOKEN_URL, ENDPOINTS, TOKEN_URLS } from './client';
 import {
   CISCO_SECURE_ACCESS_CONNECTOR_TYPE_ID,
-  DEFAULT_REGION,
   DEFAULT_REPORTING_REGION,
-  DEFAULT_TOKEN_URL,
   DESTINATION_LISTS_PATH,
-  REGIONS,
   REPORTING_REGIONS,
-  TOKEN_URLS,
   VENDOR,
 } from './constants';
 import { investigateActions } from './investigate_actions';
@@ -80,8 +81,8 @@ export const CiscoSecureAccess: ConnectorSpec = {
             tokenUrl: {
               placeholder: DEFAULT_TOKEN_URL,
               helpText: i18n.translate('connectorSpecs.ciscoSecureAccess.auth.tokenUrl.helpText', {
-                defaultMessage:
-                  'Token URL of the region selected above: https://api.sse.cisco.com/auth/v2/token (Global) or https://api.au.sse.cisco.com/auth/v2/token (Australia).',
+                defaultMessage: 'Token URL of the region selected above: {tokenUrls}.',
+                values: { tokenUrls: TOKEN_URLS.join(', ') },
               }),
             },
             clientId: {
@@ -106,8 +107,8 @@ export const CiscoSecureAccess: ConnectorSpec = {
   schema: lazySchema(() =>
     z.object({
       region: z
-        .enum(REGIONS)
-        .default(DEFAULT_REGION)
+        .enum(combinationOptionKeys(ENDPOINTS))
+        .default(combinationDefault(ENDPOINTS))
         .describe('Secure Access API region of the organization')
         .meta({
           widget: 'select',
@@ -116,7 +117,8 @@ export const CiscoSecureAccess: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.ciscoSecureAccess.config.region.helpText', {
             defaultMessage:
-              'The Secure Access API region of your organization: global (api.sse.cisco.com, default) or australia (api.au.sse.cisco.com). It selects the API host; use the token URL of the same region.',
+              'The Secure Access API region of your organization (default global). It selects the API host; use the token URL of the same region. API hosts: {hosts}.',
+            values: { hosts: describeOptions(ENDPOINTS) },
           }),
         }),
       reportingRegion: z
@@ -172,7 +174,7 @@ export const CiscoSecureAccess: ConnectorSpec = {
         params: { page: 1, limit: 1 },
       });
       return {
-        message: `Connected to ${VENDOR} (${String(ctx.config?.region ?? DEFAULT_REGION)} region, ${
+        message: `Connected to ${VENDOR} (${String(ctx.config?.region ?? combinationDefault(ENDPOINTS))} region, ${
           data?.meta?.total ?? 'unknown number of'
         } destination lists)`,
       };

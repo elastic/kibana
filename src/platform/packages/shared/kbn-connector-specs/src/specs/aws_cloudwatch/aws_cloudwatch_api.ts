@@ -8,6 +8,10 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 /**
  * The CloudWatch (metrics & alarms) API is signed under the "monitoring" SigV4
@@ -129,7 +133,7 @@ export async function callCloudWatchApi(
   body: Record<string, unknown> = {}
 ): Promise<Record<string, unknown>> {
   const region = getRegion(ctx);
-  const url = `https://monitoring.${region}.amazonaws.com/`;
+  const url = serverUrl(ENDPOINTS, 'metrics', { region });
 
   try {
     const response = await ctx.client.post(url, JSON.stringify(body), {
@@ -160,7 +164,7 @@ export async function callCloudWatchGetMetricWidgetImage(
   metricWidget: string
 ): Promise<Buffer> {
   const region = getRegion(ctx);
-  const url = `https://monitoring.${region}.amazonaws.com/`;
+  const url = serverUrl(ENDPOINTS, 'metrics', { region });
   const body = JSON.stringify({ MetricWidget: metricWidget, OutputFormat: 'image/png' });
 
   try {
@@ -213,7 +217,7 @@ export async function callCloudWatchLogsApi(
   body: Record<string, unknown> = {}
 ): Promise<Record<string, unknown>> {
   const region = getRegion(ctx);
-  const url = `https://logs.${region}.amazonaws.com/`;
+  const url = serverUrl(ENDPOINTS, 'logs', { region });
 
   try {
     const response = await ctx.client.post(url, JSON.stringify(body), {

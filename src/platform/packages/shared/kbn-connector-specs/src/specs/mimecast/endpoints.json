@@ -1,0 +1,31 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": { "values": ["uk", "us", "de"] }
+  },
+  "servers": [
+    { "id": "global", "url": "https://api.services.mimecast.com", "purpose": "api" },
+    {
+      "id": "globalToken",
+      "url": "https://api.services.mimecast.com/oauth/token",
+      "purpose": "token"
+    },
+    { "id": "regional", "url": "https://{region}-api.services.mimecast.com", "purpose": "api" },
+    {
+      "id": "regionalToken",
+      "url": "https://{region}-api.services.mimecast.com/oauth/token",
+      "purpose": "token"
+    }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Region",
+    "default": "global",
+    "options": {
+      "global": { "servers": ["global", "globalToken"], "values": {} },
+      "uk": { "servers": ["regional", "regionalToken"], "values": { "region": "uk" } },
+      "us": { "servers": ["regional", "regionalToken"], "values": { "region": "us" } },
+      "de": { "servers": ["regional", "regionalToken"], "values": { "region": "de" } }
+    }
+  }
+}

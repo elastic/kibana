@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^[a-z0-9-]+$"
+    }
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://xray.{region}.amazonaws.com",
+      "purpose": "api"
+    }
+  ]
+}

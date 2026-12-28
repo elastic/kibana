@@ -8,8 +8,12 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-export const DEFAULT_API_URL = 'https://api.catonetworks.com/api/v1/graphql2';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+export const DEFAULT_API_URL = serverUrl(ENDPOINTS, 'api');
 
 interface GraphQlError {
   message: string;

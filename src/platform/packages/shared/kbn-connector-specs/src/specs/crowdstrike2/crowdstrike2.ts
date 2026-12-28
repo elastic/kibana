@@ -10,8 +10,15 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { FALCON_CLOUDS, SCOPES } from './constants';
-import { falconRequest, isAllowedFalconUrl } from './client';
+import { combinationDefault, describeOptions } from '../../endpoints/resolve_endpoints';
+import { SCOPES } from './constants';
+import {
+  DEFAULT_TOKEN_URL,
+  ENDPOINTS,
+  FALCON_CLOUDS,
+  falconRequest,
+  isAllowedFalconUrl,
+} from './client';
 import { hostActions } from './hosts_actions';
 import { alertAndIocActions } from './alerts_iocs_actions';
 import { rtrActions } from './rtr_actions';
@@ -29,14 +36,14 @@ const TokenUrlSchema = lazySchema(() =>
       (value) => isAllowedFalconUrl(value, /^\/oauth2\/token$/),
       'Enter the HTTPS token URL of your Falcon cloud, ending in /oauth2/token, without credentials, query parameters or a fragment.'
     )
-    .default('https://api.crowdstrike.com/oauth2/token')
+    .default(DEFAULT_TOKEN_URL)
 );
 
 const configSchema = lazySchema(() =>
   z.object({
     region: z
       .enum(FALCON_CLOUDS)
-      .default('us-1')
+      .default(combinationDefault(ENDPOINTS))
       .describe('Falcon cloud of the tenant; selects the API host.')
       .meta({
         label: i18n.translate('connectorSpecs.crowdstrike2.config.region.label', {
@@ -44,7 +51,8 @@ const configSchema = lazySchema(() =>
         }),
         helpText: i18n.translate('connectorSpecs.crowdstrike2.config.region.helpText', {
           defaultMessage:
-            'The cloud of your Falcon tenant, shown with the API client in the Falcon console: us-1 (api.crowdstrike.com), us-2, us-3, eu-1, us-gov-1 (api.laggar.gcw.crowdstrike.com) or us-gov-2. Select custom to enter an API URL.',
+            'The cloud of your Falcon tenant, shown with the API client in the Falcon console: {clouds}. Select custom to enter an API URL.',
+          values: { clouds: describeOptions(ENDPOINTS) },
         }),
       }),
     apiUrl: z

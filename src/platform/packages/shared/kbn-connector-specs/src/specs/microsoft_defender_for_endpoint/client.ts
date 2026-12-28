@@ -10,7 +10,9 @@
 import { isAxiosError } from 'axios';
 import type { Method } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, resolveServerUrl } from '../../endpoints/resolve_endpoints';
 import { isRecord } from '../../lib/is_record';
+import endpointsJson from './endpoints.json';
 import { DEFAULT_TOP } from './types';
 import type { ListInput } from './types';
 
@@ -56,6 +58,15 @@ export class MdeApiError extends Error {
 export const isResourceNotFound = (error: unknown): boolean =>
   error instanceof MdeApiError && error.status === 404 && error.code === 'ResourceNotFound';
 
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** The API URL and sign-in host of a cloud, from `endpoints.json`, with the token scope of that cloud. */
+const cloudEntry = (cloud: string, scope: string) => ({
+  apiUrl: resolveServerUrl(ENDPOINTS, { cloud }, 'api'),
+  loginHost: new URL(resolveServerUrl(ENDPOINTS, { cloud }, 'token')).hostname,
+  scope,
+});
+
 /**
  * Defender clouds and the hosts each one uses. The API host is used unless the connector sets a
  * custom API URL. The token is requested by the auth type with the token URL and scope the user
@@ -68,63 +79,27 @@ export const isResourceNotFound = (error: unknown): boolean =>
  * not document the US Government token audience; `<API host>/.default` is the expected value.
  */
 export const MDE_CLOUDS = {
-  commercial: {
-    // Microsoft's current global endpoint; api.securitycenter.microsoft.com still answers too.
-    apiUrl: 'https://api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-us': {
-    apiUrl: 'https://us.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-eu': {
-    apiUrl: 'https://eu.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-uk': {
-    apiUrl: 'https://uk.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-au': {
-    apiUrl: 'https://au.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-swa': {
-    apiUrl: 'https://swa.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-ina': {
-    apiUrl: 'https://ina.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  'commercial-aea': {
-    apiUrl: 'https://aea.api.security.microsoft.com/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api.securitycenter.microsoft.com/.default',
-  },
-  gcc: {
-    apiUrl: 'https://api-gcc.securitycenter.microsoft.us/api',
-    loginHost: 'login.microsoftonline.com',
-    scope: 'https://api-gcc.securitycenter.microsoft.us/.default',
-  },
-  'gcc-high': {
-    apiUrl: 'https://api-gov.securitycenter.microsoft.us/api',
-    loginHost: 'login.microsoftonline.us',
-    scope: 'https://api-gov.securitycenter.microsoft.us/.default',
-  },
-  dod: {
-    apiUrl: 'https://api-gov.securitycenter.microsoft.us/api',
-    loginHost: 'login.microsoftonline.us',
-    scope: 'https://api-gov.securitycenter.microsoft.us/.default',
-  },
-} as const;
+  commercial: cloudEntry('commercial', 'https://api.securitycenter.microsoft.com/.default'),
+  'commercial-us': cloudEntry('commercial-us', 'https://api.securitycenter.microsoft.com/.default'),
+  'commercial-eu': cloudEntry('commercial-eu', 'https://api.securitycenter.microsoft.com/.default'),
+  'commercial-uk': cloudEntry('commercial-uk', 'https://api.securitycenter.microsoft.com/.default'),
+  'commercial-au': cloudEntry('commercial-au', 'https://api.securitycenter.microsoft.com/.default'),
+  'commercial-swa': cloudEntry(
+    'commercial-swa',
+    'https://api.securitycenter.microsoft.com/.default'
+  ),
+  'commercial-ina': cloudEntry(
+    'commercial-ina',
+    'https://api.securitycenter.microsoft.com/.default'
+  ),
+  'commercial-aea': cloudEntry(
+    'commercial-aea',
+    'https://api.securitycenter.microsoft.com/.default'
+  ),
+  gcc: cloudEntry('gcc', 'https://api-gcc.securitycenter.microsoft.us/.default'),
+  'gcc-high': cloudEntry('gcc-high', 'https://api-gov.securitycenter.microsoft.us/.default'),
+  dod: cloudEntry('dod', 'https://api-gov.securitycenter.microsoft.us/.default'),
+};
 
 export type MdeCloud = keyof typeof MDE_CLOUDS;
 export const MDE_CLOUD_IDS = Object.keys(MDE_CLOUDS) as [MdeCloud, ...MdeCloud[]];
@@ -138,10 +113,10 @@ const cloudFamily = (cloud: MdeCloud): CloudFamily =>
   cloud === 'gcc' ? 'gcc' : cloud === 'gcc-high' || cloud === 'dod' ? 'gov' : 'commercial';
 
 const apiHostFamily = (host: string): CloudFamily | undefined => {
-  if (host === 'api-gcc.securitycenter.microsoft.us' || host === 'api-gcc.security.microsoft.us') {
+  if (/^api-gcc\.security(?:center)?\.microsoft\.us$/.test(host)) {
     return 'gcc';
   }
-  if (host === 'api-gov.securitycenter.microsoft.us' || host === 'api-gov.security.microsoft.us') {
+  if (/^api-gov\.security(?:center)?\.microsoft\.us$/.test(host)) {
     return 'gov';
   }
   if (
@@ -232,7 +207,8 @@ export const getCloudConsistencyError = (
 
   const tokenHost = hostOf(secrets?.tokenUrl);
   const isMicrosoftLogin =
-    tokenHost === 'login.microsoftonline.com' || tokenHost === 'login.microsoftonline.us';
+    tokenHost !== undefined &&
+    Object.values(MDE_CLOUDS).some(({ loginHost }) => loginHost === tokenHost);
   if (isMicrosoftLogin && tokenHost !== expected.loginHost) {
     problems.push(
       `the token URL must be https://${expected.loginHost}/<tenant ID>/oauth2/v2.0/token`

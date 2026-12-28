@@ -9,7 +9,7 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { GRAPH_HOST } from './types';
+import { graphHost } from './types';
 import type { Cloud } from './types';
 
 export const JSON_HEADERS = {
@@ -19,7 +19,7 @@ export const JSON_HEADERS = {
 
 /** Resolve Graph API base URL from connector config. Falls back to commercial. */
 export const graphBase = (cloud: Cloud | undefined): string =>
-  `${GRAPH_HOST[cloud ?? 'commercial']}/v1.0`;
+  `${graphHost(cloud ?? 'commercial')}/v1.0`;
 
 export const formatError = (action: string, error: unknown): Error => {
   const err = error as AxiosError<{

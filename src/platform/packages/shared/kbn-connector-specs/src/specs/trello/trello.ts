@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 import { RETRY_RATE_LIMIT } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type { ConnectorSpec, ActionContext } from '../../connector_spec';
 import {
   EmptyInputSchema,
@@ -30,7 +32,8 @@ import type {
   AddCommentInput,
 } from './types';
 
-const BASE_URL = 'https://api.trello.com/1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BASE_URL = serverUrl(ENDPOINTS, 'api');
 
 const fetchCurrentMember = async (ctx: ActionContext) => {
   const response = await ctx.client.get(`${BASE_URL}/members/me`);

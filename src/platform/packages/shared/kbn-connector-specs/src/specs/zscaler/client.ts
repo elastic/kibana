@@ -8,13 +8,12 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import type { Cloud } from './constants';
-import { CLOUDS, ZIA_PATH } from './constants';
+import { resolveServerUrl } from '../../endpoints/resolve_endpoints';
+import { ENDPOINTS, ZIA_PATH } from './constants';
 
 /** The absolute URL of a ZIA API path on the OneAPI host of the configured cloud. */
 export const apiUrl = (ctx: ActionContext, path: string): string => {
-  const region = ctx.config?.region as Cloud;
-  return `https://${CLOUDS[region].apiHost}${ZIA_PATH}${path}`;
+  return `${resolveServerUrl(ENDPOINTS, ctx.config)}${ZIA_PATH}${path}`;
 };
 
 /** The string entries of a list field, or an empty list when ZIA leaves it out. */

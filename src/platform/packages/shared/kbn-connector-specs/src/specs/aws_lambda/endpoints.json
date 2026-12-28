@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^[a-z]{2,5}(-[a-z]+)+-\\d{1,2}$"
+    }
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://lambda.{region}.amazonaws.com",
+      "purpose": "api"
+    }
+  ]
+}

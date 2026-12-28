@@ -1,0 +1,5 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["google_oauth"],
+  "servers": [{ "id": "admin", "url": "https://admin.googleapis.com", "purpose": "api" }]
+}

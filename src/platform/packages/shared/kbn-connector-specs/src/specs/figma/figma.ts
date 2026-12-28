@@ -10,8 +10,13 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type * as Figma from './types';
-const FIGMA_API_BASE = 'https://api.figma.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const FIGMA_API_BASE = serverUrl(ENDPOINTS, 'api');
+// Figma links may be on figma.com or its subdomains.
+const FIGMA_WEB_DOMAIN = new URL(serverUrl(ENDPOINTS, 'authorize')).hostname.replace(/^www\./, '');
 
 const FILE_PATH_PREFIXES = ['design', 'file', 'board', 'proto', 'slides'] as const;
 const FILE_PATH_PREFIX_SET: Set<string> = new Set(FILE_PATH_PREFIXES);
@@ -45,8 +50,8 @@ export const FigmaConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://www.figma.com/oauth',
-          tokenUrl: 'https://api.figma.com/v1/oauth/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'current_user:read file_content:read projects:read',
         },
       },
@@ -299,7 +304,7 @@ function parseFigmaUrlInternal(urlString: string): ParseFigmaUrlResult {
   try {
     const url = new URL(urlString.trim());
     const hostname = url.hostname.toLowerCase();
-    if (hostname !== 'figma.com' && !hostname.endsWith('.figma.com')) {
+    if (hostname !== FIGMA_WEB_DOMAIN && !hostname.endsWith(`.${FIGMA_WEB_DOMAIN}`)) {
       return { error: 'Not a Figma URL', code: 'NOT_FIGMA' };
     }
     const pathSegments = url.pathname.replace(/^\/+|\/+$/g, '').split('/');

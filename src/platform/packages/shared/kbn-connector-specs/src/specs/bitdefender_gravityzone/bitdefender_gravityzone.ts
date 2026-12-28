@@ -25,7 +25,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec_ui';
-import { jsonRpcRead, jsonRpcWrite } from './client';
+import { DEFAULT_ACCESS_URL, jsonRpcRead, jsonRpcWrite } from './client';
 import {
   SearchEndpointsInputSchema,
   GetEndpointInputSchema,
@@ -121,7 +121,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      accessUrl: UISchemas.url('https://cloudap.gravityzone.bitdefender.com/api')
+      accessUrl: UISchemas.url(DEFAULT_ACCESS_URL)
         .max(2048)
         .refine(
           (v) => {
@@ -168,7 +168,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
                 'The URL must use HTTPS and a gravityzone.bitdefender.com host.',
             }
           ),
-          placeholder: 'https://cloudap.gravityzone.bitdefender.com/api',
+          placeholder: DEFAULT_ACCESS_URL,
           validate: { allowedHosts: true },
         }),
     })

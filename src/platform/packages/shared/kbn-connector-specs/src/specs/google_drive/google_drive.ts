@@ -15,8 +15,11 @@ import {
   getEstimatedBase64OutputBytes,
 } from '../../connector_utils';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 // Google Drive API constants
-const GOOGLE_DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GOOGLE_DRIVE_API_BASE = `${serverUrl(ENDPOINTS, 'apis')}/drive/v3`;
 const DEFAULT_PAGE_SIZE = 250;
 const MAX_PAGE_SIZE = 1000;
 const DEFAULT_FOLDER_ID = 'root';
@@ -134,8 +137,8 @@ export const GoogleDriveConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: 'https://oauth2.googleapis.com/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope:
             'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.metadata.readonly',
         },

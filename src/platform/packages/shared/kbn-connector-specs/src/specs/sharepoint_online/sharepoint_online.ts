@@ -28,6 +28,12 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GRAPH_ORIGIN = serverUrl(ENDPOINTS, 'graph');
+const GRAPH_BASE = `${GRAPH_ORIGIN}/v1.0`;
+
 /**
  * Common output schema for Microsoft Graph API responses that return a collection.
  * Uses z.any() for the array items to avoid over-specifying the response structure.
@@ -232,14 +238,11 @@ export const SharepointOnline: ConnectorSpec = {
 
         if (isAppOnlyAuth(ctx)) {
           ctx.log.debug('SharePoint listing all sites (app-only auth)');
-          const response = await ctx.client.get(
-            'https://graph.microsoft.com/v1.0/sites/getAllSites',
-            {
-              params: {
-                $select: 'id,displayName,webUrl,siteCollection',
-              },
-            }
-          );
+          const response = await ctx.client.get(`${GRAPH_BASE}/sites/getAllSites`, {
+            params: {
+              $select: 'id,displayName,webUrl,siteCollection',
+            },
+          });
           return response.data;
         }
 
@@ -247,7 +250,7 @@ export const SharepointOnline: ConnectorSpec = {
         // /sites?search={query} which supports delegated permissions.
         const search = typedInput?.search || '*';
         ctx.log.debug(`SharePoint searching sites with keyword: ${search} (delegated auth)`);
-        const response = await ctx.client.get('https://graph.microsoft.com/v1.0/sites', {
+        const response = await ctx.client.get(`${GRAPH_BASE}/sites`, {
           params: {
             search,
             $select: 'id,displayName,webUrl,siteCollection',
@@ -283,14 +286,11 @@ export const SharepointOnline: ConnectorSpec = {
           );
         }
         ctx.log.debug(`SharePoint listing all pages from siteId ${typedInput.siteId}`);
-        const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/sites/${typedInput.siteId}/pages`,
-          {
-            params: {
-              $select: 'id,title,description,webUrl,createdDateTime,lastModifiedDateTime',
-            },
-          }
-        );
+        const response = await ctx.client.get(`${GRAPH_BASE}/sites/${typedInput.siteId}/pages`, {
+          params: {
+            $select: 'id,title,description,webUrl,createdDateTime,lastModifiedDateTime',
+          },
+        });
         return response.data;
       },
     },
@@ -332,7 +332,7 @@ export const SharepointOnline: ConnectorSpec = {
             'getSitePageContents requires a pageId. Use getSitePages to list available pages for a site.'
           );
         }
-        const url = `https://graph.microsoft.com/v1.0/sites/${typedInput.siteId}/pages/${typedInput.pageId}/microsoft.graph.sitePage`;
+        const url = `${GRAPH_BASE}/sites/${typedInput.siteId}/pages/${typedInput.pageId}/microsoft.graph.sitePage`;
 
         ctx.log.debug(`SharePoint getting page contents from ${url}`);
         const response = await ctx.client.get(url, {
@@ -385,7 +385,7 @@ export const SharepointOnline: ConnectorSpec = {
           );
         }
 
-        let url = 'https://graph.microsoft.com/v1.0/sites/';
+        let url = `${GRAPH_BASE}/sites/`;
         if ('siteId' in typedInput) {
           url += typedInput.siteId;
         } else {
@@ -429,15 +429,12 @@ export const SharepointOnline: ConnectorSpec = {
           );
         }
         ctx.log.debug(`SharePoint getting all drives of site ${typedInput.siteId}`);
-        const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/sites/${typedInput.siteId}/drives`,
-          {
-            params: {
-              $select:
-                'id,name,driveType,webUrl,createdDateTime,lastModifiedDateTime,description,owner',
-            },
-          }
-        );
+        const response = await ctx.client.get(`${GRAPH_BASE}/sites/${typedInput.siteId}/drives`, {
+          params: {
+            $select:
+              'id,name,driveType,webUrl,createdDateTime,lastModifiedDateTime,description,owner',
+          },
+        });
         return response.data;
       },
     },
@@ -471,15 +468,11 @@ export const SharepointOnline: ConnectorSpec = {
           );
         }
         ctx.log.debug(`SharePoint getting all lists of site ${typedInput.siteId}`);
-        const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/sites/${typedInput.siteId}/lists`,
-          {
-            params: {
-              $select:
-                'id,displayName,name,webUrl,description,createdDateTime,lastModifiedDateTime',
-            },
-          }
-        );
+        const response = await ctx.client.get(`${GRAPH_BASE}/sites/${typedInput.siteId}/lists`, {
+          params: {
+            $select: 'id,displayName,name,webUrl,description,createdDateTime,lastModifiedDateTime',
+          },
+        });
         return response.data;
       },
     },
@@ -526,7 +519,7 @@ export const SharepointOnline: ConnectorSpec = {
           `SharePoint getting all items of list ${typedInput.listId} of site ${typedInput.siteId}`
         );
         const response = await ctx.client.get(
-          `https://graph.microsoft.com/v1.0/sites/${typedInput.siteId}/lists/${typedInput.listId}/items`,
+          `${GRAPH_BASE}/sites/${typedInput.siteId}/lists/${typedInput.listId}/items`,
           {
             params: {
               $select: 'id,webUrl,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy',
@@ -566,7 +559,7 @@ export const SharepointOnline: ConnectorSpec = {
             'getDriveItems requires a driveId. Use getSiteDrives to list available drives for a site.'
           );
         }
-        const baseUrl = `https://graph.microsoft.com/v1.0/drives/${typedInput.driveId}`;
+        const baseUrl = `${GRAPH_BASE}/drives/${typedInput.driveId}`;
         const url = typedInput.path
           ? `${baseUrl}/root:/${typedInput.path}:/children`
           : `${baseUrl}/root/children`;
@@ -625,7 +618,7 @@ export const SharepointOnline: ConnectorSpec = {
             'downloadDriveItem requires an itemId. Use getDriveItems to list available items in a drive.'
           );
         }
-        const baseUrl = `https://graph.microsoft.com/v1.0/drives/${typedInput.driveId}/items/${typedInput.itemId}`;
+        const baseUrl = `${GRAPH_BASE}/drives/${typedInput.driveId}/items/${typedInput.itemId}`;
 
         const contentUrl = `${baseUrl}/content`;
         ctx.log.debug(`SharePoint downloading drive item content from ${contentUrl}`);
@@ -730,7 +723,7 @@ export const SharepointOnline: ConnectorSpec = {
           body?: unknown;
         };
 
-        const url = `https://graph.microsoft.com${typedInput.path}`;
+        const url = `${GRAPH_ORIGIN}${typedInput.path}`;
         ctx.log.debug(`SharePoint callGraphAPI ${typedInput.method} ${url}`);
 
         const response = await ctx.client.request({
@@ -824,10 +817,7 @@ export const SharepointOnline: ConnectorSpec = {
           ],
         };
 
-        const response = await ctx.client.post(
-          'https://graph.microsoft.com/v1.0/search/query',
-          searchRequest
-        );
+        const response = await ctx.client.post(`${GRAPH_BASE}/search/query`, searchRequest);
         return response.data;
       },
     },
@@ -839,7 +829,7 @@ export const SharepointOnline: ConnectorSpec = {
     }),
     handler: async (ctx) => {
       ctx.log.debug('SharePoint Online test handler');
-      await ctx.client.get('https://graph.microsoft.com/v1.0/');
+      await ctx.client.get(`${GRAPH_BASE}/`);
       return {};
     },
     enabled: true,

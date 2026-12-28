@@ -1,0 +1,17 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "us", "url": "https://api.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "de", "url": "https://api.eu.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "sg", "url": "https://api.sg.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "jp", "url": "https://api.xdr.trendmicro.co.jp", "purpose": "api", "sandbox": false },
+    { "id": "au", "url": "https://api.au.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "in", "url": "https://api.in.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "ae", "url": "https://api.mea.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "uk", "url": "https://api.uk.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "ca", "url": "https://api.ca.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "za", "url": "https://api.za.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
+    { "id": "id", "url": "https://api.id.xdr.trendmicro.com", "purpose": "api", "sandbox": false }
+  ],
+  "fromConfig": [{ "field": "apiUrl", "in": "config", "kind": "url", "purpose": "api" }]
+}

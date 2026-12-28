@@ -9,13 +9,17 @@
 
 import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+export const ENDPOINTS = defineEndpoints(endpointsJson);
 
 // Letters, digits and hyphens; no leading or trailing hyphen (DNS label rules).
 export const SUBDOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** `https://{subdomain}.onelogin.com`, the API host of the configured OneLogin account. */
 export const getBaseUrl = (ctx: ActionContext): string =>
-  `https://${ctx.config?.subdomain}.onelogin.com`;
+  serverUrl(ENDPOINTS, 'api', { subdomain: String(ctx.config?.subdomain) });
 
 /** The absolute URL of an API path, for example `/api/2/users`. */
 export const apiUrl = (ctx: ActionContext, path: string): string => `${getBaseUrl(ctx)}${path}`;

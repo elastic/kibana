@@ -34,6 +34,8 @@ const MAX_DOWNLOAD_FILE_SIZE_BYTES = 128 * 1024;
 const BUCKET_NAME_MAX_LENGTH = 63;
 const OBJECT_KEY_MAX_BYTES = 1024;
 const REGION_MAX_LENGTH = 64;
+// An AWS region such as us-east-1 or us-gov-west-1; the same pattern endpoints.json requires.
+const REGION_PATTERN = /^[a-z]{2,5}(-[a-z]+)+-\d{1,2}$/;
 const CONTINUATION_TOKEN_MAX_LENGTH = 2048;
 // ListObjectsV2 returns at most 1,000 keys per page: https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html
 const LIST_OBJECTS_MAX_KEYS = 1000;
@@ -65,6 +67,8 @@ export const AmazonS3: ConnectorSpec = {
       region: z
         .string()
         .min(1)
+        .max(REGION_MAX_LENGTH)
+        .regex(REGION_PATTERN, 'Must be an AWS region such as us-east-1')
         .describe('AWS region')
         .meta({
           widget: 'text',

@@ -1,0 +1,13 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [],
+  "fromConfig": [
+    {
+      "field": "uri",
+      "in": "config",
+      "kind": "connection_string",
+      "schemes": ["mongodb", "mongodb+srv"],
+      "purpose": "api"
+    }
+  ]
+}

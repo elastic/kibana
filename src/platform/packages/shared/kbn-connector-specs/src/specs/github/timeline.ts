@@ -9,6 +9,10 @@
 
 import type { AxiosResponseHeaders, RawAxiosResponseHeaders } from 'axios';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 const tolerant = <T extends z.ZodType>(schema: T) => schema.nullish().catch(undefined);
 
@@ -122,7 +126,7 @@ const pageOfLink = (link: unknown, rel: string): number | undefined => {
   for (const [, url, name] of link.matchAll(LINK_PATTERN)) {
     if (name === rel) {
       try {
-        const page = Number(new URL(url, 'https://api.github.com').searchParams.get('page'));
+        const page = Number(new URL(url, serverUrl(ENDPOINTS, 'api')).searchParams.get('page'));
         return Number.isInteger(page) && page >= 1 ? page : undefined;
       } catch {
         return undefined;

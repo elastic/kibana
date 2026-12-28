@@ -65,7 +65,7 @@ export const CortexXdr: ConnectorSpec = {
   },
   schema: lazySchema(() =>
     z.object({
-      apiUrl: UISchemas.url('https://api-mytenant.xdr.us.paloaltonetworks.com')
+      apiUrl: UISchemas.url()
         .max(2048)
         .regex(
           TENANT_API_URL,
@@ -73,6 +73,7 @@ export const CortexXdr: ConnectorSpec = {
         )
         .describe('API URL of the Cortex XDR tenant')
         .meta({
+          placeholder: 'https://api-mytenant.xdr.us.paloaltonetworks.com',
           label: i18n.translate('connectorSpecs.cortexXdr.config.apiUrlLabel', {
             defaultMessage: 'API URL',
           }),

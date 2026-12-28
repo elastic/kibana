@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import type { AxiosResponse } from 'axios';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   SearchCrmObjectsInputSchema,
   GetCrmObjectInputSchema,
@@ -27,7 +29,8 @@ import type {
   ListPipelinesInput,
 } from './types';
 
-const HUBSPOT_API_BASE = 'https://api.hubapi.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const HUBSPOT_API_BASE = serverUrl(ENDPOINTS, 'api');
 
 export const HubSpotConnector: ConnectorSpec = {
   metadata: {
@@ -72,8 +75,8 @@ export const HubSpotConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://app.hubspot.com/oauth/authorize',
-          tokenUrl: 'https://api.hubapi.com/oauth/v1/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope:
             'crm.objects.contacts.read crm.objects.companies.read crm.objects.deals.read tickets crm.objects.owners.read sales-email-read',
           useBasicAuth: false,

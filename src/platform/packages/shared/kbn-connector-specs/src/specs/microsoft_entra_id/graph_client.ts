@@ -14,7 +14,7 @@
 
 import type { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { CLOUD_VALUES, DEFAULT_CLOUD, GRAPH_HOSTS, GRAPH_VERSION } from './constants';
+import { CLOUD_VALUES, DEFAULT_CLOUD, GRAPH_VERSION, getGraphHost } from './constants';
 import type { Cloud } from './constants';
 
 export type QueryValue = string | number | boolean | undefined;
@@ -97,7 +97,7 @@ export const getGraphOrigin = (ctx: ActionContext): string => {
   if (!isCloud(cloud)) {
     throw new Error(`Unknown cloud ${String(cloud)}; choose one of ${CLOUD_VALUES.join(', ')}`);
   }
-  return GRAPH_HOSTS[cloud];
+  return getGraphHost(cloud);
 };
 
 /**

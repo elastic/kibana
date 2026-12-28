@@ -8,6 +8,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { defineEndpoints, resolveServerUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
 const MAX_ID_LENGTH = 200;
 const MAX_FILTER_LENGTH = 1000;
@@ -24,12 +26,10 @@ const DEFAULT_TOP = 25;
 export const cloudValues = ['commercial', 'gcchigh', 'dod'] as const;
 export type Cloud = (typeof cloudValues)[number];
 
-/** Map cloud environment to its Graph API base URL. */
-export const GRAPH_HOST: Record<Cloud, string> = {
-  commercial: 'https://graph.microsoft.com',
-  gcchigh: 'https://graph.microsoft.us',
-  dod: 'https://dod-graph.microsoft.us',
-};
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** The Microsoft Graph base URL of a cloud environment, from `endpoints.json`. */
+export const graphHost = (cloud: Cloud): string => resolveServerUrl(ENDPOINTS, { cloud });
 
 export const CloudConfigSchema = lazySchema(() =>
   z.object({
@@ -603,7 +603,7 @@ export const GetThreatIntelHostInputSchema = lazySchema(() =>
       .max(MAX_HOST_LENGTH)
       .describe(
         'Hostname (FQDN), IP address, or IP:port to look up in Microsoft Defender Threat Intelligence. ' +
-          'Examples: "contoso.com", "192.0.2.1", "2001:db8::1".'
+          'Examples: "example.com", "192.0.2.1", "2001:db8::1".'
       ),
   })
 );
@@ -616,7 +616,7 @@ export const GetWhoisRecordInputSchema = lazySchema(() =>
       .min(1)
       .max(MAX_HOST_LENGTH)
       .describe(
-        'Domain name to retrieve WHOIS registration data for, e.g. "contoso.com". ' +
+        'Domain name to retrieve WHOIS registration data for, e.g. "example.com". ' +
           'Subdomains are accepted; the lookup resolves to the registrable domain.'
       ),
   })

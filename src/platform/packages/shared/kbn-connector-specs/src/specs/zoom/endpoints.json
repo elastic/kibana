@@ -1,0 +1,16 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://api.zoom.us/v2", "purpose": "api" },
+    { "id": "authorize", "url": "https://zoom.us/oauth/authorize", "purpose": "authorize" },
+    { "id": "token", "url": "https://zoom.us/oauth/token", "purpose": "token" }
+  ],
+  "runtime": [
+    {
+      "id": "download",
+      "purpose": "download",
+      "pattern": "*.zoom.us",
+      "reason": "downloadRecordingFile fetches the download_url of a recording file, on zoom.us or a subdomain."
+    }
+  ]
+}

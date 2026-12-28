@@ -53,6 +53,10 @@ import {
   type GetRetrievedTracesGraphInput,
   type GetSamplingRulesInput,
 } from './types';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 interface XRayApiResponse {
   data: unknown;
@@ -70,7 +74,7 @@ async function callXRayApi(
   body: Record<string, unknown>
 ): Promise<XRayApiResponse> {
   const { region } = ctx.config as { region: string };
-  const url = `https://xray.${region}.amazonaws.com${path}`;
+  const url = `${serverUrl(ENDPOINTS, 'api', { region })}${path}`;
 
   // Omit undefined fields rather than sending explicit nulls the API might reject.
   const payload = Object.fromEntries(

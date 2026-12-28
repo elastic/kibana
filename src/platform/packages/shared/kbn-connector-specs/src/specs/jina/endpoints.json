@@ -1,0 +1,11 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "browse", "url": "https://r.jina.ai", "purpose": "api" },
+    { "id": "search", "url": "https://s.jina.ai", "purpose": "api" }
+  ],
+  "fromConfig": [
+    { "field": "overrideBrowseUrl", "in": "config", "kind": "url", "purpose": "api" },
+    { "field": "overrideSearchUrl", "in": "config", "kind": "url", "purpose": "api" }
+  ]
+}

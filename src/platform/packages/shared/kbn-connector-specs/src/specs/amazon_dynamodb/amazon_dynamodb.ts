@@ -41,6 +41,10 @@ import {
   PutItemInputSchema,
   DeleteItemInputSchema,
 } from './types';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 // =============================================================================
 // DynamoDB API helpers
@@ -56,7 +60,7 @@ async function callDynamoDbApi(
   body: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   const { region } = ctx.config as { region: string };
-  const url = `https://dynamodb.${region}.amazonaws.com/`;
+  const url = serverUrl(ENDPOINTS, 'api', { region });
 
   try {
     const response = await ctx.client.post(url, JSON.stringify(body), {
