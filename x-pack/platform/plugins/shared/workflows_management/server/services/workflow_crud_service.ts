@@ -104,6 +104,7 @@ import {
   prepareWorkflowDocumentFromYaml,
 } from '../api/lib/workflow_prepare';
 import type { DeleteWorkflowsResponse } from '../api/workflows_management_api';
+import { assertGlobalWorkflowUsesNoSecrets } from '../lib/assert_global_workflow_uses_no_secrets';
 import type { BulkFailureEntry, BulkWorkflowEntry } from '../lib/bulk_id_helpers';
 import {
   deduplicateUserIds,
@@ -716,6 +717,11 @@ export class WorkflowCrudService {
     yaml: string;
     isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
+    assertGlobalWorkflowUsesNoSecrets({
+      yaml: params.yaml,
+      spaceId: params.spaceId,
+      secretsEnabled: this.deps.secretsEnabled,
+    });
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
     let zodSchema: z.ZodType;
@@ -742,6 +748,7 @@ export class WorkflowCrudService {
       triggerDefinitions,
       logger: this.deps.logger,
       isManaged: params.isManaged,
+      secretsEnabled: this.deps.secretsEnabled,
     });
     if (params.request) {
       Object.assign(prepared.workflowData, await this.identities.getCreationFields(params.request));
@@ -929,6 +936,7 @@ export class WorkflowCrudService {
       logger: this.deps.logger,
       // Only the managed workflows service creates managed workflows, through prepareWorkflowDocumentForStorage.
       isManaged: false,
+      secretsEnabled: this.deps.secretsEnabled,
     });
     Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
@@ -1029,6 +1037,7 @@ export class WorkflowCrudService {
           triggerDefinitions,
           logger: this.deps.logger,
           isManaged: false,
+          secretsEnabled: this.deps.secretsEnabled,
         });
 
         Object.assign(prepared.workflowData, creationFields);
@@ -1257,6 +1266,11 @@ export class WorkflowCrudService {
           workflow.enabled !== undefined && workflow.enabled !== existingSource.enabled;
 
         if (yamlResult) {
+          assertGlobalWorkflowUsesNoSecrets({
+            yaml: yamlResult.workflowYaml,
+            spaceId: existingSource.spaceId,
+            secretsEnabled: this.deps.secretsEnabled,
+          });
           updatedData = {
             ...updatedData,
             yaml: yamlResult.workflowYaml,
@@ -1270,10 +1284,22 @@ export class WorkflowCrudService {
           validationErrors.push(...yamlResult.validationErrors);
           shouldUpdateScheduler = shouldUpdateScheduler || yamlResult.shouldUpdateScheduler;
         } else if (!workflowYaml) {
-          const fieldResult = applyFieldUpdates(workflow, existingSource);
+          const fieldResult = applyFieldUpdates(workflow, existingSource, {
+            secretsEnabled: this.deps.secretsEnabled,
+          });
+          // Turning a workflow off must stay possible, as the way out of one that already uses secrets.
+          if (fieldResult.patch.yaml !== undefined && workflow.enabled !== false) {
+            assertGlobalWorkflowUsesNoSecrets({
+              yaml: fieldResult.patch.yaml,
+              spaceId: existingSource.spaceId,
+              secretsEnabled: this.deps.secretsEnabled,
+            });
+          }
           updatedData = { ...updatedData, ...fieldResult.patch };
           validationErrors.length = 0;
           validationErrors.push(...fieldResult.validationErrors);
+          // A workflow made invalid here is switched off: its scheduled tasks must go.
+          shouldUpdateScheduler = shouldUpdateScheduler || fieldResult.patch.valid === false;
         }
 
         const merged: WorkflowProperties = { ...existingSource, ...updatedData };
@@ -1346,6 +1372,7 @@ export class WorkflowCrudService {
       triggerDefinitions: this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [],
       workflowId,
       isManaged,
+      secretsEnabled: this.deps.secretsEnabled,
       logger,
     });
   }

@@ -174,6 +174,41 @@ describe('schema_property_model', () => {
       });
     });
 
+    describe('an array of strings with fixed items (items.enum)', () => {
+      const inputs = {
+        type: 'object',
+        properties: {
+          envs: { type: 'array', items: { type: 'string', enum: ['dev', 'prod'] } },
+        },
+      };
+
+      it('keeps the items.enum of an input when the field is not edited', () => {
+        const parsed = parseInputsToSchemaProperties(inputs);
+        if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+        expect(parsed[0]).toMatchObject({
+          allowedValues: ['dev', 'prod'],
+          allowOtherValues: false,
+        });
+        expect(schemaPropertiesToJsonSchema(parsed).properties?.envs).toEqual(
+          inputs.properties.envs
+        );
+      });
+
+      it('writes a plain string array when there are no fixed items', () => {
+        const parsed = parseInputsToSchemaProperties({
+          type: 'object',
+          properties: { envs: { type: 'array', items: { type: 'string' } } },
+        });
+        if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+        expect(schemaPropertiesToJsonSchema(parsed).properties?.envs).toEqual({
+          type: 'array',
+          items: { type: 'string' },
+        });
+      });
+    });
+
     describe('legacy array inputs', () => {
       const legacyUnion = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
       const legacyInputs = [

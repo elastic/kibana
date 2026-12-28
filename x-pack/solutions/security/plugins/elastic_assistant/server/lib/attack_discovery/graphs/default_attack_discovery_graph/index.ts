@@ -105,6 +105,7 @@ export const getDefaultAttackDiscoveryGraph = ({
     const refineNode = getRefineNode({
       llm,
       logger,
+      onRefusal: 'useUnrefined', // a refusal in refine must not discard the finished generate results
       generationSchema,
       responseIsHallucinated,
       completeWithTemplate,

@@ -1791,3 +1791,319 @@ describe('analyzeRemovalImpact', () => {
     expect(analyzeRemovalImpact([CHILD_ID], [managedCaller, managedTop]).indirect).toBe(1);
   });
 });
+
+describe('analyzeDependents with if/then/else inputs', () => {
+  const childWithRule = (thenBlock: Record<string, unknown>) => ({
+    name: CHILD_ID,
+    triggers: [
+      {
+        type: 'manual',
+        inputs: {
+          properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+          required: ['kind'],
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: thenBlock,
+        },
+      },
+    ],
+    steps: [{ name: 'noop', type: 'console', with: {} }],
+  });
+
+  it('breaks a caller that leaves out an input that its branch now requires', () => {
+    const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const ideaOnly = workflow('idea-only', [callStep('ctx', { inputs: { kind: 'idea' } })]);
+    const templated = workflow('templated', [
+      callStep('ctx', { inputs: { kind: '{{ event.kind }}' } }),
+    ]);
+
+    const analysis = analyzeWith(
+      [bugOnly, ideaOnly, templated],
+      childWithRule({ required: ['steps'] }),
+      childWithRule({})
+    );
+
+    expect(statusById(analysis)).toEqual({
+      'bug-only': 'breaking',
+      'idea-only': 'safe',
+      templated: 'safe',
+    });
+    expect(kinds(dependentOf(analysis, 'bug-only')?.issues)).toEqual([
+      'missingRequiredInput:breaking',
+    ]);
+  });
+
+  it('keeps a caller safe when the branch gives the newly required input a default', () => {
+    const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith(
+      [bugOnly],
+      childWithRule({
+        properties: { steps: { type: 'string', default: 'none' } },
+        required: ['steps'],
+      }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ 'bug-only': 'safe' });
+  });
+
+  const childWithInputs = (inputs: Record<string, unknown>) => ({
+    ...childWithRule({}),
+    triggers: [{ type: 'manual', inputs }],
+  });
+
+  it('does not pick a branch from a default template', () => {
+    const omitsKind = workflow('omits-kind', [callStep('ctx', { inputs: { steps: 'x' } })]);
+    const withTemplateDefault = (elseBlock: Record<string, unknown>) =>
+      childWithInputs({
+        properties: {
+          kind: { type: 'string', default: '{{ consts.kind }}' },
+          steps: { type: 'string' },
+        },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: {},
+        else: elseBlock,
+      });
+    const analysis = analyzeWith(
+      [omitsKind],
+      withTemplateDefault({
+        properties: { use_case: { type: 'string' } },
+        required: ['use_case'],
+      }),
+      withTemplateDefault({})
+    );
+    expect(statusById(analysis)).toEqual({ 'omits-kind': 'safe' });
+  });
+
+  it('does not pick a branch from the `[]` that an omitted array gets', () => {
+    const omitsTags = workflow('omits-tags', [callStep('ctx', { inputs: {} })]);
+    const tags = { tags: { type: 'array', items: { type: 'string' } } };
+    const analysis = analyzeWith(
+      [omitsTags],
+      childWithInputs({
+        properties: tags,
+        if: { required: ['tags'] },
+        then: { properties: { reason: { type: 'string' } }, required: ['reason'] },
+      }),
+      childWithInputs({ properties: tags })
+    );
+    expect(statusById(analysis)).toEqual({ 'omits-tags': 'safe' });
+  });
+
+  it('checks the strictest limit of the rules that apply', () => {
+    const longNote = workflow('long-note', [
+      callStep('ctx', { inputs: { kind: 'bug', steps: 'abcdef' } }),
+    ]);
+    const twoRules = (maxLength: number) =>
+      childWithInputs({
+        properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+        allOf: [
+          { if: { required: ['kind'] }, then: { properties: { steps: { maxLength } } } },
+          { if: { required: ['kind'] }, then: { properties: { steps: { maxLength: 10 } } } },
+        ],
+      });
+    expect(statusById(analyzeWith([longNote], twoRules(3), twoRules(20)))).toEqual({
+      'long-note': 'breaking',
+    });
+  });
+
+  it('checks a branch constraint on a root input only while its branch applies', () => {
+    const idea = workflow('idea', [
+      callStep('ctx', { inputs: { kind: 'idea', steps: 'a long text' } }),
+    ]);
+    const analysis = analyzeWith(
+      [idea],
+      childWithRule({ properties: { steps: { maxLength: 3 } } }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ idea: 'safe' });
+  });
+
+  it('checks a branch constraint on a root input while its branch applies', () => {
+    const bug = workflow('bug', [
+      callStep('ctx', { inputs: { kind: 'bug', steps: 'a long text' } }),
+    ]);
+    const analysis = analyzeWith(
+      [bug],
+      childWithRule({ properties: { steps: { maxLength: 3 } } }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
+  it('keeps a root constraint that a branch loosens', () => {
+    const child = (stepsSchema: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: { kind: { type: 'string' }, steps: stepsSchema },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { maxLength: 10 } } },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', steps: 'six ch' } })]);
+    const analysis = analyzeWith(
+      [bug],
+      child({ type: 'string', maxLength: 3 }),
+      child({ type: 'string' })
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
+  it('checks an omitted input against the branch default, not the root default', () => {
+    const child = (thenBlock: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: {
+              kind: { type: 'string' },
+              severity: { type: 'string', default: 'medium' },
+            },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: thenBlock,
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith(
+      [bug],
+      child({ properties: { severity: { enum: ['low'], default: 'low' } } }),
+      child({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'safe' });
+  });
+
+  it('fills the nested defaults of the branch in a provided object', () => {
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', config: {} } })]);
+    const configSchema = (retry: Record<string, unknown>) => ({
+      properties: { config: { type: 'object', properties: { retry }, required: ['retry'] } },
+    });
+    const analysis = analyzeWith(
+      [bug],
+      childWithRule(
+        configSchema({ type: 'object', properties: { count: { type: 'number', default: 3 } } })
+      ),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'safe' });
+  });
+
+  it('checks a nested root field only against the branch that the call picks', () => {
+    const child = (elseValue: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: { kind: { type: 'string' }, config: { type: 'object' } },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { config: { properties: { value: { type: 'string' } } } } },
+            else: { properties: { config: { properties: { value: elseValue } } } },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const idea = workflow('idea', [
+      callStep('ctx', { inputs: { kind: 'idea', config: { value: 42 } } }),
+    ]);
+    const analysis = analyzeWith([idea], child({ type: 'number' }), child({}));
+    expect(statusById(analysis)).toEqual({ idea: 'safe' });
+  });
+
+  it('checks the default of a null input against the branch schema', () => {
+    const child = (thenBlock: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: {
+              kind: { type: 'string' },
+              note: { type: 'string', default: 'long' },
+            },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: thenBlock,
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', note: null } })]);
+    const analysis = analyzeWith(
+      [bug],
+      child({ properties: { note: { maxLength: 3 } } }),
+      child({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
+  it('checks a branch-only input that a `$ref` declares', () => {
+    const child = (minLength: number) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: { kind: { type: 'string' } },
+            definitions: { label: { type: 'string', minLength } },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { $ref: '#/definitions/label' } } },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', steps: 'x' } })]);
+    const analysis = analyzeWith([bug], child(5), child(1));
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
+  it('checks a branch default against the branch field', () => {
+    const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith(
+      [bugOnly],
+      childWithRule({
+        properties: {
+          config: {
+            type: 'object',
+            properties: { size: { type: 'number', default: 10 }, host: { type: 'string' } },
+            required: ['host'],
+          },
+        },
+        required: ['config'],
+      }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ 'bug-only': 'breaking' });
+  });
+
+  it('breaks a caller when every input comes from a branch', () => {
+    const branchOnly = (thenBlock: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            if: { required: ['kind'] },
+            then: {
+              properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+              ...thenBlock,
+            },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const caller = workflow('caller', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith([caller], branchOnly({ required: ['steps'] }), branchOnly({}));
+    expect(statusById(analysis)).toEqual({ caller: 'breaking' });
+  });
+});
