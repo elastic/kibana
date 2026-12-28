@@ -109,8 +109,6 @@ describe('vegaEsqlAdditionalInstructions', () => {
   });
 
   it('does not include an unconditional dataset exception in the time filter rule', () => {
-    expect(vegaEsqlAdditionalInstructions).not.toContain(
-      'external dataset'
-    );
+    expect(vegaEsqlAdditionalInstructions).not.toContain('external dataset');
   });
 });
