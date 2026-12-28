@@ -173,11 +173,13 @@ describe('fetchReport', () => {
     expect(sentRequests(ctx)[0]).not.toHaveProperty('maxContentLength');
   });
 
-  it('names the setting to raise when the report is above the response size limit', async () => {
+  it('keeps the axios size text and names the setting to raise when the report is above the response size limit', async () => {
     const ctx = mockCtx();
-    ctx.client.request.mockRejectedValue(new Error('maxContentLength size of 1048576 exceeded'));
-    await expect(runAction('fetchReport', ctx, { id: '5001' })).rejects.toThrow(
-      'fetchReport failed: the Qualys answer is larger than the response size limit of 1048576 bytes. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.'
+    const error = new Error('maxContentLength size of 1048576 exceeded');
+    ctx.client.request.mockRejectedValue(error);
+    await expect(runAction('fetchReport', ctx, { id: '5001' })).rejects.toBe(error);
+    expect(error.message).toBe(
+      'fetchReport failed: maxContentLength size of 1048576 exceeded. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.'
     );
   });
 

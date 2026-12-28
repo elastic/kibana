@@ -178,13 +178,14 @@ const qualysErrorOf = async (action: string, body: unknown): Promise<Error | und
 
 /**
  * Sends one request and returns the raw response with its body as text. Nothing is retried. A
- * failed request is thrown as the platform error with the action name added to its message, so a
- * log line says which action failed. A 400 carrying a Qualys SIMPLE_RETURN is thrown as the Qualys
+ * failed request that got an answer is thrown as the platform error with the action name added to
+ * its message, so a log line says which action failed. A request that got no answer (a timeout, a
+ * refused connection) is rethrown unchanged. A 400 carrying a Qualys SIMPLE_RETURN is thrown as the Qualys
  * code and text (the response stays on the error). Any other HTTP error keeps its response, so
  * Kibana still sees the status, and its message gets the status, the Qualys text when the body has
  * one and, for a rate limit, how long Qualys asks to wait. The Kibana response size limit
- * (xpack.actions.maxResponseContentLength) is never changed here: an answer above it fails with a
- * message that says how to raise it.
+ * (xpack.actions.maxResponseContentLength) is never changed here: an answer above it fails with the
+ * original axios text ("maxContentLength size of <n> exceeded") followed by how to raise it.
  */
 export const sendRequest = async (
   ctx: ActionContext,
@@ -204,12 +205,12 @@ export const sendRequest = async (
     });
   } catch (error) {
     const { response, message } = (error as AxiosError<string>) ?? {};
-    const tooLarge = /maxContentLength size of (\d+) exceeded/.exec(message ?? '');
-    if (tooLarge) {
-      throw new Error(
-        `${req.action} failed: the Qualys answer is larger than the response size limit of ${tooLarge[1]} bytes. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.`,
-        { cause: error }
-      );
+    // Keep the axios text and the same error object: Workflows looks for "maxContentLength size of
+    // <n> exceeded" to show its own size error, and the action executor reads error.request.
+    if (/maxContentLength size of \d+ exceeded/.test(message ?? '')) {
+      (error as Error).message =
+        `${req.action} failed: ${message}. Raise xpack.actions.maxResponseContentLength (and max-step-size in a workflow), or narrow the request.`;
+      throw error;
     }
     if (!response) throw error;
     const qualysError = await qualysErrorOf(req.action, response.data);
