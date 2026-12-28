@@ -13,14 +13,31 @@ import { INTERNAL_HEADERS, TYPES_PATH } from '../fixtures';
 // Unique per run, so setup and teardown touch only the space this run created.
 const SPACE_ID = `entity-inventory-types-${randomUUID()}`;
 // Every registered type with a `dynamic` block: the entity store's built-in `host` and this plugin's own.
-const INVENTORY_TYPES = ['host', 'k8s.deployment'];
-const K8S_DEPLOYMENT_IDENTITY_FIELDS = ['kubernetes.namespace', 'kubernetes.deployment.name'];
-const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['k8s.cluster.name', 'kubernetes.namespace'];
+const INVENTORY_TYPES = [
+  'host',
+  'k8s.cronjob',
+  'k8s.daemonset',
+  'k8s.deployment',
+  'k8s.job',
+  'k8s.namespace',
+  'k8s.node',
+  'k8s.persistentvolumeclaim',
+  'k8s.pod',
+  'k8s.replicaset',
+  'k8s.service',
+  'k8s.statefulset',
+];
+const K8S_DEPLOYMENT_IDENTITY_FIELDS = [
+  'orchestrator.cluster.name',
+  'kubernetes.namespace',
+  'kubernetes.deployment.name',
+];
+const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['orchestrator.cluster.name', 'kubernetes.namespace'];
 // The first column leads the row and names the entity.
 const K8S_DEPLOYMENT_DEFAULT_COLUMNS = [
   'kubernetes.deployment.name',
   'kubernetes.namespace',
-  'k8s.cluster.name',
+  'orchestrator.cluster.name',
   'k8s.deployment.available',
   'last_seen',
 ];
@@ -83,7 +100,7 @@ apiTest.describe(
 
       expect(labels['entity.id']).toBe('ID');
       expect(labels['kubernetes.namespace']).toBe('Namespace');
-      expect(labels['k8s.cluster.name']).toBe('Cluster');
+      expect(labels['orchestrator.cluster.name']).toBe('Cluster');
       expect(labels['kubernetes.deployment.name']).toBe('Deployment');
       // A metric column has no label yet: display labels may name only identity fields and attributes.
       expect(labels['k8s.deployment.available']).toBeUndefined();

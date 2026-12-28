@@ -134,6 +134,8 @@ export const internalTools = {
   describeApiType: 'describe_api_type',
   executeApi: 'execute_api',
   executeDynamicTool: 'execute_dynamic_tool',
+  listDynamicTools: 'list_dynamic_tools',
+  getDynamicToolSchema: 'get_dynamic_tool_schema',
   recall: 'recall',
   remember: 'remember',
   forget: 'forget',

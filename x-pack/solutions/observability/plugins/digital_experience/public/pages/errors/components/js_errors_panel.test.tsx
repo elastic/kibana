@@ -17,6 +17,11 @@ import { JsErrorsPanel } from './js_errors_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
 
+const mockOpenCreateAlert = jest.fn();
+jest.mock('../../alerts/create_alert_context', () => ({
+  useCreateAlert: () => ({ canManageRules: true, openCreateAlert: mockOpenCreateAlert }),
+}));
+
 // The chart draws on a canvas, which jsdom has none of: its data is what the panel decides.
 jest.mock('./error_histogram', () => ({
   ErrorHistogram: jest.fn(({ histogram }: { histogram: number[] }) => (
@@ -80,12 +85,41 @@ const openError = (message: string) => {
 };
 
 beforeEach(() => {
+  mockOpenCreateAlert.mockClear();
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
 });
 
 describe('JsErrorsPanel', () => {
+  it("starts the alert of a group from the view's filters and KQL query", () => {
+    const filters = { browser: [{ value: 'Chrome', exclude: false }] };
+    const kuery = 'user_agent.name : "Chrome"';
+    render(
+      <JsErrorsPanel
+        errors={ERRORS}
+        isLoading={false}
+        serviceName="shop"
+        environment="production"
+        filters={filters}
+        kuery={kuery}
+      />,
+      { wrapper: Wrapper }
+    );
+
+    fireEvent.click(screen.getAllByTestId('digitalExperienceErrorCreateAlert')[0]);
+
+    expect(mockOpenCreateAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serviceName: 'shop',
+        environment: 'production',
+        filters,
+        kuery,
+        templateId: 'error_group_spike',
+      })
+    );
+  });
+
   it('shows a row per error group with its type, message and occurrences', () => {
     renderPanel();
 

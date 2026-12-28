@@ -14,6 +14,7 @@ import {
   WorkflowExecutionNotFoundError,
   WorkflowResumeNotAppliedError,
 } from '@kbn/workflows/common/errors';
+import { resolveResumeRequest } from '../lib/resolve_resume_request';
 import type { RevertResumeContextResult } from '../repositories/resume_context_revert';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution, ResumeWorkflowExecutionResponse } from '../types';
@@ -59,6 +60,8 @@ interface PreparedResume {
   resumedBy: string;
   resumedAt: string;
   resumeContext: Record<string, unknown>;
+  /** The request an interactive resume hands off with. */
+  handOffRequest?: KibanaRequest;
 }
 
 type ResumeProgress = 'in_progress' | 'idle' | 'unknown';
@@ -110,6 +113,7 @@ const prepareResume = async (
     );
   }
 
+  const handOffRequest = request && resolveResumeRequest(execution, request);
   const resolvedResumedBy = resumedBy ?? (await deps.resolveResumedBy(request));
   const resumedAt = new Date().toISOString();
 
@@ -117,6 +121,7 @@ const prepareResume = async (
     execution,
     resumedBy: resolvedResumedBy,
     resumedAt,
+    ...(handOffRequest ? { handOffRequest } : {}),
     resumeContext: {
       ...execution.context,
       resumeInput: input,
@@ -153,12 +158,12 @@ const prepareInteractiveResume = async (
 
 const handOffWithRetry = (
   deps: ResumeWaitingWorkflowExecutionDeps,
-  { executionId, spaceId, request }: ResumeWaitingWorkflowExecutionParams,
-  { resumeContext }: PreparedResume
+  { executionId, spaceId }: ResumeWaitingWorkflowExecutionParams,
+  { resumeContext, handOffRequest }: PreparedResume
 ): Promise<void> =>
   pRetry(
     () =>
-      deps.internalResumeWorkflowExecution(executionId, spaceId, undefined, request, {
+      deps.internalResumeWorkflowExecution(executionId, spaceId, undefined, handOffRequest, {
         isUserInteractive: true,
         ...(isFastResume(resumeContext) ? { requestImmediateClaim: true } : {}),
       }),

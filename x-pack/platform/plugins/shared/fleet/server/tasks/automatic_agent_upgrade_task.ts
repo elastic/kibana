@@ -144,12 +144,6 @@ export class AutomaticAgentUpgradeTask {
     core: CoreSetup,
     signal: AbortSignal
   ) => {
-    if (!appContextService.getExperimentalFeatures().enableAutomaticAgentUpgrades) {
-      this.logger.debug(
-        '[AutomaticAgentUpgradeTask] Aborting runTask: automatic upgrades feature is disabled'
-      );
-      return;
-    }
     if (!licenseService.isEnterprise()) {
       this.logger.debug(
         '[AutomaticAgentUpgradeTask] Aborting runTask: automatic upgrades feature requires at least Enterprise license'

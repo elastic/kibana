@@ -25,18 +25,6 @@ export function getListBreadcrumbs(withLink?: boolean) {
   ];
 }
 
-export function getCreateBreadcrumbs(withLink?: boolean) {
-  return [
-    ...getListBreadcrumbs(true),
-    {
-      text: i18n.translate('indexPatternManagement.dataViews.createBreadcrumb', {
-        defaultMessage: 'Create data view',
-      }),
-      href: withLink ? `/create` : '',
-    },
-  ];
-}
-
 export function getEditBreadcrumbs(indexPattern: DataView, withLink?: boolean) {
   return [
     ...getListBreadcrumbs(true),

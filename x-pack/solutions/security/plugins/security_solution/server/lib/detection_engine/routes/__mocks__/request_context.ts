@@ -192,6 +192,7 @@ const createSecuritySolutionRequestContextMock = (
     getLogger: jest.fn(() => clients.logger),
     getDataViewsService: jest.fn(),
     getInternalDataViewsService: jest.fn(async () => dataViewsService),
+    getInternalUiSettingsClient: jest.fn(() => core.uiSettings.client),
     getPrivilegedUserMonitoringApiKeyManager: jest.fn(),
     getEntityStoreUpdateClient: jest.fn(),
     getPrivilegeMonitoringDataClient: jest.fn(() => clients.privilegeMonitorDataClient),
@@ -202,6 +203,7 @@ const createSecuritySolutionRequestContextMock = (
       getWorkflowsClient: jest.fn(() => clients.siemWorkflowMigrationsClient),
     },
     getInferenceClient: jest.fn(() => clients.getInferenceClient()),
+    getDashboardClient: jest.fn(),
     getProductFeatureService: jest.fn(() => clients.productFeaturesService),
     getMlAuthz: jest.fn(() => ({
       validateRuleType: jest.fn(async () => ({ valid: true, message: undefined })),

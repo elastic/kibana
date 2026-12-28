@@ -90,13 +90,16 @@ export const runConnectorProbe = async (
     )?.data?.conversation_id;
     const round = events.find(({ type }) => type === ChatEventType.roundComplete)?.data?.round;
     if (!round) throw new Error('The converse stream ended without a round_complete event');
-    const traceIds = typeof round.trace_id === 'string' ? [round.trace_id] : (round.trace_id ?? []);
+    const traceIds = (
+      typeof round.trace_id === 'string' ? [round.trace_id] : (round.trace_id ?? [])
+    ).filter(Boolean);
     return {
       case_id: caseId,
       query: question,
       response: round.response.message,
       conversation_id: conversationId,
-      traceId: traceIds.filter(Boolean).at(-1),
+      traceId: traceIds.at(-1),
+      traceIds,
       duration_ms: Date.now() - started,
       tool_call_trajectory: extractToolCallTrajectory([{ steps: round.steps }]).map((step) => ({
         ...step,

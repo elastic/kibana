@@ -110,7 +110,7 @@ describe('SearchSessionService', () => {
         error: jest.fn(),
       };
       service = new SearchSessionService(mockLogger, config, '8.0.0');
-      service.setup(coreMock.createSetup(), {});
+      service.setup(coreMock.createSetup());
       await flushPromises();
     });
 
@@ -179,11 +179,10 @@ describe('SearchSessionService', () => {
         error: jest.fn(),
       };
       service = new SearchSessionService(mockLogger, config, '8.0.0');
-      service.setup(coreMock.createSetup(), {});
-      const coreStart = coreMock.createStart();
+      service.setup(coreMock.createSetup());
 
       await flushPromises();
-      service.start(coreStart, {});
+      service.start();
     });
 
     afterEach(() => {

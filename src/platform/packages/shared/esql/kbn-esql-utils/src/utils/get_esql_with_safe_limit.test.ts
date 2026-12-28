@@ -36,6 +36,10 @@ describe('getESQLWithSafeLimit()', () => {
     expect(getESQLWithSafeLimit('from logs* // | STATS MIN(a) BY b', LIMIT)).toBe(
       'from logs* \n| LIMIT 10000 // | STATS MIN(a) BY b'
     );
+
+    expect(getESQLWithSafeLimit('EQL logs "any where true" | KEEP a', LIMIT)).toBe(
+      'EQL logs "any where true" \n| LIMIT 10000 | KEEP a'
+    );
   });
 
   it('adds the limit to the main source when a LET repeats its text', () => {

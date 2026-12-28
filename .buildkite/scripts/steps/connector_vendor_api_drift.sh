@@ -91,9 +91,15 @@ export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=8192"
 # the report is uploaded even when that fails, as it did in the runs that ran out of heap and
 # left the build with no artifacts at all. It describes every connector in the repo, including
 # the ones the drift check never looks at, which is what makes it a coverage denominator.
+# A failure of its own fails the step at the end, but doesn't stop the drift check.
+exit_code=0
 echo "--- Report connector coverage"
-node scripts/connector_vendor_api --coverage --json --report "$COVERAGE_PATH"
-buildkite-agent artifact upload "$COVERAGE_PATH"
+if node scripts/connector_vendor_api --coverage --json --report "$COVERAGE_PATH"; then
+  buildkite-agent artifact upload "$COVERAGE_PATH" || exit_code=1
+else
+  echo "The coverage report failed; checking drift without it"
+  exit_code=1
+fi
 
 echo "+++ Detect vendor API drift"
 drift_args=(--drift --report "$REPORT_PATH")
@@ -117,7 +123,6 @@ if [[ ${#DRY_RUN_ARGS[@]} -gt 0 ]]; then
 fi
 # Fails after handling every connector when the check or a GitHub write failed for one;
 # annotate first, then fail the step
-exit_code=0
 node scripts/connector_vendor_api "${surface_args[@]}" || exit_code=$?
 if [[ ! -f "$SUMMARY_PATH" ]]; then
   echo "No summary was written, surfacing failed before handling any connector"
@@ -129,8 +134,8 @@ refresh_pr=""
 mapfile -t refresh_connectors < <(jq -r '.refresh[]' "$SUMMARY_PATH")
 if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
   echo "+++ Refresh the artifacts of ${refresh_connectors[*]}"
-  # Connectors whose move to a newer version failed, though the description lists it
-  failed_moves=()
+  # The PR description is rendered from how each refresh went
+  body_args=(--refresh-pr-body "$REPORT_DIR/refresh_pr_body.md" --report "$REPORT_PATH")
   # Each refresh is staged, so a failing one is undone without undoing the others
   for connector in "${refresh_connectors[@]}"; do
     # `--source name=url` for each source moving to a newer version the connector passes against
@@ -144,13 +149,14 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
       exit_code=1
       # A connector that failed to move to a newer version still refreshes the version it has
       if [[ ${#move_args[@]} -gt 0 ]] && node scripts/connector_vendor_api --connector "$connector" --refresh; then
-        echo "Moving $connector to the newer version failed; the PR refreshes its current version instead"
-        failed_moves+=("$connector")
+        echo "Moving $connector to the newer version failed; the PR refreshes its current version"
         git add -- "$SPECS_DIR"
+        body_args+=(--not-moved "$connector")
       else
         echo "Refreshing $connector failed, leaving it out of the PR"
         git checkout -- "$SPECS_DIR"
         git clean -fdq -- "$SPECS_DIR"
+        body_args+=(--left-out "$connector")
       fi
     fi
   done
@@ -167,15 +173,7 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
   else
     git config --global user.name kibanamachine
     git config --global user.email '42973632+kibanamachine@users.noreply.github.com'
-    jq -r '.refreshPrBody' "$SUMMARY_PATH" > "$REPORT_DIR/refresh_pr_body.md"
-    # The description was written before the refresh, so it lists these moves as done
-    if [[ ${#failed_moves[@]} -gt 0 ]]; then
-      {
-        echo
-        echo "> [!WARNING]"
-        echo "> Moving these connectors to the newer version listed above failed, so this PR only refreshes the version they have: $(printf '`%s` ' "${failed_moves[@]}"). See the build log: $BUILDKITE_BUILD_URL"
-      } >> "$REPORT_DIR/refresh_pr_body.md"
-    fi
+    node scripts/connector_vendor_api "${body_args[@]}"
 
     # One bot PR, rebuilt from main on every run
     git checkout -B "$REFRESH_BRANCH"

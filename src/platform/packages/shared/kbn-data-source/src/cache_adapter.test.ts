@@ -36,7 +36,7 @@ const datasetColumns = [
   makeColumn('message', 'string', 'text'),
 ];
 
-/** Resolves the schema of `FROM <title>`, as the LIMIT 0 request would. */
+/** Resolves the schema of `FROM <title>`, as the DESCRIBE request would. */
 const seedDataset = (
   title: string,
   timeFieldName?: string,
@@ -222,7 +222,7 @@ describe('registerEsqlSourceInDataViewsCache', () => {
     const emptyDataView = await registerEsqlSourceInDataViewsCache(dataViews, first);
     expect(fieldNames(emptyDataView)).toEqual([]);
 
-    // EsqlSource does not cache a failed LIMIT 0 lookup either.
+    // EsqlSource does not cache a failed schema lookup either.
     EsqlSource.clearCache();
     await seedDataset('retry-*');
     const second = await EsqlSource.create({ query: 'FROM retry-* | KEEP message' });

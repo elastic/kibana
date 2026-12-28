@@ -138,6 +138,11 @@ export const buildClassicAlertsQuery = (
     filters.push({ term: { [ALERT_RULE_UUID]: filterState.ruleId } });
   }
 
+  if (filterState?.ruleIds) {
+    const ruleIds = [...new Set(filterState.ruleIds.map((id) => id.trim()).filter(Boolean))];
+    filters.push(ruleIds.length ? { terms: { [ALERT_RULE_UUID]: ruleIds } } : MATCH_NONE);
+  }
+
   if (filterState?.groupHash) {
     filters.push({ term: { [ALERT_UUID]: filterState.groupHash } });
   }

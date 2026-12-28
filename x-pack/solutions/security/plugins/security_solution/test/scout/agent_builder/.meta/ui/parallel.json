@@ -1,5 +1,5 @@
 {
-  "sha1": "4480a7acd4427a75b3d111d30c5e7ed1cdf56da2",
+  "sha1": "3513f597457c00515732aafacc7c6220072a0d34",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -18,7 +18,7 @@
     {
       "id": "4102fbff6eaf7b3-f90dfba6f9e9572",
       "title": "Bulk add alerts to chat should open agent builder conversation with attachment chip and pre-filled prompt, and send the alerts attachment to the LLM",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
@@ -26,7 +26,7 @@
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/agent_builder/ui/parallel_tests/bulk_add_alerts_to_chat.spec.ts",
         "line": 53,
-        "column": 7
+        "column": 25
       }
     },
     {

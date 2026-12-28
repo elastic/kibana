@@ -21,6 +21,7 @@ import {
 import { PublishAlertStatusChangesStep } from './publish_alert_status_changes_step';
 
 const rule = createRuleResponse({
+  version: 3,
   id: 'rule-1',
   kind: 'alert',
   metadata: { name: 'CPU above 90%', tags: ['k8s'] },
@@ -76,7 +77,7 @@ describe('PublishAlertStatusChangesStep', () => {
           previousStatus: 'pending',
           severity: null,
         },
-        rule: { id: 'rule-1', name: 'CPU above 90%', tags: ['k8s'] },
+        rule: { id: 'rule-1', name: 'CPU above 90%', version: 3, tags: ['k8s'] },
         execution: { executionId: 'execution-1', scheduledAt: '2025-01-01T00:00:00.000Z' },
       },
     ]);

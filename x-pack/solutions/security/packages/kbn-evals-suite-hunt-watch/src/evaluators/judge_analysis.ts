@@ -52,6 +52,18 @@ const describeProposals = (count: HuntReportExpectation['pendingProposals']): st
   return `At least ${count.min} pending Proposal${count.min === 1 ? '' : 's'} raised for action.`;
 };
 
+const describeVerdict = (report: HuntReportExpectation): string => {
+  if (report.hasConfirmedHit) return 'the environment shows the reported threat (confirmed hit).';
+  // An untied match is neither a hit nor a clean miss.
+  if (report.needsReview) {
+    return (
+      'Behavior Hunt matched events that nothing ties to the report, so there is no confirmed ' +
+      'hit and the matches are flagged "Needs review" at low severity. This is not a clean result.'
+    );
+  }
+  return 'the environment does not show the reported threat (no confirmed hit).';
+};
+
 const describeReport = (report: HuntReportExpectation): string => {
   const nothingSearched = report.gapReasons?.includes('nothing_searched') === true;
   // nothing_searched means the run never searched the environment. Do not open with
@@ -60,11 +72,7 @@ const describeReport = (report: HuntReportExpectation): string => {
   const lines = [
     nothingSearched
       ? `Report ${report.reportId}: Hunt Watch did not search the environment for this threat, so a missing hit is not a clean finding.`
-      : `Report ${report.reportId}: ${
-          report.hasConfirmedHit
-            ? 'the environment shows the reported threat (confirmed hit).'
-            : 'the environment does not show the reported threat (no confirmed hit).'
-        }`,
+      : `Report ${report.reportId}: ${describeVerdict(report)}`,
   ];
   if (nothingSearched) {
     // Techniques-only and other nothing_searched pins keep wire `no_environment_hits`, but that
@@ -91,6 +99,11 @@ const describeReport = (report: HuntReportExpectation): string => {
     );
   }
   lines.push(describeProposals(report.pendingProposals));
+  if (report.needsReview && !report.hasConfirmedHit) {
+    lines.push(
+      'The Proposal is an Analyst recommendation to review the matches, with no automated action.'
+    );
+  }
   if (report.completeness) {
     lines.push(`Coordinator completeness is ${report.completeness}.`);
   }

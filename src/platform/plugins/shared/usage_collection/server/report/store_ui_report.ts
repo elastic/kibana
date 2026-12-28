@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ISavedObjectsRepository } from '@kbn/core/server';
 import moment from 'moment';
 import type { ReportSchemaType } from './schema';
-import { storeApplicationUsage } from './store_application_usage';
-import { type UsageCountersServiceSetup } from '../usage_counters';
+import type { IApplicationUsageBuffer } from './application_usage_buffer';
+import type { InternalUsageCountersServiceSetup } from '../usage_counters';
 
 /**
  * The counter name becomes part of the usage counter's saved object ID, which Elasticsearch caps at 512 bytes.
@@ -36,8 +35,8 @@ export const truncateToUtf8Bytes = (value: string, maxBytes: number): string => 
 };
 
 export async function storeUiReport(
-  internalRepository: ISavedObjectsRepository,
-  usageCounters: UsageCountersServiceSetup,
+  usageCounters: InternalUsageCountersServiceSetup,
+  applicationUsage: IApplicationUsageBuffer,
   report: ReportSchemaType
 ) {
   const uiCounters = report.uiCounter ? Object.values(report.uiCounter) : [];
@@ -47,13 +46,12 @@ export async function storeUiReport(
   const momentTimestamp = moment();
   const timestamp = momentTimestamp.toDate();
 
-  const getUsageCounter = (domainId: string) =>
-    usageCounters.getUsageCounterByDomainId(domainId) ?? usageCounters.createUsageCounter(domainId);
+  applicationUsage.add(appUsages, timestamp);
 
   return Promise.allSettled([
     // User Agent
     ...userAgents.map(async ({ appName, type, userAgent }) => {
-      getUsageCounter(appName).incrementCounter({
+      usageCounters.incrementCounter(appName, {
         counterName: truncateToUtf8Bytes(userAgent, MAX_USER_AGENT_COUNTER_NAME_BYTES),
         counterType: type,
         source: 'ui',
@@ -61,14 +59,12 @@ export async function storeUiReport(
     }),
     // UI Counters
     ...uiCounters.map(async ({ appName, eventName, total, type }) => {
-      getUsageCounter(appName).incrementCounter({
+      usageCounters.incrementCounter(appName, {
         counterName: eventName,
         counterType: type,
         incrementBy: total,
         source: 'ui',
       });
     }),
-    // Application Usage
-    storeApplicationUsage(internalRepository, appUsages, timestamp),
   ]);
 }
