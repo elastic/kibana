@@ -59,4 +59,18 @@ describe('useFetchConnectorsByType', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data.map(({ id }) => id)).toEqual(['slack-on', 'slack-none']);
   });
+
+  it('does not offer a Slack incoming webhook', async () => {
+    mockHttp.get.mockResolvedValue([
+      connector({ id: 'slack-bot', config: { authType: 'bearer' } }),
+      connector({ id: 'slack-webhook', config: { authType: 'webhook' } }),
+    ]);
+
+    const { result } = renderHook(() => useFetchConnectorsByType({ connectorTypeId: '.slack2' }), {
+      wrapper: createQueryClientWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data.map(({ id }) => id)).toEqual(['slack-bot']);
+  });
 });
