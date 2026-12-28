@@ -260,12 +260,14 @@ Other known limits of the sweep:
 - The indicator reports use the hashes of an empty file, so real empty files on the stack can match them.
 - The benign background is small (a few events per stream), so a low false-hit rate here does not
   show precision on a busy environment.
+- The only Linux DNS lookup is a benign one, and planted events sit within seconds of each other while
+  most benign ones do not. A hunt that relies on either could tell the two apart.
 - A broad cron query may match the benign `logrotate` event, which counts as a false hit.
 - The behaviour report of `encoded-powershell` names the C2 domain it asks about, so an untied match
   on that step is found from the domain, not from behaviour alone.
 - Scores from before the benign background, the named domain, the added parent-process fields, the
-  filled process ids and the fuller background events spread in time are not comparable with later
-  runs.
+  filled process ids, the corrected event actions and the fuller background events spread in time are
+  not comparable with later runs.
 - Indicator-report scores from before the hash indicators were searchable are not comparable with later
   runs.
 - Cleanup deletes the ingested reports, but not the investigations and pending proposals they led to.

@@ -8,7 +8,7 @@
         "stream": "logs-endpoint.events.process",
         "at": -120,
         "doc": {
-          "event": {"category": ["process"], "type": ["start"], "action": "exec", "kind": "event"},
+          "event": {"category": ["process"], "type": ["start"], "action": "start", "kind": "event"},
           "host": {"name": "wks-alice-01", "id": "azqa-wks-alice-01", "os": {"type": "windows", "family": "windows"}},
           "user": {"name": "alice.chen", "domain": "CORP"},
           "process": {
@@ -29,7 +29,7 @@
         "stream": "logs-endpoint.events.process",
         "at": -120,
         "doc": {
-          "event": {"category": ["process"], "type": ["start"], "action": "exec", "kind": "event"},
+          "event": {"category": ["process"], "type": ["start"], "action": "start", "kind": "event"},
           "host": {"name": "wks-alice-01", "id": "azqa-wks-alice-01", "os": {"type": "windows", "family": "windows"}},
           "user": {"name": "alice.chen", "domain": "CORP"},
           "process": {

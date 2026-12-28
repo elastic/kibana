@@ -35,7 +35,7 @@ const alice: Actor = { host: host('wks-alice-01', windows), user: domainUser('al
 const jordan: Actor = { host: host('wks-jordan-04', windows), user: domainUser('jordan.park') };
 const karen: Actor = { host: host('wks-karen-06', windows), user: domainUser('karen.d') };
 const files: Actor = { host: host('srv-files-02', windows), user: domainUser('svc-backup') };
-const web: Actor = { host: host('web-prod-07', linux), user: { name: 'deploy', id: '1001' } };
+const web: Actor = { host: host('web-prod-07', linux), user: { name: 'root', id: '0' } };
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() as string;
 
@@ -55,18 +55,24 @@ const processStart = (
   args: string[] = [executable]
 ): SampleDoc => {
   const { id } = actor.user;
-  const commandLine = args.join(' ');
+  const isLinux = actor.host.os.type === 'linux';
+  const commandLine = args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ');
   return {
     stream: 'logs-endpoint.events.process',
     at,
     doc: {
-      event: { category: ['process'], type: ['start'], action: 'start', kind: 'event' },
+      event: {
+        category: ['process'],
+        type: ['start'],
+        action: isLinux ? 'exec' : 'start',
+        kind: 'event',
+      },
       ...actor,
       process: {
         ...actingProcess(pid, executable),
         command_line: commandLine,
         args,
-        ...(actor.host.os.type === 'linux'
+        ...(isLinux
           ? {
               args_count: args.length,
               working_directory: '/',
@@ -77,7 +83,7 @@ const processStart = (
         parent: {
           name: baseName(parentExecutable),
           executable: parentExecutable,
-          ...(actor.host.os.type === 'linux' ? { command_line: parentExecutable } : {}),
+          ...(isLinux ? { command_line: parentExecutable } : {}),
         },
       },
     },
@@ -89,15 +95,22 @@ const dnsLookup = (
   actor: Actor,
   pid: number,
   executable: string,
-  domain: string
+  domain: string,
+  socket: Record<string, { ip: string; port: number }> = {}
 ): SampleDoc => ({
   stream: 'logs-endpoint.events.network',
   at,
   doc: {
-    event: { category: ['network'], type: ['protocol'], action: 'lookup_requested', kind: 'event' },
+    event: {
+      category: ['network'],
+      type: ['connection', 'protocol'],
+      action: 'lookup_requested',
+      kind: 'event',
+    },
     ...nameOnly(actor),
     process: actingProcess(pid, executable),
     dns: { question: { name: domain, type: 'A' } },
+    ...socket,
   },
 });
 
@@ -161,7 +174,11 @@ export const BACKGROUND_DOCS: readonly SampleDoc[] = [
     'C:\\Program Files\\Git\\mingw64\\libexec\\git-core\\git-remote-https.exe',
     'github.com'
   ),
-  dnsLookup(-64, web, 1763, '/usr/bin/apt-get', 'deb.debian.org'),
+  // Unlike on Windows, Linux DNS events record the socket.
+  dnsLookup(-64, web, 1763, '/usr/bin/apt-get', 'deb.debian.org', {
+    source: { ip: '10.20.0.27', port: 41873 },
+    destination: { ip: '10.20.0.5', port: 53 },
+  }),
   fileCreation(
     -1548,
     alice,

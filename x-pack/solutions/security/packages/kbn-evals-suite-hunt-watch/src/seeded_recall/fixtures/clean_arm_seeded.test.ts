@@ -23,7 +23,7 @@ const PLANTED_MAJORITY_PATHS: Record<string, string> = {
     ['source.ip', 'source.port', 'destination.ip', 'destination.port', 'network.direction'].map(
       (path) => [
         `logs-endpoint.events.network-default ${path}`,
-        'Background network events are DNS lookups, which record no socket; most planted ones are connections.',
+        'Windows DNS lookups record no socket; most planted Windows network events are connections.',
       ]
     )
   ),
@@ -102,7 +102,7 @@ describe.each(['E+', 'E-'] as const)('seeded background bodies in %s', (phase) =
     expect(filled.filter((v) => v % 4 !== 0).length).toBeGreaterThan(0);
   });
 
-  it('give different commands on one host different process ids', () => {
+  it('give processes with different parents on one host different process ids', () => {
     const owners = new Map<string, Set<string>>();
     for (const d of planted.filter(isEndpoint)) {
       const process = d.body.process as { parent?: { name?: string } } | undefined;
@@ -142,6 +142,28 @@ describe.each(['E+', 'E-'] as const)('seeded background bodies in %s', (phase) =
       });
     });
     expect(missing).toEqual([]);
+  });
+
+  it('describe their events with the values planted events of the same stream and system use', () => {
+    const kind = (d: SeedDoc) => `${d.index} ${osType(d)} ${JSON.stringify(d.body.event)}`;
+    const group = (d: SeedDoc) => `${d.index} ${osType(d)}`;
+    const known = new Set(planted.map(kind));
+    const compared = background.filter((d) => planted.some((p) => group(p) === group(d)));
+    expect(compared.length).toBeGreaterThan(0);
+    expect(compared.map(kind).filter((k) => !known.has(k))).toEqual([]);
+  });
+
+  it('name process events as Defend does on each system', () => {
+    const allowed: Record<string, string[]> = {
+      windows: ['start', 'end'],
+      linux: ['fork', 'exec', 'end'],
+    };
+    const processes = docs.filter((d) => d.index.startsWith('logs-endpoint.events.process'));
+    expect(new Set(processes.map(osType))).toEqual(new Set(['windows', 'linux']));
+    const wrong = processes.filter(
+      (d) => !allowed[osType(d) as string].includes((d.body.event as { action: string }).action)
+    );
+    expect(wrong.map((d) => d.id)).toEqual([]);
   });
 
   it('fall before, within and after the planted endpoint events in time', () => {
