@@ -48,6 +48,10 @@ SCOUT_SERVER_LOG=".scout/server_${SCOUT_SERVER_CONFIG_SET}.log"
 SCOUT_SERVER_START_TIMEOUT_SECONDS=300
 SCOUT_SERVER_PID=""
 PLAYWRIGHT_GREP_TAG="@local-${ARCH}-${DOMAIN}"
+# Each tamper protection spec boots and enrolls its own Endpoint VM (~4 min), so that config takes
+# 29-33 min and would hit the default 30 min Playwright global timeout. Only that config gets more
+# time; PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS from the environment still wins.
+TAMPER_PROTECTION_GLOBAL_TIMEOUT_SECONDS=2700
 # Written by `scout start-server`: the URLs and credentials the Scout fixtures use.
 SCOUT_SERVERS_CONFIG=".scout/servers/local.json"
 # Port Kibana advertises for Fleet Server in this config set (`EDR_REAL_FLEET_SERVER_PORT`).
@@ -210,10 +214,17 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
   echo "Config: $CONFIG_PATH"
   echo "Mode: --arch $ARCH --domain $DOMAIN"
 
+  # Empty means the Scout default.
+  GLOBAL_TIMEOUT_SECONDS="${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-}"
+  if [[ -z "$GLOBAL_TIMEOUT_SECONDS" && "$CONFIG_PATH" == */tamper_protection/* ]]; then
+    GLOBAL_TIMEOUT_SECONDS="$TAMPER_PROTECTION_GLOBAL_TIMEOUT_SECONDS"
+  fi
+
   start=$(date +%s)
 
   set +e
   SCOUT_TARGET_LOCATION=local SCOUT_TARGET_ARCH="$ARCH" SCOUT_TARGET_DOMAIN="$DOMAIN" SCOUT_LOG_LEVEL=debug \
+    PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS="$GLOBAL_TIMEOUT_SECONDS" \
     node scripts/playwright test --config="$CONFIG_PATH" --grep="$PLAYWRIGHT_GREP_TAG" --project=local
   EXIT_CODE=$?
   set -e

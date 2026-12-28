@@ -63,14 +63,12 @@ describe('toKiReferenceViews', () => {
         [
           { uri: 'ki://renamed', relation: 'relates_to', description: 'Old name' },
           { uri: 'ki://untitled', relation: 'relates_to', description: 'Stored name' },
-          { uri: 'ki://legacy', relation: 'relates_to', description: 'to' },
-          { uri: 'ki://fact', relation: 'derived_from', description: 'to' },
+          { uri: 'ki://fact', relation: 'derived_from', description: 'Stored fact' },
           { uri: 'ki://blank', relation: 'relates_to', description: '  ' },
         ],
         {
           'ki://renamed': { index: 'backing-2', status: 'active', title: 'New name' },
           'ki://untitled': { index: 'backing-1', status: 'active' },
-          'ki://legacy': { index: 'backing-1', status: 'active' },
           'ki://fact': { index: 'backing-1', status: 'active' },
           'ki://blank': { index: 'backing-1', status: 'active', title: ' ' },
         }
@@ -93,18 +91,11 @@ describe('toKiReferenceViews', () => {
         target: { index: 'backing-1', status: 'active' },
       },
       {
-        uri: 'ki://legacy',
-        relation: 'relates_to',
-        kind: 'ki',
-        id: 'legacy',
-        target: { index: 'backing-1', status: 'active' },
-      },
-      {
         uri: 'ki://fact',
         relation: 'derived_from',
         kind: 'ki',
         id: 'fact',
-        label: 'to',
+        label: 'Stored fact',
         target: { index: 'backing-1', status: 'active' },
       },
       {

@@ -44,6 +44,7 @@ import { fleetMock } from '@kbn/fleet-plugin/public/mocks';
 import { mockCasesContract } from '@kbn/cases-plugin/public/mocks';
 import { noCasesPermissions } from '../../../cases_test_utils';
 import { triggersActionsUiMock } from '@kbn/triggers-actions-ui-plugin/public/mocks';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { mockApm } from '../apm/service.mock';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
@@ -245,6 +246,7 @@ export const createStartServicesMock = (
       fetchAllLiveQueries: jest.fn().mockReturnValue({ data: { data: { items: [] } } }),
     },
     triggersActionsUi,
+    workflowsExtensions: workflowsExtensionsMock.createStart(),
     cloud: {
       ...cloud,
       isCloudEnabled: false,

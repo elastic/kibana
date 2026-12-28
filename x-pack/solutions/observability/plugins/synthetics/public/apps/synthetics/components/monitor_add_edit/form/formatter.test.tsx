@@ -96,6 +96,18 @@ describe('format', () => {
     };
   });
 
+  it('serializes the normalized cron schedule with its derived cadence', () => {
+    formValues.schedule = {
+      cron: ' 30  9 * * 1-5 ',
+      timezone: 'asia/kolkata',
+      number: '3',
+      unit: 'm',
+    };
+    expect(format(formValues)).toMatchObject({
+      schedule: { cron: '30 9 * * 1-5', timezone: 'Asia/Kolkata', number: '4320', unit: 'm' },
+    });
+  });
+
   it('leaves un-nested fields as is', () => {
     const projectSourceContent = 'UUUUUUUIJLVIK';
     formValues['source.project.content'] = projectSourceContent;

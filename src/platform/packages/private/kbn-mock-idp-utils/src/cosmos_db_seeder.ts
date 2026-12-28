@@ -87,6 +87,7 @@ export interface TestApiKeyData {
  */
 interface PersistableApiKey {
   id: string;
+  type: 'static';
   hash: string;
   creator: string;
   creator_type: 'user';
@@ -291,6 +292,8 @@ function createApiKeyDocument(apiKeyData: TestApiKeyData): PersistableApiKey {
     // python3 -c 'import os, hashlib, base64; pwd=b"n2-RiRLS2gNSwXSR0pc2tg"; salt=os.urandom(32); h=hashlib.sha256(salt + pwd).digest(); print(f"{{SSHA-256}}${base64.b64encode(salt).decode()}${base64.b64encode(h).decode()}")'
     // Corresponds to: essu_dev_TnpKcmMyVTFkMEo2WW5scU5XUm9PVWw2TVRNNmJqSXRVbWxTVEZNeVowNVRkMWhUVWpCd1l6SjBadz09AAAAAN10T0s=
     id: API_KEY_ID,
+    // UIAM rejects a stored key without a type. A `static` key holds its own role assignments.
+    type: 'static',
     hash: '{SSHA-256}$yY06GoiBnlS/V2kNqWOTlh7OplBxIayo9C5wa5J5FxM=$OdktViokHd1IPPxULCSW4WEuxsY1ploVNbDsISwrLyk=',
     creator: apiKeyData.creator,
     // UIAM no longer infers the creator type from the creator id and fails to read a key without it.

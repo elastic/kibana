@@ -33,22 +33,22 @@ describe('buildAlertTimelineSummaryQuery', () => {
     expect(queryString).toContain('2026-04-08T00:00:00.000Z');
   });
 
-  it('aggregates episodes_started and recovered', () => {
-    expect(queryString).toContain('episodes_started = COUNT(*)');
+  it('aggregates alerts_started and recovered', () => {
+    expect(queryString).toContain('alerts_started = COUNT(*)');
     expect(queryString).toContain('recovered = SUM(is_recovered_int)');
   });
 
-  it('computes still_open as episodes_started minus recovered', () => {
-    expect(queryString).toContain('still_open = episodes_started - recovered');
+  it('computes still_open as alerts_started minus recovered', () => {
+    expect(queryString).toContain('still_open = alerts_started - recovered');
   });
 
-  it('computes median duration only for recovered episodes', () => {
+  it('computes median duration only for recovered alerts', () => {
     expect(queryString).toContain('CASE(last_status == "inactive", duration_ms, NULL)');
     expect(queryString).toContain('PERCENTILE(recovered_duration_ms, 50)');
   });
 
   it('keeps only the four summary fields', () => {
-    expect(queryString).toContain('episodes_started');
+    expect(queryString).toContain('alerts_started');
     expect(queryString).toContain('recovered');
     expect(queryString).toContain('still_open');
     expect(queryString).toContain('median_duration_ms');
@@ -58,7 +58,7 @@ describe('buildAlertTimelineSummaryQuery', () => {
 describe('parseAlertTimelineSummaryRow', () => {
   it('maps a full row to the AlertTimelineSummary shape', () => {
     const row: AlertTimelineSummaryEsqlRow = {
-      episodes_started: 10,
+      alerts_started: 10,
       recovered: 7,
       still_open: 3,
       median_duration_ms: 120_000,
@@ -83,7 +83,7 @@ describe('parseAlertTimelineSummaryRow', () => {
 
   it('coerces null median_duration_ms to 0', () => {
     const row: AlertTimelineSummaryEsqlRow = {
-      episodes_started: 1,
+      alerts_started: 1,
       recovered: 0,
       still_open: 1,
       median_duration_ms: null,
