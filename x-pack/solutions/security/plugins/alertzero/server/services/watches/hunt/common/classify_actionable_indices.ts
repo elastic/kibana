@@ -20,6 +20,13 @@ import {
 import { fitsRequestPath, vendorWildcards } from './scope_bounds';
 
 /**
+ * Fixed explanatory text for people reading `actionable_indices` in JSON. Not the hunt
+ * scope: IOC Hunt searches `index_patterns`. Keep numbers out so the text cannot go stale.
+ */
+export const ACTIONABLE_INDICES_NOTE =
+  'Not the hunt scope: IOC Hunt searches index_patterns. actionable_indices lists only the indices whose mapping has process.entity_id or process.pid, where a hit can become an Elastic Defend response action. A long list is collapsed to broader patterns to fit a request-size bound, which does not change what IOC Hunt searches.';
+
+/**
  * The mapping fields that let a hit become a Defend response action: a process identity
  * a kill-process / suspend-process action can target. Either one is enough.
  */
@@ -207,12 +214,12 @@ export const classifyActionableIndices = async ({
     // non-actionable with nothing recording the cut. `resolveTier2Targets` already drops a list
     // that does not fit for the same reason; this one was keeping it.
     logger?.warn(
-      `Actionable indices named ${patterns.length} pattern(s), more than a request may carry even as vendor wildcards; naming none this run`
+      `Defend-actionable pattern list has ${patterns.length} pattern(s), over the request-size bound even as vendor wildcards; naming none this run. IOC Hunt search patterns are unchanged`
     );
     return { patterns: [], degraded: true };
   }
   logger?.warn(
-    `Actionable indices named ${patterns.length} pattern(s), more than a request may carry; collapsed to ${bounded.patterns.length}`
+    `Defend-actionable pattern list has ${patterns.length} pattern(s), over the request-size bound; collapsed to ${bounded.patterns.length} broader pattern(s). IOC Hunt search patterns are unchanged`
   );
   return { patterns: bounded.patterns, degraded: true };
 };

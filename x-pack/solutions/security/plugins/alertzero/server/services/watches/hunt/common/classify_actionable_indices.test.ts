@@ -366,6 +366,12 @@ describe('classifyActionableIndices', () => {
     // One per dataset is still past the bound here, so it lands on the vendor wildcard pair.
     expect(result.patterns).toEqual(['logs-acme-*', 'logs-acme.*']);
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Defend-actionable'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('request-size bound'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broader pattern(s)'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('IOC Hunt search patterns are unchanged')
+    );
   });
 
   it('collapses beats-style names to their first segment', async () => {
@@ -398,7 +404,12 @@ describe('classifyActionableIndices', () => {
 
     expect(result).toEqual({ patterns: [], degraded: true });
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Defend-actionable'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('request-size bound'));
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('naming none this run'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('IOC Hunt search patterns are unchanged')
+    );
   });
 
   it('logs once and returns [] degraded when _field_caps fails', async () => {

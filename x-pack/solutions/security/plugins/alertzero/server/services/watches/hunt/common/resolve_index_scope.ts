@@ -13,7 +13,10 @@ import {
   parseIndexScopeEntry,
   stripBackingPrefix,
 } from '../../../../../common/remote_cluster';
-import { classifyActionableIndices } from './classify_actionable_indices';
+import {
+  ACTIONABLE_INDICES_NOTE,
+  classifyActionableIndices,
+} from './classify_actionable_indices';
 import { HUNT_RESOLVE_INDEX_OPTIONS } from './hunt_resolve_index_options';
 import { discoverHuntDatasets } from './discover_hunt_datasets';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
@@ -319,6 +322,7 @@ export const resolveHuntScope = async ({
     policy_skipped: policySkippedPatterns,
     discovered,
     report_matches: reportMatches.patterns,
+    actionable_indices_note: ACTIONABLE_INDICES_NOTE,
     actionable_indices: actionable.patterns,
     window: resolvedWindow,
     row_limit,

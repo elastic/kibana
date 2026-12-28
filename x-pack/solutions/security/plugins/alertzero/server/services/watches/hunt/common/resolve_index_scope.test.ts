@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
+import { ACTIONABLE_INDICES_NOTE } from './classify_actionable_indices';
 import { resolveHuntScope } from './resolve_index_scope';
 import { MAX_SCOPE_TARGETS } from './scope_bounds';
 
@@ -337,6 +338,11 @@ describe('resolveHuntScope', () => {
       });
 
       expect(scope.actionable_indices).toEqual(['logs-endpoint.events.process-default*']);
+      expect(scope.actionable_indices_note).toBe(ACTIONABLE_INDICES_NOTE);
+      const keys = Object.keys(scope);
+      expect(keys.indexOf('actionable_indices_note')).toBe(
+        keys.indexOf('actionable_indices') - 1
+      );
       expect(fieldCapsFn).toHaveBeenCalledWith(
         expect.objectContaining({
           index: UNIVERSE,
@@ -345,7 +351,7 @@ describe('resolveHuntScope', () => {
       );
     });
 
-    it('reads degraded, never blocked, when _field_caps fails', async () => {
+    it('still sets the note when the actionable list is empty', async () => {
       const { esClient, fieldCapsFn } = createEsClient();
       fieldCapsFn.mockRejectedValue(new Error('field caps unavailable'));
 
@@ -358,7 +364,21 @@ describe('resolveHuntScope', () => {
       expect(scope.status).toBe('degraded');
       expect(scope.resolution).toBe('universe');
       expect(scope.actionable_indices).toEqual([]);
+      expect(scope.actionable_indices_note).toBe(ACTIONABLE_INDICES_NOTE);
       expect(scope.index_patterns).toEqual(UNIVERSE);
+    });
+
+    it('omits the note on blocked scopes', async () => {
+      const { esClient } = createEsClient({ resolved: resolveResponse({}) });
+
+      const scope = await resolveHuntScope({
+        esClient,
+        spaceId: SPACE_ID,
+        indexPatterns: UNIVERSE,
+      });
+
+      expect(scope.status).toBe('blocked');
+      expect(scope).not.toHaveProperty('actionable_indices_note');
     });
   });
 
@@ -736,6 +756,7 @@ describe('resolveHuntScope', () => {
       discovered: [],
       actionable_indices: [],
     });
+    expect(scope).not.toHaveProperty('actionable_indices_note');
     expect(env.fieldCapsFn).not.toHaveBeenCalled();
   });
 });
