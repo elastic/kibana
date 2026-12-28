@@ -9,7 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
+import { readShorterHistory, summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../../lib/grounding/types';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import { createEsqlClient, tableOf } from '../../test_utils/esql_client';
@@ -32,7 +32,7 @@ const setup = () => {
     getBuilder: () => ({ viewOf }) as unknown as DetectionCaseBuilder,
   });
   const call = async (
-    input: { scope: unknown; field?: string },
+    input: { scope: unknown; field?: string; history_days?: number },
     batch: unknown = readableBatchData()
   ) => {
     const output = await tool.handler(
@@ -89,14 +89,47 @@ describe('detection_summarize_logs', () => {
     );
   });
 
+  it('retries only the history when given days, without another summary', async () => {
+    const history = { not_measured: true, reason: 'timed_out' } as const;
+    jest.mocked(readShorterHistory).mockResolvedValue({ status: 'found', history });
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' }, history_days: 1 });
+
+    expect(result?.data).toEqual({ status: 'found', history });
+    expect(readShorterHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ days: 1, esClient: asCurrentUser })
+    );
+    expect(summarizeLogsMock).not.toHaveBeenCalled();
+  });
+
   it('returns a failed read that still holds the series as data, not a bare message', async () => {
     const failed: SummaryOutcome = {
       status: 'error',
       reason: 'shards failed',
       series: {
         digest: { buckets: 1, total: 3, peak: { period: FROM, matches: 3 } },
-        buckets: [{ period: FROM, matches: 3 }],
-        buckets_omitted: 0,
+      },
+    };
+    summarizeLogsMock.mockResolvedValue(failed);
+    const { call } = setup();
+
+    const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' } });
+
+    expect(result).toMatchObject({ type: ToolResultType.other, data: failed });
+  });
+
+  it('returns a failed lines read with history even when there is no series', async () => {
+    const failed: SummaryOutcome = {
+      status: 'error',
+      reason: 'shards failed',
+      history: {
+        digest: {
+          hours: 2,
+          hours_with_matches: 1,
+          level: { lowest: 0, highest: 4, median: 2 },
+          data_start: FROM,
+        },
       },
     };
     summarizeLogsMock.mockResolvedValue(failed);

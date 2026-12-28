@@ -13,11 +13,12 @@ import type { Feature, QueryLink } from '@kbn/significant-events-schema';
 import { MAX_TEXT_LENGTH } from '../../../common/detection_signal';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { CaseDetection, UnmappedDetection } from '../../../common/detection_case';
-import { MINUTE_MS } from '../../../common/time';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../../common/time';
 import { getErrorMessage } from '../errors/get_error_message';
 import { wrapReading } from '../signals/wrap_reading';
 import {
   compileCountEvidenceQuery,
+  compileDataStartQuery,
   compileEvidenceQuery,
 } from '../strategies/known_failures/compile_known_failure_query';
 import { resolveEntity } from '../strategies/known_failures/resolve_entity';
@@ -36,6 +37,14 @@ const CRITICAL_BUCKET_MINUTES = 1;
 const DEFAULT_BUCKET_MINUTES = 5;
 /** The series reaches back as far as the Known failures evidence does before a rise, per minute. */
 const SERIES_BUCKET_MINUTES = 1;
+/**
+ * How far past the window the series may end, so the current status reaches an hour beyond the
+ * change while the newest-first reader still holds the rise: at most 125 minute buckets.
+ */
+const SERIES_AFTER_WINDOW_MAX_MINUTES = 60;
+/** The history reaches back this many whole days before the hour that holds the change. */
+const HISTORY_DAYS = 7;
+const HISTORY_BUCKET_MINUTES = 60;
 /** What a query KI without a score counts as, as in the Known failures strategy. */
 const UNSCORED_IMPORTANCE = 50;
 
@@ -65,6 +74,7 @@ export function detectionsToSignals({
   features,
   spaceId,
   cpsEnabled,
+  asOf,
 }: {
   detections: CaseDetection[];
   /** The query knowledge indicators of the detections' sources. */
@@ -73,6 +83,12 @@ export function detectionsToSignals({
   features: Feature[];
   spaceId: string;
   cpsEnabled: boolean;
+  /**
+   * When the cases are built, in epoch milliseconds, given by the caller so the mapping stays a
+   * function of its input. Each series ends at it, but never before the window's end and never
+   * more than an hour past it, so a late case or a replay compiles the same bounded series.
+   */
+  asOf: number;
 }): DetectionsToSignalsResult {
   const byRule = new Map(
     knowledgeIndicators
@@ -118,8 +134,23 @@ export function detectionsToSignals({
     const series = compileSeries({
       esql: query.esql.query,
       from: bucketStart - EVIDENCE_BEFORE_RISE_MINUTES * MINUTE_MS,
-      to: bucketEnd,
+      // Closed minutes only: the minute still open would count as a short, quiet bucket.
+      to: Math.min(
+        Math.max(Math.floor(asOf / MINUTE_MS) * MINUTE_MS, bucketEnd),
+        bucketEnd + SERIES_AFTER_WINDOW_MAX_MINUTES * MINUTE_MS
+      ),
       bucketMinutes: SERIES_BUCKET_MINUTES,
+      cpsEnabled,
+    });
+    // Whole hours only: the hour that holds the change is left out, because an hourly bucket
+    // cannot say how much of it came before the change.
+    const changeHour = Math.floor(bucketStart / HOUR_MS) * HOUR_MS;
+    const historyFrom = changeHour - HISTORY_DAYS * DAY_MS;
+    // Both or neither: hours without the data start cannot be told from a quiet source.
+    const history = compileHistory({
+      esql: query.esql.query,
+      from: historyFrom,
+      to: changeHour,
       cpsEnabled,
     });
 
@@ -140,6 +171,12 @@ export function detectionsToSignals({
         importance: Math.min(100, Math.max(0, severityScore ?? UNSCORED_IMPORTANCE)),
         evidence_esql: evidence.esql,
         ...(series === undefined ? {} : { evidence_series_esql: series }),
+        ...(history === undefined
+          ? {}
+          : {
+              evidence_history_esql: history.counts,
+              evidence_history_start_esql: history.dataStart,
+            }),
         role: 'primary',
         // The change-point scan compared the series with its own past already.
         compare_with_normal: false,
@@ -190,6 +227,25 @@ function compileSeries(range: Parameters<typeof compileCountEvidenceQuery>[0]): 
   try {
     const series = compileCountEvidenceQuery(range);
     return series.length <= MAX_TEXT_LENGTH ? series : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The query's matches per hour over `[from, to)` and the source's first line from an hour before
+ * `from`, or none when either cannot be compiled or is longer than a signal stores.
+ */
+function compileHistory(
+  range: Omit<Parameters<typeof compileCountEvidenceQuery>[0], 'bucketMinutes'>
+): { counts: string; dataStart: string } | undefined {
+  const counts = compileSeries({ ...range, bucketMinutes: HISTORY_BUCKET_MINUTES });
+  if (counts === undefined) return undefined;
+  try {
+    // From an hour earlier: a source that was already running then keeps the first hour, which would
+    // otherwise read as the partial hour its data started in.
+    const dataStart = compileDataStartQuery({ ...range, from: range.from - HOUR_MS });
+    return dataStart.length <= MAX_TEXT_LENGTH ? { counts, dataStart } : undefined;
   } catch {
     return undefined;
   }

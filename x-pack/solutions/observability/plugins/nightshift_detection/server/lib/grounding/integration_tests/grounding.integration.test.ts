@@ -10,14 +10,16 @@ import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { MINUTE_MS } from '../../../../common/time';
+import { groundBatchEvidence } from '../../judge_case/ground_batch_evidence';
 import {
   compileCountEvidenceQuery,
+  compileDataStartQuery,
   compileEvidenceQuery,
 } from '../../strategies/known_failures/compile_known_failure_query';
 import { parseEvidenceQuery } from '../../strategies/known_failures/parse_evidence_query';
 import { sampleLogs } from '../sample/sample_logs';
 import { summarizeLogs } from '../summarize/summarize_logs';
-import type { ResolvedScope } from '../types';
+import type { ResolvedPair, ResolvedScope } from '../types';
 
 const logger = loggingSystemMock.createLogger();
 
@@ -147,7 +149,39 @@ describe('grounding against Elasticsearch', () => {
     expect(summary.patterns[1].context).toBeUndefined();
   });
 
-  it('digests a whole series, whose peak is outside the newest buckets', async () => {
+  it('shows a pattern as the words its messages share, with a whole message as the example', async () => {
+    const index = 'grounding-test-targets';
+    const targets = ['cart', 'payment', 'shipping'];
+    const messageOf = (target: string) =>
+      `failed to call the ${target} service because the upstream connection was closed`;
+    await esClient.bulk({
+      refresh: true,
+      operations: targets.flatMap((target, n) =>
+        Array.from({ length: 3 - n }, () => [
+          { index: { _index: index } },
+          { '@timestamp': timestamp(n * 1_000), message: messageOf(target), level: 'error' },
+        ]).flat()
+      ),
+    });
+
+    const summary = await summarizeLogs({
+      scope: kiScope(`FROM ${index} | WHERE level == "error"`),
+      esClient,
+      logger,
+    });
+
+    if (summary.status !== 'found') throw new Error(`expected found, got ${summary.status}`);
+    expect(summary.patterns).toHaveLength(1);
+    const [{ pattern, count, example }] = summary.patterns;
+    expect({ pattern, count }).toEqual({
+      pattern: 'failed to call the service because the upstream connection was closed',
+      count: 6,
+    });
+    // The pattern drops the target, so the example is where the agent reads it.
+    expect(targets.map(messageOf)).toContain(example);
+  });
+
+  it('digests a whole series, whose peak is well before its end', async () => {
     const scope = kiScope(`FROM ${INDEX} | WHERE log.level == "error"`, { series: true });
 
     const summary = await summarizeLogs({ scope, esClient, logger });
@@ -164,10 +198,6 @@ describe('grounding against Elasticsearch', () => {
       total: TOTAL,
       peak: { period: timestamp(BURST_MINUTE * MINUTE_MS), matches: BURST },
     });
-    const periods = summary.series?.buckets.map(({ period }) => period) ?? [];
-    // Minutes 0 and 2, and the four minutes of the refusals.
-    expect(periods.length).toBeGreaterThanOrEqual(2 + REFUSALS);
-    expect(periods).toEqual([...periods].sort().reverse());
   });
 
   it('reads the lines of a window and the level before it from the series planned with them', async () => {
@@ -352,6 +382,123 @@ describe('grounding against Elasticsearch', () => {
       status: 'unknown_field',
       field: 'no.such.field',
     });
+  });
+
+  it('grounds a shared signal with its local references and baseline in one batch', async () => {
+    const range = {
+      esql: `FROM ${INDEX} | WHERE log.level == "error"`,
+      from: WINDOW_START,
+      to: WINDOW_START + WINDOW_MINUTES * MINUTE_MS,
+      cpsEnabled: false,
+    };
+    const prior = { ...range, to: WINDOW_START + 60 * MINUTE_MS };
+    const item = {
+      id: 'E1',
+      query: compileEvidenceQuery(range),
+      series: {
+        query: compileCountEvidenceQuery({ ...range, bucketMinutes: 1 }),
+        split_at: timestamp(0),
+      },
+      history: {
+        query: compileCountEvidenceQuery({ ...prior, bucketMinutes: 60 }),
+        data_start_query: compileDataStartQuery(prior),
+      },
+    };
+    const shared = { ...item, same_as: { detection_id: 'first', evidence_id: item.id } };
+    const summaries = await groundBatchEvidence(
+      [
+        { detection_id: 'first', case: { evidence: [item] } },
+        { detection_id: 'second', case: { evidence: [shared] } },
+      ],
+      esClient,
+      logger
+    );
+    expect(summaries.size).toBe(1);
+    expect(summaries.get(item)).toMatchObject({
+      status: 'found',
+      total: TOTAL,
+      patterns: expect.arrayContaining([expect.objectContaining({ ref: 'E1-pattern#1' })]),
+      series: { digest: { total: TOTAL } },
+      history: { digest: { hours: 1 } },
+    });
+  });
+
+  it('reads the hours before a change from the history, from the hour the source had data', async () => {
+    const esql = `FROM ${INDEX} | WHERE log.level == "error"`;
+    // The change falls in the hour after the one holding every line, so one whole hour had data.
+    const changeHour = Date.UTC(2026, 11, 1, 11, 0);
+    const from = changeHour - 7 * 24 * 60 * MINUTE_MS;
+    const scope: ResolvedScope = {
+      ...kiScope(esql),
+      history: {
+        query: compileCountEvidenceQuery({
+          esql,
+          from,
+          to: changeHour,
+          bucketMinutes: 60,
+          cpsEnabled: false,
+        }),
+        dataStartQuery: compileDataStartQuery({ esql, from, to: changeHour, cpsEnabled: false }),
+      },
+    };
+
+    const summary = await summarizeLogs({ scope, esClient, logger });
+
+    // 167 of the 168 hours began before the first line, so they are no data, not quiet.
+    expect(summary).toMatchObject({
+      status: 'found',
+      history: {
+        digest: {
+          hours: 1,
+          hours_with_matches: 1,
+          first_non_zero: timestamp(0),
+          level: { lowest: TOTAL, highest: TOTAL, median: TOTAL },
+          data_start: timestamp(0),
+        },
+      },
+    });
+  });
+
+  it('counts the failing lines in the same read as the total, on both totals forms', async () => {
+    const failing: ResolvedPair[] = [
+      { field: 'cloud-region', value: 'eu', match: 'equals' },
+      { field: 'log.level', value: 'error', match: 'value' },
+    ];
+    const withText = kiScope(`FROM ${INDEX} | WHERE log.level == "error"`);
+    const withoutText = kiScope(
+      `FROM ${INDEX} | WHERE log.level == "error" | KEEP @timestamp, \`cloud-region\`, log.level`
+    );
+
+    // The timeouts of the first seconds are the only lines with a region.
+    expect(
+      await summarizeLogs({ scope: { ...withText, failing }, esClient, logger })
+    ).toMatchObject({ total: TOTAL, failing: TIMEOUTS, patterns_state: 'ok' });
+    expect(
+      await summarizeLogs({ scope: { ...withoutText, failing }, esClient, logger })
+    ).toMatchObject({
+      total: TOTAL,
+      failing: TIMEOUTS,
+      patterns_state: 'no_text_field',
+      patterns: [],
+      reach_ref: expect.stringMatching(/^logs-[0-9a-f]{6}#1$/),
+    });
+  });
+
+  it.each<[string, ResolvedPair]>([
+    [
+      'its words in a text column',
+      { field: 'message', value: 'Connection REFUSED', match: 'phrase' },
+    ],
+    [
+      'its characters in a keyword column',
+      { field: 'service.name', value: 'lient:', match: 'substring' },
+    ],
+  ])('finds a phrase by %s', async (_name, pair) => {
+    const scope = kiScope(`FROM ${INDEX} | WHERE log.level == "error"`);
+
+    expect(
+      await summarizeLogs({ scope: { ...scope, failing: [pair] }, esClient, logger })
+    ).toMatchObject({ total: TOTAL, failing: REFUSALS });
   });
 
   it('answers empty for a scope with no line', async () => {

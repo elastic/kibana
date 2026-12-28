@@ -190,6 +190,8 @@ export const buildCase = (params: BuildCaseParams): BuiltCase => {
   const {
     details: { ki_id: kiId },
     evidence_series_esql: seriesQuery,
+    evidence_history_esql: historyQuery,
+    evidence_history_start_esql: dataStartQuery,
     bucket_start: bucketStart,
   } = signal.data;
   const planned: CaseEvidence[] = [
@@ -200,6 +202,9 @@ export const buildCase = (params: BuildCaseParams): BuiltCase => {
       ...(seriesQuery === undefined
         ? {}
         : { series: { query: seriesQuery, split_at: new Date(bucketStart).toISOString() } }),
+      ...(historyQuery === undefined || dataStartQuery === undefined
+        ? {}
+        : { history: { query: historyQuery, data_start_query: dataStartQuery } }),
     },
   ];
   const plannedQueries = new Map([[signal.data.evidence_esql, SIGNAL_EVIDENCE_ID]]);

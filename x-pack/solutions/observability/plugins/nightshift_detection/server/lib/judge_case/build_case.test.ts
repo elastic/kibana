@@ -112,6 +112,25 @@ describe('buildCase', () => {
     expect(JSON.stringify(result.signal)).not.toContain('STATS matches');
   });
 
+  it('plans the signal’s history under E1 with no split, and not in the signal view', () => {
+    const withHistory = {
+      ...signal,
+      data: {
+        ...signal.data,
+        evidence_history_esql: 'FROM signal | STATS per_hour',
+        evidence_history_start_esql: 'FROM signal | LIMIT 1',
+      },
+    } as CaseSignal;
+
+    const { case: result } = buildCase({ signal: withHistory, kind: 'new_event' });
+
+    expect(result.evidence[0].history).toEqual({
+      query: 'FROM signal | STATS per_hour',
+      data_start_query: 'FROM signal | LIMIT 1',
+    });
+    expect(JSON.stringify(result.signal)).not.toContain('per_hour');
+  });
+
   it('keeps what the judge does not read in the diagnostics, not in the case', () => {
     const { case: result } = buildCase({ ...base, kind: 'new_event' });
 

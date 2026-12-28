@@ -8,7 +8,8 @@
 import { toRecords } from '../queries/run_esql_query';
 import type { EsqlTable } from '../queries/run_esql_query';
 import { medianOf } from '../../../utils/stats_utils';
-import type { SeriesBucket, SeriesDigest, SeriesLevel } from '../types';
+import { HOUR_MS, MINUTE_MS } from '../../../../common/time';
+import type { HistoryDigest, SeriesBucket, SeriesDigest, SeriesLevel, SinceChange } from '../types';
 
 const DATE_TYPES = new Set(['date', 'date_nanos']);
 const NUMERIC_TYPES = new Set(['long', 'integer', 'double', 'unsigned_long']);
@@ -24,23 +25,16 @@ const toLevel = (counts: readonly number[]): SeriesLevel | undefined =>
       };
 
 /**
- * The digest and the buckets of a series result, computed from every bucket: total, peak, the
- * first and last bucket with a match and, given a split, the level of the buckets before it and
- * of the buckets from it on. A rise is `after.highest` above `before.highest`; `peak` may sit in
- * either part.
- * Buckets come newest first. A result is a series when it has a date column (the bucket) and a
- * number column (the matches); anything else has no digest.
+ * The buckets of a result in time order. A result is a series when it has a date column (the
+ * bucket) and a number column (the matches); anything else has none.
  */
-export const toSeriesDigest = (
-  table: EsqlTable,
-  splitAt?: string
-): { digest: SeriesDigest; buckets: SeriesBucket[] } | undefined => {
+const readBuckets = (table: EsqlTable): SeriesBucket[] | undefined => {
   const columns = table.columns ?? [];
   const period = columns.find(({ type }) => type !== undefined && DATE_TYPES.has(type))?.name;
   const matches = columns.find(({ type }) => type !== undefined && NUMERIC_TYPES.has(type))?.name;
   if (period === undefined || matches === undefined) return undefined;
 
-  const inTimeOrder = toRecords(table)
+  return toRecords(table)
     .flatMap((record) => {
       const [bucket, count] = [record[period], record[matches]];
       return typeof bucket === 'string' && typeof count === 'number'
@@ -48,9 +42,52 @@ export const toSeriesDigest = (
         : [];
     })
     .sort((a, b) => Date.parse(a.period) - Date.parse(b.period));
-  if (inTimeOrder.length === 0) return undefined;
+};
 
+/** The first and last bucket with a match, as the digests report them. */
+const nonZeroSpan = (
+  inTimeOrder: readonly SeriesBucket[]
+): { first_non_zero?: string; last_non_zero?: string } => {
   const withMatches = inTimeOrder.filter(({ matches: count }) => count > 0);
+  return withMatches.length === 0
+    ? {}
+    : {
+        first_non_zero: withMatches[0].period,
+        last_non_zero: withMatches[withMatches.length - 1].period,
+      };
+};
+
+/**
+ * Where the query read to: the last bucket's start plus the bucket spacing. Undefined under two
+ * buckets.
+ */
+const windowEndOf = (inTimeOrder: readonly SeriesBucket[]): string | undefined => {
+  const starts = inTimeOrder.map(({ period }) => Date.parse(period));
+  const gaps = starts.slice(1).map((start, index) => start - starts[index]);
+  const spacing = Math.min(...gaps.filter((gap) => gap > 0));
+  return Number.isFinite(spacing)
+    ? new Date(starts[starts.length - 1] + spacing).toISOString()
+    : undefined;
+};
+
+/**
+ * The digest of a series result: total, peak, first and last bucket with a match and, given a
+ * split, the level before and from it. `since_change` is the matches from the split to
+ * `window_end`. A result that is not a series has no digest.
+ */
+export const toSeriesDigest = (
+  table: EsqlTable,
+  splitAt?: string
+):
+  | {
+      digest: SeriesDigest;
+      window_end?: string;
+      since_change?: SinceChange;
+    }
+  | undefined => {
+  const inTimeOrder = readBuckets(table);
+  if (inTimeOrder === undefined || inTimeOrder.length === 0) return undefined;
+
   const peak = inTimeOrder.reduce((best, bucket) =>
     bucket.matches > best.matches ? bucket : best
   );
@@ -69,14 +106,58 @@ export const toSeriesDigest = (
     buckets: inTimeOrder.length,
     total: inTimeOrder.reduce((sum, { matches: count }) => sum + count, 0),
     peak,
-    ...(withMatches.length > 0
-      ? {
-          first_non_zero: withMatches[0].period,
-          last_non_zero: withMatches[withMatches.length - 1].period,
-        }
-      : {}),
+    ...nonZeroSpan(inTimeOrder),
     ...(before === undefined ? {} : { before }),
     ...(after === undefined ? {} : { after }),
   };
-  return { digest, buckets: [...inTimeOrder].reverse() };
+  const windowEnd = windowEndOf(inTimeOrder);
+  const sinceMinutes =
+    windowEnd === undefined || splitMs === undefined
+      ? 0
+      : Math.round((Date.parse(windowEnd) - splitMs) / MINUTE_MS);
+  const sinceMatches =
+    splitMs === undefined
+      ? 0
+      : inTimeOrder
+          .filter(({ period }) => Date.parse(period) >= splitMs)
+          .reduce((sum, { matches: count }) => sum + count, 0);
+  return {
+    digest,
+    ...(windowEnd === undefined ? {} : { window_end: windowEnd }),
+    ...(sinceMinutes > 0
+      ? {
+          since_change: {
+            matches: sinceMatches,
+            minutes: sinceMinutes,
+            per_hour: Math.round((sinceMatches * (HOUR_MS / MINUTE_MS)) / sinceMinutes),
+            ...(before === undefined
+              ? {}
+              : { before_per_hour: before.highest * (HOUR_MS / MINUTE_MS) }),
+          },
+        }
+      : {}),
+  };
+};
+
+/**
+ * The digest of matches per whole hour before a change, from the hours that began at or after the
+ * source's first line (earlier or partial hours would read as quiet). Undefined if none is left.
+ */
+export const toHistoryDigest = (
+  table: EsqlTable,
+  dataStartMs: number
+): HistoryDigest | undefined => {
+  const hours = (readBuckets(table) ?? []).filter(
+    ({ period }) => Date.parse(period) >= dataStartMs
+  );
+  const level = toLevel(hours.map(({ matches: count }) => count));
+  if (level === undefined) return undefined;
+  const { lowest, highest, median } = level;
+  return {
+    hours: hours.length,
+    hours_with_matches: hours.filter(({ matches: count }) => count > 0).length,
+    ...nonZeroSpan(hours),
+    level: { lowest, highest, median },
+    data_start: new Date(dataStartMs).toISOString(),
+  };
 };

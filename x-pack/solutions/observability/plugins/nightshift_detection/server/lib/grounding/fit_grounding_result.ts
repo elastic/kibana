@@ -7,14 +7,7 @@
 
 import { cutText } from '../../utils/string_utils';
 import { GROUNDING_BOUNDS } from './grounding_limits';
-import type {
-  GroundingOutcome,
-  LogSummary,
-  SampledRow,
-  SampledRows,
-  SeriesBucket,
-  SummaryOutcome,
-} from './types';
+import type { GroundingOutcome, LogSummary, SampledRow, SampledRows } from './types';
 
 const ELLIPSIS = '…';
 const { min_cell_chars: minCellChars, min_patterns_before_trimming_columns: minPatterns } =
@@ -54,22 +47,34 @@ const cutRow = ({ ref, row }: SampledRow, maxChars: number): SampledRow => ({
  * the serialized result fits `max_result_chars`. A single row that still does not fit has its
  * cells cut shorter. `truncated` says rows were left out.
  */
-export const fitSampleToBudget = ({ rows, truncated, ...metadata }: SampledRows): SampledRows => {
+export const fitSampleToBudget = (
+  { rows, truncated, ...metadata }: SampledRows,
+  preferredMinimumRows = 1
+): SampledRows => {
   let cutRows = rows
     .slice(0, GROUNDING_BOUNDS.max_sample_rows)
     .map((row) => cutRow(row, GROUNDING_BOUNDS.max_cell_chars));
+  let meta = metadata;
   // The envelope the tool adds around the rows counts too.
-  const base = {
-    status: 'found',
-    partial: true,
-    truncated: false,
-    ...metadata,
-  };
   const fits = (kept: number): boolean =>
-    sizeOf({ ...base, rows: cutRows.slice(0, kept) }) <= GROUNDING_BOUNDS.max_result_chars;
+    sizeOf({
+      status: 'found',
+      partial: true,
+      truncated: false,
+      ...meta,
+      rows: cutRows.slice(0, kept),
+    }) <= GROUNDING_BOUNDS.max_result_chars;
 
+  // Keep the query only if the preferred rows still fit; mark the omission.
+  const preferredRows = Math.min(preferredMinimumRows, cutRows.length);
+  for (const key of ['oldest_query', 'query'] as const) {
+    if (fits(preferredRows)) break;
+    if (meta[key] === undefined) continue;
+    const { [key]: _omitted, ...rest } = meta;
+    meta = { ...rest, queries_omitted: true };
+  }
   let kept = cutRows.length;
-  while (kept > 1 && !fits(kept)) {
+  while (kept > preferredMinimumRows && !fits(kept)) {
     kept -= 1;
   }
   let cellChars: number = GROUNDING_BOUNDS.max_cell_chars;
@@ -77,34 +82,14 @@ export const fitSampleToBudget = ({ rows, truncated, ...metadata }: SampledRows)
     cellChars = Math.max(minCellChars, Math.floor(cellChars / 2));
     cutRows = cutRows.map((row) => cutRow(row, cellChars));
   }
+  // Last resort: fewer than the preferred rows.
+  while (kept > 1 && !fits(kept)) {
+    kept -= 1;
+  }
   return {
     rows: cutRows.slice(0, kept),
     truncated: truncated || kept < rows.length,
-    ...metadata,
-  };
-};
-
-/**
- * Cuts the series of a summary outcome that has no summary to cut (an empty window, a failed
- * read): buckets go oldest first until the result fits, and the digest always stays. Without it,
- * a long series would turn the outcome into a bare budget error, which loses the digest.
- */
-export const fitOutcomeSeriesToBudget = (outcome: SummaryOutcome): SummaryOutcome => {
-  if (!('series' in outcome) || outcome.series === undefined) return outcome;
-  const { series } = outcome;
-  const fitsWith = (buckets: SeriesBucket[]): boolean =>
-    sizeOf({ ...outcome, series: { ...series, buckets } }) <= GROUNDING_BOUNDS.max_result_chars;
-  let buckets = series.buckets;
-  while (buckets.length > 0 && !fitsWith(buckets)) {
-    buckets = buckets.slice(0, -1);
-  }
-  return {
-    ...outcome,
-    series: {
-      ...series,
-      buckets,
-      buckets_omitted: series.buckets_omitted + series.buckets.length - buckets.length,
-    },
+    ...meta,
   };
 };
 
@@ -113,14 +98,13 @@ const withinBudget = (summary: LogSummary): boolean =>
 
 /**
  * Cuts a summary to `max_result_chars`: patterns beyond the top ten, then pattern and example text
- * cut short, then series buckets (newest kept), then patterns beyond the top three, then the
- * examples' context when column names alone cannot make room, then column names (the last groups
- * first), then the rest of the patterns but one, recording the patterns, buckets and names left
- * out. The counts, the span and the series digest always stay.
+ * cut short, then the query of a reach read (`queries_omitted` marks it), then patterns beyond the
+ * top three, then example context, then column names (last groups first), then all patterns but
+ * one. The counts, the span and the series digest stay.
  */
 export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
   const topPatterns = summary.patterns.slice(0, GROUNDING_BOUNDS.max_patterns);
-  const fitted: LogSummary = {
+  let fitted: LogSummary = {
     ...summary,
     patterns: topPatterns.map(({ example, ...pattern }) => ({
       ...pattern,
@@ -140,17 +124,9 @@ export const fitSummaryToBudget = (summary: LogSummary): LogSummary => {
       : {}),
   };
 
-  const { series } = fitted;
-  if (series) {
-    let buckets = series.buckets;
-    while (buckets.length > 0 && !withinBudget({ ...fitted, series: { ...series, buckets } })) {
-      buckets = buckets.slice(0, -1);
-    }
-    fitted.series = {
-      ...series,
-      buckets,
-      buckets_omitted: series.buckets_omitted + series.buckets.length - buckets.length,
-    };
+  if (fitted.reach_population && fitted.query !== undefined && !withinBudget(fitted)) {
+    const { query: _omitted, ...withoutQuery } = fitted;
+    fitted = { ...withoutQuery, queries_omitted: true };
   }
 
   // Column names are what a follow-up sample picks its fields from, so patterns past the top few
