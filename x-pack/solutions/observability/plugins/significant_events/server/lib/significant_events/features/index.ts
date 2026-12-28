@@ -29,7 +29,7 @@ export {
   MAX_INFERENCE_FIELD_NAME_LENGTH,
   compactInferenceDocuments,
 } from '@kbn/nightshift-ai';
-export { prepareInferredSampling } from './prepare_inferred_sampling';
+export { MAX_SAMPLING_HISTORY, prepareInferredSampling } from './prepare_inferred_sampling';
 export { MAX_ENTITY_FILTERS } from './get_entity_filters';
 export type { PrepareInferredSamplingResult } from './prepare_inferred_sampling';
 

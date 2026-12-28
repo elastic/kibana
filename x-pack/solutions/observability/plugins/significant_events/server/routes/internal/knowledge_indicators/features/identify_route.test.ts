@@ -42,6 +42,7 @@ jest.mock('@kbn/streams-schema', () => ({
 
 jest.mock('../../../../lib/significant_events/features', () => ({
   MS_PER_DAY: 86_400_000,
+  MAX_SAMPLING_HISTORY: 1000,
   MAX_ENTITY_FILTERS: jest.requireActual(
     '../../../../lib/significant_events/features/get_entity_filters'
   ).MAX_ENTITY_FILTERS,
@@ -266,6 +267,14 @@ describe('feature identification route schemas', () => {
     };
 
     expect(prepareRoute.params.safeParse(prepareParams).success).toBe(true);
+    const withHistory = (docIds: string[], patternIds: string[]) =>
+      prepareRoute.params.safeParse({
+        ...prepareParams,
+        body: { ...prepareParams.body, history: { docIds, patternIds } },
+      }).success;
+    expect(withHistory(['doc'], ['a'.repeat(40)])).toBe(true);
+    expect(withHistory(Array(1001).fill('doc'), [])).toBe(false);
+    expect(withHistory([], ['invalid'])).toBe(false);
     expect(
       prepareRoute.params.safeParse({
         ...prepareParams,

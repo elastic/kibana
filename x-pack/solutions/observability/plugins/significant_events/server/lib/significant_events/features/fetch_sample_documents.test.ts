@@ -419,7 +419,9 @@ describe('fetchSampleDocuments', () => {
       index: 'logs.test-default',
       start: 100,
       end: 200,
-      size: 6,
+      size: 2,
+      backfillSize: 4,
+      entityFields: [],
       iteration: 1,
       logger,
       signal: expect.any(AbortSignal),
@@ -443,6 +445,32 @@ describe('fetchSampleDocuments', () => {
     expect(getEsqlColumnSchemaMock).toHaveBeenCalledWith(
       expect.objectContaining({ fields: ['@timestamp', 'service.name'] })
     );
+  });
+
+  it('skips previously sampled documents across arms', async () => {
+    getSampleDocumentsEsqlMock.mockResolvedValue({
+      hits: [createHit('previous'), createHit('random')],
+      total: 2,
+    });
+    getDiverseSampleDocumentsMock.mockResolvedValue({
+      hits: [createHit('previous'), createHit('diverse')],
+    });
+    const result = await fetchSampleDocuments({
+      esClient: elasticsearchServiceMock.createElasticsearchClient(),
+      index: 'logs.test-default',
+      start: 100,
+      end: 200,
+      features: [],
+      logger,
+      size: 2,
+      entityFilteredRatio: 0,
+      diverseRatio: 0.5,
+      maxEntityFilters: 10,
+      samplingTimeoutMs: 30_000,
+      iteration: 2,
+      seenDocIds: ['previous'],
+    });
+    expect(result.documents.map(({ _id }) => _id)).toEqual(['diverse', 'random']);
   });
 
   it('excludes grouped values with NOT IN and joins slots with AND', async () => {
