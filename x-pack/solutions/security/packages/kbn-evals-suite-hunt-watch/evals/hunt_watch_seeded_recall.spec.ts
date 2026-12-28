@@ -101,8 +101,10 @@ const corpusGateWaitOneRuleInterval = async (
  * and M3 CleanValidity are CODE evaluators; no LLM judge is in the gate.
  *
  * The model under test drives the hunt: the `modelSettingsForHuntWatch` auto
- * fixture pins both alertzero inference tiers (Efficient and Frontier) to the
- * connector under test, so every model call in a hunt resolves to it. The Worker passes tier2_when='always' (HUNT_WORKER_DEFAULTS).
+ * fixture pins both alertzero inference tiers (Efficient and Frontier) and the
+ * Cyber domain models row to the connector under test, so every model call in a
+ * hunt resolves to it while "default AI connector only" is off. The Worker passes
+ * tier2_when='always' (HUNT_WORKER_DEFAULTS).
  *
  * INVALID cells: the experiment always has METRICS_EXAMPLE_COUNT examples, or
  * reports x phases when HUNT_WATCH_CHAINS limits the sweep to some chains. A

@@ -72,14 +72,6 @@
        {
         "type": "domain",
         "value": "malicious-c2.example.com"
-       },
-       {
-        "type": "hash",
-        "value": "d41d8cd98f00b204e9800998ecf8427e"
-       },
-       {
-        "type": "hash",
-        "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
        }
       ],
       "status": "environment_hits_found"
@@ -237,21 +229,13 @@
    "affected_users": 1
   },
   "has_confirmed_hit": true,
-  "searched_iocs": 3,
+  "searched_iocs": 1,
   "resolved_techniques": [],
   "searched_techniques": 0,
   "resolved_iocs": [
    {
     "type": "domain",
     "value": "malicious-c2.example.com"
-   },
-   {
-    "type": "hash",
-    "value": "d41d8cd98f00b204e9800998ecf8427e"
-   },
-   {
-    "type": "hash",
-    "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
   ],
   "status": "environment_hits_found"

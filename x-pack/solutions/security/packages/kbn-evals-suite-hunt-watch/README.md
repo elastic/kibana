@@ -250,6 +250,18 @@ Known limit: on a report that needs Tier 2, `generation_failed`, `execute_failed
 `query_ungrounded` on single behaviours are still scored.
 The sweep needs the eval runner's step-based Playwright deadline.
 
+Other known limits of the sweep:
+
+- Turn off the "default AI connector only" setting in the suite's space before a sweep. While it is on,
+  the hunt uses the default model instead of the pinned one, and the sweep does not check for it.
+- If Elasticsearch returns partial results, the hunt does not report it, so an untied match can look
+  smaller than it was.
+- If the run is killed, the pinned model settings stay in place and must be reset by hand.
+- The indicator reports use the hashes of an empty file, so real empty files on the stack can match them.
+- Indicator-report scores from before the hash indicators were searchable are not comparable with later
+  runs.
+- Cleanup deletes the ingested reports, but not the investigations and pending proposals they led to.
+
 A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
 `concurrency: 1` because the Worker's per-space
 `concurrency: { strategy: drop, max: 1 }` silently drops a trigger that races another sweep.

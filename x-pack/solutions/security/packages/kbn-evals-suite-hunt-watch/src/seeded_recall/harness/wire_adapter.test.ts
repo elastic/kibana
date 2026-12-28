@@ -223,9 +223,8 @@ describe('isCoordinatorResult', () => {
    * real wire shape: raw coordinator body, no kibana.request {data}/{body}
    * wrapper — isCoordinatorResult would drop a wrapped output and every cell
    * would score INVALID.
-   * `searched_iocs` and `resolved_iocs` are hand-edited to add the report's two
-   * hash indicators, which were not searched when it was captured. The narrative
-   * is left as captured.
+   * Captured before the report's two hash indicators were searchable, so it
+   * lists only the domain.
    */
   const captured = JSON.parse(
     readFileSync(resolve(__dirname, '__fixtures__/coordinator_output.captured.json'), 'utf8')
