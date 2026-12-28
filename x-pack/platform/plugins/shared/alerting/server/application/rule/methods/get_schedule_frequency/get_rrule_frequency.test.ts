@@ -65,6 +65,11 @@ const mockRrules: Array<[string, Rrule, number]> = [
     (11.25 + 11) / 12 / MINUTES_PER_MONTH,
   ],
   [
+    'every 12 months on the 31st, which may only visit months with 31 days',
+    mockRrule({ freq: Frequency.MONTHLY, interval: 12, bymonthday: [31] }),
+    1 / (12 * MINUTES_PER_MONTH),
+  ],
+  [
     'monthly on the first monday',
     mockRrule({ freq: Frequency.MONTHLY, byweekday: ['+1MO'] }),
     1 / MINUTES_PER_MONTH,

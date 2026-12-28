@@ -28,11 +28,17 @@ const getMonthsWithDay = (day: number) => {
   return 12;
 };
 
-// Average number of days per month a bymonthday list runs on
-const getMonthDaysPerMonth = (bymonthday?: number[]) =>
-  bymonthday?.length
-    ? [...new Set(bymonthday)].reduce((total, day) => total + getMonthsWithDay(day) / 12, 0)
-    : 1;
+// Average number of days per month a bymonthday list runs on. With an interval over 1 the rule
+// only visits some months, which may all have the day, so every day counts as a full one.
+const getMonthDaysPerMonth = (interval: number, bymonthday?: number[]) => {
+  if (!bymonthday?.length) {
+    return 1;
+  }
+  const days = [...new Set(bymonthday)];
+  return interval === 1
+    ? days.reduce((total, day) => total + getMonthsWithDay(day) / 12, 0)
+    : days.length;
+};
 
 const getRunsPerDay = ({ byhour, byminute }: { byhour?: number[]; byminute?: number[] }) => {
   // Without byhour, a byminute repeats in every hour of the day
@@ -71,7 +77,10 @@ export const getRruleFrequency = (rrule: Rrule): number => {
       if (weekdays.length) {
         return runsPerWeek(new Set(weekdays).size);
       }
-      return (getMonthDaysPerMonth(rrule.bymonthday) * runsPerDay) / (MINUTES_PER_MONTH * interval);
+      return (
+        (getMonthDaysPerMonth(interval, rrule.bymonthday) * runsPerDay) /
+        (MINUTES_PER_MONTH * interval)
+      );
     default:
       return 0;
   }
