@@ -156,10 +156,10 @@ const singleEdge = {
 } as ServiceMapEdge;
 
 function renderFlyout(edge: ServiceMapEdge) {
-  return render(
+  const element = (nextEdge: ServiceMapEdge) => (
     <I18nProvider>
       <ServiceGroupEdgeFlyout
-        edge={edge}
+        edge={nextEdge}
         deps={deps}
         environment="production"
         rangeFrom="now-1h"
@@ -168,6 +168,8 @@ function renderFlyout(edge: ServiceMapEdge) {
       />
     </I18nProvider>
   );
+  const view = render(element(edge));
+  return { ...view, rerender: (nextEdge: ServiceMapEdge) => view.rerender(element(nextEdge)) };
 }
 
 describe('ServiceGroupEdgeFlyout', () => {
@@ -180,7 +182,7 @@ describe('ServiceGroupEdgeFlyout', () => {
   });
 
   it('lists pairs alphabetically and opens the member flyout as the child of the group', () => {
-    renderFlyout(bidirectionalEdge);
+    const { rerender } = renderFlyout(bidirectionalEdge);
 
     const links = screen.getAllByTestId('serviceGroupEdgeConnection');
     expect(links.map((link) => link.textContent)).toEqual(['cart → ledger', 'checkout → billing']);
@@ -193,6 +195,19 @@ describe('ServiceGroupEdgeFlyout', () => {
     expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('cart → ledger');
     expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent('cart');
     expect(screen.getByTestId('serviceGroupEdgeFlyout')).toBeInTheDocument();
+
+    rerender({
+      ...bidirectionalEdge,
+      data: {
+        ...bidirectionalEdge.data,
+        serviceGroupConnections: bidirectionalEdge.data?.serviceGroupConnections?.filter(
+          (connection) => connection.source !== 'cart'
+        ),
+      },
+    } as ServiceMapEdge);
+
+    expect(screen.queryByTestId('requestFlyoutLevel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'cart → ledger' })).not.toBeInTheDocument();
   });
 
   it('opens on the reverse direction when only that direction lists connections', () => {

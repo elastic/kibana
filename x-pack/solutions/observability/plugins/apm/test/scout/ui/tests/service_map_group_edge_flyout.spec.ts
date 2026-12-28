@@ -22,6 +22,9 @@ import {
 import { enableServiceMapGrouping, removeServiceMapGroupingOverride } from '../../shared';
 import { test } from '../fixtures';
 
+/** This run's services. The API suite ingests the same scenario under `grouping-` and leaves it. */
+const SERVICE_NAME_PREFIX = 'ui-group-edge-';
+
 test.describe(
   'Service map - group edge flyout',
   { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
@@ -32,6 +35,7 @@ test.describe(
         serviceMapGrouping({
           from: new Date(SERVICE_MAP_GROUPING_START_DATE).getTime(),
           to: new Date(SERVICE_MAP_GROUPING_END_DATE).getTime(),
+          serviceNamePrefix: SERVICE_NAME_PREFIX,
         })
       );
     });
@@ -53,7 +57,7 @@ test.describe(
       try {
         await esClient.deleteByQuery({
           index: 'traces-apm*,metrics-apm*,logs-apm*',
-          query: { prefix: { 'service.name': 'grouping-' } },
+          query: { prefix: { 'service.name': SERVICE_NAME_PREFIX } },
           refresh: true,
           conflicts: 'proceed',
         });

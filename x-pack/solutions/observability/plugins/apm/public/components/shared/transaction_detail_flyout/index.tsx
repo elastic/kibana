@@ -12,6 +12,10 @@ import { i18n } from '@kbn/i18n';
 import React, { useCallback, useMemo, useState } from 'react';
 import { TraceWaterfallFlyout } from '../../app/transaction_details/waterfall_with_summary/trace_waterfall_flyout';
 import { useResolvedApmIndices } from '../../../hooks/use_apm_indices';
+import {
+  flyoutSizeForSession,
+  SERVICE_MAP_FLYOUT_MIN_WIDTH,
+} from '../request_flyout/main_flyout_size';
 import { TRANSACTION_DETAIL_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
 import { useTransactionDetailFlyoutHeader } from './header';
 import { useTransactionDetailFlyoutFooterMenu } from './footer';
@@ -65,13 +69,16 @@ function TransactionDetailFlyoutContent({
 }: TransactionDetailFlyoutContentProps) {
   const { titleNode, titleText, metaBlocks, badges } = useTransactionDetailFlyoutHeader();
   const { panels, isLoading, hasActions } = useTransactionDetailFlyoutFooterMenu();
+  const size = flyoutSizeForSession(session);
 
   return (
     <FlyoutTemplate
       data-test-subj="transactionDetailFlyout"
       onClose={onClose}
       ownFocus={false}
-      size="fill"
+      size={size}
+      // Pixel-locked width: it re-clamps under a nested session="start".
+      minWidth={size === 'm' ? SERVICE_MAP_FLYOUT_MIN_WIDTH : undefined}
       session={session}
       historyKey={historyKey}
     >

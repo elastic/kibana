@@ -355,12 +355,23 @@ describe('ServiceMapGraph request flyout selection', () => {
         ],
       },
     } as ServiceMapEdge;
-    render(<ServiceMapGraph {...defaultProps} edges={[groupEdge]} />);
+    const { rerender } = render(<ServiceMapGraph {...defaultProps} edges={[groupEdge]} />);
 
     fireEvent.click(screen.getByTestId('serviceMapEdge-opbeans-java~postgresql'));
 
     expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent('shop → postgresql');
     expect(screen.queryByTestId('requestFlyoutMock')).not.toBeInTheDocument();
+
+    rerender(
+      <ServiceMapGraph
+        {...defaultProps}
+        edges={[{ ...groupEdge, data: { ...groupEdge.data, sourceLabel: 'catalog' } }]}
+      />
+    );
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent(
+      'catalog → postgresql'
+    );
   });
 
   it('does not keep an edge selected when it cannot open a flyout', () => {

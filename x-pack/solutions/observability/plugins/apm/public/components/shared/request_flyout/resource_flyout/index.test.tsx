@@ -35,7 +35,7 @@ describe('RequestFlyoutResourceFlyout', () => {
 
     expect(screen.getByTestId('requestFlyoutResourceFlyout')).toBeInTheDocument();
     expect(mockLevel).toHaveBeenCalledWith(
-      expect.objectContaining({ session: 'inherit', childSession: 'start' })
+      expect.objectContaining({ session: 'inherit', childSession: 'start', size: 'fill' })
     );
   });
 
@@ -50,7 +50,7 @@ describe('RequestFlyoutResourceFlyout', () => {
     );
 
     expect(mockLevel).toHaveBeenCalledWith(
-      expect.objectContaining({ session: 'start', childSession: 'inherit' })
+      expect.objectContaining({ session: 'start', childSession: 'inherit', size: 'm' })
     );
   });
 });

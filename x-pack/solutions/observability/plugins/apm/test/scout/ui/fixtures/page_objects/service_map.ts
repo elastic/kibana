@@ -301,12 +301,13 @@ export class ServiceMapPage {
         if (edgeSubj.includes('~>')) {
           continue;
         }
-        await edge.evaluate((pathElement) => {
-          pathElement
-            .closest('.react-flow__edge')
-            ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-        });
+        // Force the click: a bezier's box center is often off the stroke, as in `clickEdge`.
+        const edgeId = edgeSubj.slice('serviceMapEdge-'.length);
+        const hitTarget = this.serviceMapGraph.getByTestId(
+          `serviceMapEdgeInteraction-${edgeId}-hit`
+        );
         try {
+          await hitTarget.click({ force: true, timeout: 3000 });
           await this.serviceGroupEdgeFlyout.waitFor({ state: 'visible', timeout: 3000 });
           return groupLabel;
         } catch {

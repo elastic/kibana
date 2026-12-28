@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { flyoutSizeForSession } from '../main_flyout_size';
 import { RequestFlyoutLevel } from '../request_flyout_level';
 import { RequestFlyoutContextProvider, useRequestFlyoutContext } from '../request_flyout_context';
 import type { RequestFlyoutChildSession, RequestFlyoutConnection } from '../types';
@@ -56,7 +57,8 @@ export function RequestFlyoutResourceFlyout({
         title={title}
         onClose={onClose}
         session={session}
-        size="fill"
+        // A new session is its own main: match the first flyout. `fill` there covers the viewport.
+        size={flyoutSizeForSession(session)}
         // A session holds one main flyout and one child. When this flyout inherited the parent's
         // child slot, its own children start a session. When it started a session, they inherit it.
         childSession={session === 'inherit' ? 'start' : 'inherit'}

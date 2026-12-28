@@ -17,6 +17,7 @@ import { TimeRangeMetadataContextProvider } from '../../../context/time_range_me
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { useServiceMapEdgeFlyoutProps } from '../../app/service_map/use_service_map_edge_flyout_props';
 import { REQUEST_FLYOUT_EBT_ACTIONS, REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
+import { SERVICE_MAP_FLYOUT_MIN_WIDTH } from './main_flyout_size';
 import { ExpandableNameCell } from './expandable_name_cell';
 import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { RequestFlyoutLevel } from './request_flyout_level';
@@ -65,7 +66,17 @@ export function ServiceGroupEdgeFlyout({
     () => forward.connections.length === 0 && (backward?.connections.length ?? 0) > 0
   );
   const [selected, setSelected] = useState<ServiceGroupConnection | null>(null);
-  const active = reversed && backward ? backward : forward;
+  // A refresh can drop the reverse direction or the open pair. Ignore that state for this render
+  // instead of writing it back, which would render the flyout again.
+  const showingReverse = Boolean(reversed && backward);
+  const active = showingReverse && backward ? backward : forward;
+  const openConnection =
+    selected &&
+    active.connections.some(
+      (connection) => connection.source === selected.source && connection.target === selected.target
+    )
+      ? selected
+      : null;
   const connections = useMemo(
     () =>
       [...active.connections].sort(
@@ -75,19 +86,19 @@ export function ServiceGroupEdgeFlyout({
     [active.connections]
   );
   const selectedEdge = useMemo((): ServiceMapEdge | null => {
-    if (!selected) {
+    if (!openConnection) {
       return null;
     }
     return {
-      id: getEdgeId(selected.source, selected.target),
-      source: selected.source,
-      target: selected.target,
+      id: getEdgeId(openConnection.source, openConnection.target),
+      source: openConnection.source,
+      target: openConnection.target,
       type: 'default',
       style: DEFAULT_EDGE_STYLE,
       markerEnd: createEdgeMarker(),
-      data: { isBidirectional: false, ...selected },
+      data: { isBidirectional: false, ...openConnection },
     };
-  }, [selected]);
+  }, [openConnection]);
   const { connection: flyoutConnection } = useServiceMapEdgeFlyoutProps({
     selectedEdgeForFlyout: selectedEdge,
   });
@@ -104,7 +115,7 @@ export function ServiceGroupEdgeFlyout({
   );
   const historyKey = useMemo(() => Symbol('apmServiceGroupEdgeFlyout'), []);
   const title = `${active.sourceLabel} → ${active.targetLabel}`;
-  const otherDirection = backward && (reversed ? forward : backward);
+  const otherDirection = backward && (showingReverse ? forward : backward);
   const directionLabel = otherDirection
     ? i18n.translate('xpack.apm.requestFlyout.switchDirectionAriaLabel', {
         defaultMessage: 'Switch to {source} → {target}',
@@ -112,7 +123,7 @@ export function ServiceGroupEdgeFlyout({
       })
     : undefined;
   const isSelected = (connection: ServiceGroupConnection) =>
-    selected?.source === connection.source && selected?.target === connection.target;
+    openConnection?.source === connection.source && openConnection?.target === connection.target;
 
   return (
     <TimeRangeMetadataContextProvider
@@ -127,7 +138,7 @@ export function ServiceGroupEdgeFlyout({
         onClose={onClose}
         ownFocus={false}
         size="m"
-        minWidth={660}
+        minWidth={SERVICE_MAP_FLYOUT_MIN_WIDTH}
         session="start"
         historyKey={historyKey}
         flyoutMenuProps={
@@ -183,9 +194,9 @@ export function ServiceGroupEdgeFlyout({
           )}
         </FlyoutTemplate.Body>
       </FlyoutTemplate>
-      {selected && flyoutConnection && (
+      {openConnection && flyoutConnection && (
         <RequestFlyoutContextProvider
-          key={getEdgeId(selected.source, selected.target)}
+          key={getEdgeId(openConnection.source, openConnection.target)}
           value={childContext}
         >
           <RequestFlyoutLevel

@@ -30,6 +30,7 @@ import { RequestFlyoutApmErrorGroupFlyout } from '../apm_error_group_flyout';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from '../ebt_constants';
 import { usePopoverFetchOptions } from '../../../app/service_map/popover/popover_fetch_options_context';
 import { ExpandableNameCell } from '../expandable_name_cell';
+import { SERVICE_MAP_FLYOUT_MIN_WIDTH } from '../main_flyout_size';
 import { useRequestFlyoutContext } from '../request_flyout_context';
 import { useTablePagination } from '../use_table_pagination';
 import { groupLogErrors, type LogErrorGroup } from './group_log_errors';
@@ -221,6 +222,7 @@ export function RequestFlyoutErrorsFlyout({ bucket, historyKey, onClose }: Props
         // Not `fill`: EUI rejects a `fill` child (an APM error group or a document) under a `fill`
         // parent.
         size="m"
+        minWidth={SERVICE_MAP_FLYOUT_MIN_WIDTH}
         // A session of its own: this flyout opens a child, and EUI allows only one main and one
         // child flyout per session, so it cannot be a child itself.
         session="start"

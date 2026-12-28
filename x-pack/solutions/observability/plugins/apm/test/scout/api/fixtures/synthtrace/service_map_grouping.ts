@@ -111,16 +111,25 @@ const environmentsOf = (service: string): readonly string[] =>
 export function serviceMapGrouping({
   from,
   to,
+  serviceNamePrefix = '',
 }: {
   from: number;
   to: number;
+  /**
+   * Prefixed onto every `service.name`, and onto destination hosts so calls still resolve to
+   * these services. Empty for the shared API fixture.
+   */
+  serviceNamePrefix?: string;
 }): SynthtraceGenerator<ApmFields> {
+  const serviceName = (name: string) => `${serviceNamePrefix}${name}`;
   const runs = SERVICE_MAP_GROUPING_SERVICES.flatMap((name) =>
     environmentsOf(name).map((environment) => ({ name, environment }))
   );
   const instances = new Map(
     runs.map(({ name, environment }) => {
-      const created = apm.service({ name, environment, agentName: 'java' }).instance(`${name}-1`);
+      const created = apm
+        .service({ name: serviceName(name), environment, agentName: 'java' })
+        .instance(`${name}-1`);
       const namespace = NAMESPACES.get(name);
       const kubernetesNamespace = KUBERNETES_NAMESPACES.get(name);
       const inEnvironment = (value: string) => getServiceMapGroupingNamespace(value, environment);
@@ -138,7 +147,7 @@ export function serviceMapGrouping({
   const blankInstances = BLANK_NAMESPACES.map((blank, index) =>
     apm
       .service({
-        name: SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE,
+        name: serviceName(SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE),
         environment: SERVICE_MAP_GROUPING_ENVIRONMENT,
         agentName: 'java',
       })
@@ -172,7 +181,7 @@ export function serviceMapGrouping({
                 .span(
                   httpExitSpan({
                     spanName: `GET ${callee}`,
-                    destinationUrl: `http://${callee}:8080`,
+                    destinationUrl: `http://${serviceName(callee)}:8080`,
                   })
                 )
                 .timestamp(timestamp + 10)

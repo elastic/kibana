@@ -10,6 +10,7 @@ import { FlyoutTemplate, type FlyoutTemplateProps } from '@kbn/flyout-template';
 import React, { type ReactNode } from 'react';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
 import { ACTIONS_BUTTON_LABEL, useRequestFlyoutFooterMenu } from './footer';
+import { SERVICE_MAP_FLYOUT_MIN_WIDTH } from './main_flyout_size';
 import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { renderRequestFlyoutChild } from './render_request_flyout_child';
 import { RequestFlyoutChildProvider } from './request_flyout_child';
@@ -70,7 +71,7 @@ export function RequestFlyoutLevel({
         ownFocus={false}
         size={size}
         // Pixel-locked width: it re-clamps under a nested session="start".
-        minWidth={size === 'm' ? 660 : undefined}
+        minWidth={size === 'm' ? SERVICE_MAP_FLYOUT_MIN_WIDTH : undefined}
         session={session}
         historyKey={historyKey}
         flyoutMenuProps={flyoutMenuProps}

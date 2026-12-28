@@ -135,6 +135,21 @@ const edgeTypes: EdgeTypes = {
   default: ServiceMapEdge,
 };
 
+/**
+ * The edge the open flyout shows. A refresh keeps the selection id and replaces the click-time
+ * edge; an empty map, such as while it reloads, keeps the edge that was open.
+ */
+function edgeForOpenFlyout(
+  selected: ServiceMapEdgeType | null,
+  edges: ServiceMapEdgeType[],
+  nodes: ServiceMapNode[]
+): ServiceMapEdgeType | null {
+  if (!selected) {
+    return null;
+  }
+  return edges.find((edge) => edge.id === selected.id) ?? (nodes.length === 0 ? selected : null);
+}
+
 interface GraphProps {
   height: number | string;
   nodes: ServiceMapNode[];
@@ -254,8 +269,6 @@ function GraphInner({
   const [selectedEdgeForFlyout, setSelectedEdgeForFlyout] = useState<ServiceMapEdgeType | null>(
     null
   );
-  const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
-    useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
   const serviceMapId = useGeneratedHtmlId({ prefix: 'serviceMap' });
   const mapRegionRef = useRef<HTMLDivElement | null>(null);
 
@@ -418,6 +431,9 @@ function GraphInner({
     mapOrientation,
     onDagreLayoutFailure,
   });
+  const openEdge = edgeForOpenFlyout(selectedEdgeForFlyout, edgesAfterFilters, nodesAfterFilters);
+  const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
+    useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout: openEdge });
 
   const highlightedNodeIds = useMemo(() => {
     if (!highlightedServiceNames?.length) {
@@ -646,14 +662,10 @@ function GraphInner({
   // An edge that cannot open a flyout is not left selected. A group edge opens its own flyout
   // even when the merged edge has no single connection.
   useEffect(() => {
-    if (
-      selectedEdgeForFlyout &&
-      !edgeFlyoutConnection &&
-      !isServiceGroupFlyoutEdge(selectedEdgeForFlyout)
-    ) {
+    if (openEdge && !edgeFlyoutConnection && !isServiceGroupFlyoutEdge(openEdge)) {
       handlePopoverClose();
     }
-  }, [selectedEdgeForFlyout, edgeFlyoutConnection, handlePopoverClose]);
+  }, [openEdge, edgeFlyoutConnection, handlePopoverClose]);
 
   // Close the edge flyout when the source or the target of its edge is filtered out, or the edge is
   // gone, such as a call inside a group that was closed. Not while the map is empty, e.g. when it
@@ -1202,10 +1214,10 @@ function GraphInner({
                 onClose={handlePopoverClose}
               />
             )}
-            {selectedEdgeForFlyout && isServiceGroupFlyoutEdge(selectedEdgeForFlyout) ? (
+            {openEdge && isServiceGroupFlyoutEdge(openEdge) ? (
               <ServiceGroupEdgeFlyout
-                key={selectedEdgeForFlyout.id}
-                edge={selectedEdgeForFlyout}
+                key={openEdge.id}
+                edge={openEdge}
                 deps={requestFlyoutDeps}
                 environment={environment}
                 rangeFrom={rangeFrom ?? start}
@@ -1215,7 +1227,7 @@ function GraphInner({
             ) : (
               edgeFlyoutConnection && (
                 <RequestFlyout
-                  key={selectedEdgeForFlyout?.id}
+                  key={openEdge?.id}
                   deps={requestFlyoutDeps}
                   connection={edgeFlyoutConnection}
                   reverseConnection={edgeFlyoutReverseConnection}
