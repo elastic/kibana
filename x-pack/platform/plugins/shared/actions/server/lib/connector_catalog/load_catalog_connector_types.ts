@@ -11,7 +11,7 @@ import type { CatalogIconStore } from './catalog_icon_store';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
-import { parseManifestIcon } from './parse_catalog_manifest';
+import { parseSha256 } from './parse_catalog_manifest';
 import type {
   CatalogActionType,
   CatalogDefinitionRef,
@@ -43,9 +43,10 @@ const parseIconHashes = (typeMetadata: unknown): Map<string, string> => {
     return hashes;
   }
   for (const [id, metadata] of Object.entries(typeMetadata)) {
-    const icon = parseManifestIcon(metadata);
-    if (icon) {
-      hashes.set(id, icon.sha256);
+    const icon = isRecord(metadata) ? metadata.icon : undefined;
+    const sha256 = isRecord(icon) ? parseSha256(icon.contentHash) : undefined;
+    if (sha256) {
+      hashes.set(id, sha256);
     }
   }
   return hashes;

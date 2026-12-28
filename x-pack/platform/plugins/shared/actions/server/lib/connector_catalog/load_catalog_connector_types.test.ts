@@ -760,6 +760,27 @@ describe('loadCatalogConnectorTypes', () => {
       expect(iconStore.get('.declarative-b')?.toString()).toBe('<svg id="b"/>');
     });
 
+    it('loads an icon without a source path using its normalized hash', async () => {
+      const sha256 = iconHash('a');
+      const storage = createStorage({
+        manifest: {
+          raw: JSON.stringify({
+            connectors: refs,
+            typeMetadata: {
+              '.declarative-a': { icon: { contentHash: `sha256:${sha256.toUpperCase()}` } },
+            },
+          }),
+        },
+        definitions,
+        assets: [createAsset(sha256)],
+      });
+
+      await load(storage);
+
+      expect(storage.getAssets).toHaveBeenCalledWith([sha256], expect.anything());
+      expect(iconStore.get('.declarative-a')?.toString()).toBe(SVG);
+    });
+
     it('reads a shared asset once', async () => {
       const storage = createStorage({
         manifest: createManifest(refs, {
