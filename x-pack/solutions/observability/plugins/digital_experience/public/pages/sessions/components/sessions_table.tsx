@@ -48,6 +48,7 @@ import { ColumnSelector } from '../../../components/column_selector';
 import { locationOf, shortSessionId } from '../../../utils/describe_session';
 import { formatStartTime } from '../../../utils/format_start_time';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
+import { shouldSkipRowClick } from '../../../utils/should_skip_row_click';
 import type { SessionDetailFocus } from '../../../utils/session_detail_focus';
 import { ReplayDurationButton } from './replay_duration_button';
 import type { SessionsListState } from '../hooks/use_sessions_list_query';
@@ -358,11 +359,6 @@ function SessionIdCopy({ sessionId }: { sessionId: string }) {
     </EuiFlexGroup>
   );
 }
-
-/** Whether a click on a row went to a link, button or field in it, which keeps the row shut. */
-export const shouldSkipRowClick = (event: MouseEvent<Element>): boolean =>
-  event.target instanceof Element &&
-  event.target.closest('a, button, input, [role="button"]') !== null;
 
 const sessionRowId = ({ sessionId }: SessionSummary) => `session-${sessionId}`;
 

@@ -179,7 +179,7 @@ function getMatcher(name: string, position: 'start' | 'end' | 'middle' | 'multip
     // make sure to remove the * at the beginning of the name if present
     const safeName = name.startsWith('*') ? name.slice(1) : name;
     // replace 2 ore more consecutive wildcards with a single one
-    const setOfChars = safeName.replace(/\*{2+}/g, '*').split('*');
+    const setOfChars = safeName.replace(/\*{2,}/g, '*').split('*');
     return (resource: string) => {
       let index = -1;
       return setOfChars.every((char) => {
