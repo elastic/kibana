@@ -127,7 +127,13 @@ export async function handlePostExecutionLoop({
     finalExecution.status === ExecutionStatus.WAITING_FOR_INPUT &&
     finalExecution.cancelRequested
   ) {
-    await workflowTaskManager?.runExistingResumeTask(workflowRunId);
+    await workflowTaskManager?.runExistingResumeTask(workflowRunId).catch((err) => {
+      logger.warn(
+        `Failed to wake workflow ${workflowRunId} for cancellation: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    });
   }
 
   if (isTerminalStatus(finalExecution.status) && workflowTaskManager) {

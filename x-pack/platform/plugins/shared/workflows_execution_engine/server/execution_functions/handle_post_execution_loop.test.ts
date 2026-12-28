@@ -106,6 +106,15 @@ describe('handlePostExecutionLoop', () => {
     expect(workflowTaskManager.runExistingResumeTask).toHaveBeenCalledWith(workflowRunId);
   });
 
+  it('logs a warning if waking the cancelled run fails', async () => {
+    mockExecution({ status: ExecutionStatus.WAITING_FOR_INPUT, cancelRequested: true });
+    workflowTaskManager.runExistingResumeTask.mockRejectedValue(new Error('TM unavailable'));
+
+    await expect(run()).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('TM unavailable'));
+  });
+
   it('removes tasks once pending identity-failure cleanup is cleared', async () => {
     mockExecution({
       status: ExecutionStatus.FAILED,
