@@ -3,5 +3,13 @@
   "servers": [
     { "id": "api", "url": "https://api.rootly.com/v1", "purpose": "api" },
     { "id": "webhooks", "url": "https://webhooks.rootly.com/webhooks/incoming/kibana_webhooks", "purpose": "api", "sandbox": false }
-  ]
+  ],
+  "source": {
+    "url": "https://rootly-heroku.s3.amazonaws.com/swagger/v1/swagger.json",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": ["webhooks.rootly.com"],
+      "reason": "The incoming webhook host is not part of the REST API OpenAPI document."
+    }
+  }
 }

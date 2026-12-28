@@ -12,5 +12,13 @@
       "pattern": "*.zoom.us",
       "reason": "downloadRecordingFile fetches the download_url of a recording file, on zoom.us or a subdomain."
     }
-  ]
+  ],
+  "source": {
+    "url": "https://developers.zoom.us/api/zoap/meetings/methods",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": ["zoom.us"],
+      "reason": "The OAuth authorize and token endpoints are on zoom.us; the OpenAPI document lists only the API host."
+    }
+  }
 }

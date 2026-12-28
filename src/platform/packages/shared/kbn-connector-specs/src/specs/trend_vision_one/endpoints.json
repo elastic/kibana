@@ -13,5 +13,14 @@
     { "id": "za", "url": "https://api.za.xdr.trendmicro.com", "purpose": "api", "sandbox": false },
     { "id": "id", "url": "https://api.id.xdr.trendmicro.com", "purpose": "api", "sandbox": false }
   ],
-  "fromConfig": [{ "field": "apiUrl", "in": "config", "kind": "url", "purpose": "api" }]
+  "fromConfig": [{ "field": "apiUrl", "in": "config", "kind": "url", "purpose": "api" }],
+  "source": { "url": "https://automation.trendmicro.com/sp-api-open-v3.0.json", "extractor": "openapi-servers" },
+  "source": {
+    "url": "https://automation.trendmicro.com/sp-api-open-v3.0.json",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": ["api.za.xdr.trendmicro.com", "api.id.xdr.trendmicro.com"],
+      "reason": "South Africa and Indonesia are Vision One regions whose API hosts answer, but the OpenAPI document lists only nine regions."
+    }
+  }
 }

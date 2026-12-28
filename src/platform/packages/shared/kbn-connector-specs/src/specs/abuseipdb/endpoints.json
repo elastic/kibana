@@ -2,5 +2,9 @@
   "$schema": "../../endpoints/endpoints.schema.json",
   "servers": [
     { "id": "api", "url": "https://api.abuseipdb.com/api/v2", "purpose": "api" }
-  ]
+  ],
+  "source": {
+    "url": "https://docs.abuseipdb.com/",
+    "extractor": "html-base-url"
+  }
 }

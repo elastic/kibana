@@ -1,5 +1,6 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://raw.githubusercontent.com/CiscoDevNet/cisco-secure-access-python-sdk/main/openapi-spec.yaml", "extractor": "openapi-servers", "accepted": { "extra": ["api.sse.cisco.com", "api.au.sse.cisco.com"], "reason": "The options are named by region, not by host, and the spec lists only the global server; the Australia host is documented in the region picker but not in the spec." } },
   "servers": [
     { "id": "global", "url": "https://api.sse.cisco.com", "purpose": "api" },
     { "id": "globalToken", "url": "https://api.sse.cisco.com/auth/v2/token", "purpose": "token" },

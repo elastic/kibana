@@ -12,5 +12,9 @@
       "usGovL5": { "servers": ["graphDod"], "values": {} },
       "china": { "servers": ["graphCn"], "values": {} }
     }
+  },
+  "source": {
+    "url": "https://learn.microsoft.com/en-us/graph/deployments",
+    "extractor": "microsoft-graph-deployments-html"
   }
 }

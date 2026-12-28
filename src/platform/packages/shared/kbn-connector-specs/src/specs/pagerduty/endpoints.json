@@ -4,5 +4,13 @@
     { "id": "mcp", "url": "https://mcp.pagerduty.com/mcp", "purpose": "mcp" },
     { "id": "api", "url": "https://api.pagerduty.com", "purpose": "api" }
   ],
-  "fromConfig": [{ "field": "serverUrl", "in": "config", "kind": "url", "purpose": "mcp" }]
+  "fromConfig": [{ "field": "serverUrl", "in": "config", "kind": "url", "purpose": "mcp" }],
+  "source": {
+    "url": "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": ["mcp.pagerduty.com"],
+      "reason": "The MCP server is not part of the REST API OpenAPI document."
+    }
+  }
 }

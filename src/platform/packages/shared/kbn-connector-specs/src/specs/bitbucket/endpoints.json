@@ -3,5 +3,13 @@
   "servers": [
     { "id": "api", "url": "https://api.bitbucket.org/2.0", "purpose": "api" },
     { "id": "web", "url": "https://bitbucket.org", "purpose": "api", "sandbox": false }
-  ]
+  ],
+  "source": {
+    "url": "https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": ["bitbucket.org"],
+      "reason": "bitbucket.org is the Bitbucket web host (the API returns links to it), which the REST API spec does not list as a server."
+    }
+  }
 }

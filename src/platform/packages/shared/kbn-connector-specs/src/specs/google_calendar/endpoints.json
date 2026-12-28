@@ -1,5 +1,9 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
   "include": ["google_oauth", "google_apis"],
-  "servers": []
+  "servers": [],
+  "source": {
+    "url": "https://calendar-json.googleapis.com/$discovery/rest?version=v3",
+    "extractor": "google-discovery-root"
+  }
 }

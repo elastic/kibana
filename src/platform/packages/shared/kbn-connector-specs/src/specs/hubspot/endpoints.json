@@ -4,5 +4,9 @@
     { "id": "api", "url": "https://api.hubapi.com", "purpose": "api" },
     { "id": "authorize", "url": "https://app.hubspot.com/oauth/authorize", "purpose": "authorize" },
     { "id": "token", "url": "https://api.hubapi.com/oauth/v1/token", "purpose": "token" }
-  ]
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Associations/Rollouts/130902/v4/associations.json",
+    "extractor": "openapi-servers"
+  }
 }

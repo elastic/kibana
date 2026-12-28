@@ -3,5 +3,9 @@
   "include": ["google_oauth"],
   "servers": [
     { "id": "api", "url": "https://gmail.googleapis.com/gmail/v1/users/me", "purpose": "api" }
-  ]
+  ],
+  "source": {
+    "url": "https://gmail.googleapis.com/$discovery/rest?version=v1",
+    "extractor": "google-discovery-root"
+  }
 }

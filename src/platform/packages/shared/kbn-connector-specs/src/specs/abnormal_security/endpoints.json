@@ -12,5 +12,9 @@
       "us": { "servers": ["us"], "values": {} },
       "eu": { "servers": ["eu"], "values": {} }
     }
+  },
+  "source": {
+    "url": "https://api.swaggerhub.com/apis/abnormal-security/abx/1.9.0",
+    "extractor": "openapi-servers-described"
   }
 }

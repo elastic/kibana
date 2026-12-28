@@ -1,5 +1,9 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
   "include": ["microsoft_login"],
-  "servers": [{ "id": "arm", "url": "https://management.azure.com", "purpose": "api" }]
+  "servers": [{ "id": "arm", "url": "https://management.azure.com", "purpose": "api" }],
+  "source": {
+    "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/containerservice/resource-manager/Microsoft.ContainerService/aks/stable/2024-02-01/managedClusters.json",
+    "extractor": "swagger2-host"
+  }
 }

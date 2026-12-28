@@ -1,5 +1,9 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
   "include": ["google_oauth"],
-  "servers": [{ "id": "admin", "url": "https://admin.googleapis.com", "purpose": "api" }]
+  "servers": [{ "id": "admin", "url": "https://admin.googleapis.com", "purpose": "api" }],
+  "source": {
+    "url": "https://admin.googleapis.com/$discovery/rest?version=directory_v1",
+    "extractor": "google-discovery-root"
+  }
 }

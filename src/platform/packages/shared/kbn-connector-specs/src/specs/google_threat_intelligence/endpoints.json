@@ -1,5 +1,9 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
   "servers": [{ "id": "api", "url": "https://www.virustotal.com", "purpose": "api" }],
-  "fromConfig": [{ "field": "baseUrl", "in": "config", "kind": "url", "purpose": "api" }]
+  "fromConfig": [{ "field": "baseUrl", "in": "config", "kind": "url", "purpose": "api" }],
+  "source": {
+    "url": "https://storage.googleapis.com/gtidocresources/guides/GTI_API_v3_openapi_spec_10022025.json",
+    "extractor": "openapi-servers"
+  }
 }

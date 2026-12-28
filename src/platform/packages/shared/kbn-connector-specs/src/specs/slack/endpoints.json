@@ -12,5 +12,9 @@
       "pattern": "*.slack.com",
       "reason": "uploadFile posts the file to the upload_url that files.getUploadURLExternal returns."
     }
-  ]
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/slackapi/slack-api-specs/master/web-api/slack_web_openapi_v2.json",
+    "extractor": "swagger2-host"
+  }
 }

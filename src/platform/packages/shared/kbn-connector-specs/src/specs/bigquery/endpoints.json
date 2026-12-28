@@ -1,4 +1,8 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
-  "servers": [{ "id": "api", "url": "https://bigquery.googleapis.com/bigquery/v2", "purpose": "api" }]
+  "servers": [{ "id": "api", "url": "https://bigquery.googleapis.com/bigquery/v2", "purpose": "api" }],
+  "source": {
+    "url": "https://bigquery.googleapis.com/$discovery/rest?version=v2",
+    "extractor": "google-discovery-root"
+  }
 }

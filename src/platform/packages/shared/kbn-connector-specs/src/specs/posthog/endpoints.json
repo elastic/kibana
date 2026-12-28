@@ -4,5 +4,9 @@
     { "id": "us", "url": "https://us.posthog.com", "purpose": "api" },
     { "id": "eu", "url": "https://eu.posthog.com", "purpose": "api" }
   ],
-  "fromConfig": [{ "field": "instanceHost", "in": "config", "kind": "url", "purpose": "api" }]
+  "fromConfig": [{ "field": "instanceHost", "in": "config", "kind": "url", "purpose": "api" }],
+  "source": {
+    "url": "https://us.posthog.com/api/schema/",
+    "extractor": "openapi-servers"
+  }
 }

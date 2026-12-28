@@ -1,5 +1,6 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://raw.githubusercontent.com/DataDog/documentation/master/hugo/data/api/v1/full_spec.yaml", "extractor": "datadog-sites" },
   "servers": [
     {
       "id": "us1",

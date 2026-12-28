@@ -1,5 +1,6 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://secretmanager.googleapis.com/$discovery/rest?version=v1", "extractor": "google-discovery-root" },
   "servers": [
     { "id": "api", "url": "https://secretmanager.googleapis.com/v1", "purpose": "api" }
   ]

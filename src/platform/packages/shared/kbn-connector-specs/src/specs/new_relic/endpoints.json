@@ -21,5 +21,9 @@
       "eu": { "servers": ["regional"], "values": { "region": "eu" } },
       "jp": { "servers": ["regional"], "values": { "region": "jp" } }
     }
+  },
+  "source": {
+    "url": "https://docs.newrelic.com/docs/apis/nerdgraph/get-started/introduction-new-relic-nerdgraph/",
+    "extractor": "newrelic-nerdgraph-html"
   }
 }

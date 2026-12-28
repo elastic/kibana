@@ -1,5 +1,18 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": {
+    "url": "https://learn.microsoft.com/en-us/defender-endpoint/api/exposed-apis-list",
+    "extractor": "microsoft-defender-html",
+    "accepted": {
+      "extra": [
+        "login.microsoftonline.com",
+        "login.microsoftonline.us",
+        "api-gcc.securitycenter.microsoft.us",
+        "api-gov.securitycenter.microsoft.us"
+      ],
+      "reason": "The page lists only the commercial API hosts; the login hosts and the US Government API hosts are documented on other Microsoft pages."
+    }
+  },
   "variables": {
     "apiHost": {},
     "loginHost": {},

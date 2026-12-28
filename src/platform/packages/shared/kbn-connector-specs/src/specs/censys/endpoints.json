@@ -1,5 +1,6 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://api.platform.censys.io/openapi.json", "extractor": "openapi-servers" },
   "servers": [
     { "id": "api", "url": "https://api.platform.censys.io", "purpose": "api" }
   ]

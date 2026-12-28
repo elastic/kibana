@@ -1,4 +1,8 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
-  "servers": [{ "id": "api", "url": "https://api.notion.com/v1", "purpose": "api" }]
+  "servers": [{ "id": "api", "url": "https://api.notion.com/v1", "purpose": "api" }],
+  "source": {
+    "url": "https://developers.notion.com/openapi.json",
+    "extractor": "openapi-servers"
+  }
 }

@@ -7,5 +7,15 @@
   "fromConfig": [
     { "field": "overrideBrowseUrl", "in": "config", "kind": "url", "purpose": "api" },
     { "field": "overrideSearchUrl", "in": "config", "kind": "url", "purpose": "api" }
-  ]
+  ],
+  "source": {
+    "url": "https://r.jina.ai/openapi.json",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": [
+        "s.jina.ai"
+      ],
+      "reason": "Reader (r.jina.ai) and Search (s.jina.ai) publish separate OpenAPI documents; this source is the Reader one, which does not list the search host."
+    }
+  }
 }

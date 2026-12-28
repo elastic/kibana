@@ -1,5 +1,6 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json", "extractor": "openapi-servers" },
   "servers": [
     { "id": "api", "url": "https://api.github.com", "purpose": "api" },
     { "id": "mcp", "url": "https://api.githubcopilot.com/mcp/", "purpose": "mcp" },

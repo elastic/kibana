@@ -1,4 +1,5 @@
 {
   "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://run.googleapis.com/$discovery/rest?version=v2", "extractor": "google-discovery-root" },
   "servers": [{ "id": "run", "url": "https://run.googleapis.com/v2", "purpose": "api" }]
 }
