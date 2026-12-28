@@ -4,6 +4,7 @@ delete:
   description: > 
     Delete a previously uploaded source map.
     The source map must have been uploaded in the current space.
+    Source maps uploaded before they were scoped to a space belong to the default space.
     You must have `all` Kibana privileges for the APM and User Experience feature.
   operationId: deleteSourceMap
   tags:

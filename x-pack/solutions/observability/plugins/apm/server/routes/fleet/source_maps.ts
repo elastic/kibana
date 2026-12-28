@@ -7,6 +7,7 @@
 import Boom from '@hapi/boom';
 import type { ApmSourceMapArtifactBody, ListSourceMapArtifactsResponse } from '@kbn/apm-api-shared';
 import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { Artifact } from '@kbn/fleet-plugin/server';
 import { promisify } from 'util';
 import { constants, unzip } from 'zlib';
@@ -26,6 +27,15 @@ export const ALL_SOURCE_MAPS_KUERY = `type: ${SOURCE_MAP_TYPE}*`;
 
 // Fleet artifacts have no space field: the space is kept in the indexed `type`.
 const getSpaceSourceMapType = (spaceId: string) => `${SOURCE_MAP_TYPE}:${spaceId}`;
+
+// Source maps uploaded before the space was stored have no space in `type`: they belong to the default space.
+const getSourceMapTypes = (spaceId: string) =>
+  spaceId === DEFAULT_SPACE_ID
+    ? [SOURCE_MAP_TYPE, getSpaceSourceMapType(spaceId)]
+    : [getSpaceSourceMapType(spaceId)];
+
+const isSourceMapInSpace = (artifact: Artifact | undefined, spaceId: string) =>
+  artifact?.type !== undefined && getSourceMapTypes(spaceId).includes(artifact.type);
 
 export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
   body: ApmSourceMapArtifactBody;
@@ -146,7 +156,9 @@ export async function listSourceMapArtifacts({
 }): Promise<ListSourceMapArtifactsResponse> {
   const artifactsResponse = await listNewestSourceMapArtifacts({
     fleetPluginStart,
-    kuery: `type: "${getSpaceSourceMapType(spaceId)}"`,
+    kuery: `type: (${getSourceMapTypes(spaceId)
+      .map((type) => `"${type}"`)
+      .join(' OR ')})`,
     perPage,
     page,
   });
@@ -193,9 +205,8 @@ export async function isSourceMapArtifactInAnotherSpace({
   spaceId: string;
 }): Promise<boolean> {
   const artifact = await getApmArtifactClient(fleetPluginStart).getArtifact(id);
-  const type = artifact?.type ?? '';
 
-  return type.startsWith(`${SOURCE_MAP_TYPE}:`) && type !== getSpaceSourceMapType(spaceId);
+  return artifact !== undefined && !isSourceMapInSpace(artifact, spaceId);
 }
 
 export async function deleteFleetSourcemapArtifact({
@@ -210,7 +221,7 @@ export async function deleteFleetSourcemapArtifact({
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
   const artifact = await apmArtifactClient.getArtifact(id);
 
-  if (artifact?.type !== getSpaceSourceMapType(spaceId)) {
+  if (!isSourceMapInSpace(artifact, spaceId)) {
     throw Boom.notFound('Source map not found');
   }
 

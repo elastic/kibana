@@ -309,9 +309,22 @@ describe('Source maps', () => {
       });
 
       expect(listArtifacts).toHaveBeenCalledWith(
-        expect.objectContaining({ kuery: 'type: "sourcemap:space-a"' })
+        expect.objectContaining({ kuery: 'type: ("sourcemap:space-a")' })
       );
       expect(result).toEqual({ artifacts: [{ ...artifacts[0], body }], total: 1 });
+    });
+
+    it('lists the source maps without a space in the default space', async () => {
+      const listArtifacts = jest.fn().mockResolvedValue({ items: [], total: 0 });
+
+      await listSourceMapArtifacts({
+        fleetPluginStart: getFleetPluginStart({ listArtifacts }),
+        spaceId: 'default',
+      });
+
+      expect(listArtifacts).toHaveBeenCalledWith(
+        expect.objectContaining({ kuery: 'type: ("sourcemap" OR "sourcemap:default")' })
+      );
     });
 
     it('stores the space on the artifact', async () => {
@@ -331,30 +344,37 @@ describe('Source maps', () => {
     });
 
     it.each([
-      ['another space', { type: 'sourcemap:space-b' }, true],
-      ['the given space', { type: 'sourcemap:space-a' }, false],
-      ['no space', { type: 'sourcemap' }, false],
-      ['no artifact', undefined, false],
-    ])('checks if a source map with %s is in another space', async (_, artifact, expected) => {
+      ['another space', { type: 'sourcemap:space-b' }, 'space-a', true],
+      ['the given space', { type: 'sourcemap:space-a' }, 'space-a', false],
+      ['no space, outside the default space', { type: 'sourcemap' }, 'space-a', true],
+      ['no space, in the default space', { type: 'sourcemap' }, 'default', false],
+      ['no artifact', undefined, 'space-a', false],
+    ])(
+      'checks if a source map with %s is in another space',
+      async (_, artifact, spaceId, expected) => {
+        const getArtifact = jest.fn().mockResolvedValue(artifact);
+
+        expect(
+          await isSourceMapArtifactInAnotherSpace({
+            id: 'artifact-id',
+            fleetPluginStart: getFleetPluginStart({ getArtifact }),
+            spaceId,
+          })
+        ).toBe(expected);
+      }
+    );
+
+    it.each([
+      ['the given space', { type: 'sourcemap:space-a' }, 'space-a'],
+      ['no space, in the default space', { type: 'sourcemap' }, 'default'],
+    ])('deletes a source map with %s', async (_, artifact, spaceId) => {
       const getArtifact = jest.fn().mockResolvedValue(artifact);
-
-      expect(
-        await isSourceMapArtifactInAnotherSpace({
-          id: 'artifact-id',
-          fleetPluginStart: getFleetPluginStart({ getArtifact }),
-          spaceId: 'space-a',
-        })
-      ).toBe(expected);
-    });
-
-    it('deletes a source map of the given space', async () => {
-      const getArtifact = jest.fn().mockResolvedValue({ type: 'sourcemap:space-a' });
       const deleteArtifact = jest.fn();
 
       await deleteFleetSourcemapArtifact({
         id: 'artifact-id',
         fleetPluginStart: getFleetPluginStart({ getArtifact, deleteArtifact }),
-        spaceId: 'space-a',
+        spaceId,
       });
 
       expect(deleteArtifact).toHaveBeenCalledWith('artifact-id');
@@ -362,7 +382,7 @@ describe('Source maps', () => {
 
     it.each([
       ['another space', { type: 'sourcemap:space-b' }],
-      ['no space', { type: 'sourcemap' }],
+      ['no space, outside the default space', { type: 'sourcemap' }],
       ['no artifact', undefined],
     ])('does not delete a source map with %s', async (_, artifact) => {
       const getArtifact = jest.fn().mockResolvedValue(artifact);
