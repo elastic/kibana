@@ -231,8 +231,9 @@ export const fetchOriginEntityRisk = async ({
             start,
             projectRouting,
           }).catch((error) => {
-            // A missing risk score index (risk engine never ran) or no read access to it lands here too.
-            logger.warn(`Skipping origin entity risk score change: ${error.message}`);
+            // A missing risk score index (risk engine never ran) or no read access to it lands here
+            // too: expected, so not a warning on every graph request.
+            logger.debug(`Skipping origin entity risk score change: ${error.message}`);
             return new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>();
           })
         : Promise.resolve(new Map<string, { own?: ReferenceScore; group?: ReferenceScore }>()),

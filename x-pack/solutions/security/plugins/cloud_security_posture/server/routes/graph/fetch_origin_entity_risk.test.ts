@@ -374,7 +374,7 @@ describe('fetchOriginEntityRisk', () => {
     expect(result.has('user:alice')).toBe(false);
   });
 
-  it('keeps the risk level and logs a warning when the reference query fails', async () => {
+  it('keeps the risk level and only logs at debug when the reference query fails', async () => {
     mockEsql({
       entities: { 'user:alice': { 'entity.risk.calculated_level': 'Low' } },
       historyError: new Error('security_exception'),
@@ -383,9 +383,10 @@ describe('fetchOriginEntityRisk', () => {
     const result = await fetchOriginEntityRisk({ ...baseParams, originEntityIds: ['user:alice'] });
 
     expect(result.get('user:alice')).toEqual({ riskLevel: 'Low' });
-    expect(logger.warn).toHaveBeenCalledWith(
+    expect(logger.debug).toHaveBeenCalledWith(
       'Skipping origin entity risk score change: security_exception'
     );
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('returns an empty map and logs a warning when the entity store query fails', async () => {
@@ -403,6 +404,7 @@ describe('fetchOriginEntityRisk', () => {
 describe('getReferenceWindowStart', () => {
   it.each([
     ['an epoch', 1_800_000_000_000, 1_800_000_000_000 - 2 * 60 * 60 * 1000],
+    ['an epoch string', '1800000000000', '1800000000000||-2h'],
     ['relative date math', 'now-7d', 'now-7d-2h'],
     ['rounded date math', 'now-3d/d', 'now-3d/d-2h'],
     ['an ISO date', '2026-12-22T10:00:00.000Z', '2026-12-22T10:00:00.000Z||-2h'],
