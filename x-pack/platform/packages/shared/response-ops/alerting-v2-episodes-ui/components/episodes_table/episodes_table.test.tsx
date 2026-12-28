@@ -77,18 +77,22 @@ jest.mock('@kbn/unified-data-table', () => ({
   RowHeightSettings: jest.fn(() => null),
   UnifiedDataTable: jest.fn(
     (props: {
+      className?: string;
       externalAdditionalControls?: React.ReactNode;
       renderCustomToolbar?: (toolbar: {
         toolbarProps: Record<string, unknown>;
         gridProps: Record<string, unknown>;
       }) => React.ReactNode;
-    }) =>
-      props.renderCustomToolbar
-        ? props.renderCustomToolbar({
-            toolbarProps: {},
-            gridProps: { additionalControls: props.externalAdditionalControls },
-          })
-        : null
+    }) => (
+      <div className={props.className} data-test-subj="mockUnifiedDataTable">
+        {props.renderCustomToolbar
+          ? props.renderCustomToolbar({
+              toolbarProps: {},
+              gridProps: { additionalControls: props.externalAdditionalControls },
+            })
+          : null}
+      </div>
+    )
   ),
   getRenderCustomToolbarWithElements: jest.fn(
     ({ leftSide }: { leftSide: React.ReactNode }) =>
@@ -100,6 +104,8 @@ jest.mock('@kbn/unified-data-table', () => ({
           columnControl?: React.ReactNode;
           columnSortingControl?: React.ReactNode;
           displayControl?: React.ReactNode;
+          keyboardShortcutsControl?: React.ReactNode;
+          fullScreenControl?: React.ReactNode;
         };
         gridProps?: { additionalControls?: React.ReactNode };
       }) => (
@@ -109,6 +115,8 @@ jest.mock('@kbn/unified-data-table', () => ({
           {toolbarProps.columnControl}
           {toolbarProps.columnSortingControl}
           {toolbarProps.displayControl}
+          {toolbarProps.keyboardShortcutsControl}
+          {toolbarProps.fullScreenControl}
         </>
       )
   ),
@@ -951,7 +959,7 @@ describe('EpisodesTable', () => {
       });
     });
 
-    it('hoists Columns, Sort fields, and Display controls to the outer cascade header and leaves leaf toolbars empty when nothing is selected', async () => {
+    it('hoists Columns, Sort fields, and Display controls to the outer cascade header and renders alert count, keyboard shortcuts, expand, and bulk controls on leaf toolbars', async () => {
       setEpisodes([episode('a')]);
       setRulesCache({
         'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
@@ -977,28 +985,235 @@ describe('EpisodesTable', () => {
       await waitFor(() => expect(UnifiedDataTable).toHaveBeenCalled());
 
       const leafRenderToolbar = lastGridProps().renderCustomToolbar;
-      const { container: emptyContainer } = render(
+      const { rerender } = render(
         leafRenderToolbar({
           toolbarProps: {
             columnControl: <div data-test-subj="innerCol" />,
             columnSortingControl: <div data-test-subj="innerSort" />,
             displayControl: <div data-test-subj="innerDisplay" />,
+            keyboardShortcutsControl: <button data-test-subj="innerShortcuts">Shortcuts</button>,
+            fullScreenControl: <button data-test-subj="innerExpand">Expand</button>,
           },
           gridProps: {},
         })
       );
-      expect(emptyContainer).toBeEmptyDOMElement();
+      expect(screen.getAllByTestId('alertsCascadeLeafToolbar')[0]).toBeInTheDocument();
+      expect(screen.getAllByTestId('alertsCascadeLeafItemCount')[0]).toHaveTextContent(
+        'Showing 1 alert'
+      );
+      expect(screen.queryByTestId('innerCol')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('innerSort')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('innerDisplay')).not.toBeInTheDocument();
+      expect(screen.getByTestId('innerShortcuts')).toBeInTheDocument();
+      expect(screen.getByTestId('innerExpand')).toBeInTheDocument();
 
-      render(
+      rerender(
         leafRenderToolbar({
-          toolbarProps: {},
+          toolbarProps: {
+            keyboardShortcutsControl: <button data-test-subj="innerShortcuts">Shortcuts</button>,
+            fullScreenControl: <button data-test-subj="innerExpand">Expand</button>,
+          },
           gridProps: {
             additionalControls: <button data-test-subj="innerSelected">Selected</button>,
           },
         })
       );
-      expect(screen.getByTestId('alertsCascadeLeafToolbar')).toBeInTheDocument();
       expect(screen.getByTestId('innerSelected')).toBeInTheDocument();
+      expect(screen.getByTestId('innerShortcuts')).toBeInTheDocument();
+      expect(screen.getByTestId('innerExpand')).toBeInTheDocument();
+    });
+
+    it('omits the outer panel border on nested leaf tables while keeping it on the flat table', async () => {
+      setEpisodes([episode('a')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+      });
+
+      const { unmount } = renderTable({ groupBy: [], onGroupByChange: jest.fn() });
+      const flatStyle = window.getComputedStyle(screen.getByTestId('mockUnifiedDataTable'));
+      expect(flatStyle.borderTopStyle).toBe('solid');
+      expect(flatStyle.borderRadius).not.toBe('');
+      unmount();
+
+      renderTable({ groupBy: ['rule'], onGroupByChange: jest.fn() });
+      await userEvent.click(await screen.findByTestId('toggle-row-0:rule:rule-a-button'));
+      await waitFor(() => expect(screen.getByTestId('mockUnifiedDataTable')).toBeInTheDocument());
+
+      const leafStyle = window.getComputedStyle(screen.getByTestId('mockUnifiedDataTable'));
+      expect(leafStyle.borderTopStyle).toBe('');
+      expect(leafStyle.borderRadius).toBe('');
+    });
+
+    it('detaches the cascade cell when a leaf table enters full screen and reattaches on exit', async () => {
+      setEpisodes([episode('a')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+      });
+
+      renderTable({ groupBy: ['rule'], onGroupByChange: jest.fn() });
+      await userEvent.click(await screen.findByTestId('toggle-row-0:rule:rule-a-button'));
+      await waitFor(() => expect(UnifiedDataTable).toHaveBeenCalled());
+
+      const scrollContainer = screen.getByTestId('dataCascadeScrollContainer');
+      expect(window.getComputedStyle(scrollContainer).contain).not.toBe('none');
+
+      act(() => {
+        lastGridProps().onFullScreenChange(true);
+      });
+
+      await waitFor(() => {
+        expect(window.getComputedStyle(scrollContainer).contain).toBe('none');
+      });
+
+      act(() => {
+        lastGridProps().onFullScreenChange(false);
+      });
+
+      await waitFor(() => {
+        expect(window.getComputedStyle(scrollContainer).contain).not.toBe('none');
+      });
+    });
+
+    it('keeps the Group by menu open when transitioning between flat and grouped views until toggled closed', async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      setEpisodes([episode('a')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+      });
+
+      const StatefulTable = () => {
+        const [groupBy, setGroupBy] = React.useState<string[]>([]);
+        return (
+          <I18nProvider>
+            <QueryClientProvider client={new QueryClient()}>
+              <AlertHostProvider value={{ canWriteAlerts: true }}>
+                <EpisodesTable
+                  services={services}
+                  filterState={{}}
+                  timeRange={{ from: 'now-15m', to: 'now' }}
+                  groupBy={groupBy}
+                  onGroupByChange={setGroupBy}
+                />
+              </AlertHostProvider>
+            </QueryClientProvider>
+          </I18nProvider>
+        );
+      };
+
+      render(<StatefulTable />);
+
+      await user.click(screen.getByTestId('alertsGroupBySelectorButton'));
+      expect(screen.getByTestId('alertsGroupByContextMenu')).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('alertsGroupByOption-rule'));
+      expect(await screen.findByTestId('alertsCascadeView')).toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByContextMenu')).toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByOption-rule')).toBeChecked();
+
+      await user.click(screen.getByTestId('alertsGroupByOption-group'));
+      expect(screen.getByTestId('alertsGroupByContextMenu')).toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByOption-group')).toBeChecked();
+
+      await user.click(screen.getByTestId('alertsGroupByOption-none'));
+      expect(screen.queryByTestId('alertsCascadeView')).not.toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByContextMenu')).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('alertsGroupBySelectorButton'));
+      await waitFor(() => {
+        expect(screen.queryByTestId('alertsGroupByContextMenu')).not.toBeInTheDocument();
+      });
+    });
+
+    it('keeps custom fields in the Group by menu after deselecting them back to the flat table', async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      setEpisodes([episode('a')]);
+      setRulesCache({
+        'rule-a': { id: 'rule-a', metadata: { name: 'Rule Alpha' } },
+      });
+
+      const StatefulTable = () => {
+        const [groupBy, setGroupBy] = React.useState<string[]>(['data.host.name']);
+        return (
+          <I18nProvider>
+            <QueryClientProvider client={new QueryClient()}>
+              <AlertHostProvider value={{ canWriteAlerts: true }}>
+                <EpisodesTable
+                  services={services}
+                  filterState={{}}
+                  timeRange={{ from: 'now-15m', to: 'now' }}
+                  groupBy={groupBy}
+                  onGroupByChange={setGroupBy}
+                />
+              </AlertHostProvider>
+            </QueryClientProvider>
+          </I18nProvider>
+        );
+      };
+
+      render(<StatefulTable />);
+
+      await user.click(screen.getByTestId('alertsGroupBySelectorButton'));
+      expect(screen.getByTestId('alertsGroupByOption-data.host.name')).toBeChecked();
+
+      await user.click(screen.getByTestId('alertsGroupByOption-data.host.name'));
+      expect(screen.queryByTestId('alertsCascadeView')).not.toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByOption-data.host.name')).toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByOption-data.host.name')).not.toBeChecked();
+
+      await user.click(screen.getByTestId('alertsGroupByOption-data.host.name'));
+      expect(await screen.findByTestId('alertsCascadeView')).toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByOption-data.host.name')).toBeChecked();
+    });
+
+    it('persists custom group-by fields in storage across reloads even when deselected', async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      setEpisodes([episode('a')]);
+      const store = new Map<string, unknown>();
+      const servicesWithStorage = {
+        ...services,
+        storage: {
+          get: (key: string) => store.get(key) ?? null,
+          set: (key: string, value: unknown) => {
+            store.set(key, value);
+          },
+          remove: (key: string) => {
+            store.delete(key);
+          },
+        },
+      } as unknown as EpisodesTableServices;
+
+      const StatefulTable = ({ initialGroupBy }: { initialGroupBy: string[] }) => {
+        const [groupBy, setGroupBy] = React.useState<string[]>(initialGroupBy);
+        return (
+          <I18nProvider>
+            <QueryClientProvider client={new QueryClient()}>
+              <AlertHostProvider value={{ canWriteAlerts: true }}>
+                <EpisodesTable
+                  services={servicesWithStorage}
+                  filterState={{}}
+                  timeRange={{ from: 'now-15m', to: 'now' }}
+                  groupBy={groupBy}
+                  onGroupByChange={setGroupBy}
+                />
+              </AlertHostProvider>
+            </QueryClientProvider>
+          </I18nProvider>
+        );
+      };
+
+      const { unmount } = render(<StatefulTable initialGroupBy={['data.host.name']} />);
+
+      await user.click(screen.getByTestId('alertsGroupBySelectorButton'));
+      await user.click(screen.getByTestId('alertsGroupByOption-data.host.name'));
+      expect(store.get('alertingV2Alerts.customGroupByFields')).toEqual(['data.host.name']);
+
+      unmount();
+
+      render(<StatefulTable initialGroupBy={[]} />);
+
+      await user.click(screen.getByTestId('alertsGroupBySelectorButton'));
+      expect(screen.getByTestId('alertsGroupByOption-data.host.name')).toBeInTheDocument();
+      expect(screen.getByTestId('alertsGroupByOption-data.host.name')).not.toBeChecked();
     });
   });
 });

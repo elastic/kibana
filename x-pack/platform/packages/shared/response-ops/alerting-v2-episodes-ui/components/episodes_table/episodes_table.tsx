@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type {
   EuiDataGridColumn,
@@ -110,10 +110,15 @@ import { dataTableRecordToEpisode } from '../../utils/data_table_record_to_episo
 import {
   buildAlertGroupTree,
   getExtraClassicSourceFields,
+  isAlertGroupByPreset,
   normalizeGroupByFields,
+  type AlertGroupNode,
 } from '../../utils/alert_grouping';
 import { AlertsGroupBySelector } from '../grouping/alerts_group_by_selector';
-import { GroupedAlertsCascadeView } from '../grouping/grouped_alerts_cascade_view';
+import {
+  GroupedAlertsCascadeView,
+  type AlertCascadeLeafContext,
+} from '../grouping/grouped_alerts_cascade_view';
 import { getFlyoutPagination } from '../../utils/get_flyout_pagination';
 import {
   DEFAULT_EPISODES_TABLE_COLUMN_SETTINGS,
@@ -168,8 +173,45 @@ const EMPTY_GRID_SCHEMA: EuiDataGridSchema = {};
 const EMPTY_GRID_SCHEMA_DETECTORS: EuiDataGridSchemaDetector[] = [];
 
 const EPISODES_TABLE_CONSUMER = 'alertingV2Alerts';
+const CUSTOM_GROUP_BY_FIELDS_STORAGE_KEY = `${EPISODES_TABLE_CONSUMER}.customGroupByFields`;
 const LEAF_TABLE_MIN_HEIGHT = 180;
 const LEAF_TABLE_MAX_HEIGHT = 400;
+
+const readCustomGroupByFieldsFromStorage = (storage?: Storage): string[] => {
+  if (typeof storage?.get !== 'function') {
+    return [];
+  }
+  const raw = storage.get(CUSTOM_GROUP_BY_FIELDS_STORAGE_KEY);
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const fields: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') {
+      continue;
+    }
+    const trimmed = entry.trim();
+    if (!trimmed || isAlertGroupByPreset(trimmed) || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    fields.push(trimmed);
+  }
+  return fields;
+};
+
+const writeCustomGroupByFieldsToStorage = (storage: Storage | undefined, fields: string[]) => {
+  if (fields.length === 0) {
+    if (typeof storage?.remove === 'function') {
+      storage.remove(CUSTOM_GROUP_BY_FIELDS_STORAGE_KEY);
+    }
+    return;
+  }
+  if (typeof storage?.set === 'function') {
+    storage.set(CUSTOM_GROUP_BY_FIELDS_STORAGE_KEY, fields);
+  }
+};
 
 /*
  * Some fields are not in the episodes query's `ALLOWLISTED_SORT_FIELDS`, so a
@@ -246,10 +288,20 @@ const CUSTOM_GRID_COLUMNS_CONFIGURATION: CustomGridColumnsConfiguration = Object
  */
 const TABLE_ROW_LINE_HEIGHT = `${TABLE_ROW_LINE_HEIGHT_PX}px`;
 
-const getTableCss = (euiTheme: EuiThemeComputed, height: CSSProperties['height']) => css`
+const getTableCss = (
+  euiTheme: EuiThemeComputed,
+  height: CSSProperties['height'],
+  { nested = false }: { nested?: boolean } = {}
+) => css`
   height: ${typeof height === 'number' ? `${height}px` : height};
-  border-radius: ${euiTheme.border.radius.panel};
-  border: ${euiTheme.border.thin};
+  ${
+    nested
+      ? ''
+      : css`
+          border-radius: ${euiTheme.border.radius.panel};
+          border: ${euiTheme.border.thin};
+        `
+  }
   overflow: hidden;
 
   & .unifiedDataTableToolbar {
@@ -352,6 +404,7 @@ type SharedAlertsGridProps = Omit<
   | 'expandedDoc'
   | 'externalAdditionalControls'
   | 'renderCustomToolbar'
+  | 'onFullScreenChange'
 >;
 
 interface LeafAlertsDataTableProps {
@@ -359,6 +412,7 @@ interface LeafAlertsDataTableProps {
   rowHeight: number;
   expandedDoc: DataTableRecord | undefined;
   sharedGridProps: SharedAlertsGridProps;
+  leafContext: AlertCascadeLeafContext;
 }
 
 const LeafAlertsDataTable = ({
@@ -366,8 +420,23 @@ const LeafAlertsDataTable = ({
   rowHeight,
   expandedDoc,
   sharedGridProps,
+  leafContext,
 }: LeafAlertsDataTableProps) => {
   const { euiTheme } = useEuiTheme();
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const { cellId, rowIndex, virtualizerController } = leafContext;
+
+  useLayoutEffect(() => {
+    if (!isFullScreen) {
+      return;
+    }
+    const handle = virtualizerController.connect(cellId, rowIndex);
+    handle.detachScrollElement();
+    return () => {
+      handle.reattachScrollElement();
+      handle.disconnect();
+    };
+  }, [cellId, isFullScreen, rowIndex, virtualizerController]);
 
   const leafRows = useMemo(() => alerts.map(alertEpisodeToDataTableRecord), [alerts]);
 
@@ -384,26 +453,38 @@ const LeafAlertsDataTable = ({
     [rowHeight, alerts.length]
   );
 
-  const leafToolbar = useCallback<UnifiedDataTableRenderCustomToolbar>(
-    ({ gridProps: { additionalControls } }) =>
-      additionalControls ? (
+  const leafToolbar = useMemo<UnifiedDataTableRenderCustomToolbar>(() => {
+    const renderToolbar = getRenderCustomToolbarWithElements({
+      leftSide: (
         <EuiFlexGroup
           alignItems="center"
-          justifyContent="flexEnd"
           responsive={false}
-          gutterSize="s"
+          gutterSize="xs"
           css={css`
-            padding: ${euiTheme.size.s};
+            ${logicalCSS('padding-horizontal', euiTheme.size.s)}
           `}
           data-test-subj="alertsCascadeLeafToolbar"
         >
-          <EuiFlexItem grow={false}>{additionalControls}</EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" data-test-subj="alertsCascadeLeafItemCount">
+              {EPISODES_LIST_ITEM_COUNT(alerts.length)}
+            </EuiText>
+          </EuiFlexItem>
         </EuiFlexGroup>
-      ) : (
-        <></>
       ),
-    [euiTheme.size.s]
-  );
+    });
+
+    return (props) =>
+      renderToolbar({
+        ...props,
+        toolbarProps: {
+          ...props.toolbarProps,
+          columnControl: null,
+          columnSortingControl: null,
+          displayControl: null,
+        },
+      });
+  }, [alerts.length, euiTheme.size.s]);
 
   const leafExpandedDoc = useMemo(
     () =>
@@ -416,12 +497,13 @@ const LeafAlertsDataTable = ({
   return (
     <UnifiedDataTable
       {...sharedGridProps}
-      css={getTableCss(euiTheme, leafHeight)}
+      css={getTableCss(euiTheme, leafHeight, { nested: true })}
       rows={leafRows}
       totalHits={alerts.length}
       loadingState={DataLoadingState.loaded}
       expandedDoc={leafExpandedDoc}
       renderCustomToolbar={leafToolbar}
+      onFullScreenChange={setIsFullScreen}
     />
   );
 };
@@ -667,6 +749,18 @@ export const EpisodesTable = ({
     [effectiveGroupBy, episodesData, rulesCache, sourceDataViewsByRule, additionalDataSource]
   );
 
+  const [isGroupByOpen, setIsGroupByOpen] = useState(false);
+  const [customGroupByFields, setCustomGroupByFieldsState] = useState<string[]>(() =>
+    readCustomGroupByFieldsFromStorage(services.storage)
+  );
+  const handleCustomGroupByFieldsChange = useCallback(
+    (nextCustomFields: string[]) => {
+      setCustomGroupByFieldsState(nextCustomFields);
+      writeCustomGroupByFieldsToStorage(services.storage, nextCustomFields);
+    },
+    [services.storage]
+  );
+
   const groupBySelector = useMemo(
     () =>
       onGroupByChange ? (
@@ -675,9 +769,21 @@ export const EpisodesTable = ({
           onGroupByChange={onGroupByChange}
           http={services.http}
           alerts={episodesData}
+          isOpen={isGroupByOpen}
+          onOpenChange={setIsGroupByOpen}
+          customFields={customGroupByFields}
+          onCustomFieldsChange={handleCustomGroupByFieldsChange}
         />
       ) : null,
-    [effectiveGroupBy, episodesData, onGroupByChange, services.http]
+    [
+      customGroupByFields,
+      effectiveGroupBy,
+      episodesData,
+      handleCustomGroupByFieldsChange,
+      isGroupByOpen,
+      onGroupByChange,
+      services.http,
+    ]
   );
 
   const sortableColumns = useMemo<EuiDataGridColumn[]>(
@@ -1040,13 +1146,18 @@ export const EpisodesTable = ({
   );
 
   const renderLeafTable = useCallback(
-    (leafAlerts: AlertEpisode[]) =>
+    (
+      leafAlerts: AlertEpisode[],
+      _groupNode: AlertGroupNode,
+      leafContext: AlertCascadeLeafContext
+    ) =>
       sharedGridProps ? (
         <LeafAlertsDataTable
           alerts={leafAlerts}
           rowHeight={rowHeight}
           expandedDoc={expandedDoc}
           sharedGridProps={sharedGridProps}
+          leafContext={leafContext}
         />
       ) : null,
     [expandedDoc, rowHeight, sharedGridProps]
