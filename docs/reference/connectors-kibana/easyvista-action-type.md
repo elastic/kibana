@@ -14,16 +14,17 @@ The EasyVista Service Manager connector creates, searches, reads, updates, and c
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{important}
-EasyVista counts API calls. Your plan includes a number of calls per month, and EasyVista bills the calls above that number. Every action and every connector test makes one call, so don't query EasyVista in a loop. For the limits of each plan, refer to the [EasyVista REST API documentation](https://docs.easyvista.com/docs/webservice-rest).
+EasyVista counts API calls. Your plan includes a number of calls per month, and EasyVista bills the calls above that number. Every action and every connector test makes one call. Don't query EasyVista in a loop. For the limits of each plan, refer to the [EasyVista REST API documentation](https://docs.easyvista.com/docs/webservice-rest).
 ::::
 
 ## Prerequisites [easyvista-prerequisites]
 
-Before you create an EasyVista Service Manager connector:
+Before you create an EasyVista Service Manager connector, make sure you have:
 
-- You need an Elastic Enterprise subscription (or an Elastic serverless project).
-- You need EasyVista Service Manager 2023.1 or later. Two inputs need a later version: `offset` needs 2024.3, and `appendDescription` needs 2025.3.
-- {{kib}} must be able to reach EasyVista over HTTPS.
+- On {{serverless-full}}, a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, an [Enterprise subscription](https://www.elastic.co/subscriptions).
+- EasyVista Service Manager 2023.1 or later. The `offset` input, which reads later pages of results, needs 2024.3. The `appendDescription` input of `updateTicket` needs 2025.3.
+- HTTPS access from {{kib}} to your EasyVista server.
 
 ## Create connectors in {{kib}} [define-easyvista-ui]
 
@@ -60,88 +61,88 @@ Server CA certificate (PEM)
 :   Optional. The certificate authority (CA) that signed the server certificate, as a `.pem` or `.crt` file. Leave the field empty if {{kib}} already trusts the authority.
 
 Verification mode
-:   Optional. How {{kib}} verifies the server certificate. `full` verifies the certificate and the host name. `certificate` verifies the certificate but not the host name: use it when the EasyVista URL doesn't match the name in the certificate. `none` turns off verification and isn't recommended. When you leave the field empty, the {{kib}} TLS settings apply, which verify the certificate and the host name by default.
+:   Optional. How {{kib}} verifies the server certificate. `full` verifies the certificate and the host name. `certificate` verifies the certificate but not the host name. Use it when the EasyVista URL doesn't match the name in the certificate. `none` turns off verification and isn't recommended. When you leave the field empty, the {{kib}} TLS settings apply. By default, they verify the certificate and the host name.
 
 ### Connector networking configuration [easyvista-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings.
 
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the host of the EasyVista server to it.
-
 {applies_to}`serverless: preview` If you host the EasyVista server yourself, it must be reachable from the internet.
+
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the host of the EasyVista server to it.
 
 ### Test connectors [easyvista-connector-test]
 
-You can test a connector when you create or edit it in {{kib}}. The test reads one ticket number to check the URL, the certificate, the account, the token, and the right to read tickets. It doesn't check the right to create or update tickets.
+You can test a connector when you create or edit it in {{kib}}. The test reads one ticket number to check the URL, the certificate, the account, the token, and the right to read tickets. It doesn't check the right to create or update tickets, or to list catalog entries.
 
 ## Connector actions [easyvista-connector-actions]
 
-Agents in Agent Builder can use every action except `closeTicket`, because EasyVista doesn't allow any change to a ticket after it's closed. When an agent calls `createTicket` or `updateTicket` directly, Agent Builder doesn't ask for a confirmation first.
-
-To keep agents from using these two actions, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows, so create a second connector if your workflows need more actions.
+Agents in Agent Builder can use every action except `closeTicket`, because EasyVista doesn't allow any change to a ticket after it's closed.
 
 ::::{note}
-The limit on `closeTicket` applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including `closeTicket`. A workflow can also run it, including a workflow that an agent starts. A workflow published as an Agent Builder tool doesn't ask for confirmation by default, so set its **Require user confirmation** option to **Always** before you give it to an agent. The option applies only in Agent Builder conversations: clients of the Agent Builder MCP server can still run the workflow without confirmation.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including `closeTicket`. A workflow can also run it, including a workflow that an agent starts. A workflow published as an Agent Builder tool doesn't ask for confirmation by default. Before you give such a workflow to an agent, set its **Require user confirmation** option to **Always**. The option applies only in Agent Builder conversations. Clients of the Agent Builder MCP server can still run the workflow without confirmation.
 ::::
+
+When an agent calls `createTicket` or `updateTicket` directly, Agent Builder doesn't ask for a confirmation first. To keep agents from using these actions, set **Actions** to **Custom** on the connector they use. **Custom** starts with only the read actions selected. The selection also applies to workflows. If your workflows need more actions, create a second connector.
 
 ### Common inputs and results [easyvista-common-inputs]
 
 - `ticketNumber` is the number of a ticket, for example `I161019_000003`. `searchTickets` returns it as `RFC_NUMBER`.
-- `fields` is a list of EasyVista field names separated by commas. `searchTickets` and `getTicket` can return the contact details of the requester and the recipient, so name only the fields you need.
+- `fields` is a list of EasyVista field names separated by commas. Name only the fields you need, because `searchTickets` and `getTicket` can return the contact details of the requester and the recipient.
 - `END_DATE_UT` tells you whether a ticket is closed. It's empty while the ticket is open. When you use `fields`, include `end_date_ut` to get it. Don't rely on the status label, which is in the language of the user of the token.
 - `urgencyId` and `impactId` are whole numbers that differ on each site. Ask your EasyVista administrator for them.
 - `catalogGuid` and `statusGuid` accept a GUID with or without braces.
-- In a workflow, write a number or a `true` or `false` value that comes from a template with `${{ }}`. With `{{ }}`, it becomes text, and the action fails. For `urgencyId` and `impactId`, the value itself must be a number: the action refuses an ID that EasyVista returns as text.
+- In a workflow, write a number or a `true` or `false` value that comes from a template with `${{ }}`. With `{{ }}`, it becomes text, and the action fails. For `urgencyId` and `impactId`, the value itself must be a number. The action refuses an ID that EasyVista returns as text.
 - When a template finds nothing, `${{ }}` leaves the input out, and a search then runs without that filter. `{{ }}` puts an empty text in its place, for example `external_reference:""`. Make sure that the value exists before you use it.
 
 ### Read actions [easyvista-read-actions]
 
-These actions return the answer of EasyVista unchanged.
+These actions return the EasyVista response unchanged.
 
 `searchTickets`
 :   Search tickets. Returns the tickets in `records`, with `record_count` and `total_record_count`. Optional inputs:
 
-    - `search`: a filter in the [EasyVista search syntax](https://docs.easyvista.com/docs/rest-api-options-for-fields), up to 2,000 characters. For example, `external_reference:"alert-123"` searches by external reference, and `end_date_ut:"is_null"` finds open tickets. Separate two conditions with a comma, for example `status.status_en:"In Progress",submit_date_ut:this_week`. Without `search`, nothing is filtered out.
-    - `fields`: for example `rfc_number,end_date_ut,external_reference`. Without it, EasyVista returns only the fields that it selects.
-    - `sort`: a field name, optionally followed by a space and `asc` or `desc`, for example `submit_date_ut desc`. Separate several fields with commas.
-    - `maxRows` and `offset`: refer to [Paging](#easyvista-paging).
+    - `search`: A filter in the [EasyVista search syntax](https://docs.easyvista.com/docs/rest-api-options-for-fields), up to 2,000 characters. For example, `external_reference:"alert-123"` searches by external reference, and `end_date_ut:"is_null"` finds open tickets. Separate two conditions with a comma, for example `status.status_en:"In Progress",submit_date_ut:this_week`. Without `search`, nothing is filtered out.
+    - `fields`: The fields to return, for example `rfc_number,end_date_ut,external_reference`. Without it, EasyVista returns a default set of fields.
+    - `sort`: A field name, optionally followed by a space and `asc` or `desc`, for example `submit_date_ut desc`. Separate several fields with commas.
+    - `maxRows` and `offset`: Refer to [Paging](#easyvista-paging).
 
 `getTicket`
-:   Read one ticket. Required input: `ticketNumber`. Optional input: `fields`, for example `end_date_ut,external_reference`. Without it, the answer is long. The description and the comment come back as links, and no action reads their text.
+:   Read one ticket. Required input: `ticketNumber`. Optional input: `fields`, for example `end_date_ut,external_reference`. Without it, the response is long. The description and the comment come back as links, and no action reads their text.
 
 `listCatalogEntries`
-:   Find the catalog entries whose title contains a text, so that you can select the entry for `createTicket`. The connector asks for the GUID, code, path, and title of each entry. Required input: `text` (up to 200 characters, without double quotes). Optional inputs:
+:   Find the catalog entries whose title contains your search text, then use one of them in `createTicket`. The connector asks for the GUID, code, path, and title of each entry. Required input: `text` (up to 200 characters, without double quotes). Optional inputs:
 
-    - `language`: the language of the titles. `en` (default), `fr`, `ge` (German), `it`, `po` (Portuguese), `sp` (Spanish), or `l1` to `l6` for the languages that your site added.
-    - `maxRows` and `offset`: refer to [Paging](#easyvista-paging).
+    - `language`: The language of the titles. `en` (default), `fr`, `ge` (German), `it`, `po` (Portuguese), `sp` (Spanish), or `l1` to `l6` for the languages that your site added.
+    - `maxRows` and `offset`: Refer to [Paging](#easyvista-paging).
 
 ### Change actions [easyvista-change-actions]
 
-These actions return the `ticketNumber` and `href`, the address of the ticket in the EasyVista REST API. It isn't a link to the ticket page.
+These actions return `ticketNumber` and `href`. The `href` value is the address of the ticket in the EasyVista REST API, not a link to the ticket page.
 
 `createTicket`
-:   Create one ticket from a catalog entry. According to the EasyVista documentation, this also starts the workflow of the ticket in EasyVista. Before you use it in a workflow, refer to [Avoid duplicate tickets](#easyvista-duplicates). Required input: `catalogGuid` or `catalogCode`, which are `CATALOG_GUID` and `CODE` in the result of `listCatalogEntries`. Use the code when the GUID is missing. Optional inputs:
+:   Create one ticket from a catalog entry. The EasyVista documentation says that EasyVista also starts its own workflow for the new ticket. Before you use this action in a {{kib}} workflow, refer to [Avoid duplicate tickets](#easyvista-duplicates). Required input: `catalogGuid` or `catalogCode`, which are `CATALOG_GUID` and `CODE` in the result of `listCatalogEntries`. Use the code when the GUID is missing. Optional inputs:
 
-    - `title`: up to 500 characters.
-    - `description`: up to 10,000 characters.
+    - `title`: Up to 500 characters.
+    - `description`: Up to 10,000 characters.
     - `urgencyId` and `impactId`.
-    - `requestorEmail` and `recipientEmail`: the email addresses of the requester and the recipient. EasyVista refuses the ticket when it doesn't know the person or when the person is outside the domains of the user of the token.
-    - `externalReference`: the reference of the ticket in another system, for example the ID of an alert. Up to 255 characters.
+    - `requestorEmail` and `recipientEmail`: The email addresses of the requester and the recipient. EasyVista refuses the ticket when it doesn't know the person or when the person is outside the domains of the user of the token.
+    - `externalReference`: The reference of the ticket in another system, for example the ID of an alert. Up to 255 characters.
 
 `updateTicket`
 :   Change one ticket. Each value you give replaces the current one. Make sure first that `END_DATE_UT` is empty, because you can't change a closed ticket. Required inputs: `ticketNumber` and at least one of `description`, `urgencyId`, `impactId`, and `externalReference`, with the same limits as in `createTicket`. Optional input: `appendDescription`, which defaults to `false`.
 
-    To keep the current text and add the description after it, set `appendDescription` to `true` and send only the description in that call. Don't use it on a version older than 2025.3, where the new text might replace the current one.
+    To keep the current text and add the description after it, set `appendDescription` to `true`. In that call, send only `ticketNumber`, `description`, and `appendDescription`. Don't use `appendDescription` on a version older than 2025.3, where the new text might replace the current one.
 
     Don't add a retry to a step that appends, because EasyVista can add the text twice. After a timeout or an error, look at the ticket in EasyVista first.
 
-    EasyVista can accept an update and ignore some of its values. To check the urgency, the impact, or the external reference, run `getTicket` with `urgency_id`, `impact_id`, or `external_reference` in `fields`. You can't check the text of the description this way. If a value is missing from the answer, that doesn't show that the update was ignored, so look at the ticket in EasyVista.
+    EasyVista can accept an update and ignore some of its values. To check the urgency, the impact, or the external reference, run `getTicket` with `urgency_id`, `impact_id`, or `external_reference` in `fields`. You can't check the text of the description this way. A value that's missing from the response doesn't show that EasyVista ignored it. In that case, check the ticket in EasyVista.
 
 `closeTicket` _(Not exposed to agents)_
 :   Close one ticket and stop its workflow in EasyVista. This is final. To check the result, read `END_DATE_UT` with `getTicket`. Required input: `ticketNumber`. Optional inputs:
 
-    - `comment`: a comment on the closure, up to 10,000 characters.
-    - `statusGuid`: the GUID of the final status. Defaults to `C3D9DFA7-7A21-46C2-B3A3-8BC50C9FF4F3`, the **Closed** status. For the **Solved** status, use `DC97DD1D-0F35-4153-B0E1-0F2E0155365D`.
+    - `comment`: A comment on the closure, up to 10,000 characters.
+    - `statusGuid`: The GUID of the final status. Defaults to `C3D9DFA7-7A21-46C2-B3A3-8BC50C9FF4F3`, the **Closed** status. For the **Solved** status, use `DC97DD1D-0F35-4153-B0E1-0F2E0155365D`.
 
 ### Paging [easyvista-paging]
 
@@ -151,20 +152,20 @@ To read the next page, keep the other inputs the same and add `maxRows` to `offs
 
 If a response is too large for {{kib}}, use a lower `maxRows` or fewer `fields`.
 
-### Avoid duplicate tickets [easyvista-duplicates]
+## Avoid duplicate tickets [easyvista-duplicates]
 
 A ticket can exist even when `createTicket` ends with an error such as a timeout. To avoid a second ticket for the same alert:
 
 - Put the ID of the alert in `externalReference`, and search for it before you create a ticket.
-- Check that the `EXTERNAL_REFERENCE` of the ticket found is the ID you searched for and that `END_DATE_UT` is empty.
-- Don't add a retry to the `createTicket` step. Run the whole workflow again, so that it searches first.
+- Reuse a ticket that the search finds only if its `EXTERNAL_REFERENCE` is the ID you searched for and its `END_DATE_UT` is empty. Include `external_reference` and `end_date_ut` in `fields`.
+- Don't add a retry to the `createTicket` step. Run the whole workflow again instead. The workflow then searches before it creates.
 
-## Workflow example [easyvista-workflow-example]
+### Workflow example [easyvista-workflow-example]
 
 Keep one open ticket per alert. The workflow searches for the tickets of the alert and creates one only when none of them is open.
 
 ```yaml
-name: EasyVista documentation example
+name: Keep one open EasyVista ticket per alert
 enabled: true
 settings:
   concurrency:
@@ -229,6 +230,6 @@ steps:
 
 For `catalog_guid`, use the `CATALOG_GUID` of an entry that `listCatalogEntries` returns. If the entry has no GUID, replace `catalogGuid` with `catalogCode` in the `create_ticket` step, and enter the `CODE` instead.
 
-When you run the workflow again for the same alert, `log_open_ticket` shows the number of the ticket, and nothing changes in EasyVista. When all the tickets of the alert are closed, the workflow creates a new one. The workflow ignores a ticket whose `EXTERNAL_REFERENCE` isn't exactly the `alert_id`. If the search fails, it stops before it creates anything.
+While a ticket for the alert is open, another run with the same `alert_id` shows its number in `log_open_ticket` and changes nothing in EasyVista. When all the tickets of the alert are closed, the next run creates a new one. The workflow ignores a ticket whose `EXTERNAL_REFERENCE` isn't exactly the `alert_id`. If the search fails, it stops before it creates anything.
 
-The pattern of `alert_id` refuses an empty value and a double quote, which would change the search. With the `concurrency` setting, a second run for the same alert waits until the first one ends. Without it, both runs can search before either of them creates its ticket.
+The pattern of `alert_id` accepts only letters, digits, underscores, and hyphens, because an empty value or a double quote would change the search. With the `concurrency` setting, a second run for the same alert waits until the first one ends. Without it, both runs can search before either of them creates its ticket.
