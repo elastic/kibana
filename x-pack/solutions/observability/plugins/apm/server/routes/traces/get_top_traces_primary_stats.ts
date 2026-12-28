@@ -42,6 +42,9 @@ import type { TraceSelection } from './trace_selection';
 
 export type BucketKey = Record<typeof TRANSACTION_NAME | typeof SERVICE_NAME, string>;
 
+const COMPOSITE_PAGE_SIZE = 10000;
+const MAX_COMPOSITE_PAGES = 20;
+
 interface TopTracesParams {
   environment: string;
   kuery: string;
@@ -125,98 +128,117 @@ export async function getTopTracesPrimaryStats({
     // No transaction of the window is inside the duration range: no group is either.
     if (durationRange && searchAggregatedTransactions && !estimatePoints) return { items: [] };
 
-    const response = await apmEventClient.search('get_transaction_group_stats', {
-      apm: {
-        events: [getProcessorEventForTransactions(searchAggregatedTransactions)],
-      },
-      track_total_hits: false,
-      size: 0,
-      query: {
-        bool: {
-          filter,
+    const searchGroups = (after?: Record<string, string | number>) =>
+      apmEventClient.search('get_transaction_group_stats', {
+        apm: {
+          events: [getProcessorEventForTransactions(searchAggregatedTransactions)],
         },
-      },
-      aggs: {
-        sample: {
-          random_sampler: randomSampler,
-          aggs: {
-            transaction_groups: {
-              composite: {
-                sources: asMutableArray([
-                  { [SERVICE_NAME]: { terms: { field: SERVICE_NAME } } },
-                  {
-                    [TRANSACTION_NAME]: {
-                      terms: { field: TRANSACTION_NAME },
-                    },
-                  },
-                ] as const),
-                // traces overview is hardcoded to 10000
-                size: 10000,
-              },
-              aggs: {
-                transaction_type: {
-                  top_metrics: {
-                    sort: {
-                      '@timestamp': 'desc' as const,
-                    },
-                    metrics: [
-                      {
-                        field: TRANSACTION_TYPE,
-                      } as const,
-                      {
-                        field: AGENT_NAME,
-                      } as const,
-                    ],
-                  },
-                },
-                avg: {
-                  avg: {
-                    field: durationField,
-                  },
-                },
-                sum: {
-                  sum: {
-                    field: durationField,
-                  },
-                },
-                ...(durationRange && estimatePoints
-                  ? {
-                      // Leaves over the histogram: the transactions inside the selection,
-                      // and the share of the group at or under each point of it.
-                      in_selection: { range: { field: durationField, ranges: [durationRange] } },
-                      duration_ranks: {
-                        percentile_ranks: {
-                          field: durationField,
-                          values: estimatePoints,
-                          hdr: { number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS },
-                          keyed: false as const,
-                        },
+        track_total_hits: false,
+        size: 0,
+        query: {
+          bool: {
+            filter,
+          },
+        },
+        aggs: {
+          sample: {
+            random_sampler: randomSampler,
+            aggs: {
+              transaction_groups: {
+                composite: {
+                  sources: asMutableArray([
+                    { [SERVICE_NAME]: { terms: { field: SERVICE_NAME } } },
+                    {
+                      [TRANSACTION_NAME]: {
+                        terms: { field: TRANSACTION_NAME },
                       },
-                    }
-                  : {}),
+                    },
+                  ] as const),
+                  // traces overview is hardcoded to 10000
+                  size: COMPOSITE_PAGE_SIZE,
+                  ...(after ? { after } : {}),
+                },
+                aggs: {
+                  transaction_type: {
+                    top_metrics: {
+                      sort: {
+                        '@timestamp': 'desc' as const,
+                      },
+                      metrics: [
+                        {
+                          field: TRANSACTION_TYPE,
+                        } as const,
+                        {
+                          field: AGENT_NAME,
+                        } as const,
+                      ],
+                    },
+                  },
+                  avg: {
+                    avg: {
+                      field: durationField,
+                    },
+                  },
+                  sum: {
+                    sum: {
+                      field: durationField,
+                    },
+                  },
+                  ...(durationRange && estimatePoints
+                    ? {
+                        // Leaves over the histogram: the transactions inside the selection,
+                        // and the share of the group at or under each point of it.
+                        in_selection: { range: { field: durationField, ranges: [durationRange] } },
+                        duration_ranks: {
+                          percentile_ranks: {
+                            field: durationField,
+                            values: estimatePoints,
+                            hdr: { number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS },
+                            keyed: false as const,
+                          },
+                        },
+                      }
+                    : {}),
+                },
               },
             },
           },
         },
-      },
-    });
+      });
 
-    const groups = (response.aggregations?.sample.transaction_groups.buckets ?? []).map(
-      (bucket) => {
-        const total = bucket.doc_count ?? 0;
-        const exact = { bucket, count: total, avg: bucket.avg.value, sum: bucket.sum.value };
-        if (!estimatePoints) return { ...exact, isEstimated: false };
-        const count = bucket.in_selection?.buckets[0]?.doc_count ?? 0;
-        // Every transaction of the group is inside the selection: its sum is that of the group.
-        if (count >= total) return { ...exact, isEstimated: false };
-        const avg =
-          estimateSelectedMeanDuration(
-            estimatePoints,
-            (bucket.duration_ranks?.values ?? []).map(({ value }) => value)
-          ) ?? null;
-        return { bucket, count, avg, sum: avg === null ? null : avg * count, isEstimated: true };
-      }
-    );
+    // Without a selection, the first page is the table. With one, the groups of the selection
+    // may come after pages of groups with no transaction inside it: continue until the pages
+    // end or the table is full.
+    type GroupsResponse = Awaited<ReturnType<typeof searchGroups>>;
+    const buckets: NonNullable<
+      GroupsResponse['aggregations']
+    >['sample']['transaction_groups']['buckets'] = [];
+    let after: Record<string, string | number> | undefined;
+    for (let page = 0; page < MAX_COMPOSITE_PAGES; page++) {
+      const response = await searchGroups(after);
+      const groupsPage = response.aggregations?.sample.transaction_groups;
+      buckets.push(...(groupsPage?.buckets ?? []));
+      after = groupsPage?.after_key as Record<string, string | number> | undefined;
+      const selectedSoFar = estimatePoints
+        ? buckets.filter((bucket) => (bucket.in_selection?.buckets[0]?.doc_count ?? 0) > 0)
+        : buckets;
+      if (!estimatePoints || !after || selectedSoFar.length >= COMPOSITE_PAGE_SIZE) break;
+    }
+
+    const groups = buckets.map((bucket) => {
+      const total = bucket.doc_count ?? 0;
+      const exact = { bucket, count: total, avg: bucket.avg.value, sum: bucket.sum.value };
+      if (!estimatePoints) return { ...exact, isEstimated: false };
+      const count = bucket.in_selection?.buckets[0]?.doc_count ?? 0;
+      // Every transaction of the group is inside the selection: its sum is that of the group.
+      if (count >= total) return { ...exact, isEstimated: false };
+      const avg =
+        estimateSelectedMeanDuration(
+          estimatePoints,
+          (bucket.duration_ranks?.values ?? []).map(({ value }) => value)
+        ) ?? null;
+      return { bucket, count, avg, sum: avg === null ? null : avg * count, isEstimated: true };
+    });
     // A group of the window with no transaction inside the selection is not of the selection.
     const selected = estimatePoints ? groups.filter(({ count }) => count > 0) : groups;
 
