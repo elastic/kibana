@@ -430,7 +430,10 @@ describe('UnifiedDataTable', () => {
         })
       );
       expect(within(cell).getByTestId('cityCell')).toHaveClass('city');
-      expect(within(cell).getByTestId('cityCell')).toHaveStyle({ fontWeight: 'bold' });
+      expect(within(cell).getByTestId('cityCell')).toHaveStyle({
+        fontWeight: 'bold',
+        height: '100%',
+      });
       const setData = jest.fn();
       await userEvent.click(cell);
       fireEvent.copy(cell, { clipboardData: { setData } });
@@ -448,6 +451,109 @@ describe('UnifiedDataTable', () => {
 
       rerender(table());
       expect(await screen.findByRole('gridcell', { name: 'Tromsø' })).toBeVisible();
+    });
+
+    it('renders only the selected top-level object fields in the cell and its details', async () => {
+      const row = buildDataTableRecord(
+        { _id: '1', _index: 'test', fields: { 'object.value': [100], 'other.value': [42] } },
+        dataViewMock
+      );
+      render(
+        <DataTableWithI18n
+          {...getProps()}
+          useDiscoverDataGrid
+          showTimeCol={false}
+          rows={[row]}
+          columns={['object']}
+          visibleCellActions={3}
+        />
+      );
+
+      const cell = await screen.findByRole('gridcell', { name: /object\.value/ });
+      expect(cell).toHaveTextContent('100');
+      expect(cell).not.toHaveTextContent('other.value');
+      await userEvent.click(cell);
+      await userEvent.keyboard('{Enter}');
+      const details = within(await screen.findByRole('dialog', { name: 'Cell details' }));
+      expect(
+        details.getByLabelText('Read only JSON view of an elasticsearch document')
+      ).toHaveValue(JSON.stringify({ 'object.value': [100] }, null, 2));
+    });
+
+    it('disables expansion and actions on a configured Summary for change-point results', async () => {
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          columns={['_source']}
+          visibleCellActions={3}
+          externalCustomRenderers={{
+            _source: ({ row, isExpandable }) => (
+              <span>
+                {row.id} {String(isExpandable)}
+              </span>
+            ),
+          }}
+          customGridColumnsConfiguration={{
+            _source: ({ column }) => ({ ...column, isExpandable: false, cellActions: [] }),
+          }}
+        />
+      );
+
+      const cell = await screen.findByRole('gridcell', { name: /bergen/ });
+      await userEvent.click(cell);
+      expect(within(cell).queryAllByRole('button')).toHaveLength(0);
+      expect(cell).toHaveTextContent('bergen false');
+      await userEvent.keyboard('{Enter}');
+      expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
+    });
+
+    it('pretty-prints embedded JSON only in expanded string cells', async () => {
+      const message = 'items: [1,2,3]';
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          columns={['message']}
+          dataSource={createMockEsqlSource([
+            { name: 'message', type: 'string', esType: 'text', source: 'index' },
+          ])}
+          rows={[{ id: 'one', raw: {}, flattened: { message } }]}
+          visibleCellActions={3}
+        />
+      );
+
+      await enterCell(message);
+      const details = await screen.findByRole('dialog', { name: 'Cell details' });
+      expect(details.textContent).toContain('items:\n[\n  1,\n  2,\n  3\n]');
+    });
+
+    it.each([
+      ['Filter for', '+'],
+      ['Filter out', '-'],
+    ])('closes details and restores focus after filtering with %s', async (label, mode) => {
+      const onFilter = jest.fn();
+      render(
+        <DataTableWithI18n
+          {...getRendererProps()}
+          useDiscoverDataGrid
+          visibleCellActions={1}
+          onFilter={onFilter}
+        />
+      );
+
+      const cell = await screen.findByRole('gridcell', { name: 'Tromsø' });
+      await userEvent.click(cell);
+      await userEvent.keyboard('{Enter}');
+      const details = await screen.findByRole('dialog', { name: 'Cell details' });
+      await userEvent.click(within(details).getByRole('button', { name: label }));
+      expect(onFilter).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'name' }),
+        'Tromso',
+        mode
+      );
+      expect(details).not.toBeInTheDocument();
+      await waitFor(() => expect(cell).toHaveFocus());
     });
 
     it('renders the default Summary as formatted fields and keeps copy and details independent', async () => {
@@ -516,6 +622,7 @@ describe('UnifiedDataTable', () => {
 
     it('renders selected fields in the JSON tree instead of a custom Summary and copies JSON', async () => {
       const renderSummary = jest.fn(() => <span>Custom summary</span>);
+      const configureSummary = jest.fn(() => ({ id: '_source', display: 'Custom summary' }));
       render(
         <DataTableWithI18n
           {...getRendererProps()}
@@ -524,6 +631,7 @@ describe('UnifiedDataTable', () => {
           columns={['name']}
           documentsDisplayModeState="json"
           externalCustomRenderers={{ _source: renderSummary }}
+          customGridColumnsConfiguration={{ _source: configureSummary }}
         />
       );
 
@@ -532,6 +640,7 @@ describe('UnifiedDataTable', () => {
       expect(tree).toHaveTextContent('Bergen');
       expect(tree).not.toHaveTextContent('bytes');
       expect(renderSummary).not.toHaveBeenCalled();
+      expect(configureSummary).not.toHaveBeenCalled();
 
       await userEvent.click(cell);
       const setData = jest.fn();
@@ -592,6 +701,7 @@ describe('UnifiedDataTable', () => {
       expect(copy).toHaveTextContent(/^Copy value$/);
       await userEvent.click(copy);
       expect(copyToClipboard).toHaveBeenCalledWith('City tromso');
+      expect(details.getByText('Tromsø')).toBeVisible();
     });
 
     it('keeps copy available for ignored values while hiding both filters', async () => {

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useCallback, useContext } from 'react';
+import { type RefObject, useCallback, useContext } from 'react';
 import type { DataGridCellAction } from '@kbn/discover-data-grid';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
@@ -18,10 +18,13 @@ import { SOURCE_COLUMN } from '../../utils/columns';
 import type { UnifiedDataTableProps } from '../data_table';
 import { getCopyValueAction, getFilterAction } from '../default_cell_actions';
 
-export const useDefaultCellActions = ({
-  toastNotifications,
-  uiActions,
-}: Pick<UnifiedDataTableProps['services'], 'toastNotifications' | 'uiActions'>) => {
+export const useDefaultCellActions = (
+  {
+    toastNotifications,
+    uiActions,
+  }: Pick<UnifiedDataTableProps['services'], 'toastNotifications' | 'uiActions'>,
+  closeDetailsRef: RefObject<() => void>
+) => {
   const { onFilter, hideFilteringOnComputedColumns, valueToStringConverter } =
     useContext(UnifiedDataTableContext);
   const getFindSimilarValuesAction = useFindSimilarValuesAction(uiActions);
@@ -50,7 +53,13 @@ export const useDefaultCellActions = ({
         for (const mode of ['+', '-'] as const) {
           const action = getFilterAction(mode, field, columnId, row, onFilter);
           if (action) {
-            actions.push(action);
+            actions.push({
+              ...action,
+              onExecute: () => {
+                action.onExecute();
+                closeDetailsRef.current?.();
+              },
+            });
           }
         }
       }
@@ -69,6 +78,7 @@ export const useDefaultCellActions = ({
       return actions;
     },
     [
+      closeDetailsRef,
       getFindSimilarValuesAction,
       hideFilteringOnComputedColumns,
       onFilter,

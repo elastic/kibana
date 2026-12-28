@@ -38,7 +38,7 @@ export const CustomCell = ({ renderer: Renderer, cellRef, ...props }: CustomCell
   // Expansion is a column capability in Discover Data Grid, not a DOM attribute.
   const { isExpandable: _isExpandable, css, ...attributes } = cellProps;
   return (
-    <div {...attributes} css={css}>
+    <div {...attributes} css={[{ height: '100%' }, css]}>
       <span className={CELL_CLASS} ref={cellRef}>
         <Renderer {...props} setCellProps={setCellProps} />
       </span>

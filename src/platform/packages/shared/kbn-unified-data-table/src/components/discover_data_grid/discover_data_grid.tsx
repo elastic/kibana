@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useContext, useMemo } from 'react';
+import React, { useContext, useImperativeHandle, useMemo, useRef } from 'react';
 import { css } from '@emotion/react';
 import { EuiTablePagination, type EuiDataGridPaginationProps } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -20,6 +20,7 @@ import {
 import {
   getDataViewFieldFromDataSource,
   MAX_RENDERED_FIELD_VALUE_LENGTH,
+  tryPrettyPrintJsonBlocks,
 } from '@kbn/discover-utils';
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
@@ -28,7 +29,12 @@ import { UnifiedDataTableContext } from '../../table_context';
 import type { UnifiedDataTableSettings } from '../../types';
 import { SOURCE_COLUMN } from '../../utils/columns';
 import { CELL_CLASS } from '../../utils/get_render_cell_value';
-import { getColumnDisplayName, OPEN_DETAILS, SELECT_ROW } from '../data_table_columns';
+import {
+  deserializeHeaderRowHeight,
+  getColumnDisplayName,
+  OPEN_DETAILS,
+  SELECT_ROW,
+} from '../data_table_columns';
 import { DocumentSelectionCheckbox } from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
 import type { UnifiedDataTableProps } from '../data_table';
@@ -71,6 +77,20 @@ const createGetRowId = (sourceRows: DataTableRecord[]) => {
   return (row: DataTableRecord) => duplicateIds.get(row) ?? row.id;
 };
 
+// The grid gives its close callback to the renderer, while filter actions run in the footer.
+const CellDetails = ({
+  closeRef,
+  closePopover,
+  children,
+}: {
+  closeRef: React.RefObject<() => void>;
+  closePopover: () => void;
+  children: React.ReactNode;
+}) => {
+  useImperativeHandle(closeRef, () => closePopover, [closePopover]);
+  return <>{children}</>;
+};
+
 interface DiscoverDataGridProps
   extends
     Pick<
@@ -80,11 +100,13 @@ interface DiscoverDataGridProps
       | 'cellActionsHandling'
       | 'visibleCellActions'
       | 'externalCustomRenderers'
+      | 'customGridColumnsConfiguration'
     >,
     Pick<
       SourceDocumentJsonModeProps,
       'selectedColumns' | 'shouldShowFieldHandler' | 'jsonModeSettings'
     > {
+  headerRowHeightLines: number;
   maxDocFieldsDisplayed: number;
   isCompressed: boolean;
   sourceRows: DataTableRecord[];
@@ -118,6 +140,8 @@ export const DiscoverDataGrid = ({
   cellActionsHandling,
   visibleCellActions,
   externalCustomRenderers,
+  customGridColumnsConfiguration,
+  headerRowHeightLines,
   isCompressed,
   getCellValue,
   isInteractive,
@@ -152,7 +176,8 @@ export const DiscoverDataGrid = ({
     [dataView, dataSource, visibleColumns]
   );
   const allowActions = isInteractive && documentsDisplayMode !== 'json';
-  const getDefaultActions = useDefaultCellActions(services);
+  const closeDetailsRef = useRef<() => void>(null);
+  const getDefaultActions = useDefaultCellActions(services, closeDetailsRef);
   const triggerActions = useTriggerActions({
     fields,
     triggerId: allowActions ? cellActionsTriggerId : undefined,
@@ -200,8 +225,35 @@ export const DiscoverDataGrid = ({
           externalCustomRenderers && Object.hasOwn(externalCustomRenderers, columnId)
             ? externalCustomRenderers[columnId]
             : undefined;
+        const displayAsText = getColumnDisplayName(
+          columnId,
+          field?.displayName,
+          columnSettings?.display,
+          documentsDisplayMode
+        );
+        const configure =
+          documentsDisplayMode !== 'json' &&
+          customGridColumnsConfiguration &&
+          Object.hasOwn(customGridColumnsConfiguration, columnId)
+            ? customGridColumnsConfiguration[columnId]
+            : undefined;
+        const configured = configure?.({
+          column: {
+            id: columnId,
+            displayAsText,
+            initialWidth: columnSettings?.width,
+            isResizable: isInteractive,
+            visibleCellActions,
+          },
+          headerRowHeight: deserializeHeaderRowHeight(headerRowHeightLines),
+        });
+        const width = configured?.initialWidth ?? columnSettings?.width;
+        const visibleActions = configured?.visibleCellActions ?? visibleCellActions;
         const isExpandable =
-          allowActions && (visibleCellActions !== undefined || Boolean(renderer));
+          allowActions &&
+          (configured?.isExpandable ?? (visibleActions !== undefined || Boolean(renderer)));
+        // Profiles can clear actions without supplying EUI action components to the new grid.
+        const hasActions = allowActions && configured?.cellActions?.length !== 0;
         const renderValue = (
           {
             row,
@@ -247,13 +299,20 @@ export const DiscoverDataGrid = ({
               />
             );
           }
-          if (columnId === SOURCE_COLUMN) {
+          const useTopLevelObjectColumns = Boolean(
+            columnId !== SOURCE_COLUMN &&
+            value === undefined &&
+            !field &&
+            row.raw.fields &&
+            !Object.hasOwn(row.raw.fields, columnId)
+          );
+          if (columnId === SOURCE_COLUMN || useTopLevelObjectColumns) {
             if (isDetails) {
               return (
                 <SourcePopoverContent
                   row={row}
                   columnId={columnId}
-                  useTopLevelObjectColumns={false}
+                  useTopLevelObjectColumns={useTopLevelObjectColumns}
                   width="100%"
                 />
               );
@@ -269,14 +328,17 @@ export const DiscoverDataGrid = ({
                 maxEntries={maxDocFieldsDisplayed}
                 isCompressed={isCompressed}
                 isInteractive={isInteractive}
-                useTopLevelObjectColumns={false}
+                useTopLevelObjectColumns={useTopLevelObjectColumns}
               />
             );
             return cellRef ? <span ref={cellRef}>{summary}</span> : summary;
           }
 
           const content = formatFieldValueReact({
-            value,
+            value:
+              isDetails && field?.type === 'string' && typeof value === 'string'
+                ? (tryPrettyPrintJsonBlocks(value) ?? value)
+                : value,
             hit: row.raw,
             fieldFormats,
             dataView,
@@ -285,7 +347,7 @@ export const DiscoverDataGrid = ({
             maxDisplayLength: isDetails ? undefined : MAX_RENDERED_FIELD_VALUE_LENGTH,
           });
           return isDetails ? (
-            content
+            <div css={{ whiteSpace: 'pre-wrap' }}>{content}</div>
           ) : (
             <span className={CELL_CLASS} ref={cellRef}>
               {content}
@@ -295,21 +357,16 @@ export const DiscoverDataGrid = ({
         return columnHelper.accessor({
           // A field can have the same name as a control column.
           id: `field:${columnId}`,
-          header: getColumnDisplayName(
-            columnId,
-            field?.displayName,
-            columnSettings?.display,
-            documentsDisplayMode
-          ),
+          header: configured?.display ?? configured?.displayAsText ?? displayAsText,
           sizing: {
-            defaultWidth: columnSettings?.width,
-            grow: columnSettings?.width ? 0 : 1,
-            resizable: isInteractive,
+            defaultWidth: width,
+            grow: width ? 0 : 1,
+            resizable: isInteractive && configured?.isResizable !== false,
           },
           getValue: (row) => row.flattened[columnId],
           getTextValue: ({ displayIndex }) =>
             valueToStringConverter(offset + displayIndex, columnId).formattedString,
-          getActions: allowActions
+          getActions: hasActions
             ? ({ row, displayIndex }) => {
                 const rowIndex = offset + displayIndex;
                 const extra = registered?.getActions(row, getCellValue(columnId, rowIndex));
@@ -320,9 +377,15 @@ export const DiscoverDataGrid = ({
                 return extra ? [...defaults, ...extra] : defaults;
               }
             : undefined,
-          visibleActions: visibleCellActions,
+          visibleActions,
           // The grid only limits inline actions when the rest are available in cell details.
-          renderDetails: isExpandable ? (context) => renderValue(context, true) : undefined,
+          renderDetails: isExpandable
+            ? (context) => (
+                <CellDetails closeRef={closeDetailsRef} closePopover={context.closePopover}>
+                  {renderValue(context, true)}
+                </CellDetails>
+              )
+            : undefined,
           renderCell: (context) => renderValue(context, false),
         });
       }),
@@ -336,6 +399,8 @@ export const DiscoverDataGrid = ({
       dataSource,
       controls.length,
       externalCustomRenderers,
+      customGridColumnsConfiguration,
+      headerRowHeightLines,
       isCompressed,
       fields,
       allowActions,
