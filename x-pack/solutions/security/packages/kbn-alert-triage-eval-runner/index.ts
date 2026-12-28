@@ -59,6 +59,14 @@ export { profileOfArrivals, readProfile, validateProfile } from './src/load_prof
 export type { LoadProfile } from './src/load_profile';
 export { benignLaneShares, expectedFilter } from './src/expected_filter';
 export {
+  conservativeLanes,
+  estimatePopulation,
+  laneRatesByRule,
+  readPopulation,
+  validatePopulation,
+} from './src/population';
+export type { Population, PopulationEstimate, RuleRates } from './src/population';
+export {
   PRIOR_SETTINGS,
   nearestAttackShare,
   nearestPairRanking,

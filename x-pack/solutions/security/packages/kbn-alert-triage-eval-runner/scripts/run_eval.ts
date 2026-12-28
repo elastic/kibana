@@ -44,8 +44,12 @@ import {
   VERDICT_TYPES,
   buildPlan,
   compareVariants,
+  conservativeLanes,
   cutoffSweep,
+  estimatePopulation,
   guardSend,
+  laneRatesByRule,
+  readPopulation,
   readResults,
   runPlan,
   sendDecision,
@@ -74,6 +78,7 @@ const USAGE = `usage:
   eval calibrate <poc data dir> <out dir> [--slice-start-hour 10] [--slice-hours 2]   run the November slice through the simulator and compare
   eval make-profile <poc data dir> <out file> [--slice-start-hour 10] [--slice-hours 2]   build a load profile from a generated day (keep it local)
   eval replay <corpus dir> <out dir> --profile <file> --results <dir> --variant <key> [--seeds 5] [--repeat 0,1,2] [--routine-shares none,0,0.25,0.5] [--budget 1300] [--write-arrivals] [--november-lanes] [--verbose]
+  eval population <corpus dir> <out dir> --population <file> --variant <key> [--routine-caps 0,0.25,0.5,0.75,1] [--attack-shares 0.001,0.01,0.02]   closed and leaked per 1,000 alerts of a rule mix (keep the file local)
   eval compare <corpus dir> <out dir> <variant key A> <variant key B>   which alerts flip between two variants
   eval sweep <corpus dir> <out dir> <variant key> [--bounds 0,0.01,0.02,0.05,0.1] [--min-confidence 0.9]
 
@@ -304,6 +309,50 @@ const compareCommand = (): number => {
   return 0;
 };
 
+const populationCommand = (): number => {
+  const { records } = readCorpus(corpusDir);
+  const population = readPopulation(flag('--population', ''));
+  const variant = flag('--variant', '');
+  if (!variant) throw new Error('--variant <variant key> is required');
+  const rows = readResults(path.join(outDir, 'results.jsonl'));
+  const rates = laneRatesByRule(records, conservativeLanes(records, rows, variant));
+  const shares = (name: string, fallback: string): number[] => {
+    const values = flag(name, fallback).split(',').map(Number);
+    if (values.some((value) => !(value >= 0 && value <= 1))) {
+      throw new Error(`${name} takes shares between 0 and 1`);
+    }
+    return values;
+  };
+  const routineCaps = shares('--routine-caps', '0,0.25,0.5,0.75,1');
+  const attackShares = shares('--attack-shares', '0.001,0.01,0.02');
+  const pct = (value: number): string => `${(value * 100).toFixed(1)}%`;
+  const first = estimatePopulation(population, rates, { routineCap: 1, attackShare: 0 });
+  process.stdout.write(
+    `${population.name}: ${population.rules.length} rules, ${pct(first.coveredShare)} of the volume is in rules with scored harmless records; the rest counts as nothing closed.\n` +
+      'A harmless alert counts as closed when every repeat puts it in the benign lane, an attack as leaked when any repeat does.\n\n'
+  );
+  for (const rule of first.rules.filter(({ covered }) => covered)) {
+    const measured = rates.get(rule.ruleId);
+    const cell = (stratum: 'routine' | 'hard' | 'attack'): string =>
+      measured ? `${measured[stratum].inBenignLane}/${measured[stratum].records}` : '0/0';
+    process.stdout.write(
+      `  ${rule.ruleId} share ${pct(rule.share)}: benign lane routine ${cell('routine')}, hard ${cell('hard')}, attack ${cell('attack')}${rule.missing.length ? ` (no records: ${rule.missing.join(', ')}, counted as 0)` : ''}\n`
+    );
+  }
+  process.stdout.write(
+    '\nPer 1,000 alerts of the whole mix. The routine share of a rule is the cap, never above its repeat share.\n'
+  );
+  for (const attackShare of attackShares) {
+    for (const routineCap of routineCaps) {
+      const estimate = estimatePopulation(population, rates, { routineCap, attackShare });
+      process.stdout.write(
+        `attack share ${pct(attackShare)}, routine cap ${routineCap}: closed ${(estimate.closedRoutinePer1000 + estimate.closedHardPer1000).toFixed(1)} (routine ${estimate.closedRoutinePer1000.toFixed(1)}, hard ${estimate.closedHardPer1000.toFixed(1)}), attacks leaked ${estimate.leakedPer1000.toFixed(2)} of ${estimate.attacksPer1000.toFixed(1)} (rates from ${estimate.attackRecords} attack records)\n`
+      );
+    }
+  }
+  return 0;
+};
+
 const sweepCommand = (): number => {
   const { records } = readCorpus(corpusDir);
   const rows = readResults(path.join(outDir, 'results.jsonl'));
@@ -482,6 +531,7 @@ const main = async (): Promise<number> => {
   if (command === 'plan') return planCommand();
   if (command === 'run') return runCommand();
   if (command === 'summarize') return summarizeCommand();
+  if (command === 'population') return populationCommand();
   if (command === 'compare') return compareCommand();
   if (command === 'sweep') return sweepCommand();
   throw new Error(USAGE);
