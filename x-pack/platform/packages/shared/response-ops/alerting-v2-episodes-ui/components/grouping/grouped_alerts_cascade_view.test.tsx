@@ -214,7 +214,17 @@ describe('GroupedAlertsCascadeView', () => {
 
     await userEvent.click(screen.getByTestId('toggle-row-0:rule:r1/1:value:prod-button'));
     await waitFor(() => expect(renderLeafTable).toHaveBeenCalledTimes(1));
-    expect(renderLeafTable).toHaveBeenCalledWith([makeAlert('alert-nested')], childNode);
+    expect(renderLeafTable).toHaveBeenCalledWith(
+      [makeAlert('alert-nested')],
+      childNode,
+      expect.objectContaining({
+        cellId: expect.any(String),
+        rowIndex: expect.any(Number),
+        virtualizerController: expect.objectContaining({
+          connect: expect.any(Function),
+        }),
+      })
+    );
   });
 
   it('keeps multiple top-level groups open at once', async () => {
@@ -435,5 +445,270 @@ describe('GroupedAlertsCascadeView', () => {
       episodes: [alertProd, alertStaging],
       onSuccess: onActionSuccess,
     });
+  });
+
+  it('resets expansion cleanly when groupBy order changes so nested rows expand instead of collapsing their parent', async () => {
+    const alert = makeAlert('alert-reorder');
+    const initialGroups: AlertGroupNode[] = [
+      {
+        id: '0:rule:r1',
+        field: ALERT_GROUP_BY_PRESET.RULE,
+        level: 0,
+        key: 'rule:r1',
+        label: 'Alpha Rule',
+        ruleId: 'r1',
+        count: 1,
+        alerts: [],
+        children: [
+          {
+            id: '0:rule:r1/1:value:prod',
+            field: 'data.env',
+            level: 1,
+            key: 'value:prod',
+            label: 'prod',
+            count: 1,
+            alerts: [],
+            children: [
+              {
+                id: '0:rule:r1/1:value:prod/2:source:universal',
+                field: ALERT_GROUP_BY_PRESET.SOURCE,
+                level: 2,
+                key: 'source:universal',
+                label: 'Universal',
+                sourceMeta: { sourceId: undefined },
+                count: 1,
+                alerts: [alert],
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const reorderedGroups: AlertGroupNode[] = [
+      {
+        id: '0:rule:r1',
+        field: ALERT_GROUP_BY_PRESET.RULE,
+        level: 0,
+        key: 'rule:r1',
+        label: 'Alpha Rule',
+        ruleId: 'r1',
+        count: 1,
+        alerts: [],
+        children: [
+          {
+            id: '0:rule:r1/1:source:universal',
+            field: ALERT_GROUP_BY_PRESET.SOURCE,
+            level: 1,
+            key: 'source:universal',
+            label: 'Universal',
+            sourceMeta: { sourceId: undefined },
+            count: 1,
+            alerts: [],
+            children: [
+              {
+                id: '0:rule:r1/1:source:universal/2:value:prod',
+                field: 'data.env',
+                level: 2,
+                key: 'value:prod',
+                label: 'prod',
+                count: 1,
+                alerts: [alert],
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const { rerenderWith } = renderView({
+      groups: initialGroups,
+      groupBy: [ALERT_GROUP_BY_PRESET.RULE, 'data.env', ALERT_GROUP_BY_PRESET.SOURCE],
+      totalAlertsCount: 1,
+    });
+
+    await userEvent.click(await screen.findByTestId('toggle-row-0:rule:r1-button'));
+    expect(await screen.findByText('prod')).toBeInTheDocument();
+
+    rerenderWith({
+      groups: reorderedGroups,
+      groupBy: [ALERT_GROUP_BY_PRESET.RULE, ALERT_GROUP_BY_PRESET.SOURCE, 'data.env'],
+      totalAlertsCount: 1,
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('toggle-row-0:rule:r1/1:source:universal-button')).toBeNull();
+    });
+
+    await userEvent.click(await screen.findByTestId('toggle-row-0:rule:r1-button'));
+    await userEvent.click(
+      await screen.findByTestId('toggle-row-0:rule:r1/1:source:universal-button')
+    );
+    await userEvent.click(
+      await screen.findByTestId('toggle-row-0:rule:r1/1:source:universal/2:value:prod-button')
+    );
+    expect(await screen.findByTestId('leaf-value:prod')).toHaveTextContent('Leaf rows: 1');
+  });
+
+  it('preserves expanded rows and updates leaf tables in place when groups refresh with the same structure', async () => {
+    const makeTree = (alerts: AlertEpisode[], label = 'Alpha Rule'): AlertGroupNode[] => [
+      {
+        id: '0:rule:r1',
+        field: ALERT_GROUP_BY_PRESET.RULE,
+        level: 0,
+        key: 'rule:r1',
+        label,
+        ruleId: 'r1',
+        count: alerts.length,
+        alerts: [],
+        children: [
+          {
+            id: '0:rule:r1/1:source:universal',
+            field: ALERT_GROUP_BY_PRESET.SOURCE,
+            level: 1,
+            key: 'source:universal',
+            label: 'Universal',
+            sourceMeta: { sourceId: undefined },
+            count: alerts.length,
+            alerts,
+            children: [],
+          },
+        ],
+      },
+    ];
+
+    const onLeafUnmount = jest.fn();
+    const TrackingLeaf = ({ alerts, groupKey }: { alerts: AlertEpisode[]; groupKey: string }) => {
+      React.useEffect(() => onLeafUnmount, []);
+      return (
+        <div data-test-subj={`leaf-${groupKey}`}>
+          {alerts.map((alert) => `${alert['episode.id']}:${alert['episode.status']}`).join(',')}
+        </div>
+      );
+    };
+
+    const { rerenderWith } = renderView({
+      groups: makeTree([makeAlert('alert-1')]),
+      groupBy: [ALERT_GROUP_BY_PRESET.RULE, ALERT_GROUP_BY_PRESET.SOURCE],
+      totalAlertsCount: 1,
+      renderLeafTable: (alerts, groupNode) => (
+        <TrackingLeaf alerts={alerts} groupKey={groupNode.key} />
+      ),
+    });
+
+    await userEvent.click(await screen.findByTestId('toggle-row-0:rule:r1-button'));
+    await userEvent.click(
+      await screen.findByTestId('toggle-row-0:rule:r1/1:source:universal-button')
+    );
+    expect(await screen.findByTestId('leaf-source:universal')).toHaveTextContent('alert-1:active');
+
+    rerenderWith({
+      groups: makeTree(
+        [{ ...makeAlert('alert-1'), 'episode.status': 'inactive' }, makeAlert('alert-2')],
+        'Alpha Rule Updated'
+      ),
+      groupBy: [ALERT_GROUP_BY_PRESET.RULE, ALERT_GROUP_BY_PRESET.SOURCE],
+      totalAlertsCount: 2,
+      renderLeafTable: (alerts, groupNode) => (
+        <TrackingLeaf alerts={alerts} groupKey={groupNode.key} />
+      ),
+    });
+
+    expect(await screen.findByTestId('leaf-source:universal')).toHaveTextContent(
+      'alert-1:inactive,alert-2:active'
+    );
+    expect(screen.getAllByText('Alpha Rule Updated').length).toBeGreaterThan(0);
+    expect(onLeafUnmount).not.toHaveBeenCalled();
+  });
+
+  it('preserves expanded surviving rows when a refresh adds or removes groups within the same groupBy', async () => {
+    const ruleAGroup = (alerts: AlertEpisode[]): AlertGroupNode => ({
+      id: '0:rule:r1',
+      field: ALERT_GROUP_BY_PRESET.RULE,
+      level: 0,
+      key: 'rule:r1',
+      label: 'Alpha Rule',
+      ruleId: 'r1',
+      count: alerts.length,
+      alerts: [],
+      children: [
+        {
+          id: '0:rule:r1/1:source:universal',
+          field: ALERT_GROUP_BY_PRESET.SOURCE,
+          level: 1,
+          key: 'source:universal',
+          label: 'Universal',
+          sourceMeta: { sourceId: undefined },
+          count: alerts.length,
+          alerts,
+          children: [],
+        },
+        {
+          id: '0:rule:r1/1:source:classic',
+          field: ALERT_GROUP_BY_PRESET.SOURCE,
+          level: 1,
+          key: 'source:classic',
+          label: 'Classic',
+          sourceMeta: { sourceId: 'classic' },
+          count: 1,
+          alerts: [makeAlert('alert-classic')],
+          children: [],
+        },
+      ],
+    });
+    const ruleBGroup: AlertGroupNode = {
+      id: '0:rule:r2',
+      field: ALERT_GROUP_BY_PRESET.RULE,
+      level: 0,
+      key: 'rule:r2',
+      label: 'Beta Rule',
+      ruleId: 'r2',
+      count: 1,
+      alerts: [],
+      children: [
+        {
+          id: '0:rule:r2/1:source:universal',
+          field: ALERT_GROUP_BY_PRESET.SOURCE,
+          level: 1,
+          key: 'source:universal',
+          label: 'Universal',
+          sourceMeta: { sourceId: undefined },
+          count: 1,
+          alerts: [makeAlert('alert-b')],
+          children: [],
+        },
+      ],
+    };
+
+    const { rerenderWith } = renderView({
+      groups: [ruleAGroup([makeAlert('alert-a1')]), ruleBGroup],
+      groupBy: [ALERT_GROUP_BY_PRESET.RULE, ALERT_GROUP_BY_PRESET.SOURCE],
+      totalAlertsCount: 3,
+    });
+
+    await userEvent.click(await screen.findByTestId('toggle-row-0:rule:r1-button'));
+    await userEvent.click(
+      await screen.findByTestId('toggle-row-0:rule:r1/1:source:universal-button')
+    );
+    expect(await screen.findByTestId('leaf-source:universal')).toHaveTextContent('Leaf rows: 1');
+
+    rerenderWith({
+      groups: [ruleAGroup([makeAlert('alert-a1'), makeAlert('alert-a2')])],
+      groupBy: [ALERT_GROUP_BY_PRESET.RULE, ALERT_GROUP_BY_PRESET.SOURCE],
+      totalAlertsCount: 3,
+    });
+
+    expect(await screen.findByTestId('leaf-source:universal')).toHaveTextContent('Leaf rows: 2');
+    expect(screen.queryByTestId('toggle-row-0:rule:r2-button')).toBeNull();
+
+    await userEvent.click(
+      await screen.findByTestId('toggle-row-0:rule:r1/1:source:classic-button')
+    );
+    expect(await screen.findByTestId('leaf-source:classic')).toHaveTextContent('Leaf rows: 1');
+    expect(screen.getAllByTestId('toggle-row-0:rule:r1-button')[0]).toHaveAttribute(
+      'aria-label',
+      'Collapse row'
+    );
   });
 });

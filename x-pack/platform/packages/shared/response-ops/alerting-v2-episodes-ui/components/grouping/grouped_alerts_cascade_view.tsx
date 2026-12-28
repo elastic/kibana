@@ -5,7 +5,16 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { css } from '@emotion/react';
 import {
   EuiBadge,
@@ -17,6 +26,7 @@ import {
   EuiText,
   EuiToolTip,
   EuiWrappingPopover,
+  logicalCSS,
   useEuiTheme,
   type EuiContextMenuPanelDescriptor,
   type EuiContextMenuPanelItemDescriptor,
@@ -25,7 +35,11 @@ import {
   DataCascade,
   DataCascadeRow,
   DataCascadeRowCell,
+  toRestorableState,
+  type ChildVirtualizerController,
+  type DataCascadeImplRef,
   type DataCascadeProps,
+  type DataCascadeRestorableState,
   type DataCascadeRowCellProps,
   type DataCascadeRowProps,
   type GroupNode,
@@ -66,6 +80,12 @@ interface ActiveActionMenuState {
   anchor: HTMLElement;
 }
 
+export interface AlertCascadeLeafContext {
+  cellId: string;
+  rowIndex: number;
+  virtualizerController: ChildVirtualizerController;
+}
+
 export interface GroupedAlertsCascadeViewProps {
   groups: readonly AlertGroupNode[];
   groupBy: readonly string[];
@@ -83,7 +103,11 @@ export interface GroupedAlertsCascadeViewProps {
   columnSortingControl?: ReactNode;
   displayControl?: ReactNode;
   renderAdditionalToolbarControls?: () => ReactNode;
-  renderLeafTable: (alerts: AlertEpisode[], groupNode: AlertGroupNode) => ReactNode;
+  renderLeafTable: (
+    alerts: AlertEpisode[],
+    groupNode: AlertGroupNode,
+    leafContext: AlertCascadeLeafContext
+  ) => ReactNode;
 }
 
 const toCascadeNodes = (
@@ -103,6 +127,135 @@ const toCascadeNodes = (
         : {}),
     };
   });
+
+const indexGroupTree = (
+  nodes: readonly AlertGroupNode[],
+  parentId: string | null,
+  nodesById: Map<string, AlertGroupNode>,
+  parentIdById: Map<string, string | null>
+): void => {
+  for (const node of nodes) {
+    nodesById.set(node.id, node);
+    parentIdById.set(node.id, parentId);
+    if (node.children.length > 0) {
+      indexGroupTree(node.children, node.id, nodesById, parentIdById);
+    }
+  }
+};
+
+const buildTreeStructureKey = (nodes: readonly AlertGroupNode[]): string =>
+  nodes
+    .map((node) =>
+      node.children.length > 0
+        ? `${JSON.stringify(node.id)}[${buildTreeStructureKey(node.children)}]`
+        : JSON.stringify(node.id)
+    )
+    .join(',');
+
+const buildRestorableExpanded = (
+  previousExpanded: DataCascadeRestorableState['expanded'],
+  mountedLeafIds: ReadonlySet<string>,
+  previousParentIdById: ReadonlyMap<string, string | null>,
+  nodesById: ReadonlyMap<string, AlertGroupNode>,
+  parentIdById: ReadonlyMap<string, string | null>
+): Record<string, boolean> => {
+  const candidateExpanded: Record<string, boolean> = {};
+  if (previousExpanded) {
+    for (const [id, isExpanded] of Object.entries(previousExpanded)) {
+      if (isExpanded) {
+        candidateExpanded[id] = true;
+      }
+    }
+  }
+  for (const leafId of mountedLeafIds) {
+    if (nodesById.has(leafId)) {
+      candidateExpanded[leafId] = true;
+    }
+    let parentId = previousParentIdById.get(leafId) ?? parentIdById.get(leafId) ?? null;
+    while (parentId !== null) {
+      if (nodesById.has(parentId)) {
+        candidateExpanded[parentId] = true;
+      }
+      parentId = previousParentIdById.get(parentId) ?? parentIdById.get(parentId) ?? null;
+    }
+  }
+
+  const validExpanded: Record<string, boolean> = {};
+  for (const id of Object.keys(candidateExpanded)) {
+    if (!nodesById.has(id)) {
+      continue;
+    }
+    let ancestorsValid = true;
+    let parentId = parentIdById.get(id) ?? null;
+    while (parentId !== null) {
+      if (!candidateExpanded[parentId] || !nodesById.has(parentId)) {
+        ancestorsValid = false;
+        break;
+      }
+      parentId = parentIdById.get(parentId) ?? null;
+    }
+    if (ancestorsValid) {
+      validExpanded[id] = true;
+    }
+  }
+  return validExpanded;
+};
+
+interface CascadeInstanceState {
+  groupByKey: string;
+  treeStructureKey: string;
+  resetKey: number;
+  cascadeData: AlertCascadeGroupNode[];
+  parentIdById: ReadonlyMap<string, string | null>;
+  initialState: DataCascadeRestorableState | undefined;
+  mountedLeafIds: Set<string>;
+  hasSnapshotEmitted: boolean;
+}
+
+interface AlertCascadeLeafRenderContextValue {
+  nodesById: ReadonlyMap<string, AlertGroupNode>;
+  renderLeafTable: GroupedAlertsCascadeViewProps['renderLeafTable'];
+  mountedLeafIds: Set<string>;
+}
+
+const AlertCascadeLeafRenderContext = createContext<AlertCascadeLeafRenderContextValue | null>(
+  null
+);
+
+const AlertCascadeLeafCell: DataCascadeRowCellProps<
+  AlertCascadeGroupNode,
+  AlertCascadeLeafNode
+>['children'] = ({ data, cellId, rowIndex, virtualizerController }) => {
+  const leafContext = useContext(AlertCascadeLeafRenderContext);
+  const leaf = data?.[0];
+  const leafId = leaf?.id;
+  const mountedLeafIds = leafContext?.mountedLeafIds;
+
+  useEffect(() => {
+    if (!leafId || !mountedLeafIds) {
+      return;
+    }
+    mountedLeafIds.add(leafId);
+    return () => {
+      mountedLeafIds.delete(leafId);
+    };
+  }, [leafId, mountedLeafIds]);
+
+  if (!leaf || !leafContext) {
+    return null;
+  }
+
+  const latestNode = leafContext.nodesById.get(leaf.id) ?? leaf.node;
+  return (
+    <div data-test-subj={`alertsCascadeLeafTable-${latestNode.key}`}>
+      {leafContext.renderLeafTable(latestNode.alerts, latestNode, {
+        cellId,
+        rowIndex,
+        virtualizerController,
+      })}
+    </div>
+  );
+};
 
 export const GroupedAlertsCascadeView = ({
   groups,
@@ -125,14 +278,122 @@ export const GroupedAlertsCascadeView = ({
 }: GroupedAlertsCascadeViewProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
 
+  const groupByKey = JSON.stringify(groupBy);
   const cascadeGroups = useMemo(
-    () => groupBy.map((field, index) => toCascadeColumnKey(index, field)),
-    [groupBy]
+    () =>
+      (JSON.parse(groupByKey) as string[]).map((field, index) => toCascadeColumnKey(index, field)),
+    [groupByKey]
   );
-  const cascadeData = useMemo(
-    () => toCascadeNodes(groups, cascadeGroups, {}),
-    [groups, cascadeGroups]
+
+  const { nodesById, parentIdById, treeStructureKey } = useMemo(() => {
+    const nextNodesById = new Map<string, AlertGroupNode>();
+    const nextParentIdById = new Map<string, string | null>();
+    indexGroupTree(groups, null, nextNodesById, nextParentIdById);
+    return {
+      nodesById: nextNodesById,
+      parentIdById: nextParentIdById,
+      treeStructureKey: buildTreeStructureKey(groups),
+    };
+  }, [groups]);
+
+  const cascadeRef = useRef<DataCascadeImplRef<AlertCascadeGroupNode, AlertCascadeLeafNode> | null>(
+    null
   );
+  const cascadeStateRef = useRef<CascadeInstanceState | null>(null);
+  if (cascadeStateRef.current === null) {
+    cascadeStateRef.current = {
+      groupByKey,
+      treeStructureKey,
+      resetKey: 0,
+      cascadeData: toCascadeNodes(groups, cascadeGroups, {}),
+      parentIdById,
+      initialState: undefined,
+      mountedLeafIds: new Set(),
+      hasSnapshotEmitted: false,
+    };
+  } else if (cascadeStateRef.current.groupByKey !== groupByKey) {
+    cascadeStateRef.current = {
+      groupByKey,
+      treeStructureKey,
+      resetKey: cascadeStateRef.current.resetKey + 1,
+      cascadeData: toCascadeNodes(groups, cascadeGroups, {}),
+      parentIdById,
+      initialState: undefined,
+      mountedLeafIds: new Set(),
+      hasSnapshotEmitted: false,
+    };
+  } else if (cascadeStateRef.current.treeStructureKey !== treeStructureKey) {
+    const prev = cascadeStateRef.current;
+    const snapshotStore = cascadeRef.current?.getUISnapshotStore() ?? null;
+    const liveRestorable =
+      prev.hasSnapshotEmitted && snapshotStore
+        ? toRestorableState(snapshotStore.getSnapshot())
+        : prev.initialState;
+    const mergedExpanded = buildRestorableExpanded(
+      liveRestorable?.expanded,
+      prev.mountedLeafIds,
+      prev.parentIdById,
+      nodesById,
+      parentIdById
+    );
+    const hasExpanded = Object.keys(mergedExpanded).length > 0;
+    const scrollRect =
+      liveRestorable?.scrollRect &&
+      liveRestorable.scrollRect.width > 0 &&
+      liveRestorable.scrollRect.height > 0
+        ? liveRestorable.scrollRect
+        : undefined;
+    const scrollAnchorItemIndex =
+      liveRestorable?.scrollAnchorItemIndex != null && liveRestorable.scrollAnchorItemIndex > 0
+        ? liveRestorable.scrollAnchorItemIndex
+        : undefined;
+    const nextInitialState: DataCascadeRestorableState | undefined =
+      hasExpanded || scrollRect || scrollAnchorItemIndex !== undefined
+        ? {
+            ...(hasExpanded ? { expanded: mergedExpanded } : {}),
+            ...(scrollRect ? { scrollRect } : {}),
+            ...(scrollAnchorItemIndex !== undefined ? { scrollAnchorItemIndex } : {}),
+          }
+        : undefined;
+
+    cascadeStateRef.current = {
+      groupByKey,
+      treeStructureKey,
+      resetKey: prev.resetKey + 1,
+      cascadeData: toCascadeNodes(groups, cascadeGroups, {}),
+      parentIdById,
+      initialState: nextInitialState,
+      mountedLeafIds: new Set(),
+      hasSnapshotEmitted: false,
+    };
+  }
+
+  const cascadeState = cascadeStateRef.current;
+  const cascadeKey = `${cascadeState.groupByKey}:${cascadeState.resetKey}`;
+  const isEmpty = groups.length === 0 && !isLoading;
+
+  useEffect(() => {
+    if (isEmpty) {
+      return;
+    }
+    const snapshotStore = cascadeRef.current?.getUISnapshotStore();
+    if (!snapshotStore) {
+      return;
+    }
+    return snapshotStore.subscribe(() => {
+      cascadeState.hasSnapshotEmitted = true;
+    });
+  }, [cascadeKey, cascadeState, isEmpty]);
+
+  const leafRenderContextValue = useMemo<AlertCascadeLeafRenderContextValue>(
+    () => ({
+      nodesById,
+      renderLeafTable,
+      mountedLeafIds: cascadeState.mountedLeafIds,
+    }),
+    [cascadeState.mountedLeafIds, nodesById, renderLeafTable]
+  );
+
   const bulkActions = useMemo(
     () => (actions ?? []).filter((action) => action.supportsBulk !== false),
     [actions]
@@ -202,6 +463,9 @@ export const GroupedAlertsCascadeView = ({
             alignItems="center"
             responsive={false}
             gutterSize="xs"
+            css={css`
+              ${logicalCSS('padding-horizontal', euiTheme.size.s)}
+            `}
             data-test-subj="alertsCascadeViewToolbar"
           >
             <EuiFlexItem grow={false}>
@@ -240,7 +504,14 @@ export const GroupedAlertsCascadeView = ({
           </EuiFlexGroup>
         ),
       }),
-    [fetchSize, groups.length, isAlertListCapped, renderAdditionalToolbarControls, totalAlertsCount]
+    [
+      euiTheme.size.s,
+      fetchSize,
+      groups.length,
+      isAlertListCapped,
+      renderAdditionalToolbarControls,
+      totalAlertsCount,
+    ]
   );
 
   const renderToolbar = useCallback(
@@ -270,62 +541,65 @@ export const GroupedAlertsCascadeView = ({
   >(
     ({ rowData }) => (
       <GroupHeaderContent
-        node={rowData.node}
+        node={nodesById.get(rowData.id) ?? rowData.node}
         showFieldPrefix={showFieldPrefix}
         isLoadingRules={isLoadingRules}
         rulesCache={rulesCache}
         sourceDataViewsByRule={sourceDataViewsByRule}
       />
     ),
-    [isLoadingRules, rulesCache, showFieldPrefix, sourceDataViewsByRule]
+    [isLoadingRules, nodesById, rulesCache, showFieldPrefix, sourceDataViewsByRule]
   );
 
   const rowHeaderMetaSlots = useCallback<
     NonNullable<
       DataCascadeRowProps<AlertCascadeGroupNode, AlertCascadeLeafNode>['rowHeaderMetaSlots']
     >
-  >(({ rowData, rowDepth }) => {
-    const { node } = rowData;
-    const slots: ReactNode[] = [];
+  >(
+    ({ rowData, rowDepth }) => {
+      const node = nodesById.get(rowData.id) ?? rowData.node;
+      const slots: ReactNode[] = [];
 
-    const renderCountSlot = (label: string, count: number, testSubj: string) => (
-      <EuiFlexGroup
-        alignItems="center"
-        gutterSize="xs"
-        responsive={false}
-        data-test-subj={testSubj}
-      >
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued">
-            {label}
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">{count}</EuiBadge>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    );
+      const renderCountSlot = (label: string, count: number, testSubj: string) => (
+        <EuiFlexGroup
+          alignItems="center"
+          gutterSize="xs"
+          responsive={false}
+          data-test-subj={testSubj}
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued">
+              {label}
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow">{count}</EuiBadge>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      );
 
-    if (node.children.length > 0) {
+      if (node.children.length > 0) {
+        slots.push(
+          renderCountSlot(
+            ALERTS_GROUP_GROUPS_SLOT_LABEL,
+            node.children.length,
+            `alertsGroupSubgroupCount-${rowDepth}`
+          )
+        );
+      }
+
       slots.push(
         renderCountSlot(
-          ALERTS_GROUP_GROUPS_SLOT_LABEL,
-          node.children.length,
-          `alertsGroupSubgroupCount-${rowDepth}`
+          ALERTS_GROUP_ALERTS_SLOT_LABEL,
+          node.count,
+          `alertsGroupAlertCount-${rowDepth}`
         )
       );
-    }
 
-    slots.push(
-      renderCountSlot(
-        ALERTS_GROUP_ALERTS_SLOT_LABEL,
-        node.count,
-        `alertsGroupAlertCount-${rowDepth}`
-      )
-    );
-
-    return slots;
-  }, []);
+      return slots;
+    },
+    [nodesById]
+  );
 
   const rowHeaderActions = useCallback<
     NonNullable<
@@ -333,7 +607,8 @@ export const GroupedAlertsCascadeView = ({
     >
   >(
     ({ rowData }) => {
-      const alerts = collectGroupAlerts(rowData.node);
+      const node = nodesById.get(rowData.id) ?? rowData.node;
+      const alerts = collectGroupAlerts(node);
       if (alerts.length === 0) {
         return [];
       }
@@ -352,18 +627,18 @@ export const GroupedAlertsCascadeView = ({
           iconType: 'chevronSingleDown',
           iconSide: 'right',
           label: ALERTS_GROUP_TAKE_ACTION_BUTTON,
-          'aria-label': getAlertsGroupTakeActionAriaLabel(rowData.node.label),
-          'data-test-subj': `alertsGroupTakeActionButton-${rowData.node.id}`,
+          'aria-label': getAlertsGroupTakeActionAriaLabel(node.label),
+          'data-test-subj': `alertsGroupTakeActionButton-${node.id}`,
           onClick: (event) => {
             event.stopPropagation();
             if (event.currentTarget instanceof HTMLElement) {
-              toggleActionMenu(rowData.node, event.currentTarget);
+              toggleActionMenu(node, event.currentTarget);
             }
           },
         },
       ];
     },
-    [bulkActions, toggleActionMenu]
+    [bulkActions, nodesById, toggleActionMenu]
   );
 
   const onCascadeGroupNodeExpanded = useCallback<
@@ -377,21 +652,15 @@ export const GroupedAlertsCascadeView = ({
     >['onCascadeLeafNodeExpanded']
   >(async ({ row }) => [{ id: row.id, node: row.node }], []);
 
-  const cascadeLeafRenderer = useCallback<
-    DataCascadeRowCellProps<AlertCascadeGroupNode, AlertCascadeLeafNode>['children']
-  >(
-    ({ data }) => {
-      const leaf = data?.[0];
-      if (!leaf) {
-        return null;
-      }
-      return (
-        <div data-test-subj={`alertsCascadeLeafTable-${leaf.node.key}`}>
-          {renderLeafTable(leaf.node.alerts, leaf.node)}
-        </div>
-      );
-    },
-    [renderLeafTable]
+  const cascadeRowCellElement = useMemo(
+    () => (
+      <DataCascadeRowCell<AlertCascadeGroupNode, AlertCascadeLeafNode>
+        onCascadeLeafNodeExpanded={onCascadeLeafNodeExpanded}
+      >
+        {AlertCascadeLeafCell}
+      </DataCascadeRowCell>
+    ),
+    [onCascadeLeafNodeExpanded]
   );
 
   return (
@@ -408,7 +677,7 @@ export const GroupedAlertsCascadeView = ({
         <EuiProgress size="xs" color="accent" data-test-subj="alertsCascadeViewLoading" />
       ) : null}
 
-      {groups.length === 0 && !isLoading ? (
+      {isEmpty ? (
         <>
           <div
             css={css`
@@ -434,27 +703,28 @@ export const GroupedAlertsCascadeView = ({
             overflow: hidden;
           `}
         >
-          <DataCascade<AlertCascadeGroupNode, AlertCascadeLeafNode>
-            size="s"
-            allowMultipleRowToggle
-            data={cascadeData}
-            cascadeGroups={cascadeGroups}
-            initialGroupColumn={cascadeGroups}
-            customTableHeader={customTableHeader}
-          >
-            <DataCascadeRow<AlertCascadeGroupNode, AlertCascadeLeafNode>
-              rowHeaderTitleSlot={rowHeaderTitleSlot}
-              rowHeaderMetaSlots={rowHeaderMetaSlots}
-              rowHeaderActions={bulkActions.length > 0 ? rowHeaderActions : undefined}
-              onCascadeGroupNodeExpanded={onCascadeGroupNodeExpanded}
+          <AlertCascadeLeafRenderContext.Provider value={leafRenderContextValue}>
+            <DataCascade<AlertCascadeGroupNode, AlertCascadeLeafNode>
+              key={cascadeKey}
+              ref={cascadeRef}
+              size="s"
+              allowMultipleRowToggle
+              data={cascadeState.cascadeData}
+              cascadeGroups={cascadeGroups}
+              initialGroupColumn={cascadeGroups}
+              initialState={cascadeState.initialState}
+              customTableHeader={customTableHeader}
             >
-              <DataCascadeRowCell<AlertCascadeGroupNode, AlertCascadeLeafNode>
-                onCascadeLeafNodeExpanded={onCascadeLeafNodeExpanded}
+              <DataCascadeRow<AlertCascadeGroupNode, AlertCascadeLeafNode>
+                rowHeaderTitleSlot={rowHeaderTitleSlot}
+                rowHeaderMetaSlots={rowHeaderMetaSlots}
+                rowHeaderActions={bulkActions.length > 0 ? rowHeaderActions : undefined}
+                onCascadeGroupNodeExpanded={onCascadeGroupNodeExpanded}
               >
-                {cascadeLeafRenderer}
-              </DataCascadeRowCell>
-            </DataCascadeRow>
-          </DataCascade>
+                {cascadeRowCellElement}
+              </DataCascadeRow>
+            </DataCascade>
+          </AlertCascadeLeafRenderContext.Provider>
           {activeActionMenu && activeActionMenuItems.length > 0 ? (
             <EuiWrappingPopover
               key={activeActionMenu.node.id}
