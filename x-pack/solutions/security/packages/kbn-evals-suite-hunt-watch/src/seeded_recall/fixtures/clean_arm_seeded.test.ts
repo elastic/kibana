@@ -15,14 +15,14 @@ const samples = loadSamples();
 /** Field paths only background events carry, each with the reason it gives nothing away. */
 const BACKGROUND_ONLY_PATHS: Record<string, string> = {};
 
-/** Field paths most planted events of a stream carry and background does not, with the reason. */
+/** Field paths most planted events of a system and stream carry and background does not, with the reason. */
 const PLANTED_MAJORITY_PATHS: Record<string, string> = {
-  'logs-endpoint.events.file-default file.Ext.header_bytes':
+  'windows logs-endpoint.events.file-default file.Ext.header_bytes':
     'One positive sample has it, as evidence of a copied executable. No negative has it, so benign events with it would stand out there.',
   ...Object.fromEntries(
     ['source.ip', 'source.port', 'destination.ip', 'destination.port', 'network.direction'].map(
       (path) => [
-        `logs-endpoint.events.network-default ${path}`,
+        `windows logs-endpoint.events.network-default ${path}`,
         'Windows DNS lookups record no socket; most planted Windows network events are connections.',
       ]
     )
@@ -136,7 +136,7 @@ describe.each(['E+', 'E-'] as const)('seeded background bodies in %s', (phase) =
       return common.flatMap((path) => {
         const lacking = ours.filter((d) => !pathsOf(d).includes(path)).length;
         const key = `${stream} ${path}`;
-        return lacking && !PLANTED_MAJORITY_PATHS[key]
+        return lacking && !PLANTED_MAJORITY_PATHS[`${os} ${key}`]
           ? [`${os} ${key}: ${lacking}/${ours.length}`]
           : [];
       });
@@ -151,6 +151,14 @@ describe.each(['E+', 'E-'] as const)('seeded background bodies in %s', (phase) =
     const compared = background.filter((d) => planted.some((p) => group(p) === group(d)));
     expect(compared.length).toBeGreaterThan(0);
     expect(compared.map(kind).filter((k) => !known.has(k))).toEqual([]);
+  });
+
+  it('record the socket on Linux DNS lookups, as Defend does', () => {
+    const lookups = background.filter((d) => osType(d) === 'linux' && d.body.dns);
+    expect(lookups).toHaveLength(1);
+    expect(pathsOf(lookups[0])).toEqual(
+      expect.arrayContaining(['source.ip', 'source.port', 'destination.ip', 'destination.port'])
+    );
   });
 
   it('name process events as Defend does on each system', () => {
