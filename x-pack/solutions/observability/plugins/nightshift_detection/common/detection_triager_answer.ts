@@ -7,21 +7,13 @@
 
 import dedent from 'dedent';
 import { z, lazySchema } from '@kbn/zod/v4';
-import {
-  ASSESSMENT_NOTE_ROLE_RULE,
-  CONFIDENCE_CONTRACT_RULE,
-  NO_RAW_SENSITIVE_VALUES_RULE,
-  SEVERITY_OPTIONS,
-  SUMMARY_ROLE_RULE,
-  SYMPTOM_HYPOTHESIS_ROLE_RULE,
-} from '@kbn/significant-events-schema';
+import { NO_RAW_SENSITIVE_VALUES_RULE, SEVERITY_OPTIONS } from '@kbn/significant-events-schema';
 import type { Severity } from '@kbn/significant-events-schema';
 
 /** The most each bounded part of the triager's answer may hold; the schema rejects more. */
 export const TRIAGER_ANSWER_LIMITS = {
   title_max_length: 80,
   text_max_length: 1_000,
-  /** The narrative fields follow Discovery's contracts, whose summary runs to three short paragraphs. */
   narrative_max_length: 2_000,
   summary_max_length: 4_000,
   max_verdicts: 50,
@@ -75,39 +67,16 @@ const narrativeSchema = lazySchema(() =>
   z.string().max(TRIAGER_ANSWER_LIMITS.narrative_max_length)
 );
 
-/** How a verdict note reads, after Discovery's signal description contract, so both agents are graded alike. */
-const VERDICT_NOTE_RULE = `The observed row signature and its measured size and reach, as observations only: the outcome the rows report, the level or status the lines carry, the reporting service and the component the lines are about (named separately when they differ), how many rows were read and their time span. Infer no cause or impact, do not repeat the verdict label, and do not describe how the rows were obtained. A figure that was not measured is noted in a few words. For \`inconclusive\`, why the rows could not settle it (empty, error or ambiguous).`;
-
 /**
- * The narrative field contracts, appended once to the triager's instructions. They are Discovery's
- * own (its write tool carries the same text), so the evals grade both agents against one contract.
+ * The one field rule the shared schema package keeps for every text field, appended to the
+ * triager's instructions, whose steps hold the rest of its field rules.
  */
-export const TRIAGER_FIELD_CONTRACTS = dedent`
-  ## Field contracts
-
-  ### summary
-
-  ${SUMMARY_ROLE_RULE}
-
-  ### symptom_hypothesis
-
-  ${SYMPTOM_HYPOTHESIS_ROLE_RULE}
-
-  ### assessment_note
-
-  ${ASSESSMENT_NOTE_ROLE_RULE}
-
-  ### confidence
-
-  ${CONFIDENCE_CONTRACT_RULE}
-
-  ### verdict notes
-
-  ${VERDICT_NOTE_RULE}
-
-  ### Every text field
+export const TRIAGER_SENSITIVE_VALUES_RULE = dedent`
+  <sensitive_values>
 
   ${NO_RAW_SENSITIVE_VALUES_RULE}
+
+  </sensitive_values>
 `;
 
 const triagerVerdictSchema = lazySchema(() =>
@@ -173,12 +142,13 @@ export const triagerAnswerSchema = lazySchema(() =>
     verdicts: z.array(triagerVerdictSchema).max(TRIAGER_ANSWER_LIMITS.max_verdicts),
     join_event_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length).optional(),
     join_reason: textSchema.optional(),
-    severity: z.enum(TRIAGER_SEVERITIES),
+    // Before `severity`: a model writes the fields in order, so the tier follows from the measures.
     severity_reason: textSchema,
-    /** The rows behind a severity below the floor or `critical`, as the grounding tools returned them. */
+    severity: z.enum(TRIAGER_SEVERITIES),
+    /** Measurements or rows that support the severity, as returned by the grounding tools. */
     severity_row_refs: rowRefsSchema.optional(),
     title: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.title_max_length),
-    // The contracts live once in the instructions (FIELD_CONTRACTS), not here: the schema is sent on every turn.
+    // The contracts live once in the instructions' `<answer>` section, not here: the schema is sent on every turn.
     summary: z
       .string()
       .max(TRIAGER_ANSWER_LIMITS.summary_max_length)
