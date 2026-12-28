@@ -6,7 +6,7 @@
  */
 
 import pMap from 'p-map';
-import { distinctUntilChanged, type Subscription } from 'rxjs';
+import { concatMap, distinctUntilChanged, type Subscription } from 'rxjs';
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type {
   Logger,
@@ -127,10 +127,13 @@ export class ReplaceRefusedUiamApiKeysTask {
     }
     this.featureFlagSubscription = core.featureFlags
       .getBooleanValue$(REPLACE_REFUSED_UIAM_API_KEYS_FLAG, false)
-      .pipe(distinctUntilChanged())
-      .subscribe((enabled: boolean) => {
-        this.applyFlag(enabled, taskManager).catch(() => {});
-      });
+      .pipe(
+        distinctUntilChanged(),
+        // One change at a time: scheduling must not start while a removal is still running, or
+        // it finds the task that is about to be removed and schedules nothing.
+        concatMap((enabled: boolean) => this.applyFlag(enabled, taskManager))
+      )
+      .subscribe();
   };
 
   public stop = (): void => {

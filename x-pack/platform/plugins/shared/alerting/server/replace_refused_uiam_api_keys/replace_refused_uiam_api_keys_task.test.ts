@@ -232,6 +232,31 @@ describe('ReplaceRefusedUiamApiKeysTask', () => {
       expect(taskManagerStart.removeIfExists).toHaveBeenCalledWith(TASK_ID);
     });
 
+    it('schedules the task again only after a pending removal has finished', async () => {
+      const { task, coreStart, taskManagerStart, flag$ } = setup();
+      let finishRemoval = () => {};
+      taskManagerStart.removeIfExists.mockReturnValue(
+        new Promise<void>((resolve) => {
+          finishRemoval = resolve;
+        })
+      );
+
+      await task.start({ core: coreStart, taskManager: taskManagerStart });
+      flag$.next(true);
+      await flushPromises();
+      flag$.next(false);
+      flag$.next(true);
+      await flushPromises();
+
+      expect(taskManagerStart.removeIfExists).toHaveBeenCalledTimes(1);
+      expect(taskManagerStart.ensureScheduled).toHaveBeenCalledTimes(1);
+
+      finishRemoval();
+      await flushPromises();
+
+      expect(taskManagerStart.ensureScheduled).toHaveBeenCalledTimes(2);
+    });
+
     it('logs an error when the task cannot be scheduled', async () => {
       const { task, coreStart, taskManagerStart, flag$, logger } = setup();
       taskManagerStart.ensureScheduled.mockRejectedValue(new Error('no task manager'));
