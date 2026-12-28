@@ -14,7 +14,7 @@ type Transform = [number, number, number];
 let mockTransform: Transform = [INITIAL_VIEWPORT.x, INITIAL_VIEWPORT.y, INITIAL_VIEWPORT.zoom];
 
 jest.mock('@xyflow/react', () => ({
-  useStore: (selector: (state: { transform: Transform }) => boolean) =>
+  useViewportStore: (selector: (state: { transform: Transform }) => boolean) =>
     selector({ transform: mockTransform }),
 }));
 

@@ -35,6 +35,7 @@ dependsOn:
   - '@kbn/react-kibana-context-theme'
   - '@kbn/react-query'
   - '@kbn/entity-store'
+  - '@kbn/xyflow-styles'
   - '@kbn/object-utils'
   - '@kbn/fleet-plugin'
 tags:

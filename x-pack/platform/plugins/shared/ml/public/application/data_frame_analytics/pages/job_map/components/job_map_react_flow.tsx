@@ -23,7 +23,7 @@ import {
   type NodeMouseHandler,
   type NodeTypes,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 import { useNotifications } from '../../../../contexts/kibana';
 import {
@@ -96,7 +96,7 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
         updateNodeInternals(node.id);
       });
       innerFrameId = window.requestAnimationFrame(() => {
-        fitView({ padding: 0.15, duration: 200 });
+        fitView({ padding: '6.5%', duration: 200 });
       });
     });
     return () => {
@@ -137,6 +137,8 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
   return (
     <div data-test-subj="mlPageDataFrameAnalyticsMapGraph" css={canvasCss}>
       <ReactFlow
+        forceColorMode="light"
+        elevateEdgesOnSelect={false}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}

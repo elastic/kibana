@@ -59,7 +59,7 @@ jest.mock('@xyflow/react', () => ({
     zoomOut: jest.fn(),
     getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
   }),
-  useStore: (selector: (s: { width: number; height: number }) => unknown) =>
+  useViewportStore: (selector: (s: { width: number; height: number }) => unknown) =>
     selector({ width: 0, height: 0 }),
   useNodesInitialized: () => false,
   ViewportPortal: ({ children }: { children?: React.ReactNode }) => <>{children}</>,

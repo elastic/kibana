@@ -32,12 +32,10 @@ jest.mock('@xyflow/react', () => {
   return {
     ...actual,
     useInternalNode: (id: string) => mockUseInternalNode(id),
-    useStore: <T,>(
-      selector: (state: {
-        width: number;
-        height: number;
-        nodes: Array<{ selected: boolean; type: string }>;
-      }) => T
+    useViewportStore: <T,>(selector: (state: { width: number; height: number }) => T) =>
+      selector(mockFlowStoreState),
+    useNodesStore: <T,>(
+      selector: (state: { nodes: Array<{ selected: boolean; type: string }> }) => T
     ) => selector(mockFlowStoreState),
     Panel: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
     MiniMap: (props: MockMiniMapProps) => {

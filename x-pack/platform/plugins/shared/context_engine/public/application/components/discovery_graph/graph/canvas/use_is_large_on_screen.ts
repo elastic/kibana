@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { useStore } from '@xyflow/react';
+import { useViewportStore } from '@xyflow/react';
 
 /** Whether a radius of `r` world units is at least `minRadiusPx` on screen. */
 export const useIsLargeOnScreen = (r: number, minRadiusPx: number): boolean =>
   // The selector returns a boolean, so the node only re-renders when it crosses the threshold.
-  useStore(({ transform }) => r * transform[2] >= minRadiusPx);
+  useViewportStore(({ transform }) => r * transform[2] >= minRadiusPx);

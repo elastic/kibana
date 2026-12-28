@@ -13,7 +13,7 @@ import type { EventNodeViewModel } from '../../types';
 import { GlobalStylesStorybookDecorator } from '../../../../.storybook/decorators';
 import { GlobalGraphStyles } from '../../graph/styles';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 /** Static toolbar items for Storybook previews of the floating event-node toolbar. */
 const storybookToolbarItems = () => [

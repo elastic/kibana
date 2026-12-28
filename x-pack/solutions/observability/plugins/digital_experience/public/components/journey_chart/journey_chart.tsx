@@ -16,7 +16,7 @@ import {
 } from '@elastic/eui';
 import type { EdgeTypes, NodeTypes, ReactFlowInstance, Viewport } from '@xyflow/react';
 import { getViewportForBounds, Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
@@ -538,7 +538,7 @@ export const JourneyChart = ({
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
-        colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+        forceColorMode={colorMode === 'DARK' ? 'dark' : 'light'}
         onInit={handleInit}
         minZoom={MIN_ZOOM}
         maxZoom={1.5}

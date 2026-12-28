@@ -90,7 +90,7 @@ const GraphApp = () => {
           onStepSelect={NO_OP}
           direction={graphConfig.direction ?? 'TB'}
           fitView
-          fitViewOptions={{ padding: 0.08, minZoom: 0.1, maxZoom: 2 }}
+          fitViewOptions={{ padding: '3.7%', minZoom: 0.1, maxZoom: 2 }}
           showMinimap={false}
           showZoomControls={false}
           showBackground={!graphConfig.transparent}

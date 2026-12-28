@@ -187,6 +187,7 @@
     "@kbn/slo-constants",
     "@kbn/core-logging-server-mocks",
     "@kbn/kibana-utils-browser",
+    "@kbn/xyflow-styles",
     "@kbn/test-jest-helpers"
   ],
   "exclude": ["target/**/*"]

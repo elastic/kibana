@@ -77,9 +77,11 @@ jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
-    useStoreApi: () => ({
-      getState: mockGetState,
-      subscribe: mockSubscribe,
+    useReactFlowStoreApi: () => ({
+      viewportStore: {
+        getState: mockGetState,
+        subscribe: mockSubscribe,
+      },
     }),
     ReactFlow: forwardRef<HTMLDivElement, MockReactFlowProps>((props, ref) => {
       lastReactFlowProps = props;

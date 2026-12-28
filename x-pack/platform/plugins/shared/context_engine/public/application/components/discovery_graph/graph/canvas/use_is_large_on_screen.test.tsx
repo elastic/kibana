@@ -15,7 +15,7 @@ const MIN_RADIUS_PX = 40;
 let mockTransform: Transform = [0, 0, 0.5];
 
 jest.mock('@xyflow/react', () => ({
-  useStore: (selector: (state: { transform: Transform }) => boolean) =>
+  useViewportStore: (selector: (state: { transform: Transform }) => boolean) =>
     selector({ transform: mockTransform }),
 }));
 

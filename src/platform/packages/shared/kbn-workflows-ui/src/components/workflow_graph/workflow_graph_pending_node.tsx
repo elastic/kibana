@@ -8,7 +8,7 @@
  */
 
 import { useEuiShadow, useEuiTheme, useGeneratedHtmlId } from '@elastic/eui';
-import { Position, useReactFlow, useStore, ViewportPortal } from '@xyflow/react';
+import { Position, useReactFlow, useViewportStore, ViewportPortal } from '@xyflow/react';
 import type { Node } from '@xyflow/react';
 import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
@@ -48,8 +48,8 @@ export function WorkflowGraphPendingNode({
   // Unique per mount: SVG `url(#id)` resolves document-wide, so a fixed id would
   // let a second canvas on the page pick up this canvas's marker.
   const arrowId = useGeneratedHtmlId({ prefix: 'workflowGraphPendingNodeArrow' });
-  const viewportWidth = useStore((s) => s.width);
-  const viewportHeight = useStore((s) => s.height);
+  const viewportWidth = useViewportStore((s) => s.width);
+  const viewportHeight = useViewportStore((s) => s.height);
 
   const layoutOrigin = useMemo(
     () => computePendingInsertOrigin(pending.context, nodes, insertionPoints, direction),

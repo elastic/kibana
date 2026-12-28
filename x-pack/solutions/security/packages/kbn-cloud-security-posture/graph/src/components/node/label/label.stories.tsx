@@ -13,7 +13,7 @@ import type { NodeViewModel } from '../../types';
 import { GlobalStylesStorybookDecorator } from '../../../../.storybook/decorators';
 import { EntityCardNode, EventNode } from '..';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 export default {
   title: 'Components/Graph Components/Additional Components/Labels',

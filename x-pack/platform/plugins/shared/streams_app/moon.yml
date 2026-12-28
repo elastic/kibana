@@ -119,6 +119,7 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod

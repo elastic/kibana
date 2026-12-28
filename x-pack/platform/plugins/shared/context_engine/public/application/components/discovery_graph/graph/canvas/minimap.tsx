@@ -8,7 +8,14 @@
 import { EuiButtonIcon, EuiPanel, EuiToolTip, transparentize, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import { MiniMap, Panel, useInternalNode, useStore, type MiniMapNodeProps } from '@xyflow/react';
+import {
+  MiniMap,
+  Panel,
+  useInternalNode,
+  useNodesStore,
+  useViewportStore,
+  type MiniMapNodeProps,
+} from '@xyflow/react';
 import React, { useState } from 'react';
 import { GROUP_COLORS, LEVELS } from '../levels';
 import { isFigureShape } from './shapes/shape_figure';
@@ -51,7 +58,7 @@ export const DiscoveryGraphMinimapNode = ({
 }: MiniMapNodeProps): React.ReactElement | null => {
   const { euiTheme } = useEuiTheme();
   const internalNode = useInternalNode<DiscoveryFlowNode>(id);
-  const isTypeFocused = useStore((state) =>
+  const isTypeFocused = useNodesStore((state) =>
     state.nodes.some(({ selected: isFocused, type }) => isFocused && type === LEVELS.type.shape)
   );
 
@@ -87,8 +94,8 @@ export const DiscoveryGraphMinimap = (): React.ReactElement => {
   const floatingShadow = useFloatingShadow();
   const { background } = useCanvasColors();
   const [isExpanded, setIsExpanded] = useState(true);
-  const canvasWidth = useStore((state) => state.width);
-  const canvasHeight = useStore((state) => state.height);
+  const canvasWidth = useViewportStore((state) => state.width);
+  const canvasHeight = useViewportStore((state) => state.height);
   const toggleLabel = isExpanded ? hideLabel : showLabel;
 
   return (

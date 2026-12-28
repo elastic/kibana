@@ -117,6 +117,7 @@
     "@kbn/zod",
     "@kbn/ui-callout",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/xyflow-styles"
   ]
 }

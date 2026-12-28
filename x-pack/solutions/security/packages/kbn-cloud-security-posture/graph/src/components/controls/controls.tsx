@@ -18,7 +18,13 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import { type ReactFlowState, useStore, type FitViewOptions } from '@xyflow/react';
+import {
+  type FitViewOptions,
+  type ReactFlowState,
+  type ViewportStore,
+  useOptionsStore,
+  useViewportStore,
+} from '@xyflow/react';
 import {
   GRAPH_CONTROLS_FIT_VIEW_ID,
   GRAPH_CONTROLS_CENTER_ID,
@@ -29,10 +35,9 @@ import fitToViewIcon from '../../assets/icons/fit_to_view.svg';
 import type { NodeViewModel } from '../types';
 import { useGraphViewportActions } from './use_graph_viewport_actions';
 
-const selector = (s: ReactFlowState) => ({
-  minZoomReached: s.transform[2] <= s.minZoom,
-  maxZoomReached: s.transform[2] >= s.maxZoom,
-});
+const selectZoom = (s: ViewportStore) => s.transform[2];
+const selectMinZoom = (s: ReactFlowState) => s.minZoom;
+const selectMaxZoom = (s: ReactFlowState) => s.maxZoom;
 
 export interface ControlsProps extends CommonProps {
   showZoom?: boolean;
@@ -83,7 +88,11 @@ export const Controls = ({
     fitViewOptions,
     nodeIdsToCenterOn,
   });
-  const { maxZoomReached, minZoomReached } = useStore(selector);
+  const zoom = useViewportStore(selectZoom);
+  const minZoom = useOptionsStore(selectMinZoom);
+  const maxZoom = useOptionsStore(selectMaxZoom);
+  const minZoomReached = zoom <= minZoom;
+  const maxZoomReached = zoom >= maxZoom;
 
   const onZoomInHandler = useCallback(() => {
     zoomIn();

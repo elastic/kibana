@@ -107,6 +107,7 @@ dependsOn:
   - '@kbn/core-saved-objects-server'
   - '@kbn/logging-mocks'
   - '@kbn/shared-ux-router'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod

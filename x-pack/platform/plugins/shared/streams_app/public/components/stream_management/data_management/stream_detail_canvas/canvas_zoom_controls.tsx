@@ -10,7 +10,7 @@ import { css } from '@emotion/react';
 import { EuiIcon, EuiPanel, useEuiTheme } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useReactFlow, useStore } from '@xyflow/react';
+import { useReactFlow, useViewportStore } from '@xyflow/react';
 import { FIT_VIEW_DURATION, FIT_VIEW_PADDING, MAX_ZOOM, MIN_ZOOM } from './canvas_constants';
 
 // Guard against floating-point drift when comparing the live zoom to its bounds.
@@ -85,7 +85,7 @@ interface CanvasZoomControlsProps {
 export function CanvasZoomControls({ isDisabled = false }: CanvasZoomControlsProps) {
   const { euiTheme } = useEuiTheme();
   const { zoomIn, zoomOut, fitView } = useReactFlow();
-  const zoom = useStore((state) => state.transform[2]);
+  const zoom = useViewportStore((state) => state.transform[2]);
 
   const canZoomIn = zoom < MAX_ZOOM - ZOOM_LIMIT_EPSILON;
   const canZoomOut = zoom > MIN_ZOOM + ZOOM_LIMIT_EPSILON;

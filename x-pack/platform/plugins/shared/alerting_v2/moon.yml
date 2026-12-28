@@ -171,6 +171,7 @@ dependsOn:
   - '@kbn/code-editor-mock'
   - '@kbn/kibana-utils-browser'
   - '@kbn/user-profile-components'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod

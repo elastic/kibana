@@ -10,7 +10,7 @@ import type { Meta, StoryFn, StoryObj } from '@storybook/react';
 import { Tag as TagComponent, type TagProps } from './tag';
 import { GlobalStylesStorybookDecorator } from '../../../../.storybook/decorators';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 const meta: Meta<TagProps> = {
   title: 'Components/Graph Components/Additional Components',

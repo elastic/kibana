@@ -11,7 +11,7 @@ import { EuiSpacer } from '@elastic/eui';
 import { CountryFlags as CountryFlagsComponent, useCountryFlagsPopover } from './country_flags';
 import { GlobalStylesStorybookDecorator } from '../../../../.storybook/decorators';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 
 const meta: Meta = {
   title: 'Components/Graph Components/Additional Components',

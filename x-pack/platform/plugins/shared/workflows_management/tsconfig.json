@@ -153,6 +153,7 @@
     "@kbn/recently-accessed",
     "@kbn/crypto-browser",
     "@kbn/usage-collection-plugin",
+    "@kbn/xyflow-styles",
     "@kbn/kibana-utils-browser",
     "@kbn/tooling-log",
   ],

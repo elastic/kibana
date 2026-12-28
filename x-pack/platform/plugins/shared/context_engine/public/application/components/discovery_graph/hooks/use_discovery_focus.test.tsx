@@ -27,8 +27,10 @@ jest.mock('../graph/canvas/use_camera', () => ({
 }));
 
 jest.mock('@xyflow/react', () => ({
-  useStoreApi: () => ({
-    getState: mockGetState,
+  useReactFlowStoreApi: () => ({
+    viewportStore: {
+      getState: mockGetState,
+    },
   }),
 }));
 
