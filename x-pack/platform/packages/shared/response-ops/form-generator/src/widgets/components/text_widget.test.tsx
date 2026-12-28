@@ -61,6 +61,37 @@ describe('TextWidget', () => {
     expect(screen.getByPlaceholderText('Enter username')).toBeDefined();
   });
 
+  it('shows the fixed text before and after the input', () => {
+    render(
+      <TestFormWrapper>
+        <TextWidget
+          meta={meta}
+          formConfig={{}}
+          path="subdomain"
+          schema={z.string()}
+          fieldProps={{
+            label: 'Subdomain',
+            euiFieldProps: {
+              prepend: 'https://',
+              append: '.zendesk.com',
+            },
+          }}
+          fieldConfig={{
+            validations: [
+              {
+                validator: () => undefined,
+              },
+            ],
+          }}
+        />
+      </TestFormWrapper>,
+      { wrapper }
+    );
+
+    expect(screen.getByText('https://')).toBeDefined();
+    expect(screen.getByText('.zendesk.com')).toBeDefined();
+  });
+
   it('displays the current value', () => {
     const TestForm = () => {
       const { form } = useForm({ defaultValue: { username: 'testuser' } });

@@ -442,6 +442,19 @@ describe('mocked getWidgetComponent', () => {
     jest.clearAllMocks();
   });
 
+  it('should pass the fixed text around the input to the widget', () => {
+    const schema = z
+      .string()
+      .meta({ label: 'Subdomain', prepend: 'https://', append: '.zendesk.com' });
+
+    const field = getFieldFromSchema({ schema, path: 'subdomain', formConfig, meta });
+    render(renderField({ field, meta }));
+
+    const { euiFieldProps } = mockWidgetComponent.mock.calls[0][0].fieldProps;
+    expect(euiFieldProps.prepend).toBe('https://');
+    expect(euiFieldProps.append).toBe('.zendesk.com');
+  });
+
   it('should pass correct props structure to WidgetComponent', () => {
     const schema = z.string().default('default-value').meta({
       label: 'Username Label',

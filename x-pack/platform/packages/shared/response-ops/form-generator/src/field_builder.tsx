@@ -159,7 +159,7 @@ export const renderField = ({ field, meta = defaultMeta }: RenderFieldProps) => 
   const WidgetComponent = getWidgetComponent(schema, { getMeta, setMeta });
 
   // getWidgetComponent might update meta information, therefore we get the meta after calling it
-  const { label, helpText, disabled, placeholder } = getMeta(schema);
+  const { label, helpText, disabled, placeholder, prepend, append } = getMeta(schema);
 
   return (
     <React.Fragment key={path}>
@@ -189,6 +189,8 @@ export const renderField = ({ field, meta = defaultMeta }: RenderFieldProps) => 
           euiFieldProps: {
             disabled: formConfig.disabled || disabled,
             placeholder,
+            prepend,
+            append,
             ['data-test-subj']: `generator-field-${path.replace(/\./g, '-')}`,
           },
         }}
