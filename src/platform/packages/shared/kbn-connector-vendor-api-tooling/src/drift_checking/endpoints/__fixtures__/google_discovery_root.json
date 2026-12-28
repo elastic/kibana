@@ -1,0 +1,8 @@
+{
+  "rootUrl": "https://bigquery.googleapis.com/",
+  "baseUrl": "https://bigquery.googleapis.com/bigquery/v2/",
+  "endpoints": [
+    { "location": "us-east1", "endpointUrl": "https://bigquery.us-east1.rep.googleapis.com/" }
+  ],
+  "mtlsRootUrl": "https://bigquery.mtls.googleapis.com/"
+}

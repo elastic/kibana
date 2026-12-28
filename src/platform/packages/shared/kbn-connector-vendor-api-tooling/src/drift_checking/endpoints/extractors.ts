@@ -9,6 +9,14 @@
 
 import { parseSpecText } from '../../shared/spec/parse_spec_text';
 import { isRecord } from '../../emulator/schema/schema_walk';
+import { datadogSites } from './extractors/datadog_sites';
+import { googleDiscoveryRoot } from './extractors/google_discovery_root';
+import { htmlBaseUrl } from './extractors/html_base_url';
+import { microsoftDefenderHtml } from './extractors/microsoft_defender_html';
+import { microsoftGraphDeploymentsHtml } from './extractors/microsoft_graph_deployments_html';
+import { newrelicNerdgraphHtml } from './extractors/newrelic_nerdgraph_html';
+import { openapiServersDescribed } from './extractors/openapi_servers_described';
+import { swagger2Host } from './extractors/swagger2_host';
 
 /** A host a vendor publishes, with the name it gives it (a platform id) when it has one. */
 export interface VendorHost {
@@ -87,4 +95,12 @@ const openapiServers: EndpointExtractor = (text) => {
 export const ENDPOINT_EXTRACTORS: Readonly<Record<string, EndpointExtractor>> = {
   'qualys-html': qualysHtml,
   'openapi-servers': openapiServers,
+  'datadog-sites': datadogSites,
+  'google-discovery-root': googleDiscoveryRoot,
+  'html-base-url': htmlBaseUrl,
+  'microsoft-defender-html': microsoftDefenderHtml,
+  'microsoft-graph-deployments-html': microsoftGraphDeploymentsHtml,
+  'newrelic-nerdgraph-html': newrelicNerdgraphHtml,
+  'openapi-servers-described': openapiServersDescribed,
+  'swagger2-host': swagger2Host,
 };
