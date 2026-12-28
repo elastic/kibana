@@ -160,6 +160,7 @@ describe('createIntegrationLogsDataSourceProfileProviders', () => {
       });
       expect(getDefaultAppState?.({ dataView: dataViewWithTimefieldMock })).toEqual({
         breakdownField: 'log.level',
+        breakdownFieldFallbacks: ['severity_text'],
         columns: expectedColumnsMap[provider.profileId],
       });
     });

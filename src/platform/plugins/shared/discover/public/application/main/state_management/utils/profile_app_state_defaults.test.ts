@@ -292,6 +292,159 @@ describe('getProfileAppStateDefaults', () => {
   });
 });
 
+describe('logs severity breakdown defaults', () => {
+  const createLogsProfileManager = async () => {
+    const { profilesManagerMock: profilesManager, dataSourceProfileProviderMock } =
+      createContextAwarenessMocks();
+    dataSourceProfileProviderMock.profile.getDefaultAppState = jest.fn(() => () => ({
+      breakdownField: 'log.level',
+      breakdownFieldFallbacks: ['severity_text'],
+    }));
+    const manager = profilesManager.createScopedProfilesManager({
+      scopedEbtManager: scopedEbtManagerMock,
+      toolkit: EMPTY_CONTEXT_AWARENESS_TOOLKIT,
+    });
+    await manager.resolveDataSourceProfile({});
+    return manager;
+  };
+
+  const createSeverityDataViewSource = (fields: Array<[string, boolean]>) =>
+    new DataViewSource(
+      buildDataViewMock({
+        name: 'logs',
+        fields: fieldList(
+          fields.map(([name, aggregatable]) => ({
+            name,
+            type: 'string',
+            scripted: false,
+            searchable: true,
+            aggregatable,
+          }))
+        ),
+      })
+    );
+
+  it.each([
+    { fields: [['log.level', true]], expected: 'log.level' },
+    { fields: [['severity_text', true]], expected: 'severity_text' },
+    {
+      fields: [
+        ['log.level', true],
+        ['severity_text', true],
+      ],
+      expected: 'log.level',
+    },
+    {
+      fields: [
+        ['log.level', false],
+        ['severity_text', true],
+      ],
+      expected: 'severity_text',
+    },
+    { fields: [], expected: undefined },
+  ])('chooses $expected for data view fields $fields', async ({ fields, expected }) => {
+    const defaults = getProfileAppStateDefaults({
+      scopedProfilesManager: await createLogsProfileManager(),
+      profileAppStateDefaults: createProfileAppStateDefaults(['breakdownField']),
+      dataSource: createSeverityDataViewSource(fields as Array<[string, boolean]>),
+    });
+
+    expect(defaults.getPreFetchState()?.breakdownField).toBe(expected);
+  });
+
+  it('selects OTel severity after the first ES|QL result provides its columns', async () => {
+    const defaults = getProfileAppStateDefaults({
+      scopedProfilesManager: await createLogsProfileManager(),
+      profileAppStateDefaults: createProfileAppStateDefaults(['breakdownField']),
+      dataSource: createMockEsqlSource([]),
+    });
+
+    expect(defaults.getPreFetchState()).toBeUndefined();
+    expect(
+      defaults.getPostFetchState({
+        defaultColumns: [],
+        dataSource: createMockEsqlSource(
+          [{ name: 'severity_text', type: 'string', source: 'esql-result' }],
+          [{ id: 'severity_text', name: 'severity_text', meta: { type: 'string' } }]
+        ),
+      })
+    ).toEqual({ breakdownField: 'severity_text' });
+  });
+
+  it('replaces a provisional ECS breakdown when ES|QL returns only OTel severity', async () => {
+    const defaults = getProfileAppStateDefaults({
+      scopedProfilesManager: await createLogsProfileManager(),
+      profileAppStateDefaults: createProfileAppStateDefaults(['breakdownField']),
+      dataSource: createMockEsqlSource([{ name: 'log.level', type: 'string', source: 'index' }]),
+    });
+
+    expect(defaults.getPreFetchState()).toEqual({ breakdownField: 'log.level' });
+    expect(
+      defaults.getPostFetchState({
+        defaultColumns: [],
+        dataSource: createMockEsqlSource(
+          [{ name: 'severity_text', type: 'string', source: 'esql-result' }],
+          [{ id: 'severity_text', name: 'severity_text', meta: { type: 'string' } }]
+        ),
+        currentBreakdownField: 'log.level',
+      })
+    ).toEqual({ breakdownField: 'severity_text' });
+  });
+
+  it('clears a provisional breakdown that the ES|QL result excludes', async () => {
+    const defaults = getProfileAppStateDefaults({
+      scopedProfilesManager: await createLogsProfileManager(),
+      profileAppStateDefaults: createProfileAppStateDefaults(['breakdownField']),
+      dataSource: createMockEsqlSource([{ name: 'log.level', type: 'string', source: 'index' }]),
+    });
+
+    expect(defaults.getPreFetchState()).toEqual({ breakdownField: 'log.level' });
+    expect(
+      defaults.getPostFetchState({
+        defaultColumns: [],
+        dataSource: createMockEsqlSource(
+          [{ name: 'service.name', type: 'string', source: 'esql-result' }],
+          [{ id: 'service.name', name: 'service.name', meta: { type: 'string' } }]
+        ),
+        currentBreakdownField: 'log.level',
+      })
+    ).toEqual({ breakdownField: undefined });
+  });
+
+  it('does not replace a breakdown selected while ES|QL was loading', async () => {
+    const defaults = getProfileAppStateDefaults({
+      scopedProfilesManager: await createLogsProfileManager(),
+      profileAppStateDefaults: createProfileAppStateDefaults(['breakdownField']),
+      dataSource: createMockEsqlSource([]),
+    });
+
+    expect(
+      defaults.getPostFetchState({
+        defaultColumns: [],
+        dataSource: createMockEsqlSource(
+          [{ name: 'severity_text', type: 'string', source: 'esql-result' }],
+          [{ id: 'severity_text', name: 'severity_text', meta: { type: 'string' } }]
+        ),
+        currentBreakdownField: 'service.name',
+      })
+    ).toBeUndefined();
+  });
+
+  it('preserves a breakdown already selected before loading', async () => {
+    const defaults = getProfileAppStateDefaults({
+      scopedProfilesManager: await createLogsProfileManager(),
+      profileAppStateDefaults: createProfileAppStateDefaults('none'),
+      dataSource: createSeverityDataViewSource([['severity_text', true]]),
+      initialBreakdownField: 'service.name',
+    });
+
+    expect(defaults.getPreFetchState()).toBeUndefined();
+    expect(
+      defaults.getPostFetchState({ defaultColumns: [], currentBreakdownField: 'service.name' })
+    ).toBeUndefined();
+  });
+});
+
 describe('getFieldsToReset', () => {
   it('should return none when no fields should reset', () => {
     expect(getFieldsToReset(getResetByField([]))).toBe('none');

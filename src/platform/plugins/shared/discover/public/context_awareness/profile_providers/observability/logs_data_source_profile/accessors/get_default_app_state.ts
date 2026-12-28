@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { LOG_LEVEL_FIELD } from '@kbn/discover-utils';
+import { LOG_LEVEL_FIELD, OTEL_SEVERITY_TEXT_FIELD } from '@kbn/discover-utils';
 import type { DataSourceProfileProvider } from '../../../../profiles';
 import type { DefaultAppStateColumn } from '../../../../types';
 
@@ -22,6 +22,7 @@ export const createGetDefaultAppState = ({
     const appState = { ...prev(params) };
 
     appState.breakdownField = LOG_LEVEL_FIELD;
+    appState.breakdownFieldFallbacks = [OTEL_SEVERITY_TEXT_FIELD];
 
     if (defaultColumns) {
       appState.columns = [];

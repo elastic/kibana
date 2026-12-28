@@ -9,6 +9,8 @@
 
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { DataSource } from '@kbn/data-source';
+import { resolveBreakdownField } from '@kbn/unified-histogram';
+import type { DefaultAppStateExtension } from '../../../../context_awareness/types';
 import {
   type DiscoverAppState,
   PROFILE_APP_STATE_DEFAULT_FIELDS,
@@ -24,12 +26,15 @@ export const getProfileAppStateDefaults = ({
   scopedProfilesManager,
   profileAppStateDefaults,
   dataSource,
+  initialBreakdownField,
 }: {
   scopedProfilesManager: ScopedProfilesManager;
   profileAppStateDefaults: TabState['profileAppStateDefaults'];
   dataSource: DataSource;
+  initialBreakdownField?: string;
 }) => {
   const defaultState = getDefaultState(scopedProfilesManager, dataSource);
+  const preFetchBreakdownField = getDefaultBreakdownField(defaultState, dataSource);
 
   return {
     /**
@@ -42,10 +47,9 @@ export const getProfileAppStateDefaults = ({
 
       if (
         shouldResetProfileAppStateDefaultField(profileAppStateDefaults, 'breakdownField') &&
-        defaultState.breakdownField !== undefined &&
-        dataSource.getColumn(defaultState.breakdownField)
+        preFetchBreakdownField !== undefined
       ) {
-        stateUpdate.breakdownField = defaultState.breakdownField;
+        stateUpdate.breakdownField = preFetchBreakdownField;
       }
 
       if (
@@ -80,11 +84,30 @@ export const getProfileAppStateDefaults = ({
     getPostFetchState: ({
       defaultColumns,
       dataSource: postFetchDataSource = dataSource,
+      currentBreakdownField,
     }: {
       defaultColumns: string[];
       dataSource?: DataSource;
+      currentBreakdownField?: string;
     }) => {
       const stateUpdate: DiscoverAppState = {};
+
+      if (
+        shouldResetProfileAppStateDefaultField(profileAppStateDefaults, 'breakdownField') &&
+        currentBreakdownField === (preFetchBreakdownField ?? initialBreakdownField)
+      ) {
+        const postFetchDefaultState = getDefaultState(scopedProfilesManager, postFetchDataSource);
+        const postFetchBreakdownField = getDefaultBreakdownField(
+          postFetchDefaultState,
+          postFetchDataSource
+        );
+        if (
+          postFetchBreakdownField !== currentBreakdownField &&
+          (postFetchBreakdownField !== undefined || preFetchBreakdownField !== undefined)
+        ) {
+          stateUpdate.breakdownField = postFetchBreakdownField;
+        }
+      }
 
       if (shouldResetProfileAppStateDefaultField(profileAppStateDefaults, 'columns')) {
         const { columns, grid } = getResolvedProfileColumns({
@@ -109,6 +132,32 @@ export const getProfileAppStateDefaults = ({
       return Object.keys(stateUpdate).length ? stateUpdate : undefined;
     },
   };
+};
+
+const getDefaultBreakdownField = (
+  defaultState: DefaultAppStateExtension,
+  dataSource: DataSource
+): string | undefined => {
+  const candidates = [defaultState.breakdownField, ...(defaultState.breakdownFieldFallbacks ?? [])];
+
+  return candidates.find((field) => {
+    if (!field) {
+      return false;
+    }
+
+    // Before the first ES|QL result, only the source's known columns are available.
+    if (dataSource.kind === 'esql' && !dataSource.resultColumns.length) {
+      return Boolean(dataSource.getColumn(field));
+    }
+
+    return Boolean(
+      resolveBreakdownField({
+        breakdownField: field,
+        dataSource,
+        columns: dataSource.kind === 'esql' ? dataSource.resultColumns : undefined,
+      })
+    );
+  });
 };
 
 export const getFieldsToReset = (

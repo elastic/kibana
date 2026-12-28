@@ -244,6 +244,8 @@ export interface DefaultAppStateExtension {
    * The field to apply for the histogram breakdown
    */
   breakdownField?: string;
+  /** Fields to try when the preferred breakdown field is unavailable. */
+  breakdownFieldFallbacks?: readonly string[];
   /**
    * The state for chart visibility toggle
    */
