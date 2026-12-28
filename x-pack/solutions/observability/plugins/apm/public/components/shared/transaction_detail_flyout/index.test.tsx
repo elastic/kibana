@@ -9,7 +9,6 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/common/config_schema';
-import { SERVICE_MAP_FLYOUT_MIN_WIDTH } from '../request_flyout/main_flyout_size';
 import { TransactionDetailFlyout, TRANSACTION_DETAIL_FLYOUT_HISTORY_KEY } from '.';
 import type { TransactionDetailFlyoutFooterMenu } from './footer';
 
@@ -197,7 +196,6 @@ describe('TransactionDetailFlyout', () => {
       expect.objectContaining({
         session: 'start',
         size: 'm',
-        minWidth: SERVICE_MAP_FLYOUT_MIN_WIDTH,
       })
     );
   });

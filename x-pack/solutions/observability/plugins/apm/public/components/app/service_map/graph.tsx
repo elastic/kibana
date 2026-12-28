@@ -136,18 +136,27 @@ const edgeTypes: EdgeTypes = {
 };
 
 /**
- * The edge the open flyout shows. A refresh keeps the selection id and replaces the click-time
- * edge; an empty map, such as while it reloads, keeps the edge that was open.
+ * The edge the open flyout shows. A refresh keeps the selection id and takes the edge from the
+ * current map. An empty map, such as while it reloads, keeps the last edge shown for that id.
+ * The click-time edge is only the fallback until a refreshed edge has been shown.
  */
 function edgeForOpenFlyout(
   selected: ServiceMapEdgeType | null,
   edges: ServiceMapEdgeType[],
-  nodes: ServiceMapNode[]
+  nodes: ServiceMapNode[],
+  lastShown: ServiceMapEdgeType | null
 ): ServiceMapEdgeType | null {
   if (!selected) {
     return null;
   }
-  return edges.find((edge) => edge.id === selected.id) ?? (nodes.length === 0 ? selected : null);
+  const current = edges.find((edge) => edge.id === selected.id);
+  if (current) {
+    return current;
+  }
+  if (nodes.length > 0) {
+    return null;
+  }
+  return lastShown?.id === selected.id ? lastShown : selected;
 }
 
 interface GraphProps {
@@ -343,6 +352,8 @@ function GraphInner({
   selectedNodeIdRef.current = selectedNodeId;
   const selectedEdgeForFlyoutRef = useRef<string | null>(null);
   selectedEdgeForFlyoutRef.current = selectedEdgeForFlyout?.id ?? null;
+  // The last edge resolved from the map. An empty reload falls back to this, not the click-time edge.
+  const lastShownEdgeRef = useRef<ServiceMapEdgeType | null>(null);
   const selectedServiceNodeForFlyoutRef = useRef<ServiceMapServiceNode | null>(null);
   selectedServiceNodeForFlyoutRef.current = selectedServiceNodeForFlyout;
 
@@ -431,7 +442,26 @@ function GraphInner({
     mapOrientation,
     onDagreLayoutFailure,
   });
-  const openEdge = edgeForOpenFlyout(selectedEdgeForFlyout, edgesAfterFilters, nodesAfterFilters);
+  const openEdge = edgeForOpenFlyout(
+    selectedEdgeForFlyout,
+    edgesAfterFilters,
+    nodesAfterFilters,
+    lastShownEdgeRef.current
+  );
+  useEffect(() => {
+    if (!selectedEdgeForFlyout) {
+      lastShownEdgeRef.current = null;
+      return;
+    }
+    const current = edgesAfterFilters.find((edge) => edge.id === selectedEdgeForFlyout.id);
+    if (current) {
+      lastShownEdgeRef.current = current;
+      return;
+    }
+    if (nodesAfterFilters.length > 0) {
+      lastShownEdgeRef.current = null;
+    }
+  }, [selectedEdgeForFlyout, edgesAfterFilters, nodesAfterFilters]);
   const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
     useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout: openEdge });
 

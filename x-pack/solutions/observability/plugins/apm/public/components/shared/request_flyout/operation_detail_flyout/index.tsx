@@ -33,7 +33,6 @@ import { getMaxY, getResponseTimeTickFormatter } from '../../charts/transaction_
 import { RequestFlyoutChartsGrid } from '../charts_grid';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from '../ebt_constants';
 import { ACTIONS_BUTTON_LABEL, useLinksMenuPanels } from '../footer';
-import { flyoutSizeForSession, SERVICE_MAP_FLYOUT_MIN_WIDTH } from '../main_flyout_size';
 import { useRequestFlyoutContext } from '../request_flyout_context';
 import { useTablePagination } from '../use_table_pagination';
 import type { RequestFlyoutChildSession } from '../types';
@@ -166,8 +165,7 @@ export function RequestFlyoutOperationDetailFlyout({
         data-test-subj="requestFlyoutOperationDetail"
         onClose={onClose}
         ownFocus={false}
-        size={flyoutSizeForSession(session)}
-        minWidth={session === 'start' ? SERVICE_MAP_FLYOUT_MIN_WIDTH : undefined}
+        size={session === 'start' ? 'm' : 'fill'}
         session={session}
         historyKey={historyKey}
       >

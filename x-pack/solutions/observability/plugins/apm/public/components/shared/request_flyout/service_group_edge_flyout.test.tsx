@@ -10,7 +10,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
 import type { SharePublicStart } from '@kbn/share-plugin/public/plugin';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { ServiceMapEdge } from '../../../../common/service_map';
+import type { ServiceGroupConnection, ServiceMapEdge } from '../../../../common/service_map';
 import { ServiceGroupEdgeFlyout } from './service_group_edge_flyout';
 
 jest.mock('@elastic/eui', () => {
@@ -74,6 +74,13 @@ jest.mock('./request_flyout_level', () => {
               'span',
               { 'data-test-subj': 'requestFlyoutQueriedConnection' },
               context.connection.sourceServiceName
+            )
+          : null,
+        context
+          ? mockReact.createElement(
+              'span',
+              { 'data-test-subj': 'requestFlyoutQueriedDependencies' },
+              context.connection.dependencies.join(',')
             )
           : null
       );
@@ -208,6 +215,53 @@ describe('ServiceGroupEdgeFlyout', () => {
 
     expect(screen.queryByTestId('requestFlyoutLevel')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'cart → ledger' })).not.toBeInTheDocument();
+  });
+
+  it('queries the refreshed resources of an open pair', () => {
+    const withCart = (cart: Partial<ServiceGroupConnection>): ServiceMapEdge =>
+      ({
+        ...bidirectionalEdge,
+        data: {
+          ...bidirectionalEdge.data,
+          serviceGroupConnections: bidirectionalEdge.data?.serviceGroupConnections?.map(
+            (connection) => (connection.source === 'cart' ? { ...connection, ...cart } : connection)
+          ),
+        },
+      }) as ServiceMapEdge;
+
+    const { rerender } = renderFlyout(withCart({ resources: ['ledger-a'] }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'cart → ledger' }));
+
+    expect(screen.getByTestId('requestFlyoutQueriedDependencies')).toHaveTextContent('ledger-a');
+
+    rerender(withCart({ resources: ['ledger-b'] }));
+
+    expect(screen.getByTestId('requestFlyoutLevel')).toBeInTheDocument();
+    expect(screen.getByTestId('requestFlyoutQueriedDependencies')).toHaveTextContent('ledger-b');
+
+    rerender(
+      withCart({
+        resources: undefined,
+        isGrouped: true,
+        groupedConnections: [
+          {
+            id: 'payments-a',
+            label: 'payments-a',
+            'span.destination.service.resource': 'payments-a',
+          },
+          {
+            id: 'payments-b',
+            label: 'payments-b',
+            'span.destination.service.resource': 'payments-b',
+          },
+        ],
+      })
+    );
+
+    expect(screen.getByTestId('requestFlyoutQueriedDependencies')).toHaveTextContent(
+      'payments-a,payments-b'
+    );
   });
 
   it('opens on the reverse direction when only that direction lists connections', () => {

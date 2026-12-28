@@ -17,7 +17,6 @@ import { TimeRangeMetadataContextProvider } from '../../../context/time_range_me
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { useServiceMapEdgeFlyoutProps } from '../../app/service_map/use_service_map_edge_flyout_props';
 import { REQUEST_FLYOUT_EBT_ACTIONS, REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
-import { SERVICE_MAP_FLYOUT_MIN_WIDTH } from './main_flyout_size';
 import { ExpandableNameCell } from './expandable_name_cell';
 import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { RequestFlyoutLevel } from './request_flyout_level';
@@ -70,13 +69,14 @@ export function ServiceGroupEdgeFlyout({
   // instead of writing it back, which would render the flyout again.
   const showingReverse = Boolean(reversed && backward);
   const active = showingReverse && backward ? backward : forward;
-  const openConnection =
-    selected &&
-    active.connections.some(
-      (connection) => connection.source === selected.source && connection.target === selected.target
-    )
-      ? selected
-      : null;
+  // The pair from the current edge. The object stored at click time keeps old resources and
+  // grouped connections, which the child flyout would query against the new time range.
+  const openConnection = selected
+    ? (active.connections.find(
+        (connection) =>
+          connection.source === selected.source && connection.target === selected.target
+      ) ?? null)
+    : null;
   const connections = useMemo(
     () =>
       [...active.connections].sort(
@@ -138,7 +138,6 @@ export function ServiceGroupEdgeFlyout({
         onClose={onClose}
         ownFocus={false}
         size="m"
-        minWidth={SERVICE_MAP_FLYOUT_MIN_WIDTH}
         session="start"
         historyKey={historyKey}
         flyoutMenuProps={
