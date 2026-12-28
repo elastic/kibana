@@ -30,6 +30,12 @@ describe('tagShortfall', () => {
       '1 of 2 seeded alert(s) carried applied (2 alert(s) found)'
     );
   });
+
+  it('rejects an extra untagged alert beside all the seeded ones', () => {
+    expect(tagShortfall([tagged, tagged, []], 'applied', 2)).toBe(
+      '2 of 2 seeded alert(s) carried applied (3 alert(s) found)'
+    );
+  });
 });
 
 describe('isSweepFalsePositive', () => {
@@ -40,6 +46,12 @@ describe('isSweepFalsePositive', () => {
     ).toBe(true);
     expect(isSweepFalsePositive({ 'kibana.alert.workflow_tags': ['az:model_fp'] })).toBe(true);
     expect(isSweepFalsePositive(closed)).toBe(false);
+    expect(
+      isSweepFalsePositive({
+        'kibana.alert.workflow_status': 'open',
+        'kibana.alert.workflow_reason': 'false_positive',
+      })
+    ).toBe(false);
   });
 });
 
@@ -57,6 +69,13 @@ describe('reviewTotalsMismatch', () => {
       'expected total_alert_count=5, total_fp_count=5; ' +
         'received total_alert_count=0, total_fp_count=0'
     );
+  });
+
+  it.each([
+    ['total', { total_alert_count: 4, total_fp_count: 5 }],
+    ['false-positive count', { total_alert_count: 5, total_fp_count: 4 }],
+  ])('rejects when only the %s is wrong', (_, inputs) => {
+    expect(reviewTotalsMismatch(inputs, expected)).toBeDefined();
   });
 
   it('rejects absent inputs', () => {
@@ -83,6 +102,8 @@ describe('backtestProblem', () => {
     ['no index matched', { ...ran, no_matching_indices: true }],
     ['the current preview failed', { ...ran, current_succeeded: false }],
     ['the proposed preview failed', { ...ran, proposed_succeeded: false }],
+    ['the current preview was aborted', { ...ran, current_is_aborted: true }],
+    ['the proposed preview was aborted', { ...ran, proposed_is_aborted: true }],
     ['there was nothing to count', { ...ran, current_alert_count: 0 }],
   ])('rejects when %s', (_, outcome) => {
     expect(backtestProblem(outcome)).toBeDefined();

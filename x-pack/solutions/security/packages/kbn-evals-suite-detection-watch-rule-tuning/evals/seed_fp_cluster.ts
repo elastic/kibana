@@ -762,8 +762,9 @@ export const seedRuleAndFpAlerts = async (
         // The worker only diagnoses enabled rules (rule_tuning.yaml gates diagnose_rule on
         // `fetch_rule.output.enabled == true`) — a disabled rule produces no FPs, so tuning it
         // is meaningless. Seeding it disabled skipped diagnosis and yielded empty proposals.
-        // Enabling is safe here: `index` has no source documents, so the rule executes and
-        // matches nothing; the FP cluster is bulk-indexed directly against its uuid below.
+        // Enabling is safe here: the rule has nothing to match live. The FP cluster is
+        // bulk-indexed directly against its uuid below, and any source events seeded for the
+        // backtest are older than the rule's `now-10m` lookback.
         enabled: true,
         // Neither the fixture id nor its expected label may appear here: the agent can
         // fetch this rule and read the description. Opaque token only.
@@ -855,6 +856,11 @@ export const cleanupSeededArtifacts = async (
       `cleanup of seeded ${what} failed: ${error instanceof Error ? error.message : String(error)}`
     );
   if (sourceEventIds.length > 0) {
+    // The delete only finds searchable documents, and a bulk request that timed out on the
+    // client may have been applied without its refresh.
+    await esClient.indices
+      .refresh({ index: RULE_SOURCE_INDEX, ignore_unavailable: true })
+      .catch(report(`source events refresh for rule ${seededUuid}`));
     await esClient
       .deleteByQuery({
         index: RULE_SOURCE_INDEX,

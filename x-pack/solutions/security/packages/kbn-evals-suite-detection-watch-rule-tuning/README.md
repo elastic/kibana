@@ -147,7 +147,8 @@ they seed source events into `logs-endpoint.events.process-default`, with the al
 back so that the live rule does not pick the events up.
 
 Both arms seed and sweep their own rule and source events, so a failed arm cannot leak a fixture
-into a later run.
+into a later run. Cleanup removes the seeded documents, not the data stream that indexing them may
+create.
 
 ```bash
 # Approval arms alone. The gate mechanics are deterministic, so n=1 is enough here

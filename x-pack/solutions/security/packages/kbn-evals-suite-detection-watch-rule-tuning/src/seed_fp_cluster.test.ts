@@ -149,7 +149,8 @@ describe('seedRuleAndFpAlerts with source events', () => {
   it('removes exactly the seeded source events when indexing them fails', async () => {
     const { ctx, bulk } = setup();
     const deleteByQuery = jest.fn(async (_params: Record<string, unknown>) => ({}));
-    Object.assign(ctx.esClient, { deleteByQuery });
+    const refresh = jest.fn(async (_params: Record<string, unknown>) => ({}));
+    Object.assign(ctx.esClient, { deleteByQuery, indices: { refresh } });
     bulk
       .mockResolvedValueOnce({ errors: false, items: [] })
       .mockResolvedValueOnce({ errors: true, items: [] });
@@ -162,6 +163,14 @@ describe('seedRuleAndFpAlerts with source events', () => {
       (op) => (op.create ? [op.create._id] : [])
     );
     expect(ids.length).toBeGreaterThan(0);
+    expect(refresh).toHaveBeenCalledWith({
+      index: 'logs-endpoint.events.process-default',
+      ignore_unavailable: true,
+    });
+    // Events the delete cannot see yet would survive it.
+    expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteByQuery.mock.invocationCallOrder[0]
+    );
     expect(deleteByQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         index: 'logs-endpoint.events.process-default',

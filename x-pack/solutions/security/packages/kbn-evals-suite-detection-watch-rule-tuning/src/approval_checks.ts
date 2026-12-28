@@ -53,6 +53,8 @@ export const backtestProblem = (outcome: unknown): string | undefined => {
     result?.current_succeeded === true &&
     result.proposed_succeeded === true &&
     result.no_matching_indices !== true &&
+    result.current_is_aborted !== true &&
+    result.proposed_is_aborted !== true &&
     Number(result.current_alert_count) > 0;
   return ran ? undefined : `the backtest did not run on seeded data: ${JSON.stringify(result)}`;
 };
