@@ -53,7 +53,7 @@ import type {
   InternalPluginsServiceStart,
 } from '@kbn/core-plugins-server-internal';
 
-export { bootstrap } from '@kbn/core-root-server-internal';
+export { bootstrap } from '@kbn/core-root-server/internal';
 
 export type { PluginOpaqueId } from '@kbn/core-base-common';
 export type {

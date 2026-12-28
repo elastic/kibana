@@ -32,7 +32,7 @@ dependsOn:
   - '@kbn/test'
   - '@kbn/logging'
   - '@kbn/core-test-helpers-kbn-server'
-  - '@kbn/core-root-server-internal'
+  - '@kbn/core-root-server'
   - '@kbn/doc-links'
   - '@kbn/core-doc-links-server'
   - '@kbn/core-node-server'

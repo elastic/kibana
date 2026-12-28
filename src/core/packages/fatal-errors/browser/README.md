@@ -1,6 +1,6 @@
 # @kbn/core-fatal-errors-browser
 
-Use `core.fatalErrors.add(error, source)` only when Kibana can't continue. On the first fatal error, [browser Core](/src/core/packages/root/browser-internal/src/core_system.ts) stops plugins and services before [FatalErrorsService](src/fatal_errors_service.tsx) replaces the page with the error screen. **`add` throws the original error and never returns.** For a recoverable failure, keep the app running and show a notification instead.
+Use `core.fatalErrors.add(error, source)` only when Kibana can't continue. On the first fatal error, [browser Core](/src/core/packages/root/browser/src/core_system.ts) stops plugins and services before [FatalErrorsService](src/fatal_errors_service.tsx) replaces the page with the error screen. **`add` throws the original error and never returns.** For a recoverable failure, keep the app running and show a notification instead.
 
 `core.fatalErrors.catch` customizes the screen. It doesn't let the app recover. The [screen](src/fatal_error_screen.tsx) collects subsequent errors. The first registered condition that matches **every** collected error selects the handler. A later, unrelated error can therefore switch the screen back to the [default view](src/generic_error.tsx), which shows the Kibana version, build and error details.
 

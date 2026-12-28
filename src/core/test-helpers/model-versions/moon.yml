@@ -31,7 +31,7 @@ dependsOn:
   - '@kbn/test'
   - '@kbn/logging'
   - '@kbn/core-elasticsearch-server'
-  - '@kbn/core-root-server-internal'
+  - '@kbn/core-root-server'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/doc-links'
   - '@kbn/core-doc-links-server'

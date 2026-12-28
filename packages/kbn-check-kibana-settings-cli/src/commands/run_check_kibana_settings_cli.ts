@@ -9,7 +9,7 @@
 
 import { Listr, PRESET_TIMER } from 'listr2';
 import { run } from '@kbn/dev-cli-runner';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { getKibanaSettings } from './tasks';
 import { setupKibana, stopKibana } from '../util';

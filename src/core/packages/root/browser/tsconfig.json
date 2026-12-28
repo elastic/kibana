@@ -4,12 +4,12 @@
     "outDir": "target/types",
     "types": [
       "jest",
-      "node",
+      "node"
     ]
   },
   "include": [
     "**/*.ts",
-    "**/*.tsx",
+    "**/*.tsx"
   ],
   "kbn_references": [
     "@kbn/std",
@@ -51,9 +51,9 @@
     "@kbn/core-di-browser",
     "@kbn/core-di",
     "@kbn/core-notifications-browser",
-    "@kbn/core-user-storage-browser",
+    "@kbn/core-user-storage-browser"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

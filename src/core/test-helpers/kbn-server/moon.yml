@@ -21,7 +21,7 @@ dependsOn:
   - '@kbn/test'
   - '@kbn/config'
   - '@kbn/core-lifecycle-server'
-  - '@kbn/core-root-server-internal'
+  - '@kbn/core-root-server'
   - '@kbn/repo-packages'
   - '@kbn/es'
   - '@kbn/dev-utils'

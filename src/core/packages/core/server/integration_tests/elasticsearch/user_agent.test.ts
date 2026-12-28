@@ -10,7 +10,7 @@
 import * as http from 'http';
 import type * as net from 'net';
 import { loggerMock } from '@kbn/logging-mocks';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import {
   PRODUCT_RESPONSE_HEADER,
   USER_AGENT_HEADER,

@@ -9,7 +9,7 @@
 
 import { set } from '@kbn/safer-lodash-set';
 import { setLazyConfigSchemaDisabled } from '@kbn/config-schema';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
 import { PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal';
 

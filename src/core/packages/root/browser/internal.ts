@@ -7,8 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-module.exports = {
-  preset: '@kbn/jest/jest_node',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/root/server-internal'],
-};
+export { __kbnBootstrap__ } from './src/kbn_bootstrap';
+export { CoreSystem } from './src/core_system';
+export type { CoreSystemParams } from './src/core_system';

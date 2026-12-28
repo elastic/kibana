@@ -1,5 +1,5 @@
 {
-  "name": "@kbn/core-root-browser-internal",
+  "name": "@kbn/core-root-server",
   "private": true,
   "version": "1.0.0",
   "author": "Kibana Core",

@@ -14,7 +14,7 @@ import { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
 import { ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal';
 import { setTimeout as timer } from 'timers/promises';
 import { withTimeout } from '@kbn/std';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 
 export async function setupKibana(): Promise<Root> {
   const kibanaLog = resolve(os.tmpdir(), 'kibana.log');

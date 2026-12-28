@@ -24,7 +24,7 @@ dependsOn:
   - '@kbn/dev-cli-runner'
   - '@kbn/dev-utils'
   - '@kbn/tooling-log'
-  - '@kbn/core-root-server-internal'
+  - '@kbn/core-root-server'
 tags:
   - shared-common
   - package

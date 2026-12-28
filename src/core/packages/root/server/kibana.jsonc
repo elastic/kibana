@@ -1,6 +1,6 @@
 {
-  "type": "shared-browser",
-  "id": "@kbn/core-root-browser-internal",
+  "type": "shared-server",
+  "id": "@kbn/core-root-server",
   "owner": [
     "@elastic/kibana-core"
   ],

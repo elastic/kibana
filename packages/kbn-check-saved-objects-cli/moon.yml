@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/dev-cli-runner'
   - '@kbn/tooling-log'
   - '@kbn/core-saved-objects-server'
-  - '@kbn/core-root-server-internal'
+  - '@kbn/core-root-server'
   - '@kbn/core-test-helpers-so-type-serializer'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/migrator-test-kit'

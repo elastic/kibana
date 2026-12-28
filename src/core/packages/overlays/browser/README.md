@@ -37,7 +37,7 @@ const flyout = coreStart.overlays.openFlyoutTemplate(
 - **Content:** Pass a component, not an element, even for static content. It can use hooks and load data when it mounts. Forward the supplied `onClose` to `FlyoutTemplate`. Nested controls can use `useFlyoutClose` from the same package.
 - **Root props:** Set them in the options. Apart from `onClose` and tab props, the managed template ignores root props on the content and warns in development. Content can override tab defaults. If the flyout's size or other frame props depend on data the content loads, render `FlyoutTemplate` directly in your React tree.
 
-The returned [OverlayRef](/src/core/packages/mount-utils/browser/src/overlay_ref.ts) controls the lifecycle, not the DOM. Use `close()` to dismiss the flyout and its `onClose` promise to clean up however it closed. [Core](/src/core/packages/root/browser-internal/src/core_system.ts) closes both kinds of flyout when the app changes.
+The returned [OverlayRef](/src/core/packages/mount-utils/browser/src/overlay_ref.ts) controls the lifecycle, not the DOM. Use `close()` to dismiss the flyout and its `onClose` promise to clean up however it closed. [Core](/src/core/packages/root/browser/src/core_system.ts) closes both kinds of flyout when the app changes.
 
 To focus or measure a managed flyout, pass a React `ref` in the options, not on the content's template. It receives the element after mount. Make callback refs idempotent because EUI can call them again on re-render.
 
