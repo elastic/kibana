@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ApiClientFixture } from '@kbn/scout';
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
@@ -54,6 +55,42 @@ const sorted = (values: string[]) => [...values].sort();
 
 /** Distinct role names, since Kibana drops duplicates before it counts. */
 const distinctRoles = (count: number) => Array.from({ length: count }, (_, i) => `role-${i}`);
+
+/** Upper bound on the directory walk below: the route caps a page at 100 accounts. */
+const MAX_PAGES = 50;
+
+/**
+ * Finds one account in the directory, following the cursor from page to page. The directory is
+ * sorted by principal and cluster-wide, so a page proves nothing about whether an account is
+ * listed. The walk throws when it ends without a match, so a missing account is a failure.
+ */
+const findInDirectory = async (
+  apiClient: ApiClientFixture,
+  headers: Record<string, string>,
+  id: string
+): Promise<Record<string, unknown>> => {
+  let after: string | undefined;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const query = after === undefined ? '' : `?after=${encodeURIComponent(after)}`;
+    const response = await apiClient.get(`${CREATE_ENDPOINT}${query}`, {
+      headers,
+      responseType: 'json',
+    });
+
+    expect(response.statusCode).toBe(200);
+    const { serviceAccounts, nextPage } = response.body as {
+      serviceAccounts: Array<Record<string, unknown> & { id: string }>;
+      nextPage?: string;
+    };
+    const account = serviceAccounts.find((entry) => entry.id === id);
+    if (account) return account;
+    if (nextPage === undefined) break;
+    after = nextPage;
+  }
+
+  throw new Error(`The service account ${id} is not in the directory.`);
+};
 
 apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, () => {
   const created: ServiceAccountPrincipal[] = [];
@@ -400,6 +437,49 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
         const { initials, color } = account[`${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`];
         expect({ initials, color }).toStrictEqual({ initials: undefined, color: undefined });
       }
+    }
+  );
+
+  apiTest(
+    'accepts blank initials and a blank color, and reports neither',
+    async ({ apiClient, esClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      const headers = { ...cookieHeader, ...REQUEST_HEADERS };
+      const name = uniqueName('blank-avatar');
+      const id = `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`;
+      created.push({ namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name });
+
+      const response = await apiClient.post(CREATE_ENDPOINT, {
+        headers,
+        responseType: 'json',
+        body: { name, roles: ['viewer'], initials: '', color: '' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toStrictEqual({ id, name, roles: ['viewer'] });
+
+      // Neither field is stored, so Elasticsearch has nothing to give back for either.
+      const account = await esClient.transport.request<
+        Record<string, { initials?: string; color?: string }>
+      >({
+        method: 'GET',
+        path: `/_security/service/${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
+      });
+      const { initials, color } = account[id];
+      expect({ initials, color }).toStrictEqual({ initials: undefined, color: undefined });
+
+      const getResponse = await apiClient.get(`${CREATE_ENDPOINT}/${encodeURIComponent(id)}`, {
+        headers,
+        responseType: 'json',
+      });
+      expect(getResponse.statusCode).toBe(200);
+      const getKeys = Object.keys(getResponse.body as Record<string, unknown>);
+      expect(getKeys).not.toContain('initials');
+      expect(getKeys).not.toContain('color');
+
+      const listKeys = Object.keys(await findInDirectory(apiClient, headers, id));
+      expect(listKeys).not.toContain('initials');
+      expect(listKeys).not.toContain('color');
     }
   );
 
