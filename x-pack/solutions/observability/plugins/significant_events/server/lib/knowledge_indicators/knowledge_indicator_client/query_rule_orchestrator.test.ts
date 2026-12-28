@@ -59,9 +59,7 @@ function createOrchestrator({
       ),
     updateRule: jest.fn().mockResolvedValue(undefined),
     bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
-    findExistingRuleIds: jest.fn(async (ids: string[]) =>
-      ids.filter((id) => existingRuleIds.includes(id))
-    ),
+    updateExistingRule: jest.fn(async (id: string) => existingRuleIds.includes(id)),
   } as unknown as jest.Mocked<IRulesManagementClient>;
 
   const writer = {
@@ -481,7 +479,12 @@ describe('QueryRuleOrchestrator', () => {
     ]);
 
     expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
-    expect(rulesManagementClient.updateRule.mock.calls.map(([id]) => id)).toEqual(['rule-kept']);
+    // `updateRule` creates a missing rule, so only the update-only call is used.
+    expect(rulesManagementClient.updateRule).not.toHaveBeenCalled();
+    expect(rulesManagementClient.updateExistingRule.mock.calls.map(([id]) => id)).toEqual([
+      'rule-kept',
+      'rule-gone',
+    ]);
   });
 
   describe('upsertQuery', () => {
@@ -598,6 +601,7 @@ describe('QueryRuleOrchestrator', () => {
             Promise.resolve({ createdIds: rules.map(({ id }) => id) })
           ),
         updateRule: jest.fn().mockResolvedValue(undefined),
+        updateExistingRule: jest.fn().mockResolvedValue(true),
         bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
         setRulesEnabled: jest.fn().mockResolvedValue(undefined),
         findExistingRuleIds: jest.fn().mockResolvedValue([]),

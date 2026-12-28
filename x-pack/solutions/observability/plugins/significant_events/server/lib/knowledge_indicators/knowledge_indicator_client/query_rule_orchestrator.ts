@@ -14,7 +14,9 @@ import { isExpirable, isExpired } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
   InstallQueriesError,
+  RULE_INSTALL_CONCURRENCY,
   installQueries,
+  toRuleDefinition,
   uninstallQueries,
   uninstallRuleIds,
 } from './rule_orchestration';
@@ -648,16 +650,17 @@ export class QueryRuleOrchestrator {
 
   /**
    * Keeps the rules that exist in line with their queries while the space allows no new rule
-   * (paused, or Discovery retired). Updating a missing rule would create it, so those are left out.
+   * (paused, or Discovery retired). Uses the update that creates nothing, so a rule deleted in the
+   * meantime, by a purge for instance, stays deleted.
    */
   private async updateExistingRules(links: QueryLink[]): Promise<void> {
-    const existing = new Set(
-      await this.rulesManagementClient.findExistingRuleIds(links.map(({ rule_id: id }) => id))
-    );
-    await installQueries(
-      this.rulesManagementClient,
-      [],
-      links.filter(({ rule_id: id }) => existing.has(id))
+    const limiter = pLimit(RULE_INSTALL_CONCURRENCY);
+    await Promise.all(
+      links.map((link) =>
+        limiter(() =>
+          this.rulesManagementClient.updateExistingRule(link.rule_id, toRuleDefinition(link))
+        )
+      )
     );
   }
 
