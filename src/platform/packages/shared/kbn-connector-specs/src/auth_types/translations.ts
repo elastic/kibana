@@ -87,10 +87,10 @@ export const WEBHOOK_URL_LABEL = i18n.translate('connectorSpecs.webhookAuth.url.
   defaultMessage: 'Webhook URL',
 });
 
-export const WEBHOOK_URL_REQUIRED_MESSAGE = i18n.translate(
-  'connectorSpecs.webhookAuth.url.requiredMessage',
+export const WEBHOOK_URL_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.webhookAuth.url.invalidMessage',
   {
-    defaultMessage: 'Webhook URL is required',
+    defaultMessage: 'Enter a valid webhook URL',
   }
 );
 

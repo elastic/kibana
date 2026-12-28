@@ -20,7 +20,7 @@ import {
   SLACK_MAX_RETRIES,
   slackRequestWithRateLimitRetry,
 } from './request';
-import { getSendMessagePayload, sendMessageViaWebApi, sendMessageViaWebhook } from './send_message';
+import { sendMessageViaWebApi, sendMessageViaWebhook } from './send_message';
 import {
   SlackAddReactionInputSchema,
   SlackAskQuestionInputSchema,
@@ -112,15 +112,6 @@ export const Slack: ConnectorSpec = {
     docsUrl: `https://www.elastic.co/docs/reference/kibana/connectors-kibana/slack-v2-action-type`,
   },
 
-  transformations: {
-    templates: {
-      enabled: true,
-      format: 'mustache',
-      escaping: 'slack',
-      escapingFields: ['text'],
-    },
-  },
-
   auth: {
     types: [
       {
@@ -187,7 +178,7 @@ export const Slack: ConnectorSpec = {
             webhookUrl: {
               helpText: i18n.translate('connectorSpecs.slack.auth.webhook.webhookUrl.helpText', {
                 defaultMessage:
-                  'Messages are sent to the channel configured for this Slack incoming webhook.',
+                  'Messages are sent to the channel configured for this Slack incoming webhook. Testing the connector also sends a message.',
               }),
             },
           },
@@ -1048,7 +1039,7 @@ export const Slack: ConnectorSpec = {
 
         try {
           return getConnectorAuthType(ctx) === 'webhook'
-            ? await sendMessageViaWebhook(ctx, getSendMessagePayload(typedInput))
+            ? await sendMessageViaWebhook(ctx, typedInput)
             : await sendMessageViaWebApi(ctx, typedInput);
         } catch (error) {
           const err = error as AxiosError<unknown>;
@@ -1481,7 +1472,7 @@ export const Slack: ConnectorSpec = {
   skill: [
     'Use whoAmI before any write or "as me" action to confirm the authenticated workspace/user. It is also the cheapest way to translate the implicit "me" to a concrete user_id for listUserConversations or message attribution.',
     'searchMessages requires a user token (EARS or OAuth). If this connector uses a bot token, searchMessages will fail — use getConversationHistory with a specific channel ID to read recent messages instead.',
-    'If this connector uses an incoming webhook, only sendMessage works, and it always posts to the channel of the webhook.',
+    'If this connector uses an incoming webhook, only sendMessage works. Do not call whoAmI first, leave out channel (the webhook has a fixed channel), and do not expect a timestamp in the response.',
     'To list Slack channels or answer which channels exist, use listChannels. When the response has hasMore true, call listChannels again with the nextCursor from the previous response until you have enough context.',
     'When sending to a channel whose name you know but whose ID you do not, call resolveChannelId to get the channel ID, then pass it to sendMessage.',
     'sendMessage always posts a new message. To change a message this app already posted, call updateMessage with its channel ID and the ts sendMessage returned as messageTs; it overwrites the text (at most 4,000 characters) and, unless new blocks are passed, removes any blocks, so confirm with the user first.',

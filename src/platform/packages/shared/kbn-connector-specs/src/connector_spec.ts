@@ -390,10 +390,8 @@ export interface ActionContext {
 
 export interface TemplateRendering {
   enabled: boolean;
-  format?: 'mustache';
-  escaping?: 'html' | 'json' | 'markdown' | 'slack' | 'none';
-  /** The sub-action params that `escaping` applies to. All other values stay unescaped. */
-  escapingFields?: readonly string[];
+  format?: 'mustache' | 'handlebars' | 'custom';
+  escaping?: 'html' | 'json' | 'markdown' | 'none';
 }
 
 export interface Transformations {
