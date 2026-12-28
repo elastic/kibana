@@ -136,11 +136,14 @@ describe('crowdSecRequest', () => {
       expect(sessionCache.delete).not.toHaveBeenCalled();
     });
 
-    it('caches nothing when the sign-in gives no token', async () => {
+    it.each([
+      ['a page', '<html>Sign in</html>'],
+      ['no token', { ...LOGIN, token: undefined }],
+    ])('caches nothing when the sign-in returns %s', async (_label, data) => {
       sessionCache.get.mockResolvedValueOnce(null);
-      mockClient.post.mockResolvedValueOnce({ status: 200, data: { ...LOGIN, token: undefined } });
+      mockClient.post.mockResolvedValueOnce({ status: 200, data });
       await expect(crowdSecRequest(mockCtx(sessionCache), READ)).rejects.toThrow(
-        'CrowdSec sign-in returned no token'
+        'CrowdSec did not return an API response'
       );
       expect(sessionCache.set).not.toHaveBeenCalled();
       expect(mockClient.request).not.toHaveBeenCalled();

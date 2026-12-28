@@ -14,6 +14,9 @@ import type { ActionContext } from '../../connector_spec';
 /** 55 minutes: CrowdSec ends a token after one hour. */
 const TOKEN_LIFETIME_SEC = 55 * 60;
 
+const NOT_CROWDSEC =
+  'CrowdSec did not return an API response. Check that the configured URL points at the Local API and not at a portal or a proxy.';
+
 /** An alert as CrowdSec sends it. `events` holds log lines and is null for a manual block. */
 export interface CrowdSecAlert {
   id: number;
@@ -35,7 +38,7 @@ const signIn = async (ctx: ActionContext, apiUrl: string): Promise<string> => {
     { maxRedirects: 0 }
   );
   if (!data.token) {
-    throw new Error('CrowdSec sign-in returned no token');
+    throw new Error(NOT_CROWDSEC);
   }
   return data.token;
 };
@@ -72,9 +75,7 @@ export const crowdSecRequest = async <T>(
     // Every answer is a JSON object or list. A portal or a proxy can answer 200 with a page, which
     // checkAllowlist would read as an address that is not allowlisted.
     if (!isObject(data)) {
-      throw new Error(
-        'CrowdSec did not return an API response. Check that the configured URL points at the Local API and not at a portal or a proxy.'
-      );
+      throw new Error(NOT_CROWDSEC);
     }
     return data;
   } catch (error) {
