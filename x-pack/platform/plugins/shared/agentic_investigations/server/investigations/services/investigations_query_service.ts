@@ -720,13 +720,19 @@ const comparePrimary = (
   a: ConversationSummary,
   b: ConversationSummary
 ): number => {
-  if (field === 'severity') {
-    return severityRank(a) - severityRank(b);
+  switch (field) {
+    case 'severity':
+      return severityRank(a) - severityRank(b);
+    case 'title':
+      return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
+    case 'created_at':
+    case 'updated_at':
+      return Date.parse(a[field]) - Date.parse(b[field]);
+    default: {
+      const unhandled: never = field;
+      return unhandled;
+    }
   }
-  if (field === 'title') {
-    return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
-  }
-  return Date.parse(a[field]) - Date.parse(b[field]);
 };
 
 const severityRank = (conversation: ConversationSummary): number => {
