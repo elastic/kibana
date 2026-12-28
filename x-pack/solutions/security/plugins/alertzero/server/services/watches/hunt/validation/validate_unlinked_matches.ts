@@ -10,7 +10,7 @@ import type { Logger } from '@kbn/core/server';
 import { isUnlinkedExecution } from '@kbn/alertzero-common';
 import type { HuntForThreatHit, HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import type { WorkerFeatureFlag } from '../../../../workers/types';
-import { runWithinDeadline } from '../../../../step_types/report_worker_outcome/run_within_deadline';
+import { runWithinDeadline } from '../../../../lib/run_within_deadline';
 import type { HuntCoordinatorTier1 } from '../hunt_coordinator';
 import { isUnlinkedMatch } from '../common/completeness';
 import { isCorroborated } from '../common/sse_mapper';
