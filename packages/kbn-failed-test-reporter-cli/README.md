@@ -171,8 +171,9 @@ runs and where the `failed-test-label` triage script reads them from. The owners
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
 The body leads with numbers and tables to scan, in words that need no knowledge of the pipelines.
 
-It opens, under no heading, with a link to the suite's file and a table of its tests, a row each
-with the test's own numbers:
+It opens with when its numbers are from (`**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days
+(2–9 Sep) · refreshed daily while the suite stays flaky`), then, under no heading, a link to the
+suite's file and a table of its tests, a row each with the test's own numbers:
 
 |          | Test              | Rank on `main` | Days failed     | Failed builds on `main`                    |
 | -------- | ----------------- | -------------- | --------------- | ------------------------------------------ |
@@ -306,17 +307,19 @@ issue are refreshed together, their tests named after their block, and the issue
 whole file. A closed one isn't reopened for a block: the block gets an issue of its own.
 `--no-update-issues` turns this off.
 
-- The body text stays as filed. Only the hidden metadata is updated (report count, history, last
-  report), once a day (UTC) and whenever a comment is posted: other runs leave the issue as it
-  is. The test ids and branches recorded before are kept, so `/skip` still covers a branch
-  the suite stopped failing on this week.
+- The body is rewritten with the report's numbers, as a new issue would show them, and its
+  hidden metadata updated (report count, history, last report), once a day (UTC) and whenever a
+  comment is posted: other runs leave the issue as it is. Its first line says when, and the
+  comment ends with a note that the description was updated. An issue titled `Failing …`, a
+  consistently failing one, keeps its text. The test ids and branches recorded before are kept,
+  so `/skip` still covers a branch the suite stopped failing on this week.
 - A short comment on where the suite is still flaky is posted when the suite failed since the
   last one, or since the issue was filed, and at least `--comment-cooldown-days` later (default
   3), or right away when it replaces per-test issues or labels the issue `impact:high` (above).
   Failures in between are covered by the next comment. It has one line per test that failed
   there, even a single one, with the test's own numbers on each branch it's flaky on ("`sorts by
-  status`: 4% of builds (18 / 441), last failed […]"), and marks the tests the issue has not shown yet, in its
-  body or an earlier comment, as "(newly flaky)". On an issue no report has found flaky before, a
+  status`: 4% of builds (18 / 441), last failed […]"), and marks the tests neither the body as
+  filed nor an earlier comment named as "(newly flaky)". On an issue no report has found flaky before, a
   consistently failing one, the first comment says "Now flaky" and lists every flaky test. How to
   skip the test is at the end of the body.
 - A closed issue is reopened, with a comment, when the suite failed more than

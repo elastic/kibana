@@ -14,6 +14,7 @@ import {
   BY_BRANCH,
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   isSummaryLine,
+  splitBody,
   SUMMARY_LINE_SEPARATOR,
   type FlakySuiteIssueMetadata,
 } from './issue_body';
@@ -78,17 +79,10 @@ const PREVIOUSLY_TRACKED_LINE = new RegExp(
   `(\\n\\n|${SUMMARY_LINE_SEPARATOR})Previously tracked in #[^\\n]*`,
   'g'
 );
-const METADATA_START = '\n\n<!-- kibanaCiData = ';
 
 const recordedNumbers = (body: string, key: keyof FlakySuiteIssueMetadata): number[] => {
   const value: unknown = getIssueMetadata(body, key, undefined, FLAKY_TEST_SUITE_METADATA_PREFIX);
   return Array.isArray(value) ? value.filter((item): item is number => Number.isInteger(item)) : [];
-};
-
-/** The body's text and hidden metadata, which stays last. */
-const splitBody = (body: string): [text: string, metadata: string] => {
-  const start = body.indexOf(METADATA_START);
-  return start === -1 ? [body, ''] : [body.slice(0, start), body.slice(start)];
 };
 
 /** The numbers its "Previously tracked in" line lists, for a body that recorded none. */
@@ -96,6 +90,23 @@ const numbersInLine = (body: string): number[] =>
   (splitBody(body)[0].match(PREVIOUSLY_TRACKED_LINE) ?? []).flatMap((line) =>
     [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number))
   );
+
+const PREVIOUSLY_TRACKED_COLUMN = /^\|.*\| Previously tracked in \|$/;
+
+/** The numbers in the last column of the tests table, which older bodies list them in. */
+const numbersInColumn = (body: string): number[] => {
+  const lines = splitBody(body)[0].split('\n');
+  const header = lines.findIndex((line) => PREVIOUSLY_TRACKED_COLUMN.test(line));
+  if (header === -1) {
+    return [];
+  }
+  const rows = lines.slice(header + 2);
+  const end = rows.findIndex((row) => !row.startsWith('|'));
+  return rows
+    .slice(0, end === -1 ? rows.length : end)
+    .flatMap((row) => [...(row.split('|').at(-2) ?? '').matchAll(/#(\d+)/g)])
+    .map(([, number]) => Number(number));
+};
 
 /** Where the line of the owners ends, in a text that has one. */
 const endOfSummaryLine = (text: string): number | undefined => {
@@ -125,12 +136,21 @@ const withPreviouslyTrackedLine = (body: string, numbers: readonly number[]): st
   return `${before}${separator}${previouslyTrackedIn(numbers)}${rest.slice(at)}${metadata}`;
 };
 
+/** The issues a suite issue's body says it replaces, in its metadata, its line or its table. */
+export const previouslyTrackedIssues = (body: string): number[] => [
+  ...new Set([
+    ...recordedNumbers(body, PREVIOUS_ISSUES),
+    ...numbersInLine(body),
+    ...numbersInColumn(body),
+  ]),
+];
+
 /**
  * The body of a suite issue that replaces `numbers` after it was filed, with those it doesn't list
- * yet joining its "Previously tracked in" line. The tests table stays as filed.
+ * yet joining its "Previously tracked in" line.
  */
 export const listReplacedIssues = (body: string, numbers: readonly number[]): string => {
-  const listed = [...new Set([...recordedNumbers(body, PREVIOUS_ISSUES), ...numbersInLine(body)])];
+  const listed = previouslyTrackedIssues(body);
   const added = numbers.filter((number) => !listed.includes(number));
   if (added.length === 0) {
     return body;

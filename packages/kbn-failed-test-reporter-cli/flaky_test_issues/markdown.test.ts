@@ -13,6 +13,7 @@ import {
   daysOf,
   dayStrip,
   formatBuildLink,
+  formatDayRange,
   formatFailedBranches,
   formatFullFailureMessage,
   formatScope,
@@ -32,6 +33,17 @@ describe('formatPercent', () => {
     expect(formatPercent(0.004)).toBe('<1%');
     expect(formatPercent(0)).toBe('0%');
     expect(formatPercent(1)).toBe('100%');
+  });
+});
+
+describe('formatDayRange', () => {
+  it('names the month once for days of the same month, else for each day', () => {
+    expect(formatDayRange(new Date('2026-09-02T09:04:41Z'), new Date('2026-09-09T09:04:41Z'))).toBe(
+      '2–9 Sep'
+    );
+    expect(formatDayRange(new Date('2026-12-28T08:00:00Z'), new Date('2027-01-04T08:00:00Z'))).toBe(
+      '28 Dec – 4 Jan'
+    );
   });
 });
 

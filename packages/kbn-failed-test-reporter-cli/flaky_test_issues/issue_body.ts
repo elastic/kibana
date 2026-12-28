@@ -32,6 +32,7 @@ import {
   formatBuildLink,
   formatCount,
   formatDay,
+  formatDayRange,
   formatFailedBranches,
   formatFullFailureMessage,
   formatPercent,
@@ -96,6 +97,13 @@ export interface FlakySuiteIssueRefreshContext {
   previous: RecordedFlakySuiteIssueMetadata;
   /** The refresh posts this report's numbers as a comment, recorded as `report.commentedAt`. */
   comment: boolean;
+}
+
+export interface FlakySuiteIssueTextRefreshContext extends FlakySuiteIssueRefreshContext {
+  /** Numbers of issues that mention the suite's file without being about it. */
+  relatedIssues: readonly number[];
+  /** Issues the suite issue replaces, for its "Previously tracked in" line. */
+  previousIssues: readonly number[];
 }
 
 export interface FlakySuiteIssueCommentContext {
@@ -1207,10 +1215,8 @@ const previousIssueNumbers = (
   { previousIssues }: FlakySuiteIssueContext
 ): number[] => [...new Set(suite.tests.flatMap(({ testId }) => previousIssues?.get(testId) ?? []))];
 
-const relatedIssues = (ctx: FlakySuiteIssueContext): string | undefined =>
-  ctx.relatedIssues && ctx.relatedIssues.length > 0
-    ? `Possibly related: ${issueList(ctx.relatedIssues)}.`
-    : undefined;
+const relatedIssues = (numbers: readonly number[] = []): string | undefined =>
+  numbers.length > 0 ? `Possibly related: ${issueList(numbers)}.` : undefined;
 
 const joinSections = (sections: ReadonlyArray<string | undefined>): string =>
   sections.filter((section) => section !== undefined).join('\n\n');
@@ -1233,26 +1239,53 @@ const NEXT_STEPS_TIP =
   'fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to ' +
   '`/skip` it, or skip it manually.';
 
+/** `last 7 days (2–9 Sep)`: the days the report's numbers cover. */
+const reportWindow = ({ window }: FlakyTestReport): string =>
+  `last ${window.lookbackDays} days (${formatDayRange(window.from, window.to)})`;
+
+/** `**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed daily …` */
+const lastUpdatedLine = (report: FlakyTestReport): string =>
+  [
+    `**Last updated: ${formatDay(report.generatedAt, true)}, ` +
+      `${report.generatedAt.toISOString().slice(11, 16)} UTC**`,
+    reportWindow(report),
+    'refreshed daily while the suite stays flaky',
+  ].join(' · ');
+
+/** What a comment ends with when its refresh rewrote the body's text. */
+export const descriptionUpdatedNote = (report: FlakyTestReport): string =>
+  smallText(`The description above was updated with the ${reportWindow(report)}.`);
+
 /**
- * Full issue body for a new suite issue, including the hidden metadata: the suite's tests with
- * their numbers, who owns them and the issues it replaces, where they failed by branch and by
- * environment, the errors they failed with, then what happens next.
+ * The text of a suite issue, without its hidden metadata: when its numbers are from, the suite's
+ * tests with their numbers, who owns them and the issues it replaces, where they failed by branch
+ * and by environment, the errors they failed with, then what happens next.
  */
+const flakySuiteIssueText = (
+  suite: FlakySuite,
+  report: FlakyTestReport,
+  previous: readonly number[],
+  related?: readonly number[]
+): string =>
+  joinSections([
+    lastUpdatedLine(report),
+    // the tests follow under no heading of their own
+    summary(suite, report),
+    summaryLine(suite, previous),
+    whereItFailed(suite, report),
+    headedSection('Errors', [errorsSection(suite, report)]),
+    relatedIssues(related),
+    NEXT_STEPS_TIP,
+  ]);
+
+/** Full issue body for a new suite issue: its text, then the hidden metadata. */
 export const renderFlakySuiteIssueBody = (
   suite: FlakySuite,
   ctx: FlakySuiteIssueContext
 ): string => {
   const previous = previousIssueNumbers(suite, ctx);
   return updateIssueMetadata(
-    joinSections([
-      // the tests open the issue under its title, with no heading of their own
-      summary(suite, ctx.report),
-      summaryLine(suite, previous),
-      whereItFailed(suite, ctx.report),
-      headedSection('Errors', [errorsSection(suite, ctx.report)]),
-      relatedIssues(ctx),
-      NEXT_STEPS_TIP,
-    ]),
+    flakySuiteIssueText(suite, ctx.report, previous, ctx.relatedIssues),
     {
       ...flakySuiteIssueMetadata(suite, ctx.report),
       ...(previous.length > 0 ? { 'suite.previousIssues': previous } : {}),
@@ -1261,11 +1294,22 @@ export const renderFlakySuiteIssueBody = (
   );
 };
 
+const METADATA_START = '\n\n<!-- kibanaCiData = ';
+
+/** The body's text and hidden metadata, which stays last. */
+export const splitBody = (body: string): [text: string, metadata: string] => {
+  const start = body.indexOf(METADATA_START);
+  return start === -1 ? [body, ''] : [body.slice(0, start), body.slice(start)];
+};
+
+/** Whether the title is that of an issue filed as flaky, whose text the refresh rewrites. */
+export const hasFlakySuiteIssueTitle = (title: string): boolean => title.startsWith('Flaky ');
+
 /**
- * The body of a refreshed issue: the text stays as filed, a record of what the suite did then,
- * and only the hidden metadata is brought up to this report, as `/skip` and the failed-test
- * alerts of elastic/kibana-operations `triage/` read the suite's tests, branches, pipelines and
- * report count from it. This report's numbers go in the comment.
+ * The body of a refreshed issue that keeps its text, a consistently failing one: only the hidden
+ * metadata is brought up to this report, as `/skip` and the failed-test alerts of
+ * elastic/kibana-operations `triage/` read the suite's tests, branches, pipelines and report
+ * count from it. This report's numbers go in the comment.
  */
 export const refreshFlakySuiteIssueMetadata = (
   body: string,
@@ -1275,6 +1319,30 @@ export const refreshFlakySuiteIssueMetadata = (
   updateIssueMetadata(
     body,
     flakySuiteIssueMetadata(suite, report, previous, comment),
+    FLAKY_TEST_SUITE_METADATA_PREFIX
+  );
+
+/**
+ * The body of a refreshed flaky suite issue: its text rewritten with this report's numbers, its
+ * hidden metadata kept and brought up to the report.
+ */
+export const refreshFlakySuiteIssueBody = (
+  body: string,
+  suite: FlakySuite,
+  {
+    report,
+    previous,
+    comment,
+    relatedIssues: related,
+    previousIssues,
+  }: FlakySuiteIssueTextRefreshContext
+): string =>
+  updateIssueMetadata(
+    flakySuiteIssueText(suite, report, previousIssues, related) + splitBody(body)[1],
+    {
+      ...flakySuiteIssueMetadata(suite, report, previous, comment),
+      ...(previousIssues.length > 0 ? { 'suite.previousIssues': [...previousIssues] } : {}),
+    },
     FLAKY_TEST_SUITE_METADATA_PREFIX
   );
 

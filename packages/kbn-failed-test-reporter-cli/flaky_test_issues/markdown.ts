@@ -239,6 +239,12 @@ export const formatDay = (date: Date, withYear = false): string =>
     withYear ? ` ${date.getUTCFullYear()}` : ''
   }`;
 
+/** `2–9 Sep`, or `28 Dec – 4 Jan` across two months. */
+export const formatDayRange = (from: Date, to: Date): string =>
+  from.getUTCMonth() === to.getUTCMonth() && from.getUTCFullYear() === to.getUTCFullYear()
+    ? `${from.getUTCDate()}–${formatDay(to)}`
+    : `${formatDay(from)} – ${formatDay(to)}`;
+
 /** `` `kibana-on-merge`, `kibana-pull-request` `` */
 export const formatPipelines = (report: FlakyTestReport): string =>
   report.scope.pipelines.map(inlineCode).join(', ');

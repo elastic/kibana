@@ -10,11 +10,14 @@
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard';
 import {
+  descriptionUpdatedNote,
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   flakySuiteIssueTitle,
+  hasFlakySuiteIssueTitle,
   hasReportOfTheDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
+  refreshFlakySuiteIssueBody,
   refreshFlakySuiteIssueMetadata,
   renderFlakySuiteIssueBody,
   renderFlakySuiteIssueComment,
@@ -282,11 +285,13 @@ describe('renderFlakySuiteIssueBody', () => {
     return rows.map((row) => row.split(' | ')[0].slice(2));
   };
 
-  it('opens with the tests of the suite in a table, under no heading', () => {
+  it('opens with when its numbers are from, then the tests of the suite in a table', () => {
     const { suite, report } = singleTestReport();
     expect(
       renderFlakySuiteIssueBody(suite, { report }).startsWith(
-        `1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n` +
+        '**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · ' +
+          'refreshed daily while the suite stays flaky\n\n' +
+          `1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n` +
           '|  | Test | Rank on `main` | Days failed | Failed builds on `main` |\n' +
           '|---|---|---|---|---|\n' +
           // a button to the history of the test
@@ -299,11 +304,9 @@ describe('renderFlakySuiteIssueBody', () => {
 
     const multi = multiTestReport();
     const body = renderFlakySuiteIssueBody(multi.suite, { report: multi.report });
-    expect(
-      body.startsWith(
-        `3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n|  | Test |`
-      )
-    ).toBe(true);
+    expect(body).toContain(
+      `\n\n3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n|  | Test |`
+    );
     expect(body).toContain(`(${testHistoryUrl('c')}) | \`persists hide/show of the histogram`);
   });
 
@@ -1210,7 +1213,58 @@ describe('refreshing a suite issue', () => {
     );
   const textOf = (body: string) => body.replace(/\n\n<!-- kibanaCiData = .* -->$/, '');
 
-  it('leaves the text as filed and only brings the metadata up to the report', () => {
+  it('rewrites the text of a flaky issue with the report, keeping its hidden metadata', () => {
+    const { suite, report } = singleTestReport();
+    // the failed test reporter records its own data next to the suite's
+    const filed = updateIssueMetadata(filedBody(), { 'test.failCount': 3 });
+
+    const refreshed = refreshFlakySuiteIssueBody(filed, suite, {
+      report,
+      previous,
+      comment: false,
+      previousIssues: [40, 43],
+      relatedIssues: [7],
+    });
+
+    expect(textOf(refreshed)).toBe(
+      textOf(
+        renderFlakySuiteIssueBody(suite, {
+          report,
+          relatedIssues: [7],
+          previousIssues: new Map([[suite.tests[0].testId, [40, 43]]]),
+        })
+      )
+    );
+    expect(refreshed).toContain('· Previously tracked in #40, #43.\n\n### By branch');
+    expect(refreshed).toContain('Possibly related: #7.');
+    expect(getIssueMetadata(refreshed, 'test.failCount')).toBe(3);
+    expect(
+      getIssueMetadata(
+        refreshed,
+        'suite.previousIssues',
+        undefined,
+        FLAKY_TEST_SUITE_METADATA_PREFIX
+      )
+    ).toEqual([40, 43]);
+    expect(readFlakySuiteIssueMetadata(refreshed)).toEqual(
+      readFlakySuiteIssueMetadata(
+        refreshFlakySuiteIssueMetadata(filed, suite, { report, previous, comment: false })
+      )
+    );
+  });
+
+  it('says in a comment which days the rewritten description covers', () => {
+    expect(descriptionUpdatedNote(singleTestReport().report)).toBe(
+      '<sub>The description above was updated with the last 7 days (2–9 Sep).</sub>'
+    );
+  });
+
+  it('takes an issue as filed flaky by its title', () => {
+    expect(hasFlakySuiteIssueTitle('Flaky Scout UI suite: Default status alert')).toBe(true);
+    expect(hasFlakySuiteIssueTitle('Failing Scout UI suite: Default status alert')).toBe(false);
+  });
+
+  it('only brings the metadata up to the report for an issue that keeps its text', () => {
     const { suite, report } = singleTestReport();
 
     const refreshed = refreshFlakySuiteIssueMetadata(filedBody(), suite, {
