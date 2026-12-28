@@ -38,8 +38,8 @@ const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10mb
 /** Page-render-service gives up on a report this long after its occurrence. */
 const MAX_OCCURRENCE_AGE_MS = 10 * 60_000;
 /**
- * A wait that goes on hands back within about a minute. A longer gap means the wait stopped, for
- * instance because the schedule was disabled, and the occurrence is long past.
+ * A wait that goes on hands back within about a minute. An occurrence past the ceiling that has not
+ * run for this long stopped waiting, for instance because the schedule was disabled.
  */
 const MAX_RESUME_GAP_MS = 5 * 60_000;
 
@@ -94,16 +94,25 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
             ...occurrence,
             reportId: orphan._id,
             reportIndex: orphan._index,
+            // No `lastRunAt`: when the run was cut short is unknown, so the occurrence's own age
+            // stands in for it below.
             occurrenceRunAt: startedAt.getTime(),
-            lastRunAt: startedAt.getTime(),
           };
         }
       }
       let resumable = Boolean(occurrence?.reportId && occurrence.reportIndex);
-      const lastRunAt = occurrence?.lastRunAt ?? occurrence?.occurrenceRunAt ?? 0;
-      if (resumable && Date.now() - lastRunAt >= MAX_RESUME_GAP_MS) {
+      const now = Date.now();
+      const occurrenceAge = now - (occurrence?.occurrenceRunAt ?? 0);
+      const gapSinceLastRun = now - (occurrence?.lastRunAt ?? occurrence?.occurrenceRunAt ?? 0);
+      if (
+        resumable &&
+        occurrenceAge >= MAX_OCCURRENCE_AGE_MS &&
+        gapSinceLastRun >= MAX_RESUME_GAP_MS
+      ) {
         // The wait for this occurrence is over, for instance because the schedule was disabled
-        // during it. Rendering it now would produce a report for a time window long past.
+        // during it. Rendering it now would produce a report for a time window long past. A
+        // younger occurrence resumes however long Task Manager took to come back to it, and one
+        // that is old but still handing back is ended by page-render-service's own ceiling.
         await this.expireOccurrence(occurrence!);
         taskInstance.state = {};
         resumable = false;

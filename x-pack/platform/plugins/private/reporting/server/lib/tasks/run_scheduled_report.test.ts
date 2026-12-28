@@ -1078,6 +1078,33 @@ describe('Run Scheduled Report Task', () => {
       expect(store.setReportFailed).not.toHaveBeenCalled();
     });
 
+    it('resumes an occurrence that Task Manager came back to after more than five minutes', async () => {
+      runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+      // Handed back a minute into the occurrence, then reclaimed six minutes in: Task Manager was
+      // busy, and the occurrence is still within its ten minutes.
+      jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 6 * 60_000);
+
+      await (
+        await createRunner({
+          state: {
+            queued: true,
+            reportId: thisSavedReport._id,
+            reportIndex: thisSavedReport._index,
+            occurrenceRunAt: occurrence.getTime(),
+            lastRunAt: occurrence.getTime() + 60_000,
+          },
+        })
+      ).run();
+
+      expect(store.addReport).not.toHaveBeenCalled();
+      expect(store.setReportFailed).not.toHaveBeenCalled();
+      expect(store.findReportFromTask).toHaveBeenCalledWith({
+        id: thisSavedReport._id,
+        index: thisSavedReport._index,
+      });
+    });
+
     it('fails the report and keeps the schedule when the render can not be recovered', async () => {
       runTask = jest.fn().mockRejectedValue(new RenderRequestRejectedError('rejected'));
       await registerExportType();
@@ -1236,6 +1263,35 @@ describe('Run Scheduled Report Task', () => {
           id: thisSavedReport._id,
           index: thisSavedReport._index,
         });
+      });
+
+      it('still resumes it when Task Manager reclaims the task after the task timeout', async () => {
+        store.findInterruptedScheduledReport = jest.fn().mockResolvedValue(thisSavedReport);
+        // Task Manager only reruns a cut-short task once its `retryAt` has passed, which is
+        // longer than the five minutes a wait may go without a run.
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 6 * 60_000);
+
+        await (await createRunner({ state: {} })).run();
+
+        expect(store.addReport).not.toHaveBeenCalled();
+        expect(store.setReportFailed).not.toHaveBeenCalled();
+        expect(store.findReportFromTask).toHaveBeenCalledWith({
+          id: thisSavedReport._id,
+          index: thisSavedReport._index,
+        });
+      });
+
+      it('replaces it when the occurrence is already past its ceiling', async () => {
+        store.findInterruptedScheduledReport = jest.fn().mockResolvedValue(thisSavedReport);
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 11 * 60_000);
+
+        await (await createRunner({ state: {} })).run();
+
+        expect(store.setReportFailed).toHaveBeenCalledWith(
+          thisSavedReport,
+          expect.objectContaining({ output: expect.anything() })
+        );
+        expect(store.addReport).toHaveBeenCalledTimes(1);
       });
 
       it('creates the report when none was left processing', async () => {
