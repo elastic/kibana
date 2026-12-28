@@ -9,7 +9,11 @@
 
 import React, { useContext, useImperativeHandle, useMemo, useRef } from 'react';
 import { css } from '@emotion/react';
-import { EuiTablePagination, type EuiDataGridPaginationProps } from '@elastic/eui';
+import {
+  EuiTablePagination,
+  type EuiDataGridPaginationProps,
+  type EuiDataGridStyle,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   createDataGridColumnHelper,
@@ -31,7 +35,7 @@ import { SOURCE_COLUMN } from '../../utils/columns';
 import { CELL_CLASS } from '../../utils/get_render_cell_value';
 import {
   deserializeHeaderRowHeight,
-  getColumnDisplayName,
+  getColumnHeader,
   OPEN_DETAILS,
   SELECT_ROW,
 } from '../data_table_columns';
@@ -101,13 +105,17 @@ interface DiscoverDataGridProps
       | 'visibleCellActions'
       | 'externalCustomRenderers'
       | 'customGridColumnsConfiguration'
+      | 'showColumnTokens'
     >,
     Pick<
       SourceDocumentJsonModeProps,
       'selectedColumns' | 'shouldShowFieldHandler' | 'jsonModeSettings'
     > {
   headerRowHeightLines: number;
+  sortedColumns?: Array<{ id: string }>;
   maxDocFieldsDisplayed: number;
+  gridStyle: Pick<EuiDataGridStyle, 'cellPadding' | 'fontSize'>;
+  rowLineHeight?: string;
   isCompressed: boolean;
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
@@ -142,6 +150,10 @@ export const DiscoverDataGrid = ({
   externalCustomRenderers,
   customGridColumnsConfiguration,
   headerRowHeightLines,
+  showColumnTokens,
+  sortedColumns,
+  gridStyle: { cellPadding = 's', fontSize = 's' },
+  rowLineHeight,
   isCompressed,
   getCellValue,
   isInteractive,
@@ -225,12 +237,19 @@ export const DiscoverDataGrid = ({
           externalCustomRenderers && Object.hasOwn(externalCustomRenderers, columnId)
             ? externalCustomRenderers[columnId]
             : undefined;
-        const displayAsText = getColumnDisplayName(
-          columnId,
-          field?.displayName,
-          columnSettings?.display,
-          documentsDisplayMode
-        );
+        const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
+        const { display, displayAsText } = getColumnHeader({
+          columnName: columnId,
+          columnDisplay: columnSettings?.display,
+          dataView,
+          dataViewField: field,
+          dataSource,
+          documentsDisplayMode,
+          isInteractive,
+          showColumnTokens,
+          headerRowHeight,
+          sortedColumns,
+        });
         const configure =
           documentsDisplayMode !== 'json' &&
           customGridColumnsConfiguration &&
@@ -240,12 +259,13 @@ export const DiscoverDataGrid = ({
         const configured = configure?.({
           column: {
             id: columnId,
+            display,
             displayAsText,
             initialWidth: columnSettings?.width,
             isResizable: isInteractive,
             visibleCellActions,
           },
-          headerRowHeight: deserializeHeaderRowHeight(headerRowHeightLines),
+          headerRowHeight,
         });
         const width = configured?.initialWidth ?? columnSettings?.width;
         const visibleActions = configured?.visibleCellActions ?? visibleCellActions;
@@ -357,7 +377,7 @@ export const DiscoverDataGrid = ({
         return columnHelper.accessor({
           // A field can have the same name as a control column.
           id: `field:${columnId}`,
-          header: configured?.display ?? configured?.displayAsText ?? displayAsText,
+          header: configured?.display ?? configured?.displayAsText ?? display ?? displayAsText,
           sizing: {
             defaultWidth: width,
             grow: width ? 0 : 1,
@@ -401,6 +421,8 @@ export const DiscoverDataGrid = ({
       externalCustomRenderers,
       customGridColumnsConfiguration,
       headerRowHeightLines,
+      showColumnTokens,
+      sortedColumns,
       isCompressed,
       fields,
       allowActions,
@@ -425,6 +447,14 @@ export const DiscoverDataGrid = ({
           defaultMessage: 'Documents',
         })}
         data-test-subj="unifiedDataTableDiscoverGrid"
+        density={{ cellPadding, fontSize: fontSize === 'l' ? 'm' : fontSize }}
+        css={{
+          '[role="gridcell"]': {
+            lineHeight: rowLineHeight,
+            // Keep the minimum cell height and row controls aligned with the first line.
+            '--kbn-data-grid-line-height': '1lh',
+          },
+        }}
         columns={columns}
         leadingControlColumns={controls}
         rows={pageRows}
