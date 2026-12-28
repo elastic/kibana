@@ -590,7 +590,7 @@ describe('workflow migration routes', () => {
       expect(response.ok).toHaveBeenCalled();
     });
 
-    it('rejects a story with no guid and stores nothing', async () => {
+    it('stores a story with no guid under its name', async () => {
       const unnamed = {
         name: 'Triage',
         agents: [{ type: 'Agents::WebhookAgent', name: 'Start', guid: 'agent-guid' }],
@@ -608,33 +608,37 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(response.badRequest).toHaveBeenCalledWith({
-        body: 'Cannot store story "Triage" because the export has no guid',
-      });
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.getSpaceStories
-      ).not.toHaveBeenCalled();
+      expect(clients.siemWorkflowMigrationsClient.data.items.getSpaceStories).toHaveBeenCalledWith([
+        'Triage',
+      ]);
       expect(
         clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
-      ).not.toHaveBeenCalled();
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
-      ).not.toHaveBeenCalled();
-      expect(clients.siemWorkflowMigrationsClient.data.resources.create).not.toHaveBeenCalled();
+      ).toHaveBeenCalledWith([
+        {
+          migration_id: 'mig-1',
+          original_workflow: {
+            id: 'Triage',
+            vendor: 'tines',
+            title: 'Triage',
+            data: JSON.stringify(unnamed),
+            format: 'json',
+          },
+        },
+      ]);
+      expect(response.ok).toHaveBeenCalledWith({ body: [] });
     });
 
-    it('rejects an embedded sub-story with no guid and stores nothing', async () => {
+    it('stores an embedded sub-story with no guid under its name', async () => {
+      const child = {
+        name: 'MISP query',
+        agents: [{ type: 'Agents::HTTPRequestAgent', name: 'Search', guid: 'child-agent' }],
+      };
       const parent = {
         ...tinesStory,
-        send_to_stories: [
-          {
-            name: 'MISP query',
-            agents: [{ type: 'Agents::HTTPRequestAgent', name: 'Search', guid: 'child-agent' }],
-          },
-        ],
+        send_to_stories: [child],
       };
       registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute(server.router, logger);
-      const response = await invokeHandler(
+      await invokeHandler(
         'post',
         SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH,
         requestMock.create({
@@ -646,18 +650,35 @@ describe('workflow migration routes', () => {
         })
       );
 
-      expect(response.badRequest).toHaveBeenCalledWith({
-        body: 'Cannot store story "MISP query" because the export has no guid',
-      });
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.getSpaceStories
-      ).not.toHaveBeenCalled();
+      expect(clients.siemWorkflowMigrationsClient.data.items.getSpaceStories).toHaveBeenCalledWith([
+        'story-guid-1',
+        'MISP query',
+      ]);
       expect(
         clients.siemWorkflowMigrationsClient.data.items.createWithStableIds
-      ).not.toHaveBeenCalled();
-      expect(
-        clients.siemWorkflowMigrationsClient.data.items.replaceOriginalWorkflow
-      ).not.toHaveBeenCalled();
+      ).toHaveBeenCalledWith([
+        {
+          migration_id: 'mig-1',
+          original_workflow: {
+            id: 'story-guid-1',
+            vendor: 'tines',
+            title: 'Receive alert',
+            description: 'Imported from Tines',
+            data: JSON.stringify(tinesStory),
+            format: 'json',
+          },
+        },
+        {
+          migration_id: 'mig-1',
+          original_workflow: {
+            id: 'MISP query',
+            vendor: 'tines',
+            title: 'MISP query',
+            data: JSON.stringify(child),
+            format: 'json',
+          },
+        },
+      ]);
     });
 
     it('does not store workflows when the Tines story list is empty', async () => {

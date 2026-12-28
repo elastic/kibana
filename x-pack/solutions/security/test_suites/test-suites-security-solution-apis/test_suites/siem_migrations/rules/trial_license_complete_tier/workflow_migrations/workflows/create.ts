@@ -194,15 +194,21 @@ export default ({ getService }: FtrProviderContext) => {
       expect(indexed.hits.hits).toHaveLength(0);
     });
 
-    it('rejects a story with no guid and stores nothing', async () => {
-      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+    it('stores a story with no guid under its name', async () => {
+      const story = { ...tinesStoryExport, guid: undefined };
+      const { body } = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
-        body: [{ ...tinesStoryExport, guid: undefined }],
-        expectStatusCode: 400,
+        body: [story],
       });
 
+      expect(body).toEqual([]);
       const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
-      expect(indexed.hits.hits).toHaveLength(0);
+      expect(indexed.hits.hits).toHaveLength(1);
+      expect(indexed.hits.hits[0]._id).toBe(tinesStoryExport.name);
+      expect(indexed.hits.hits[0]._source?.original_workflow).toMatchObject({
+        id: tinesStoryExport.name,
+        title: tinesStoryExport.name,
+      });
     });
 
     it('rejects a body that is not a Tines story and stores nothing', async () => {

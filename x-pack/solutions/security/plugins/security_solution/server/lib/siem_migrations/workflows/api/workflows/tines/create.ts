@@ -38,13 +38,6 @@ import { authz } from '../../util/authz';
 
 type CreateMigrationWorkflowInput = CreateMigrationItemInput<WorkflowMigrationWorkflow>;
 
-class MissingTinesStoryGuidError extends Error {
-  constructor(storyName: string) {
-    super(`Cannot store story "${storyName}" because the export has no guid`);
-    this.name = 'MissingTinesStoryGuidError';
-  }
-}
-
 interface UploadStory {
   readonly story: TinesStoryExport;
   readonly originalWorkflow: OriginalWorkflow;
@@ -54,9 +47,6 @@ interface KnownStory {
   readonly documentId: string;
   readonly migrationId: string;
 }
-
-const readGuid = (story: TinesStoryExport): string | undefined =>
-  typeof story.guid === 'string' && story.guid.length > 0 ? story.guid : undefined;
 
 const readMissingResources = async (
   resources: SiemMigrationsDataResourcesClient,
@@ -72,20 +62,14 @@ const readMissingResources = async (
   return missingResources;
 };
 
-/** Flattens embedded sub-stories, rejects a missing guid, and keeps the last copy of each guid. */
+/** Flattens embedded sub-stories and keeps the last copy of each original workflow id. */
 const storiesForUpload = (stories: readonly TinesStoryExport[]): UploadStory[] => {
-  const byGuid = new Map<string, UploadStory>();
+  const byId = new Map<string, UploadStory>();
   for (const story of stories.flatMap(collectStories)) {
-    const guid = readGuid(story);
-    if (guid == null) {
-      throw new MissingTinesStoryGuidError(story.name);
-    }
-    byGuid.set(guid, {
-      story,
-      originalWorkflow: transformTinesStoryToOriginalWorkflow(story, guid),
-    });
+    const originalWorkflow = transformTinesStoryToOriginalWorkflow(story);
+    byId.set(originalWorkflow.id, { story, originalWorkflow });
   }
-  return [...byGuid.values()];
+  return [...byId.values()];
 };
 
 const knownStories = (existing: readonly SpaceWorkflowStoryRef[]): Map<string, KnownStory> =>
@@ -251,9 +235,6 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
               count: storyCount,
               error,
             });
-            if (error instanceof MissingTinesStoryGuidError) {
-              return res.badRequest({ body: error.message });
-            }
             return res.customError({ statusCode: 500, body: error.message });
           }
         })
