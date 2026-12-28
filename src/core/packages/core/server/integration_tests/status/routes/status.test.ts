@@ -12,7 +12,8 @@ import supertest from 'supertest';
 import { omit } from 'lodash';
 
 import { ContextService } from '@kbn/core-http-server-internal';
-import { createCoreContext, contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { createCoreContext } from '@kbn/core-http-server-internal/test_helpers';
 import type { HttpService, InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';

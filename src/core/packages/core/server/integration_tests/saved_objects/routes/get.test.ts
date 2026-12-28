@@ -10,7 +10,7 @@
 import supertest from 'supertest';
 import { ContextService } from '@kbn/core-http-server-internal';
 import type { HttpService, InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
-import { createCoreContext } from '@kbn/core-http-server-internal/mocks';
+import { createCoreContext } from '@kbn/core-http-server-internal/test_helpers';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import type { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';

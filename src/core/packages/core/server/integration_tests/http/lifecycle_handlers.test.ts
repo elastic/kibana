@@ -10,7 +10,8 @@
 import supertest from 'supertest';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import type { IRouter, RouteRegistrar } from '@kbn/core-http-server';
-import { contextServiceMock, createConfigService } from '@kbn/core-http-server-internal/mocks';
+import { contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { createConfigService } from '@kbn/core-http-server-internal/test_helpers';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import type { HttpService, HttpServerSetup } from '@kbn/core-http-server-internal';
 import {

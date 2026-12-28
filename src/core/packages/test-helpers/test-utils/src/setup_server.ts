@@ -9,7 +9,8 @@
 
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { ContextService, HttpService } from '@kbn/core-http-server-internal';
-import { createCoreContext, contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { createCoreContext } from '@kbn/core-http-server-internal/test_helpers';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
