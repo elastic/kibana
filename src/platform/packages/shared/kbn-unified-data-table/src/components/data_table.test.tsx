@@ -355,10 +355,10 @@ describe('UnifiedDataTable', () => {
       expect(await screen.findByRole('gridcell', { name: 'Oslo' })).toBeVisible();
       await userEvent.click(screen.getByTestId('pagination-button-2'));
       const cell = await enterCell('Tromsø');
-      const include = cell.getByRole('button', { name: 'Filter for this name' });
+      const include = cell.getByRole('button', { name: 'Filter for' });
       expect(include).toHaveFocus();
       await userEvent.keyboard('{Enter}');
-      await userEvent.click(cell.getByRole('button', { name: 'Filter out this name' }));
+      await userEvent.click(cell.getByRole('button', { name: 'Filter out' }));
       expect(props.onFilter).toHaveBeenNthCalledWith(
         1,
         expect.objectContaining({ name: 'name' }),
@@ -372,7 +372,7 @@ describe('UnifiedDataTable', () => {
         '-'
       );
       await userEvent.keyboard('{Enter}');
-      await userEvent.click(cell.getByRole('button', { name: 'Copy value of name' }));
+      await userEvent.click(cell.getByRole('button', { name: 'Copy value' }));
       expect(copyToClipboard).toHaveBeenCalledWith('Tromsø');
       expect(props.services.toastNotifications.addInfo).toHaveBeenCalledWith({
         title: 'Copied to clipboard',
@@ -434,7 +434,7 @@ describe('UnifiedDataTable', () => {
       await userEvent.click(cell);
       fireEvent.copy(cell, { clipboardData: { setData } });
       expect(setData).toHaveBeenCalledWith('text/plain', 'City tromso');
-      await userEvent.click(within(cell).getByRole('button', { name: 'Filter for this name' }));
+      await userEvent.click(within(cell).getByRole('button', { name: 'Filter for' }));
       expect(props.onFilter).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'name' }),
         'Tromso',
@@ -547,15 +547,17 @@ describe('UnifiedDataTable', () => {
       );
 
       const cell = await enterCell('Tromsø');
-      expect(cell.getByRole('button', { name: 'Filter for this name' })).toBeVisible();
-      expect(cell.queryByRole('button', { name: 'Filter out this name' })).not.toBeInTheDocument();
-      expect(cell.queryByRole('button', { name: 'Copy value of name' })).not.toBeInTheDocument();
+      expect(cell.getByRole('button', { name: 'Filter for' })).toBeVisible();
+      expect(cell.queryByRole('button', { name: 'Filter out' })).not.toBeInTheDocument();
+      expect(cell.queryByRole('button', { name: 'Copy value' })).not.toBeInTheDocument();
 
       const details = within(await screen.findByRole('dialog', { name: 'Cell details' }));
       expect(details.getByText('Tromsø')).toBeVisible();
-      expect(details.getByRole('button', { name: 'Filter for this name' })).toBeVisible();
-      expect(details.getByRole('button', { name: 'Filter out this name' })).toBeVisible();
-      await userEvent.click(details.getByRole('button', { name: 'Copy value of name' }));
+      expect(details.getByRole('button', { name: 'Filter for' })).toHaveTextContent(/^Filter for$/);
+      expect(details.getByRole('button', { name: 'Filter out' })).toHaveTextContent(/^Filter out$/);
+      const copy = details.getByRole('button', { name: 'Copy value' });
+      expect(copy).toHaveTextContent(/^Copy value$/);
+      await userEvent.click(copy);
       expect(copyToClipboard).toHaveBeenCalledWith('City tromso');
     });
 
@@ -568,10 +570,10 @@ describe('UnifiedDataTable', () => {
         />
       );
       const cell = await enterCell('Bergen');
-      expect(cell.getByRole('button', { name: 'Copy value of name' })).toBeVisible();
+      expect(cell.getByRole('button', { name: 'Copy value' })).toBeVisible();
       expect(cell.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
       const indexed = await enterCell('Oslo');
-      expect(indexed.getByRole('button', { name: 'Filter for this name' })).toBeVisible();
+      expect(indexed.getByRole('button', { name: 'Filter for' })).toBeVisible();
     });
 
     it('uses the original message and query for Find similar values on a text field and its Summary', async () => {
@@ -601,6 +603,7 @@ describe('UnifiedDataTable', () => {
       await userEvent.click(message.getByRole('button', { name: 'Find similar values' }));
       rerender(table('_source'));
       const summary = await enterCell('Summary text');
+      expect(summary.getByRole('button', { name: 'Copy value' })).toBeVisible();
       expect(summary.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
       await userEvent.click(summary.getByRole('button', { name: 'Find similar values' }));
       for (const call of [1, 2]) {
@@ -632,7 +635,7 @@ describe('UnifiedDataTable', () => {
       );
       const cell = await enterCell('Bergen');
       expect(cell.queryByRole('button', { name: /Filter/ })).not.toBeInTheDocument();
-      await userEvent.click(cell.getByRole('button', { name: 'Copy value of name' }));
+      await userEvent.click(cell.getByRole('button', { name: 'Copy value' }));
       expect(copyToClipboard).toHaveBeenCalledWith('City bergen');
     });
 
@@ -682,7 +685,7 @@ describe('UnifiedDataTable', () => {
           metadata,
           data: [{ field: expect.objectContaining({ name: 'name' }) }],
         });
-        expect(Boolean(cell.queryByRole('button', { name: 'Copy value of name' }))).toBe(
+        expect(Boolean(cell.queryByRole('button', { name: 'Copy value' }))).toBe(
           handling === 'append'
         );
         await userEvent.click(action);
@@ -730,7 +733,7 @@ describe('UnifiedDataTable', () => {
       expect(screen.queryByRole('button', { name: 'Previous action' })).not.toBeInTheDocument();
       await act(async () => pending.resolve([]));
       const current = await enterCell('Bergen');
-      expect(current.getByRole('button', { name: 'Copy value of name' })).toBeVisible();
+      expect(current.getByRole('button', { name: 'Copy value' })).toBeVisible();
       expect(getTriggerCompatibleActions).toHaveBeenCalledTimes(2);
     });
 

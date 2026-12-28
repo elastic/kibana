@@ -58,7 +58,6 @@ export const useDefaultCellActions = ({
         getCopyValueAction({
           rowIndex,
           columnId,
-          columnDisplayName: isSummary ? undefined : field?.displayName,
           toastNotifications,
           valueToStringConverter,
         })

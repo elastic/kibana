@@ -39,30 +39,20 @@ export const getFilterAction = (
   return {
     id: include ? 'filterFor' : 'filterOut',
     label: include
-      ? i18n.translate('unifiedDataTable.grid.filterForAria', {
-          defaultMessage: 'Filter for this {value}',
-          values: { value: field.displayName },
-        })
-      : i18n.translate('unifiedDataTable.grid.filterOutAria', {
-          defaultMessage: 'Filter out this {value}',
-          values: { value: field.displayName },
-        }),
+      ? i18n.translate('unifiedDataTable.grid.filterFor', { defaultMessage: 'Filter for' })
+      : i18n.translate('unifiedDataTable.grid.filterOut', { defaultMessage: 'Filter out' }),
     icon: include ? 'plusCircle' : 'minusCircle',
     'data-test-subj': include ? 'filterForButton' : 'filterOutButton',
     onExecute: () => onFilter(field, row.flattened[columnId], mode),
   };
 };
 
-export const getCopyValueAction = ({
-  columnDisplayName,
-  ...options
-}: Parameters<typeof copyValueToClipboard>[0] & {
-  columnDisplayName?: string;
-}): DataGridCellAction => ({
+export const getCopyValueAction = (
+  options: Parameters<typeof copyValueToClipboard>[0]
+): DataGridCellAction => ({
   id: 'copy',
-  label: i18n.translate('unifiedDataTable.grid.copyClipboardButtonTitle', {
-    defaultMessage: 'Copy value of {column}',
-    values: { column: columnDisplayName ?? options.columnId },
+  label: i18n.translate('unifiedDataTable.grid.copyCellValueButton', {
+    defaultMessage: 'Copy value',
   }),
   icon: 'copy',
   'data-test-subj': 'copyClipboardButton',
@@ -76,7 +66,7 @@ type DataGridRef = MutableRefObject<EuiDataGridRefProps | null>;
 const renderAction = (
   Component: EuiDataGridColumnCellActionProps['Component'],
   action: DataGridCellAction,
-  { text = action.label, dataGridRef }: { text?: string; dataGridRef?: DataGridRef } = {}
+  { ariaLabel = action.label, dataGridRef }: { ariaLabel?: string; dataGridRef?: DataGridRef } = {}
 ) => (
   <Component
     onClick={() => {
@@ -84,11 +74,11 @@ const renderAction = (
       dataGridRef?.current?.closeCellPopover();
     }}
     iconType={action.icon}
-    aria-label={action.label}
-    title={action.label}
+    aria-label={ariaLabel}
+    title={ariaLabel}
     data-test-subj={action['data-test-subj']}
   >
-    {text}
+    {action.label}
   </Component>
 );
 
@@ -110,11 +100,17 @@ const FilterButton = ({
     return null;
   }
 
-  const text =
+  const ariaLabel =
     mode === '+'
-      ? i18n.translate('unifiedDataTable.grid.filterFor', { defaultMessage: 'Filter for' })
-      : i18n.translate('unifiedDataTable.grid.filterOut', { defaultMessage: 'Filter out' });
-  return renderAction(Component, action, { text, dataGridRef });
+      ? i18n.translate('unifiedDataTable.grid.filterForAria', {
+          defaultMessage: 'Filter for this {value}',
+          values: { value: field.displayName },
+        })
+      : i18n.translate('unifiedDataTable.grid.filterOutAria', {
+          defaultMessage: 'Filter out this {value}',
+          values: { value: field.displayName },
+        });
+  return renderAction(Component, action, { ariaLabel, dataGridRef });
 };
 
 export const FilterInBtn = (props: FilterButtonProps) => <FilterButton {...props} mode="+" />;
@@ -147,13 +143,13 @@ export function buildCopyValueButton(
   const action = getCopyValueAction({
     rowIndex,
     columnId,
-    columnDisplayName,
     toastNotifications,
     valueToStringConverter,
   });
   return renderAction(Component, action, {
-    text: i18n.translate('unifiedDataTable.grid.copyCellValueButton', {
-      defaultMessage: 'Copy value',
+    ariaLabel: i18n.translate('unifiedDataTable.grid.copyClipboardButtonTitle', {
+      defaultMessage: 'Copy value of {column}',
+      values: { column: columnDisplayName ?? columnId },
     }),
   });
 }
