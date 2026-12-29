@@ -39,9 +39,9 @@ call these tools directly and batch independent reads:
 
 - `platform_nightshift_detection_summarize_logs` reads a missing summary or measures reach. For
   reach, put the operation's attempts in `scope.where` and failures within them in
-  `scope.failing`. Would a successful attempt also produce a matching record? If records may
-  exist only on failure, leave reach unknown. Prefer structured fields with exact values. For
-  message text, use `match: "phrase"` on a text field or `match: "substring"` on a keyword field
+  `scope.failing`. Check that each attempt produces one matching record, success or
+  failure. Otherwise report counts and leave reach unknown. Prefer exact structured fields.
+  For message text, use `match: "phrase"` on a text field or `match: "substring"` on a keyword field
   with enough surrounding text to distinguish the outcome.
 - `platform_nightshift_detection_sample_logs` follows a failure to its deepest component. Filter
   a `source` scope by a trace or request ID from a failing row. Add the upstream service or failure
@@ -148,7 +148,11 @@ a row you read:
 3. The time between them (`minutes_apart`, else the gap between the signals' `window.to`) fits
    propagation. A successful sibling call in the same trace can coexist with a failed call.
 
-Join when all three pass, even with an unknown origin; otherwise keep the events separate. When
+Test the failures that explain each signal. An incidental match neither supports nor blocks a
+join. If independent failures explain a signal and you cannot tell which one drove it, keep that
+case separate and explain the ambiguity in `join_reason`. A join carries the whole case.
+
+Join when all three tests pass for the failures driving both signals, even with an unknown origin. When
 several pass, prefer the strongest connection, then the smaller gap, then more members; among equal
 cases of one incident, the earliest. For `new_episode`, check that the closed event recorded this
 failure. `join_reason` states both failures and what connects them, or, with no `join_event_id`, the
@@ -164,10 +168,11 @@ known. If the rows show no failure, say so.
 
 ### Step 5: Rate severity
 
-Rate what the rows confirm, on a join for the worse side. State the measures in `severity_reason`
-first, in one or two sentences: the outcome, its scope and the numbers. Then take the first tier they
-meet; with none, `medium`. Recovery does not lower a tier, and what was not measured neither raises
-nor lowers it.
+Rate each failure at the operation measured. Retries and fallbacks can change the outcome
+for callers, so claims about caller impact need evidence from that caller. Use the highest
+supported tier across the incident. Start `severity_reason` with the outcome, scope and numbers
+in one or two sentences. Take the first tier they meet, defaulting to `medium`. Recovery does not lower
+a tier. Unmeasured impact neither raises nor lowers it.
 - `critical`: all or most attempts across the operation fail (complete failure confined to one
   item, route or party supports `high`); several distinct core operations blocked at once; a
   component others depend on in `case.topology` unavailable beyond one endpoint or lookup path; or
