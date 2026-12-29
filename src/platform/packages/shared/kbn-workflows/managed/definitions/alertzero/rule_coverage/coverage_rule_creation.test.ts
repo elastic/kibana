@@ -404,6 +404,10 @@ describe('Detection Rule Creation worker', () => {
       expect(hinted).toContain(
         'Data sources a threat hunt named for this gap: logs-okta.system-*, logs-o365.audit-*. Prefer them'
       );
+      // Claude Opus 5 read "otherwise pick the index that does" as leave to draft Okta gaps on AWS logs.
+      expect(hinted).toContain(
+        'Logs from a different product or vendor do not cover this gap; then select no index.'
+      );
       expect(hinted).toContain('FROM logs-okta.system-* | LIMIT 10');
       expect(render({}).trim()).toBe('');
       expect(render({ data_sources: [] }).trim()).toBe('');

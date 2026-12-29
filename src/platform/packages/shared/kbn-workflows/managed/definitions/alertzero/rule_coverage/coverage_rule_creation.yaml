@@ -107,7 +107,7 @@ steps:
         {% if inputs.confidence != blank %}Confidence: {{ inputs.confidence }}
         {% endif %}
       context: |-
-        {% if inputs.data_sources != blank and inputs.data_sources.size > 0 %}Data sources a threat hunt named for this gap: {{ inputs.data_sources | join: ', ' }}. Prefer them when they hold the events the rule needs; otherwise pick the index that does.
+        {% if inputs.data_sources != blank and inputs.data_sources.size > 0 %}Data sources a threat hunt named for this gap: {{ inputs.data_sources | join: ', ' }}. Prefer them. Another index counts only if it records the same system's activity, such as Windows process starts from another integration. Logs from a different product or vendor do not cover this gap; then select no index.
         {% endif %}{% if inputs.validated_esql != blank %}A query the threat hunt ran for this gap. Use it as a reference for fields and logic, not as the rule: leave out its time filters, LIMIT and display-only commands.
         ~~~esql
         {{ inputs.validated_esql | replace: '~~~', '~ ~ ~' }}
