@@ -196,6 +196,11 @@ components:
             matched.
           items:
             type: string
+        actionable_indices_note:
+          type: string
+          description: >-
+            Fixed explanatory text for people reading the JSON: this list is not the
+            hunt scope. Copied from the resolved scope when present.
         actionable_indices:
           type: array
           maxItems: 64

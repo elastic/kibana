@@ -35,7 +35,7 @@ import useSessionStorage from 'react-use/lib/useSessionStorage';
 import { Graph, isEntityNode } from '../../..';
 import { type UseFetchGraphDataParams, useFetchGraphData } from '../../hooks/use_fetch_graph_data';
 import { getGraphFetchErrorCategory } from '../../hooks/graph_fetch_error';
-import { GRAPH_INVESTIGATION_TEST_ID } from '../test_ids';
+import { GRAPH_INVESTIGATION_CANVAS_TEST_ID, GRAPH_INVESTIGATION_TEST_ID } from '../test_ids';
 import { useIpPopover } from '../node/ips/ips';
 import { useCountryFlagsPopover } from '../node/country_flags/country_flags';
 import { useEventDetailsPopover } from '../popovers/details/use_event_details_popover';
@@ -287,11 +287,12 @@ export interface GraphInvestigationProps {
   };
 
   /**
-   * Which entity AI summary to show on the origin entity card: the one of the single entity or of
-   * its resolution group, following the entity flyout the graph was opened from. When omitted no
-   * summary is requested (the server does not read one).
+   * The entity view of the flyout the graph was opened from: it picks the AI summary of the single
+   * entity or of its resolution group, and whether entities others resolve to show their group's
+   * risk. When set, the origin cards' details (AI summary, risk level and change) are requested;
+   * when omitted none are (the server does not read them).
    */
-  aiSummaryMode?: GraphRequest['aiSummaryMode'];
+  entityViewMode?: GraphRequest['entityViewMode'];
 
   /**
    * Callback when "show entity/event preview" is clicked.
@@ -347,7 +348,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       timeRange: initialTimeRange,
       projectRouting,
     },
-    aiSummaryMode,
+    entityViewMode,
     showInvestigateInTimeline = false,
     showToggleSearch = false,
     onInvestigateInTimeline,
@@ -508,7 +509,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           projectRouting,
         },
         nodesLimit: GRAPH_NODES_LIMIT,
-        ...(aiSummaryMode ? { aiSummaryMode } : {}),
+        ...(entityViewMode ? { entityViewMode, includeOriginDetails: true } : {}),
       },
       options: {
         refetchOnWindowFocus: false,
@@ -938,6 +939,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
         ? NEGATED_FILTER_SEARCH_WARNING_MESSAGE
         : undefined;
 
+    const border = useBorder();
+    const isSearchBarVisible = Boolean(dataView) && (!showToggleSearch || searchToggled);
+
     const defaultFilterItems = dataView && defaultFilters.length > 0 && (
       <DefaultFilterItems filters={defaultFilters} dataView={dataView} />
     );
@@ -960,10 +964,11 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           {dataView && (
             <EuiFlexItem grow={false}>
               <AnimatedSearchBarContainer
-                className={!searchToggled && showToggleSearch ? 'toggled-off' : undefined}
+                className={isSearchBarVisible ? undefined : 'toggled-off'}
               >
                 <div>
                   <SearchBar<Query>
+                    displayStyle="inPage"
                     showFilterBar={true}
                     showDatePicker={true}
                     showAutoRefreshOnly={false}
@@ -1028,8 +1033,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
             </EuiFlexItem>
           )}
           <EuiFlexItem
+            data-test-subj={GRAPH_INVESTIGATION_CANVAS_TEST_ID}
             css={css`
-              border-top: ${useBorder()};
+              ${isSearchBarVisible ? `border-top: ${border};` : ''}
               position: relative;
             `}
           >

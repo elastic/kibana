@@ -254,6 +254,7 @@ export class EngineRunner {
   /**
    * Triage and lifecycle run here, after the signals are stored: nightshift-program#2080 and
    * #2084 fill this in. Called on every tick so the later phases need no change to the loop.
+   * Persist each reading's outcome using its series and bucket so retries do not judge it again.
    */
   private async triageAndLifecycle(_results: StrategyRunResult[]): Promise<void> {}
 

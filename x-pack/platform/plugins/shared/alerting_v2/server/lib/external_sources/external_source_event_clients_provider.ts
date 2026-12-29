@@ -11,8 +11,7 @@ import type {
   UiSettingsServiceStart,
 } from '@kbn/core/server';
 import { CoreStart, Request } from '@kbn/core-di-server';
-import { type CoreDiServiceStart } from '@kbn/core-di';
-import { Global } from '@kbn/core-di-internal';
+import { Scope, type CoreDiServiceStart } from '@kbn/core-di';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import { inject, injectable } from 'inversify';
 import { EXTERNAL_SOURCE_SAVED_OBJECT_TYPE } from '../../saved_objects';
@@ -36,9 +35,9 @@ import { SpaceUiSettingsClientToken } from '../../settings/tokens';
 
 export interface ExternalSourceEventClients {
   /** Reads the alerting settings of the space, such as the experimental features setting. */
-  readonly settingsService: SettingsServiceContract;
+  readonly settingsService: Pick<SettingsServiceContract, 'get'>;
   /** Finds the external source that receives a connector's events. */
-  readonly externalSourceClient: ExternalSourceClient;
+  readonly externalSourceClient: Pick<ExternalSourceClient, 'findExternalSources'>;
   /**
    * Returns the client that writes the alert or signal. It is built on first use, so an event with
    * no matching external source never builds it.
@@ -75,14 +74,11 @@ export class ExternalSourceEventClientsProvider {
     spaceId: SpaceId,
     fn: (clients: ExternalSourceEventClients) => Promise<T>
   ): Promise<T> {
-    const scope = this.injection.fork();
+    const scope = this.injection.getContainer().get(Scope);
     try {
-      scope.bind(Request).toConstantValue(createInternalUserRequest(spaceId));
-      scope.bind(Global).toConstantValue(Request);
-      scope.bind(RequestSpaceIdToken).toConstantValue(spaceId);
-      scope.bind(Global).toConstantValue(RequestSpaceIdToken);
-      scope.bind(EventOriginActorToken).toConstantValue('internal');
-      scope.bind(Global).toConstantValue(EventOriginActorToken);
+      scope.expose(Request).toConstantValue(createInternalUserRequest(spaceId));
+      scope.expose(RequestSpaceIdToken).toConstantValue(spaceId);
+      scope.expose(EventOriginActorToken).toConstantValue('internal');
 
       const namespace = this.spacesService.spaceIdToNamespace(spaceId);
       const spaceSavedObjectsClient = namespace
@@ -93,10 +89,11 @@ export class ExternalSourceEventClientsProvider {
         .bind(SpaceUiSettingsClientToken)
         .toConstantValue(this.uiSettings.asScopedToClient(spaceSavedObjectsClient));
 
+      let alertEventsClient: AlertEventsClient | undefined;
       return await fn({
         settingsService: scope.get(SettingsService),
         externalSourceClient: scope.get(ExternalSourceClient),
-        getAlertEventsClient: () => scope.get(AlertEventsClient),
+        getAlertEventsClient: () => (alertEventsClient ??= scope.get(AlertEventsClient)),
       });
     } finally {
       // A failed release must not fail an event that was already written.

@@ -18,17 +18,18 @@ import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { CalledWorkflowOutputs, WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import {
+  findSecretUses,
   InvalidYamlSchemaError,
   isDynamicValue,
   isRecord,
-  parseWorkflowYamlToJSON,
   validateLiquidTemplate,
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnostics';
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
-import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
+import { findSecretProblems } from './find_secret_problems';
+import { parseWorkflowYaml } from './parse_workflow_yaml';
 import {
   collectServiceAccountDiagnostics,
   type ServiceAccountLookup,
@@ -85,6 +86,8 @@ export interface ValidateWorkflowYamlOptions {
    * in `notChecked`. Unlimited when omitted.
    */
   esqlMaxSteps?: number;
+  /** Runs the `secret-validation` rule group, set while secrets are enabled. */
+  secretsEnabled?: boolean;
   /**
    * When true, reports an error diagnostic when `settings.run_as` names an
    * unavailable Run as mode (`owner` / `initiator`). Enabled by
@@ -257,7 +260,11 @@ const collectVariableValidation = async (
   yaml: string,
   workflow: WorkflowYaml,
   workflowGraph: WorkflowGraph,
-  { variableValidationRegistry, loadCalledWorkflowOutputs }: ValidateWorkflowYamlOptions
+  {
+    variableValidationRegistry,
+    loadCalledWorkflowOutputs,
+    secretsEnabled,
+  }: ValidateWorkflowYamlOptions
 ): Promise<DiagnosticsResult> => {
   if (!variableValidationRegistry) {
     return { diagnostics: [], notChecked: [] };
@@ -271,7 +278,8 @@ const collectVariableValidation = async (
     calledWorkflowOutputs.registry,
     yaml,
     workflow,
-    workflowGraph
+    workflowGraph,
+    { secretsEnabled }
   );
   return {
     diagnostics,
@@ -315,9 +323,7 @@ export async function validateWorkflowYaml(
   zodSchema: z.ZodType,
   options: ValidateWorkflowYamlOptions = {}
 ): Promise<ValidateWorkflowResponseDto> {
-  const parseResult = parseWorkflowYamlToJSON(yaml, zodSchema, {
-    connectorParamsSchemaResolver,
-  });
+  const parseResult = parseWorkflowYaml(yaml, zodSchema);
 
   let parsedWorkflow: WorkflowYaml | undefined;
   let parsed: DiagnosticsResult;
@@ -343,12 +349,23 @@ export async function validateWorkflowYaml(
     ruleId: 'liquidSyntaxError',
   }));
 
+  const secretDiagnostics: WorkflowDiagnostic[] = options.secretsEnabled
+    ? findSecretProblems(findSecretUses(parseResult.document)).map(({ ruleId, message, use }) => ({
+        severity: 'error',
+        message,
+        source: 'secrets',
+        path: [...use.path],
+        ruleId,
+      }))
+    : [];
+
   const esqlValidation = options.esqlCallbacks
     ? await collectEsqlDiagnostics(yaml, options.esqlCallbacks, options.esqlMaxSteps)
     : { diagnostics: [], notChecked: [] };
 
   const diagnostics = [
     ...parsed.diagnostics,
+    ...secretDiagnostics,
     ...serviceAccountDiagnostics,
     ...liquidDiagnostics,
     ...esqlValidation.diagnostics,

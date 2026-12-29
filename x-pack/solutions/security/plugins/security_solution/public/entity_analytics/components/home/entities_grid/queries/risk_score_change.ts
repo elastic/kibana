@@ -12,15 +12,13 @@ import { buildLookback } from '../../queries/time_range';
 import {
   buildEntityAggregations,
   buildJoinedPageSteps,
-  buildLookupJoinClause,
   buildRowFieldsSteps,
   buildSortSuffix,
   buildStatsByEntityClause,
   getRiskScoreIndex,
   OWN_RISK_SCORE_CONDITION,
-  SET_UNMAPPED_NULLIFY,
-  toList,
 } from './esql';
+import { buildLookupJoinClause, SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import type { EnrichedFields, SortPageContext } from './types';
 import { getComputedColumnQuerySpec } from './computed_column';
 import type { ComputedColumn } from './computed_column';

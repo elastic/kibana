@@ -23,6 +23,7 @@ import {
 import { ExternalSourceClient } from '../lib/external_source_client';
 import { ExternalSourceEventClientsProvider } from '../lib/external_sources/external_source_event_clients_provider';
 import { ExternalSourceConnectorService } from '../lib/services/external_source_connector_service/external_source_connector_service';
+import { ExternalSourceTypesService } from '../lib/services/external_source_types_service/external_source_types_service';
 import { InternalRulesClient, InternalRulesClientProvider } from '../lib/internal_rules_client';
 import {
   createChangeHistoryClient,
@@ -57,6 +58,7 @@ export function bindClients({ bind }: ContainerModuleLoadOptions) {
   bind(RuleTemplatesClient).toSelf().inRequestScope();
   bind(ExternalSourceClient).toSelf().inRequestScope();
   bind(ExternalSourceConnectorService).toSelf().inRequestScope();
+  bind(ExternalSourceTypesService).toSelf();
   bind(ExecutionHistoryClient).toSelf().inRequestScope();
   bind(ExecutionHistoryClientToken).toService(ExecutionHistoryClient);
 

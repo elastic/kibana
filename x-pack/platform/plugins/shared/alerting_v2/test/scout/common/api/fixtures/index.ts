@@ -74,6 +74,7 @@ export {
   getActionPolicyUrl,
   getExternalSourceUrl,
   getListExternalSourcesUrl,
+  getListExternalSourceTypesUrl,
   getSnoozeSeriesActionUrl,
   getUnsnoozeSeriesActionUrl,
   getTagEpisodeActionUrl,
