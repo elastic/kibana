@@ -26,6 +26,7 @@ import { TrendBadge } from '../../trend_badge';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
 import { QUERY_TIMEOUT_MS } from '../../home/queries/query_timeout';
 import type { TimeRange } from '../../home/queries/time_range';
+import { TimeRangeSelector } from '../../home/time_range_selector';
 import { RiskPostureChart } from './risk_posture_chart';
 import { RiskPostureLegend } from './risk_posture_legend';
 import { POSTURE_LEVELS } from './risk_posture_types';
@@ -87,9 +88,13 @@ const getLevelsLabel = (levels: readonly PostureLevel[]): string => {
 
 interface RiskPostureSectionProps {
   timeRange: TimeRange;
+  onTimeRangeChange: (timeRange: TimeRange) => void;
 }
 
-export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRange }) => {
+export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({
+  timeRange,
+  onTimeRangeChange,
+}) => {
   const { euiTheme } = useEuiTheme();
   const getLinkProps = useGetLinkProps();
   const { privileges, canRead, counts, series } = useRiskPosture(timeRange);
@@ -282,14 +287,24 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
 
   return (
     <EuiPanel hasBorder paddingSize="none" role="region" aria-label={RISK_POSTURE_TITLE}>
-      <div css={{ padding: `${euiTheme.size.base} ${euiTheme.size.l}` }}>
-        <EuiTitle size="xs">
-          <h2>{RISK_POSTURE_TITLE}</h2>
-        </EuiTitle>
-        <EuiText size="xs" color="subdued" css={{ marginTop: euiTheme.size.xs }}>
-          {getSubtitle(timeRange)}
-        </EuiText>
-      </div>
+      <EuiFlexGroup
+        alignItems="center"
+        gutterSize="m"
+        responsive={false}
+        css={{ padding: `${euiTheme.size.base} ${euiTheme.size.l}` }}
+      >
+        <EuiFlexItem>
+          <EuiTitle size="xs">
+            <h2>{RISK_POSTURE_TITLE}</h2>
+          </EuiTitle>
+          <EuiText size="xs" color="subdued" css={{ marginTop: euiTheme.size.xs }}>
+            {getSubtitle(timeRange)}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <TimeRangeSelector timeRange={timeRange} onTimeRangeChange={onTimeRangeChange} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <div css={{ borderTop: euiTheme.border.thin }}>{renderBody()}</div>
     </EuiPanel>
   );

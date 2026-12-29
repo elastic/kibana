@@ -101,6 +101,7 @@ interface Setup {
 }
 
 const setup = ({ seriesMissingIndex, seriesError, timeRange = '24h' }: Setup = {}) => {
+  const onTimeRangeChange = jest.fn();
   const esql = jest.fn(async ({ query }: { query: string }) => {
     if (seriesMissingIndex) throw new Error('Unknown index [risk-score.risk-score-default]');
     if (seriesError) throw seriesError;
@@ -116,10 +117,10 @@ const setup = ({ seriesMissingIndex, seriesError, timeRange = '24h' }: Setup = {
   });
   render(
     <TestProviders>
-      <RiskPostureSection timeRange={timeRange} />
+      <RiskPostureSection timeRange={timeRange} onTimeRangeChange={onTimeRangeChange} />
     </TestProviders>
   );
-  return { esql };
+  return { esql, onTimeRangeChange };
 };
 
 describe('RiskPostureSection', () => {
@@ -127,6 +128,14 @@ describe('RiskPostureSection', () => {
     jest.clearAllMocks();
     mockNavigatedTo = undefined;
     mockUsePrivileges.mockReturnValue({ isLoading: false, hasAllRequiredPrivileges: true });
+  });
+
+  it('changes the page time range from the section header', () => {
+    const { onTimeRangeChange } = setup();
+
+    fireEvent.click(screen.getByTestId('eaTimeRange-30d'));
+
+    expect(onTimeRangeChange).toHaveBeenCalledWith('30d');
   });
 
   it('shows the critical and high entities now, their change over the range and every level count', async () => {
