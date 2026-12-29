@@ -55,6 +55,7 @@ import {
 import type { InferenceCallbackManager } from '../inference_client/callback_manager';
 import { getRetryFilter } from '../../common/utils/error_retry_filter';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
+import { getStackConnectorMaxTokens } from '../util/get_stack_connector_max_tokens';
 import {
   resolveFeatureEndpointOrThrow,
   type ResolvedFeatureEndpoint,
@@ -486,11 +487,19 @@ function resolveAndCreatePipeline({
       let resolvedAsInferenceEndpoint = isInferenceEndpoint;
 
       const resolve: () => Promise<ResolvedPipelineContext> = isInferenceEndpoint
-        ? () =>
+        ? async () =>
             resolveInferenceEndpointContext({
               inferenceId: connectorId,
               esClient,
               shouldStreamInferenceEndpoint,
+              // The caller sent the endpoint ID, so the `.inference` stack connector that owns it
+              // is not resolved. Look it up to keep its `config.maxTokens` ceiling.
+              connectorMaxTokens: await getStackConnectorMaxTokens({
+                inferenceId: connectorId,
+                actions,
+                request,
+                logger,
+              }),
             })
         : async () => {
             const executor = await getInferenceExecutor({

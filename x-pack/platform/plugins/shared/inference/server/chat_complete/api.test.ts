@@ -1468,6 +1468,26 @@ describe('createChatCompleteApi', () => {
       expect(events[1].content).toBe('chunk-2');
     });
 
+    it('passes the owning stack connector maxTokens ceiling when called with the endpoint ID', async () => {
+      const getAll = jest.fn().mockResolvedValue([
+        {
+          actionTypeId: '.inference',
+          config: { inferenceId: 'my-endpoint', maxTokens: 2048 },
+        },
+      ]);
+      actions.getActionsClientWithRequest.mockResolvedValue({ getAll } as any);
+
+      await chatComplete({
+        connectorId: 'my-endpoint',
+        messages: [{ role: MessageRole.User, content: 'question' }],
+        maxRetries: 0,
+      });
+
+      expect(inferenceEndpointAdapterMock.chatComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ connectorMaxTokens: 2048 })
+      );
+    });
+
     describe('streaming preference', () => {
       const createChatCompleteWithStreamingPreference = (
         shouldStreamInferenceEndpoint: jest.Mock
