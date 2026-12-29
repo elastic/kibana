@@ -205,6 +205,40 @@ describe('preserveInputConfig', () => {
     expect(result[0].streams[1].config).toEqual({ u: { value: 3 } });
   });
 
+  it('distinguishes streams sharing the same dataset by data_stream.type', () => {
+    const existingInputs = [
+      makeInput({
+        streams: [
+          makeStream('pkg.shared', {
+            data_stream: { type: 'logs', dataset: 'pkg.shared' },
+            config: { logCfg: { value: 'logs' } },
+          }),
+          makeStream('pkg.shared', {
+            data_stream: { type: 'metrics', dataset: 'pkg.shared' },
+            config: { metricCfg: { value: 'metrics' } },
+          }),
+        ],
+      }),
+    ];
+    const newInputs = [
+      makeInput({
+        streams: [
+          makeStream('pkg.shared', {
+            data_stream: { type: 'metrics', dataset: 'pkg.shared' },
+          }),
+          makeStream('pkg.shared', {
+            data_stream: { type: 'logs', dataset: 'pkg.shared' },
+          }),
+        ],
+      }),
+    ];
+
+    const result = preserveInputConfig(newInputs, existingInputs);
+
+    expect(result[0].streams[0].config).toEqual({ metricCfg: { value: 'metrics' } });
+    expect(result[0].streams[1].config).toEqual({ logCfg: { value: 'logs' } });
+  });
+
   it('does not overwrite config already present on new inputs or streams', () => {
     const existingInputs = [
       makeInput({

@@ -16,6 +16,14 @@ const getExactInputKey = (input: NewPackagePolicyInput): string =>
 const getLegacyInputKey = (input: NewPackagePolicyInput): string =>
   JSON.stringify([input.type, getInputEffectiveName(input)]);
 
+const getStreamKey = (stream: NewPackagePolicyInputStream): string | undefined => {
+  const dataset = stream.data_stream?.dataset;
+  if (!dataset) {
+    return undefined;
+  }
+  return JSON.stringify([stream.data_stream.type ?? '', dataset]);
+};
+
 const indexUnique = <T>(
   items: ReadonlyArray<T>,
   getKey: (item: T) => string | undefined
@@ -47,17 +55,17 @@ const preserveStreamConfig = (
     return newStreams;
   }
 
-  const existingByDataset = indexUnique(existingStreams, (s) => s.data_stream?.dataset).byKey;
-  const newByDataset = indexUnique(newStreams, (s) => s.data_stream?.dataset).byKey;
+  const existingByKey = indexUnique(existingStreams, getStreamKey).byKey;
+  const newByKey = indexUnique(newStreams, getStreamKey).byKey;
 
   let changed = false;
   const updatedStreams = newStreams.map((newStream) => {
-    const dataset = newStream.data_stream?.dataset;
-    if (!dataset || newStream.config !== undefined || !newByDataset.has(dataset)) {
+    const key = getStreamKey(newStream);
+    if (!key || newStream.config !== undefined || !newByKey.has(key)) {
       return newStream;
     }
 
-    const matchedStream = existingByDataset.get(dataset);
+    const matchedStream = existingByKey.get(key);
     if (matchedStream?.config == null) {
       return newStream;
     }
@@ -79,7 +87,7 @@ export const preserveInputConfig = (
   newInputs: NewPackagePolicyInput[],
   existingInputs?: ReadonlyArray<NewPackagePolicyInput>
 ): NewPackagePolicyInput[] => {
-  if (!newInputs?.length || !existingInputs?.length) {
+  if (!newInputs.length || !existingInputs?.length) {
     return newInputs;
   }
 
