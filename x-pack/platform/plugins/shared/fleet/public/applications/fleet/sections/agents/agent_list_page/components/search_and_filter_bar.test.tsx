@@ -6,16 +6,27 @@
  */
 
 import React from 'react';
+import { fireEvent } from '@testing-library/react';
 
 import type { Agent } from '../../../../types';
 import { createFleetTestRendererMock } from '../../../../../../mock';
 import { ExperimentalFeaturesService } from '../../../../services';
+import { useAuthz, useStartServices } from '../../../../hooks';
 
 import { SearchAndFilterBar } from './search_and_filter_bar';
 
 jest.mock('../../../../components', () => {
   return {
     SearchBar: () => <div />,
+  };
+});
+
+jest.mock('../../../../hooks', () => {
+  const actual = jest.requireActual('../../../../hooks');
+  return {
+    ...actual,
+    useAuthz: jest.fn(actual.useAuthz),
+    useStartServices: jest.fn(actual.useStartServices),
   };
 });
 
@@ -116,5 +127,108 @@ describe('SearchAndFilterBar', () => {
     };
     const results = render(props);
     expect(results.queryByTestId('agentBulkActionsButton')).not.toBeNull();
+  });
+
+  describe('Add menu', () => {
+    const { useAuthz: actualUseAuthz, useStartServices: actualUseStartServices } =
+      jest.requireActual('../../../../hooks');
+
+    const baseProps: any = {
+      nAgentsInTable: 10,
+      totalInactiveAgents: 2,
+      totalManagedAgentIds: [],
+      selectionMode: 'manual',
+      currentQuery: '',
+      selectedAgents: [],
+      refreshAgents: () => undefined,
+      agentsOnCurrentPage: [],
+      tags: [],
+      agentPolicies: [],
+      selectedStatus: [],
+      selectedTags: [],
+      selectedAgentPolicies: [],
+      showAgentActivityTour: {},
+    };
+
+    function mockAuthzAndServerless({
+      addAgents,
+      addFleetServers,
+      isServerlessEnabled,
+    }: {
+      addAgents: boolean;
+      addFleetServers: boolean;
+      isServerlessEnabled: boolean;
+    }) {
+      jest.mocked(useAuthz).mockImplementation(() => {
+        const authz = actualUseAuthz();
+        return { ...authz, fleet: { ...authz.fleet, addAgents, addFleetServers } };
+      });
+      jest.mocked(useStartServices).mockImplementation(() => ({
+        ...actualUseStartServices(),
+        cloud: { isServerlessEnabled },
+      }));
+    }
+
+    function getMenuItems(results: ReturnType<typeof render>) {
+      const menuButton = results.queryByTestId('addAgentMenuButton');
+      if (!menuButton) {
+        return null;
+      }
+      fireEvent.click(menuButton);
+      return ['addFleetServerButton', 'addAgentButton', 'addCollectorButton'].filter(
+        (testSubj) => results.queryByTestId(testSubj) !== null
+      );
+    }
+
+    afterEach(() => {
+      jest.mocked(useAuthz).mockImplementation(actualUseAuthz);
+      jest.mocked(useStartServices).mockImplementation(actualUseStartServices);
+    });
+
+    it.each([
+      {
+        addAgents: true,
+        addFleetServers: true,
+        isServerlessEnabled: false,
+        expected: ['addFleetServerButton', 'addAgentButton', 'addCollectorButton'],
+      },
+      {
+        addAgents: true,
+        addFleetServers: true,
+        isServerlessEnabled: true,
+        expected: ['addAgentButton', 'addCollectorButton'],
+      },
+      {
+        addAgents: true,
+        addFleetServers: false,
+        isServerlessEnabled: false,
+        expected: ['addAgentButton', 'addCollectorButton'],
+      },
+      {
+        addAgents: false,
+        addFleetServers: true,
+        isServerlessEnabled: false,
+        expected: ['addFleetServerButton'],
+      },
+      {
+        addAgents: false,
+        addFleetServers: true,
+        isServerlessEnabled: true,
+        expected: null,
+      },
+      {
+        addAgents: false,
+        addFleetServers: false,
+        isServerlessEnabled: false,
+        expected: null,
+      },
+    ])(
+      'shows $expected when addAgents=$addAgents, addFleetServers=$addFleetServers, serverless=$isServerlessEnabled',
+      ({ expected, ...authzAndServerless }) => {
+        mockAuthzAndServerless(authzAndServerless);
+        const results = render(baseProps);
+        expect(getMenuItems(results)).toEqual(expected);
+      }
+    );
   });
 });

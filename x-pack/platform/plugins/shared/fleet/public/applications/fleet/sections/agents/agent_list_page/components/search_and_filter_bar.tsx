@@ -131,7 +131,7 @@ export const SearchAndFilterBar: React.FunctionComponent<SearchAndFilterBarProps
           data-test-subj="addFleetServerButton"
         >
           <FormattedMessage
-            id="xpack.fleet.agentList.addFleetServerButton"
+            id="xpack.fleet.agentList.addFleetServerMenuItem"
             defaultMessage="Fleet Server"
           />
         </EuiContextMenuItem>
