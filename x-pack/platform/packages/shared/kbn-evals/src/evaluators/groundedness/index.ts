@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { TranscriptTurn } from '@kbn/evals-common';
 import type { BoundInferenceClient, ToolChoice } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import pRetry from 'p-retry';
@@ -16,6 +17,27 @@ import { parseSelectedEvaluators } from '../filter';
 
 const QUALITATIVE_EVALUATOR_NAME = 'Groundedness Analysis';
 const QUANTITATIVE_EVALUATOR_NAME = 'Groundedness';
+
+/** Room for the steps of earlier turns, so a long conversation doesn't outgrow the judge's context. */
+const MAX_EARLIER_STEPS_CHARS = 100_000;
+
+type Steps = NonNullable<TranscriptTurn['steps']>;
+
+/** The most recent steps of earlier turns that fit the limit, whole and in order. */
+const selectEarlierSteps = (earlierTurns: TranscriptTurn[]): { steps: Steps; omitted: number } => {
+  const allSteps = earlierTurns.flatMap((turn) => turn.steps ?? []);
+  let remaining = MAX_EARLIER_STEPS_CHARS;
+  const steps = allSteps
+    .toReversed()
+    .filter((step) => {
+      const size = JSON.stringify(step).length;
+      if (size > remaining) return false;
+      remaining -= size;
+      return true;
+    })
+    .toReversed();
+  return { steps, omitted: allSteps.length - steps.length };
+};
 
 /**
  * Avoiding cost and lantecy by running qualitative analysis only when either qualitative or quantitative evaluator for groundedness is selected,
@@ -44,15 +66,19 @@ export function createGroundednessAnalysisEvaluator({
         return {};
       }
 
+      // A follow-up can repeat what a tool returned in an earlier turn.
+      const { steps: earlierSteps, omitted } = selectEarlierSteps(earlierTurns);
+      if (omitted > 0) {
+        log.warning(
+          `Groundedness analysis left out ${omitted} step(s) of earlier turns to fit the judge's context; claims based on them can look ungrounded`
+        );
+      }
+
       async function runGroundednessAnalysis(): Promise<GroundednessAnalysis> {
         const userQuery = (input as any)?.question;
         const messages = (output as any)?.messages ?? [];
         const latestMessage = messages[messages.length - 1]?.message;
-        // A follow-up can repeat what a tool returned in an earlier turn.
-        const steps = [
-          ...earlierTurns.flatMap((turn) => turn.steps ?? []),
-          ...((output as any)?.steps ?? []),
-        ];
+        const steps = [...earlierSteps, ...((output as any)?.steps ?? [])];
 
         const response = await inferenceClient.prompt({
           prompt: LlmGroundednessEvaluationPrompt,
@@ -109,7 +135,10 @@ export function createGroundednessAnalysisEvaluator({
         score: null,
         label: 'groundedness-analysis',
         explanation,
-        metadata: { ...groundednessAnalysisResult },
+        metadata: {
+          ...groundednessAnalysisResult,
+          ...(omitted > 0 ? { omitted_earlier_steps: omitted } : {}),
+        },
       };
     },
     kind: 'LLM',

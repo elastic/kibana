@@ -46,4 +46,39 @@ describe('createGroundednessAnalysisEvaluator', () => {
 
     expect(JSON.parse(prompt.mock.calls[0][0].input.tool_call_history)).toEqual(expected);
   });
+
+  it('leaves out earlier steps that do not fit, but never those of the graded turn', async () => {
+    const prompt = jest.fn().mockResolvedValue({
+      toolCalls: [{ function: { arguments: { summary_verdict: 'GROUNDED', analysis: [] } } }],
+    });
+    const warning = jest.fn();
+    const evaluator = createGroundednessAnalysisEvaluator({
+      inferenceClient: { prompt } as unknown as BoundInferenceClient,
+      log: { warning } as unknown as ToolingLog,
+    });
+    const toStep = (id: string, size: number) => ({ id, result: 'x'.repeat(size) });
+    const oldest = toStep('oldest', 60_000);
+    const small = toStep('small', 10);
+    const oversized = toStep('oversized', 150_000);
+    const recent = toStep('recent', 60_000);
+    const graded = toStep('graded', 150_000);
+
+    const result = await evaluator.evaluate({
+      input: { question: 'And warnings?' },
+      output: { steps: [graded], messages: [{ message: '7 warnings' }] },
+      expected: undefined,
+      metadata: {},
+      earlierTurns: [
+        { ...earlierTurn, steps: [oldest, small] },
+        { ...earlierTurn, id: 't2', index: 1, steps: [oversized, recent] },
+      ],
+    });
+
+    const history: Array<{ id: string }> = JSON.parse(
+      prompt.mock.calls[0][0].input.tool_call_history
+    );
+    expect(history.map(({ id }) => id)).toEqual(['small', 'recent', 'graded']);
+    expect(result.metadata).toMatchObject({ omitted_earlier_steps: 2 });
+    expect(warning).toHaveBeenCalledTimes(1);
+  });
 });
