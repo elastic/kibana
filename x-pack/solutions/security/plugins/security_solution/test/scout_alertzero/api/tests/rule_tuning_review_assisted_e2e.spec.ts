@@ -128,7 +128,7 @@ apiTest.describe(
               expect(initial).toContain(EXCEPTION_PROPOSAL.reasoning);
               expect(initial).toContain(EXCEPTION_PROPOSAL.fp_pattern);
               expect(initial).toContain(`selectedConversationId=${pending.conversationId}`);
-              expect(initial).toContain(`selectedProposalId=${pending.id}`);
+              expect(initial).not.toContain('selectedProposalId=');
 
               editedComment = `${initial}\nAnalyst confirmed this exception with the web team.`;
               const response = await apiClient.post<{ proposalId: string }>(
@@ -178,6 +178,23 @@ apiTest.describe(
               APPLIED_TAG
             );
             expect(alertTags.flat()).not.toContain(DISMISSED_TAG);
+
+            const result = await apiClient.get<typeof review>(
+              spaceUrl(`api/workflows/executions/${review.id}?includeInput=true`, space.spaceId),
+              { headers: adminHeaders, responseType: 'json' }
+            );
+            expect(result).toHaveStatusCode(200);
+            const telemetry = result.body.stepExecutions.find(
+              (step) => step.stepId === 'report_exception_comment_outcome' && step.input != null
+            );
+            expect(telemetry?.status).toBe('completed');
+            expect(telemetry?.input).toMatchObject({
+              event: 'rule_tuning_exception_comment_outcome',
+              comment_written: true,
+              // The telemetry schema coerces the Liquid block's string flag.
+              comment_edited: 'true',
+              write_failure: 'none',
+            });
           }
         );
       }

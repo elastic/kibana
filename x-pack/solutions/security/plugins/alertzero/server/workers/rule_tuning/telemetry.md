@@ -56,7 +56,7 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 
 ### `alertzero_rule_tuning_exception_comment_outcome`
 
-The exception comment event reports once the proposal settles. If an approval was re-offered, it can report the most recent write failure (`permission`, `validation`, or `other`) alongside a later successful write. The event sends no comment or error text.
+The exception comment event reports once the proposal settles. A successful write has `write_failure: none`, including when an earlier attempt failed. If the gate ends with a failed write, the event reports `permission`, `validation`, or `other`. An aborted gate can report the last write failure if the gate had already re-offered that attempt. The payload carries flags and categories. Use `proposal_id` to join to the review outcome for the decision.
 
 ### `alertzero_rule_tuning_review_completed`
 

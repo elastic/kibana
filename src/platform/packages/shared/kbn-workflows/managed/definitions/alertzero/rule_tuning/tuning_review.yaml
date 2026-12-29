@@ -1969,6 +1969,9 @@ steps:
       headers:
         elastic-api-version: "1"
     on-failure:
+      retry:
+        max-attempts: 3
+        delay: 1s
       continue: true
 
   - name: report_exception_comment_outcome
@@ -1987,13 +1990,15 @@ steps:
         {%- if proposal.decision == 'approved' and approved_comment != blank and approved_comment != steps.build_exception_comment.output.text -%}true{%- else -%}false{%- endif -%}
       write_failure: |-
         {%- assign proposal = steps.read_exception_comment_outcome.output -%}
-        {%- assign failure = proposal.previousExecutionError -%}
-        {%- if proposal.executionError contains 'Could not save the exception item.' -%}
+        {%- assign failure = '' -%}
+        {%- if proposal.status == 'failed' -%}
           {%- assign failure = proposal.executionError -%}
+        {%- elsif proposal.status == 'aborted' -%}
+          {%- assign failure = proposal.previousExecutionError -%}
         {%- endif -%}
         {%- if failure contains 'Could not save the exception item.' -%}
           {%- if failure contains 'HTTP 401' or failure contains 'HTTP 403' -%}permission
-          {%- elsif failure contains 'HTTP 400' or failure contains 'ValidationError' -%}validation
+          {%- elsif failure contains 'HTTP 400' -%}validation
           {%- else -%}other
           {%- endif -%}
         {%- else -%}none

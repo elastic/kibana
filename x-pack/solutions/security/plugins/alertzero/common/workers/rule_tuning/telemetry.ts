@@ -49,7 +49,7 @@ const exceptionCommentOutcomeInputSchema = lazySchema(() =>
     operation: z.literal('create'),
     comment_written: flagInput('Whether the approved exception was created with the comment'),
     comment_edited: flagInput('Whether the approved comment differed from the original'),
-    write_failure: oneOfInput(EXCEPTION_COMMENT_FAILURES, 'Most recent exception write failure'),
+    write_failure: oneOfInput(EXCEPTION_COMMENT_FAILURES, 'Why the final exception write failed'),
   })
 );
 

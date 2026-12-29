@@ -5,12 +5,18 @@
  * 2.0.
  */
 
-import { ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { parse } from 'yaml';
+import { createWorkflowLiquidEngine } from '@kbn/workflows';
+import {
+  ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW_ID,
+  ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import { SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID } from '@kbn/alertzero-common';
 import {
   ENVELOPE_FIELDS,
   INVESTIGATION_ID,
   describeWorkerWorkflowContracts,
+  getManagedYaml,
   reportNamed,
   reportOnDevModeClient,
   reportStepsOf,
@@ -21,9 +27,24 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
   describeWorkerWorkflowContracts(SHIPPED_YAML_CONTRACTS);
 
   describe('as the debug log prints them', () => {
-    it('reports an edited comment and the prior write failure without reporting either text', () => {
+    describe('exception comment settlement', () => {
       const id = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
-      expect(
+      const action = parse(getManagedYaml(ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW_ID)) as {
+        steps: Array<{ name: string; with?: { message?: string } }>;
+      };
+      const failureTemplate =
+        action.steps.find((step) => step.name === 'fail_exception_write')?.with?.message ?? '';
+      const liquid = createWorkflowLiquidEngine();
+      const writeError = (status: number) =>
+        liquid.parseAndRenderSync(failureTemplate, {
+          steps: { create_exception: { error: { message: `Failed to create item: HTTP ${status}` } } },
+        });
+      const report = (proposal: {
+        status: string;
+        decision?: string;
+        executionError?: string;
+        previousExecutionError?: string;
+      }) =>
         reportOnDevModeClient(
           reportNamed(
             reportStepsOf(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID),
@@ -32,31 +53,47 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
           {
             steps: {
               read_exception_comment_outcome: {
-                output: {
-                  id,
-                  decision: 'approved',
-                  status: 'succeeded',
-                  actionInput: { comments: ['Analyst wording'] },
-                  previousExecutionError: 'Could not save the exception item. HTTP 403',
-                },
+                output: { id, actionInput: { comments: ['Analyst wording'] }, ...proposal },
               },
               build_exception_comment: { output: { text: 'Original wording' } },
             },
           },
           SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID
-        )
-      ).toEqual({
-        eventType: 'alertzero_rule_tuning_exception_comment_outcome',
-        payload: {
-          ...ENVELOPE_FIELDS,
-          watch_tag: 'watch-detection',
-          worker_id: 'system-security-detection-rule-tuning',
-          proposal_id: id,
-          operation: 'create',
-          comment_written: true,
-          comment_edited: true,
-          write_failure: 'permission',
-        },
+        );
+
+      it('reports the successful edited write after a failed attempt', () => {
+        expect(
+          report({
+            status: 'succeeded',
+            decision: 'approved',
+            previousExecutionError: writeError(403),
+          })
+        ).toEqual({
+          eventType: 'alertzero_rule_tuning_exception_comment_outcome',
+          payload: {
+            ...ENVELOPE_FIELDS,
+            watch_tag: 'watch-detection',
+            worker_id: 'system-security-detection-rule-tuning',
+            proposal_id: id,
+            operation: 'create',
+            comment_written: true,
+            comment_edited: true,
+            write_failure: 'none',
+          },
+        });
+      });
+
+      it.each([
+        ['failed', { executionError: writeError(400) }, 'validation'],
+        ['aborted', { previousExecutionError: writeError(403) }, 'permission'],
+        ['failed', { executionError: 'Rule read failed: HTTP 403' }, 'none'],
+        ['expired', { previousExecutionError: writeError(403) }, 'none'],
+        ['no_action', { decision: 'dismissed', previousExecutionError: writeError(403) }, 'none'],
+      ] as const)('classifies writes for a %s proposal', (status, proposal, failure) => {
+        expect(report({ status, ...proposal })?.payload).toMatchObject({
+          comment_written: false,
+          write_failure: failure,
+        });
       });
     });
 

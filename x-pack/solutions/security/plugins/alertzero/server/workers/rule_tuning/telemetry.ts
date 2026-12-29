@@ -72,7 +72,7 @@ const EXCEPTION_COMMENT_OUTCOME_EVENT: EventTypeOpts<ExceptionCommentOutcomePayl
     comment_written: flagField('Whether the approved exception was created with the comment'),
     comment_edited: flagField('Whether the approved comment differed from the original'),
     write_failure: vocabularyField(
-      'Most recent exception write failure on this proposal, including a prior approval that was re-offered',
+      'Why the final exception write failed',
       EXCEPTION_COMMENT_FAILURES
     ),
   },
