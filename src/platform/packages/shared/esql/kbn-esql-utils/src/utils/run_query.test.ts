@@ -378,4 +378,40 @@ describe('run query helpers', () => {
       );
     });
   });
+
+  describe('getESQLQueryColumns project routing', () => {
+    const mockSearch: jest.MockedFunction<ISearchGeneric> = jest.fn();
+
+    beforeEach(() => {
+      mockSearch.mockReset();
+      mockSearch.mockReturnValue(
+        of({
+          isRunning: false,
+          rawResponse: { columns: [], values: [] },
+        } as unknown as IKibanaSearchResponse<ESQLSearchResponse>)
+      );
+    });
+
+    it('forwards the project routing to the search options', async () => {
+      await getESQLQueryColumns({
+        esqlQuery: 'FROM foo',
+        search: mockSearch,
+        projectRouting: '_alias:project-a',
+      });
+
+      expect(mockSearch).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ projectRouting: '_alias:project-a' })
+      );
+    });
+
+    it('does not set a project routing by default', async () => {
+      await getESQLQueryColumns({ esqlQuery: 'FROM foo', search: mockSearch });
+
+      expect(mockSearch).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.not.objectContaining({ projectRouting: expect.anything() })
+      );
+    });
+  });
 });

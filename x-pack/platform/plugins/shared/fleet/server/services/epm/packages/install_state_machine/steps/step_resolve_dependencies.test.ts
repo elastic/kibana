@@ -30,7 +30,6 @@ jest.mock('../../../../audit_logging');
 jest.mock('../../../../app_context', () => {
   return {
     appContextService: {
-      getExperimentalFeatures: jest.fn(),
       getLogger: jest.fn().mockReturnValue({
         debug: jest.fn(),
       }),
@@ -47,10 +46,6 @@ jest.mock('../../install');
 jest.mock('../../remove');
 jest.mock('../../../registry');
 jest.mock('../../utils');
-
-// Use same path as step so we get the mock and can configure it
-
-const mockGetExperimentalFeatures = jest.mocked(appContextService.getExperimentalFeatures);
 
 const mockedGetInstallation = jest.mocked(getInstallation);
 const mockedGetInstalledPackageSavedObjects = jest.mocked(getInstalledPackageSavedObjects);
@@ -85,39 +80,15 @@ describe('stepResolveDependencies', () => {
       spaceId: 'default',
       installSource: 'registry',
       ...overrides,
-    } as unknown as InstallContext);
+    }) as unknown as InstallContext;
 
   beforeEach(() => {
     soClient = savedObjectsClientMock.create();
     esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
     jest.clearAllMocks();
 
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
     mockedWithPackageSpan.mockImplementation((_name, fn) => fn());
     mockedPkgToPkgKey.mockImplementation(({ name, version }) => `${name}-${version}`);
-  });
-
-  it('returns early without running when enableResolveDependencies is not true', async () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: false,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
-    await stepResolveDependencies(
-      createContext({
-        packageInstallContext: {
-          packageInfo: {
-            name: 'pkg',
-            version: '1.0.0',
-            requires: { content: [{ package: 'dep', version: '1.0.0' }] },
-          },
-        },
-      } as Partial<InstallContext>)
-    );
-
-    expect(mockedWithPackageSpan).not.toHaveBeenCalled();
-    expect(mockedGetInstallation).not.toHaveBeenCalled();
   });
 
   it('does not run dependency check when skipDependencyCheck is true', async () => {
@@ -139,9 +110,6 @@ describe('stepResolveDependencies', () => {
   });
 
   it('throws PackageDependencyError when dependant requires incompatible version', async () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
     mockedGetInstalledPackageSavedObjects.mockResolvedValue({
       saved_objects: [
         {
@@ -213,6 +181,36 @@ describe('stepResolveDependencies', () => {
       })
     );
     expect(appContextService.getLockManagerService).toHaveBeenCalled();
+  });
+
+  it('passes skipAssetVerification to dependency installs', async () => {
+    mockedGetInstalledPackageSavedObjects.mockResolvedValue({
+      saved_objects: [],
+      total: 0,
+      per_page: 0,
+      page: 1,
+    });
+    mockedGetInstallation.mockResolvedValue(undefined);
+    mockedFetchList.mockResolvedValue([{ name: 'dep-a', version: '1.2.0' } as any]);
+
+    await stepResolveDependencies(
+      createContext({
+        skipAssetVerification: true,
+        packageInstallContext: {
+          packageInfo: {
+            name: 'parent',
+            version: '1.0.0',
+            requires: {
+              content: [{ package: 'dep-a', version: '^1.0.0' }],
+            },
+          },
+        },
+      } as Partial<InstallContext>)
+    );
+
+    expect(mockedInstallPackage).toHaveBeenCalledWith(
+      expect.objectContaining({ pkgkey: 'dep-a-1.2.0', skipAssetVerification: true })
+    );
   });
 
   it('does not use lock manager when package has no requires.content', async () => {
@@ -588,6 +586,7 @@ describe('stepResolveDependencies', () => {
         expect.objectContaining({
           pkgkey: 'dep-a-1.0.0',
           force: true,
+          skipAssetVerification: true,
         })
       );
       expect(mockedRemoveInstallation).not.toHaveBeenCalled();

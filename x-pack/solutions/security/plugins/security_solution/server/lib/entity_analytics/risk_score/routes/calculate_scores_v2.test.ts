@@ -53,6 +53,7 @@ describe('calculateScoresWithESQLV2', () => {
             time: '2026-04-21T00:00:00.000Z',
             rule_name: 'Known alert',
           }),
+          '1:okta',
           'host:known',
         ],
         [
@@ -66,6 +67,7 @@ describe('calculateScoresWithESQLV2', () => {
             time: '2026-04-21T00:00:00.000Z',
             rule_name: 'Missing alert',
           }),
+          '1:okta',
           'host:missing',
         ],
       ],
@@ -90,8 +92,8 @@ describe('calculateScoresWithESQLV2', () => {
     );
   });
 
-  it('discards preview scores for entities missing from the entity store', async () => {
-    const response = await calculateScoresWithESQLV2({
+  const calculateHostScores = () =>
+    calculateScoresWithESQLV2({
       afterKeys: {},
       identifierType: EntityType.host,
       index: 'test-index',
@@ -110,6 +112,20 @@ describe('calculateScoresWithESQLV2', () => {
       soClient,
       namespace: 'default',
     });
+
+  it('queries without an entity store join and fetches the entities separately', async () => {
+    await calculateHostScores();
+
+    const [{ query }] = jest.mocked(esClient.esql.query).mock.calls[0];
+    expect(query).not.toContain('LOOKUP JOIN');
+    expect(query).not.toContain('KEEP');
+    expect(fetchEntitiesByIds).toHaveBeenCalledWith(
+      expect.objectContaining({ entityIds: ['host:known', 'host:missing'] })
+    );
+  });
+
+  it('discards preview scores for entities missing from the entity store', async () => {
+    const response = await calculateHostScores();
 
     expect(applyScoreModifiersFromEntities).toHaveBeenCalledWith(
       expect.objectContaining({

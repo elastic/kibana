@@ -46,6 +46,7 @@ import type {
 } from '../../../../../common/endpoint/types';
 import { ActivityLogItemTypes } from '../../../../../common/endpoint/types';
 import { getFileDownloadId } from '../../../../../common/endpoint/service/response_actions/get_file_download_id';
+import { RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS } from '../../../../../common/endpoint/service/response_actions/constants';
 
 /**
  * Type guard to check if a given Action is in the shape of the Endpoint Action.
@@ -177,7 +178,7 @@ type ActionCompletionInfo = Pick<
 
 export const getActionCompletionInfo = <
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TResponseMeta extends {} = {}
+  TResponseMeta extends {} = {},
 >(
   /** The normalized action request */
   action: NormalizedActionRequest,
@@ -342,7 +343,7 @@ export const getActionStatus = ({
 
 interface NormalizedAgentActionResponse<
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TResponseMeta extends {} = {}
+  TResponseMeta extends {} = {},
 > {
   isCompleted: boolean;
   completedAt: undefined | string;
@@ -362,7 +363,7 @@ type ActionResponseByAgentId = Record<string, NormalizedAgentActionResponse>;
  */
 const mapActionResponsesByAgentId = <
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TResponseMeta extends {} = {}
+  TResponseMeta extends {} = {},
 >(
   actionResponses: FetchActionResponsesResult<TOutputContent, TResponseMeta>
 ): ActionResponseByAgentId => {
@@ -648,13 +649,16 @@ export const getAgentHostNamesWithIds = async ({
     .catch(catchAndWrapError);
   const agentDocById = keyBy(agentFound, 'id');
 
-  const hostNames = agentIds.reduce((acc, id) => {
-    const agentHostInfo = agentDocById[id]?.local_metadata?.host;
+  const hostNames = agentIds.reduce(
+    (acc, id) => {
+      const agentHostInfo = agentDocById[id]?.local_metadata?.host;
 
-    acc[id] = agentHostInfo?.name || agentHostInfo?.hostname || '';
+      acc[id] = agentHostInfo?.name || agentHostInfo?.hostname || '';
 
-    return acc;
-  }, {} as { [agentId: string]: string });
+      return acc;
+    },
+    {} as { [agentId: string]: string }
+  );
 
   if (!scoped?.isCpsRead()) {
     return hostNames;
@@ -755,5 +759,5 @@ export const createActionDetailsRecord = <T extends ActionDetails = ActionDetail
 };
 
 export const getActionRequestExpiration = (): string => {
-  return moment().add(2, 'weeks').toISOString();
+  return moment().add(RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS, 'days').toISOString();
 };

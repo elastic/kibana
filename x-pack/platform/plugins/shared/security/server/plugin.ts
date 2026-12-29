@@ -20,7 +20,6 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import type { CoreSecurityDelegateServiceAccounts } from '@kbn/core-security-server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type {
   EncryptedSavedObjectsPluginSetup,
   EncryptedSavedObjectsPluginStart,
@@ -120,9 +119,11 @@ export interface PluginStartDependencies {
 /**
  * Represents Security Plugin instance that will be managed by the Kibana plugin system.
  */
-export class SecurityPlugin
-  implements Plugin<SecurityPluginSetup, SecurityPluginStart, PluginSetupDependencies>
-{
+export class SecurityPlugin implements Plugin<
+  SecurityPluginSetup,
+  SecurityPluginStart,
+  PluginSetupDependencies
+> {
   private readonly logger: Logger;
   private authorizationSetup?: AuthorizationServiceSetupInternal;
   private auditSetup?: AuditServiceSetup;
@@ -238,6 +239,13 @@ export class SecurityPlugin
 
   private olsService?: OlsService;
 
+  private readonly getOlsService = () => {
+    if (!this.olsService) {
+      throw new Error(`olsService is not registered!`);
+    }
+    return this.olsService;
+  };
+
   private elasticsearchUrl?: string;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
@@ -343,6 +351,7 @@ export class SecurityPlugin
     this.elasticsearchService.setup({ license, status: core.status });
     this.featureUsageService.setup({ featureUsage: licensing.featureUsage });
     this.sessionManagementService.setup({ config, http: core.http, taskManager });
+    this.serviceAccountsService.setup({ taskManager });
     this.authenticationService.setup({
       http: core.http,
       elasticsearch: core.elasticsearch,
@@ -370,7 +379,7 @@ export class SecurityPlugin
       http: core.http,
       status: core.status,
       isServerless: this.initializerContext.env.packageInfo.buildFlavor === 'serverless',
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getSID: (request) => this.getSession().getSID(request),
       getCurrentUser,
       getFakeRequestPrincipal: (request) =>
@@ -430,6 +439,10 @@ export class SecurityPlugin
       authz: this.authorizationSetup,
       savedObjects: core.savedObjects,
       getCurrentUser,
+      olsEnabled: config.authz.ols.enabled,
+      license,
+      getOlsService: this.getOlsService,
+      logger: this.logger.get('saved_objects'),
     });
 
     this.registerDeprecations(core, license);
@@ -439,10 +452,12 @@ export class SecurityPlugin
         getAuthc: this.getAuthentication.bind(this),
         getSession: this.getSession,
         getServiceAccounts: this.getServiceAccountsService,
+        getOlsService: this.getOlsService,
         getUiam: this.getUiam,
         organizationId,
         audit: this.auditSetup,
         config,
+        license,
         logger: this.logger,
       })
     ));
@@ -470,6 +485,8 @@ export class SecurityPlugin
       getAnonymousAccessService: this.getAnonymousAccess,
       getUserProfileService: this.getUserProfileService,
       getServiceAccountsService: this.getServiceAccountsService,
+      getOlsService: this.getOlsService,
+      getSpaceId: (request) => request.spaceId,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),
@@ -555,6 +572,7 @@ export class SecurityPlugin
       clusterClient,
       session,
       getCurrentUser: core.security.authc.getCurrentUser,
+      getPrincipal: core.security.authc.getPrincipal,
       uiam,
     });
 
@@ -598,19 +616,20 @@ export class SecurityPlugin
       getCurrentUserProfileId: (request) =>
         this.getUserProfileService().getCurrentProfileId({ request }),
       getUserProfiles: (uids) => this.getUserProfileService().bulkGet({ uids }),
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      getSpaceId: (request) => request.spaceId,
       workloadTypes: this.getWorkloadTypes(),
+      taskManager,
+      online$: watchOnlineStatus$(),
     });
 
     this.olsService = new OlsService({
       enabled: config.authz.ols.enabled,
+      license: this.securityLicense!,
       spacesEnabled: !!spaces,
       clusterClient,
       authz: this.authorizationSetup!,
       audit: this.auditSetup!,
-      // Core does not expose access policies yet, so no type is protected and the service decides
-      // nothing until the Core security delegate reads them from the Saved Objects type registry.
-      policies: { getAccessPolicy: () => undefined, getAllTypes: () => [] },
+      policies: core.savedObjects.getTypeRegistry(),
       userProfiles: this.userProfileStart,
       getAuthenticatedPrincipal: core.security.authc.getPrincipal,
       hasSession: async (request) => !!(await session.getSID(request)),
@@ -661,8 +680,9 @@ export class SecurityPlugin
     });
   }
 
-  public stop() {
+  public async stop() {
     this.logger.debug('Stopping plugin');
+    const cleanupStopped = this.serviceAccountsService.stop();
 
     if (this.configSubscription) {
       this.configSubscription.unsubscribe();
@@ -682,9 +702,10 @@ export class SecurityPlugin
     }
 
     this.securityLicenseService.stop();
-    this.auditService.stop();
     this.authorizationService.stop();
     this.sessionManagementService.stop();
+    await cleanupStopped;
+    this.auditService.stop();
   }
 
   private registerDeprecations(core: CoreSetup, license: SecurityLicense) {

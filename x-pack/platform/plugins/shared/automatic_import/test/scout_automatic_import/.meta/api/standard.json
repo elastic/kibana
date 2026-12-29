@@ -1,12 +1,12 @@
 {
-  "sha1": "fbc408792ba83a9f34aa0a1315bfde000e8caac8",
+  "sha1": "4d623eb06891555a4274d18d72575432ce8cb988",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "dc7479c9232fce9-71b670e4054330e",
-      "title": "automatic_import Data Stream API (manager) manager flow: upload samples, patch pipeline, read results, delete data stream",
+      "id": "dc7479c9232fce9-236167d80729e71",
+      "title": "automatic_import Data Stream API (manager) manager flow: upload samples, reject edits before analysis completes, delete data stream",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -14,7 +14,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_api_manager.spec.ts",
-        "line": 44,
+        "line": 29,
         "column": 8
       }
     },
@@ -61,8 +61,8 @@
       }
     },
     {
-      "id": "8ff0d363f7003ac-7b8334448fb26e7",
-      "title": "automatic_import Data Stream API (reader) PATCH /data_streams/{id}: returns 403 for reader user",
+      "id": "8ff0d363f7003ac-97979fbfbb1b523",
+      "title": "automatic_import Data Stream API (reader) PUT /data_streams/{id}/edits: returns 403 for reader user",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -84,8 +84,36 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_api_reader.spec.ts",
-        "line": 79,
-        "column": 36
+        "line": 87,
+        "column": 18
+      }
+    },
+    {
+      "id": "f073fd2dd0e7eca-db66e12eb6cd076",
+      "title": "automatic_import data stream edits API after approval (manager) needs acknowledgement to save an edit that removes an approved field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_edits_api_approved.spec.ts",
+        "line": 55,
+        "column": 32
+      }
+    },
+    {
+      "id": "196b55b95fe1d43-c9664c5bdd507ad",
+      "title": "automatic_import data stream edits API (pipeline editor) saves a field type change and rejects a save from the replaced version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_edits_api_editor.spec.ts",
+        "line": 50,
+        "column": 7
       }
     },
     {
@@ -299,8 +327,8 @@
       }
     },
     {
-      "id": "437c4f794ffbbb4-c1cd65761a5455b",
-      "title": "automatic_import input validation & abuse sketches (manager) PUT /integrations: rejects more than 50 data streams",
+      "id": "437c4f794ffbbb4-f1dab5e75f7d910",
+      "title": "automatic_import input validation & abuse sketches (manager) PUT .../edits: rejects more than 1000 field type changes",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -313,6 +341,20 @@
       }
     },
     {
+      "id": "437c4f794ffbbb4-c1cd65761a5455b",
+      "title": "automatic_import input validation & abuse sketches (manager) PUT /integrations: rejects more than 50 data streams",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
+        "line": 336,
+        "column": 23
+      }
+    },
+    {
       "id": "437c4f794ffbbb4-3ada52558bac95d",
       "title": "automatic_import input validation & abuse sketches (manager) POST .../approve: rejects body without categories (strict / required)",
       "expectedStatus": "passed",
@@ -322,8 +364,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 335,
-        "column": 29
+        "line": 348,
+        "column": 78
       }
     },
     {
@@ -336,8 +378,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 344,
-        "column": 10
+        "line": 357,
+        "column": 45
       }
     },
     {
@@ -350,8 +392,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 358,
-        "column": 30
+        "line": 371,
+        "column": 64
       }
     },
     {
@@ -364,8 +406,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 372,
-        "column": 49
+        "line": 386,
+        "column": 17
       }
     },
     {
@@ -378,8 +420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 385,
-        "column": 71
+        "line": 399,
+        "column": 17
       }
     },
     {
@@ -392,8 +434,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 400,
-        "column": 63
+        "line": 414,
+        "column": 35
       }
     },
     {
@@ -406,8 +448,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 416,
-        "column": 76
+        "line": 430,
+        "column": 29
       }
     },
     {

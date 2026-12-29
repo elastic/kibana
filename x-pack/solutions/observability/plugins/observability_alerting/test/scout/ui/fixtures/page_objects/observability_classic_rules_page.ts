@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header/test_subjects';
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout-oblt';
 import { OBSERVABILITY_ALERTING_BASE_PATH } from '@kbn/deeplinks-observability';
 import { OBSERVABILITY_ALERTING_RULES_V1_PATH } from '../../../../../public/constants';
@@ -56,7 +56,10 @@ export class ObservabilityClassicRulesPage {
   public readonly historyTab: Locator;
   public readonly ruleDetailsTabs: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.pageTitle = this.page.testSubj.locator(APP_HEADER_TEST_SUBJECTS.title);
     this.backLink = this.page.testSubj.locator(APP_HEADER_TEST_SUBJECTS.back);
     this.rulesList = this.page.testSubj.locator('rulesList');

@@ -25,6 +25,8 @@ import type {
   ExecutionAccumulator,
   GroupedItem,
   SteerState,
+  ThreadCreatedItem,
+  ThreadStartedItem,
   UnresolvedAttachmentItem,
   UnresolvedCustomEventItem,
   UserEntry,
@@ -39,6 +41,11 @@ import {
   attachmentEventToRef,
   inputRefsByMessageId,
 } from './attachment_event_refs';
+
+export interface GroupTimelineOptions {
+  pendingUserMessageId?: string;
+  showThreadEvents?: boolean;
+}
 
 /** Read steers render inside their turn; unread steers remain standalone. */
 const steerPlacement = (events: TimelineDisplayEvent[]) => {
@@ -62,8 +69,7 @@ const steerPlacement = (events: TimelineDisplayEvent[]) => {
 export const groupTimelineEvents = (
   events: ConversationEvent[],
   eventsById: Map<string, TimelineDisplayEvent>,
-  /** Id of the locally-built user message that has no saved twin yet. */
-  pendingUserMessageId?: string
+  { pendingUserMessageId, showThreadEvents = false }: GroupTimelineOptions = {}
 ): GroupedItem[] => {
   // The run-shaped helpers only understand built-in events; narrow once, up front.
   const displayEvents = events.filter(isTimelineDisplayEvent);
@@ -74,10 +80,10 @@ export const groupTimelineEvents = (
     steers.unread(event)
       ? undefined
       : awaitingPromptEventId
-      ? 'before_pause'
-      : steers.hasLiveExecution
-      ? 'waiting'
-      : undefined;
+        ? 'before_pause'
+        : steers.hasLiveExecution
+          ? 'waiting'
+          : undefined;
   const answers = answersByPromptId(displayEvents);
   const resolvedToolCalls = resolvedToolCallIds(displayEvents);
   const resumeLinks = resumeToOriginalExecutionId(displayEvents, eventsById);
@@ -85,7 +91,12 @@ export const groupTimelineEvents = (
   const agentRefs = agentRefsByExecutionId(displayEvents, resumeLinks);
 
   const ordered: Array<
-    UserEntry | UnresolvedAttachmentItem | UnresolvedCustomEventItem | ExecutionAccumulator
+    | UserEntry
+    | ThreadStartedItem
+    | ThreadCreatedItem
+    | UnresolvedAttachmentItem
+    | UnresolvedCustomEventItem
+    | ExecutionAccumulator
   > = [];
   const accMap = new Map<string, ExecutionAccumulator>();
   const seenAttachmentRefs = new Map<string, AttachmentVersionRef>();
@@ -147,6 +158,18 @@ export const groupTimelineEvents = (
 
       case TimelineEventType.agentMessage:
         ordered.push({ kind: 'agentMessage', key: event.id, event });
+        break;
+
+      case TimelineEventType.threadStarted:
+        if (showThreadEvents) {
+          ordered.push({ kind: 'threadStarted', key: event.id, event });
+        }
+        break;
+
+      case TimelineEventType.threadCreated:
+        if (showThreadEvents) {
+          ordered.push({ kind: 'threadCreated', key: event.id, event });
+        }
         break;
 
       case TimelineEventType.promptResponse:
@@ -227,19 +250,18 @@ export const groupTimelineEvents = (
     }
   }
 
-  return ordered.map(
-    (entry): GroupedItem =>
-      'executionId' in entry ? accumulatorToItem(entry, eventsById, awaitingPromptEventId) : entry
+  return ordered.map((entry): GroupedItem =>
+    'executionId' in entry ? accumulatorToItem(entry, eventsById, awaitingPromptEventId) : entry
   );
 };
 
 /** Groups a timeline - saved events, live events, or both merged - into renderable items. */
 export const buildItems = (
   events: ConversationEvent[],
-  pendingUserMessageId?: string
+  options?: GroupTimelineOptions
 ): GroupedItem[] =>
   groupTimelineEvents(
     events,
     new Map(events.filter(isTimelineDisplayEvent).map((event) => [event.id, event])),
-    pendingUserMessageId
+    options
   );

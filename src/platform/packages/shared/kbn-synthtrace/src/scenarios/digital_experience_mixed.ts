@@ -32,10 +32,17 @@
  * - includeRawAttribution (boolean, default: false): write web vital attribution JSON bodies
  * - environments (boolean, default: false): spread the EDOT Browser apps over several
  *   environments. The classic RUM app then runs in `production`.
+ * - geo (boolean, default: true): write the visitors' location on EDOT Browser records, with the
+ *   language, devices, hours and speed of their country (see `digital_experience_browser`)
  * - signedInRate (number from 0 to 1, default: each app's share): share of EDOT Browser sessions
  *   with a signed-in user (see `digital_experience_browser`)
  * - frustration (boolean, default: true): report rage, dead and error clicks in EDOT Browser
  *   sessions (see `digital_experience_browser`)
+ * - idleRequests (boolean, default: true): background requests of the tabs of expired EDOT Browser
+ *   sessions, which carry no session ID (see `digital_experience_browser`)
+ * - featureFlags, bots, deploys (booleans, default: true) and sessionSampleRate (default: 1): flag
+ *   evaluations and their effects, bot sessions, the mid-run deploy and session sampling of the EDOT
+ *   Browser apps (see `digital_experience_browser`)
  * - scale (number, default: 1): multiplies the number of sessions/page loads per minute
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible
@@ -69,7 +76,13 @@ import {
 
 const ENVIRONMENT = getSynthtraceEnvironment(__filename);
 
-const scenario: Scenario<OtelDocument | ApmFields> = async ({ scenarioOpts, logger, from }) => {
+const scenario: Scenario<OtelDocument | ApmFields> = async ({
+  scenarioOpts,
+  logger,
+  from,
+  to,
+  live,
+}) => {
   // The EDOT Browser, EDOT React Native, native EDOT and classic RUM data derive from the same seed
   const opts = parseDigitalExperienceScenarioOpts(scenarioOpts, from);
   logger.info(
@@ -83,7 +96,13 @@ const scenario: Scenario<OtelDocument | ApmFields> = async ({ scenarioOpts, logg
     generate: ({ range, clients: { otelEsClient, apmEsClient } }) => [
       withClient(
         otelEsClient,
-        generateEdotBrowserSessions(range, { ...opts, environment: ENVIRONMENT, from })
+        generateEdotBrowserSessions(range, {
+          ...opts,
+          environment: ENVIRONMENT,
+          from,
+          // A live run has no end: its `to` is only where it starts streaming
+          to: live ? undefined : to,
+        })
       ),
       withClient(
         otelEsClient,

@@ -153,7 +153,7 @@ const createMockWorkflowsManagement = ({
       ) => lookups.map(() => ({ status: 'fulfilled' as const, value: workflows }))
     ),
     getClient: jest.fn(() => ({ bulkScheduleWorkflow })),
-  } as unknown as jest.Mocked<WorkflowsServerPluginSetup['management']>);
+  }) as unknown as jest.Mocked<WorkflowsServerPluginSetup['management']>;
 
 function buildDispatcherService(deps: {
   queryService: QueryServiceContract;
@@ -361,6 +361,7 @@ describe('DispatcherService', () => {
       expect(storageEsClient.bulk).toHaveBeenCalledWith({
         operations: expect.any(Array),
         refresh: false,
+        require_data_stream: true,
       });
 
       const createOperations = bulkOperations().filter((_, index) => index % 2 === 0);

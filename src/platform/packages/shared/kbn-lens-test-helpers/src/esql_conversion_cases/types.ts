@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type EsqlConversionDatasetId = 'ecommerce' | 'logs';
+export type EsqlConversionDatasetId = 'ecommerce' | 'logs' | 'logsAtTimestamp';
 
 export interface EsqlConversionDataset {
   readonly id: EsqlConversionDatasetId;
@@ -64,6 +64,13 @@ export interface EsqlConversionCase {
   readonly columns: Readonly<Record<string, EsqlConversionColumn>>;
   readonly columnOrder: readonly string[];
   readonly columnRoles?: Readonly<Record<string, string>>;
+  /** Layer random sampling probability; omitted means 100%. */
+  readonly sampling?: number;
+  /**
+   * Time range applied to the conversion and to the API request filter; defaults to
+   * `ESQL_CONVERSION_DATE_RANGE`. Narrower ranges let a case prove the filter takes effect.
+   */
+  readonly dateRange?: { readonly fromDate: string; readonly toDate: string };
   /** Models a detached time picker; auto date histograms fall back to 1h. */
   readonly omitDateRange?: true;
   /** Synthetic unit-only case that cannot run against the pinned sample datasets. */

@@ -52,7 +52,7 @@ import type {
 import { ActionsCell } from './actions_cell';
 import { useGlobalTime } from '../../../common/containers/use_global_time';
 import { useLicense } from '../../../common/hooks/use_license';
-import { APP_ID, CASES_FEATURE_ID, VIEW_SELECTION } from '../../../../common/constants';
+import { APP_ID, VIEW_SELECTION } from '../../../../common/constants';
 import { useBulkAddToChatConfig } from '../../../agent_builder/hooks/use_bulk_add_to_chat_config';
 import { useAgentBuilderAvailability } from '../../../agent_builder/hooks/use_agent_builder_availability';
 import { DEFAULT_COLUMN_MIN_WIDTH } from '../../../timelines/components/timeline/body/constants';
@@ -140,8 +140,10 @@ const EuiDataGridContainer = styled.div<GridContainerProps>`
   width: 100%;
 `;
 
-interface AlertTableProps
-  extends SetOptional<SecurityAlertsTableProps, 'id' | 'ruleTypeIds' | 'query'> {
+interface AlertTableProps extends SetOptional<
+  SecurityAlertsTableProps,
+  'id' | 'ruleTypeIds' | 'query'
+> {
   inputFilters?: Filter[];
   tableType?: TableId;
   pageScope?: PageScope;
@@ -162,7 +164,6 @@ const sort: GetSecurityAlertsTableProp<'sort'> = [
   },
 ];
 const casesConfiguration = {
-  featureId: CASES_FEATURE_ID,
   owner: [APP_ID],
 };
 
@@ -216,7 +217,8 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     enableIpDetailsFlyout: true,
     onRuleChange,
   });
-  const { dataView } = useDataView(pageScope);
+  const dataViewState = useDataView(pageScope);
+  const { dataView } = dataViewState;
   const browserFields = useBrowserFields(dataView);
   const runtimeMappings = useMemo(() => dataView.getRuntimeMappings(), [dataView]);
 
@@ -287,7 +289,7 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
         fontSize: 's',
         header: 'underline',
         stripes: isEventRenderedView,
-      } as EuiDataGridStyle),
+      }) as EuiDataGridStyle,
     [isEventRenderedView]
   );
 
@@ -599,12 +601,12 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
       isEventRenderedView
         ? `${DEFAULT_DATA_GRID_HEIGHT}px`
         : /*
-         * We keep fixed height in Event rendered because of the row height issue
-         * as mentioned here
-         */
-        count > 20
-        ? `${DEFAULT_DATA_GRID_HEIGHT}px`
-        : undefined,
+           * We keep fixed height in Event rendered because of the row height issue
+           * as mentioned here
+           */
+          count > 20
+          ? `${DEFAULT_DATA_GRID_HEIGHT}px`
+          : undefined,
     [count, isEventRenderedView]
   );
 
@@ -633,7 +635,11 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     <FullWidthFlexGroupTable gutterSize="none">
       <StatefulEventContext.Provider value={activeStatefulEventContext}>
         <EuiDataGridContainer hideLastPage={false}>
-          <AlertTableCellContextProvider tableId={tableType} sourcererScope={pageScope}>
+          <AlertTableCellContextProvider
+            tableId={tableType}
+            sourcererScope={pageScope}
+            dataViewState={dataViewState}
+          >
             <ResponseOpsAlertsTable<SecurityAlertsTableContext>
               key={isEventRenderedView ? 'eventRenderedView' : 'defaultView'}
               ref={alertsTableRef}

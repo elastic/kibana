@@ -54,6 +54,36 @@ describe('getExecutionsByIds', () => {
     expect(result.missing).toEqual(['b']);
   });
 
+  it('throws when mget returns an error instead of found: false', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [
+        { _id: 'a', _index: DEFAULT_INDEX, found: true, _source: { id: 'a' } },
+        { _id: 'b', _index: DEFAULT_INDEX, error: { type: 'no_shard_available_action_exception' } },
+      ],
+    } as never);
+
+    await expect(
+      getExecutionsByIds({ esClient, ids: ['a', 'b'], defaultIndex: DEFAULT_INDEX, logger })
+    ).rejects.toThrow('Incomplete Elasticsearch read for executions [b]');
+  });
+
+  it('treats a missing default index as absence', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: DEFAULT_INDEX, error: { type: 'index_not_found_exception' } }],
+    } as never);
+
+    const result = await getExecutionsByIds({
+      esClient,
+      ids: ['a'],
+      defaultIndex: DEFAULT_INDEX,
+      logger,
+    });
+
+    expect(result.missing).toEqual(['a']);
+  });
+
   it('puts all ids in missing when none are found', async () => {
     const { esClient, logger } = createSetup();
     esClient.mget.mockResolvedValue({
@@ -94,6 +124,42 @@ describe('getExecutionsByIds', () => {
     expect(new Set(allReturned).size).toBe(ids.length);
   });
 
+  it('returns calculated input and output ids when the stored document has neither', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [
+        {
+          _id: 'exec-1',
+          _index: DEFAULT_INDEX,
+          found: true,
+          _source: { status: 'completed' },
+        },
+      ],
+    } as never);
+
+    const result = await getExecutionsByIds<{
+      id: string;
+      status: string;
+      inputId: string;
+      outputId: string;
+    }>({
+      esClient,
+      ids: ['exec-1'],
+      defaultIndex: DEFAULT_INDEX,
+      logger,
+      stampExecutionIoIds: true,
+    });
+
+    expect(result.items[0].document).toEqual(
+      expect.objectContaining({
+        id: 'exec-1',
+        status: 'completed',
+        inputId: 'input:exec-1',
+        outputId: 'output:exec-1',
+      })
+    );
+  });
+
   it('fills document.id from _id when sourceIncludes omitted id', async () => {
     const { esClient, logger } = createSetup();
     esClient.mget.mockResolvedValue({
@@ -119,11 +185,18 @@ describe('getExecutionsByIds', () => {
       defaultIndex: DEFAULT_INDEX,
       options: { sourceIncludes: ['spaceId', 'status'] },
       logger,
+      stampExecutionIoIds: true,
     });
 
     expect(result.items).toEqual([
       expect.objectContaining({
-        document: { spaceId: 'default', status: 'waiting_for_input', id: 'step-1' },
+        document: {
+          spaceId: 'default',
+          status: 'waiting_for_input',
+          id: 'step-1',
+          inputId: 'input:step-1',
+          outputId: 'output:step-1',
+        },
         seqNo: 7,
         primaryTerm: 1,
       }),

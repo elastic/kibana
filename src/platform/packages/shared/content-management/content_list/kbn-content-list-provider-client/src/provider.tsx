@@ -90,8 +90,8 @@ const resolveFilterDimensions = (
   const merged = !filters
     ? defaults
     : typeof filters === 'function'
-    ? filters(defaults)
-    : { ...defaults, ...filters };
+      ? filters(defaults)
+      : { ...defaults, ...filters };
 
   return Object.fromEntries(Object.values(merged).map((filter) => [filter.fieldName, filter]));
 };
@@ -510,8 +510,8 @@ const ContentListClientProviderInner = ({
     const consumerOnSave = contentEditor.onSave;
     return {
       ...contentEditor,
-      onSave: async (args) => {
-        await consumerOnSave(args);
+      onSave: async (args, item) => {
+        await consumerOnSave(args, item);
         onInvalidate();
       },
     };

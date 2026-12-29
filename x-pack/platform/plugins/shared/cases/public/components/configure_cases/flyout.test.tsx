@@ -33,9 +33,14 @@ import type { FlyOutBodyProps } from './flyout';
 import { CommonFlyout } from './flyout';
 import type { TemplateFormProps } from '../templates/types';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
+import { monaco } from '@kbn/code-editor';
 
 jest.mock('../connectors/servicenow/use_get_choices');
 jest.mock('../../containers/user_profiles/api');
+
+// The ServiceNow connector fields render a JSON editor. Load Monaco with the test file rather than
+// inside the first test that renders them, where loading counts against the test's timeout.
+void monaco;
 
 const useGetChoicesMock = useGetChoices as jest.Mock;
 

@@ -76,7 +76,7 @@ const referencedConfigPanelContentSchema = lazySchema(() =>
         message: `config must be at most ${MAX_REFERENCED_CONFIG_LENGTH} characters when serialized`,
       })
       .describe(
-        "Panel config, whose shape depends on `type`: read the type's config reference before writing it. On an existing panel, fully replaces its config."
+        "Panel config, whose shape depends on `type`: read the type's config reference before writing it. On an existing panel, replaces its config."
       ),
   })
 );
@@ -236,7 +236,7 @@ export const getInlinePanelKindGuidance = (): string =>
 /** The resolution request of the kind with the given type. */
 type RequestForType<
   Type extends RequestPanelType,
-  Request = PanelResolutionRequest
+  Request = PanelResolutionRequest,
 > = Request extends { type: infer Types } ? (Type extends Types ? Request : never) : never;
 
 /**

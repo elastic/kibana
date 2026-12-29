@@ -6,16 +6,14 @@
  */
 
 import { AbortError } from 'p-retry';
+import { throwError } from 'rxjs';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { EvalConnector } from '@kbn/evals';
 import type { InvestigationTaskOutput } from '../investigation/types';
-import {
-  createCausalChecklistEvaluator,
-  createEvidenceFamiliesEvaluator,
-  createRootCauseEvidenceEvaluator,
-} from './judges';
-import { CAUSAL_STRATEGY_IDS } from './strategies';
+import { CAUSAL_STRATEGY_IDS } from '@kbn/nightshift-investigation-evaluators';
+import { streamedToolCall } from '../investigation/judges/streamed_tool_call.mock';
+import { createRecoveryEvaluators } from './judges';
 
 const output: InvestigationTaskOutput = {
   case_id: 'case-1',
@@ -37,9 +35,7 @@ const output: InvestigationTaskOutput = {
 const input = { question: 'An alert fired.', prior_response: 'Hypothesis A: a bad deploy.' };
 
 const createDeps = (judgeOutput: unknown) => {
-  const prompt = jest
-    .fn()
-    .mockResolvedValue({ toolCalls: [{ function: { arguments: judgeOutput } }] });
+  const prompt = jest.fn().mockImplementation(() => streamedToolCall(judgeOutput));
   return {
     prompt,
     deps: {
@@ -50,7 +46,13 @@ const createDeps = (judgeOutput: unknown) => {
   };
 };
 
-const evaluateWithEarlier = (evaluator: ReturnType<typeof createCausalChecklistEvaluator>) =>
+const recoveryJudge = (name: string, deps: ReturnType<typeof createDeps>['deps']) => {
+  const judge = createRecoveryEvaluators(deps).find((evaluator) => evaluator.name === name);
+  if (!judge) throw new Error(`Recovery evaluator ${name} is not registered`);
+  return judge;
+};
+
+const evaluateWithEarlier = (evaluator: ReturnType<typeof recoveryJudge>) =>
   evaluator.evaluate({
     input: {
       ...input,
@@ -62,7 +64,7 @@ const evaluateWithEarlier = (evaluator: ReturnType<typeof createCausalChecklistE
   } as unknown as Parameters<typeof evaluator.evaluate>[0]);
 
 const run = (
-  evaluator: ReturnType<typeof createCausalChecklistEvaluator>,
+  evaluator: ReturnType<typeof recoveryJudge>,
   taskOutput: InvestigationTaskOutput = output
 ) =>
   evaluator.evaluate({
@@ -83,7 +85,7 @@ describe('recovery checklist judge', () => {
       summary: 'Read the alert, could not read the event log.',
     });
 
-    const result = await run(createCausalChecklistEvaluator(deps));
+    const result = await run(recoveryJudge('causal_checklist', deps));
 
     const { input: judgeInput, toolChoice } = prompt.mock.calls[0][0];
     expect(toolChoice).toEqual({ function: 'score_recovery_checklist' });
@@ -103,7 +105,7 @@ describe('recovery checklist judge', () => {
   it('scores a report that made no tool calls instead of skipping it', async () => {
     const { deps } = createDeps({ strategies: [], summary: 'No tool calls.' });
 
-    const result = await run(createCausalChecklistEvaluator(deps), {
+    const result = await run(recoveryJudge('causal_checklist', deps), {
       ...output,
       tool_call_trajectory: [],
     });
@@ -115,7 +117,7 @@ describe('recovery checklist judge', () => {
   it('is n/a only when the investigation recorded no report', async () => {
     const { prompt, deps } = createDeps({ strategies: [], summary: '' });
 
-    const result = await run(createCausalChecklistEvaluator(deps), {
+    const result = await run(recoveryJudge('causal_checklist', deps), {
       ...output,
       structured_report: undefined,
     });
@@ -129,14 +131,10 @@ describe('judge failures', () => {
   it('returns n/a instead of failing the experiment when the judge call throws', async () => {
     const { prompt, deps } = createDeps({});
     // An abort skips the judge call's retry backoff.
-    prompt.mockRejectedValue(new AbortError('model unavailable'));
+    prompt.mockImplementation(() => throwError(() => new AbortError('model unavailable')));
 
-    for (const create of [
-      createCausalChecklistEvaluator,
-      createRootCauseEvidenceEvaluator,
-      createEvidenceFamiliesEvaluator,
-    ]) {
-      const result = await run(create(deps));
+    for (const evaluator of createRecoveryEvaluators(deps)) {
+      const result = await run(evaluator);
       expect(result).toMatchObject({ score: null, label: 'n/a' });
     }
     expect(deps.log.warning).toHaveBeenCalledWith(expect.stringContaining('model unavailable'));
@@ -145,7 +143,7 @@ describe('judge failures', () => {
   it('returns n/a when the judge output does not match its schema', async () => {
     const { deps } = createDeps({ unexpected: true });
 
-    expect(await run(createCausalChecklistEvaluator(deps))).toMatchObject({ score: null });
+    expect(await run(recoveryJudge('causal_checklist', deps))).toMatchObject({ score: null });
   });
 });
 
@@ -160,7 +158,7 @@ describe('recovery root-cause evidence judge', () => {
       reasoning: 'ok',
     });
 
-    await evaluateWithEarlier(createRootCauseEvidenceEvaluator(deps));
+    await evaluateWithEarlier(recoveryJudge('root_cause_evidence', deps));
 
     expect(prompt.mock.calls[0][0].input.earlier_context).toContain('Rails log lines');
   });
@@ -175,7 +173,7 @@ describe('recovery root-cause evidence judge', () => {
       reasoning: 'ok',
     });
 
-    const result = await run(createRootCauseEvidenceEvaluator(deps));
+    const result = await run(recoveryJudge('root_cause_evidence', deps));
 
     expect(prompt.mock.calls[0][0].input.transcript).toContain('recovered at 2026-11-12T09:17:53Z');
     expect(result).toMatchObject({
@@ -196,7 +194,7 @@ describe('recovery evidence families judge', () => {
       ],
     });
 
-    const result = await run(createEvidenceFamiliesEvaluator(deps));
+    const result = await run(recoveryJudge('evidence_families', deps));
 
     expect(prompt.mock.calls[0][0].input.family_list).not.toContain('chat_or_incident_records');
     expect(prompt.mock.calls[0][0].input.family_list).toContain('- alert_documents:');
@@ -207,7 +205,7 @@ describe('recovery evidence families judge', () => {
   it('scores a round with no tool calls 0, without a model call', async () => {
     const { prompt, deps } = createDeps({ families: [] });
 
-    const result = await run(createEvidenceFamiliesEvaluator(deps), {
+    const result = await run(recoveryJudge('evidence_families', deps), {
       ...output,
       tool_call_trajectory: [],
     });

@@ -138,10 +138,10 @@ export const subjectLocatorSchema = lazySchema(() =>
 export type SubjectLocator = z.infer<typeof subjectLocatorSchema>;
 
 /**
- * What a subject triggered the investigation through (for example an automation), rendered as
- * "via <label>" under the subject. The label links to the locator's page when the locator is
- * registered in the browser, and is plain text otherwise. Optional: a subject recorded without
- * it simply has none. The label is as it was when the subject was recorded.
+ * What a subject triggered the investigation through (for example an automation). In the UI the
+ * trigger kind line reads "Trigger (automated)", and View automation in the row's more menu opens
+ * the locator's page when registered (plain text / disabled otherwise). Optional: a subject
+ * recorded without it simply has none. The label is as it was when the subject was recorded.
  */
 export const subjectViaSchema = lazySchema(() =>
   z.object({

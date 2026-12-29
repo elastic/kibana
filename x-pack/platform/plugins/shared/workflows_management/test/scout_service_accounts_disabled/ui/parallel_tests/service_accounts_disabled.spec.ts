@@ -45,9 +45,15 @@ test.describe(
       });
 
       // Seed historical identity metadata to represent an execution saved before the flag was disabled.
-      await esClient.indices.refresh({ index: '.workflows-executions*' });
+      await esClient.indices.refresh({
+        index: '.workflows-executions*',
+        expand_wildcards: ['open', 'hidden'],
+        allow_no_indices: true,
+        ignore_unavailable: true,
+      });
       const stored = await esClient.search({
         index: '.workflows-executions*',
+        expand_wildcards: ['open', 'hidden'],
         query: {
           bool: {
             filter: [{ ids: { values: [executionId] } }, { term: { spaceId: scoutSpace.id } }],

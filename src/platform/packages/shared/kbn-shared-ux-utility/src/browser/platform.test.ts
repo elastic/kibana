@@ -8,8 +8,11 @@
  */
 
 describe('Browser platform', () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(global, 'navigator')!;
+
   afterEach(() => {
     jest.resetModules();
+    Object.defineProperty(global, 'navigator', originalNavigator);
   });
 
   describe('macOS detection', () => {

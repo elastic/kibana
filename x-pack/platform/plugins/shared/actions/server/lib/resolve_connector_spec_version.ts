@@ -7,16 +7,28 @@
 
 import Boom from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
+import type { ConnectorSpec } from '@kbn/connector-specs';
 import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../common';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { ActionType } from '../types';
 import { generateConfigSchema } from './single_file_connectors/generate_config_schema';
 import { generateSecretsSchema } from './single_file_connectors/generate_secrets_schema';
 
+/** Major version selector used when a request does not specify one. */
+export const DEFAULT_CONNECTOR_SPEC_VERSION = '1';
+
 const isValidVersionSegment = (part?: string): boolean => {
   const value = Number(part);
   return Number.isSafeInteger(value) && value >= 0 && String(value) === part;
 };
+
+export const createUnknownSpecVersionError = (version: string, actionTypeId: string): Boom.Boom =>
+  Boom.badRequest(
+    i18n.translate('xpack.actions.serverSideErrors.unknownSpecVersionErrorMessage', {
+      defaultMessage: 'Unknown spec_version "{version}" for connector type "{actionTypeId}".',
+      values: { version, actionTypeId },
+    })
+  );
 
 export const parseSpecVersion = (value: string): { major: number; minor?: number } | undefined => {
   if (value.length > CONNECTOR_SPEC_VERSION_MAX_LENGTH) return undefined;
@@ -33,6 +45,36 @@ export const parseSpecVersion = (value: string): { major: number; minor?: number
   return { major: Number(majorPart), minor: Number(minorPart) };
 };
 
+/**
+ * The registered version a selector resolves to: an exact version ("1.3") when registered, or the
+ * latest registered minor of a major ("1"). Undefined when the selector is invalid or matches nothing.
+ */
+export const findSpecVersion = (
+  specs: Map<string, ConnectorSpec> | undefined,
+  requestedVersion: string
+): string | undefined => {
+  const { major, minor } = parseSpecVersion(requestedVersion) ?? {};
+  if (major === undefined) return undefined;
+  if (minor !== undefined) return specs?.has(requestedVersion) ? requestedVersion : undefined;
+
+  let resolvedSpecVersion: string | undefined;
+  let latestMinor: number | undefined;
+  for (const version of specs?.keys() ?? []) {
+    const candidate = parseSpecVersion(version);
+    if (candidate?.minor === undefined || candidate.major !== major) {
+      continue;
+    }
+    if (latestMinor === undefined || candidate.minor > latestMinor) {
+      resolvedSpecVersion = version;
+      latestMinor = candidate.minor;
+    }
+  }
+  return resolvedSpecVersion;
+};
+
+export const isExactSpecVersion = (value: string): boolean =>
+  parseSpecVersion(value)?.minor !== undefined;
+
 export const resolveConnectorSpecVersion = ({
   actionType,
   specVersion,
@@ -41,7 +83,11 @@ export const resolveConnectorSpecVersion = ({
   actionType: ActionType;
   specVersion?: string;
   configurationUtilities: ActionsConfigurationUtilities;
-}): { resolvedSpecVersion: string | undefined; actionTypeForValidation: ActionType } => {
+}): {
+  resolvedSpecVersion: string | undefined;
+  actionTypeForValidation: ActionType;
+  selectedSpec?: ConnectorSpec;
+} => {
   const { id: actionTypeId } = actionType;
   const { specs } = actionType;
 
@@ -49,9 +95,8 @@ export const resolveConnectorSpecVersion = ({
     return { resolvedSpecVersion: undefined, actionTypeForValidation: actionType };
   }
 
-  let resolvedSpecVersion: string | undefined;
-  const requestedVersion = specVersion ?? '1';
-  const { major, minor } = parseSpecVersion(requestedVersion) ?? {};
+  const requestedVersion = specVersion ?? DEFAULT_CONNECTOR_SPEC_VERSION;
+  const { major } = parseSpecVersion(requestedVersion) ?? {};
 
   if (major === undefined) {
     throw Boom.badRequest(
@@ -63,30 +108,11 @@ export const resolveConnectorSpecVersion = ({
     );
   }
 
-  if (minor !== undefined) {
-    resolvedSpecVersion = specs?.has(requestedVersion) ? requestedVersion : undefined;
-  } else {
-    let latestMinor: number | undefined;
-    for (const version of specs?.keys() ?? []) {
-      const candidate = parseSpecVersion(version);
-      if (candidate?.minor === undefined || candidate.major !== major) {
-        continue;
-      }
-      if (latestMinor === undefined || candidate.minor > latestMinor) {
-        resolvedSpecVersion = version;
-        latestMinor = candidate.minor;
-      }
-    }
-  }
+  const resolvedSpecVersion = findSpecVersion(specs, requestedVersion);
 
   const selectedSpec = resolvedSpecVersion ? specs?.get(resolvedSpecVersion) : undefined;
   if (!selectedSpec) {
-    throw Boom.badRequest(
-      i18n.translate('xpack.actions.serverSideErrors.unknownSpecVersionErrorMessage', {
-        defaultMessage: 'Unknown spec_version "{version}" for connector type "{actionTypeId}".',
-        values: { version: requestedVersion, actionTypeId },
-      })
-    );
+    throw createUnknownSpecVersionError(requestedVersion, actionTypeId);
   }
 
   const actionTypeForValidation = {
@@ -98,5 +124,5 @@ export const resolveConnectorSpecVersion = ({
     },
   };
 
-  return { resolvedSpecVersion, actionTypeForValidation };
+  return { resolvedSpecVersion, actionTypeForValidation, selectedSpec };
 };

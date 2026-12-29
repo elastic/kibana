@@ -11,6 +11,7 @@ import type { z } from '@kbn/zod';
 import type {
   asCodeFilterSchema,
   asCodeConditionFilterSchema,
+  asCodeEsqlConditionFilterSchema,
   asCodeGroupFilterSchema,
   asCodeDSLFilterSchema,
   asCodeSpatialFilterSchema,
@@ -23,6 +24,7 @@ import type {
  */
 export type AsCodeFilter = z.output<typeof asCodeFilterSchema>;
 export type AsCodeConditionFilter = z.output<typeof asCodeConditionFilterSchema>;
+export type AsCodeEsqlConditionFilter = z.output<typeof asCodeEsqlConditionFilterSchema>;
 export type AsCodeGroupFilter = z.output<typeof asCodeGroupFilterSchema>;
 export type AsCodeDSLFilter = z.output<typeof asCodeDSLFilterSchema>;
 export type AsCodeSpatialFilter = z.output<typeof asCodeSpatialFilterSchema>;

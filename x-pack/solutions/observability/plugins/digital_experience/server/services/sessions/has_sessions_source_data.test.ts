@@ -6,8 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { hasSessionsSourceData } from './has_sessions_source_data';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { hasPlatformsSourceData, hasSessionsSourceData } from './has_sessions_source_data';
 import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
 
 const NOW = Date.parse('2026-11-23T12:00:00.000Z');
@@ -63,6 +64,18 @@ describe('hasSessionsSourceData', () => {
     respondWith(browserRows, mobileRows);
 
     expect(await hasSessionsSourceData(client, logger, NOW)).toBe(true);
+  });
+
+  it.each([
+    [0, false],
+    [1, true],
+  ])('looks only at the platforms asked for (mobile rows: %s)', async (mobileRows, found) => {
+    respondWith(1, mobileRows);
+
+    expect(await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM], NOW)).toBe(
+      found
+    );
+    expect(client.esql.query).toHaveBeenCalledTimes(1);
   });
 
   it('counts a failed search, as when no source index exists yet, as no data', async () => {

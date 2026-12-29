@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { createElement } from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 import type { CoreSetup, CoreStart, PluginInitializerContext } from '@kbn/core/public';
 import type { AttachmentGroup } from '@kbn/agent-builder-common/attachments';
@@ -16,6 +18,9 @@ import type {
   ConfigSchema,
 } from './types';
 import { clearSidebarRuntimeContext, setSidebarRuntimeContext } from './sidebar';
+import { SidebarConversation } from './sidebar/sidebar_conversation';
+import type { OpenConversationSidebarOptions } from './sidebar/types';
+import { createEmbeddableConversation } from './embeddable/create_embeddable_conversation';
 import { AgentBuilderAccessChecker } from './services';
 import { createPublicConversationTemplatesContract } from './services/conversation_templates';
 
@@ -102,10 +107,17 @@ jest.mock('./step_types', () => ({
   registerWorkflowSteps: jest.fn(),
 }));
 
-jest.mock('./sidebar', () => ({
-  setSidebarServices: jest.fn(),
-  setSidebarRuntimeContext: jest.fn(),
-  clearSidebarRuntimeContext: jest.fn(),
+jest.mock('./sidebar', () => {
+  const sidebar = jest.requireActual<typeof import('./sidebar')>('./sidebar');
+  return {
+    ...sidebar,
+    setSidebarRuntimeContext: jest.fn(sidebar.setSidebarRuntimeContext),
+    clearSidebarRuntimeContext: jest.fn(sidebar.clearSidebarRuntimeContext),
+  };
+});
+
+jest.mock('./embeddable/create_embeddable_conversation', () => ({
+  createEmbeddableConversation: jest.fn(),
 }));
 
 jest.mock('./components/nav_control/lazy_agent_builder_nav_control', () => ({
@@ -123,7 +135,7 @@ const createMockInitializerContext = (): PluginInitializerContext<ConfigSchema> 
       })),
     },
     env: { packageInfo: { buildFlavor: 'traditional' } },
-  } as unknown as PluginInitializerContext<ConfigSchema>);
+  }) as unknown as PluginInitializerContext<ConfigSchema>;
 
 const createMockSidebarApp = () => {
   const isOpen$ = new BehaviorSubject(false);
@@ -149,7 +161,7 @@ const createMockCoreSetup = (): CoreSetup<AgentBuilderStartDependencies, AgentBu
     chrome: {
       sidebar: { registerApp: jest.fn() },
     },
-  } as unknown as CoreSetup<AgentBuilderStartDependencies, AgentBuilderPluginStart>);
+  }) as unknown as CoreSetup<AgentBuilderStartDependencies, AgentBuilderPluginStart>;
 
 const createMockCoreStart = (sidebarApp: ReturnType<typeof createMockSidebarApp>): CoreStart =>
   ({
@@ -176,7 +188,7 @@ const createMockCoreStart = (sidebarApp: ReturnType<typeof createMockSidebarApp>
       get$: jest.fn(() => new BehaviorSubject(false)),
     },
     analytics: { reportEvent: jest.fn() },
-  } as unknown as CoreStart);
+  }) as unknown as CoreStart;
 
 const createMockSetupDeps = (): AgentBuilderSetupDependencies =>
   ({
@@ -186,14 +198,14 @@ const createMockSetupDeps = (): AgentBuilderSetupDependencies =>
     share: {},
     workflowsExtensions: {},
     files: { registerFileKind: jest.fn() },
-  } as unknown as AgentBuilderSetupDependencies);
+  }) as unknown as AgentBuilderSetupDependencies;
 
 const createMockStartDeps = (): AgentBuilderStartDependencies =>
   ({
     licensing: {},
     inference: {},
     files: { filesClientFactory: { asScoped: jest.fn().mockReturnValue({}) } },
-  } as unknown as AgentBuilderStartDependencies);
+  }) as unknown as AgentBuilderStartDependencies;
 
 const createMockAttachmentGroup = (overrides: Partial<AttachmentGroup> = {}): AttachmentGroup => ({
   type: 'group',
@@ -205,11 +217,11 @@ const createMockAttachmentGroup = (overrides: Partial<AttachmentGroup> = {}): At
 
 const openSidebarAndRegisterCallbacks = (
   start: AgentBuilderPluginStart,
-  mocks: { updateProps?: jest.Mock } = {}
+  options: OpenConversationSidebarOptions = {}
 ) => {
-  start.openChat({});
+  start.openChat(options);
   const [sidebarCtx] = jest.mocked(setSidebarRuntimeContext).mock.calls[0];
-  const mockUpdateProps = mocks.updateProps ?? jest.fn();
+  const mockUpdateProps = jest.fn();
   sidebarCtx.onRegisterCallbacks?.({
     updateProps: mockUpdateProps,
     resetChatConfig: jest.fn(),
@@ -229,7 +241,7 @@ describe('AgentBuilderPlugin', () => {
             hasRequiredLicense: true,
             hasLlmConnector: true,
           }),
-        } as unknown as AgentBuilderAccessChecker)
+        }) as unknown as AgentBuilderAccessChecker
     );
   });
 
@@ -240,7 +252,7 @@ describe('AgentBuilderPlugin', () => {
         hasLlmConnector: true,
       });
       MockAgentBuilderAccessChecker.mockImplementation(
-        () => ({ getAgentBuilderAccess } as unknown as AgentBuilderAccessChecker)
+        () => ({ getAgentBuilderAccess }) as unknown as AgentBuilderAccessChecker
       );
 
       const sidebarApp = createMockSidebarApp();
@@ -265,7 +277,7 @@ describe('AgentBuilderPlugin', () => {
     it('returns denied access without calling getAgentBuilderAccess when show privilege is missing', async () => {
       const getAgentBuilderAccess = jest.fn();
       MockAgentBuilderAccessChecker.mockImplementation(
-        () => ({ getAgentBuilderAccess } as unknown as AgentBuilderAccessChecker)
+        () => ({ getAgentBuilderAccess }) as unknown as AgentBuilderAccessChecker
       );
 
       const sidebarApp = createMockSidebarApp();
@@ -288,7 +300,7 @@ describe('AgentBuilderPlugin', () => {
         hasLlmConnector: false,
       });
       MockAgentBuilderAccessChecker.mockImplementation(
-        () => ({ getAgentBuilderAccess } as unknown as AgentBuilderAccessChecker)
+        () => ({ getAgentBuilderAccess }) as unknown as AgentBuilderAccessChecker
       );
 
       const sidebarApp = createMockSidebarApp();
@@ -391,7 +403,32 @@ describe('AgentBuilderPlugin', () => {
     });
   });
 
-  describe('openChat when sidebar is already open', () => {
+  describe('openChat', () => {
+    const renderSidebar = (onClose: () => void) => {
+      jest
+        .mocked(createEmbeddableConversation)
+        .mockReturnValue(({ onClose: closeSidebar }) =>
+          createElement('button', { onClick: closeSidebar }, 'Close chat')
+        );
+      return render(createElement(SidebarConversation, { onClose }));
+    };
+
+    it('calls onClose when closing a sidebar opened with a conversation ID', () => {
+      const sidebarApp = createMockSidebarApp();
+      const plugin = new AgentBuilderPlugin(createMockInitializerContext());
+      plugin.setup(createMockCoreSetup(), createMockSetupDeps());
+      const start = plugin.start(createMockCoreStart(sidebarApp), createMockStartDeps());
+      const onClose = jest.fn();
+
+      start.openChat({ conversationId: 'conv-1', onClose });
+      renderSidebar(sidebarApp.close);
+
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
+      expect(sidebarApp.close).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('should call updateProps with the new config when the sidebar is already open', () => {
       const sidebarApp = createMockSidebarApp();
       const plugin = new AgentBuilderPlugin(createMockInitializerContext());
@@ -408,6 +445,38 @@ describe('AgentBuilderPlugin', () => {
         newConversation: true,
         attachments: [mockGroup],
       });
+    });
+
+    it('preserves onClose when switching conversations and uses the page config again on reopen', () => {
+      const sidebarApp = createMockSidebarApp();
+      const plugin = new AgentBuilderPlugin(createMockInitializerContext());
+      plugin.setup(createMockCoreSetup(), createMockSetupDeps());
+      const start = plugin.start(createMockCoreStart(sidebarApp), createMockStartDeps());
+
+      const pageScope = { sessionTag: 'security', agentId: 'security-agent' };
+      const pageConfig = { ...pageScope, newConversation: true };
+      start.setChatConfig(pageConfig);
+      const onClose = jest.fn();
+      const { mockUpdateProps } = openSidebarAndRegisterCallbacks(start, { onClose });
+      const { unmount } = renderSidebar(sidebarApp.close);
+
+      act(() => {
+        start.openChat({ conversationId: 'conv-2', agentId: 'agent-1' });
+      });
+
+      const requestedChat = { conversationId: 'conv-2', conversationStorageScope: pageScope };
+      expect(mockUpdateProps).toHaveBeenLastCalledWith(requestedChat);
+      expect(sidebarApp.open).toHaveBeenCalledTimes(1);
+
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
+      expect(sidebarApp.close).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      unmount();
+
+      start.openChat();
+      expect(sidebarApp.open).toHaveBeenCalledTimes(2);
+      expect(jest.mocked(setSidebarRuntimeContext).mock.lastCall?.[0].options).toEqual(pageConfig);
     });
   });
 

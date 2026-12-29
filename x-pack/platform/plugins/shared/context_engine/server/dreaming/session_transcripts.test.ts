@@ -27,7 +27,7 @@ const event = (raw: SessionEventInput): StoredSessionEvent =>
     session_id: 'session-1',
     turn_id: raw.turn_id,
     raw,
-  } as unknown as StoredSessionEvent);
+  }) as unknown as StoredSessionEvent;
 
 const base = { turn_id: 'turn-1', event_at: '2026-11-16T08:59:00.000Z' };
 
@@ -60,9 +60,15 @@ const answered = (turnId: string, text: string, endedAt?: string): SessionTurn =
   };
 };
 
-const position = (turnId: string, eventId: string, savedAt = '2026-11-16T09:00:00.000Z') => ({
+const position = (
+  turnId: string,
+  eventId: string,
+  savedAt = '2026-11-16T09:00:00.000Z',
+  seq = 0
+) => ({
   savedAt,
   sessionId: 'session-1',
+  seq,
   eventId,
   turnId,
 });
@@ -125,7 +131,7 @@ describe('buildTurnTranscript', () => {
 describe('the read cursor', () => {
   it('fits a cursor and a turn reference at the largest ids in the step schemas', () => {
     const id = 'x'.repeat(256);
-    const cursor = encodeAfter({ sessionId: id, eventId: id });
+    const cursor = encodeAfter({ sessionId: id, seq: Number.MAX_SAFE_INTEGER, eventId: id });
 
     expect(
       readSessionTranscriptsInputSchema.safeParse({
@@ -143,13 +149,21 @@ describe('the read cursor', () => {
   });
 
   it('round-trips an event, and rejects anything else', () => {
-    expect(decodeAfter(encodeAfter({ sessionId: 's"1', eventId: 'e|1' }))).toEqual({
+    expect(decodeAfter(encodeAfter({ sessionId: 's"1', seq: 12, eventId: 'e|1' }))).toEqual({
       sessionId: 's"1',
+      seq: 12,
       eventId: 'e|1',
     });
     expect(decodeAfter('not json')).toBeUndefined();
     expect(decodeAfter('["only-one"]')).toBeUndefined();
     expect(decodeAfter('[1,2]')).toBeUndefined();
+    expect(decodeAfter('["s","1","e"]')).toBeUndefined();
+    expect(decodeAfter('["s",1.5,"e"]')).toBeUndefined();
+    expect(decodeAfter('["s",1,"e","x"]')).toBeUndefined();
+  });
+
+  it('reads a cursor saved without a seq as the start of its session', () => {
+    expect(decodeAfter('["s","e-5"]')).toEqual({ sessionId: 's', seq: -1, eventId: '' });
   });
 });
 
@@ -190,14 +204,14 @@ describe('readSessionTranscripts', () => {
 
     const result = await readSessionTranscripts({
       ...params,
-      after: encodeAfter({ sessionId: 'session-1', eventId: 'e-0' }),
+      after: encodeAfter({ sessionId: 'session-1', seq: 0, eventId: 'e-0' }),
     });
 
     expect(listEvents).toHaveBeenCalledWith({
       space: 'team-a',
       aiIndexId: 'support',
       since: params.since,
-      after: { sessionId: 'session-1', eventId: 'e-0' },
+      after: { sessionId: 'session-1', seq: 0, eventId: 'e-0' },
       until: params.until,
       size: 100,
     });
@@ -206,9 +220,10 @@ describe('readSessionTranscripts', () => {
         {
           id: 'session:session-1/turn-1',
           type: 'session.turn',
-          title: 'Agent conversation, turn ending 2026-11-16T09:00:00.000Z',
+          title: 'Agent conversation, turn ending 2026-11-16T08:59:00.000Z',
           content: 'User: I always want vegetarian meals.\nAssistant: Noted.',
           updated_at: '2026-11-16T09:00:00.000Z',
+          occurred_at: '2026-11-16T08:59:00.000Z',
           attributes: { 'session.id': 'session-1', 'session.turn_id': 'turn-1' },
           permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
         },
@@ -218,12 +233,87 @@ describe('readSessionTranscripts', () => {
     });
   });
 
+  it('falls back to when the turn was saved when no event has a usable event_at', async () => {
+    given(
+      [position('turn-1', 'turn-1-u')],
+      [
+        {
+          ...turnOf('turn-1', 'I visited MoMA yesterday.'),
+          events: [
+            event({
+              type: 'user',
+              id: 'turn-1-u',
+              content: 'I visited MoMA yesterday.',
+              turn_id: 'turn-1',
+              event_at: 'not a date',
+            }),
+          ],
+        },
+      ]
+    );
+
+    const { memories } = await readSessionTranscripts(params);
+
+    expect(memories[0]).toEqual(
+      expect.objectContaining({
+        title: 'Agent conversation, turn ending 2026-11-16T09:00:00.000Z',
+        updated_at: '2026-11-16T09:00:00.000Z',
+      })
+    );
+    expect(memories[0]).not.toHaveProperty('occurred_at');
+  });
+
+  it('tells when a turn happened by its latest event_at, apart from when it was saved', async () => {
+    given(
+      [position('turn-1', 'turn-1-u')],
+      [
+        {
+          ...turnOf('turn-1', 'I visited MoMA yesterday.'),
+          events: [
+            event({
+              type: 'user',
+              id: 'turn-1-u',
+              content: 'I visited MoMA yesterday.',
+              turn_id: 'turn-1',
+              event_at: '2023-01-08T10:00:00+01:00',
+            }),
+            event({
+              type: 'assistant',
+              id: 'turn-1-a',
+              content: 'Noted.',
+              turn_id: 'turn-1',
+              event_at: '2023-01-08T10:30:00+01:00',
+            }),
+          ],
+        },
+      ]
+    );
+
+    const { memories } = await readSessionTranscripts(params);
+
+    expect(memories[0]).toEqual(
+      expect.objectContaining({
+        title: 'Agent conversation, turn ending 2023-01-08T09:30:00.000Z',
+        updated_at: '2026-11-16T09:00:00.000Z',
+        occurred_at: '2023-01-08T09:30:00.000Z',
+      })
+    );
+  });
+
   it('counts turns nobody spoke in as skipped', async () => {
     given([position('turn-1', 'turn-1-u')], [{ ...turnOf('turn-1', ' ') }]);
 
     const result = await readSessionTranscripts(params);
 
     expect(result).toEqual({ memories: [], resume_from: params.until, skipped: 1 });
+  });
+
+  it('rejects an after it cannot decode, rather than reading past the events at since', async () => {
+    await expect(readSessionTranscripts({ ...params, after: 'evt-9' })).rejects.toMatchObject({
+      type: 'ValidationError',
+      retryable: false,
+    });
+    expect(listEvents).not.toHaveBeenCalled();
   });
 
   it('resumes after the last event it looked at when the read was full', async () => {
@@ -240,9 +330,28 @@ describe('readSessionTranscripts', () => {
     expect(result.resume_from).toBe('2026-11-16T09:01:00.000Z');
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'turn-1-a',
     });
   });
+
+  it.each([12, -1])(
+    'keeps the seq of the event it stopped after in the cursor: %d',
+    async (seq) => {
+      given(
+        [position('turn-1', 'turn-1-u', '2026-11-16T09:00:00.000Z', seq)],
+        [turnOf('turn-1', 'hello')]
+      );
+
+      const result = await readSessionTranscripts({ ...params, size: 1 });
+
+      expect(decodeAfter(result.resume_after ?? '')).toEqual({
+        sessionId: 'session-1',
+        seq,
+        eventId: 'turn-1-u',
+      });
+    }
+  );
 
   it('stops before the first event of a turn the token budget left out, and always reads one turn', async () => {
     given(
@@ -260,7 +369,97 @@ describe('readSessionTranscripts', () => {
     expect(result.resume_from).toBe('2026-11-16T09:00:00.000Z');
     expect(decodeAfter(result.resume_after ?? '')).toEqual({
       sessionId: 'session-1',
+      seq: 0,
       eventId: 'turn-1-u',
+    });
+  });
+
+  const continuing = (turn: SessionTurn, at: string): SessionTurn => ({
+    ...turn,
+    events: [
+      ...turn.events,
+      { ...turn.events[0], id: `${turn.turnId}-later`, '@timestamp': at } as StoredSessionEvent,
+    ],
+  });
+  const oneEvent = (turn: SessionTurn): SessionTurn => ({
+    ...turn,
+    events: turn.events.slice(0, 1),
+  });
+
+  it('leaves a turn with events past a full read for the read that lists them, and reads on past it', async () => {
+    given(
+      [
+        position('turn-1', 'turn-1-u', '2026-11-16T09:00:00.000Z'),
+        position('turn-2', 'turn-2-u', '2026-11-16T09:01:00.000Z'),
+        position('turn-3', 'turn-3-u', '2026-11-16T09:02:00.000Z'),
+      ],
+      [
+        oneEvent(answered('turn-1', 'one')),
+        oneEvent(answered('turn-2', 'two')),
+        continuing(oneEvent(answered('turn-3', 'three')), '2026-11-16T09:03:00.000Z'),
+      ]
+    );
+
+    const result = await readSessionTranscripts({ ...params, size: 3 });
+
+    expect(result.memories.map(({ id }) => id)).toEqual([
+      'session:session-1/turn-1',
+      'session:session-1/turn-2',
+    ]);
+    expect(result.resume_from).toBe('2026-11-16T09:02:00.000Z');
+    expect(decodeAfter(result.resume_after ?? '')).toEqual({
+      sessionId: 'session-1',
+      seq: 0,
+      eventId: 'turn-3-u',
+    });
+  });
+
+  it('reads each turn once when interleaved turns are cut by a full read', async () => {
+    given(
+      [
+        position('turn-a', 'a-1', '2026-11-16T09:00:00.000Z'),
+        position('turn-b', 'b-1', '2026-11-16T09:01:00.000Z'),
+        position('turn-a', 'a-2', '2026-11-16T09:02:00.000Z'),
+        position('turn-b', 'b-2', '2026-11-16T09:03:00.000Z'),
+      ],
+      [
+        answered('turn-a', 'first'),
+        continuing(answered('turn-b', 'second'), '2026-11-16T09:04:00.000Z'),
+      ]
+    );
+
+    const result = await readSessionTranscripts({ ...params, size: 4 });
+
+    expect(result.memories.map(({ id }) => id)).toEqual(['session:session-1/turn-a']);
+    expect(decodeAfter(result.resume_after ?? '')).toEqual({
+      sessionId: 'session-1',
+      seq: 0,
+      eventId: 'b-2',
+    });
+  });
+
+  it('stops before the first event of every turn the token budget left out, interleaved ones too', async () => {
+    given(
+      [
+        position('turn-c', 'c-1', '2026-11-16T09:00:00.000Z'),
+        position('turn-a', 'a-1', '2026-11-16T09:01:00.000Z'),
+        position('turn-b', 'b-1', '2026-11-16T09:02:00.000Z'),
+        position('turn-a', 'a-2', '2026-11-16T09:03:00.000Z'),
+      ],
+      [
+        answered('turn-c', 'x'.repeat(400)),
+        answered('turn-a', 'y'.repeat(400)),
+        answered('turn-b', 'z'.repeat(400)),
+      ]
+    );
+
+    const result = await readSessionTranscripts({ ...params, maxTokens: 250 });
+
+    expect(result.memories.map(({ id }) => id)).toEqual(['session:session-1/turn-c']);
+    expect(decodeAfter(result.resume_after ?? '')).toEqual({
+      sessionId: 'session-1',
+      seq: 0,
+      eventId: 'c-1',
     });
   });
 
@@ -292,7 +491,7 @@ describe('readSessionTranscripts', () => {
   });
 
   it('reads nothing, keeping the cursor, when the window is empty', async () => {
-    const after = encodeAfter({ sessionId: 'session-1', eventId: 'e-0' });
+    const after = encodeAfter({ sessionId: 'session-1', seq: 0, eventId: 'e-0' });
 
     await expect(
       readSessionTranscripts({ ...params, since: params.until, after })

@@ -108,6 +108,7 @@ export const applyDreamRelationshipsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: applyDreamRelationshipsInputSchema,
   outputSchema: applyDreamRelationshipsOutputSchema,
   documentation: {
@@ -116,11 +117,13 @@ export const applyDreamRelationshipsStepCommonDefinition: CommonStepDefinition<
       {
         defaultMessage:
           'Checks each relationship against the relationship types in the dreaming config of the ' +
-          'AI index, and writes it as a memory.relationship KI linking its two ends. A configured ' +
-          'type links two existing entities; the built-in type about links a fact to an entity ' +
+          'AI index, and writes it as a relationship KI linking its two ends. A configured ' +
+          'type links two existing entities, of the entity types it names for each end when it ' +
+          'names any; the built-in type about links a fact to an entity ' +
           'it is about. The relationship type is stored as ' +
-          'attributes["relationship.relation"], and attributes["memory.key"] holds ' +
-          'the from id, relationship type and to id, joined by "|". Proposing a relationship again updates it. ' +
+          'attributes["relationship.relation"], and the ids of its two ends as ' +
+          'attributes["relationship.from"] and attributes["relationship.to"]. ' +
+          'Proposing a relationship again updates it. ' +
           'A relationship that breaks a rule is rejected and the rest still apply. A dry run ' +
           'reports what it would write and writes nothing.',
       }

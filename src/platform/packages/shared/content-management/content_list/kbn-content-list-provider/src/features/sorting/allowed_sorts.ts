@@ -14,7 +14,7 @@ import {
   getSortFieldDirections,
   isSortDirection,
   type SortDirection,
-  type SortField,
+  type SortingConfig,
   type SortState,
 } from './types';
 
@@ -22,6 +22,19 @@ import {
  * The sort directions allowed for each sortable field, keyed by field.
  */
 export type SortDirectionsByField = ReadonlyMap<string, ReadonlySet<SortDirection>>;
+
+interface ResolvedSortOption extends SortState {
+  label?: string;
+  name?: string;
+  description?: string;
+  showDirection: boolean;
+}
+
+export interface AllowedSorts {
+  readonly options: ReadonlyArray<ResolvedSortOption>;
+  readonly isAllowed: (sort: SortState) => boolean;
+  readonly defaultSort: SortState;
+}
 
 /**
  * Builds the `field:direction` key that identifies a sort.
@@ -41,43 +54,45 @@ export const parseSortKey = (key: string): SortState | undefined => {
   return { field, direction };
 };
 
-const toFieldSorts = (fields: SortField[]): SortState[] =>
-  fields.flatMap((sortField) =>
-    getSortFieldDirections(sortField).map((direction) => ({ field: sortField.field, direction }))
-  );
+const resolveSortOptions = (sorting: SortingConfig | undefined): ResolvedSortOption[] => {
+  if (!sorting?.fields && sorting?.options) {
+    return sorting.options.map((option) => ({ ...option, showDirection: true }));
+  }
 
-/**
- * Gets the `(field, direction)` pairs a sorting configuration allows.
- *
- * @param sorting - The sorting configuration.
- * @returns The allowed sorts.
- */
-export const getAllowedSorts = (sorting: ContentListFeatures['sorting']): SortState[] => {
-  if (sorting === false) {
-    return [];
-  }
-  if (isSortingConfig(sorting)) {
-    if (sorting.fields) {
-      return toFieldSorts(sorting.fields);
-    }
-    if (sorting.options) {
-      return sorting.options.map(({ field, direction }) => ({ field, direction }));
-    }
-  }
-  return toFieldSorts(DEFAULT_SORT_FIELDS);
+  const fields = sorting?.fields ?? DEFAULT_SORT_FIELDS;
+  return fields.flatMap((sortField) => {
+    const { field, name, ascLabel, descLabel, description } = sortField;
+    const directions = getSortFieldDirections(sortField);
+    const showDirection = directions.length > 1;
+    return directions.map((direction) => ({
+      field,
+      direction,
+      name,
+      label: direction === 'asc' ? ascLabel : descLabel,
+      description,
+      showDirection,
+    }));
+  });
 };
 
-/**
- * Gets the configured initial sort, or the default when none is configured.
- *
- * @param sorting - The sorting configuration.
- * @returns The initial sort.
- */
-export const getInitialSort = (sorting: ContentListFeatures['sorting']): SortState => {
-  if (isSortingConfig(sorting) && sorting.initialSort) {
-    return sorting.initialSort;
+/** Resolves the list's sort options, allowed directions, and configured default. */
+export const resolveAllowedSorts = (sorting: ContentListFeatures['sorting']): AllowedSorts => {
+  const config = isSortingConfig(sorting) ? sorting : undefined;
+  const options = sorting === false ? [] : resolveSortOptions(config);
+  const directionsByField = toSortDirectionsByField(options);
+  const isAllowed = (sort: SortState) => isAllowedSort(directionsByField, sort);
+  const initialSort = config?.initialSort ?? DEFAULT_INITIAL_SORT;
+  let defaultSort = initialSort;
+
+  if (!isAllowed(initialSort)) {
+    if (config?.initialSort && process.env.NODE_ENV !== 'production') {
+      globalThis.console.warn('[ContentList] Ignoring an unregistered initialSort', initialSort);
+    }
+    const { field, direction } = options[0] ?? DEFAULT_INITIAL_SORT;
+    defaultSort = { field, direction };
   }
-  return DEFAULT_INITIAL_SORT;
+
+  return { options, isAllowed, defaultSort };
 };
 
 /**

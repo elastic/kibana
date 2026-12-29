@@ -9,7 +9,7 @@ import React from 'react';
 import * as reactTestingLibrary from '@testing-library/react';
 import { waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
   type AppContextTestRender,
@@ -1282,8 +1282,8 @@ describe('Response actions history', () => {
                           command === 'get-file'
                             ? 'ra_get-file_error_not-found'
                             : command === 'scan'
-                            ? 'ra_scan_error_invalid-input'
-                            : 'non_existing_code_for_test',
+                              ? 'ra_scan_error_invalid-input'
+                              : 'non_existing_code_for_test',
                       },
                     },
                   } as Pick<ActionDetails, 'outputs'>)
@@ -1446,8 +1446,8 @@ describe('Response actions history', () => {
                       command === 'get-file'
                         ? 'ra_get-file_error_not-found'
                         : command === 'scan'
-                        ? 'ra_scan_error_invalid-input'
-                        : 'non_existing_code_for_test',
+                          ? 'ra_scan_error_invalid-input'
+                          : 'non_existing_code_for_test',
                     content: undefined,
                   },
                 },
@@ -1458,8 +1458,8 @@ describe('Response actions history', () => {
                       command === 'get-file'
                         ? 'ra_get-file_error_invalid-input'
                         : command === 'scan'
-                        ? 'ra_scan_error_invalid-input'
-                        : 'non_existing_code_for_test',
+                          ? 'ra_scan_error_invalid-input'
+                          : 'non_existing_code_for_test',
                     content: undefined,
                   },
                 },

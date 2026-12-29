@@ -18,11 +18,18 @@ import type { GetProvisioningCallbackAvailabilityResponse } from '../../../../co
 
 import {
   PROVISIONING_CALLBACK_POLL_INTERVAL_MS,
+  PROVISIONING_CALLBACK_POLL_TIMEOUT_MS,
   PROVISIONING_CALLBACK_RECEIVING_GRACE_MS,
   useProvisioningCallback,
 } from './use_provisioning_callback';
 
 jest.mock('../../../hooks/use_request/provisioning_callback');
+jest.mock('../../../hooks', () => ({ useStartServices: jest.fn() }));
+
+const mockReportEvent = jest.fn();
+const { useStartServices: mockedUseStartServices } = jest.requireMock('../../../hooks') as {
+  useStartServices: jest.Mock;
+};
 
 const mockedAvailabilityQuery = jest.mocked(useGetProvisioningCallbackAvailabilityQuery);
 const mockedCreate = jest.mocked(sendCreateProvisioningCallback);
@@ -70,6 +77,7 @@ describe('useProvisioningCallback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers().setSystemTime(NOW);
+    mockedUseStartServices.mockReturnValue({ analytics: { reportEvent: mockReportEvent } });
     setAvailability({ available: true, kibana_url: 'https://kb.example.com' });
     mockedCreate.mockResolvedValue({
       data: { item: pendingItem(), token: 'tok-1' },
@@ -87,7 +95,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('is available when enabled and the server can be called back at its public URL', () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     expect(result.current.available).toBe(true);
     expect(result.current.isChecking).toBe(false);
@@ -95,7 +105,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('is not available when disabled, and does not ask the server', () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: false }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: false, provider: 'aws' })
+    );
 
     expect(result.current.available).toBe(false);
     expect(result.current.isChecking).toBe(false);
@@ -104,7 +116,9 @@ describe('useProvisioningCallback', () => {
 
   it('is checking, not available, until the server has answered', () => {
     setAvailability(undefined);
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     expect(result.current.available).toBe(false);
     expect(result.current.isChecking).toBe(true);
@@ -117,14 +131,30 @@ describe('useProvisioningCallback', () => {
       kibana_url: 'https://kb.example.com',
       reason: NOT_HTTPS_REASON,
     });
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     expect(result.current.available).toBe(false);
     expect(result.current.unavailableReason).toBe(NOT_HTTPS_REASON);
   });
 
+  it('start() creates the record for the provider the hook was given, not always AWS', async () => {
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'azure' })
+    );
+
+    await act(async () => {
+      await result.current.start({});
+    });
+
+    expect(mockedCreate).toHaveBeenCalledWith(expect.objectContaining({ provider: 'azure' }));
+  });
+
   it('start() creates a record with the identity details and returns the stack params', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     let params: Record<string, string> | undefined;
     await act(async () => {
@@ -152,8 +182,32 @@ describe('useProvisioningCallback', () => {
     expect(result.current.status).toBe('pending');
   });
 
+  it('start() names the identity a stack update belongs to on the record', async () => {
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
+    await act(async () => {
+      await result.current.start({
+        cloudConnectorId: 'cc-1',
+        iacKey: 'sha256:new',
+        iacBlueprintId: 'federated-identity',
+        iacBlueprintVersion: '1.1.0',
+      });
+    });
+
+    expect(mockedCreate).toHaveBeenCalledWith({
+      provider: 'aws',
+      cloud_connector_id: 'cc-1',
+      iac_key: 'sha256:new',
+      iac_blueprint_id: 'federated-identity',
+      iac_blueprint_version: '1.1.0',
+    });
+  });
+
   it('leaves out a blank name and unset details', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({ connectorName: '   ' });
     });
@@ -162,7 +216,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('reports receiving while the server applies the report, then received', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({});
     });
@@ -196,7 +252,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('polls while pending and exposes the created connector once received', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({});
     });
@@ -233,7 +291,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('stops polling as error when the record is gone', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({});
     });
@@ -246,7 +306,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('keeps polling through a transient error', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({});
     });
@@ -260,7 +322,9 @@ describe('useProvisioningCallback', () => {
 
   describe('at the deadline', () => {
     const startAndPassDeadline = async () => {
-      const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+      const { result } = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws' })
+      );
       await act(async () => {
         await result.current.start({});
       });
@@ -360,6 +424,110 @@ describe('useProvisioningCallback', () => {
       expect(mockedDelete).toHaveBeenCalledTimes(2);
     });
 
+    describe('with the record left live (retireAtDeadline false)', () => {
+      const startUnretired = async () => {
+        const { result } = renderHook(() =>
+          useProvisioningCallback({ enabled: true, provider: 'aws', retireAtDeadline: false })
+        );
+        await act(async () => {
+          await result.current.start({ cloudConnectorId: 'cc-1' });
+        });
+        return result;
+      };
+
+      it('stops polling at the deadline as unwatched, without retiring the record', async () => {
+        const result = await startUnretired();
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+
+        expect(result.current.status).toBe('unwatched');
+        expect(mockedDelete).not.toHaveBeenCalled();
+        // The browser's wait is over, even though the record is not.
+        expect(mockReportEvent).toHaveBeenCalledWith(
+          'iac_provisioner_callback_wait_ended',
+          expect.objectContaining({ callbackId: 'cb-1', outcome: 'unwatched' })
+        );
+        // Nothing is polled any more; the server applies a late report on its own.
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+      });
+
+      it('ignores a poll answer that lands after it stopped watching', async () => {
+        let answerPoll: (value: unknown) => void = () => {};
+        mockedGet.mockReturnValueOnce(new Promise((resolve) => (answerPoll = resolve)) as any);
+        const result = await startUnretired();
+        // A poll is in flight when the deadline passes.
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        expect(result.current.status).toBe('unwatched');
+
+        // Its answer must not bring the wait, and the host's lock, back.
+        await act(async () => {
+          answerPoll({ data: { item: pendingItem('cb-1', { status: 'receiving' }) }, error: null });
+        });
+
+        expect(result.current.status).toBe('unwatched');
+      });
+
+      it('still ends as expired when the record itself expires first', async () => {
+        // One poll before the browser's own deadline, whatever that deadline is.
+        const expiresAt =
+          NOW.getTime() +
+          PROVISIONING_CALLBACK_POLL_TIMEOUT_MS -
+          PROVISIONING_CALLBACK_POLL_INTERVAL_MS;
+        mockedCreate.mockResolvedValue({
+          data: {
+            item: pendingItem('cb-1', { expires_at: new Date(expiresAt).toISOString() }),
+            token: 'tok-1',
+          },
+          error: null,
+        } as any);
+        const result = await startUnretired();
+
+        jest.setSystemTime(expiresAt + 1);
+        await poll();
+
+        expect(result.current.status).toBe('expired');
+        expect(mockedDelete).toHaveBeenCalledWith('cb-1');
+      });
+
+      it('cancel() still retires an unwatched record', async () => {
+        const result = await startUnretired();
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        expect(result.current.status).toBe('unwatched');
+
+        await act(async () => {
+          await result.current.cancel();
+        });
+
+        expect(mockedDelete).toHaveBeenCalledWith('cb-1');
+        expect(result.current.status).toBe('idle');
+      });
+
+      it('a later start() retires the unwatched record', async () => {
+        const result = await startUnretired();
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        mockedCreate.mockResolvedValue({
+          data: { item: pendingItem('cb-2'), token: 'tok-2' },
+          error: null,
+        } as any);
+
+        await act(async () => {
+          await result.current.start({ cloudConnectorId: 'cc-1' });
+        });
+
+        expect(mockedDelete).toHaveBeenCalledWith('cb-1');
+        expect(result.current.status).toBe('pending');
+      });
+    });
+
     it('leaves a newer launch alone when its cancel settles after that launch', async () => {
       let resolveDelete: (value: unknown) => void = () => {};
       mockedDelete.mockReturnValue(new Promise((resolve) => (resolveDelete = resolve)) as any);
@@ -448,7 +616,9 @@ describe('useProvisioningCallback', () => {
         error: null,
       } as any);
     mockedGet.mockResolvedValue({ data: { item: pendingItem('cb-2') }, error: null } as any);
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     await act(async () => {
       await result.current.start({});
@@ -473,7 +643,9 @@ describe('useProvisioningCallback', () => {
       available: false,
       reason: 'Kibana has no public URL: server.publicBaseUrl is not set.',
     });
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     let params: Record<string, string> | undefined;
     await act(async () => {
@@ -490,7 +662,9 @@ describe('useProvisioningCallback', () => {
       data: null,
       error: { statusCode: 412, message: NOT_HTTPS_REASON },
     } as any);
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     await act(async () => {
       await expect(result.current.start({})).rejects.toThrow(NOT_HTTPS_REASON);
@@ -501,7 +675,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('returns undefined when disabled', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: false }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: false, provider: 'aws' })
+    );
     let params: Record<string, string> | undefined;
     await act(async () => {
       params = await result.current.start({});
@@ -512,7 +688,9 @@ describe('useProvisioningCallback', () => {
 
   it('rejects and stays idle when the record cannot be created, so no console opens', async () => {
     mockedCreate.mockResolvedValue({ data: null, error: { message: 'boom' } } as any);
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await expect(result.current.start({})).rejects.toThrow('boom');
     });
@@ -521,7 +699,9 @@ describe('useProvisioningCallback', () => {
   });
 
   it('a new start() leaves a previous received status behind even when no record is created', async () => {
-    const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({});
     });
@@ -548,7 +728,9 @@ describe('useProvisioningCallback', () => {
 
   describe('cancel()', () => {
     const startAndCancel = async () => {
-      const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+      const { result } = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws' })
+      );
       await act(async () => {
         await result.current.start({});
       });
@@ -626,7 +808,9 @@ describe('useProvisioningCallback', () => {
         },
         error: null,
       } as any);
-      const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+      const { result } = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws' })
+      );
       await act(async () => {
         await result.current.start({});
       });
@@ -658,7 +842,9 @@ describe('useProvisioningCallback', () => {
         },
         error: null,
       } as any);
-      const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+      const { result } = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws' })
+      );
       await act(async () => {
         await result.current.start({});
       });
@@ -698,7 +884,9 @@ describe('useProvisioningCallback', () => {
     });
 
     it('does nothing without a record to wait on', async () => {
-      const { result } = renderHook(() => useProvisioningCallback({ enabled: true }));
+      const { result } = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws' })
+      );
 
       let outcome: string | undefined;
       await act(async () => {
@@ -713,7 +901,9 @@ describe('useProvisioningCallback', () => {
   it('does not poll for a record whose creation finished after unmount', async () => {
     let resolveCreate: (value: unknown) => void = () => {};
     mockedCreate.mockReturnValue(new Promise((resolve) => (resolveCreate = resolve)) as any);
-    const { result, unmount } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result, unmount } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
 
     let params: Record<string, string> | undefined;
     const started = act(async () => {
@@ -731,8 +921,189 @@ describe('useProvisioningCallback', () => {
     expect(mockedGet).not.toHaveBeenCalled();
   });
 
+  describe('counting how the wait ended', () => {
+    const WAIT_ENDED = 'iac_provisioner_callback_wait_ended';
+    const received = () =>
+      mockedGet.mockResolvedValue({
+        data: {
+          item: pendingItem('cb-1', {
+            status: 'received',
+            ...RECEIVED_VALUES,
+            cloud_connector_id: 'cc-1',
+          }),
+        },
+        error: null,
+      } as any);
+    const start = async (surface?: 'onboarding' | 'package_policy_editor') => {
+      const rendered = renderHook(() =>
+        useProvisioningCallback({ enabled: true, provider: 'aws', surface })
+      );
+      await act(async () => {
+        await rendered.result.current.start({});
+      });
+      return rendered;
+    };
+
+    it('names the surface the launch came from on the record', async () => {
+      await start('package_policy_editor');
+
+      expect(mockedCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'aws', surface: 'package_policy_editor' })
+      );
+    });
+
+    it('leaves the surface out of the record when none was given', async () => {
+      await start();
+
+      expect(mockedCreate).toHaveBeenCalledWith(
+        expect.not.objectContaining({ surface: expect.anything() })
+      );
+    });
+
+    it('counts a received wait with how long it took and how often it asked', async () => {
+      const { result } = await start('onboarding');
+      await poll();
+      received();
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(WAIT_ENDED, {
+        callbackId: 'cb-1',
+        provider: 'aws',
+        surface: 'onboarding',
+        outcome: 'received',
+        waitMs: 2 * PROVISIONING_CALLBACK_POLL_INTERVAL_MS,
+        pollCount: 2,
+      });
+      // The wait ended once; a cancel afterwards has nothing to count.
+      await act(async () => {
+        await result.current.cancel();
+      });
+      expect(mockReportEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts a wait that ran past the deadline as expired', async () => {
+      await start();
+      jest.setSystemTime(new Date('2026-10-13T12:00:01.000Z'));
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(WAIT_ENDED, {
+        callbackId: 'cb-1',
+        provider: 'aws',
+        outcome: 'expired',
+        waitMs: expect.any(Number),
+        pollCount: 0,
+      });
+    });
+
+    it('measures the wait by the browser clock, whatever the server said the record was created at', async () => {
+      // A server clock five minutes ahead of the browser's must not show up in the wait.
+      mockedCreate.mockResolvedValue({
+        data: {
+          item: pendingItem('cb-1', { created_at: '2026-10-13T10:05:00.000Z' }),
+          token: 'k1',
+        },
+        error: null,
+      } as any);
+      await start();
+      await poll();
+      received();
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ waitMs: 2 * PROVISIONING_CALLBACK_POLL_INTERVAL_MS })
+      );
+    });
+
+    it('counts a record that vanished as not_found', async () => {
+      await start();
+      mockedGet.mockResolvedValue({ data: null, error: { statusCode: 404 } } as any);
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'not_found', pollCount: 1 })
+      );
+    });
+
+    it('counts a cancel by why the form asked for it', async () => {
+      for (const [reason, outcome] of [
+        [undefined, 'cancelled_by_user'],
+        ['template_error', 'cancelled_template_error'],
+        ['manual_create', 'cancelled_for_manual_create'],
+      ] as const) {
+        mockReportEvent.mockClear();
+        const { result } = await start();
+        await act(async () => {
+          await result.current.cancel(reason);
+        });
+        expect(mockReportEvent).toHaveBeenCalledWith(
+          WAIT_ENDED,
+          expect.objectContaining({ outcome })
+        );
+      }
+    });
+
+    it('counts a cancel that found the stack had reported as received', async () => {
+      mockedDelete.mockResolvedValue({
+        data: {
+          item: pendingItem('cb-1', {
+            status: 'received',
+            ...RECEIVED_VALUES,
+            cloud_connector_id: 'cc-1',
+          }),
+        },
+        error: null,
+      } as any);
+      const { result } = await start();
+      await act(async () => {
+        await result.current.cancel();
+      });
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'received' })
+      );
+    });
+
+    it('counts a record a later Launch replaced as superseded', async () => {
+      mockedCreate
+        .mockResolvedValueOnce({
+          data: { item: pendingItem('cb-1'), token: 'k1' },
+          error: null,
+        } as any)
+        .mockResolvedValueOnce({
+          data: { item: pendingItem('cb-2'), token: 'k2' },
+          error: null,
+        } as any);
+      const { result } = await start();
+      await act(async () => {
+        await result.current.start({});
+      });
+
+      expect(mockReportEvent).toHaveBeenCalledTimes(1);
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'superseded' })
+      );
+    });
+
+    it('counts a wait the form left behind as unmounted', async () => {
+      const { unmount } = await start();
+      await poll();
+      unmount();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ outcome: 'unmounted', pollCount: 1 })
+      );
+    });
+  });
+
   it('stops polling on unmount', async () => {
-    const { result, unmount } = renderHook(() => useProvisioningCallback({ enabled: true }));
+    const { result, unmount } = renderHook(() =>
+      useProvisioningCallback({ enabled: true, provider: 'aws' })
+    );
     await act(async () => {
       await result.current.start({});
     });

@@ -6,17 +6,26 @@
  */
 
 import type { FC, MouseEvent } from 'react';
+import type { CoreStart } from '@kbn/core/public';
 import type {
   DatastreamFlyoutProps,
   IndexManagementLocatorParams,
   IndexManagementPluginStart,
 } from '@kbn/index-management-shared-types';
+import type { CloudSetup } from '@kbn/cloud-plugin/public';
 import type { ManagementSetup } from '@kbn/management-plugin/public';
 import type { LocatorPublic, SharePluginStart } from '@kbn/share-plugin/public';
 
 export interface SearchBoostSetupDependencies {
   management: ManagementSetup;
+  cloud?: CloudSetup;
 }
+
+/** The core services the page requests with and reports results through. */
+export type SearchBoostServices = Pick<
+  CoreStart,
+  'http' | 'notifications' | 'overlays' | 'rendering' | 'uiSettings'
+>;
 
 export interface SearchBoostStartDependencies {
   indexManagement: IndexManagementPluginStart;

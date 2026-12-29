@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { IacCallbackLaunchSurface } from '../../telemetry/iac_provisioner_events';
+import type { CloudProvider } from '../models/cloud_connector';
 import type {
   CloudConnectorCallback,
   CloudConnectorCallbackIdentity,
@@ -24,7 +26,14 @@ export interface GetProvisioningCallbackAvailabilityResponse {
 
 export interface CreateProvisioningCallbackRequest {
   body: CloudConnectorCallbackIdentity & {
-    provider: 'aws';
+    provider: CloudProvider;
+    /** Telemetry only: the UI surface the launch came from. */
+    surface?: IacCallbackLaunchSurface;
+    /**
+     * For a stack update: the cloud connector whose stack is being updated. The report then
+     * records the template details on that connector instead of creating one.
+     */
+    cloud_connector_id?: string;
   };
 }
 

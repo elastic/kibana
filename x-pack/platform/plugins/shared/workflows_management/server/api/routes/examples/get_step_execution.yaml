@@ -31,7 +31,7 @@ responses:
             description: >-
               Example response for a Human-In-The-Loop `wait_for_input`
               step. Once a responder submits via any client (Kibana
-              Inbox UI, Slack, Agent Builder, raw API/MCP), the
+              UI, Slack, Agent Builder, raw API/MCP), the
               `hitl` envelope is populated synchronously — before
               Task Manager runs the resume — so every reader can
               detect the "responded but not yet resumed" state from

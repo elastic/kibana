@@ -13,6 +13,11 @@ export const MAX_TIME_COMPLETE_INSTALL = 30 * 60 * 1000; // 30 minutes
 export const MAX_REINSTALL_RETRIES = 3;
 
 export const FLEET_SYSTEM_PACKAGE = 'system';
+/**
+ * Package installed instead of `system` for host monitoring on agent policies whose data output
+ * is OTLP, as `system` only has Beats inputs.
+ */
+export const FLEET_HOSTMETRICS_OTEL_PACKAGE = 'hostmetrics_input_otel';
 export const FLEET_ELASTIC_AGENT_PACKAGE = 'elastic_agent';
 export const FLEET_SERVER_PACKAGE = 'fleet_server';
 export const FLEET_ENDPOINT_PACKAGE = 'endpoint';

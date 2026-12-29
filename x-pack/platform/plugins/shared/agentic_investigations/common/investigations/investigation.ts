@@ -9,6 +9,7 @@ import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import type { ProposalConfidence, ProposalImpact, ProposalStatus } from '@kbn/proposals-common';
 import type { InvestigationEvidence } from '../evidence/evidence';
 import type { Hypothesis } from '../hypotheses/hypotheses';
+import { assigneeIdSchema } from '../assignments/assignment';
 import { INVESTIGATION_SUBJECT_TYPES, MAX_SUBJECT_ID_LENGTH } from '../subjects/constants';
 import type {
   AlertSubjectSnapshot,
@@ -72,10 +73,12 @@ export const investigationFiltersSchema = lazySchema(() =>
     in_progress: z
       .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
       .optional(),
+    /** User profile uids; matches investigations assigned to any of them. `none` matches unassigned ones. */
+    assignee: multiValued(assigneeIdSchema),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
-    /** Impacted entity id or name, matched exactly. */
-    entity: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
+    /** Impacted entity ids or names, matched exactly; matches investigations impacting any of them. */
+    entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     created_after: isoDateTime({ offset: true }).optional(),
@@ -125,7 +128,7 @@ export interface InvestigationSubjectResponse {
   id: string;
   summary?: string;
   trigger_type?: InvestigationSubjectTriggerType;
-  /** What the subject triggered the investigation through, shown as "via <label>". */
+  /** What the subject triggered the investigation through (e.g. an automation); UI marks Trigger (automated). */
   via?: SubjectVia;
   snapshot?: AlertSubjectSnapshot;
   slack?: SlackThreadSubject;
@@ -185,8 +188,8 @@ export interface InvestigationSummary {
   agent_id: string;
   metadata: InvestigationMetadata;
   /**
-   * A worker is still running for it: it is open, no proposal awaits a decision, and one of its
-   * `workflow_execution_ids` is not in a terminal status.
+   * A worker is still running for it: it is open, and one of its `workflow_execution_ids` is not in
+   * a terminal status, and neither it nor a run below it in its sub-workflow chain waits for input.
    */
   in_progress: boolean;
   subjects: InvestigationSubjectResponse[];

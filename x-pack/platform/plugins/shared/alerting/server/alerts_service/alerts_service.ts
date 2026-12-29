@@ -10,7 +10,12 @@ import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { Observable } from 'rxjs';
 import { filter, firstValueFrom } from 'rxjs';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import { alertFieldMap, ecsFieldMap, legacyAlertFieldMap } from '@kbn/alerts-as-data-utils';
+import {
+  DataViewFieldCache,
+  alertFieldMap,
+  ecsFieldMap,
+  legacyAlertFieldMap,
+} from '@kbn/alerts-as-data-utils';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import {
   ALERT_MUTED,
@@ -18,6 +23,7 @@ import {
   ALERT_RULE_UUID,
   ALERT_STATUS,
   ALERT_STATUS_ACTIVE,
+  SPACE_IDS,
 } from '@kbn/rule-data-utils';
 import {
   DEFAULT_ALERTS_ILM_POLICY_NAME,
@@ -159,7 +165,7 @@ interface IAlertsService {
     LegacyState extends AlertInstanceState,
     LegacyContext extends AlertInstanceContext,
     ActionGroupIds extends string,
-    RecoveryActionGroupId extends string
+    RecoveryActionGroupId extends string,
   >(
     opts: CreateAlertsClientParams
   ): Promise<IAlertsClient<
@@ -196,6 +202,8 @@ export class AlertsService implements IAlertsService {
   // Rules whose orphaned alert documents were already untracked by this Kibana process. Kept
   // in memory on purpose: the cleanup is temporary and repeating it after a restart is harmless.
   private readonly rulesWithoutOrphanedAlerts = new Set<string>();
+  // Shared by every alerts client, so the field types of an alert index are not looked up again for each rule run.
+  private readonly dataViewFieldCache = new DataViewFieldCache();
 
   constructor(private readonly options: AlertsServiceParams) {
     this.initialized = false;
@@ -227,7 +235,7 @@ export class AlertsService implements IAlertsService {
     LegacyState extends AlertInstanceState,
     LegacyContext extends AlertInstanceContext,
     ActionGroupIds extends string,
-    RecoveryActionGroupId extends string
+    RecoveryActionGroupId extends string,
   >(
     opts: CreateAlertsClientParams
   ): Promise<IAlertsClient<
@@ -320,6 +328,7 @@ export class AlertsService implements IAlertsService {
       dataStreamAdapter: this.dataStreamAdapter,
       isServerless: this.isServerless,
       rulesWithoutOrphanedAlerts: this.rulesWithoutOrphanedAlerts,
+      dataViewFieldCache: this.dataViewFieldCache,
     });
   }
 
@@ -619,11 +628,13 @@ export class AlertsService implements IAlertsService {
     muted,
     targets,
     indices,
+    spaceId,
     logger,
   }: {
     muted: boolean;
     targets: MuteInstances;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     if (!indices || indices.length === 0) {
@@ -650,6 +661,7 @@ export class AlertsService implements IAlertsService {
     const query: QueryDslQueryContainer = {
       bool: {
         must: [{ term: { [ALERT_STATUS]: ALERT_STATUS_ACTIVE } }],
+        filter: [{ term: { [SPACE_IDS]: spaceId } }],
         should: shouldClauses,
         minimum_should_match: 1,
       },
@@ -683,17 +695,20 @@ export class AlertsService implements IAlertsService {
     ruleId,
     alertInstanceId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     alertInstanceId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: true,
       targets: [{ ruleId, alertInstanceIds: [alertInstanceId] }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -702,17 +717,20 @@ export class AlertsService implements IAlertsService {
     ruleId,
     alertInstanceId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     alertInstanceId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: false,
       targets: [{ ruleId, alertInstanceIds: [alertInstanceId] }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -720,16 +738,19 @@ export class AlertsService implements IAlertsService {
   public async muteAllAlerts({
     ruleId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: true,
       targets: [{ ruleId }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -737,16 +758,19 @@ export class AlertsService implements IAlertsService {
   public async unmuteAllAlerts({
     ruleId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: false,
       targets: [{ ruleId }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -754,16 +778,19 @@ export class AlertsService implements IAlertsService {
   public async muteAlertInstances({
     targets,
     indices,
+    spaceId,
     logger,
   }: {
     targets: MuteInstances;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: true,
       targets,
       indices,
+      spaceId,
       logger,
     });
   }
@@ -771,16 +798,19 @@ export class AlertsService implements IAlertsService {
   public async unmuteAlertInstances({
     targets,
     indices,
+    spaceId,
     logger,
   }: {
     targets: MuteInstances;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: false,
       targets,
       indices,
+      spaceId,
       logger,
     });
   }

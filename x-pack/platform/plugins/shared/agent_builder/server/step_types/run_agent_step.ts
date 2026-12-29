@@ -185,7 +185,7 @@ const completeWithPromptTemplate = async ({
   const completionTokens = response.tokens?.completion ?? 0;
 
   return {
-    message: schema ? JSON.stringify(structuredOutput) : response.content ?? '',
+    message: schema ? JSON.stringify(structuredOutput) : (response.content ?? ''),
     structuredOutput,
     elapsedMs: Date.now() - startedAt,
     usage: {
@@ -343,8 +343,11 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           'product-solution': productSolution,
           'product-feature': productFeature,
           'max-step-size': maxStepSize,
-          'reasoning-level': reasoningLevel,
+          'reasoning-level': reasoningLevelRaw,
         } = context.config;
+        // A templated level renders as an empty string when its value is unset: no level, as for
+        // `connector-id`, rather than an effort the model rejects.
+        const reasoningLevel = reasoningLevelRaw || undefined;
         // Workflows only validate the config schema's shape, which drops its refinements.
         if (ephemeral && createConversation) {
           throw new Error(EPHEMERAL_WITH_CREATE_CONVERSATION_MESSAGE);

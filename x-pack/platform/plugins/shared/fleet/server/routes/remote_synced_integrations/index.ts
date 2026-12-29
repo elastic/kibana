@@ -29,6 +29,7 @@ export const registerRoutes = (router: FleetAuthzRouter, isServerless?: boolean)
   router.versioned
     .get({
       path: REMOTE_SYNCED_INTEGRATIONS_API_ROUTES.STATUS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -75,6 +76,7 @@ export const registerRoutes = (router: FleetAuthzRouter, isServerless?: boolean)
   router.versioned
     .get({
       path: REMOTE_SYNCED_INTEGRATIONS_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [

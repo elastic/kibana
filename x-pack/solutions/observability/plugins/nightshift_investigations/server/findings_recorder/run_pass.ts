@@ -10,6 +10,7 @@ import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { getEventActorDisplayName, type ConversationRoundStep } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { MessageRole, type Message, type ToolCall } from '@kbn/inference-common';
 import type { ActionCatalogEntry, ProposalDecision, ProposalStatus } from '@kbn/proposals-common';
 import {
@@ -97,6 +98,7 @@ export interface RecorderProposals {
 export interface FindingsPassDeps {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   getAgenticInvestigations: () => AgenticInvestigationsPluginStart | undefined;
@@ -633,6 +635,7 @@ const runTrackedFindingsPass = async (
       roundConnectorId: connectorId,
       agentBuilder,
       inference: deps.getInference(),
+      searchInferenceEndpoints: deps.getSearchInferenceEndpoints?.(),
       savedObjects: deps.getSavedObjects(),
       uiSettings: deps.getUiSettings(),
       telemetryMetadata: createInvestigationUsageTelemetry(conversationId),
@@ -652,10 +655,10 @@ const runTrackedFindingsPass = async (
     }
     // Only the final pass proposes, so only it is shown what is already proposed.
     const existingProposals = final
-      ? (await deps
+      ? ((await deps
           .getProposals?.()
           ?.list({ request, conversationId })
-          .catch(() => [])) ?? []
+          .catch(() => [])) ?? [])
       : [];
     const { byHandle, notice: proposalsNotice } = buildProposalsContext(
       existingProposals,
@@ -668,7 +671,7 @@ const runTrackedFindingsPass = async (
     ];
     // Only the final pass proposes, so only it is told which workflows a proposal can run.
     actions = final
-      ? (await deps
+      ? ((await deps
           .getProposals?.()
           ?.listActions({ request })
           .catch((error) => {
@@ -678,7 +681,7 @@ const runTrackedFindingsPass = async (
               }`
             );
             return [];
-          })) ?? []
+          })) ?? [])
       : [];
 
     // The final pass can read the investigation's workspace. The round's long tool results are
@@ -921,7 +924,9 @@ const runTrackedFindingsPass = async (
   // Read again here, not before the model call: a user may change it while the model is answering.
   const severityChosenByUser =
     severityNotices(await readConversation(agentBuilder, request, conversationId)).length > 0;
-  const verdict = final ? record?.verdict ?? answer?.slice(0, MAX_METADATA_TEXT_LENGTH) : undefined;
+  const verdict = final
+    ? (record?.verdict ?? answer?.slice(0, MAX_METADATA_TEXT_LENGTH))
+    : undefined;
   // A write replaces the hypothesis and entity lists, so what is stored is read first to keep the
   // evidence of what the pass lists again without any.
   const stored = record
@@ -936,9 +941,9 @@ const runTrackedFindingsPass = async (
           ...(record?.summary
             ? { summary: record.summary }
             : // A final pass without a record replaces an early live summary with the answer.
-            final && answer
-            ? { summary: answer.slice(0, FALLBACK_SUMMARY_CHARS) }
-            : {}),
+              final && answer
+              ? { summary: answer.slice(0, FALLBACK_SUMMARY_CHARS) }
+              : {}),
           ...(final && record?.severity && !severityChosenByUser
             ? { severity: record.severity }
             : {}),

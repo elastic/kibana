@@ -71,6 +71,7 @@ export interface McpToolFormData extends BaseToolFormData, ToolConfirmationFormD
   type: ToolType.mcp;
   connectorId: string;
   mcpToolName: string;
+  includeMetadata: boolean;
 }
 
 export type ToolFormData =

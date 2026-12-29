@@ -12,22 +12,30 @@ import {
   EVENT_RAGE_CLICK,
 } from '../../../../common/otel_data';
 import { formatDurationMs } from '../../../utils/format_duration';
-import type {
-  SessionPageLoad,
-  SessionPageVisit,
-  SessionRequest,
-  SessionTimelineEvent,
+import {
+  SESSION_ACTIVITY_KINDS,
+  type SessionActivityKind,
+  type SessionPageLoad,
+  type SessionPageVisit,
+  type SessionRequest,
+  type SessionTimelineEvent,
 } from '../../../../common/sessions';
 
 /** What the journey can be filtered to. */
-export const ACTIVITY_KINDS = ['request', 'click', 'error', 'frustration', 'web_vital'] as const;
-export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export const ACTIVITY_KINDS = SESSION_ACTIVITY_KINDS;
+export type ActivityKind = SessionActivityKind;
 
 export interface ActivityFilters {
   kinds: ReadonlySet<ActivityKind>;
   /** Matched, case-insensitively, against URLs, selectors, names and messages. */
   search: string;
 }
+
+/** Every kind of activity, with no search: nothing hidden. */
+export const ALL_ACTIVITY_FILTERS: ActivityFilters = {
+  kinds: new Set(ACTIVITY_KINDS),
+  search: '',
+};
 
 /**
  * Rows a page shows before "Show all": the page scrolls as a whole, so a busy page stays compact
@@ -48,6 +56,39 @@ export type ActivityRow =
       requests: SessionRequest[];
     }
   | { type: 'event'; key: string; startMs: number; endMs: number; event: SessionTimelineEvent };
+
+/** The issues a page's badges lead to: a failed request, an error, a frustration signal. */
+export type IssueKind = 'failed' | 'error' | 'frustration';
+
+/** Where an issue is among the rows of a page: its row, and for a run of repeated requests, which. */
+export interface IssueTarget {
+  key: string;
+  /** The position of the row, which tells whether it is past the rows shown at first. */
+  index: number;
+  /** The request of a repeated run that failed. */
+  innerIndex?: number;
+}
+
+/**
+ * The rows with an issue of a kind, in time order: one for each failed request, error or
+ * frustration signal, so a badge can lead to each of them in turn.
+ */
+export const findIssueTargets = (rows: ActivityRow[], kind: IssueKind): IssueTarget[] =>
+  rows.flatMap((row, index): IssueTarget[] => {
+    const { key } = row;
+    if (row.type === 'event') {
+      return row.event.kind === kind ? [{ key, index }] : [];
+    }
+    if (kind !== 'failed') {
+      return [];
+    }
+    if (row.type === 'request') {
+      return row.request.failed ? [{ key, index }] : [];
+    }
+    return row.requests.flatMap((request, innerIndex) =>
+      request.failed ? [{ key, index, innerIndex }] : []
+    );
+  });
 
 export interface LoadMilestone {
   id: 'first_byte' | 'dom_content_loaded' | 'load';

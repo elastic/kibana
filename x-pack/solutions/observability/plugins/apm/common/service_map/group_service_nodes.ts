@@ -21,7 +21,7 @@ import { isServiceNodeData } from './types';
 import { formatServiceGroupName } from './format_service_group_name';
 import { getServiceGroupAriaLabel, getServiceGroupBoxAriaLabel } from './service_group_labels';
 import { createEdgeMarker, getEdgeId } from './utils';
-import { DEFAULT_EDGE_STYLE } from './constants';
+import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
 
 export interface GroupServiceNodesResult {
   nodes: ServiceMapNode[];
@@ -92,7 +92,7 @@ export function groupServiceNodes(
     if (openGroupIds?.has(group.id)) {
       // A parent must come before its children in the node list
       groupNodes.push(
-        createServiceGroupBoxNode(group, memberNodes),
+        createServiceGroupBoxNode(group, memberNodes, strategySource),
         // `extent` keeps a dragged member inside its box
         ...memberNodes.map((member) => ({
           ...member,
@@ -108,7 +108,7 @@ export function groupServiceNodes(
       return;
     }
 
-    const groupNode = createServiceGroupNode(group, memberNodes);
+    const groupNode = createServiceGroupNode(group, memberNodes, strategySource);
     groupNodes.push(groupNode);
 
     for (const member of memberNodes) {
@@ -138,16 +138,22 @@ export function groupServiceNodes(
 
 function createServiceGroupBoxNode(
   group: ServiceMapGroup,
-  memberNodes: ServiceMapNode[]
+  memberNodes: ServiceMapNode[],
+  groupingSource: ServiceGroupingSource
 ): ServiceMapNode {
   const label = formatServiceGroupName(group);
   return {
     id: group.id,
     type: 'serviceGroupBox',
     position: { x: 0, y: 0 },
-    // The box covers a large area: dragging on it should pan the map, not move the group. Its
-    // members can still be dragged, inside it.
-    draggable: false,
+    // The box covers a large area: dragging on it should pan the map, so only its drag handle
+    // moves the group, and the rest of the box lets the pointer through (the nodes of React Flow
+    // take it unless their style says otherwise). The members can be dragged inside the box.
+    dragHandle: `.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`,
+    style: { pointerEvents: 'none' },
+    // React Flow moves a selected node that can be dragged with the arrow keys, which the map uses to
+    // move between nodes. The box is only focused, never selected: it closes with its button or keys.
+    selectable: false,
     // The name of the element that takes the focus, as React Flow only sets it from here.
     ariaLabel: getServiceGroupBoxAriaLabel({ groupName: label, memberCount: memberNodes.length }),
     data: {
@@ -156,6 +162,7 @@ function createServiceGroupBoxNode(
       isService: false,
       isServiceGroupBox: true,
       groupKind: group.kind,
+      groupingSource,
       memberServiceIds: memberNodes.map((node) => node.data.id),
       memberCount: memberNodes.length,
     },
@@ -164,7 +171,8 @@ function createServiceGroupBoxNode(
 
 function createServiceGroupNode(
   group: ServiceMapGroup,
-  memberNodes: ServiceMapNode[]
+  memberNodes: ServiceMapNode[],
+  groupingSource: ServiceGroupingSource
 ): ServiceMapNode {
   const members = memberNodes.map((node) => node.data as ServiceNodeData);
   const label = formatServiceGroupName(group);
@@ -181,6 +189,7 @@ function createServiceGroupNode(
       isService: false,
       isServiceGroup: true,
       groupKind: group.kind,
+      groupingSource,
       memberServiceIds: members.map((m) => m.id),
       memberCount: members.length,
       ...rollupMemberFields(members),

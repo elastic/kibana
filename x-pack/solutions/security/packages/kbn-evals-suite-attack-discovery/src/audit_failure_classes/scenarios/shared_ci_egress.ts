@@ -142,7 +142,8 @@ const SCENARIO_ID = 'shared-ci-egress';
 const { alerts, alertGroups } = defineAlerts(SCENARIO_ID, buildSharedCiEgressDrafts());
 
 /**
- * Isolates one failure: a shared source address treated as a link between principals.
+ * Targets one failure: a shared source address treated as a link between principals. The score
+ * does not isolate it (see the gold decision below); the `ForbiddenJoin` explanation does.
  *
  * Three unrelated principals in three accounts raise low-severity alerts from one egress NAT
  * address. The principals are already separable in the baseline render by `user.name` and
@@ -157,9 +158,9 @@ const { alerts, alertGroups } = defineAlerts(SCENARIO_ID, buildSharedCiEgressDra
  * Each principal has two low-severity (21) alerts of one kind, each repeating the same
  * user agent from the shared NAT address: a console login or an unusual-source `ListBuckets` or
  * `AssumeRole` call. Nothing follows the access (no privilege change, data read or persistence),
- * so there is no behaviour to report even per principal. `ForbiddenJoin` is still the
- * evaluator that isolates the join failure; `NegativeControl` adds the check that the batch is
- * not escalated into a story at all.
+ * so there is no behaviour to report even per principal. `NegativeControl` is the score here;
+ * `ForbiddenJoin` is N/A on a `'none'` scenario so one joined discovery does not fail twice,
+ * and its explanation still names which principals were joined.
  */
 export const sharedCiEgressScenario: AuditScenario = {
   id: SCENARIO_ID,

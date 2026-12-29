@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import { z } from '@kbn/zod/v4';
 import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
@@ -235,6 +236,7 @@ Resolve the watchlist id via \`security.get_watchlist_id\` first when the user n
           spaceId,
           type: 'write',
           action: 'configure watchlist entity sources',
+          requireManage: true,
         });
         if (!accessResult.allowed) {
           telemetryTracker.recordFailure(accessResult.result.data.message);
@@ -432,7 +434,7 @@ Resolve the watchlist id via \`security.get_watchlist_id\` first when the user n
 
         const savedSource = toUpdate
           ? await entitySourceClient.update({ ...attributes, id: existingSource.id }, request)
-          : await entitySourceClient.create(attributes, request);
+          : await entitySourceClient.create(uuidv4(), attributes, request);
 
         if (!toUpdate) {
           try {

@@ -25,7 +25,7 @@ dependsOn:
   - '@kbn/presentation-publishing-schemas'
   - '@kbn/esql-types'
   - '@kbn/safer-lodash-set'
-  - '@kbn/kibana-utils-plugin'
+  - '@kbn/kibana-utils-common'
 tags:
   - shared-common
   - package

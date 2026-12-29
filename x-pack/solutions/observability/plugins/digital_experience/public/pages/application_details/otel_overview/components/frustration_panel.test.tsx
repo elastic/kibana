@@ -65,11 +65,13 @@ const sessionsHref = (query: SessionsListUrlQuery) => {
 
 const renderPanel = ({
   frustration = FRUSTRATION,
+  sessionFrustration,
   elements = ELEMENTS,
   pages = PAGES,
   isLoading = false,
 }: {
   frustration?: typeof FRUSTRATION;
+  sessionFrustration?: typeof FRUSTRATION;
   elements?: FrustratedElement[];
   pages?: FrustratedPage[];
   isLoading?: boolean;
@@ -77,6 +79,7 @@ const renderPanel = ({
   return render(
     <FrustrationPanel
       frustration={frustration}
+      sessionFrustration={sessionFrustration}
       frustratedElements={elements}
       frustratedPages={pages}
       isLoading={isLoading}
@@ -106,6 +109,36 @@ describe('FrustrationPanel', () => {
     renderPanel({ frustration: { ...FRUSTRATION, total: 1, sessions: 1 } });
 
     expect(screen.getByText('1 signal in 1 session')).toBeInTheDocument();
+  });
+
+  it('shows the session totals by kind without inventing elements, pages or drilldowns', () => {
+    renderPanel({
+      frustration: NO_FRUSTRATION,
+      sessionFrustration: FRUSTRATION,
+      elements: [],
+      pages: [],
+    });
+
+    expect(screen.getByText(/Session summaries: 21 signals in 20 sessions/)).toHaveTextContent(
+      '10 rage, 7 dead, 4 error'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
+      'No frustration signals in the available events.'
+    );
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewFrustrationDocsLink')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText('Open sessions')).not.toBeInTheDocument();
+  });
+
+  it('bases element and page shares only on the available events', () => {
+    renderPanel({ frustration: { ...FRUSTRATION, total: 100 }, sessionFrustration: FRUSTRATION });
+
+    expect(screen.getByText(/Session summaries: 21 signals/)).toHaveTextContent(/available events/);
+    expect(screen.getByRole('list')).toHaveTextContent('14 · 14%');
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFrustrationPagesTab'));
+    expect(screen.getByRole('list')).toHaveTextContent('16 · 16%');
   });
 
   it('links the dashboard from the header', () => {
@@ -145,11 +178,15 @@ describe('FrustrationPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('has no dashboard link without signals', () => {
+  it('keeps the dashboard link without signals, as the dashboard ignores the Overview filters', () => {
     renderPanel({ frustration: NO_FRUSTRATION, elements: [], pages: [] });
 
+    expect(screen.getByTestId('digitalExperienceOverviewFrustrationDashboardLink')).toHaveAttribute(
+      'href',
+      '/frustration-dashboard'
+    );
     expect(
-      screen.queryByTestId('digitalExperienceOverviewFrustrationDashboardLink')
+      screen.queryByTestId('digitalExperienceOverviewFrustrationTabs')
     ).not.toBeInTheDocument();
   });
 
@@ -228,7 +265,7 @@ describe('FrustrationPanel', () => {
     renderPanel({ elements: [] });
 
     expect(screen.getByTestId('digitalExperienceOverviewFrustrationNoRows')).toHaveTextContent(
-      'browser.css_selector'
+      'None of the signals name the element clicked (browser.css_selector).'
     );
     expect(screen.getByText('21 signals in 20 sessions')).toBeInTheDocument();
 
@@ -278,30 +315,34 @@ describe('FrustrationPanel', () => {
     expect(screen.getByText(/followed by an uncaught JavaScript error/)).toBeInTheDocument();
   });
 
-  it('shows the empty state with the docs link without signals', () => {
-    renderPanel({ frustration: NO_FRUSTRATION, elements: [], pages: [] });
+  it.each([undefined, NO_FRUSTRATION])(
+    'keeps setup guidance with %j session signals',
+    (sessionFrustration) => {
+      renderPanel({ frustration: NO_FRUSTRATION, sessionFrustration, elements: [], pages: [] });
 
-    expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
-      'No frustration signals. Rage, dead and error clicks need EDOT Browser with frustration detection.'
-    );
-    expect(screen.getByTestId('digitalExperienceOverviewFrustrationDocsLink')).toHaveAttribute(
-      'href',
-      EDOT_BROWSER_DOCS_URL
-    );
-    expect(
-      screen.queryByTestId('digitalExperienceOverviewFrustrationElementsTab')
-    ).not.toBeInTheDocument();
-  });
+      expect(screen.queryByText(/Session summaries:/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
+        'No frustration signals. Rage, dead and error clicks need EDOT Browser with frustration detection.'
+      );
+      expect(screen.getByTestId('digitalExperienceOverviewFrustrationDocsLink')).toHaveAttribute(
+        'href',
+        EDOT_BROWSER_DOCS_URL
+      );
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewFrustrationElementsTab')
+      ).not.toBeInTheDocument();
+    }
+  );
 
   describe('pagination', () => {
-    const manyElements = Array.from(
-      { length: 7 },
-      (_, index): FrustratedElement => ({ ...ELEMENTS[0], cssSelector: `#button-${index}` })
-    );
-    const manyPages = Array.from(
-      { length: 6 },
-      (_, index): FrustratedPage => ({ ...PAGES[0], page: `/page-${index}` })
-    );
+    const manyElements = Array.from({ length: 7 }, (_, index): FrustratedElement => ({
+      ...ELEMENTS[0],
+      cssSelector: `#button-${index}`,
+    }));
+    const manyPages = Array.from({ length: 6 }, (_, index): FrustratedPage => ({
+      ...PAGES[0],
+      page: `/page-${index}`,
+    }));
     const rows = () =>
       within(screen.getByTestId('digitalExperienceOverviewFrustration'))
         .getAllByRole('listitem')

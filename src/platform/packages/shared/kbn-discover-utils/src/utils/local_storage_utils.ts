@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { ResizableLayoutProps } from '@kbn/resizable-layout';
 
 export const CHART_HIDDEN_KEY = 'chartHidden';

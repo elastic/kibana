@@ -199,7 +199,7 @@ describe('policy details: ', () => {
       });
     });
 
-    describe('when the user edits linux settings through the legacy (non per-OS) policyConfig action', () => {
+    describe('when linux settings change through the userChangedPolicyConfig action', () => {
       const Platinum = licenseMock.createLicense({
         license: { type: 'platinum', mode: 'platinum' },
       });
@@ -210,7 +210,7 @@ describe('policy details: ', () => {
 
       // `policyConfig`'s `linux` section (selectors/policy_settings_selectors.ts) has no
       // `ransomware` key in its object literal at all -- Linux ransomware is only editable
-      // through the per-OS form. Because the key is genuinely absent (not set to `undefined`),
+      // through the policy form. Because the key is genuinely absent (not set to `undefined`),
       // the reducer's `{ ...currentOsPolicy, ...newSettings }` merge leaves the existing
       // `linux.ransomware` branch untouched. If the selector ever added an unconditional
       // `ransomware: linux.ransomware`, an absent branch would become an explicit `undefined`

@@ -21,6 +21,7 @@ import {
   isIndexNotFoundError,
   isResultWindowTooLargeError,
 } from './es_error_helpers';
+import { getExecutionStarter, toPublicEffectiveIdentity } from './get_execution_starter';
 
 /** Filter aggregation: at least one non-empty `runName` in the full query, not just this page. */
 export const NAMED_EXECUTION_AGGREGATION = 'namedExecutions';
@@ -48,6 +49,7 @@ export const WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES = [
   'spaceId',
   'stepId',
   'status',
+  'cancellationReason',
   'error',
   'isTestRun',
   'startedAt',
@@ -57,6 +59,7 @@ export const WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES = [
   'runName',
   'triggeredBy',
   'executedBy',
+  'executedByUser.name',
   'effectiveIdentity',
   'createdBy',
   'concurrencyGroupKey',
@@ -165,12 +168,15 @@ function transformToWorkflowExecutionListModel(
   includeNamedExecution: boolean
 ): WorkflowExecutionListDto {
   const total =
-    typeof response.hits.total === 'number' ? response.hits.total : response.hits.total?.value ?? 0;
+    typeof response.hits.total === 'number'
+      ? response.hits.total
+      : (response.hits.total?.value ?? 0);
 
   const results = response.hits.hits.reduce<WorkflowExecutionListDto['results']>((acc, hit) => {
     const source = hit._source;
     const id = hit._id;
     if (id != null && source != null) {
+      const executedBy = getExecutionStarter(source);
       acc.push({
         spaceId: source.spaceId,
         id,
@@ -180,6 +186,7 @@ function transformToWorkflowExecutionListModel(
         managedVersion: source.managedVersion,
         stepId: source.stepId,
         status: source.status,
+        cancellationReason: source.cancellationReason,
         error: source.error || null,
         isTestRun: source.isTestRun ?? false,
         startedAt: source.startedAt,
@@ -190,8 +197,11 @@ function transformToWorkflowExecutionListModel(
         workflowName: source.workflowDefinition?.name,
         tags: source.workflowDefinition?.tags,
         triggeredBy: source.triggeredBy,
-        effectiveIdentity: source.effectiveIdentity,
-        executedBy: source.executedBy ?? source.createdBy,
+        effectiveIdentity: toPublicEffectiveIdentity(source.effectiveIdentity),
+        executedBy,
+        ...(executedBy && source.executedByUser?.name
+          ? { executedByName: source.executedByUser.name }
+          : {}),
         concurrencyGroupKey: source.concurrencyGroupKey,
         ...pickWorkflowDocumentVersion(source),
       });
@@ -204,7 +214,7 @@ function transformToWorkflowExecutionListModel(
     results.length >= size && lastHit?.sort != null ? [...lastHit.sort] : undefined;
 
   const hasNamedExecution = includeNamedExecution
-    ? readHasNamedExecution(response) ?? false
+    ? (readHasNamedExecution(response) ?? false)
     : undefined;
 
   return {

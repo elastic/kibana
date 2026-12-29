@@ -150,8 +150,11 @@ export function SamlAuthProvider({ getService }: FtrProviderContext) {
       return this.getM2MApiCookieCredentialsWithRoleScope(CUSTOM_ROLE, options);
     },
 
-    async getEmail(role: string) {
-      return sessionManager.getEmail(role);
+    async getEmail(
+      role: string,
+      options?: Pick<GetCookieOptions, 'organizationRoles' | 'projectRoles'>
+    ) {
+      return sessionManager.getEmail(role, options);
     },
 
     async getUserData(role: string) {

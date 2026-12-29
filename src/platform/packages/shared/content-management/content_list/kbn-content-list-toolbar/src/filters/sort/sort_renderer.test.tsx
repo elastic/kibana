@@ -18,12 +18,10 @@ import {
 import type { Query } from '@elastic/eui';
 import { SortRenderer } from './sort_renderer';
 
-const mockFindItems = jest.fn(
-  async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-    items: [],
-    total: 0,
-  })
-);
+const mockFindItems = jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+  items: [],
+  total: 0,
+}));
 
 const createWrapper =
   (options?: {
@@ -37,10 +35,10 @@ const createWrapper =
     const sorting = sortFields
       ? { fields: sortFields, initialSort }
       : sortOptions
-      ? { options: sortOptions, initialSort }
-      : initialSort
-      ? { initialSort }
-      : undefined;
+        ? { options: sortOptions, initialSort }
+        : initialSort
+          ? { initialSort }
+          : undefined;
 
     return (
       <ContentListProvider
@@ -181,8 +179,8 @@ describe('SortRenderer', () => {
 
       fireEvent.click(screen.getByTestId('contentListSortRenderer'));
 
-      expect(screen.getByText('Draft → Active')).toBeInTheDocument();
-      expect(screen.getByText('Active → Draft')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Draft → Active' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Active → Draft' })).toBeInTheDocument();
     });
 
     it('uses date labels for date-like fields when labels are not provided', () => {
@@ -338,8 +336,8 @@ describe('SortRenderer', () => {
 
       fireEvent.click(screen.getByTestId('contentListSortRenderer'));
 
-      expect(screen.getByText('Newest first')).toBeInTheDocument();
-      expect(screen.getByText('Oldest first')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Newest first' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Oldest first' })).toBeInTheDocument();
     });
   });
 

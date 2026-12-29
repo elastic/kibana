@@ -54,7 +54,11 @@ const okScope: ResolvedHuntScope = {
 };
 
 const model = { connector: { id: 'gpt' } } as unknown as ScopedModel;
-const mitreDataClient = { list: jest.fn() } as unknown as MitreAttackDataClient;
+const mitreDataClient = {
+  list: jest.fn(),
+  getById: jest.fn(),
+  getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+} as unknown as MitreAttackDataClient;
 const tier2Result: HuntBehaviorResult = {
   status: 'no_behaviors_found',
   has_hit: false,
@@ -86,7 +90,7 @@ const makeDeps = ({
         getInference: () => inference,
         getSearchInferenceEndpoints: () => undefined,
         mitreDataClient,
-      } as unknown as ReturnType<RouteDependencies['getHuntServices']>),
+      }) as unknown as ReturnType<RouteDependencies['getHuntServices']>,
   } as unknown as RouteDependencies);
 
   const uiSettingsClient = { get: jest.fn().mockResolvedValue(true) };
@@ -370,6 +374,31 @@ describe('registerHuntBehaviorRoute', () => {
       expect.anything(),
       mitreDataClient
     );
+  });
+
+  it('answers with the result alone, never the rows held beside it for the match check', async () => {
+    const heldRow = ['synthetic-row-id', 'logs-endpoint-default', 'synthetic-held-row-message'];
+    huntBehaviorMock.mockResolvedValue({
+      ...tier2Result,
+      unlinkedMatchRows: new Map([
+        [
+          'T1059',
+          {
+            esql: 'FROM logs-* | WHERE message == "synthetic-held-query"',
+            columns: [{ name: '_id' }, { name: '_index' }, { name: 'message' }],
+            requiredRows: [heldRow],
+            rowHits: [{ id: 'synthetic-row-id', index: 'logs-endpoint-default' }],
+          },
+        ],
+      ]),
+    });
+    const { handler, context } = makeDeps();
+    const response = httpServerMock.createResponseFactory();
+
+    await handler(context, requestFor(), response);
+    const [[{ body } = { body: undefined }]] = response.ok.mock.calls;
+
+    expect(body).toEqual(tier2Result);
   });
 
   it('logs and returns a generic 500 when extraction throws', async () => {

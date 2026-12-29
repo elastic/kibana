@@ -9,10 +9,9 @@
 
 import type { LogMeta } from '@kbn/logging';
 import type { WorkerLoggingConfig } from '@kbn/core-threads-server-internal';
-import type { BlockStatsSnapshot } from './block_stats';
 import type { ProfileSummary } from './profile_summary';
 
-/** Startup is noisier than steady state, so blocks are counted per phase. */
+/** Startup is noisier than steady state, so thresholds are set per phase. */
 export type Phase = 'starting' | 'running';
 
 /**
@@ -24,6 +23,10 @@ export type Phase = 'starting' | 'running';
 export type AdmissionOutcome = 'admitted' | 'same_frame' | 'hour_limit';
 
 export interface WatchdogProfilingData {
+  /**
+   * Initial `startAfter` per phase. The main thread writes the current values to shared slots, and
+   * the worker reads those slots, so changes apply without a restart.
+   */
   startAfterMs: Readonly<Record<Phase, number>>;
   maxDurationMs: Readonly<Record<Phase, number>>;
   cooldownMs: Readonly<Record<Phase, number>>;
@@ -38,7 +41,6 @@ export interface WatchdogProfilingData {
 export interface WatchdogWorkerData {
   shared: SharedArrayBuffer;
   thresholdsMs: Readonly<Record<Phase, number>>;
-  statsIntervalMs: number;
   logging: WorkerLoggingConfig;
   profiling: WatchdogProfilingData;
 }
@@ -49,9 +51,12 @@ export interface BlockLogMeta extends LogMeta {
       blockedMs: number;
       startedAt: string;
       phase: Phase;
-      suppressedBlocks: number;
       /** True when the block was still ongoing at log time; `blockedMs` is its length so far. */
       ongoing: boolean;
+      /** What was running during the block, when its execution context was sampled. */
+      contexts?: BlockContexts;
+      /** How that sampling went, once a sample was requested. */
+      contextSampling?: BlockContextSampling;
     };
   };
 }
@@ -61,6 +66,10 @@ export type CaptureStopReason = 'block_ended' | 'max_duration';
 
 /** Whether a capture was admitted for file output, or why no file was attempted. */
 export type ProfileFileOutcome = AdmissionOutcome | 'no_directory' | 'empty';
+
+export interface FramesLogMeta extends LogMeta {
+  kibana: { event_loop_watchdog: { frames: { phase: Phase; blockedMs: number } } };
+}
 
 export interface ProfileLogMeta extends LogMeta {
   kibana: {
@@ -101,63 +110,50 @@ export interface ProfileLogMeta extends LogMeta {
   };
 }
 
-/** Profiling counts and times for a stats period. */
-export interface ProfilingStats {
-  /**
-   * Blocks that ended at or past `startAfter`, whether profiling was on or not. With profiling on,
-   * more of these than captures means some long blocks weren't profiled. A capture is counted when
-   * its profile arrives, which can be before or after its block ends, so a block's `pastStartAfter`
-   * count and its capture's `profiled` or `emptyTooLate` count can be on different stats lines.
-   */
-  pastStartAfter: number;
-  /** Captures with at least one busy (non-idle) sample within the block. */
-  profiled: number;
-  /**
-   * Captures with no busy (non-idle) samples within the block, usually because the block ended
-   * while the profiler was starting.
-   */
-  emptyTooLate: number;
-  /** Captures that failed to start, stop, or to summarise. */
-  captureFailed: number;
-  /** Blocks past `startAfter` that ended without a capture because of the cooldown. */
-  skippedCooldown: number;
-  /**
-   * Time captures were running in the period, from each request until its profile was summarised
-   * and, if admitted, its file write finished. Event loop utilization (ELU) rises while the
-   * profiler samples; the write runs in the worker, so this can be longer than that rise.
-   */
-  profilingActiveMs: number;
-  /** Largest `stopHeartbeatGapMs` of the captures that ended in the period. */
-  maxStopHeartbeatGapMs: number;
-  /** Profile file outcomes. Captures without samples or without a directory aren't counted. */
-  files: FileCounts;
+/**
+ * The execution context of code found running during a block: the `type`, `name` and `id` of a
+ * `KibanaExecutionContext`. The contexts nested in it are left out.
+ */
+export interface BlockExecutionContext {
+  readonly type?: string;
+  readonly name?: string;
+  readonly id?: string;
 }
 
-/** Profile file outcomes, combined across both phases. */
-export interface FileCounts {
-  /** Files written in full, counted when the write finishes. */
-  written: number;
-  /** Captures refused as duplicates within the same clock hour. */
-  sameFrame: number;
-  /** Captures refused as exceeding the per-hour limit. */
-  hourLimit: number;
-  /** Admitted captures whose write failed, counted when the write fails. */
-  writeFailed: number;
+/** How often an execution context was found running during a block. */
+export interface BlockContextSamples {
+  readonly context: BlockExecutionContext;
+  /** Number of samples that found this context running. */
+  readonly samples: number;
 }
 
-export interface StatsLogMeta extends LogMeta {
-  kibana: {
-    event_loop_watchdog: {
-      stats: BlockStatsSnapshot & {
-        /** The worker's own heap, so its memory use is visible. */
-        heapUsed: number;
-        /** Worker log lines lost since the last stats log line that was written. */
-        droppedLogLines: number;
-        profiling: ProfilingStats & {
-          /** Where profile files are written, while profiling is on; capture lines only give the file name. */
-          diagnosticDir?: string;
-        };
-      };
-    };
-  };
+/** What the main thread was running during a block, from samples taken while it lasted. */
+export interface BlockContexts {
+  /** Number of samples taken during the block. */
+  readonly samples: number;
+  /** Samples that found code running outside any execution context. */
+  readonly withoutContext: number;
+  /** The execution contexts found running, most samples first. Only the most sampled are kept. */
+  readonly top: readonly BlockContextSamples[];
+}
+
+/** How sampling a block's execution context went, for the block's log line. */
+export interface BlockContextSampling {
+  /**
+   * Samples requested. More of these than `answered` means some weren't answered while the block
+   * lasted, as when the main thread is inside one long native call.
+   */
+  requested: number;
+  /** Samples answered while the block was still ongoing. */
+  answered: number;
+  /**
+   * Time from requesting each of the `answered` samples until its answer, summed, in milliseconds.
+   * A sample waits for the main thread to reach a point where V8 can interrupt it, then runs the
+   * reader there; a block's first sample also opens the inspector session.
+   */
+  answerMs: number;
+  /** Largest such time for a single sample, in milliseconds. */
+  maxAnswerMs: number;
+  /** True when sampling the block failed; such a block isn't sampled further. */
+  failed: boolean;
 }

@@ -29,6 +29,12 @@ export const WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID = 'workflows:ui:showExecutor:
 export const WORKFLOWS_UI_SHOW_MANAGED_WORKFLOWS_SETTING_ID = 'workflows:ui:showManagedWorkflows';
 
 /**
+ * Global kill switch for workflow forms. Every form request reads it, so turning it off takes
+ * every form offline without a restart. Registered only with `workflowsManagement.forms.enabled`.
+ */
+export const WORKFLOWS_FORMS_ENABLED_SETTING_ID = 'workflows:forms:enabled';
+
+/**
  * Feature flag ID for enabling / disabling the workflow execution stats bar UI
  */
 export const WORKFLOW_EXECUTION_STATS_BAR_SETTING_ID = 'workflows:executionStatsBar:enabled';

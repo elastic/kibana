@@ -121,7 +121,6 @@ export const seedChronicBackground = async ({
       'kibana.space_ids': [spaceId],
       query: {
         esql: `FROM ${streamName}, ${streamName}.* | WHERE body.text : "${config.phrase}"`,
-        query_type: 'match',
         severity_score: 60,
         rule_backed: true,
         rule_id: ruleUuid,

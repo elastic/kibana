@@ -185,6 +185,33 @@ describe('SandboxSessionImpl', () => {
     expect(session.isReset).toBe(false);
     expect(logger.warn).toHaveBeenCalledTimes(1); // only A's reset logged
   });
+
+  it('marks the session reset, bumps generation, and notifies onFinish when finish() succeeds', async () => {
+    const onFinish = jest.fn();
+    const finishable = new SandboxSessionImpl('space__conv-2', apiClient, logger, onFinish);
+    const finishSpy = jest.spyOn(apiClient, 'finishSession').mockResolvedValueOnce({
+      value: { released: true },
+      rpc: { ...rpc, method: 'sandbox.SandboxService/FinishSession' },
+    });
+    runCommand.mockResolvedValueOnce(okResponse);
+    await finishable.runCommand({ command: 'true' });
+    expect(finishable.isReset).toBe(false);
+
+    // Start an in-flight call before finish() completes; its late resolution must not clear isReset.
+    const inFlight = defer<typeof okResponse>();
+    runCommand.mockReturnValueOnce(inFlight.promise);
+    const pendingCall = finishable.runCommand({ command: 'sleep 1' });
+
+    const finishRes = await finishable.finish('eval');
+    expect(finishRes.value).toEqual({ released: true });
+    expect(finishSpy).toHaveBeenCalledWith('space__conv-2', 'eval');
+    expect(finishable.isReset).toBe(true);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+
+    inFlight.resolve(okResponse);
+    await pendingCall;
+    expect(finishable.isReset).toBe(true);
+  });
 });
 
 describe('SandboxApiClient', () => {

@@ -7,6 +7,7 @@
 
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import type { SignificantEventsPublicSetupDependencies } from './types';
+import { registerSignificantEventsStepDefinitions } from './workflows/steps';
 import { registerSignificantEventsWorkflowTriggers } from './workflows/triggers';
 import type { SignificantEventsRepositoryClient } from './api';
 import { createSignificantEventsRepositoryClient } from './api';
@@ -17,14 +18,11 @@ export interface SignificantEventsPublicPluginStart {
   significantEventsRepositoryClient: SignificantEventsRepositoryClient;
 }
 
-export class SignificantEventsPublicPlugin
-  implements
-    Plugin<
-      SignificantEventsPublicPluginSetup,
-      SignificantEventsPublicPluginStart,
-      SignificantEventsPublicSetupDependencies
-    >
-{
+export class SignificantEventsPublicPlugin implements Plugin<
+  SignificantEventsPublicPluginSetup,
+  SignificantEventsPublicPluginStart,
+  SignificantEventsPublicSetupDependencies
+> {
   constructor(_ctx: PluginInitializerContext) {}
 
   setup(
@@ -32,12 +30,7 @@ export class SignificantEventsPublicPlugin
     plugins: SignificantEventsPublicSetupDependencies
   ): SignificantEventsPublicPluginSetup {
     registerSignificantEventsWorkflowTriggers(plugins.workflowsExtensions);
-    plugins.workflowsExtensions?.registerStepDefinition(() =>
-      import('./workflows/steps/resolve_written_detections').then(
-        ({ resolveWrittenDetectionsPublicStepDefinition }) =>
-          resolveWrittenDetectionsPublicStepDefinition
-      )
-    );
+    registerSignificantEventsStepDefinitions(plugins.workflowsExtensions);
     return {};
   }
 

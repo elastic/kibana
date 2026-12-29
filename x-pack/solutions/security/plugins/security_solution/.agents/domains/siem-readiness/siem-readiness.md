@@ -131,7 +131,7 @@ Any `event.category` value not in this table is **uncategorized** and excluded f
 
 ## Documentation
 
-- `x-pack/solutions/security/packages/siem-readiness/CLAUDE.md` — in-repo architecture guide: data flow diagram, layer responsibilities, category mapping table, threshold definitions, "enrich, don't multiply" principle, when to add a dimension vs. extend an existing one
+- `x-pack/solutions/security/packages/siem-readiness/AGENTS.md`: in-repo architecture guide: data flow diagram, layer responsibilities, category mapping table, threshold definitions, "enrich, don't multiply" principle, when to add a dimension vs. extend an existing one
 - GitHub issue #265839: https://github.com/elastic/kibana/issues/265839 — M2 architecture review: agent skill design options (internal APIs vs ES|QL vs snapshot index), rationale for current approach, open questions for M3
 
 ## Who to contact

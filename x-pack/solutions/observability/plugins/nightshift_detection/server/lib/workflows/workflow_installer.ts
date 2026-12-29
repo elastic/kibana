@@ -14,6 +14,11 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getErrorMessage } from '../errors/get_error_message';
 import { getStatusCode } from '../errors/get_status_code';
+import {
+  getEnableWorkflowFailedMessage,
+  getInstallWorkflowFailedMessage,
+  getWorkflowNotBoundMessage,
+} from '../error_messages';
 import { DETECTION_ENGINE_WORKFLOW_OWNER } from './constants';
 import { DETECTION_WORKFLOW_IDS } from './workflow_registry';
 
@@ -127,9 +132,8 @@ export class WorkflowInstaller {
     } catch (error) {
       // Keep the status of the workflows plugin: a 403 or 400 is not fixed by calling again.
       const statusCode = getStatusCode(error) ?? 500;
-      const retry = statusCode >= 500 ? ' Call _enable again to retry.' : '';
       throw new EngineHttpError(
-        `Installing workflow [${workflowId}] failed: ${getErrorMessage(error)}.${retry}`,
+        getInstallWorkflowFailedMessage({ workflowId, reason: getErrorMessage(error), statusCode }),
         statusCode
       );
     }
@@ -157,9 +161,8 @@ export class WorkflowInstaller {
       return !wasEnabled;
     } catch (error) {
       const statusCode = getStatusCode(error) ?? 500;
-      const retry = statusCode >= 500 ? ' Call _enable again to retry.' : '';
       throw new EngineHttpError(
-        `Turning on workflow [${workflowId}] failed: ${getErrorMessage(error)}.${retry}`,
+        getEnableWorkflowFailedMessage({ workflowId, reason: getErrorMessage(error), statusCode }),
         statusCode
       );
     }
@@ -203,7 +206,7 @@ export class WorkflowInstaller {
 
     if (document?.definition?.settings?.run_as !== serviceAccountId) {
       throw new EngineHttpError(
-        `Setting up space [${spaceId}] did not bind [${workflowId}] to [${serviceAccountId}]. Call _enable again to retry.`,
+        getWorkflowNotBoundMessage({ spaceId, workflowId, serviceAccountId }),
         500
       );
     }

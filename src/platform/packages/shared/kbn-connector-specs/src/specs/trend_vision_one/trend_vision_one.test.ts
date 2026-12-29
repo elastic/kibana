@@ -72,12 +72,12 @@ const READ_TOOLS = [
 ];
 
 describe('TrendAI Vision One connector definition', () => {
-  it('ships Agent Builder only, on the enterprise license', () => {
+  it('ships to Agent Builder and Workflows, on the enterprise license', () => {
     expect(TrendVisionOne.metadata).toMatchObject({
       id: '.trend_vision_one',
       displayName: 'TrendAI Vision One',
       minimumLicense: 'enterprise',
-      supportedFeatureIds: ['agentBuilder'],
+      supportedFeatureIds: ['workflows', 'agentBuilder'],
       isTechnicalPreview: true,
     });
     expect(TrendVisionOne.test?.enabled).toBe(true);
@@ -207,16 +207,16 @@ describe('TrendAI Vision One agent skill', () => {
     expect([...named].sort()).toEqual(tools);
   });
 
-  it('marks exactly the actions agents cannot use as API only on the docs page', () => {
+  it('marks exactly the actions agents cannot use as not exposed to agents on the docs page', () => {
     const docs = fs.readFileSync(
       join(REPO_ROOT, 'docs/reference/connectors-kibana/trend-vision-one-action-type.md'),
       'utf8'
     );
-    expect(docs).toContain('currently available in **Agent Builder** only');
+    expect(docs).toContain('You can use this connector in **Agent Builder** and **Workflows**');
     expect(docs).toContain('Agents can only read');
     expect(docs).not.toMatch(/asks you to confirm/i);
     for (const [name, action] of Object.entries(TrendVisionOne.actions)) {
-      const marked = docs.includes(`\n\`${name}\` _(API only)_\n`);
+      const marked = docs.includes(`\n\`${name}\` _(Not exposed to agents)_\n`);
       const listed = marked || docs.includes(`\n\`${name}\`\n`);
       expect({ name, listed }).toEqual({ name, listed: true });
       expect({ name, marked }).toEqual({ name, marked: action.isTool === false });

@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { typesFixture as types } from '../../__fixtures__/types';
 import { EntityInventoryFilterControls } from './entity_inventory_filter_controls';
 
@@ -123,6 +124,20 @@ describe('EntityInventoryFilterControls', () => {
     });
   });
 
+  it('reports a selection cut to the values a filter can hold, as a long link may carry more', () => {
+    const values = Array.from({ length: MAX_FILTER_VALUES + 20 }, (_, index) => `v${index}`);
+
+    const { onSelectionChange } = renderControls({
+      selection: { category: 'hosts', attributes: { 'os.type': values } },
+    });
+
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      category: 'hosts',
+      type: undefined,
+      attributes: { 'os.type': values.slice(0, MAX_FILTER_VALUES) },
+    });
+  });
+
   it('reports the selected values of an attribute filter', async () => {
     const { onSelectionChange } = renderControls({
       selection: { category: 'hosts', attributes: {} },
@@ -169,10 +184,10 @@ describe('EntityInventoryFilterControls', () => {
     expect(onSelectionChange).toHaveBeenCalledWith({ attributes: {} });
   });
 
-  it('shows an error instead of the filters when the types could not be loaded', () => {
+  it('shows no filters and no error of its own when the types could not be loaded', () => {
     renderControls({ typeDefinitions: [], error: new Error('failed') });
 
-    expect(screen.getByText('The filters could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('The filters could not be loaded')).not.toBeInTheDocument();
     expect(screen.queryByTestId(CATEGORY_FILTER)).not.toBeInTheDocument();
   });
 

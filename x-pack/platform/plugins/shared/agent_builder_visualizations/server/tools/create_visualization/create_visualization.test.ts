@@ -37,7 +37,7 @@ const createLogger = (): Logger =>
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
 interface MockAttachments {
   getAttachmentRecord: jest.Mock;
@@ -433,6 +433,47 @@ describe('createVisualizationTool handler', () => {
     expect(data.attachment_id).toBe('existing');
     expect(data.version).toBe(2);
     expect(data.time_range).toBeUndefined();
+  });
+
+  it("keeps a copied panel's settings when its time range changes", async () => {
+    const attachments = createAttachments();
+    attachments.getAttachmentRecord.mockReturnValue({
+      id: 'copy',
+      type: VISUALIZATION_ATTACHMENT_TYPE,
+      current_version: 1,
+      versions: [
+        {
+          version: 1,
+          data: {
+            renderer: 'lens',
+            query: 'old query',
+            visualization: { type: 'xy' },
+            esql: 'FROM old',
+            time_range: { from: 'now-1h', to: 'now' },
+            panel_settings: { hide_title: true, time_range: { from: 'now-1h', to: 'now' } },
+          },
+        },
+      ],
+    });
+
+    await runHandler(
+      {
+        query: 'last week',
+        target: attachmentTarget('copy'),
+        time_range: { from: 'now-7d', to: 'now' },
+      },
+      { attachments }
+    );
+
+    expect(attachments.update).toHaveBeenCalledWith(
+      'copy',
+      expect.objectContaining({
+        data: expect.objectContaining({
+          time_range: { from: 'now-7d', to: 'now' },
+          panel_settings: { hide_title: true, time_range: { from: 'now-1h', to: 'now' } },
+        }),
+      })
+    );
   });
 
   it('treats an attachment with no renderer as Lens when updating', async () => {
@@ -938,6 +979,30 @@ describe('createVisualizationTool handler', () => {
       });
 
       expect(mockBuildCustomContent).toHaveBeenCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-7d', to: 'now' } })
+      );
+    });
+
+    it('builds an update over the stored time range when the call names none, and over the named one when it does', async () => {
+      const attachments = storedAttachment({ time_range: { from: 'now-24h', to: 'now' } });
+
+      await runHandler(
+        { query: 'also show avg bytes', target: attachmentTarget('att-1') },
+        { attachments }
+      );
+      expect(mockBuildCustomContent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-24h', to: 'now' } })
+      );
+
+      await runHandler(
+        {
+          query: 'also show avg bytes',
+          time_range: { from: 'now-7d', to: 'now' },
+          target: attachmentTarget('att-1'),
+        },
+        { attachments }
+      );
+      expect(mockBuildCustomContent).toHaveBeenLastCalledWith(
         expect.objectContaining({ timeRange: { from: 'now-7d', to: 'now' } })
       );
     });

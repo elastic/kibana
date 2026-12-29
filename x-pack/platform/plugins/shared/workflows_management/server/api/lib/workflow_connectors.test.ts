@@ -66,6 +66,7 @@ describe('getAvailableConnectors', () => {
     });
 
     expect(result.connectorTypes['.email'].instances).toEqual([]);
+    expect(result.connectorTypes['.email'].subActions).toEqual([]);
     expect(result.totalConnectors).toBe(0);
   });
 
@@ -147,6 +148,66 @@ describe('getAvailableConnectors', () => {
       id: 'inf-1',
       config: { taskType: 'text_classification' },
     });
+  });
+
+  it('returns supported sub-actions based on the connector auth type', async () => {
+    const actionsClient = {
+      getAll: jest.fn().mockResolvedValue([
+        mockConnector({
+          id: 'slack-webhook',
+          actionTypeId: '.slack2',
+          config: { authType: 'webhook' },
+        }),
+        mockConnector({
+          id: 'slack-bot',
+          actionTypeId: '.slack2',
+          config: { authType: 'bearer' },
+        }),
+        mockConnector({
+          id: 'slack-preconfigured',
+          actionTypeId: '.slack2',
+          isPreconfigured: true,
+          config: undefined,
+          authType: 'webhook',
+        }),
+      ]),
+    };
+    const actionsClientWithRequest = {
+      listTypes: jest.fn().mockResolvedValue([mockActionType({ id: '.slack2', name: 'Slack' })]),
+    };
+
+    const result = await getAvailableConnectors({
+      getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+      getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      spaceId: 'default',
+      request,
+    });
+
+    const [webhook, bot, preconfigured] = result.connectorTypes['.slack2'].instances;
+    expect(webhook.supportedSubActions).toEqual(['sendMessage']);
+    expect(bot.supportedSubActions).toContain('sendMessage');
+    expect(bot.supportedSubActions).not.toContain('searchMessages');
+    expect(preconfigured.supportedSubActions).toEqual(['sendMessage']);
+  });
+
+  it('omits action metadata when a saved connector has no authType in config', async () => {
+    const actionsClient = {
+      getAll: jest
+        .fn()
+        .mockResolvedValue([mockConnector({ id: 'slack-2', actionTypeId: '.slack2', config: {} })]),
+    };
+    const actionsClientWithRequest = {
+      listTypes: jest.fn().mockResolvedValue([mockActionType({ id: '.slack2', name: 'Slack' })]),
+    };
+
+    const result = await getAvailableConnectors({
+      getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+      getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      spaceId: 'default',
+      request,
+    });
+
+    expect(result.connectorTypes['.slack2'].instances[0].supportedSubActions).toBeUndefined();
   });
 
   it('surfaces selectedActions config for any connector that has it', async () => {

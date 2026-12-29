@@ -19,15 +19,12 @@ import type {
 import { PLUGIN_ID } from '../common/constants';
 import { PLUGIN_NAME } from './translations';
 
-export class SearchConnectorsPlugin
-  implements
-    Plugin<
-      SearchConnectorsPluginSetup,
-      SearchConnectorsPluginStart,
-      SearchConnectorsPluginSetupDependencies,
-      SearchConnectorsPluginStartDependencies
-    >
-{
+export class SearchConnectorsPlugin implements Plugin<
+  SearchConnectorsPluginSetup,
+  SearchConnectorsPluginStart,
+  SearchConnectorsPluginSetupDependencies,
+  SearchConnectorsPluginStartDependencies
+> {
   private readonly kibanaVersion: string;
   private readonly config: ClientConfigType;
   private contentConnectorsApp?: ManagementApp;
@@ -53,7 +50,7 @@ export class SearchConnectorsPlugin
       id: PLUGIN_ID,
       title: PLUGIN_NAME,
       order: 8,
-      keywords: ['content connectors', 'search'],
+      keywords: ['content crawlers', 'search'],
       async mount(params: ManagementAppMountParams) {
         const [coreStart, pluginsStartDeps, pluginStart] = await core.getStartServices();
         const { renderApp } = await import('./app');

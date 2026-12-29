@@ -65,13 +65,17 @@ const configureHttp2Listener = (
   const useTLS = configureTLS && config.ssl.enabled;
   const tlsOptions = useTLS ? getServerTLSOptions(config.ssl) : undefined;
 
-  const listener = useTLS
-    ? http2.createSecureServer({
-        ...tlsOptions,
-        // allow ALPN negotiation fallback to HTTP/1.x
-        allowHTTP1: true,
-      })
-    : http2.createServer({});
+  // With `allowHTTP1`, Node applies HTTP/1 server options to HTTP/1.x fallback connections.
+  // Without `keepAliveTimeout`, those connections use Node's 5s default instead of the configured value.
+  const secureServerOptions: http2.SecureServerOptions &
+    Pick<http.ServerOptions, 'keepAliveTimeout'> = {
+    ...tlsOptions,
+    // allow ALPN negotiation fallback to HTTP/1.x
+    allowHTTP1: true,
+    keepAliveTimeout: config.keepaliveTimeout,
+  };
+
+  const listener = useTLS ? http2.createSecureServer(secureServerOptions) : http2.createServer({});
 
   listener.setTimeout(config.socketTimeout);
 

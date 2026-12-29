@@ -247,8 +247,16 @@ describe('buildUnitCanvasGraph with routing nodes', () => {
         { origin: { kind: 'source', id: 'direct-source' }, destinationId: 'es-a' },
       ],
       ['configured-source-routed-source', undefined, 'configured-routing-p-routed', undefined],
-      // A rule with several targets cannot delegate one of them to a child pipeline.
-      ['configured-routing-p-routed', 'rule-0', 'configured-destination-es-a', undefined],
+      // A rule with several targets can be delegated into a child pipeline.
+      [
+        'configured-routing-p-routed',
+        'rule-0',
+        'configured-destination-es-a',
+        {
+          destinationId: 'es-a',
+          origin: { kind: 'rule', rule: { pipelineId: 'p-routed', ruleIndex: 0 } },
+        },
+      ],
       ['configured-routing-p-routed', 'rule-1', 'configured-routing-child', undefined],
       [
         'configured-routing-p-routed',

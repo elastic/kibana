@@ -12,7 +12,7 @@ import type { IRouter } from '@kbn/core/server';
 import type { Observable } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
-import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-server';
 import type { ConfigSchema } from '../config';
 import { termsEnumSuggestions } from './terms_enum';
 import { termsAggSuggestions } from './terms_agg';

@@ -18,7 +18,6 @@ project:
   sourceRoot: examples/state_containers_examples
 dependsOn:
   - '@kbn/core'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/navigation-plugin'
   - '@kbn/data-plugin'
   - '@kbn/data-views-plugin'
@@ -26,6 +25,8 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/shared-ux-router'
   - '@kbn/scout'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

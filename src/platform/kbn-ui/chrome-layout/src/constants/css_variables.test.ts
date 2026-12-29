@@ -37,6 +37,7 @@ describe('CSS Variables', () => {
       expect(layoutVarName('application.marginBottom')).toBe(
         '--kbn-layout--application-margin-bottom'
       );
+      expect(layoutVarName('application.marginLeft')).toBe('--kbn-layout--application-margin-left');
       expect(layoutVarName('application.marginRight')).toBe(
         '--kbn-layout--application-margin-right'
       );

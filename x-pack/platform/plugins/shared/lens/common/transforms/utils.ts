@@ -7,11 +7,7 @@
 
 import type { Reference } from '@kbn/content-management-utils';
 
-import type {
-  LensByRefSerializedState,
-  LensByValueSerializedState,
-  LensSerializedState,
-} from '@kbn/lens-common';
+import type { LensByValueSerializedState } from '@kbn/lens-common';
 import type {
   LensByRefSerializedAPIConfig,
   LensByValueFlattenedSerializedAPIConfig,
@@ -30,10 +26,6 @@ export function findLensReference(references?: Reference[]) {
   return references
     ? references.find((ref) => ref.type === DOC_TYPE && ref.name === LENS_SAVED_OBJECT_REF_NAME)
     : undefined;
-}
-
-export function isByRefLensState(state: LensSerializedState): state is LensByRefSerializedState {
-  return 'ref_id' in state && !!state.ref_id;
 }
 
 export function isByRefLensConfig(

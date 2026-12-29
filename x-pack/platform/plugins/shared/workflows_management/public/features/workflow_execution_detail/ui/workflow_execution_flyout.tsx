@@ -87,7 +87,10 @@ export const WorkflowExecutionFlyout = React.memo<WorkflowExecutionFlyoutProps>(
       waitingStepStartedAt,
       resumeMessage,
       resumeSchema,
+      resumeUi,
       approvalLabels,
+      isBreakpointPause,
+      pausedStepInput,
       hasResumeError,
       retryResume,
     } = useWaitingStepResume(executionId, workflowExecution);
@@ -102,7 +105,10 @@ export const WorkflowExecutionFlyout = React.memo<WorkflowExecutionFlyoutProps>(
               workflowId: workflowExecution?.workflowId,
               stepStartedAt: waitingStepStartedAt,
               resumeSchema,
+              resumeUi,
               approvalLabels,
+              isBreakpointPause,
+              pausedStepInput,
               autoOpen: shouldAutoResume,
               submitState: resumeSubmitState,
             }
@@ -110,8 +116,11 @@ export const WorkflowExecutionFlyout = React.memo<WorkflowExecutionFlyoutProps>(
       [
         approvalLabels,
         executionId,
+        isBreakpointPause,
+        pausedStepInput,
         resumeMessage,
         resumeSchema,
+        resumeUi,
         resumeSubmitState,
         shouldAutoResume,
         waitingStepExecutionId,
@@ -325,6 +334,7 @@ export const WorkflowExecutionFlyout = React.memo<WorkflowExecutionFlyoutProps>(
                     workflowExecution={workflowExecution}
                     failedPosition={failedPosition}
                     waitingStepExecutionId={waitingStepExecutionId}
+                    isBreakpointPause={isBreakpointPause}
                     onFocusFailedStep={focusFailedStep}
                   />
                 ) : (

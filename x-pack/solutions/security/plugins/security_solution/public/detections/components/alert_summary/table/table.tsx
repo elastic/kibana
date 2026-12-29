@@ -28,7 +28,7 @@ import styled from '@emotion/styled';
 import { RELATED_INTEGRATION } from '../../../constants';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
 import { useAdditionalBulkActions } from '../../../hooks/alert_summary/use_additional_bulk_actions';
-import { APP_ID, CASES_FEATURE_ID } from '../../../../../common';
+import { APP_ID } from '../../../../../common';
 import { ActionsCell } from './actions_cell';
 import { AdditionalToolbarControls } from './additional_toolbar_controls';
 import { inputsSelectors } from '../../../../common/store';
@@ -88,7 +88,6 @@ export const TOOLBAR_VISIBILITY: EuiDataGridToolBarVisibilityOptions = {
 };
 export const GRID_STYLE: EuiDataGridStyle = { border: 'horizontal' };
 export const CASES_CONFIGURATION = {
-  featureId: CASES_FEATURE_ID,
   owner: [APP_ID],
 };
 

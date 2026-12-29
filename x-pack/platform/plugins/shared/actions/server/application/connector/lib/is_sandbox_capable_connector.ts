@@ -7,6 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../../action_type_registry';
+import { SpecVersionUnavailableError } from '../../../lib/errors';
 import type { ActionType } from '../../../types';
 import { getConnectorSandboxHosts } from './get_connector_sandbox_hosts';
 
@@ -23,6 +24,10 @@ export const isSandboxCapableConnectorType = (
 
 interface SandboxCapableConnectorOptions {
   actionTypeId: string;
+  /** Pre-resolved action type (e.g. for a connector's pinned spec version). */
+  actionType?: ActionType;
+  /** Connector's pinned spec version, used when `actionType` is not provided. */
+  specVersion?: string;
   /** Used to name the connector in the log when its sandbox hosts cannot be resolved. */
   connectorId?: string;
   logger?: Logger;
@@ -32,23 +37,37 @@ interface SandboxCapableConnectorOptions {
   actionTypeRegistry: Pick<ActionTypeRegistry, 'has' | 'get'>;
 }
 
+const resolveSandboxActionType = ({
+  actionType,
+  actionTypeId,
+  specVersion,
+  actionTypeRegistry,
+}: SandboxCapableConnectorOptions): ActionType | undefined => {
+  if (actionType) {
+    return actionType;
+  }
+  if (!actionTypeRegistry.has(actionTypeId)) {
+    return undefined;
+  }
+  try {
+    return actionTypeRegistry.get(actionTypeId, specVersion, { requireMajorOne: true });
+  } catch (err) {
+    if (err instanceof SpecVersionUnavailableError) {
+      return undefined;
+    }
+    throw err;
+  }
+};
+
 /**
  * True when the connector's auth supports sandbox credential injection: either the action type
  * opts in via isSandboxCapable, or config.authType is in sandboxSupportedAuthTypes (spec auth
  * opt-in). Does not check sandbox hosts; see isSandboxCapableConnector.
  */
-export const hasSandboxCapableAuth = ({
-  actionTypeId,
-  config,
-  secrets,
-  actionTypeRegistry,
-}: SandboxCapableConnectorOptions): boolean => {
-  if (!actionTypeRegistry.has(actionTypeId)) {
-    return false;
-  }
-
-  const actionType = actionTypeRegistry.get(actionTypeId);
-  if (actionType.isSystemActionType) {
+export const hasSandboxCapableAuth = (options: SandboxCapableConnectorOptions): boolean => {
+  const { config, secrets } = options;
+  const actionType = resolveSandboxActionType(options);
+  if (!actionType || actionType.isSystemActionType) {
     return false;
   }
 
@@ -72,11 +91,19 @@ export const hasSandboxCapableAuth = ({
  * resolves to at least one sandbox host the credential proxy accepts. A connector with no valid
  * hosts is left out of sandbox connector lists, so it cannot break sandbox use for others.
  */
-export const isSandboxCapableConnector = (options: SandboxCapableConnectorOptions): boolean =>
-  hasSandboxCapableAuth(options) &&
-  getConnectorSandboxHosts({
-    actionType: options.actionTypeRegistry.get(options.actionTypeId),
-    config: options.config,
-    connectorId: options.connectorId,
-    logger: options.logger,
-  }).length > 0;
+export const isSandboxCapableConnector = (options: SandboxCapableConnectorOptions): boolean => {
+  const actionType = resolveSandboxActionType(options);
+  if (!actionType) {
+    return false;
+  }
+
+  return (
+    hasSandboxCapableAuth({ ...options, actionType }) &&
+    getConnectorSandboxHosts({
+      actionType,
+      config: options.config,
+      connectorId: options.connectorId,
+      logger: options.logger,
+    }).length > 0
+  );
+};

@@ -21,9 +21,7 @@
     "optionalPlugins": [
       "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "extraPublicDirs": [
       "common"
     ]

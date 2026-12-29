@@ -17,14 +17,18 @@ import { i18n } from '@kbn/i18n';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { useFetchAgentByAgentPolicySummary } from '../../../../hooks/policy/use_fetch_endpoint_policy_agent_summary';
 import { useUpdateEndpointPolicy } from '../../../../hooks/policy/use_update_endpoint_policy';
-import type { PerOsPolicySettingsFormProps } from '../policy_settings_form/per_os/per_os_policy_settings_form';
-import { PerOsPolicySettingsForm } from '../policy_settings_form';
+import type { PolicySettingsFormProps } from '../policy_settings_form/policy_settings_form';
+import { PolicySettingsForm } from '../policy_settings_form';
 import type {
   MaybeImmutable,
   PolicyConfig,
   PolicyData,
   PolicyDetailsRouteState,
 } from '../../../../../../common/endpoint/types';
+import {
+  getExportProviders,
+  setExportProviders,
+} from '../../../../../../common/endpoint/models/export_providers';
 import { useKibana, useToasts } from '../../../../../common/lib/kibana';
 import { APP_UI_ID } from '../../../../../../common';
 import { getPoliciesPath } from '../../../../common/routing';
@@ -77,7 +81,7 @@ export const PolicySettingsLayout = memo<PolicySettingsLayoutProps>(
       ];
     }, [routingOnCancelNavigateTo]);
 
-    const handleSettingsOnChange: PerOsPolicySettingsFormProps['onChange'] = useCallback(
+    const handleSettingsOnChange: PolicySettingsFormProps['onChange'] = useCallback(
       (updates) => {
         setPolicySettings(updates.updatedPolicy);
         setPolicyModified(!isEqual(updates.updatedPolicy, policy.inputs[0].config.policy.value));
@@ -97,7 +101,12 @@ export const PolicySettingsLayout = memo<PolicySettingsLayoutProps>(
     const handleSaveConfirmation = useCallback(() => {
       const update = cloneDeep(policy);
 
-      update.inputs[0].config.policy.value = policySettings;
+      // Storage providers are saved from their own tab; keep the latest ones from the store instead
+      // of the copy this form took when it mounted, so this save can't revert them
+      update.inputs[0].config.policy.value = setExportProviders(
+        policySettings,
+        getExportProviders(policy.inputs[0].config.policy.value)
+      );
       sendPolicyUpdate({ policy: update })
         .then(({ item: policyItem }) => {
           toasts.addSuccess({
@@ -176,7 +185,7 @@ export const PolicySettingsLayout = memo<PolicySettingsLayoutProps>(
           />
         )}
 
-        <PerOsPolicySettingsForm
+        <PolicySettingsForm
           policy={policySettings}
           onChange={handleSettingsOnChange}
           mode={isEditMode ? 'edit' : 'view'}

@@ -9,7 +9,8 @@ import type { Subscription } from 'rxjs';
 import { first } from 'rxjs';
 import { BehaviorSubject, debounceTime, filter, map, merge, skip } from 'rxjs';
 import fastIsEqual from 'fast-deep-equal';
-import type { PublishingSubject, StateComparators } from '@kbn/presentation-publishing';
+import { toStoredFilters } from '@kbn/as-code-filters-transforms';
+import type { PublishingSubject } from '@kbn/presentation-publishing';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { PaletteRegistry } from '@kbn/coloring';
 import type { AggregateQuery, Filter, Query } from '@kbn/es-query';
@@ -61,28 +62,6 @@ function getHiddenLayerIds(state: MapStoreState) {
     .filter((layer) => !layer.visible)
     .map((layer) => layer.id);
 }
-
-export const reduxSyncComparators: StateComparators<
-  Pick<
-    MapEmbeddableState,
-    'hiddenLayers' | 'isLayerTOCOpen' | 'mapCenter' | 'mapBuffer' | 'openTOCDetails'
-  >
-> = {
-  hiddenLayers: 'deepEquality',
-  isLayerTOCOpen: 'referenceEquality',
-  mapCenter: (a, b) => {
-    if (!a || !b) {
-      return a === b;
-    }
-
-    if (a.lat !== b.lat) return false;
-    if (a.lon !== b.lon) return false;
-    // Map may not restore reset zoom exactly
-    return Math.abs(a.zoom - b.zoom) < 0.05;
-  },
-  mapBuffer: 'skip',
-  openTOCDetails: 'deepEquality',
-};
 
 export function initializeReduxSync({
   savedMap,
@@ -157,8 +136,8 @@ export function initializeReduxSync({
   store.dispatch(setReadOnly(true));
   store.dispatch(
     setMapSettings({
-      keydownScrollZoom: true,
-      showTimesliderToggleButton: false,
+      keydown_scroll_zoom: true,
+      show_timeslider_toggle_button: false,
     })
   );
   store.dispatch(
@@ -167,7 +146,8 @@ export function initializeReduxSync({
 
   const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
   const query$ = new BehaviorSubject<AggregateQuery | Query | undefined>(undefined);
-  const { filters, query } = savedMap.getAttributes();
+  const { filters: asCodeFilters, query } = savedMap.getAttributes();
+  const filters = toStoredFilters(asCodeFilters);
   if (filters) {
     filters$.next(filters);
   }

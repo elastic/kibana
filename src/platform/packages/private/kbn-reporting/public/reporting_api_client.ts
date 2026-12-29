@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { buildPath } from '@kbn/core-http-browser';
 import { ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM } from '@kbn/core-http-common';
 import type { HttpFetchQuery } from '@kbn/core/public';
 import type { HttpSetup, IUiSettingsClient } from '@kbn/core/public';
@@ -26,7 +27,7 @@ import type {
   ScheduledReportApiJSON,
 } from '@kbn/reporting-common/types';
 import rison from '@kbn/rison';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import queryString from 'query-string';
 import type { ReactElement } from 'react';
 import { Job } from '.';
@@ -122,7 +123,9 @@ export class ReportingAPIClient implements IReportingAPI {
   }
 
   public async deleteReport(jobId: string) {
-    return await this.http.delete<void>(`${INTERNAL_ROUTES.JOBS.DELETE_PREFIX}/${jobId}`);
+    return await this.http.delete<void>(
+      buildPath(`${INTERNAL_ROUTES.JOBS.DELETE_PREFIX}/{jobId}`, { jobId })
+    );
   }
 
   public async list(page = 0, perPage = 50, jobIds: string[] = []) {
@@ -161,14 +164,14 @@ export class ReportingAPIClient implements IReportingAPI {
 
   public async getInfo(jobId: string) {
     const report: ReportApiJSON = await this.http.get(
-      `${INTERNAL_ROUTES.JOBS.INFO_PREFIX}/${jobId}`
+      buildPath(`${INTERNAL_ROUTES.JOBS.INFO_PREFIX}/{jobId}`, { jobId })
     );
     return new Job(report);
   }
 
   public async getScheduledReportInfo(id: string, page: number = 0, perPage: number = 50) {
     const { data: reportList = [] }: { data: ScheduledReportApiJSON[] } = await this.http.get(
-      `${INTERNAL_ROUTES.SCHEDULED.LIST}`,
+      INTERNAL_ROUTES.SCHEDULED.LIST,
       {
         query: { page, size: perPage },
       }
@@ -200,7 +203,7 @@ export class ReportingAPIClient implements IReportingAPI {
   public async createReportingShareJob(exportType: string, jobParams: BaseParams) {
     const jobParamsRison = rison.encode(jobParams);
     const resp: { job?: ReportApiJSON } | undefined = await this.http.post(
-      `${INTERNAL_ROUTES.GENERATE_PREFIX}/${exportType}`,
+      buildPath(`${INTERNAL_ROUTES.GENERATE_PREFIX}/{exportType}`, { exportType }),
       {
         method: 'POST',
         body: JSON.stringify({ jobParams: jobParamsRison }),
@@ -218,7 +221,7 @@ export class ReportingAPIClient implements IReportingAPI {
     const jobParamsRison = rison.encode(jobParams);
     try {
       const resp: { job?: ReportApiJSON } | undefined = await this.http.post(
-        `${INTERNAL_ROUTES.GENERATE_PREFIX}/${exportType}`,
+        buildPath(`${INTERNAL_ROUTES.GENERATE_PREFIX}/{exportType}`, { exportType }),
         {
           method: 'POST',
           body: JSON.stringify({ jobParams: jobParamsRison }),

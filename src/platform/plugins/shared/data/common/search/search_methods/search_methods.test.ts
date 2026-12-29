@@ -560,7 +560,7 @@ describe('SearchMethodsService', () => {
 
       it('calls requestResponder.ok with response data on success', async () => {
         const mockResponse = { columns: [], values: [] };
-        mockSearch.mockReturnValue(createMockResponse(mockResponse));
+        mockSearch.mockReturnValue(of({ rawResponse: mockResponse, isCached: true }));
         const requestResponder = createMockRequestResponder();
         const inspector = createMockInspector(requestResponder);
 
@@ -568,6 +568,7 @@ describe('SearchMethodsService', () => {
 
         expect(requestResponder.ok).toHaveBeenCalledWith({
           json: { rawResponse: mockResponse },
+          isCached: true,
           requestParams: undefined,
         });
       });
@@ -731,6 +732,80 @@ describe('SearchMethodsService', () => {
               lte: timeRange.to,
             },
           },
+        });
+      });
+
+      describe('filters on columns created by the query', () => {
+        const computedColumnFilter: Filter = {
+          meta: { kind: 'esql', key: 'size', type: 'phrase', params: { query: 'big' } },
+          query: { match_phrase: { size: 'big' } },
+        };
+        const esqlQuery =
+          'FROM logs | EVAL size = CASE(bytes > 100, "big", "small") | STATS c = COUNT(*) BY size | LIMIT 10';
+
+        it('adds them to the query and keeps the regular filters in the filter of the request', async () => {
+          await service.esql({
+            query: esqlQuery,
+            kibanaQueryContext: { kibanaFilters: [phraseFilter, computedColumnFilter] },
+          });
+
+          const { query, filter } = getRequestParams();
+          // before the LIMIT, so it keeps the rows that match
+          expect(query).toBe(
+            'FROM logs | EVAL size = CASE(bytes > 100, "big", "small") | STATS c = COUNT(*) BY size\n| WHERE `size` == "big" | LIMIT 10'
+          );
+          const filterJson = JSON.stringify(filter);
+          expect(filterJson).toContain('fromFilterPill');
+          expect(filterJson).not.toContain('size');
+        });
+
+        it('does not add them to a query that does not output the column, nor to the filter of the request', async () => {
+          const queryWithoutColumn = 'FROM logs | STATS c = COUNT(*) BY host';
+
+          await service.esql({
+            query: queryWithoutColumn,
+            kibanaQueryContext: { kibanaFilters: [phraseFilter, computedColumnFilter] },
+          });
+
+          const { query, filter } = getRequestParams();
+          expect(query).toBe(queryWithoutColumn);
+          expect(JSON.stringify(filter)).toContain('fromFilterPill');
+          expect(JSON.stringify(filter)).not.toContain('size');
+        });
+
+        it('does not take named params from the values of the filters', async () => {
+          await service.esql({
+            query: esqlQuery,
+            kibanaQueryContext: {
+              kibanaFilters: [
+                {
+                  meta: {
+                    kind: 'esql',
+                    key: 'size',
+                    type: 'phrase',
+                    params: { query: '?_tstart' },
+                  },
+                  query: { match_phrase: { size: '?_tstart' } },
+                },
+              ],
+              timeRange: { from: 'now-15m', to: 'now' },
+            },
+          });
+
+          expect(getRequestParams().params).toBeUndefined();
+        });
+
+        it('does not add disabled ones', async () => {
+          await service.esql({
+            query: esqlQuery,
+            kibanaQueryContext: {
+              kibanaFilters: [
+                { ...computedColumnFilter, meta: { ...computedColumnFilter.meta, disabled: true } },
+              ],
+            },
+          });
+
+          expect(getRequestParams().query).toBe(esqlQuery);
         });
       });
 

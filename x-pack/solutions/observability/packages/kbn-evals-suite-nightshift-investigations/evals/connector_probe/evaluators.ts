@@ -6,7 +6,7 @@
  */
 
 import type { DefaultEvaluators } from '@kbn/evals';
-import { extractReferenceAnswer } from '../investigation/judges/scoring';
+import { extractReferenceAnswer } from '@kbn/nightshift-investigation-evaluators';
 import type { TrajectoryStep } from '../investigation/types';
 import type { ConnectorProbeEvaluator } from './types';
 
@@ -123,9 +123,13 @@ export const createReferenceBehaviourEvaluator = (
 });
 
 export const createConnectorProbeEvaluators = (
-  evaluators: Pick<DefaultEvaluators, 'criteria'>
+  evaluators: Pick<DefaultEvaluators, 'criteria' | 'traceBasedEvaluators'>
 ): ConnectorProbeEvaluator[] => [
   connectorUsedEvaluator,
   createWithinTimeBudgetEvaluator(),
   createReferenceBehaviourEvaluator(evaluators),
+  evaluators.traceBasedEvaluators.inputTokens,
+  evaluators.traceBasedEvaluators.outputTokens,
+  evaluators.traceBasedEvaluators.latency,
+  evaluators.traceBasedEvaluators.estimatedCost,
 ];

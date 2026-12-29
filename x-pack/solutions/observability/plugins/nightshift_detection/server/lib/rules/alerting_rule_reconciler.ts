@@ -17,6 +17,7 @@ import {
 import type { Logger } from '@kbn/core/server';
 import { Logger as CoreLogger } from '@kbn/core-di';
 import { inject, injectable } from 'inversify';
+import { ActivityLog } from '../activity/activity_log';
 import { getErrorMessage } from '../errors/get_error_message';
 import type { AlertingRuleResource } from '../strategies/types';
 import { ManagedRuleReader, type ManagedRule } from './managed_rule_reader';
@@ -27,7 +28,7 @@ import {
   getOwningStrategy,
   getWatchedSource,
 } from './rule_identity';
-import { DetectionRulesClient } from './tokens';
+import { DetectionRulesClient, MaxRunsPerMinute } from './tokens';
 import type { ReconcileRulesResult, RuleOperation, StrategyError } from '../../../common/reconcile';
 
 /** An `alerting_rule` resource and the strategy that wants it. */
@@ -58,9 +59,39 @@ interface ScheduleBudget {
   refusal?: { reason: string; runsPerMinute: number };
 }
 
+/** What an activity log entry says about a rule. */
+interface RuleLabel {
+  name: string;
+  tags: string[];
+}
+
+/** What a reconciliation did to a rule, as its activity log entry names it. */
+type RuleChange = 'created' | 'deleted' | 'enabled' | 'disabled' | 'skipped' | 'failed';
+
+/** Past tense of each operation, for the rules it changed. */
+const CHANGE_BY_OPERATION: Record<RuleOperation, RuleChange> = {
+  create: 'created',
+  delete: 'deleted',
+  enable: 'enabled',
+  disable: 'disabled',
+};
+
+/** How an entry's message starts, per change. Keyed by change, so a new one needs its words. */
+const VERB_BY_CHANGE: Record<RuleChange, string> = {
+  created: 'Created',
+  deleted: 'Deleted',
+  enabled: 'Turned on',
+  disabled: 'Turned off',
+  skipped: 'Skipped',
+  failed: 'Could not change',
+};
+
 /** How many runs a minute a rule adds to Alerting's schedule budget once it is on. */
-const getRunsPerMinute = ({ data }: DesiredRule): number =>
-  60_000 / parseDurationToMs(data.schedule.every);
+const getRunsPerMinute = (every: string): number => 60_000 / parseDurationToMs(every);
+
+/** The runs per minute a desired rule would add. */
+const getRuleRunsPerMinute = ({ data }: DesiredRule): number =>
+  getRunsPerMinute(data.schedule.every);
 
 /** Why a rule is skipped without asking: the budget refused one that runs no more often. */
 const getBudgetRefusal = ({
@@ -70,7 +101,7 @@ const getBudgetRefusal = ({
   budget: ScheduleBudget;
   rule: DesiredRule;
 }): string | undefined =>
-  rule.enabled && refusal !== undefined && getRunsPerMinute(rule) >= refusal.runsPerMinute
+  rule.enabled && refusal !== undefined && getRuleRunsPerMinute(rule) >= refusal.runsPerMinute
     ? refusal.reason
     : undefined;
 
@@ -186,6 +217,75 @@ const getAlertingErrorCode = (error: unknown): string | undefined =>
     ? error.data.code
     : undefined;
 
+/** Absorbs float noise when summing runs per minute, so a budget filled exactly still fits. */
+const BUDGET_TOLERANCE_RUNS_PER_MINUTE = 1e-9;
+
+/** Rounds a runs per minute figure for a message. */
+const formatRuns = (runsPerMinute: number): number => Number(runsPerMinute.toFixed(2));
+
+/**
+ * Skips the rules to create or turn on past this space's own budget of runs per minute, cheapest
+ * first, then by id. Only the rules in `removed`, the ones Alerting confirmed it deleted or turned
+ * off, free their runs: a removal that failed still counts.
+ */
+const fitRulesToBudget = ({
+  existing,
+  changes,
+  removed,
+  maxRunsPerMinute,
+}: {
+  existing: ManagedRule[];
+  changes: RuleChanges;
+  removed: ReadonlySet<string>;
+  maxRunsPerMinute: number;
+}): { changes: RuleChanges; skipped: Array<{ rule_id: string; reason: string }> } => {
+  // A schedule that cannot be measured counts as nothing here; Alerting answers for it.
+  let used = existing
+    .filter(({ id, enabled }) => enabled && !removed.has(id))
+    .map(({ every }) => getRunsPerMinute(every))
+    .filter(Number.isFinite)
+    .reduce((sum, runsPerMinute) => sum + runsPerMinute, 0);
+
+  // A rule to turn on runs on the schedule Alerting holds, which a hand edit may have changed.
+  const everyById = new Map(existing.map(({ id, every }) => [id, every]));
+  const withCost = (rule: DesiredRule) => ({
+    rule,
+    cost: getRunsPerMinute(everyById.get(rule.id) ?? rule.data.schedule.every),
+  });
+  const byCostThenId = (a: ReturnType<typeof withCost>, b: ReturnType<typeof withCost>) =>
+    a.cost - b.cost || (a.rule.id < b.rule.id ? -1 : 1);
+  // A rule whose schedule cannot be measured goes to Alerting, which rejects it with its own error
+  // instead of the engine retrying a skip for ever.
+  const candidates = [...changes.toCreate.filter(({ enabled }) => enabled), ...changes.toEnable]
+    .map(withCost)
+    .filter(({ cost }) => Number.isFinite(cost))
+    .sort(byCostThenId);
+
+  const skipped: Array<{ rule_id: string; reason: string }> = [];
+  candidates.forEach(({ rule, cost }) => {
+    if (used + cost <= maxRunsPerMinute + BUDGET_TOLERANCE_RUNS_PER_MINUTE) {
+      used += cost;
+      return;
+    }
+    skipped.push({
+      rule_id: rule.id,
+      reason: `Over the budget of ${maxRunsPerMinute} rule runs per minute: ${formatRuns(
+        used
+      )} are in use and this rule adds ${formatRuns(cost)}`,
+    });
+  });
+  const skippedIds = new Set(skipped.map(({ rule_id: ruleId }) => ruleId));
+
+  return {
+    changes: {
+      ...changes,
+      toCreate: changes.toCreate.filter(({ id }) => !skippedIds.has(id)),
+      toEnable: changes.toEnable.filter(({ id }) => !skippedIds.has(id)),
+    },
+    skipped,
+  };
+};
+
 /**
  * Errors Alerting answers a whole create request with although they come from some of its rules: a
  * schedule budget the request does not fit, or rule data that fails validation. A chunk refused with
@@ -220,16 +320,23 @@ export class AlertingRuleReconciler {
       'bulkCreateRules' | 'bulkDeleteRules' | 'enableRule' | 'bulkDisableRules'
     >,
     @inject(ManagedRuleReader) private readonly reader: Pick<ManagedRuleReader, 'listManaged'>,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(ActivityLog) private readonly activity: ActivityLog,
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(MaxRunsPerMinute) private readonly maxRunsPerMinute: number
   ) {}
+
+  /** Name and tags of every rule the current reconciliation knows, for its activity log entries. */
+  private ruleLabels = new Map<string, RuleLabel>();
 
   /**
    * Reconciles the space's managed rules:
    * 1. List every managed rule of the space.
    * 2. Plan the changes against the desired rules.
    * 3. Delete and turn off first, so a space at its schedule budget frees room before adding.
-   * 4. Create what is missing.
-   * 5. Turn on what should run.
+   * 4. Skip the rules to create or turn on past the space's budget, counting only the removals
+   *    Alerting confirmed as freed.
+   * 5. Create what is missing.
+   * 6. Turn on what should run.
    * An aborted call stops before its next request to Alerting, so it lets go of the space soon.
    */
   public async reconcile({
@@ -257,40 +364,87 @@ export class AlertingRuleReconciler {
       strategy_errors: strategyErrors,
     };
 
+    strategyErrors.forEach(({ strategy, message }) =>
+      this.activity.record({
+        step: 'rules',
+        action: 'strategy_error',
+        strategy,
+        message: `Strategy ${strategy} could not list the rules it wants, so its rules stay as they are: ${message}`,
+      })
+    );
+
     // 1.
     const existing = await this.reader.listManaged();
+    const desiredRules = desired.map((rule) => toDesiredRule({ spaceId, rule }));
+    // The reconciler keeps manual renames, so an existing rule's name wins; the tags stay the
+    // desired ones, so an entry keeps matching its strategy's filter.
+    const existingNames = new Map(existing.map(({ id, name }) => [id, name]));
+    this.ruleLabels = new Map([
+      ...existing.map(({ id, name, tags }): [string, RuleLabel] => [id, { name, tags }]),
+      ...desiredRules.map(({ id, data: { metadata } }): [string, RuleLabel] => [
+        id,
+        { name: existingNames.get(id) ?? metadata.name, tags: metadata.tags ?? [] },
+      ]),
+    ]);
 
     // 2.
-    const changes = planRuleChanges({
+    const planned = planRuleChanges({
       existing,
-      desired: desired.map((rule) => toDesiredRule({ spaceId, rule })),
+      desired: desiredRules,
       paused,
       failedStrategies: new Set(strategyErrors.map(({ strategy }) => strategy)),
       skippedSources: new Set(skippedSources.map(toSourceKey)),
     });
 
-    // 3 to 5. Sequential: deleting and turning off before adding is what frees the schedule budget.
-    const budget: ScheduleBudget = {};
-    result.deleted = await this.runBulk({
-      result,
-      operation: 'delete',
-      ids: changes.toDelete,
-      abortSignal,
-      run: (ids) => this.rulesClient.bulkDeleteRules({ ids }),
-    });
-    result.disabled = await this.runBulk({
-      result,
-      operation: 'disable',
-      ids: changes.toDisable,
-      abortSignal,
-      run: (ids) => this.rulesClient.bulkDisableRules({ ids }),
-    });
-    // One chunk at a time, so a failure is reported against the rules of its own chunk.
-    for (const batch of chunk(changes.toCreate, MAX_BULK_ITEMS)) {
-      abortSignal.throwIfAborted();
-      await this.createBatch({ result, batch, budget });
+    // 3 to 6. Sequential: deleting and turning off before adding is what frees the schedule budget.
+    // An aborted call still records the skips and failures it saw before it stopped.
+    try {
+      const budget: ScheduleBudget = {};
+      const deleted = await this.runBulk({
+        result,
+        operation: 'delete',
+        ids: planned.toDelete,
+        abortSignal,
+        run: (ids) => this.rulesClient.bulkDeleteRules({ ids }),
+      });
+      const disabled = await this.runBulk({
+        result,
+        operation: 'disable',
+        ids: planned.toDisable,
+        abortSignal,
+        run: (ids) => this.rulesClient.bulkDisableRules({ ids }),
+      });
+      result.deleted = deleted.changed;
+      result.disabled = disabled.changed;
+
+      // 4.
+      const { changes, skipped: overBudget } = fitRulesToBudget({
+        existing,
+        changes: planned,
+        removed: new Set([...deleted.settled, ...disabled.settled]),
+        maxRunsPerMinute: this.maxRunsPerMinute,
+      });
+      result.skipped.push(...overBudget);
+
+      // One chunk at a time, so a failure is reported against the rules of its own chunk.
+      for (const batch of chunk(changes.toCreate, MAX_BULK_ITEMS)) {
+        abortSignal.throwIfAborted();
+        await this.createBatch({ result, batch, budget });
+      }
+      await this.enable({ result, rules: changes.toEnable, budget, abortSignal });
+    } finally {
+      result.skipped.forEach(({ rule_id: ruleId, reason }) =>
+        this.recordRule({ ruleId, change: 'skipped', detail: reason })
+      );
+      result.failures.forEach(({ rule_id: ruleId, operation, message }) =>
+        this.recordRule({
+          ruleId,
+          change: 'failed',
+          verb: `Could not ${operation}`,
+          detail: message,
+        })
+      );
     }
-    await this.enable({ result, rules: changes.toEnable, budget, abortSignal });
 
     this.logger.info(
       `Reconciled the detection rules of space [${spaceId}]: ${result.created} created, ${result.deleted} deleted, ${result.enabled} enabled, ${result.disabled} disabled, ${result.skipped.length} skipped, ${result.failures.length} failed, ${result.strategy_errors.length} strategies failed`
@@ -299,7 +453,10 @@ export class AlertingRuleReconciler {
     return result;
   }
 
-  /** Runs a by-id bulk operation chunk by chunk and returns how many rules it changed. */
+  /**
+   * Runs a by-id bulk operation chunk by chunk. Returns how many rules it changed, and the ids of
+   * the rules that no longer need it: the changed ones and the tolerated deletes, not the failures.
+   */
   private async runBulk({
     result,
     operation,
@@ -312,8 +469,9 @@ export class AlertingRuleReconciler {
     ids: string[];
     abortSignal: AbortSignal;
     run: (ids: string[]) => Promise<BulkResponse>;
-  }): Promise<number> {
+  }): Promise<{ changed: number; settled: string[] }> {
     let changed = 0;
+    const settled: string[] = [];
 
     // One chunk at a time, so a failure is reported against the rules of its own chunk.
     for (const batch of chunk(ids, MAX_BULK_ITEMS)) {
@@ -324,6 +482,22 @@ export class AlertingRuleReconciler {
           ({ error }) => operation !== 'delete' || !TOLERATED_DELETE_ERRORS.has(error.code)
         );
         changed += affectedCount;
+        const failedIds = new Set(failed.map(({ id }) => id));
+        // Tolerated, but this run did not delete it; after a task manager drift it did.
+        const goneIds = new Set(
+          errors
+            .filter(({ error }) => error.code === ALERTING_ERROR_CODES.RULE_NOT_FOUND)
+            .map(({ id }) => id)
+        );
+        const done = batch.filter((id) => !failedIds.has(id));
+        settled.push(...done);
+        done.forEach((ruleId) =>
+          this.recordRule(
+            goneIds.has(ruleId)
+              ? { ruleId, change: 'skipped', detail: 'it was already gone' }
+              : { ruleId, change: CHANGE_BY_OPERATION[operation] }
+          )
+        );
         result.failures.push(
           ...failed.map(({ id, error }) => ({ rule_id: id, operation, message: error.message }))
         );
@@ -334,7 +508,7 @@ export class AlertingRuleReconciler {
       }
     }
 
-    return changed;
+    return { changed, settled };
   }
 
   /**
@@ -364,12 +538,13 @@ export class AlertingRuleReconciler {
       try {
         await this.rulesClient.enableRule({ id: rule.id });
         result.enabled++;
+        this.recordRule({ ruleId: rule.id, change: 'enabled' });
       } catch (error) {
         const reason = getErrorMessage(error);
         if (
           getAlertingErrorCode(error) === ALERTING_ERROR_CODES.MAX_SCHEDULES_PER_MINUTE_EXCEEDED
         ) {
-          budget.refusal = { reason, runsPerMinute: getRunsPerMinute(rule) };
+          budget.refusal = { reason, runsPerMinute: getRuleRunsPerMinute(rule) };
           result.skipped.push({ rule_id: rule.id, reason });
         } else {
           result.failures.push({ rule_id: rule.id, operation: 'enable', message: reason });
@@ -409,7 +584,27 @@ export class AlertingRuleReconciler {
         items: toCreate.map(({ id, enabled, data }) => ({ ...data, id, enabled })),
       });
       result.created += items.length;
-      // A rule another run created in between is what this one wanted.
+      const failedIndices = new Set(errors.map(({ index }) => index));
+      toCreate
+        .filter((_rule, index) => !failedIndices.has(index))
+        .forEach(({ id, enabled }) =>
+          this.recordRule({
+            ruleId: id,
+            change: 'created',
+            detail: enabled ? undefined : 'turned off',
+          })
+        );
+      // A rule another run created in between is what this one wanted: not a failure, but the log
+      // still says why this run left it alone.
+      errors
+        .filter(({ error }) => error.code === ALERTING_ERROR_CODES.RULE_ALREADY_EXISTS)
+        .forEach(({ index }) =>
+          this.recordRule({
+            ruleId: toCreate[index].id,
+            change: 'skipped',
+            detail: 'another run created it first',
+          })
+        );
       result.failures.push(
         ...errors
           .filter(({ error }) => error.code !== ALERTING_ERROR_CODES.RULE_ALREADY_EXISTS)
@@ -431,7 +626,7 @@ export class AlertingRuleReconciler {
       if (code === ALERTING_ERROR_CODES.MAX_SCHEDULES_PER_MINUTE_EXCEEDED) {
         // A single rule by now: the split above leaves a refused chunk of one.
         const reason = getErrorMessage(error);
-        budget.refusal = { reason, runsPerMinute: getRunsPerMinute(toCreate[0]) };
+        budget.refusal = { reason, runsPerMinute: getRuleRunsPerMinute(toCreate[0]) };
         result.skipped.push(...toCreate.map(({ id }) => ({ rule_id: id, reason })));
         return;
       }
@@ -443,5 +638,30 @@ export class AlertingRuleReconciler {
         }))
       );
     }
+  }
+
+  /** Records one rule change in words: "Created rule 'Known failures: Timeouts (1a2b3c4d)' for source logs-shop." */
+  private recordRule({
+    ruleId,
+    change,
+    verb = VERB_BY_CHANGE[change],
+    detail,
+  }: {
+    ruleId: string;
+    change: RuleChange;
+    verb?: string;
+    detail?: string;
+  }): void {
+    const { name = ruleId, tags = [] } = this.ruleLabels.get(ruleId) ?? {};
+    const source = getWatchedSource(tags);
+    const sentence = `${verb} rule '${name}'${source ? ` for source ${source}` : ''}`;
+
+    this.activity.record({
+      step: 'rules',
+      action: change,
+      rule_id: ruleId,
+      strategy: getOwningStrategy(tags),
+      message: detail ? `${sentence}: ${detail}.` : `${sentence}.`,
+    });
   }
 }

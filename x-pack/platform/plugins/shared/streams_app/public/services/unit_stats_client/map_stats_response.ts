@@ -15,6 +15,7 @@ import type {
   MappedComponentStats,
   MappedStatsResponse,
   ProcessorStatsView,
+  SourceRequestsView,
   SourceStatsView,
 } from './types';
 
@@ -43,7 +44,23 @@ const EMPTY_DESTINATION_STATS: DestinationStatsView = {
 
 const EMPTY_PROCESSOR_STATS: ProcessorStatsView = { instances: [] };
 
-const EMPTY_SOURCE_STATS: SourceStatsView = { acceptedRate: null };
+const EMPTY_REQUEST_RATE: FailureRateView = { rate: null, unit: '{request}', percentage: null };
+
+export const EMPTY_SOURCE_REQUESTS: SourceRequestsView = {
+  rate: null,
+  failed: {
+    total: EMPTY_REQUEST_RATE,
+    authentication: EMPTY_REQUEST_RATE,
+    authorization: EMPTY_REQUEST_RATE,
+    throttled: EMPTY_REQUEST_RATE,
+    breakdown: [],
+  },
+};
+
+export const EMPTY_SOURCE_STATS: SourceStatsView = {
+  acceptedRate: null,
+  requests: EMPTY_SOURCE_REQUESTS,
+};
 
 type FailedResult = StreamsUnit.StatsDestinationResult['events']['failed'];
 
@@ -100,8 +117,34 @@ const toProcessorStats = ({ instances }: StreamsUnit.StatsProcessorResult): Proc
   })),
 });
 
-const toSourceStats = ({ events }: StreamsUnit.StatsSourceResult): SourceStatsView => ({
+const toSourceRequests = (
+  { rate, failed, series }: StreamsUnit.StatsSourceRequests,
+  window: StreamsUnit.StatsMeta['window']
+): SourceRequestsView => ({
+  rate: rate.value,
+  failed: {
+    total: toFailureRateView(failed),
+    authentication: toFailureRateView(failed.authentication),
+    authorization: toFailureRateView(failed.authorization),
+    throttled: toFailureRateView(failed.throttled),
+    breakdown: (failed.breakdown ?? []).map(({ status_code: statusCode, ...status }) => ({
+      statusCode,
+      ...toFailureRateView(status),
+    })),
+  },
+  ...(series
+    ? {
+        series: { bucketMs: series.bucket_ms, unit: series.unit, window, points: series.points },
+      }
+    : {}),
+});
+
+const toSourceStats = (
+  { events, requests }: StreamsUnit.StatsSourceResult,
+  window: StreamsUnit.StatsMeta['window']
+): SourceStatsView => ({
   acceptedRate: events.accepted.rate.value,
+  requests: requests ? toSourceRequests(requests, window) : EMPTY_SOURCE_REQUESTS,
 });
 
 const hasDestinationData = ({
@@ -114,7 +157,9 @@ const hasDestinationData = ({
 
 const hasProcessorData = ({ instances }: ProcessorStatsView): boolean => instances.length > 0;
 
-const hasSourceData = ({ acceptedRate }: SourceStatsView): boolean => acceptedRate !== null;
+/** A source that only refuses requests has data, and so does a series that loaded without its rates. */
+const hasSourceData = ({ acceptedRate, requests }: SourceStatsView): boolean =>
+  acceptedRate !== null || requests.rate !== null || (requests.series?.points.length ?? 0) > 0;
 
 /**
  * The one place that decides what a result means. A component error is an error, except
@@ -160,15 +205,18 @@ const mapProcessorResult = (
 
 /** A source that the response leaves out shows as no data. */
 const mapSourceResult = (
-  result: StreamsUnit.StatsSourceResult | undefined
+  result: StreamsUnit.StatsSourceResult | undefined,
+  window: StreamsUnit.StatsMeta['window']
 ): MappedComponentStats<SourceStatsView> =>
   result
-    ? classify(toSourceStats(result), hasSourceData, result.error)
+    ? classify(toSourceStats(result, window), hasSourceData, result.error)
     : classify(EMPTY_SOURCE_STATS, hasSourceData);
 
 /** An id is user-defined, so `constructor` must not be read from `Object.prototype` as a result. */
-const getOwnResult = <TResult>(results: Record<string, TResult>, id: string): TResult | undefined =>
-  Object.hasOwn(results, id) ? results[id] : undefined;
+const getOwnResult = <TResult>(
+  results: Record<string, TResult>,
+  id: string
+): TResult | undefined => (Object.hasOwn(results, id) ? results[id] : undefined);
 
 /** What a request that failed gives to each component it asked for: an error with no numbers. */
 export const mapFailedRequest = (
@@ -223,7 +271,7 @@ export const mapStatsResponse = (
         processors[id] = mapProcessorResult(getOwnResult(components.processors, id));
         break;
       case 'source':
-        sources[id] = mapSourceResult(getOwnResult(components.sources, id));
+        sources[id] = mapSourceResult(getOwnResult(components.sources, id), meta.window);
         break;
       default:
         // A kind this UI does not know is dropped, so a new kind in the schema never breaks a node.

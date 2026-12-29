@@ -50,6 +50,7 @@ import {
   internalStateActions,
   useAppStateSelector,
   useCurrentTabAction,
+  useCurrentDataSource,
   useCurrentTabSelector,
   useDataViewsForPicker,
   useInternalStateDispatch,
@@ -413,6 +414,9 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
   }, [isSidebarCollapsed, unifiedFieldListSidebarContainerApi, sidebarToggleState$]);
 
   const dispatch = useInternalStateDispatch();
+  const isEsqlSource = useCurrentDataSource().kind === 'esql';
+  const fieldListDataView = isEsqlSource ? undefined : selectedDataView;
+  const fieldListSearchMode = isEsqlSource ? 'text-based' : 'documents';
   const hideSidebar = useAppStateSelector((state) => state.hideSidebar ?? false);
 
   useEffect(() => {
@@ -459,41 +463,40 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
         height: 100%;
         display: ${isSidebarCollapsed && !isMobile ? 'none' : 'flex'};
         // Make Discover's field list background distinguished for the "new chrome"
-        background-color: ${chromeStyle === 'project'
-          ? euiTheme.colors.backgroundBasePlain
-          : euiTheme.colors.body};
+        background-color: ${
+          chromeStyle === 'project' ? euiTheme.colors.backgroundBasePlain : euiTheme.colors.body
+        };
       `}
     >
       <EuiFlexItem>
-        {selectedDataView ? (
-          <UnifiedFieldListSidebarContainer
-            additionalFieldGroups={additionalFieldGroups}
-            additionalFilters={additionalFilters}
-            allFields={sidebarState.allFields}
-            dataView={selectedDataView}
-            fullWidth
-            getCreationOptions={getCreationOptions}
-            onAddBreakdownField={onAddBreakdownField}
-            onAddFieldToWorkspace={onAddFieldToWorkspace}
-            onAddFilter={onAddFilter}
-            onAddOtherFilter={onAddOtherFilter}
-            onFieldEdited={onFieldEdited}
-            onMoveFieldInWorkspace={onMoveFieldInWorkspace}
-            onRemoveFieldFromWorkspace={onRemoveFieldFromWorkspace}
-            onRemoveFieldsFromWorkspace={onRemoveFieldsFromWorkspace}
-            prependInFlyout={prependDataViewPickerForMobile}
-            ref={initializeUnifiedFieldListSidebarContainerApi}
-            services={services}
-            showFieldList={showFieldList}
-            trackUiMetric={trackUiMetric}
-            variant={fieldListVariant}
-            workspaceSelectedFieldNames={columns}
-            initialState={fieldListUiState}
-            onInitialStateChange={onInitialStateChange}
-            initialExistingFieldsInfo={fieldListExistingFieldsInfoUiState}
-            onInitialExistingFieldsInfoChange={onInitialExistingFieldsInfoChange}
-          />
-        ) : null}
+        <UnifiedFieldListSidebarContainer
+          additionalFieldGroups={additionalFieldGroups}
+          additionalFilters={additionalFilters}
+          allFields={sidebarState.allFields}
+          dataView={fieldListDataView}
+          fullWidth
+          getCreationOptions={getCreationOptions}
+          onAddBreakdownField={onAddBreakdownField}
+          onAddFieldToWorkspace={onAddFieldToWorkspace}
+          onAddFilter={onAddFilter}
+          onAddOtherFilter={onAddOtherFilter}
+          onFieldEdited={onFieldEdited}
+          onMoveFieldInWorkspace={onMoveFieldInWorkspace}
+          onRemoveFieldFromWorkspace={onRemoveFieldFromWorkspace}
+          onRemoveFieldsFromWorkspace={onRemoveFieldsFromWorkspace}
+          prependInFlyout={prependDataViewPickerForMobile}
+          searchMode={fieldListSearchMode}
+          ref={initializeUnifiedFieldListSidebarContainerApi}
+          services={services}
+          showFieldList={showFieldList}
+          trackUiMetric={trackUiMetric}
+          variant={fieldListVariant}
+          workspaceSelectedFieldNames={columns}
+          initialState={fieldListUiState}
+          onInitialStateChange={onInitialStateChange}
+          initialExistingFieldsInfo={fieldListExistingFieldsInfoUiState}
+          onInitialExistingFieldsInfoChange={onInitialExistingFieldsInfoChange}
+        />
       </EuiFlexItem>
       <EuiHideFor sizes={['xs', 's']}>
         <EuiFlexItem

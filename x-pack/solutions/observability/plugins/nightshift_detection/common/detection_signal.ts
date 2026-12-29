@@ -90,9 +90,31 @@ export const detectionSignalReadingSchema = lazySchema(() =>
     importance: z.number().min(0).max(100),
     /**
      * The ES|QL query that reproduces the reading. Required: the judge cites only rows the engine
-     * ran, and a reading without a query could never be confirmed, only marked inconclusive.
+     * ran, and a reading without a query could never be confirmed, only marked inconclusive. It
+     * carries its own absolute time bounds and never uses `NOW()`, so running it later reads the
+     * window the reading was about.
      */
     evidence_esql: z.string().min(1).max(MAX_TEXT_LENGTH),
+    /**
+     * The matches per minute of the same query from before the reading, through its window and up
+     * to an hour past it, for a reading whose evidence is lines: the judge reads the level before
+     * the change and the current status from it. Absent when the strategy's evidence already
+     * counts per bucket, or the query cannot be counted.
+     */
+    evidence_series_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
+    /**
+     * The matches per hour of the same query over whole hours only: from up to 7 days before the
+     * hour that holds the change to the start of that hour. The judge reads the normal level
+     * from it. Absent when the query cannot be counted or is longer than a signal stores.
+     */
+    evidence_history_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
+    /**
+     * The first line of the same source from the history's start, whatever it matches, so hours
+     * before the data began read as no data, not as quiet. Present only with
+     * `evidence_history_esql`, since a history without it cannot be told from a quiet source.
+     * `detectionsToSignals` writes both or neither; the case attachment drops a lone field.
+     */
+    evidence_history_start_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
     /** A supporting reading may join an open event but never opens one. */
     role: z.enum(['primary', 'supporting']),
     /** Whether the judge should compare the reading with what is normal for the series. */
@@ -129,7 +151,7 @@ function withReadingChecks<
   Schema extends z.ZodType<{
     status: string;
     data: { value?: number; bucket_start: number; bucket_end: number };
-  }>
+  }>,
 >(schema: Schema): Schema {
   return schema
     .refine((signal) => signal.status === 'no_data' || signal.data.value !== undefined, {

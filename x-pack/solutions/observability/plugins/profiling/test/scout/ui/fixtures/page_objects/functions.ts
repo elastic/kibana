@@ -6,7 +6,7 @@
  */
 
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout-oblt';
-import { APP_MENU_TEST_SUBJECTS, getAppMenuItemTestSubj } from '@kbn/app-header';
+import { APP_MENU_TEST_SUBJECTS, getAppMenuItemTestSubj } from '@kbn/app-header/test_subjects';
 import type { ProfilingSchema } from '@kbn/profiling-utils';
 import { EXTENDED_TIMEOUT } from '..';
 
@@ -15,7 +15,10 @@ export class FunctionsPage {
   public datacenterPUEField: Locator;
   public perCPUWattX86Field: Locator;
   public saveChangesButton: Locator;
-  constructor(public readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    public readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.co2PerKWHField = this.page.getByTestId(
       'management-settings-editField-profiling.co2PerKWH'
     );

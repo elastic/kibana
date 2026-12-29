@@ -38,8 +38,10 @@ const inputWrapperCss = css`
   }
 `;
 
-export interface UseInTableSearchControlProps
-  extends Omit<UseFindMatchesProps, 'onScrollToActiveMatch'> {
+export interface UseInTableSearchControlProps extends Omit<
+  UseFindMatchesProps,
+  'onScrollToActiveMatch'
+> {
   enabled?: boolean;
   pageSize: number | null;
   getColumnIndexFromId: (columnId: string) => number;
@@ -164,6 +166,8 @@ export const useInTableSearchControl = ({
   const searchButton =
     enabled && !isInputVisible ? (
       <EuiToolTip
+        // The tooltip repeats the button's aria-label, so skip the description.
+        disableScreenReaderOutput
         content={i18n.translate('dataGridInTableSearch.inputPlaceholder', {
           defaultMessage: 'Find in table',
         })}

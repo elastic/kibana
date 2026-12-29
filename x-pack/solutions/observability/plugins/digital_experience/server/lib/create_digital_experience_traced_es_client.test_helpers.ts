@@ -6,7 +6,8 @@
  */
 
 import { uniq } from 'lodash';
-import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createDigitalExperienceTracedEsClient } from './create_digital_experience_traced_es_client';
 
 /** The app's traced client around a mocked Elasticsearch client, whose calls the tests assert. */

@@ -20,7 +20,6 @@ logging.root.appenders: [ default, otel ] # "default" keeps logging to console. 
 # For server metrics
 telemetry.metrics:
   enabled: true
-  interval: 10s
   exporters:
     - proto:
         url: <URL_TO_THE_OTLP_ENDPOINT>/v1/metrics

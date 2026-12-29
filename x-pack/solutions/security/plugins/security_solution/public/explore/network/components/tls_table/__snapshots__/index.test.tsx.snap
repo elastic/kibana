@@ -34,14 +34,14 @@ exports[`Tls Table Component Rendering it renders the default Domains table 1`] 
   opacity: 1;
 }
 
+.c1 {
+  position: relative;
+}
+
 .c2 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c1 {
-  position: relative;
 }
 
 .c3 tbody th,

@@ -534,6 +534,13 @@ function createSyntheticsServices(
   };
 
   const createFleetAgentPolicy = async (name: string): Promise<void> => {
+    // Recreate Fleet settings if a peer Scout config wiped them, so the agent-policy SO type stays
+    // space-aware before lookup and creation (issues #289546, #306113).
+    await kbnClient.request({
+      path: '/api/fleet/setup',
+      method: 'POST',
+    });
+
     const { data } = await kbnClient.request({
       path: '/api/fleet/agent_policies',
       method: 'GET',

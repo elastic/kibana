@@ -20,6 +20,7 @@ const group = (overrides: Partial<MobileCrashGroup>): MobileCrashGroup => ({
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: 'TrackRecorder is null',
+  topFrame: null,
   users: 184,
   events: 201,
   sessions: 190,
@@ -44,6 +45,13 @@ const GROUPS: MobileCrashGroup[] = [
   }),
   group({}),
 ];
+
+const HANG = group({
+  fingerprint: 'hang',
+  type: 'AppHang',
+  message: 'Main thread blocked for 3.6 seconds',
+  topFrame: 'RideIos PricingCache.recompute()',
+});
 
 const Wrapper = ({ children }: { children: React.ReactNode }) => (
   <I18nProvider>
@@ -87,11 +95,25 @@ describe('MobileCrashGroupsTable', () => {
     expect(row).toHaveTextContent(/4\.2\.0 · /);
   });
 
-  it('marks new only the groups the newest release brought', () => {
+  it('tells a freeze group by its top frame, which stays as new freezes arrive, not by its latest duration', () => {
+    renderTable([HANG]);
+
+    const subtitle = screen.getByTestId('digitalExperienceMobileCrashGroupSubtitle');
+    expect(subtitle).toHaveTextContent('RideIos PricingCache.recompute()');
+    expect(subtitle).toHaveAttribute(
+      'title',
+      'RideIos PricingCache.recompute()\nMain thread blocked for 3.6 seconds'
+    );
+  });
+
+  it('marks new only the groups the newest release brought, inline in the Crash cell', () => {
     renderTable();
 
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
     expect(screen.getAllByTestId('digitalExperienceMobileCrashGroupNew')).toHaveLength(1);
-    expect(screen.getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
+    const [, firstRow] = screen.getAllByRole('row');
+    const [crashCell] = within(firstRow).getAllByRole('cell');
+    expect(within(crashCell).getByTestId('digitalExperienceMobileCrashGroupNew')).toHaveTextContent(
       'New in 4.2.0'
     );
   });
@@ -157,5 +179,34 @@ describe('MobileCrashGroupsTable', () => {
     );
 
     expect(screen.getByText(/The 100 groups that affected the most users/)).toBeInTheDocument();
+    // Still told apart from the groups the limit hides.
+    expect(
+      screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
+    ).toBeInTheDocument();
+  });
+
+  it('says a crash sent more than a day late is not counted', () => {
+    renderTable(GROUPS, jest.fn());
+
+    expect(
+      screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
+    ).toBeInTheDocument();
+  });
+
+  it('names freeze groups as such, without the late-crash note, as freezes are sent as they happen', () => {
+    render(
+      <MobileCrashGroupsTable
+        crashGroups={GROUPS}
+        isLoading={false}
+        onSelect={jest.fn()}
+        kind="freezes"
+      />,
+      { wrapper: Wrapper }
+    );
+
+    expect(screen.getByText('ANR and hang groups')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Freeze/ })).toBeInTheDocument();
+    expect(screen.getByText(/Android ANRs and iOS hangs grouped by type/)).toBeInTheDocument();
+    expect(screen.queryByText(/sent more than 24 hours/)).toBeNull();
   });
 });

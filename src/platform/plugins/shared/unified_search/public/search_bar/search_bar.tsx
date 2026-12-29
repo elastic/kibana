@@ -193,6 +193,8 @@ export interface SearchBarOwnProps<QT extends AggregateQuery | Query = Query> {
    */
   esqlVariablesConfig?: QueryBarTopRowProps['esqlVariablesConfig'];
   esqlQueryStats?: ESQLQueryStats;
+  /** Where the query spent its time, shown next to the commands of an ES|QL query. */
+  esqlCommandHeat?: QueryBarTopRowProps['esqlCommandHeat'];
 
   /** Optional configurations for the lookup join index editor */
   onOpenQueryInNewTab?: QueryBarTopRowProps['onOpenQueryInNewTab'];
@@ -886,6 +888,7 @@ export class SearchBarUI<QT extends (Query | AggregateQuery) | Query = Query> ex
           onVisorInitialStateChange={this.props.onVisorInitialStateChange}
           esqlVariablesConfig={this.props.esqlVariablesConfig}
           esqlQueryStats={this.props.esqlQueryStats}
+          esqlCommandHeat={this.props.esqlCommandHeat}
           onOpenQueryInNewTab={this.props.onOpenQueryInNewTab}
           useBackgroundSearchButton={this.props.useBackgroundSearchButton}
           cachedResultsLoadedAt={this.props.cachedResultsLoadedAt}

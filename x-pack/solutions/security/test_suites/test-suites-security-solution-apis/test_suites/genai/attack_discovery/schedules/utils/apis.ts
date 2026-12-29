@@ -33,10 +33,7 @@ const configureTest = (test: SuperTest.Test, user: User | undefined) => {
   const configuredTest = test
     .set('kbn-xsrf', 'true')
     .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSIONS.public.v1);
-  if (user) {
-    configuredTest.auth(user.username, user.password);
-  }
-  return configuredTest;
+  return user ? configuredTest.auth(user.username, user.password) : configuredTest;
 };
 
 export const getAttackDiscoverySchedulesApis = ({

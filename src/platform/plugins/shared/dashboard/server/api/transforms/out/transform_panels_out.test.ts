@@ -241,4 +241,116 @@ describe('transformPanelsOut', () => {
       }
     `);
   });
+
+  describe('panel type migrations', () => {
+    const passThroughSchema = { parse: (config: unknown) => config };
+    const panelsJSON = JSON.stringify([
+      {
+        type: 'source',
+        embeddableConfig: { foo: 'bar' },
+        panelIndex: 'panel-1',
+        gridData: { h: 10, i: 'panel-1', w: 10, x: 0, y: 0 },
+      },
+    ]);
+
+    const mockSourceGetReplacementPanel = (getReplacementPanel: jest.Mock | (() => unknown)) =>
+      mockGetTransforms.mockImplementation((type: string) => {
+        if (type === 'source') return { schema: passThroughSchema, getReplacementPanel };
+        if (type === 'target') return { schema: passThroughSchema };
+        return undefined;
+      });
+
+    it('replaces type and config when a migration succeeds', () => {
+      const getReplacementPanel = jest
+        .fn()
+        .mockReturnValue({ type: 'target', config: { migrated: true } });
+      mockSourceGetReplacementPanel(getReplacementPanel);
+
+      expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+        panels: [
+          {
+            config: { migrated: true },
+            grid: { h: 10, w: 10, x: 0, y: 0 },
+            id: 'panel-1',
+            type: 'target',
+          },
+        ],
+        warnings: [],
+      });
+      expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' });
+    });
+
+    it('does not migrate panels when migratePanelTypes is false', () => {
+      const getReplacementPanel = jest.fn();
+      mockSourceGetReplacementPanel(getReplacementPanel);
+
+      const result = transformPanelsOut(panelsJSON, [], [], false);
+      expect(getReplacementPanel).not.toHaveBeenCalled();
+      expect(result.panels).toEqual([expect.objectContaining({ type: 'source' })]);
+    });
+
+    it('keeps a panel unchanged when the migration returns undefined', () => {
+      mockSourceGetReplacementPanel(() => undefined);
+
+      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([
+        expect.objectContaining({ type: 'source', config: { foo: 'bar' } }),
+      ]);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it('drops a panel when the migration throws', () => {
+      mockSourceGetReplacementPanel(() => {
+        throw new Error('migration failed');
+      });
+
+      expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+        panels: [],
+        warnings: [
+          {
+            type: 'dropped_panel',
+            panel_type: 'source',
+            panel_config: { foo: 'bar' },
+            panel_references: [],
+            message: 'Unable to transform panel config. Error: migration failed',
+          },
+        ],
+      });
+    });
+
+    it('drops a migrated panel when target schema validation fails', () => {
+      mockGetTransforms.mockImplementation((type: string) =>
+        type === 'target'
+          ? {
+              schema: {
+                parse: () => {
+                  throw new Error('Target schema failure');
+                },
+              },
+            }
+          : {
+              schema: passThroughSchema,
+              getReplacementPanel: () => ({ type: 'target', config: { migrated: true } }),
+            }
+      );
+
+      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([]);
+      expect(result.warnings).toEqual([
+        expect.objectContaining({
+          message: 'Unable to transform panel config. Error: Target schema failure',
+        }),
+      ]);
+    });
+
+    it('keeps a migrated panel without validation when the target type has no schema', () => {
+      mockSourceGetReplacementPanel(() => ({ type: 'unregistered', config: { migrated: true } }));
+
+      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([
+        expect.objectContaining({ type: 'unregistered', config: { migrated: true } }),
+      ]);
+      expect(result.warnings).toEqual([]);
+    });
+  });
 });

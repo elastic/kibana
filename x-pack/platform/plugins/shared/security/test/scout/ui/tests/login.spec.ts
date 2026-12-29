@@ -70,11 +70,17 @@ test.describe('Security - Login Page', { tag: tags.stateful.classic }, () => {
 
     expect(selectedPluginIds).toContain('core');
     expect(selectedPluginIds).toContain('security');
+    expect(selectedPluginIds).toContain('telemetry');
     expect(requestedPluginIds).toContain('core');
     expect(requestedPluginIds).toContain('security');
+    expect(requestedPluginIds).toContain('telemetry');
     expect(
       requestedPluginIds.filter((pluginId) => !selectedPluginIds.includes(pluginId))
     ).toStrictEqual([]);
+    expect(selectedPluginIds).not.toContain('screenshotMode');
+    expect(selectedPluginIds).not.toContain('usageCollection');
+    expect(requestedPluginIds).not.toContain('screenshotMode');
+    expect(requestedPluginIds).not.toContain('usageCollection');
     expect(requestedPluginIds).not.toContain('dashboard');
     expect(requestedPluginIds).not.toContain('discover');
   });
@@ -121,32 +127,5 @@ test.describe('Security - Login Page', { tag: tags.stateful.classic }, () => {
     await expect(errorMessage).toContainText(
       'Username or password is incorrect. Please try again.'
     );
-  });
-
-  test('login page has no accessibility violations', async ({ page, pageObjects }) => {
-    await pageObjects.login.goto();
-    await page.testSubj.locator('loginSubmit').waitFor({ state: 'visible' });
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('logged-in state has no accessibility violations', async ({ page, browserAuth }) => {
-    await browserAuth.loginAsAdmin();
-    await page.gotoApp('home');
-    await page.testSubj.locator('kbnAppWrapper visibleChrome').waitFor({ state: 'visible' });
-    const { violations } = await page.checkA11y({
-      include: ['[data-test-subj="kbnAppWrapper visibleChrome"]'],
-    });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('login error state has no accessibility violations', async ({ page, pageObjects }) => {
-    await pageObjects.login.goto();
-    await page.testSubj.locator('loginUsername').fill('wrong-user');
-    await page.testSubj.locator('loginPassword').fill('wrong-password');
-    await page.testSubj.locator('loginSubmit').click();
-    await page.testSubj.locator('loginErrorMessage').waitFor({ state: 'visible' });
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
   });
 });

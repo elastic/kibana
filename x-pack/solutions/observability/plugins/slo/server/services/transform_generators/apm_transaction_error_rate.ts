@@ -8,159 +8,140 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
 import { ALL_VALUE, is, apmTransactionErrorRateIndicatorSchema } from '@kbn/slo-schema';
-import { TransformGenerator, getElasticsearchQueryOrThrow } from '.';
-import {
-  SLI_DESTINATION_INDEX_NAME,
-  getSLOPipelineId,
-  getSLOTransformId,
-} from '../../../common/constants';
-import { getSLOTransformTemplate } from '../../assets/transform_templates/slo_transform_template';
 import type { APMTransactionErrorRateIndicator, SLODefinition } from '../../domain/models';
 import { InvalidTransformError } from '../../errors';
-import { getFilterRange, getTimesliceTargetComparator, parseIndex } from './common';
+import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
+import type { RollupTransformContext } from './transform_generator';
+import {
+  buildCommonGroupBy,
+  buildCommonRuntimeMappings,
+  buildIsGoodSliceAgg,
+  buildRollupTransform,
+  getIndicatorDataView,
+} from './transform_generator';
 
-export class ApmTransactionErrorRateTransformGenerator extends TransformGenerator {
-  public async getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    if (!is(apmTransactionErrorRateIndicatorSchema, slo.indicator)) {
-      throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
-    }
-
-    return getSLOTransformTemplate(
-      this.buildTransformId(slo),
-      this.buildDescription(slo),
-      await this.buildSource(slo, slo.indicator),
-      this.buildDestination(slo),
-      this.buildGroupBy(slo, slo.indicator),
-      this.buildAggregations(slo),
-      this.buildSettings(slo, '@timestamp'),
-      slo,
-      this.getProjectRouting(slo)
-    );
+export const generateApmTransactionErrorRateTransform = async (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+): Promise<TransformPutTransformRequest> => {
+  if (!is(apmTransactionErrorRateIndicatorSchema, slo.indicator)) {
+    throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
   }
 
-  private buildTransformId(slo: SLODefinition): string {
-    return getSLOTransformId(slo.id, slo.revision);
+  return buildRollupTransform(slo, ctx, {
+    source: await buildSource(slo, slo.indicator, ctx),
+    groupBy: buildGroupBy(slo, slo.indicator),
+    aggregations: buildAggregations(slo),
+    syncFallbackField: '@timestamp',
+  });
+};
+
+const buildGroupBy = (slo: SLODefinition, indicator: APMTransactionErrorRateIndicator) => {
+  // These groupBy fields must match the fields from the source query, otherwise
+  // the transform will create permutations for each value present in the source.
+  // E.g. if environment is not specified in the source query, but we include it in the groupBy,
+  // we'll output documents for each environment value
+  const extraGroupByFields = {
+    ...(indicator.params.service !== ALL_VALUE && {
+      'service.name': { terms: { field: 'service.name' } },
+    }),
+    ...(indicator.params.environment !== ALL_VALUE && {
+      'service.environment': { terms: { field: 'service.environment' } },
+    }),
+    ...(indicator.params.transactionName !== ALL_VALUE && {
+      'transaction.name': { terms: { field: 'transaction.name' } },
+    }),
+    ...(indicator.params.transactionType !== ALL_VALUE && {
+      'transaction.type': { terms: { field: 'transaction.type' } },
+    }),
+  };
+
+  return buildCommonGroupBy(slo, '@timestamp', extraGroupByFields);
+};
+
+const buildSource = async (
+  slo: SLODefinition,
+  indicator: APMTransactionErrorRateIndicator,
+  ctx: RollupTransformContext
+) => {
+  const queryFilter: estypes.QueryDslQueryContainer[] = [
+    getFilterRange(slo, '@timestamp', ctx.isServerless),
+  ];
+
+  if (indicator.params.service !== ALL_VALUE) {
+    queryFilter.push({
+      match: {
+        'service.name': indicator.params.service,
+      },
+    });
   }
 
-  private buildGroupBy(slo: SLODefinition, indicator: APMTransactionErrorRateIndicator) {
-    // These groupBy fields must match the fields from the source query, otherwise
-    // the transform will create permutations for each value present in the source.
-    // E.g. if environment is not specified in the source query, but we include it in the groupBy,
-    // we'll output documents for each environment value
-    const extraGroupByFields = {
-      ...(indicator.params.service !== ALL_VALUE && {
-        'service.name': { terms: { field: 'service.name' } },
-      }),
-      ...(indicator.params.environment !== ALL_VALUE && {
-        'service.environment': { terms: { field: 'service.environment' } },
-      }),
-      ...(indicator.params.transactionName !== ALL_VALUE && {
-        'transaction.name': { terms: { field: 'transaction.name' } },
-      }),
-      ...(indicator.params.transactionType !== ALL_VALUE && {
-        'transaction.type': { terms: { field: 'transaction.type' } },
-      }),
-    };
-
-    return this.buildCommonGroupBy(slo, '@timestamp', extraGroupByFields);
+  if (indicator.params.environment !== ALL_VALUE) {
+    queryFilter.push({
+      match: {
+        'service.environment': indicator.params.environment,
+      },
+    });
   }
 
-  private async buildSource(slo: SLODefinition, indicator: APMTransactionErrorRateIndicator) {
-    const queryFilter: estypes.QueryDslQueryContainer[] = [
-      getFilterRange(slo, '@timestamp', this.isServerless),
-    ];
+  if (indicator.params.transactionName !== ALL_VALUE) {
+    queryFilter.push({
+      match: {
+        'transaction.name': indicator.params.transactionName,
+      },
+    });
+  }
 
-    if (indicator.params.service !== ALL_VALUE) {
-      queryFilter.push({
-        match: {
-          'service.name': indicator.params.service,
-        },
-      });
-    }
+  if (indicator.params.transactionType !== ALL_VALUE) {
+    queryFilter.push({
+      match: {
+        'transaction.type': indicator.params.transactionType,
+      },
+    });
+  }
 
-    if (indicator.params.environment !== ALL_VALUE) {
-      queryFilter.push({
-        match: {
-          'service.environment': indicator.params.environment,
-        },
-      });
-    }
+  const dataView = await getIndicatorDataView(ctx.dataViewsService, indicator.params.dataViewId);
 
-    if (indicator.params.transactionName !== ALL_VALUE) {
-      queryFilter.push({
-        match: {
-          'transaction.name': indicator.params.transactionName,
-        },
-      });
-    }
+  if (indicator.params.filter) {
+    queryFilter.push(getElasticsearchQueryOrThrow(indicator.params.filter, dataView));
+  }
 
-    if (indicator.params.transactionType !== ALL_VALUE) {
-      queryFilter.push({
-        match: {
-          'transaction.type': indicator.params.transactionType,
-        },
-      });
-    }
+  return {
+    index: parseIndex(indicator.params.index),
+    runtime_mappings: buildCommonRuntimeMappings(dataView),
+    query: {
+      bool: {
+        filter: [
+          { term: { 'metricset.name': 'transaction' } },
+          { terms: { 'event.outcome': ['success', 'failure'] } },
+          ...queryFilter,
+        ],
+      },
+    },
+  };
+};
 
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
-
-    if (indicator.params.filter) {
-      queryFilter.push(getElasticsearchQueryOrThrow(indicator.params.filter, dataView));
-    }
-
-    return {
-      index: parseIndex(indicator.params.index),
-      runtime_mappings: this.buildCommonRuntimeMappings(dataView),
-      query: {
+const buildAggregations = (slo: SLODefinition) => {
+  return {
+    'slo.numerator': {
+      filter: {
         bool: {
-          filter: [
-            { term: { 'metricset.name': 'transaction' } },
-            { terms: { 'event.outcome': ['success', 'failure'] } },
-            ...queryFilter,
-          ],
-        },
-      },
-    };
-  }
-
-  private buildDestination(slo: SLODefinition) {
-    return {
-      pipeline: getSLOPipelineId(slo.id, slo.revision),
-      index: SLI_DESTINATION_INDEX_NAME,
-    };
-  }
-
-  private buildAggregations(slo: SLODefinition) {
-    return {
-      'slo.numerator': {
-        filter: {
-          bool: {
-            should: {
-              match: {
-                'event.outcome': 'success',
-              },
+          should: {
+            match: {
+              'event.outcome': 'success',
             },
           },
         },
       },
-      'slo.denominator': {
-        filter: {
-          match_all: {},
-        },
+    },
+    'slo.denominator': {
+      filter: {
+        match_all: {},
       },
-      ...(slo.budgetingMethod === 'timeslices' && {
-        'slo.isGoodSlice': {
-          bucket_script: {
-            buckets_path: {
-              goodEvents: 'slo.numerator>_count',
-              totalEvents: 'slo.denominator>_count',
-            },
-            script: `if (params.totalEvents == 0) { return 1 } else { return params.goodEvents / params.totalEvents ${getTimesliceTargetComparator(
-              slo.objective.timesliceTarget!
-            )} ${slo.objective.timesliceTarget} ? 1 : 0 }`,
-          },
-        },
-      }),
-    };
-  }
-}
+    },
+    ...buildIsGoodSliceAgg(slo, {
+      goodEventsPath: 'slo.numerator>_count',
+      totalEventsPath: 'slo.denominator>_count',
+    }),
+  };
+};

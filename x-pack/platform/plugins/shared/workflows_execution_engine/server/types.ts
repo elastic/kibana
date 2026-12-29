@@ -9,13 +9,18 @@ import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/act
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/server';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import type { SecretsPluginStart } from '@kbn/secrets-plugin/server';
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
-import type { BulkScheduleWorkflowResult, WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type {
+  BulkScheduleWorkflowResult,
+  TriggerQuotaUsage,
+  WorkflowDetailDto,
+  WorkflowExecutionEngineModel,
+} from '@kbn/workflows';
 import type {
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginStart,
@@ -24,6 +29,7 @@ import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
 } from './repositories/data_access_layer';
+import type { ExecutionsIoClient } from './repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type {
   SearchTriggerEventLogParams,
   SearchTriggerEventLogResult,
@@ -68,15 +74,25 @@ export interface TriggerEventsContract {
 }
 
 export interface WorkflowsExecutionEnginePluginStart {
+  getTriggerQuotaUsage: (
+    workflows: ReadonlyArray<Pick<WorkflowDetailDto, 'id' | 'workflowUid' | 'definition'>>,
+    spaceId: string
+  ) => Promise<Record<string, TriggerQuotaUsage[]>>;
   serviceAccountBindings: Pick<
     CoreStart['security']['serviceAccounts'],
-    'isEnabled' | 'bindWorkload' | 'unbindWorkload' | 'getWorkloadBinding'
+    | 'isEnabled'
+    | 'bindWorkload'
+    | 'unbindWorkload'
+    | 'getWorkloadBinding'
+    | 'getWorkloadServiceAccountSummary'
   >;
   __internalStorage: {
     workflowExecutionsDataClient: WorkflowExecutionsDataClient;
     stepExecutionsDataClient: StepExecutionsDataClient;
+    executionsIoDataClient: ExecutionsIoClient;
   };
   executeWorkflow: ExecuteWorkflow;
+  executeWorkflowAsServiceAccount: ExecuteWorkflowAsServiceAccount;
   executeWorkflowStep: ExecuteWorkflowStep;
   cancelWorkflowExecution: CancelWorkflowExecution;
   cancelAllActiveWorkflowExecutions: CancelAllActiveWorkflowExecutions;
@@ -100,13 +116,19 @@ export interface WorkflowsExecutionEnginePluginStartDeps {
   cloud: CloudStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   licensing: LicensingPluginStart;
-  spaces?: SpacesPluginStart;
+  secrets?: SecretsPluginStart;
 }
 
 export type ExecuteWorkflow = (
   workflow: WorkflowExecutionEngineModel,
   context: Record<string, unknown>,
   request: KibanaRequest
+) => Promise<ExecuteWorkflowResponse>;
+
+/** Starts a run of a saved workflow as its bound service account, for callers with no identity. */
+export type ExecuteWorkflowAsServiceAccount = (
+  workflow: WorkflowExecutionEngineModel,
+  context: Record<string, unknown> & { spaceId: string }
 ) => Promise<ExecuteWorkflowResponse>;
 
 export type ExecuteWorkflowStep = (
@@ -148,6 +170,11 @@ export type ResumeWorkflowExecution = (
   request?: KibanaRequest,
   options?: {
     resumedBy?: string;
+    /**
+     * Requests immediate claims down the resumed chain of a managed execution answered from the
+     * Kibana UI. Set it only where a person waits on the outcome; each hop forces a refresh.
+     */
+    fastResume?: boolean;
   }
 ) => Promise<ResumeWorkflowExecutionResponse>;
 
@@ -156,7 +183,7 @@ export type InternalResumeWorkflowExecution = (
   spaceId: string,
   context: Record<string, unknown> | undefined,
   request?: KibanaRequest,
-  options?: { isUserInteractive?: boolean }
+  options?: { isUserInteractive?: boolean; requestImmediateClaim?: boolean }
 ) => Promise<void>;
 
 export type ScheduleWorkflow = (

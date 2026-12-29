@@ -6,17 +6,41 @@
  */
 
 import { randomUUID } from 'crypto';
-import { tags } from '@kbn/scout-oblt';
+import { apiTest, tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { apiTest, INTERNAL_HEADERS, TYPES_PATH } from '../fixtures';
+import { INTERNAL_HEADERS, TYPES_PATH } from '../fixtures';
 
 // Unique per run, so setup and teardown touch only the space this run created.
 const SPACE_ID = `entity-inventory-types-${randomUUID()}`;
 // Every registered type with a `dynamic` block: the entity store's built-in `host` and this plugin's own.
-const INVENTORY_TYPES = ['host', 'k8s.deployment'];
-const K8S_DEPLOYMENT_IDENTITY_FIELDS = ['kubernetes.namespace', 'kubernetes.deployment.name'];
-const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['k8s.cluster.name', 'kubernetes.namespace'];
-const HOST_SUGGESTED_FILTERS = ['os.type', 'cloud.provider'];
+const INVENTORY_TYPES = [
+  'host',
+  'k8s.cronjob',
+  'k8s.daemonset',
+  'k8s.deployment',
+  'k8s.job',
+  'k8s.namespace',
+  'k8s.node',
+  'k8s.persistentvolumeclaim',
+  'k8s.pod',
+  'k8s.replicaset',
+  'k8s.service',
+  'k8s.statefulset',
+];
+const K8S_DEPLOYMENT_IDENTITY_FIELDS = [
+  'orchestrator.cluster.name',
+  'kubernetes.namespace',
+  'kubernetes.deployment.name',
+];
+const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['orchestrator.cluster.name', 'kubernetes.namespace'];
+// The first column leads the row and names the entity.
+const K8S_DEPLOYMENT_DEFAULT_COLUMNS = [
+  'kubernetes.deployment.name',
+  'kubernetes.namespace',
+  'orchestrator.cluster.name',
+  'k8s.deployment.available',
+  'last_seen',
+];
 
 interface InventoryTypeResponse {
   type: string;
@@ -25,6 +49,8 @@ interface InventoryTypeResponse {
   columns: Array<{ name: string; kind: string; label?: string }>;
   suggestedFilters: string[];
   sources: Array<{ indexPattern: string; filter?: string }>;
+  defaultColumns?: string[];
+  category?: string;
 }
 
 apiTest.describe(
@@ -74,12 +100,14 @@ apiTest.describe(
 
       expect(labels['entity.id']).toBe('ID');
       expect(labels['kubernetes.namespace']).toBe('Namespace');
-      expect(labels['k8s.cluster.name']).toBe('Cluster');
-      expect(labels['kubernetes.deployment.name']).toBeUndefined();
+      expect(labels['orchestrator.cluster.name']).toBe('Cluster');
+      expect(labels['kubernetes.deployment.name']).toBe('Deployment');
+      // A metric column has no label yet: display labels may name only identity fields and attributes.
+      expect(labels['k8s.deployment.available']).toBeUndefined();
       expect(labels.last_seen).toBe('Last seen');
     });
 
-    apiTest('returns the suggested filters of the built-in host', async ({ apiClient }) => {
+    apiTest('returns the default columns of k8s.deployment', async ({ apiClient }) => {
       const response = await apiClient.get(TYPES_PATH, {
         headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
         responseType: 'json',
@@ -87,9 +115,23 @@ apiTest.describe(
 
       expect(response).toHaveStatusCode(200);
       const { types }: { types: InventoryTypeResponse[] } = response.body;
-      expect(types.find(({ type }) => type === 'host')?.suggestedFilters).toStrictEqual(
-        HOST_SUGGESTED_FILTERS
+
+      expect(types.find(({ type }) => type === 'k8s.deployment')?.defaultColumns).toStrictEqual(
+        K8S_DEPLOYMENT_DEFAULT_COLUMNS
       );
+    });
+
+    apiTest('returns the category of each type', async ({ apiClient }) => {
+      const response = await apiClient.get(TYPES_PATH, {
+        headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { types }: { types: InventoryTypeResponse[] } = response.body;
+
+      expect(types.find(({ type }) => type === 'k8s.deployment')?.category).toBe('kubernetes');
+      expect(types.find(({ type }) => type === 'host')?.category).toBe('hosts');
     });
 
     apiTest('returns every type with a dynamic block', async ({ apiClient }) => {

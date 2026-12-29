@@ -100,15 +100,19 @@ export const createEditEvaluator = (): CustomContentEvaluator => ({
       };
     }
 
-    const touched = (expected?.unchangedQueries ?? []).filter(
-      (position) => queriesBefore[position] !== queriesAfter[position]
-    );
+    const kept = [
+      ...(expected?.unchangedQueries ?? []).map((position) => ({ from: position, to: position })),
+      ...(expected?.movedQueries ?? []),
+    ];
+    const touched = kept.filter(({ from, to }) => queriesBefore[from] !== queriesAfter[to]);
     return touched.length === 0
       ? { score: 1, label: 'data-edit', explanation: 'The edit changed the query.' }
       : {
           score: 0,
           label: 'data-edit-touched-other-queries',
-          explanation: `The edit changed queries it should have left alone: ${touched.join(', ')}.`,
+          explanation: `The edit changed queries it should have left alone: ${touched
+            .map(({ from, to }) => (from === to ? `${from}` : `${from} (now ${to})`))
+            .join(', ')}.`,
           metadata: { touched, before: queriesBefore, after: queriesAfter, followUpToolArgs },
         };
   },

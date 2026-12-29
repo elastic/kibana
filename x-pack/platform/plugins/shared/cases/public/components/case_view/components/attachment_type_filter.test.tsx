@@ -9,6 +9,7 @@ import React from 'react';
 import { z } from '@kbn/zod/v4';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 
 import { AttachmentTypeFilter } from './attachment_type_filter';
@@ -63,6 +64,7 @@ const caseWithAlerts: CaseUI = {
 
 const caseWithObservables: CaseUI = {
   ...caseWithAlerts,
+  totalObservables: 1,
   observables: [
     {
       id: 'obs-1',
@@ -157,6 +159,28 @@ describe('AttachmentTypeFilter', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the Observables option when the case response lists none of the observables it holds', async () => {
+    renderWithTestingProviders(
+      <AttachmentTypeFilter
+        caseData={{ ...caseWithAlerts, observables: [], totalObservables: 3 }}
+        selectedAttachmentTypes={[]}
+        onAttachmentTypesChange={onAttachmentTypesChange}
+      />,
+      {
+        wrapperProps: {
+          unifiedAttachmentTypeRegistry: buildRegistry(),
+          license: platinumLicense,
+        },
+      }
+    );
+
+    await userEvent.click(screen.getByTestId('options-filter-popover-button-attachmentType'));
+
+    expect(
+      await screen.findByTestId('options-filter-popover-item-observables')
+    ).toBeInTheDocument();
+  });
+
   it('hides the Observables option when the case has no observables', async () => {
     renderWithTestingProviders(
       <AttachmentTypeFilter
@@ -189,6 +213,8 @@ describe('AttachmentTypeFilter', () => {
     );
 
     await userEvent.click(screen.getByTestId('options-filter-popover-button-attachmentType'));
+    // The popover panel ignores pointer events until it has finished opening.
+    await waitForEuiPopoverOpen();
     await userEvent.click(await screen.findByTestId('options-filter-popover-item-security.alert'));
 
     await waitFor(() => {

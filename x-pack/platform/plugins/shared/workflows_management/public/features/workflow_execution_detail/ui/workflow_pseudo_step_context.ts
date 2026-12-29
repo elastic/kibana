@@ -96,7 +96,7 @@ export function buildTriggerStepExecutionFromContext(
   const triggerOutput: JsonValue | undefined =
     triggerContext.triggerType !== 'manual' && hasManualInputs
       ? (manualInputs as JsonValue)
-      : (workflowExecution.context?.output as JsonValue | undefined) ?? undefined;
+      : ((workflowExecution.context?.output as JsonValue | undefined) ?? undefined);
 
   return {
     id: 'trigger',
@@ -105,7 +105,7 @@ export function buildTriggerStepExecutionFromContext(
     status: failedBeforeSteps ? ExecutionStatus.FAILED : ExecutionStatus.COMPLETED,
     input: triggerContext.input,
     output: triggerOutput,
-    error: failedBeforeSteps ? workflowExecution.error ?? undefined : undefined,
+    error: failedBeforeSteps ? (workflowExecution.error ?? undefined) : undefined,
     scopeStack: [],
     workflowRunId: workflowExecution.id,
     workflowId: workflowExecution.workflowId || '',
@@ -130,6 +130,54 @@ const OVERVIEW_DISPLAY_ONLY_FIELDS: ReadonlySet<string> = new Set([
 export const isOverviewContextField = (fieldPath: string): boolean =>
   !OVERVIEW_DISPLAY_ONLY_FIELDS.has(fieldPath.split('.')[0]);
 
+const overviewExecutedByProfiles = new WeakMap<
+  WorkflowStepExecutionDto,
+  WorkflowExecutionDto['executedByProfile']
+>();
+
+/** Returns the resolved `executedByProfile` attached to an overview pseudo-step without polluting its displayed input tree. */
+export const getOverviewExecutedByProfile = (
+  stepExecution: WorkflowStepExecutionDto
+): WorkflowExecutionDto['executedByProfile'] => overviewExecutedByProfiles.get(stepExecution);
+
+/** Omits user identity fields from the overview context tree when executor visibility is disabled. */
+export const redactOverviewStepExecution = (
+  stepExecution: WorkflowStepExecutionDto,
+  showExecutor: boolean
+): WorkflowStepExecutionDto => {
+  if (showExecutor || !stepExecution.input || typeof stepExecution.input !== 'object') {
+    return stepExecution;
+  }
+  const input = stepExecution.input as Record<string, unknown>;
+  const execution = input.execution;
+  if (!execution || typeof execution !== 'object') {
+    return stepExecution;
+  }
+  const {
+    executedBy: _executedBy,
+    effectiveIdentity,
+    ...restExecution
+  } = execution as {
+    executedBy?: unknown;
+    effectiveIdentity?: WorkflowExecutionDto['effectiveIdentity'];
+    [key: string]: unknown;
+  };
+  const redactedIdentity =
+    effectiveIdentity?.type === 'user'
+      ? { type: effectiveIdentity.type, mode: effectiveIdentity.mode }
+      : effectiveIdentity;
+  return {
+    ...stepExecution,
+    input: {
+      ...input,
+      execution: {
+        ...restExecution,
+        ...(redactedIdentity ? { effectiveIdentity: redactedIdentity } : {}),
+      },
+    },
+  };
+};
+
 export function buildOverviewStepExecutionFromContext(
   workflowExecution: WorkflowExecutionDto
 ): WorkflowStepExecutionDto {
@@ -148,6 +196,7 @@ export function buildOverviewStepExecutionFromContext(
       ...executionContext,
       effectiveIdentity: workflowExecution.effectiveIdentity,
       executedBy: workflowExecution.executedBy,
+      ...(workflowExecution.triggeredBy && { triggeredBy: workflowExecution.triggeredBy }),
     };
   }
 
@@ -204,7 +253,7 @@ export function buildOverviewStepExecutionFromContext(
     };
   }
 
-  return {
+  const overviewStepExecution: WorkflowStepExecutionDto = {
     id: '__overview',
     stepId: 'Overview',
     stepType: '__overview',
@@ -219,4 +268,10 @@ export function buildOverviewStepExecutionFromContext(
     topologicalIndex: -1,
     globalExecutionIndex: -1,
   };
+
+  if (workflowExecution.executedByProfile) {
+    overviewExecutedByProfiles.set(overviewStepExecution, workflowExecution.executedByProfile);
+  }
+
+  return overviewStepExecution;
 }

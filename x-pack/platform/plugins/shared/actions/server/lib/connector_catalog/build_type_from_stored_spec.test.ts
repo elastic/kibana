@@ -22,9 +22,12 @@ const actions = {
   getConnectorJwtSigner: jest.fn(),
 } as unknown as PluginSetupContract;
 
-const createDefinition = (yaml: string): StoredCatalogDefinition => ({
-  connectorId: '.declarative-test',
-  version: '1.0.0',
+const createDefinition = (
+  yaml: string,
+  { connectorId = '.abuseipdb', version = '1.1' } = {}
+): StoredCatalogDefinition => ({
+  connectorId,
+  version,
   yaml,
   contentHash: 'sha256:test',
   catalogVersion: '2026.11.1',
@@ -33,7 +36,7 @@ const createDefinition = (yaml: string): StoredCatalogDefinition => ({
 describe('buildTypeFromStoredSpec', () => {
   it('takes the id, name, description and feature ids from the YAML', () => {
     const type = buildTypeFromStoredSpec(
-      createDefinition(loadFixture('abuseipdb-1.1.0.yaml')),
+      createDefinition(loadFixture('abuseipdb-1.1.yaml')),
       actions
     );
 
@@ -47,7 +50,7 @@ describe('buildTypeFromStoredSpec', () => {
   });
 
   it('preserves the license from the YAML', () => {
-    const yaml = loadFixture('abuseipdb-1.1.0.yaml');
+    const yaml = loadFixture('abuseipdb-1.1.yaml');
     expect(yaml).toContain('minimumLicense: gold');
 
     const type = buildTypeFromStoredSpec(createDefinition(yaml), actions);
@@ -57,7 +60,7 @@ describe('buildTypeFromStoredSpec', () => {
 
   it('builds the real actions from the YAML', () => {
     const type = buildTypeFromStoredSpec(
-      createDefinition(loadFixture('abuseipdb-1.1.0.yaml')),
+      createDefinition(loadFixture('abuseipdb-1.1.yaml')),
       actions
     );
 
@@ -68,7 +71,7 @@ describe('buildTypeFromStoredSpec', () => {
 
   it('marks the type as a spec source', () => {
     const type = buildTypeFromStoredSpec(
-      createDefinition(loadFixture('abuseipdb-1.1.0.yaml')),
+      createDefinition(loadFixture('abuseipdb-1.1.yaml')),
       actions
     );
 
@@ -76,7 +79,7 @@ describe('buildTypeFromStoredSpec', () => {
   });
 
   it('does not make a network call while building', () => {
-    buildTypeFromStoredSpec(createDefinition(loadFixture('abuseipdb-1.1.0.yaml')), actions);
+    buildTypeFromStoredSpec(createDefinition(loadFixture('abuseipdb-1.1.yaml')), actions);
 
     expect(actions.getAxiosInstanceWithAuth).not.toHaveBeenCalled();
   });
@@ -89,13 +92,35 @@ describe('buildTypeFromStoredSpec', () => {
 
   it('throws for a definition the parser rejects', () => {
     expect(() =>
-      buildTypeFromStoredSpec(createDefinition(loadFixture('okta-1.0.0.yaml')), actions)
+      buildTypeFromStoredSpec(createDefinition(loadFixture('okta-1.0.yaml')), actions)
     ).toThrow(DeclarativeConnectorSpecError);
   });
 
   it('throws for a YAML that does not match the contract', () => {
     expect(() => buildTypeFromStoredSpec(createDefinition('id: .only-an-id'), actions)).toThrow(
       DeclarativeConnectorSpecError
+    );
+  });
+
+  it('throws when the stored version differs from the version in the YAML', () => {
+    expect(() =>
+      buildTypeFromStoredSpec(
+        createDefinition(loadFixture('abuseipdb-1.1.yaml'), { version: '1.0' }),
+        actions
+      )
+    ).toThrow(
+      'Stored catalog row ".abuseipdb" version 1.0 holds a spec for ".abuseipdb" version 1.1.'
+    );
+  });
+
+  it('throws when the stored connector id differs from the id in the YAML', () => {
+    expect(() =>
+      buildTypeFromStoredSpec(
+        createDefinition(loadFixture('abuseipdb-1.1.yaml'), { connectorId: '.declarative-other' }),
+        actions
+      )
+    ).toThrow(
+      'Stored catalog row ".declarative-other" version 1.1 holds a spec for ".abuseipdb" version 1.1.'
     );
   });
 });

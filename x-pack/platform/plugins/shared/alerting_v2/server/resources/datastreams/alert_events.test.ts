@@ -26,10 +26,16 @@ describe('signal event statuses', () => {
 });
 
 describe('getAlertEventsResourceDefinition', () => {
-  it('maps routing_tags as a top-level keyword, not on rule', () => {
+  it('maps routing.tags and does not map top-level routing_tags', () => {
     const { mappings } = getAlertEventsResourceDefinition();
 
-    expect(mappings.properties?.routing_tags).toEqual({ type: 'keyword', ignore_above: 128 });
+    expect(mappings.properties).not.toHaveProperty('routing_tags');
+    expect(mappings.properties?.routing).toEqual({
+      type: 'object',
+      properties: {
+        tags: { type: 'keyword', ignore_above: 128 },
+      },
+    });
     expect(mappings.properties?.rule).toEqual({
       type: 'object',
       properties: {
@@ -47,8 +53,17 @@ describe('getAlertEventsResourceDefinition', () => {
     expect(getAlertEventsResourceDefinition().manageLifecycle).toBe(true);
   });
 
-  it('maps the rendered reason as a keyword', () => {
-    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toEqual({ type: 'keyword' });
+  it('maps the rendered reason as a keyword with a text sub-field', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
+      type: 'keyword',
+      fields: { text: { type: 'text' } },
+    });
+  });
+
+  it('keeps the reason ignore_above equal to MAX_REASON_TEMPLATE_LENGTH; changing either needs a data stream version bump', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
+      ignore_above: MAX_REASON_TEMPLATE_LENGTH,
+    });
   });
 
   it('sets data_retention when a retention is provided', () => {
@@ -167,6 +182,22 @@ describe('alertEventSchema', () => {
 
     const result = alertEventSchema.safeParse(externalEvent);
     expect(result.success).toBe(true);
+  });
+
+  it('validates routing tags on an event document and rejects an empty list', () => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+      routing: { tags: ['sre'] },
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(true);
+    expect(alertEventSchema.safeParse({ ...event, routing: { tags: [] } }).success).toBe(false);
   });
 
   it('validates an internal event document with a rule object', () => {

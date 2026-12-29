@@ -15,7 +15,7 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import { isCombinedFilter, isOfQueryType, type Filter, type Query } from '@kbn/es-query';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { omit } from 'lodash';
-import { VEGA_MAX_FILTERS } from '../../common/constants';
+import { VEGA_MAX_FILTERS } from '@kbn/vega-constants';
 import type { VegaByValueState } from '../../server';
 import type { VegaPluginStartDependencies } from '../plugin';
 import { getData } from '../services';
@@ -100,8 +100,8 @@ export const VegaEditorBody = ({
   const dataViews = specDataViews?.length
     ? specDataViews
     : defaultDataView
-    ? [defaultDataView]
-    : [];
+      ? [defaultDataView]
+      : [];
   // Filters on the only ad-hoc data view are stored without its id, because the id isn't a
   // saved object and a reference to it fails import. The search bar gets the id back, because the
   // filter editor opens an empty filter when it can't match one.

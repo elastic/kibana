@@ -238,9 +238,11 @@ export function registerChatApiRoutes({
         const conversationId = findConversationEvent(events).data.conversation_id;
 
         const client = await conversationsService.getScopedClient({ request });
-        const conversation = await client.get(conversationId);
+        const conversation = await client.get(conversationId, { excludeThreadParentHistory: true });
 
-        return response.ok<ChatConverseResponse>({ body: conversation });
+        return response.ok<ChatConverseResponse>({
+          body: conversation,
+        });
       })
     );
 

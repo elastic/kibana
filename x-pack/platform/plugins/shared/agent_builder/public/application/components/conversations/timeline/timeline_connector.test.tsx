@@ -37,6 +37,15 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useConversation: () => ({ conversation: mockStore.useMockState().conversation }),
   useAgentId: () => 'agent-1',
 }));
+jest.mock('../../../context/threads/open_thread_context', () => ({
+  OpenThreadProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('../../../hooks/threads/use_thread_summaries', () => ({
+  useThreadSummaries: () => ({
+    summariesById: undefined,
+    isLoading: false,
+  }),
+}));
 jest.mock('../../../hooks/agents/use_agent_by_id', () => ({
   useAgentBuilderAgentById: () => ({ agent: null }),
 }));
@@ -81,8 +90,8 @@ const mockList = ({ items }: { items: TimelineItem[] }) => (
         {item.kind === 'agentTurn'
           ? item.status
           : item.kind === 'userMessage'
-          ? (item.event.data.attachment_refs ?? []).map((ref) => ref.attachment_id).join(',')
-          : ''}
+            ? (item.event.data.attachment_refs ?? []).map((ref) => ref.attachment_id).join(',')
+            : ''}
       </li>
     ))}
   </ul>
@@ -139,7 +148,7 @@ const setState = ({
 };
 
 const conversationWith = (events: ConversationEvent[], attachments?: VersionedAttachment[]) =>
-  ({ id: conversationId, events, attachments, rounds: [] } as unknown as Conversation);
+  ({ id: conversationId, events, attachments, rounds: [] }) as unknown as Conversation;
 
 const renderedItems = () => screen.getAllByTestId('item').map((el) => el.textContent);
 
@@ -407,7 +416,7 @@ describe.skip('TimelineConnector', () => {
       mockOnTurnRender.mock.calls.filter(([renderedKey]) => renderedKey === key).length;
 
     const chunk = (text_chunk: string) =>
-      ({ type: 'message_chunk', data: { message_id: 'm', text_chunk } } as unknown as ChatEvent);
+      ({ type: 'message_chunk', data: { message_id: 'm', text_chunk } }) as unknown as ChatEvent;
 
     it('does not render the saved turns again for every streamed event', async () => {
       mockUseRealTimeline.current = true;

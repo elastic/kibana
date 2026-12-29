@@ -24,6 +24,8 @@ export interface AlertingV2RulesLocatorParams extends SerializableRecord {
   page?: 'list' | 'details' | 'sequence_create' | 'sequence_edit' | 'sequence_clone';
   /** Opens the list filtered to the rules that were created from this rule template. */
   derivedFromTemplateId?: string;
+  /** Opens the list filtered to rules carrying these tags. */
+  tags?: string[];
   host: LocatorHost;
 }
 

@@ -19,7 +19,7 @@ This file maps Security Solution feature areas to their test directories, file n
   - [AI Assistant / GenAI](#ai-assistant--genai-attack-discovery-conversations-knowledge-base)
   - [AI4DSOC / Security AI Features](#ai4dsoc--security-ai-features)
   - [SIEM Migrations](#siem-migrations)
-  - [Flyout / Expandable Flyout](#flyout--expandable-flyout)
+  - [Flyout](#flyout)
   - [Asset Inventory](#asset-inventory)
   - [Cloud Security Posture](#cloud-security-posture-cspm--kspm--cdr)
   - [Endpoint Security / EDR Workflows](#endpoint-security--edr-workflows)
@@ -162,12 +162,11 @@ These skills describe test file conventions, runner commands, authentication pat
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/investigations/siem_migrations/` |
 | API integration | `test_suites/test-suites-security-solution-apis/test_suites/siem_migrations/rules/` |
 
-### Flyout / Expandable Flyout
+### Flyout
 
 | Test type | Directory |
 |---|---|
-| Unit | `plugins/security_solution/public/flyout/**/*.test.ts` |
-| Unit (package) | `packages/expandable-flyout/src/**/*.test.ts` |
+| Unit | `plugins/security_solution/public/flyout_v2/**/*.test.ts` |
 | Scout UI | `plugins/security_solution/test/scout/flyout/ui/` |
 
 ### Asset Inventory

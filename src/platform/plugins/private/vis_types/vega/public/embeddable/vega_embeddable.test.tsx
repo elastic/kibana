@@ -14,7 +14,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
-import { AbortReason, SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason, SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { FilterStateStore } from '@kbn/es-query';
 import { BehaviorSubject, skip } from 'rxjs';
 import { ESQLVariableType } from '@kbn/esql-types';
@@ -22,14 +22,13 @@ import { getESQLQueryVariables } from '@kbn/esql-utils';
 import {
   apiHasLibraryTransforms,
   apiPublishesEsql,
-  apiPublishesWritableUnifiedSearch,
   type ViewMode,
 } from '@kbn/presentation-publishing';
 import { getMockPresentationContainer } from '@kbn/presentation-publishing/interfaces/containers/mocks';
 import { ON_APPLY_FILTER, ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { VegaRenderDescriptor } from '../data_model/types';
 import type { VegaPluginStartDependencies, VegaVisualizationDependencies } from '../plugin';
-import { VEGA_EMBEDDABLE_TYPE } from '../../common/constants';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { VEGA_EVENT_APPLY_FILTER } from '../constants';
 import type { VegaEvent, VegaEventHandler } from '../types';
 import { extractIndexPatternsFromSpec } from '../lib/extract_index_pattern';
@@ -205,7 +204,7 @@ describe('vegaEmbeddableFactory', () => {
 
   it('does not publish the default data view when the spec has none', async () => {
     const dataViews = dataViewPluginMocks.createStartContract();
-    dataViews.getDefault = jest.fn(async () => ({ id: 'default-view' } as DataView));
+    dataViews.getDefault = jest.fn(async () => ({ id: 'default-view' }) as DataView);
     setDataViews(dataViews);
 
     const { api } = await buildEmbeddable({
@@ -220,7 +219,7 @@ describe('vegaEmbeddableFactory', () => {
     const fromSpec = [{ id: 'spec-view' }] as DataView[];
     mockExtractIndexPatterns.mockResolvedValue(fromSpec);
     const dataViews = dataViewPluginMocks.createStartContract();
-    dataViews.getDefault = jest.fn(async () => ({ id: 'default-view' } as DataView));
+    dataViews.getDefault = jest.fn(async () => ({ id: 'default-view' }) as DataView);
     setDataViews(dataViews);
 
     const { api } = await buildEmbeddable({
@@ -661,7 +660,13 @@ describe('vegaEmbeddableFactory', () => {
       );
     });
     expect(api.esql$.getValue()).toEqual([{ esql }]);
-    expect(apiPublishesWritableUnifiedSearch(api)).toBe(true);
+    expect(api).toEqual(
+      expect.objectContaining({
+        setTimeRange: expect.any(Function),
+        setFilters: expect.any(Function),
+        setQuery: expect.any(Function),
+      })
+    );
     expect(api.serializeState()).toEqual(
       expect.objectContaining({
         query: { language: 'kql', expression: 'bytes > 1000' },
@@ -786,7 +791,7 @@ describe('vegaEmbeddableFactory', () => {
       expect(await api.saveToLibrary?.('New item')).toBe('new-item');
       const [path, { body }] = coreStart.http.post.mock.calls[0] as unknown as [
         string,
-        { body: string }
+        { body: string },
       ];
       expect(path).toBe('/api/vega');
       expect(JSON.parse(body)).toEqual({

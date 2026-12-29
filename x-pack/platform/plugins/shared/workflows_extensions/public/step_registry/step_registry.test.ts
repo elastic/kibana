@@ -10,6 +10,7 @@ import { StepCategory } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import { PublicStepRegistry } from './step_registry';
 import type { PublicStepDefinition } from './types';
+import { createPublicStepDefinition } from './types';
 
 const stepId = 'custom.myStep';
 const defaultDefinition: PublicStepDefinition = {
@@ -226,6 +227,102 @@ describe('PublicStepRegistry', () => {
       expect(logger.error).toHaveBeenCalledWith('Failed to register step definition', {
         error: loadError,
       });
+    });
+
+    it('should log an error and resolve whenReady() when loader throws before returning a promise', async () => {
+      const loadError = new Error('Failed before loading');
+      registry.register(() => {
+        throw loadError;
+      });
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith('Failed to register step definition', {
+        error: loadError,
+      });
+    });
+  });
+
+  describe('registerMany', () => {
+    const def1: PublicStepDefinition = { ...defaultDefinition, id: 'custom.step1' };
+    // Not annotated, with handlers typed for its own schemas: the type check covers that such a
+    // definition can be passed to `registerMany` next to others.
+    const def2 = createPublicStepDefinition({
+      ...defaultDefinition,
+      id: 'custom.step2',
+      inputSchema: z.object({ agentId: z.string(), limit: z.number() }),
+      configSchema: z.object({ connectorId: z.string() }),
+      editorHandlers: {
+        input: {
+          agentId: {
+            selection: {
+              search: async (_query, { values }) => [{ value: String(values.input.limit) }],
+              resolve: async (value) => ({ value }),
+              getDetails: async () => ({ message: '' }),
+            },
+          },
+        },
+      },
+    });
+
+    it('should not run the loader until whenReady is called', async () => {
+      const loader = jest.fn().mockResolvedValue([def1, def2]);
+      registry.registerMany(loader);
+
+      expect(loader).not.toHaveBeenCalled();
+      expect(registry.getAll()).toHaveLength(0);
+
+      await registry.whenReady();
+
+      expect(loader).toHaveBeenCalledTimes(1);
+      expect(registry.get('custom.step1')).toEqual(def1);
+      expect(registry.get('custom.step2')).toEqual(def2);
+    });
+
+    it('should log a duplicate step type ID and still register the other definitions', async () => {
+      registry.register(def1);
+      registry.registerMany(() => Promise.resolve([{ ...def1, label: 'Other' }, def2]));
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to register step definition',
+        expect.objectContaining({
+          error: expect.objectContaining({
+            message: expect.stringContaining(
+              'Step definition for type "custom.step1" is already registered'
+            ),
+          }),
+        })
+      );
+      expect(registry.get('custom.step1')).toEqual(def1);
+      expect(registry.get('custom.step2')).toEqual(def2);
+    });
+
+    it('should log an error and resolve whenReady() when the loader rejects', async () => {
+      const loadError = new Error('Failed to load step modules');
+      registry.registerMany(() => Promise.reject(loadError));
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith('Failed to register step definitions', {
+        error: loadError,
+      });
+      expect(registry.getAll()).toHaveLength(0);
+    });
+
+    it('should log an error and resolve whenReady() when the loader throws before returning a promise', async () => {
+      const loadError = new Error('Failed before loading');
+      registry.registerMany(() => {
+        throw loadError;
+      });
+
+      await expect(registry.whenReady()).resolves.toBeUndefined();
+
+      expect(logger.error).toHaveBeenCalledWith('Failed to register step definitions', {
+        error: loadError,
+      });
+      expect(registry.getAll()).toHaveLength(0);
     });
   });
 

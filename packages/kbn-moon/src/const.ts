@@ -24,7 +24,6 @@ export const MOON_CONST = {
   MOON_CONFIG_FILE_NAME: 'moon.yml',
   TEMPLATE_FILE_NAME: 'moon.template.yml',
   EXTENSION_FILE_NAME: 'moon.extend.yml',
-  ESLINT_CONFIG_FILES: ['.eslintrc.js', '.eslintrc.json'],
   PROJECT_LAYER_UNKNOWN: 'unknown',
   DEFAULT_TOOLCHAIN: 'node',
   TAG_JEST_UNIT: 'jest-unit-tests',
@@ -39,4 +38,13 @@ export const MOON_CONST = {
   TASK_NAME_JEST_CI: 'jestCI',
   TASK_NAME_LINT: 'lint',
   FILE_GROUP_SRC: 'src',
+};
+
+/**
+ * Plugins whose registry suites snapshot registrations from their consumers. Consumers sit
+ * downstream of these plugins, so their registry test tasks depend on these tags instead.
+ */
+export const REGISTRY_PUBLISHER_TAGS: Readonly<Record<string, string>> = {
+  actions: 'actions-registry-publisher',
+  workflowsExtensions: 'workflows-extensions-registry-publisher',
 };

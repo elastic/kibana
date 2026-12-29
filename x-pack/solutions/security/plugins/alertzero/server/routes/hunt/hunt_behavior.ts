@@ -129,8 +129,8 @@ export const registerHuntBehaviorRoute = ({
                 failure.reason === 'no_inference_plugin'
                   ? 503
                   : failure.reason === 'resolution_error'
-                  ? 500
-                  : 400,
+                    ? 500
+                    : 400,
               body: {
                 message: failure.message,
                 attributes: {
@@ -150,7 +150,8 @@ export const registerHuntBehaviorRoute = ({
             article_context,
           } = request.body;
 
-          const result = await huntBehavior(
+          // The rows held beside the result are for the coordinator's match check, never a response.
+          const { unlinkedMatchRows: _heldRows, ...result } = await huntBehavior(
             { extraction, esql },
             logger,
             {

@@ -7,9 +7,9 @@
 
 // FTR source: x-pack/platform/test/accessibility/apps/group3/upgrade_assistant.ts
 //
-// The other UI specs in this folder are skipped until deprecations can be injected reliably
+// The other UI specs in this folder only run with the `upgradeAssistant` target attribute
 // (https://github.com/elastic/kibana/issues/266002). This journey does not depend on any
-// deprecation being present, so it stays enabled and carries the page-level a11y checks.
+// deprecation being present, so it has no limit tag and carries the page-level a11y checks.
 
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';

@@ -6,7 +6,13 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { parse } from 'yaml';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
+import { createWorkflowLiquidEngine } from '@kbn/workflows';
+import {
+  getManagedWorkflowDefinition,
+  NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type {
   InvestigationSubjectResponse,
   InvestigationSummary,
@@ -63,7 +69,7 @@ const roundContext = (
     round: { status: ConversationRoundStatus.completed },
     request: {},
     ...overrides,
-  } as never);
+  }) as never;
 
 const synced = () => ({
   status: 'available',
@@ -132,13 +138,33 @@ describe('registerAfterInvestigationHook', () => {
     );
   });
 
+  it('skips onboarding conversations without reading or syncing an investigation', async () => {
+    const { handler, get, syncEvents } = setup();
+    const definition = getManagedWorkflowDefinition(NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID);
+    if (!definition?.yaml) throw new Error('Onboarding workflow is missing');
+    const workflow = parse(definition.yaml) as {
+      steps: Array<{ name: string; with?: { conversation_id?: string } }>;
+    };
+    const template = workflow.steps.find((step) => step.name === 'suggest')?.with?.conversation_id;
+    if (!template) throw new Error('Onboarding conversation ID is missing');
+    const conversationId = createWorkflowLiquidEngine().parseAndRenderSync(template, {
+      execution: { id: 'execution-123' },
+    });
+
+    await handler(roundContext({ conversationId }));
+
+    expect(get).not.toHaveBeenCalled();
+    expect(syncEvents).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it.each<
     [
       string,
       (
         | Partial<Pick<AfterExecutionHookContext, 'agentId' | 'conversationAccess'>>
         | { round: { status: ConversationRoundStatus } }
-      )
+      ),
     ]
   >([
     ['another agent', { agentId: 'some.other.agent' }],

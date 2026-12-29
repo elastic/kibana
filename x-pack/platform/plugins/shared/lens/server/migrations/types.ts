@@ -7,7 +7,7 @@
 
 import type { PaletteOutput, CustomPaletteParams } from '@kbn/coloring';
 import type { Query, Filter } from '@kbn/es-query';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type {
   LensLayerType as LayerType,
   PersistableFilter,
@@ -35,7 +35,7 @@ export type OperationTypePre712 =
   | 'cumulative_sum'
   | 'counter_rate'
   | 'moving_average';
-export type OperationTypePost712 = Exclude<
+type OperationTypePost712 = Exclude<
   OperationTypePre712 | 'average' | 'unique_count' | 'differences',
   'avg' | 'cardinality' | 'derivative'
 >;
@@ -304,7 +304,6 @@ export interface XYVisState850 {
   >;
 }
 export type VisState850 = XYVisState850;
-export type VisState840 = VisState830;
 export type LensDocShape840<VisualizationState = unknown> = LensDocShape830<VisualizationState>;
 
 export type LensDocShape850<VisualizationState = unknown> = LensDocShape840<VisualizationState>;

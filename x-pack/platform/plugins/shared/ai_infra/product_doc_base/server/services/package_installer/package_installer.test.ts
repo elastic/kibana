@@ -13,8 +13,10 @@ import {
   loadManifestFileMock,
   openZipArchiveMock,
   validateArtifactArchiveMock,
+  validateEncryptedArtifactContentMock,
   validateOpenApiArtifactArchiveMock,
   fetchArtifactVersionsMock,
+  fetchSecurityLabsArtifactsMock,
   fetchSecurityLabsVersionsMock,
   ensureDefaultElserDeployedMock,
   ensureInferenceDeployedMock,
@@ -105,6 +107,7 @@ describe('PackageInstaller', () => {
     });
 
     validateArtifactArchiveMock.mockReturnValue({ valid: true });
+    validateEncryptedArtifactContentMock.mockResolvedValue({ valid: true });
     validateOpenApiArtifactArchiveMock.mockReturnValue({ valid: true });
     checkArtifactAvailableMock.mockResolvedValue(undefined);
     productDocClient.getInstallationStatusOrThrow.mockResolvedValue({} as never);
@@ -120,8 +123,10 @@ describe('PackageInstaller', () => {
     loadManifestFileMock.mockReset();
     openZipArchiveMock.mockReset();
     validateArtifactArchiveMock.mockReset();
+    validateEncryptedArtifactContentMock.mockReset();
     validateOpenApiArtifactArchiveMock.mockReset();
     fetchArtifactVersionsMock.mockReset();
+    fetchSecurityLabsArtifactsMock.mockReset();
     fetchSecurityLabsVersionsMock.mockReset();
     ensureDefaultElserDeployedMock.mockReset();
     ensureInferenceDeployedMock.mockReset();
@@ -1083,8 +1088,16 @@ describe('PackageInstaller', () => {
 
       await packageInstaller.ensureOpenApiSpecUpToDate({ inferenceId: E5 });
 
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(selectedArtifactUrl, undefined);
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(fallbackArtifactUrl, undefined);
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        selectedArtifactUrl,
+        undefined,
+        undefined
+      );
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        fallbackArtifactUrl,
+        undefined,
+        undefined
+      );
       expect(packageInstaller.installOpenAPISpec).not.toHaveBeenCalled();
     });
 
@@ -1337,6 +1350,42 @@ describe('PackageInstaller', () => {
       expect(productDocClient.setUninstalled).toHaveBeenCalledTimes(1);
       expect(productDocClient.setUninstalled).toHaveBeenCalledWith('kibana', undefined);
     });
+
+    it('does not delete any index when the inference id would expand to multiple indices', async () => {
+      await expect(
+        packageInstaller.uninstallPackage({
+          productName: 'kibana',
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_9.6.0_001`,
+        })
+      ).rejects.toThrow('inferenceId must be');
+
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+      expect(productDocClient.setUninstalled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('uninstallSecurityLabs', () => {
+    it('deletes the single Security Labs index for the inference id', async () => {
+      const inferenceId = defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL;
+      await packageInstaller.uninstallSecurityLabs({ inferenceId });
+
+      expect(esClient.indices.delete).toHaveBeenCalledTimes(1);
+      expect(esClient.indices.delete).toHaveBeenCalledWith(
+        { index: getSecurityLabsIndexName(inferenceId) },
+        expect.objectContaining({ ignore: [404] })
+      );
+    });
+
+    it('does not delete any index when the inference id would expand to multiple indices', async () => {
+      await expect(
+        packageInstaller.uninstallSecurityLabs({
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_9.6.0_001`,
+        })
+      ).rejects.toThrow('inferenceId must be');
+
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+      expect(productDocClient.setSecurityLabsUninstalled).not.toHaveBeenCalled();
+    });
   });
 
   describe('uninstallAll', () => {
@@ -1362,7 +1411,10 @@ describe('PackageInstaller', () => {
     it('downloads and installs the latest version when no version is provided', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_OLD, VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_OLD, encrypted: false },
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       downloadToDiskMock.mockResolvedValue(
         `${artifactsFolder}/${getSecurityLabsArtifactName({ version: VERSION_NEW })}`
       );
@@ -1389,8 +1441,8 @@ describe('PackageInstaller', () => {
 
       expect(ensureDefaultElserDeployedMock).toHaveBeenCalledTimes(1);
 
-      expect(fetchSecurityLabsVersionsMock).toHaveBeenCalledTimes(1);
-      expect(fetchSecurityLabsVersionsMock).toHaveBeenCalledWith({
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledWith({
         artifactRepositoryUrl,
         artifactRepositoryProxyUrl: undefined,
         inferenceId: defaultInferenceEndpoints.ELSER,
@@ -1442,7 +1494,9 @@ describe('PackageInstaller', () => {
       const inferenceId = defaultInferenceEndpoints.ELSER_IN_EIS_INFERENCE_ID;
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       downloadToDiskMock.mockResolvedValue(
         `${artifactsFolder}/${getSecurityLabsArtifactName({ version: VERSION_NEW, inferenceId })}`
       );
@@ -1466,7 +1520,9 @@ describe('PackageInstaller', () => {
     it('calls setSecurityLabsInstallationFailed if installation fails', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       const artifactName = getSecurityLabsArtifactName({
         version: VERSION_NEW,
         inferenceId: defaultInferenceEndpoints.ELSER,
@@ -1489,6 +1545,96 @@ describe('PackageInstaller', () => {
 
       expect(zipArchive.close).toHaveBeenCalledTimes(1);
     });
+
+    describe('encrypted artifacts', () => {
+      beforeEach(() => {
+        openZipArchiveMock.mockResolvedValue({ close: jest.fn() });
+        loadMappingFileMock.mockResolvedValue({
+          properties: { semantic: { inference_id: '.elser', type: 'semantic_text' } },
+        });
+        loadManifestFileMock.mockResolvedValue({ formatVersion: TEST_FORMAT_VERSION } as any);
+        downloadToDiskMock.mockImplementation(async (_url: string, path: string) => path);
+      });
+
+      const expectDownloaded = (artifactName: string) => {
+        expect(downloadToDiskMock).toHaveBeenCalledWith(
+          `${artifactRepositoryUrl}/${artifactName}`,
+          `${artifactsFolder}/${artifactName}`,
+          undefined
+        );
+      };
+
+      it('downloads the encrypted artifact when one is published for the latest version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: false },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+        expect(productDocClient.setSecurityLabsInstallationSuccessful).toHaveBeenCalledWith(
+          expect.objectContaining({ version: VERSION_NEW })
+        );
+      });
+
+      it('falls back to the plaintext artifact when the selected version is not encrypted', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: false },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW }));
+      });
+
+      it('reuses artifacts already listed by the caller instead of listing the repository again', async () => {
+        await packageInstaller.installSecurityLabs({
+          version: VERSION_NEW,
+          inferenceId: defaultInferenceEndpoints.ELSER,
+          availableArtifacts: [
+            { version: VERSION_NEW, encrypted: false },
+            { version: VERSION_NEW, encrypted: true },
+          ],
+        });
+
+        expect(fetchSecurityLabsArtifactsMock).not.toHaveBeenCalled();
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+
+      it('installs an encrypted-only version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: false },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+
+      it('downloads the encrypted artifact of an explicitly requested version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          version: VERSION_OLD,
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_OLD, encrypted: true }));
+      });
+    });
   });
 
   describe('ensureSecurityLabsUpToDate', () => {
@@ -1501,13 +1647,20 @@ describe('PackageInstaller', () => {
         status: 'installed',
         version: '2026.07.10-152831',
       });
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2026.07.10-152831', '2026.07.28-052323']);
+      const availableArtifacts = [
+        { version: '2026.07.10-152831', encrypted: false },
+        { version: '2026.07.28-052323', encrypted: false },
+        { version: '2026.07.28-052323', encrypted: true },
+      ];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
 
       await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
 
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
       expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
         version: '2026.07.28-052323',
         inferenceId: '.elser',
+        availableArtifacts,
       });
     });
 
@@ -1516,7 +1669,8 @@ describe('PackageInstaller', () => {
         status: 'installed',
         version: '2026.07.28-052323',
       });
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2026.07.10-152831']);
+      const availableArtifacts = [{ version: '2026.07.10-152831', encrypted: false }];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
 
       await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
       expect(packageInstaller.installSecurityLabs).not.toHaveBeenCalled();
@@ -1528,6 +1682,7 @@ describe('PackageInstaller', () => {
       expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
         version: '2026.07.10-152831',
         inferenceId: '.elser',
+        availableArtifacts,
       });
     });
   });
@@ -1563,7 +1718,9 @@ describe('PackageInstaller', () => {
 
   describe('installSecurityLabs status preservation', () => {
     beforeEach(() => {
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2025.12.12']);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: '2025.12.12', encrypted: false },
+      ]);
     });
 
     it('keeps a previously installed status when the new archive cannot be prepared', async () => {
@@ -1576,6 +1733,27 @@ describe('PackageInstaller', () => {
       await expect(
         packageInstaller.installSecurityLabs({ inferenceId: defaultInferenceEndpoints.ELSER })
       ).rejects.toThrow('network down');
+
+      expect(productDocClient.setSecurityLabsInstallationStarted).not.toHaveBeenCalled();
+      expect(productDocClient.setSecurityLabsInstallationFailed).not.toHaveBeenCalled();
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps a previously installed status when the new archive cannot be decrypted', async () => {
+      productDocClient.getSecurityLabsInstallationStatus.mockResolvedValue({
+        status: 'installed',
+        version: '2025.11.01',
+      });
+      downloadToDiskMock.mockImplementation(async (_url: string, path: string) => path);
+      openZipArchiveMock.mockResolvedValue({ close: jest.fn() });
+      validateEncryptedArtifactContentMock.mockResolvedValue({
+        valid: false,
+        error: 'bad decrypt',
+      });
+
+      await expect(
+        packageInstaller.installSecurityLabs({ inferenceId: defaultInferenceEndpoints.ELSER })
+      ).rejects.toThrow('Artifact archive validation failed: bad decrypt');
 
       expect(productDocClient.setSecurityLabsInstallationStarted).not.toHaveBeenCalled();
       expect(productDocClient.setSecurityLabsInstallationFailed).not.toHaveBeenCalled();
@@ -1614,6 +1792,7 @@ describe('PackageInstaller', () => {
         properties: { semantic: { inference_id: '.elser', type: 'semantic_text' } },
       });
       loadManifestFileMock.mockResolvedValue({ formatVersion: TEST_FORMAT_VERSION } as any);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([{ version: VERSION, encrypted: false }]);
       fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION]);
       downloadToDiskMock.mockResolvedValue(`${artifactsFolder}/artifact.zip`);
     });
@@ -1902,7 +2081,10 @@ describe('PackageInstaller', () => {
 
       await packageInstaller.installSecurityLabs({ inferenceId: EIS_ELSER });
 
-      expect(esClient.inference.get).toHaveBeenCalledWith({ inference_id: EIS_ELSER });
+      expect(esClient.inference.get).toHaveBeenCalledWith(
+        { inference_id: EIS_ELSER },
+        { signal: undefined }
+      );
       expect(ensureDefaultElserDeployedMock).not.toHaveBeenCalled();
       expect(ensureInferenceDeployedMock).not.toHaveBeenCalled();
       expect(productDocClient.setSecurityLabsInstallationSuccessful).toHaveBeenCalledTimes(1);
@@ -1976,6 +2158,94 @@ describe('PackageInstaller', () => {
       esClient.bulk.mockResolvedValue({ errors: false } as never);
     });
 
+    it('stops an aborted OpenAPI install before the next content file or product and cleans up', async () => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const inferenceId = defaultInferenceEndpoints.ELSER;
+      const archive = getOpenApiArchive();
+      archive.getEntryPaths.mockReturnValue([
+        'elasticsearch/content/content-0.ndjson',
+        'elasticsearch/content/content-1.ndjson',
+        'kibana/content/content-0.ndjson',
+      ]);
+      fetchArtifactVersionsMock.mockResolvedValue(repositoryVersions({ openapi: ['8.16'] }));
+      const artifact = 'kb-product-doc-openapi-8.16.zip';
+      downloadToDiskMock.mockResolvedValue(downloadedPath(artifact));
+      openZipArchiveMock.mockResolvedValueOnce(archive);
+      esClient.bulk.mockImplementationOnce(async () => {
+        controller.abort();
+        return { errors: false } as never;
+      });
+
+      await expect(
+        packageInstaller.ensureOpenApiSpecUpToDate({ inferenceId, signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(fetchArtifactVersionsMock).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        `${artifactRepositoryUrl}/${artifact}`,
+        undefined,
+        signal
+      );
+      expect(ensureDefaultElserDeployedMock).toHaveBeenCalledWith({ client: esClient, signal });
+      expect(downloadToDiskMock).toHaveBeenCalledWith(
+        `${artifactRepositoryUrl}/${artifact}`,
+        expect.any(String),
+        undefined,
+        signal
+      );
+      expect(esClient.indices.delete).toHaveBeenCalledWith(expect.anything(), {
+        ignore: [404],
+        signal,
+      });
+      expect(createIndexMock).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+      expect(esClient.bulk).toHaveBeenCalledWith(expect.anything(), { signal });
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(archive.getEntryContent).not.toHaveBeenCalledWith(
+        'elasticsearch/content/content-1.ndjson'
+      );
+      expect(productDocClient.setOpenapiSpecInstallationStarted).toHaveBeenCalledTimes(1);
+      expect(productDocClient.setOpenapiSpecInstallationSuccessful).not.toHaveBeenCalled();
+      expect(productDocClient.setOpenapiSpecInstallationFailed).not.toHaveBeenCalled();
+      expect(archive.close).toHaveBeenCalledTimes(1);
+      expect(removeArtifactFileMock).toHaveBeenCalledWith(downloadedPath(artifact), logger);
+    });
+
+    it('keeps the shared spec status incomplete if the second product is interrupted', async () => {
+      const controller = new AbortController();
+      openZipArchiveMock.mockResolvedValueOnce(getOpenApiArchive());
+      downloadToDiskMock.mockResolvedValue('/tmp/openapi.zip');
+      esClient.bulk
+        .mockResolvedValueOnce({ errors: false } as never)
+        .mockImplementationOnce(async () => {
+          controller.abort();
+          throw new Error('Request aborted');
+        });
+
+      await expect(
+        packageInstaller.installOpenAPISpec({ version: '8.16', signal: controller.signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      expect(productDocClient.setOpenapiSpecInstallationSuccessful).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a cancelled fallback listing', async () => {
+      const controller = new AbortController();
+      checkArtifactAvailableMock.mockRejectedValueOnce(new ArtifactNotFoundError('missing'));
+      fetchArtifactVersionsMock.mockImplementationOnce(async () => {
+        controller.abort();
+        throw new Error('Request aborted');
+      });
+
+      await expect(
+        packageInstaller.installOpenAPISpec({ version: '8.16', signal: controller.signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(fetchArtifactVersionsMock).toHaveBeenCalledTimes(1);
+      expect(downloadToDiskMock).not.toHaveBeenCalled();
+    });
+
     it('downloads the `latest` artifact for a `latest-<timestamp>` version', async () => {
       openZipArchiveMock.mockResolvedValueOnce(getOpenApiArchive());
       downloadToDiskMock.mockResolvedValue('/tmp/openapi-latest.zip');
@@ -1986,7 +2256,11 @@ describe('PackageInstaller', () => {
       });
 
       const latestArtifactUrl = `${artifactRepositoryUrl}/kb-product-doc-openapi-latest--.jina-embeddings-v5-text-small.zip`;
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(latestArtifactUrl, undefined);
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        latestArtifactUrl,
+        undefined,
+        undefined
+      );
       expect(downloadToDiskMock).toHaveBeenCalledTimes(1);
       expect(downloadToDiskMock.mock.calls[0][0]).toBe(latestArtifactUrl);
       expect(productDocClient.setOpenapiSpecInstallationSuccessful).toHaveBeenCalledWith(
@@ -2026,7 +2300,11 @@ describe('PackageInstaller', () => {
 
       const latestArtifactUrl = `${artifactRepositoryUrl}/kb-product-doc-openapi-latest--.jina-embeddings-v5-text-small.zip`;
       expect(checkArtifactAvailableMock).toHaveBeenCalledTimes(1);
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(latestArtifactUrl, undefined);
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        latestArtifactUrl,
+        undefined,
+        undefined
+      );
       expect(downloadToDiskMock.mock.calls[0][0]).toBe(latestArtifactUrl);
       expect(productDocClient.setOpenapiSpecInstallationSuccessful).toHaveBeenCalledWith(
         expect.objectContaining({ productVersion: 'latest-2026-10-12T20:25:34.000Z' })

@@ -5,17 +5,29 @@
  * 2.0.
  */
 
-import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
+import {
+  CUSTOM_CONTENT_FORBIDDEN_FILTERS,
+  CUSTOM_CONTENT_UNESCAPED_TAGS,
+  CUSTOM_CONTENT_LIQUID_OPTIONS,
+} from '@kbn/custom-content-common';
 import type { ESQLColumn } from '@kbn/es-types';
+import { registerEscapedTags } from './escaped_tags';
 
 /**
- * Loaded on demand so liquidjs ships in its own chunk instead of being embedded in every
- * chunk that renders custom content — a static import lands it in the shared `vendors`
- * chunk once three chunks use it, which is far wider than this feature.
+ * Loaded on demand, so liquidjs is only fetched where custom content renders once nothing else
+ * imports it statically. Today other shared code still imports it, so it ships in the shared
+ * `vendors` chunk regardless.
  */
 const getEngine = async () => {
-  const { Liquid } = await import('liquidjs');
-  return new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  const { createSafeLiquidEngine } = await import('@kbn/liquid-engine');
+  // No file loading and only the allowed tags: any other tag, `include` and `render` among them,
+  // is a parse error.
+  const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  // A panel saved through the API never met the server's check, so the engine keeps values escaped
+  // itself: a forbidden filter does nothing, and `echo` and `cycle` (not escaped by Liquid) now are.
+  CUSTOM_CONTENT_FORBIDDEN_FILTERS.forEach((name) => liquid.registerFilter(name, (value) => value));
+  registerEscapedTags(liquid, CUSTOM_CONTENT_UNESCAPED_TAGS);
+  return liquid;
 };
 
 function isFiniteNumber(value: unknown): value is number {
@@ -56,8 +68,8 @@ const buildTemplateDataset = ({ columns, rows }: TemplateDataset) => {
         max === undefined
           ? undefined
           : max !== 0 && isFiniteNumber(value)
-          ? Math.min(100, Math.max(0, Math.round((value / max) * 100)))
-          : 0;
+            ? Math.min(100, Math.max(0, Math.round((value / max) * 100)))
+            : 0;
       obj[col.name] = { value, pct };
     });
     return obj;

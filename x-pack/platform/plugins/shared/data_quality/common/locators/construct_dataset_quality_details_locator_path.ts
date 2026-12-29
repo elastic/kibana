@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/common';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-common';
 import type { ManagementAppLocatorParams } from '@kbn/management-plugin/common/locator';
 import type { LocatorPublic } from '@kbn/share-plugin/common';
 import type { DataQualityDetailsLocatorParams } from '@kbn/deeplinks-observability';

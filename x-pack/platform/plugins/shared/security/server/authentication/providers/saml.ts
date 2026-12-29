@@ -7,6 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
+import { createHash } from 'crypto';
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
@@ -18,7 +19,9 @@ import {
   AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER,
   AUTH_URL_HASH_QUERY_STRING_PARAMETER,
   NEXT_URL_QUERY_STRING_PARAMETER,
+  SESSION_ERROR_REASON_HEADER,
 } from '../../../common/constants';
+import { LogoutReason } from '../../../common/types';
 import type { AuthenticationInfo } from '../../elasticsearch';
 import { getDetailedErrorMessage, InvalidGrantError } from '../../errors';
 import type { SessionValue } from '../../session_management';
@@ -30,6 +33,13 @@ import type { RefreshTokenResult, TokenPair } from '../tokens';
 import { Tokens } from '../tokens';
 
 type RequestId = string;
+
+/**
+ * The longest a UIAM session can go without activating the user profile on token refresh. Past this
+ * age the profile is activated again even if the user data hasn't changed, so that the profile is
+ * still synchronized from time to time.
+ */
+const USER_PROFILE_ACTIVATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The state supported by the provider (for the SAML handshake or established session).
@@ -45,6 +55,51 @@ interface ProviderState extends Partial<TokenPair> {
    * fragment capturing stage).
    */
   realm?: string;
+
+  /**
+   * The last user profile activation of a UIAM session: the hash of the user data the profile was
+   * activated with, and the time of the activation. It lets the provider skip activating the profile
+   * on token refresh when nothing has changed since.
+   */
+  userProfileActivation?: { userDataHash: string; activatedAt: number };
+}
+
+function getUserDataHash({ username, roles, full_name: fullName, email }: AuthenticationInfo) {
+  return createHash('sha256')
+    .update(JSON.stringify([username, [...roles].sort(), fullName ?? null, email ?? null]))
+    .digest('base64');
+}
+
+/**
+ * Returns why the user profile of a UIAM session has to be activated on token refresh, or
+ * `undefined` if the last activation is still current.
+ */
+function getUserProfileActivationReason(
+  { userProfileId, state: { userProfileActivation } }: SessionValue<ProviderState>,
+  userDataHash: string
+) {
+  if (!userProfileId) {
+    return 'the session has no user profile';
+  }
+
+  if (!userProfileActivation) {
+    return 'the session has no record of the last user profile activation';
+  }
+
+  if (userProfileActivation.userDataHash !== userDataHash) {
+    return 'the user data has changed since the last user profile activation';
+  }
+
+  const activationAgeMs = Date.now() - userProfileActivation.activatedAt;
+  if (activationAgeMs < 0) {
+    return 'the last user profile activation is dated in the future';
+  }
+
+  if (activationAgeMs >= USER_PROFILE_ACTIVATION_MAX_AGE_MS) {
+    return 'the last user profile activation is too old';
+  }
+
+  return undefined;
 }
 
 /**
@@ -334,9 +389,9 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
         const redirect = isIdPInitiatedSLORequest
           ? await this.performIdPInitiatedSingleLogout(request, this.realm || state?.realm)
           : state
-          ? await this.performUserInitiatedSingleLogout(state.accessToken!, state.refreshToken!)
-          : // Once Elasticsearch can consume logout response we'll be sending it here. See https://github.com/elastic/elasticsearch/issues/40901
-            null;
+            ? await this.performUserInitiatedSingleLogout(state.accessToken!, state.refreshToken!)
+            : // Once Elasticsearch can consume logout response we'll be sending it here. See https://github.com/elastic/elasticsearch/issues/40901
+              null;
 
         // Having non-null `redirect` field within logout response means that IdP
         // supports SAML Single Logout and we should redirect user to the specified
@@ -514,13 +569,15 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       );
     }
 
+    const isUiamToken = this.isUiamToken(result.access_token);
+
     return AuthenticationResult.redirectTo(
       redirectURLFromRelayState ||
         redirectURLForRequestId ||
         `${this.options.basePath.get(request)}/`,
       {
         user: this.authenticationInfoToAuthenticatedUser(result.authentication),
-        userProfileGrant: this.isUiamToken(result.access_token)
+        userProfileGrant: isUiamToken
           ? {
               type: 'uiamAccessToken',
               accessToken: result.access_token,
@@ -531,6 +588,12 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
           accessToken: result.access_token,
           refreshToken: result.refresh_token,
           realm: result.realm,
+          ...(isUiamToken && {
+            userProfileActivation: {
+              userDataHash: getUserDataHash(result.authentication),
+              activatedAt: Date.now(),
+            },
+          }),
           ...(areAnyRequestIdsRemaining && { requestIdMap: remainingRequestIdMap }),
         },
       }
@@ -679,10 +742,11 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       return AuthenticationResult.notHandled();
     }
 
+    const isUiamSession = this.isUiamToken(session.state.refreshToken);
     let refreshTokenResult: RefreshTokenResult;
 
     try {
-      if (this.isUiamToken(session.state.refreshToken)) {
+      if (isUiamSession) {
         this.logger.debug('SAML provider is in UIAM mode, calling UIAM service to refresh tokens.');
 
         const { accessToken, refreshToken } = await this.options.uiam.refreshSessionTokens(
@@ -709,9 +773,7 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
     } catch (err) {
       // When user has neither valid access nor refresh token, the only way to resolve this issue is to get new
       // SAML LoginResponse and exchange it for a new access/refresh token pair. To do that we initiate a new SAML
-      // handshake. Obviously we can't do that for AJAX requests, so we just reply with `400` and clear error message.
-      // There are two reasons for `400` and not `401`: Elasticsearch search responds with `400` so it seems logical
-      // to do the same on Kibana side and `401` would force user to logout and do full SLO if it's supported.
+      // handshake. We can't do that for AJAX requests.
       if (err instanceof InvalidGrantError) {
         if (canStartNewSession(request)) {
           this.logger.warn(
@@ -720,6 +782,17 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
           return this.initiateAuthenticationHandshake(request);
         }
 
+        // A UIAM session that can't be refreshed ends like an expired Kibana session. The 401
+        // invalidates it, and the reason header sends the client to the logged out page with the
+        // current URL, instead of the custom logout URL.
+        if (isUiamSession) {
+          return AuthenticationResult.failed(Boom.unauthorized(err.message), {
+            authResponseHeaders: { [SESSION_ERROR_REASON_HEADER]: LogoutReason.SESSION_EXPIRED },
+          });
+        }
+
+        // ES native tokens keep the session and reply with the `400` that Elasticsearch responds with.
+        // A `401` would make the client log the user out and do a full SLO if it's supported.
         return AuthenticationResult.failed(Boom.badRequest(err.message));
       }
 
@@ -729,25 +802,51 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
 
     this.logger.debug('Request has been authenticated via refreshed token.');
     const { accessToken, refreshToken, authenticationInfo } = refreshTokenResult;
+    const user = this.authenticationInfoToAuthenticatedUser(authenticationInfo);
+    const realm = this.realm || session.state.realm;
 
-    const isUiamToken = this.isUiamToken(accessToken);
+    if (!this.isUiamToken(accessToken)) {
+      return AuthenticationResult.succeeded(user, {
+        authHeaders: {
+          authorization: new HTTPAuthorizationHeader('Bearer', accessToken).toString(),
+        },
+        state: { accessToken, refreshToken, realm },
+      });
+    }
 
-    return AuthenticationResult.succeeded(
-      this.authenticationInfoToAuthenticatedUser(authenticationInfo),
-      {
-        authHeaders: isUiamToken
-          ? this.options.uiam.getAuthenticationHeaders(accessToken)
-          : { authorization: new HTTPAuthorizationHeader('Bearer', accessToken).toString() },
-        ...(isUiamToken && {
-          userProfileGrant: {
-            type: 'uiamAccessToken',
-            accessToken,
-            clientAuthentication: this.options.uiam.getClientAuthentication(),
-          },
-        }),
-        state: { accessToken, refreshToken, realm: this.realm || session.state.realm },
-      }
-    );
+    // Activating the user profile on every UIAM token refresh would add an Elasticsearch call to each
+    // refresh, even though the user data rarely changes. So the profile is activated only if the
+    // session has none yet, the user data changed since the last activation, or the last activation
+    // is too old. The new activation is recorded in the state before it happens. That is safe
+    // because the authenticator activates the profile before it saves the session, and doesn't save
+    // the session at all if the activation fails.
+    const userDataHash = getUserDataHash(authenticationInfo);
+    const userProfileActivationReason = getUserProfileActivationReason(session, userDataHash);
+    const shouldActivateUserProfile = userProfileActivationReason !== undefined;
+    if (shouldActivateUserProfile) {
+      this.logger.debug(
+        `The user profile will be activated because ${userProfileActivationReason}.`
+      );
+    }
+
+    return AuthenticationResult.succeeded(user, {
+      authHeaders: this.options.uiam.getAuthenticationHeaders(accessToken),
+      ...(shouldActivateUserProfile && {
+        userProfileGrant: {
+          type: 'uiamAccessToken',
+          accessToken,
+          clientAuthentication: this.options.uiam.getClientAuthentication(),
+        },
+      }),
+      state: {
+        accessToken,
+        refreshToken,
+        realm,
+        userProfileActivation: shouldActivateUserProfile
+          ? { userDataHash, activatedAt: Date.now() }
+          : session.state.userProfileActivation,
+      },
+    });
   }
 
   /**

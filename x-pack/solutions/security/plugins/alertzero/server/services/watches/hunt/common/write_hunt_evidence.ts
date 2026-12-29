@@ -12,7 +12,11 @@ import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
 
 export type LastHuntStatus = 'hit' | 'clean' | 'incomplete';
 
-/** Consecutive retryable runs after which a report that never settled is retired as `incomplete`. */
+/**
+ * Consecutive retryable runs after which a report that never settled is retired as `incomplete`.
+ * A poll give-up counts toward it even when a slow environment caused it: a hunt that outlives the
+ * poll loses its result either way, and a manual run replays a retired report.
+ */
 export const MAX_HUNT_RETRY_ATTEMPTS = 3;
 
 /**
@@ -91,9 +95,11 @@ export const deriveLastHuntStatus = ({
  * - a retryable run that `params.count_run` excludes (its retryable gaps all came from the
  *   environment) keeps the count as it was, even when it grew the ledger: it neither adds one nor
  *   resets it, so runs that alternate between an outage and a failure that repeats still reach
- *   the bound, and an outage never uses up an attempt;
+ *   the bound, and an outage the coordinator reports as an environment gap never uses up an
+ *   attempt (a give-up still does; see {@link MAX_HUNT_RETRY_ATTEMPTS});
  * - a retryable run on a settled element is the first of a new run, so it starts at one rather
- *   than inheriting an old count;
+ *   than inheriting an old count. A give-up (`params.gave_up`) is the exception: it has no result,
+ *   so it leaves a settled element as it was, uncounted and not reopened, and the update is a noop;
  * - a run that stamps, or that the ledger cap settles, resets it to zero.
  * Restarting on progress means a report whose model output varies can keep retrying for as long
  * as each run searches a technique no earlier run did. That is new coverage rather than a repeat,
@@ -118,7 +124,11 @@ if (targets.isEmpty()) {
   ctx._source.evidence.add(created);
   targets.add(created);
 }
+boolean wrote = false;
 for (def el : targets) {
+  boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true;
+  if (params.gave_up && !unsettled) { continue; }
+  wrote = true;
   boolean keepHit = !params.replayed_whole_report && el.coverage_pending == true && el.last_hunt_status == 'hit' && params.last_hunt_status != 'hit';
   int ledgerBefore = el.hunted_technique_ids instanceof List ? el.hunted_technique_ids.size() : 0;
   Set ids = new LinkedHashSet();
@@ -129,7 +139,6 @@ for (def el : targets) {
   el.hunted_technique_ids = capped;
   boolean pending = params.coverage_pending && ids.size() <= params.max_ids;
   boolean settledByCap = params.coverage_pending && !pending;
-  boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true;
   int retries = 0;
   if (!params.stamp && !settledByCap) {
     int previous = unsettled && el.hunt_retry_count instanceof Number ? ((Number) el.hunt_retry_count).intValue() : 0;
@@ -158,12 +167,14 @@ for (def el : targets) {
     el.pending_technique_ids = pendingIds;
   }
 }
+if (!wrote) { ctx.op = 'noop'; }
 `.trim();
 
 interface LedgerElement {
   space_id?: string;
   coverage_pending?: boolean;
   hunt_retry_count?: number;
+  last_hunt_status?: LastHuntStatus;
 }
 
 interface LedgerSource {
@@ -198,7 +209,25 @@ export interface WriteHuntEvidenceParams {
    * {@link countsTowardRetryBound}.
    */
   retryableReasons?: HuntIncompleteReason[];
+  /**
+   * The hunt child stopped polling before the coordinator finished, so it has no result to record.
+   * The other result fields are ignored: the attempt is written as `incomplete_retryable` with no
+   * hit and no ids, so it counts toward {@link MAX_HUNT_RETRY_ATTEMPTS}. A report that is already
+   * settled is left as it was.
+   */
+  gaveUp?: boolean;
 }
+
+/** What a give-up records whatever else the caller sent: an attempt, with no result. */
+const GAVE_UP_RUN = {
+  hasConfirmedHit: false,
+  completeness: 'incomplete_retryable',
+  totalHits: 0,
+  searchedTechniqueIds: undefined,
+  pendingTechniqueIds: undefined,
+  replayedWholeReport: undefined,
+  retryableReasons: undefined,
+} as const satisfies Partial<WriteHuntEvidenceParams>;
 
 /**
  * Whether a run settles the report's hunt-once gate. A confirmed hit always does, whatever the
@@ -214,6 +243,22 @@ export const shouldStampHunt = ({
   completeness: HuntCompleteness;
 }): boolean => hasConfirmedHit || completeness !== 'incomplete_retryable';
 
+/** What a write did to the report, read back from the stored evidence. */
+export interface WriteHuntEvidenceResult {
+  /** A bound (the ledger cap or the retry bound) settled and stamped a run that wanted to continue. */
+  settledByCap: boolean;
+  /**
+   * This run confirmed no hit, and the report still carries a `hit` an earlier run recorded, which
+   * the script kept. A give-up that retires such a report must not report a hit-free result.
+   */
+  keptHit: boolean;
+  /**
+   * The write changed the report. False when it left the report as it was: a run with nothing to
+   * record, or a give-up on a report an earlier run already settled.
+   */
+  recorded: boolean;
+}
+
 /**
  * Records a hunt run on a report's per-space evidence: stamps the hunt-once gate (`last_hunted_at`
  * and siblings) when {@link shouldStampHunt} says the run settles it, and always updates the
@@ -224,7 +269,10 @@ export const shouldStampHunt = ({
  */
 export const writeHuntEvidence = async (
   esClient: ElasticsearchClient,
-  {
+  params: WriteHuntEvidenceParams,
+  logger: Logger
+): Promise<WriteHuntEvidenceResult> => {
+  const {
     spaceId,
     reportId,
     runId,
@@ -235,15 +283,19 @@ export const writeHuntEvidence = async (
     pendingTechniqueIds,
     replayedWholeReport = false,
     retryableReasons,
-  }: WriteHuntEvidenceParams,
-  logger: Logger
-): Promise<{ settledByCap: boolean }> => {
+    gaveUp = false,
+  }: WriteHuntEvidenceParams = params.gaveUp ? { ...params, ...GAVE_UP_RUN } : params;
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a
-  // later run could use.
-  if (!stamp && searchedTechniqueIds.length === 0 && (pendingTechniqueIds ?? []).length === 0) {
-    return { settledByCap: false };
+  // later run could use. A give-up is the exception: its attempt is what it records.
+  if (
+    !gaveUp &&
+    !stamp &&
+    searchedTechniqueIds.length === 0 &&
+    (pendingTechniqueIds ?? []).length === 0
+  ) {
+    return { settledByCap: false, keptHit: false, recorded: false };
   }
 
   const coveragePending = completeness === 'incomplete_retryable';
@@ -251,11 +303,13 @@ export const writeHuntEvidence = async (
     index: HUNT_REPORTS_INDEX,
     id: reportId,
     retry_on_conflict: 3,
-    // Read back only the ledger, to tell whether a bound settled a run that wanted to continue.
+    // Read back only the ledger and the status, to tell whether a bound settled a run that wanted
+    // to continue and whether the report kept an earlier hit.
     _source_includes: [
       'evidence.space_id',
       'evidence.coverage_pending',
       'evidence.hunt_retry_count',
+      'evidence.last_hunt_status',
     ],
     script: {
       lang: 'painless',
@@ -272,6 +326,7 @@ export const writeHuntEvidence = async (
         replayed_whole_report: replayedWholeReport && completeness === 'complete',
         coverage_pending: coveragePending,
         count_run: countsTowardRetryBound(retryableReasons),
+        gave_up: gaveUp,
         max_ids: MAX_HUNT_TECHNIQUE_IDS,
         max_retries: MAX_HUNT_RETRY_ATTEMPTS,
       },
@@ -279,9 +334,13 @@ export const writeHuntEvidence = async (
   });
 
   const stored = response.get?._source?.evidence?.find((element) => element.space_id === spaceId);
-  // True when either bound retired the report, since both retire it the same way.
-  const settledByCap = coveragePending && stored?.coverage_pending === false;
-  if (!settledByCap) return { settledByCap };
+  // True when either bound retired the report, since both retire it the same way. A noop (a
+  // give-up on a report that was already settled) retired nothing, whatever the read-back says.
+  const settledByCap =
+    response.result !== 'noop' && coveragePending && stored?.coverage_pending === false;
+  const keptHit = !hasConfirmedHit && stored?.last_hunt_status === 'hit';
+  const recorded = response.result !== 'noop';
+  if (!settledByCap) return { settledByCap, keptHit, recorded };
 
   // A cap settle resets the count to zero, so a count at the bound always means retirement.
   if (!stamp && (stored.hunt_retry_count ?? 0) >= MAX_HUNT_RETRY_ATTEMPTS) {
@@ -299,5 +358,5 @@ export const writeHuntEvidence = async (
         `${MAX_HUNT_TECHNIQUE_IDS} techniques, so coverage was settled with techniques still unsearched.`
     );
   }
-  return { settledByCap };
+  return { settledByCap, keptHit, recorded };
 };

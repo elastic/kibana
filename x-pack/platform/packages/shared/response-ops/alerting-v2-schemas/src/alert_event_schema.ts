@@ -6,6 +6,7 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
+import { tagsSchema } from './common';
 import { MAX_REASON_TEMPLATE_LENGTH } from './constants';
 import { alertEventSeveritySchema } from './severity';
 
@@ -40,6 +41,12 @@ export const alertEventSchema = lazySchema(() =>
       .optional(),
     space_id: z.string(),
     severity: alertEventSeveritySchema.optional(),
+    routing: z
+      .object({
+        tags: tagsSchema.min(1),
+      })
+      .strict()
+      .optional(),
     reason: z.string().max(MAX_REASON_TEMPLATE_LENGTH).optional(),
   })
 );

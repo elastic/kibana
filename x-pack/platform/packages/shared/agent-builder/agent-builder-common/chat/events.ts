@@ -7,7 +7,7 @@
 
 import type { AgentBuilderEvent } from '../base/events';
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   ExecutionAbortedEvent,
   ExecutionFailedEvent,
   ExecutionPartialRunSummary,
@@ -18,7 +18,6 @@ import { TimelineEventType } from './timeline_events';
 import type { ExecutionAbortReason, SerializedExecutionError } from '../agents/execution_status';
 import type { ToolOrigin, ToolType } from '../tools/definition';
 import type { ToolResult } from '../tools/tool_result';
-import type { SurfacePayload } from './surface_payload';
 import type {
   CompactionSummary,
   ConversationInternalState,
@@ -76,7 +75,7 @@ export enum ChatEventType {
 
 export type ChatEventBase<
   TEventType extends ChatEventType,
-  TData extends Record<string, any>
+  TData extends Record<string, any>,
 > = AgentBuilderEvent<TEventType, TData>;
 
 // Tool call
@@ -142,7 +141,7 @@ export interface ToolUiEventData<TEvent = string, TData extends object = object>
 
 export type ToolUiEvent<
   TEvent extends string = string,
-  TData extends object = object
+  TData extends object = object,
 > = ChatEventBase<ChatEventType.toolUi, ToolUiEventData<TEvent, TData>>;
 
 export const isToolUiEvent = <TEvent extends string = string, TData extends object = object>(
@@ -161,6 +160,7 @@ export interface ToolResultEventData {
   tool_call_id: string;
   tool_id: string;
   results: ToolResult[];
+  intent?: string;
 }
 
 export type ToolResultEvent = ChatEventBase<ChatEventType.toolResult, ToolResultEventData>;
@@ -405,23 +405,18 @@ export interface RoundCompleteEventData {
    **/
   attachments?: VersionedAttachment[];
   /**
-   * Attachment lifecycle events produced by this round: `chat_input` changes (attachments sent with
-   * the message) and `execution` changes (made by tools). Persisted alongside the round's events.
+   * The notice events produced by this round. Attachment lifecycle events: `chat_input` changes
+   * (attachments sent with the message) and `execution` changes (made by tools). And the
+   * `skill_loaded` events of the skills its tools loaded. Persisted alongside the round's events.
    */
-  attachment_events?: AttachmentTimelineEvent[];
+  notice_events?: NoticeTimelineEvent[];
   /**
    * Set when this round initialized the bash/VFS workspace for this conversation.
    */
   workspace_id?: string;
 }
 
-export type RoundCompleteEvent = ChatEventBase<
-  ChatEventType.roundComplete,
-  RoundCompleteEventData
-> & {
-  /** The response message rendered for the round's surface, added at callback delivery. */
-  surface_payload?: SurfacePayload;
-};
+export type RoundCompleteEvent = ChatEventBase<ChatEventType.roundComplete, RoundCompleteEventData>;
 
 export const isRoundCompleteEvent = (
   event: AgentBuilderEvent<string, any>
@@ -468,8 +463,8 @@ export interface RoundInterruptedEventData {
   summary: ExecutionPartialRunSummary;
   /** Full attachment state at interruption time, same source as `RoundCompleteEventData.attachments`. */
   attachments: VersionedAttachment[];
-  /** `chat_input` and `execution` attachment changes, built as for `round_complete`. */
-  attachment_events?: AttachmentTimelineEvent[];
+  /** `chat_input` and `execution` attachment changes and skill loads, built as for `round_complete`. */
+  notice_events?: NoticeTimelineEvent[];
   workspace_id?: string;
   /** True when the interrupted run was a HITL resume of a paused round. */
   resumed?: boolean;

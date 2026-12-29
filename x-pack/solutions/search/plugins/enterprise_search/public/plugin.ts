@@ -107,7 +107,7 @@ const contentLinks: AppDeepLink[] = [
     id: 'connectors',
     path: `/${CONNECTORS_PATH}`,
     title: i18n.translate('xpack.enterpriseSearch.navigation.contentConnectorsLinkLabel', {
-      defaultMessage: 'Connectors',
+      defaultMessage: 'Content crawlers',
     }),
     visibleIn: ['globalSearch'],
   },
@@ -178,9 +178,8 @@ export class EnterpriseSearchPlugin implements Plugin {
         const pluginData = this.getPluginData();
 
         const { renderApp } = await import('./applications');
-        const { EnterpriseSearchContent } = await import(
-          './applications/enterprise_search_content'
-        );
+        const { EnterpriseSearchContent } =
+          await import('./applications/enterprise_search_content');
 
         return renderApp(EnterpriseSearchContent, kibanaDeps, pluginData);
       },

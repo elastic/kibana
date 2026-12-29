@@ -22,12 +22,11 @@ import type {
   EncryptedSavedObjectsPluginStart,
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-
-import type { InboxPluginSetup } from '@kbn/inbox-plugin/server';
 import type {
   LicensingApiRequestHandlerContext,
   LicensingPluginStart,
 } from '@kbn/licensing-plugin/server';
+import type { SecretsPluginSetup, SecretsPluginStart } from '@kbn/secrets-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { ServerlessServerSetup } from '@kbn/serverless/server/types';
 import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -60,13 +59,9 @@ export interface WorkflowsServerPluginSetupDeps {
   encryptedSavedObjects: EncryptedSavedObjectsPluginSetup;
   serverless?: ServerlessServerSetup;
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
-  /**
-   * Optional Inbox plugin. When present, Workflows registers itself as the
-   * `workflows` source so paused `waitForInput` steps surface in the
-   * cross-cutting Inbox UI / MCP / API.
-   */
-  inbox?: InboxPluginSetup;
   usageCollection?: UsageCollectionSetup;
+  /** Present only while the secrets plugin is enabled. */
+  secrets?: SecretsPluginSetup;
 }
 
 export interface WorkflowsServerPluginStartDeps {
@@ -80,6 +75,8 @@ export interface WorkflowsServerPluginStartDeps {
   dataViews: DataViewsServerPluginStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
   alerting?: AlertingServerStart;
+  /** Present only while the secrets plugin is enabled. */
+  secrets?: SecretsPluginStart;
 }
 
 export type WorkflowsManagementRequestHandlerContext = Promise<void>;

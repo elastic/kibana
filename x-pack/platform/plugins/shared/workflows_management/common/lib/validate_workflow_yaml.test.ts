@@ -11,6 +11,7 @@ import { readFileSync } from 'fs';
 import Path from 'path';
 import { isWorkflowValidationRuleId } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
+import { createMockWorkflowContextRegistry } from './create_workflow_context_registry.mock';
 import { validateWorkflowYaml } from './validate_workflow_yaml';
 import { getStepExposure, getWorkflowZodSchema } from '../schema';
 
@@ -698,6 +699,47 @@ steps:
     });
   });
 
+  describe('deprecated settings.timezone', () => {
+    const buildYaml = (settings: string) => `
+version: '1'
+name: timezone-setting
+enabled: true
+${settings}
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+
+    it('warns without invalidating a workflow that still sets settings.timezone', async () => {
+      const result = await validateWorkflowYaml(
+        buildYaml('settings:\n  timezone: Europe/Rome'),
+        schema
+      );
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'ignoredTimezoneSetting',
+          message: expect.stringContaining('tzid'),
+          path: ['settings', 'timezone'],
+        }),
+      ]);
+    });
+
+    it('does not warn when settings.timezone is absent', async () => {
+      const result = await validateWorkflowYaml(buildYaml('settings:\n  timeout: 5m'), schema);
+
+      expect(result.diagnostics.some((diag) => diag.ruleId === 'ignoredTimezoneSetting')).toBe(
+        false
+      );
+    });
+  });
+
   describe('step exposure', () => {
     // `wait` stands for an internal step, and `console` for a managed-only one used in two nested steps.
     const yaml = `
@@ -830,6 +872,326 @@ steps:
           path: ['steps', 0, 'with', 'query'],
         }),
       ]);
+    });
+  });
+
+  describe('kibana steps', () => {
+    const closeAlertsYaml = (reason: string, conflicts = 'proceed') => `
+version: '1'
+name: Test
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        reason:
+          type: string
+      required:
+        - reason
+steps:
+  - name: close_alerts
+    type: kibana.SetAlertsStatus
+    with:
+      status: closed
+      reason: ${reason}
+      conflicts: ${conflicts}
+      query:
+        bool:
+          filter:
+            - ids:
+                values: ["a"]
+`;
+
+    it('does not report a templated enum inside the SetAlertsStatus union', async () => {
+      const result = await validateWorkflowYaml(closeAlertsYaml('"{{ inputs.reason }}"'), schema);
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    // The union issue lands on `with` itself, so these pin that path and the union message.
+    const unionIssue = expect.objectContaining({
+      source: 'schema',
+      path: ['steps', 0, 'with'],
+      message: expect.stringContaining('with must be one of'),
+    });
+
+    it('still reports a concrete reason that SetAlertsStatus does not accept', async () => {
+      const result = await validateWorkflowYaml(closeAlertsYaml('not_a_reason'), schema);
+
+      expect(result.diagnostics).toEqual(expect.arrayContaining([unionIssue]));
+    });
+
+    it('still reports a wrong sibling when the reason is a template', async () => {
+      const result = await validateWorkflowYaml(
+        closeAlertsYaml('"{{ inputs.reason }}"', 'bogus'),
+        schema
+      );
+
+      expect(result.diagnostics).toEqual(expect.arrayContaining([unionIssue]));
+    });
+
+    it('reports a kibana.request whose request is nested under with.request', async () => {
+      const yaml = `
+version: '1'
+name: Test
+triggers:
+  - type: manual
+steps:
+  - name: read
+    type: kibana.request
+    with:
+      request:
+        method: GET
+        path: /api/status
+`;
+      const result = await validateWorkflowYaml(yaml, schema);
+
+      expect(result.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ source: 'schema', path: ['steps', 0, 'with', 'path'] }),
+        ])
+      );
+    });
+
+    it('accepts a kibana.request with method and path directly under with', async () => {
+      const yaml = `
+version: '1'
+name: Test
+triggers:
+  - type: manual
+steps:
+  - name: read
+    type: kibana.request
+    with:
+      method: GET
+      path: /api/status
+      headers:
+        elastic-api-version: "1"
+`;
+      const result = await validateWorkflowYaml(yaml, schema);
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
+
+  describe('secrets', () => {
+    // This schema has no http step, which an extension registers, so the secret is misplaced.
+    const yamlWithSecret = `
+version: '1'
+name: Secrets
+triggers:
+  - type: manual
+steps:
+  - name: log
+    type: console
+    foreach: "{{ secrets.list }}"
+    with:
+      message: "{{ secrets.token }}"
+`;
+    const validate = (secretsEnabled: boolean) =>
+      validateWorkflowYaml(yamlWithSecret, schema, {
+        secretsEnabled,
+        variableValidationRegistry: createMockWorkflowContextRegistry(),
+      });
+
+    it('checks the secret rules, and not secrets as variables, while secrets are enabled', async () => {
+      const { valid, diagnostics } = await validate(true);
+
+      expect(valid).toBe(false);
+      expect(diagnostics).toEqual([
+        expect.objectContaining({ ruleId: 'secretMisplaced', path: ['steps', 0, 'foreach'] }),
+        {
+          severity: 'error',
+          source: 'secrets',
+          ruleId: 'secretMisplaced',
+          path: ['steps', 0, 'with', 'message'],
+          message: expect.stringContaining('Found in step "log" (console).'),
+        },
+      ]);
+    });
+
+    it('checks secrets as any other variable while secrets are disabled', async () => {
+      const { diagnostics } = await validate(false);
+
+      expect(diagnostics).toEqual([
+        expect.objectContaining({ source: 'variable', ruleId: 'foreachItemRuntimeType' }),
+        expect.objectContaining({ source: 'variable', ruleId: 'invalidVariableReference' }),
+      ]);
+    });
+  });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator', ' OWNER '] as const)(
+      'reports runAsModeUnavailable for settings.run_as: %s when checkRunAsModeAvailability is enabled',
+      async (runAs) => {
+        const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: "${runAs}"
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+        const result = await validateWorkflowYaml(yaml, schema, {
+          checkRunAsModeAvailability: true,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
+
+    it('keeps service account ids valid', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: kibana/workflow-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+
+    it('reports serviceAccountNotFound when lookupServiceAccount returns not_found', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: missing-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({ status: 'not_found' }),
+      });
+
+      expect(result.valid).toBe(false);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'error',
+          ruleId: 'serviceAccountNotFound',
+          source: 'service-account-validation',
+          path: ['settings', 'run_as'],
+        })
+      );
+    });
+
+    it('reports serviceAccountUnavailable warning when account is disabled or not assumable', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: disabled-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({
+          status: 'found',
+          account: { name: 'Disabled SA', enabled: false, assumable: true },
+        }),
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'serviceAccountUnavailable',
+          source: 'service-account-validation',
+          path: ['settings', 'run_as'],
+        })
+      );
+    });
+
+    it('reports serviceAccountLookupFailed warning when lookupServiceAccount returns error', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: kibana/nonexistent
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount: async () => ({ status: 'error' }),
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'warning',
+          ruleId: 'serviceAccountLookupFailed',
+          source: 'service-account-validation',
+          path: ['settings', 'run_as'],
+        })
+      );
+    });
+
+    it('skips lookupServiceAccount for unavailable run_as modes', async () => {
+      const lookupServiceAccount = jest.fn();
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: owner
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+        lookupServiceAccount,
+      });
+
+      expect(lookupServiceAccount).not.toHaveBeenCalled();
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({ ruleId: 'runAsModeUnavailable', severity: 'error' })
+      );
     });
   });
 });

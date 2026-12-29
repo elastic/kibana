@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { url } from '@kbn/kibana-utils-plugin/common';
+import { url } from '@kbn/kibana-utils-common';
 import { encode } from '@kbn/rison';
 import qs from 'query-string';
 

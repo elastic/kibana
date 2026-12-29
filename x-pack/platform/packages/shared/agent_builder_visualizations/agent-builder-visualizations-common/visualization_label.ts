@@ -6,7 +6,11 @@
  */
 
 import type { VisualizationAttachmentData } from './visualization_types';
-import { getEffectiveRenderer, readAttachmentQueries } from './visualization_types';
+import {
+  getEffectiveRenderer,
+  isEmbeddableVisualization,
+  readAttachmentQueries,
+} from './visualization_types';
 
 const MAX_QUERY_LABEL_LENGTH = 50;
 
@@ -21,9 +25,9 @@ const nonEmptyString = (value: unknown): string | undefined =>
 /** The readable name of a dimension: its label, else its ES|QL column alias, else its field. */
 const columnLabel = (reference: unknown): string | undefined =>
   isRecord(reference)
-    ? nonEmptyString(reference.label) ??
+    ? (nonEmptyString(reference.label) ??
       nonEmptyString(reference.column) ??
-      nonEmptyString(reference.field)
+      nonEmptyString(reference.field))
     : undefined;
 
 const firstColumnLabel = (
@@ -56,7 +60,7 @@ export const getLensConfigLabel = (config: UnknownRecord): string | undefined =>
       );
     case 'xy': {
       const layer = firstRecord(config.layers);
-      return layer ? firstColumnLabel(layer.y) ?? columnLabel(layer.x) : undefined;
+      return layer ? (firstColumnLabel(layer.y) ?? columnLabel(layer.x)) : undefined;
     }
     case 'pie':
     case 'treemap':
@@ -95,6 +99,9 @@ const getQueryLabel = (data: VisualizationAttachmentData): string | undefined =>
  * around, else its first ES|QL query shortened to fit a pill. Undefined when none applies.
  */
 export const getVisualizationLabel = (data: VisualizationAttachmentData): string | undefined => {
+  if (isEmbeddableVisualization(data)) {
+    return nonEmptyString(data.title) ?? data.visualization.type;
+  }
   const config: UnknownRecord = isRecord(data.visualization) ? data.visualization : {};
   return (
     nonEmptyString(config.title) ??

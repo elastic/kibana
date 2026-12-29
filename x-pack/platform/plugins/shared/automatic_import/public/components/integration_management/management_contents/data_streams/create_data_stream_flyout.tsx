@@ -576,8 +576,6 @@ export const CreateDataStreamFlyout: React.FC<CreateDataStreamFlyoutProps> = ({ 
         <EuiText size="s" color="subdued">
           {i18n.LOGS_SECTION_DESCRIPTION}
         </EuiText>
-        <EuiSpacer size="xs" />
-        <EuiText size="s">{i18n.LOG_SAMPLE_REQUIRED_FOR_ANALYSIS}</EuiText>
 
         <EuiSpacer size="m" />
 
@@ -598,8 +596,8 @@ export const CreateDataStreamFlyout: React.FC<CreateDataStreamFlyoutProps> = ({ 
               const errors = fileError
                 ? [fileError]
                 : logsSourceOption === 'file'
-                ? getFieldErrorMessages(field)
-                : [];
+                  ? getFieldErrorMessages(field)
+                  : [];
               return (
                 <EuiFormRow fullWidth isInvalid={errors.length > 0} error={errors}>
                   <EuiFilePicker
@@ -635,8 +633,8 @@ export const CreateDataStreamFlyout: React.FC<CreateDataStreamFlyoutProps> = ({ 
               const errors = indexValidationError
                 ? [indexValidationError]
                 : logsSourceOption === 'index'
-                ? getFieldErrorMessages(field)
-                : [];
+                  ? getFieldErrorMessages(field)
+                  : [];
               return (
                 <EuiFormRow fullWidth isInvalid={errors.length > 0} error={errors}>
                   <EuiComboBox

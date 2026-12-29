@@ -162,6 +162,16 @@ export default function ({ getService }: FtrProviderContext) {
       expect(response.status).to.be(200);
     });
 
+    it('returns 400 when the agent status kuery uses an unsupported field', async () => {
+      const response = await getWithInternalHeaders(
+        `/internal/osquery/fleet_wrapper/agent_status?policyId=${agentPolicyId}&kuery=${encodeURIComponent(
+          'not_an_agent_field:foo'
+        )}`
+      );
+
+      expect(response.status).to.be(400);
+    });
+
     it('lists package policies', async () => {
       const response = await getWithInternalHeaders(
         '/internal/osquery/fleet_wrapper/package_policies'

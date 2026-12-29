@@ -52,6 +52,16 @@ describe('getSelectableOptions', () => {
     ]);
   });
 
+  it('lists a selected option that is not among the options, without a warning', () => {
+    const options = getOptions({ options: toOptions(['aws']), selected: ['gcp'] });
+
+    expect(summary(options)).toEqual([
+      { key: 'gcp', label: 'gcp', checked: 'on' },
+      { key: 'aws', label: 'AWS', checked: undefined },
+    ]);
+    expect(options[0].prepend).toBeUndefined();
+  });
+
   it('does not list an invalid option that is no longer selected', () => {
     expect(
       summary(getOptions({ options: toOptions(['aws']), invalidOptions: ['gcp'], selected: [] }))
@@ -79,6 +89,62 @@ describe('getSelectableOptions', () => {
     }).map(({ key }) => key);
 
     expect(keys).toEqual(['aws', 'gcp']);
+  });
+});
+
+describe('getSelectableOptions with a limit of selected values', () => {
+  const options = toOptions(['aws', 'azure', 'gcp']);
+  const find = (result: ReturnType<typeof getOptions>, key: string) =>
+    result.find((option) => option.key === key);
+
+  it('leaves every option enabled below the limit', () => {
+    const result = getOptions({ options, selected: ['aws'], maxSelected: 2 });
+
+    result.forEach((option) => {
+      expect(option.disabled).toBeUndefined();
+      expect(option.toolTipContent).toBeUndefined();
+    });
+  });
+
+  it('disables the options that are not selected once the limit is reached, and says why', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure'], maxSelected: 2 });
+
+    expect(find(result, 'gcp')).toMatchObject({
+      disabled: true,
+      hasAriaDisabled: true,
+      toolTipContent: 'You can select up to 2 values.',
+    });
+  });
+
+  it('keeps the selected options enabled at the limit, so they can be unselected', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure'], maxSelected: 2 });
+
+    expect(find(result, 'aws')?.disabled).toBeUndefined();
+    expect(find(result, 'azure')?.disabled).toBeUndefined();
+  });
+
+  it('keeps a selected option that is not listed enabled at the limit', () => {
+    const result = getOptions({
+      options: toOptions(['aws']),
+      selected: ['gcp', 'azure'],
+      maxSelected: 2,
+    });
+
+    expect(find(result, 'gcp')?.disabled).toBeUndefined();
+    expect(find(result, 'aws')?.disabled).toBe(true);
+  });
+
+  it('disables the other options when the selection is already above the limit', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure', 'x'], maxSelected: 2 });
+
+    expect(find(result, 'gcp')?.disabled).toBe(true);
+    expect(find(result, 'aws')?.disabled).toBeUndefined();
+  });
+
+  it('does not limit anything when there is no limit', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure', 'gcp'] });
+
+    result.forEach((option) => expect(option.disabled).toBeUndefined());
   });
 });
 

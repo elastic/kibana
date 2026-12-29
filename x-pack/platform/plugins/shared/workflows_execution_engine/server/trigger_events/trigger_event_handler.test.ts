@@ -77,12 +77,12 @@ const createMockWorkflow = (overrides: Partial<WorkflowDetailDto> = {}): Workflo
     yaml: 'triggers: [{ type: "cases.updated" }]\nsteps: []',
     valid: true,
     ...overrides,
-  } as WorkflowDetailDto);
+  }) as WorkflowDetailDto;
 
 const createWorkflowRepositoryMock = (subscribed: WorkflowDetailDto[] = []): WorkflowRepository =>
   ({
     getWorkflowsSubscribedToTrigger: jest.fn().mockResolvedValue(subscribed),
-  } as unknown as WorkflowRepository);
+  }) as unknown as WorkflowRepository;
 
 function createDeps(overrides: Partial<TriggerEventHandlerDeps> = {}): TriggerEventHandlerDeps {
   const mockLogger: Logger = {
@@ -104,9 +104,6 @@ function createDeps(overrides: Partial<TriggerEventHandlerDeps> = {}): TriggerEv
     } as unknown as WorkflowExecutionRepository,
     workflowsExtensions: {
       getTriggerDefinition: jest.fn().mockReturnValue({ id: 'cases.updated' }),
-    } as any,
-    spaces: {
-      getSpaceId: jest.fn().mockReturnValue('default'),
     } as any,
     config: {
       enabled: true,
@@ -464,9 +461,9 @@ describe('TriggerEventHandler', () => {
         ...buildChildEventChainContext({ workflowId: 'loop-parent', eventChainDepth: 1 }),
       },
       defaultTriggeredBy: 'workflow-step',
-      authenticatedUser: {
-        executedBy: 'user-1',
-        user: { name: 'user-1', username: 'user-1' },
+      starter: {
+        type: 'user',
+        identity: { executedBy: 'user-1', user: { name: 'user-1', username: 'user-1' } },
       },
       now: new Date(),
       maxEventChainDepth: 10,

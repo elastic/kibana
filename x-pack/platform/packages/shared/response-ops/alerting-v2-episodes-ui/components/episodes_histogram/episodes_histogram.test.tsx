@@ -132,6 +132,56 @@ describe('EpisodesHistogram', () => {
     expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument();
   });
 
+  it('hides the chart when the query fails without data', () => {
+    mockUseEpisodesHistogramQuery.mockReturnValue({
+      table: undefined,
+      isLoading: false,
+      error: new Error('ES|QL failed'),
+      isCapHit: false,
+      refetch: jest.fn(),
+      sourceErrors: [],
+    });
+    render(<EpisodesHistogram {...defaultProps} />);
+    expect(screen.queryByTestId('unifiedHistogramChart')).not.toBeInTheDocument();
+  });
+
+  it('shows the error callout above the chart when a source fails', () => {
+    mockUseEpisodesHistogramQuery.mockReturnValue({
+      table: mockTable,
+      isLoading: false,
+      error: undefined,
+      isCapHit: false,
+      refetch: jest.fn(),
+      sourceErrors: [
+        {
+          sourceId: 'v1',
+          error: Object.assign(new Error('classic failed'), { response: { status: 500 } }),
+        },
+      ],
+    });
+    render(<EpisodesHistogram {...defaultProps} />);
+    expect(screen.getByTestId('episodesHistogramError')).toBeInTheDocument();
+    expect(screen.getByTestId('unifiedHistogramChart')).toBeInTheDocument();
+  });
+
+  it('does not show the error callout for swallowed source errors', () => {
+    mockUseEpisodesHistogramQuery.mockReturnValue({
+      table: mockTable,
+      isLoading: false,
+      error: undefined,
+      isCapHit: false,
+      refetch: jest.fn(),
+      sourceErrors: [
+        {
+          sourceId: 'v1',
+          error: Object.assign(new Error('Forbidden'), { response: { status: 403 } }),
+        },
+      ],
+    });
+    render(<EpisodesHistogram {...defaultProps} />);
+    expect(screen.queryByTestId('episodesHistogramError')).not.toBeInTheDocument();
+  });
+
   it('renders the histogram chart when initialized', () => {
     render(<EpisodesHistogram {...defaultProps} />);
     expect(screen.getByTestId('unifiedHistogramChart')).toBeInTheDocument();

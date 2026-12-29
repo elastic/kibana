@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { getIndexSizes } from './get_index_sizes';
 
 const responseError = (statusCode: number) =>
@@ -35,7 +35,7 @@ const statsResponse = (
         },
       ])
     ),
-  } as never);
+  }) as never;
 
 const setup = () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();

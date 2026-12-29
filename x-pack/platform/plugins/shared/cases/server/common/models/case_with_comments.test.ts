@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import type { Observable } from '../../../common/types/domain';
 import { CaseStatuses } from '../../../common/types/domain';
 import { createCasesClientMockArgs } from '../../client/mocks';
+import { mockObservablesPreviewSearchFailure } from '../../services/mocks';
 import { mockCaseComments, mockCases } from '../../mocks';
 import { CaseCommentModel } from './case_with_comments';
 import {
@@ -22,6 +24,7 @@ import {
   SECURITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '../../../common/constants/attachments';
 
 // Unified request fixtures. `CaseCommentModel` only ever receives already-unified
@@ -67,6 +70,13 @@ const unifiedAttackComment = {
     title: 'Credential harvesting',
     alertCount: 2,
   },
+};
+
+const unifiedTimelineComment = {
+  type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+  owner: SECURITY_SOLUTION_OWNER,
+  attachmentId: 'timeline-id-1',
+  metadata: { title: 'Investigation' },
 };
 
 const unifiedMultipleAlert = {
@@ -422,7 +432,7 @@ describe('CaseCommentModel', () => {
 
       expect(getter.getAllAlertIds).not.toHaveBeenCalled();
       expect(getter.getAllEventIds).not.toHaveBeenCalled();
-      expect(getter.getAttachedAttackIds).not.toHaveBeenCalled();
+      expect(getter.getAttachedUnifiedOnlyIds).not.toHaveBeenCalled();
     });
 
     it('looks up only the id types the request carries', async () => {
@@ -432,7 +442,7 @@ describe('CaseCommentModel', () => {
 
       expect(getter.getAllAlertIds).toHaveBeenCalledTimes(1);
       expect(getter.getAllEventIds).not.toHaveBeenCalled();
-      expect(getter.getAttachedAttackIds).not.toHaveBeenCalled();
+      expect(getter.getAttachedUnifiedOnlyIds).not.toHaveBeenCalled();
     });
 
     it('runs the alert and event lookups in parallel', async () => {
@@ -1511,7 +1521,7 @@ describe('CaseCommentModel', () => {
 
   describe('attack deduplication', () => {
     it('drops an attack that is already attached to the case', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedAttackIds.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
         new Set(['attack-id-1'])
       );
 
@@ -1525,7 +1535,7 @@ describe('CaseCommentModel', () => {
     });
 
     it('drops an attack that is already attached to the case on createComment', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedAttackIds.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
         new Set(['attack-id-1'])
       );
 
@@ -1600,13 +1610,14 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedAttackIds
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).toHaveBeenCalledTimes(1);
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedAttackIds
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).toHaveBeenCalledWith({
         caseId: theCase.id,
-        attackIds: ['attack-id-1', 'attack-id-2'],
+        type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+        attachmentIds: ['attack-id-1', 'attack-id-2'],
       });
     });
 
@@ -1616,7 +1627,67 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedAttackIds
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('timeline deduplication', () => {
+    it('drops a timeline that is already attached to the case', async () => {
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
+        new Set(['timeline-id-1'])
+      );
+
+      const { attachments } = await model.bulkCreate({
+        attachments: [{ id: 'comment-1', ...unifiedTimelineComment }],
+      });
+
+      expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+      expect(attachments).toEqual([]);
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
+      ).toHaveBeenCalledWith({
+        caseId: theCase.id,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1'],
+      });
+    });
+
+    it('dedupes the same timeline repeated within one batch and keeps attachmentId a scalar', async () => {
+      await model.bulkCreate({
+        attachments: [
+          { id: 'comment-1', ...unifiedTimelineComment },
+          { id: 'comment-2', ...unifiedTimelineComment },
+          { id: 'comment-3', ...unifiedTimelineComment, attachmentId: 'timeline-id-2' },
+        ],
+      });
+
+      const attachments =
+        clientArgs.services.attachmentService.bulkCreate.mock.calls[0][0].attachments;
+
+      expect(attachments).toHaveLength(2);
+      expect(asUnifiedAttachmentSO(attachments[0]).attributes.attachmentId).toBe('timeline-id-1');
+      expect(asUnifiedAttachmentSO(attachments[1]).attributes.attachmentId).toBe('timeline-id-2');
+    });
+
+    it('rejects a timeline attachment without an attachmentId', async () => {
+      const { attachmentId, ...timelineWithoutId } = unifiedTimelineComment;
+
+      await expect(
+        model.bulkCreate({
+          attachments: [{ id: 'comment-1', ...timelineWithoutId } as never],
+        })
+      ).rejects.toThrow("Timeline attachment is missing required field 'attachmentId'");
+      expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+    });
+
+    it('does not look up attached timelines when the request carries none', async () => {
+      await model.bulkCreate({
+        attachments: [{ id: 'comment-1', ...unifiedAlertComment }],
+      });
+
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).not.toHaveBeenCalled();
     });
   });
@@ -1728,6 +1799,90 @@ describe('CaseCommentModel', () => {
 
       clientArgs.services.caseService.getCase.mockResolvedValue(theCase);
       clientArgs.services.caseService.patchCase.mockResolvedValue(theCase);
+    });
+  });
+
+  describe('encodeWithComments', () => {
+    const fieldObservable: Observable = {
+      id: 'field-1',
+      typeKey: 'observable-type-ipv4',
+      value: '10.0.0.1',
+      description: null,
+      createdAt: '2026-11-06T09:30:00.000Z',
+      updatedAt: null,
+    };
+    const typeObservable: Observable = { ...fieldObservable, id: 'type-1', value: '10.0.0.2' };
+    const caseWithObservables = {
+      ...theCase,
+      attributes: { ...theCase.attributes, observables: [fieldObservable], total_observables: 1 },
+    };
+
+    const createModel = async (): Promise<CaseCommentModel> => {
+      clientArgs.services.caseService.getCase.mockResolvedValueOnce(caseWithObservables);
+      return CaseCommentModel.create(caseWithObservables.id, clientArgs);
+    };
+
+    beforeEach(() => {
+      clientArgs.services.caseService.getAllCaseComments.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        per_page: 10,
+        page: 1,
+      });
+      clientArgs.services.observableService.getter.getPreviews.mockResolvedValue(
+        new Map([[caseWithObservables.id, { count: 3, oldest: [typeObservable] }]])
+      );
+    });
+
+    afterAll(() => {
+      clientArgs.services.observableService.getter.getPreviews.mockResolvedValue(new Map());
+    });
+
+    it('lists the field first, then the oldest objects, and counts both stores', async () => {
+      const encoded = await (await createModel()).encodeWithComments();
+
+      expect(encoded.observables).toEqual([fieldObservable, typeObservable]);
+      expect(encoded.total_observables).toBe(4);
+      expect(clientArgs.services.observableService.getter.getPreviews).toHaveBeenCalledWith(
+        [{ id: caseWithObservables.id, observables: [fieldObservable] }],
+        { ignoreErrors: true }
+      );
+    });
+
+    it('requests the preview alongside the comments', async () => {
+      const modelWithObservables = await createModel();
+      let commentsResolved = false;
+      let previewRequestedBeforeComments = false;
+      clientArgs.services.caseService.getAllCaseComments.mockImplementation(async () => {
+        await new Promise(setImmediate);
+        commentsResolved = true;
+        return { saved_objects: [], total: 0, per_page: 10, page: 1 };
+      });
+      clientArgs.services.observableService.getter.getPreviews.mockImplementation(async () => {
+        previewRequestedBeforeComments = !commentsResolved;
+        return new Map();
+      });
+
+      await modelWithObservables.encodeWithComments();
+
+      expect(previewRequestedBeforeComments).toBe(true);
+    });
+
+    /*
+     * FAILURE SCENARIO: the preview search fails after an attachment write is saved.
+     * Symptom: the write succeeds and its response lists the case field's observables only.
+     * Log signature: `Failed to get the observables previews of 1 cases` (error, from the service).
+     * Trigger: Elasticsearch rejects or times out the search on `.kibana_alerting_cases`.
+     * Recovery: none needed; the next read lists both stores.
+     */
+    it('lists and counts the field alone when the preview fails', async () => {
+      const modelWithObservables = await createModel();
+      mockObservablesPreviewSearchFailure(clientArgs.services.observableService);
+
+      const encoded = await modelWithObservables.encodeWithComments();
+
+      expect(encoded.observables).toEqual([fieldObservable]);
+      expect(encoded.total_observables).toBe(1);
     });
   });
 });

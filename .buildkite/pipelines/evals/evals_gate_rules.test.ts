@@ -7,17 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EvalsDecisionSuite, EvalsVerdict, VerdictLookup } from './evals_gate_rules.ts';
+import type { EvalsDecisionSuite, EvalsVerdict } from './evals_gate_rules.ts';
 import {
   combineDecisions,
   decideSuite,
-  findReusableVerdict,
   getDecisionPathMatches,
   isSuiteSkipped,
   truncateDescription,
 } from './evals_gate_rules.ts';
-
-const HEAD = 'ffffffffffffffffffffffffffffffffffffffff';
 
 const DECISION_SUITE: EvalsDecisionSuite = {
   id: 'agent',
@@ -41,9 +38,8 @@ const GATED_SUITE: EvalsDecisionSuite = {
   },
 };
 
-const verdict = (state: EvalsVerdict['state'], sha = HEAD): EvalsVerdict => ({
+const verdict = (state: EvalsVerdict['state']): EvalsVerdict => ({
   state,
-  sha,
   description:
     state === 'failure' ? 'goal_pass 0.55 → 0.32 (p=0.001)' : 'no regression in goal_pass',
 });
@@ -82,7 +78,7 @@ describe('isSuiteSkipped', () => {
 
 describe('decideSuite', () => {
   const decide = (suite: EvalsDecisionSuite, labels: string[], v?: EvalsVerdict) =>
-    decideSuite({ suite, labels, verdict: v, headSha: HEAD });
+    decideSuite({ suite, labels, verdict: v });
 
   it('requires a decision when neither a run nor a skip label is present', () => {
     expect(decide(DECISION_SUITE, [])).toEqual({
@@ -99,7 +95,7 @@ describe('decideSuite', () => {
       kind: 'skipped',
       state: 'success',
     });
-    expect(decide(GATED_SUITE, ['evals:skip'], verdict('failure', 'abcdef0123'))).toMatchObject({
+    expect(decide(GATED_SUITE, ['evals:skip'], verdict('success'))).toMatchObject({
       kind: 'skipped',
     });
   });
@@ -133,7 +129,6 @@ describe('decideSuite', () => {
         suite: GATED_SUITE,
         labels: ['evals:gated'],
         verdict: undefined,
-        headSha: HEAD,
         evalsBuildFinished: true,
       })
     ).toMatchObject({
@@ -143,14 +138,11 @@ describe('decideSuite', () => {
     });
   });
 
-  it('passes on a successful verdict and names a reused one', () => {
+  it('passes on a successful verdict', () => {
     expect(decide(GATED_SUITE, ['evals:gated'], verdict('success'))).toMatchObject({
       state: 'success',
       description: 'gated: no regression in goal_pass',
     });
-    expect(
-      decide(GATED_SUITE, ['evals:gated'], verdict('success', 'abcdef0123456789'))
-    ).toMatchObject({ description: 'gated: no regression in goal_pass (from abcdef0)' });
   });
 
   it('never blocks on an inconclusive verdict', () => {
@@ -203,8 +195,8 @@ describe('combineDecisions', () => {
     };
     expect(
       combineDecisions([
-        decideSuite({ suite: customLabelSuite, labels: [], verdict: undefined, headSha: HEAD }),
-        decideSuite({ suite: GATED_SUITE, labels: [], verdict: undefined, headSha: HEAD }),
+        decideSuite({ suite: customLabelSuite, labels: [], verdict: undefined }),
+        decideSuite({ suite: GATED_SUITE, labels: [], verdict: undefined }),
       ]).description
     ).toBe('Evals decision required: add evals:agent-v2, evals:gated or evals:skip');
   });
@@ -233,90 +225,5 @@ describe('truncateDescription', () => {
     const truncated = truncateDescription('x'.repeat(200));
     expect(truncated).toHaveLength(140);
     expect(truncated.endsWith('…')).toBe(true);
-  });
-});
-
-describe('findReusableVerdict', () => {
-  const createLookup = ({
-    shas,
-    verdicts,
-    files,
-  }: {
-    shas: string[];
-    verdicts: Record<string, EvalsVerdict['state']>;
-    files: Record<string, string[] | undefined>;
-  }): VerdictLookup => ({
-    listPullRequestCommitShas: async () => shas,
-    getVerdict: async (sha) => (verdicts[sha] ? verdict(verdicts[sha], sha) : undefined),
-    listFilesBetween: async (base) => files[base],
-  });
-
-  it('reuses the newest pass when no decision paths changed since', async () => {
-    const lookup = createLookup({
-      shas: ['a', 'b', 'c', HEAD],
-      verdicts: { a: 'failure', b: 'success', c: 'error' },
-      files: { b: ['plugins/agent/server/a.test.ts', 'docs/readme.md'] },
-    });
-
-    await expect(
-      findReusableVerdict({ lookup, headSha: HEAD, suite: GATED_SUITE })
-    ).resolves.toEqual(verdict('success', 'b'));
-  });
-
-  it("never reuses a verdict when the PR's commit list doesn't contain the head", async () => {
-    const lookup = createLookup({
-      shas: ['a', 'b'],
-      verdicts: { b: 'success' },
-      files: { b: [] },
-    });
-
-    await expect(
-      findReusableVerdict({ lookup, headSha: HEAD, suite: GATED_SUITE })
-    ).resolves.toBeUndefined();
-  });
-
-  it('never reuses a regression, nor an older pass behind it', async () => {
-    const lookup = createLookup({
-      shas: ['a', 'b', HEAD],
-      verdicts: { a: 'success', b: 'failure' },
-      files: { a: [], b: [] },
-    });
-
-    await expect(
-      findReusableVerdict({ lookup, headSha: HEAD, suite: GATED_SUITE })
-    ).resolves.toBeUndefined();
-  });
-
-  it('does not reuse a verdict when a decision path changed since', async () => {
-    const lookup = createLookup({
-      shas: ['a', HEAD],
-      verdicts: { a: 'success' },
-      files: { a: ['plugins/agent/server/prompt.md.text'] },
-    });
-
-    await expect(
-      findReusableVerdict({ lookup, headSha: HEAD, suite: GATED_SUITE })
-    ).resolves.toBeUndefined();
-  });
-
-  it('never reuses an inconclusive verdict or an incomplete file list', async () => {
-    await expect(
-      findReusableVerdict({
-        lookup: createLookup({ shas: ['a', HEAD], verdicts: { a: 'error' }, files: { a: [] } }),
-        headSha: HEAD,
-        suite: GATED_SUITE,
-      })
-    ).resolves.toBeUndefined();
-    await expect(
-      findReusableVerdict({
-        lookup: createLookup({
-          shas: ['a', HEAD],
-          verdicts: { a: 'success' },
-          files: { a: undefined },
-        }),
-        headSha: HEAD,
-        suite: GATED_SUITE,
-      })
-    ).resolves.toBeUndefined();
   });
 });

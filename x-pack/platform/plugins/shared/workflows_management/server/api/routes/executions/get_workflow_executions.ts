@@ -21,6 +21,7 @@ import {
   WorkflowExecutionSortFields,
 } from '@kbn/workflows';
 import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
+import { executionIdentityFilters } from './execution_identity_filters';
 import type { SearchWorkflowExecutionsParams } from '../../workflows_management_service';
 import type { RouteDependencies } from '../types';
 import { resolveExecutedByProfiles } from '../utils/resolve_executed_by_profiles';
@@ -56,7 +57,6 @@ const EXECUTION_QUERY_PARAM_AVAILABILITY = { stability: 'stable', since: '9.5.0'
 export function registerGetWorkflowExecutionsRoute({
   router,
   api,
-  spaces,
   workflowsService,
   logger,
 }: RouteDependencies) {
@@ -118,6 +118,7 @@ export function registerGetWorkflowExecutionsRoute({
                     }
                   )
                 ),
+                ...executionIdentityFilters,
                 executedBy: schema.maybe(
                   schema.oneOf(
                     [
@@ -169,7 +170,7 @@ export function registerGetWorkflowExecutionsRoute({
                 collapse: schema.maybe(
                   schema.oneOf(
                     WorkflowExecutionCollapseFields.map((field) => schema.literal(field)) as [
-                      Type<WorkflowExecutionCollapseField>
+                      Type<WorkflowExecutionCollapseField>,
                     ],
                     {
                       meta: {
@@ -182,7 +183,7 @@ export function registerGetWorkflowExecutionsRoute({
                 sortField: schema.maybe(
                   schema.oneOf(
                     WorkflowExecutionSortFields.map((field) => schema.literal(field)) as [
-                      Type<WorkflowExecutionSortField>
+                      Type<WorkflowExecutionSortField>,
                     ],
                     {
                       meta: {
@@ -253,7 +254,7 @@ export function registerGetWorkflowExecutionsRoute({
       },
       withAvailabilityCheck(async (context, request, response) => {
         try {
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const { workflowId } = request.params;
           const workflow = await api.getWorkflow(workflowId, spaceId, request);
           assertCanReadManagedWorkflowExecution(request, workflow);
@@ -279,11 +280,14 @@ export function registerGetWorkflowExecutionsRoute({
             runName: request.query.runName,
             statuses: parseExecutionStatuses(request.query.statuses),
             executionTypes: parseExecutionTypes(request.query.executionTypes),
+            ranAsProfileUid: request.query.ranAsProfileUid,
+            ranAsServiceAccountId: request.query.ranAsServiceAccountId,
+            runAsMode: request.query.runAsMode,
             executedBy: Array.isArray(executedBy)
               ? executedBy
               : executedBy
-              ? [executedBy]
-              : undefined,
+                ? [executedBy]
+                : undefined,
             concurrencyGroupKey: request.query.concurrencyGroupKey,
             page: request.query.page,
             size: request.query.size,

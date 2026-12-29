@@ -7,9 +7,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { EuiConfirmModal, EuiLoadingSpinner, EuiSpacer } from '@elastic/eui';
-import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
+import { getEbtProps } from '@kbn/ebt-click';
+import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { useHistory, useParams } from 'react-router-dom';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import { RETRY_BUTTON_LABEL } from '../../common/messages';
 import { useKibana } from '../../hooks/use_kibana';
 import { useAllRelayAppBindings } from '../../data/relay_apps/use_relay_app_bindings';
@@ -31,6 +33,7 @@ import {
   useRefreshAutomations,
   useRunAutomation,
   useFetchAutomations,
+  useAutomationsLastRuns,
   type Automation,
 } from '../../data/automations/use_automations';
 import { AutomationsEmptyPrompt, FilteredEmptyPrompt } from './list/automations_empty_prompt';
@@ -88,6 +91,13 @@ export const AutomationsPage = (): React.ReactElement => {
   const [order, setOrder] = useState<string[]>([]);
   const [page, setPage] = useState({ index: 0, size: DEFAULT_PAGE_SIZE });
   const automations = useMemo(() => data?.automations ?? [], [data?.automations]);
+  const {
+    data: lastRuns,
+    isInitialLoading: isLoadingLastRuns,
+    isError: didLastRunsFail,
+    isFetching: isFetchingLastRuns,
+    refetch: refetchLastRuns,
+  } = useAutomationsLastRuns(automations.length > 0);
   const isCreating = id === 'new';
   const detailAutomation = isCreating
     ? undefined
@@ -170,6 +180,8 @@ export const AutomationsPage = (): React.ReactElement => {
         isRunPending={runAutomation.isLoading}
         editDisabledReason={editDisabledReason}
         runCounts={runCounts}
+        lastRuns={didLastRunsFail ? undefined : lastRuns}
+        isLoadingLastRuns={isLoadingLastRuns}
         usedToday={usedToday}
         getFacets={getFacets}
         isRateLimited={isRateLimited}
@@ -255,6 +267,25 @@ export const AutomationsPage = (): React.ReactElement => {
           />
         </>
       )}
+      {didLastRunsFail && visibleAutomations.length > 0 && (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            size="s"
+            title={listLabels.lastRunLoadErrorTitle}
+            text={listLabels.lastRunLoadErrorDescription}
+            actionProps={{
+              primary: {
+                children: RETRY_BUTTON_LABEL,
+                iconType: 'refresh',
+                isLoading: isFetchingLastRuns,
+                onClick: () => refetchLastRuns(),
+              },
+            }}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       {renderContent()}
       {isCreating && canManage && (
         <CreateAutomationFlyout
@@ -296,6 +327,14 @@ export const AutomationsPage = (): React.ReactElement => {
           }}
           cancelButtonText={listLabels.cancel}
           confirmButtonText={listLabels.delete}
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_AUTOMATION_DELETE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_AUTOMATION_DELETE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
+          })}
           buttonColor="danger"
           isLoading={deleteAutomation.isLoading}
           aria-label={getDeleteConfirmTitle(automationToDelete.name)}

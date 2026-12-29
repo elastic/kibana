@@ -8,6 +8,7 @@
 import { badRequest, serverUnavailable } from '@hapi/boom';
 import { savedObjectId, z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_yaml';
@@ -15,6 +16,7 @@ import { isAutomationWorkflowMissing } from '../../lib/automations/is_automation
 import { automationCompletionSchema } from '../../lib/automations/schemas';
 import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
+import { assertValidWorkflowYaml, invalidWorkflowMessage } from './assert_valid_workflow_yaml';
 
 export const repairAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/automations/{id}/repair',
@@ -41,7 +43,7 @@ export const repairAutomationRoute = createNightshiftInvestigationsServerRoute({
     logger,
   }) => {
     const workflows = getWorkflowsManagement();
-    if (!workflows) throw serverUnavailable('Workflows management is not available');
+    if (!workflows) throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     const spaceId =
       (await context.core).savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
     const soClient = getAutomationsSoClient(request, spaceId);
@@ -76,30 +78,15 @@ export const repairAutomationRoute = createNightshiftInvestigationsServerRoute({
       updatedAt: new Date().toISOString(),
     };
     validateScheduledAutomation(automation);
-    const replacement = await workflows.management.createWorkflow(
-      {
-        yaml: generateWorkflowYaml({
-          automationId: id,
-          automation,
-          serviceAccountId,
-          universalAlerts: isUniversalAlertingAvailable(),
-        }),
-      },
-      spaceId,
-      request
-    );
-    try {
-      await soClient.update<NightshiftAutomationAttributes>(
-        NIGHTSHIFT_AUTOMATION_SO_TYPE,
-        id,
-        {
-          workflowId: replacement.id,
-          isEnabled: false,
-          updatedAt: automation.updatedAt,
-        },
-        { version: existing.version }
-      );
-    } catch (error) {
+    const yaml = generateWorkflowYaml({
+      automationId: id,
+      automation,
+      serviceAccountId,
+      universalAlerts: isUniversalAlertingAvailable(),
+    });
+    await assertValidWorkflowYaml({ management: workflows.management, yaml, spaceId, request });
+    const replacement = await workflows.management.createWorkflow({ yaml }, spaceId, request);
+    const removeReplacement = async () => {
       try {
         const result = await workflows.management.deleteWorkflows(
           [replacement.id],
@@ -112,6 +99,24 @@ export const repairAutomationRoute = createNightshiftInvestigationsServerRoute({
           `Could not remove disabled replacement ${replacement.id} for automation ${id} in space ${spaceId}`
         );
       }
+    };
+    if (!replacement.valid) {
+      await removeReplacement();
+      throw badRequest(invalidWorkflowMessage());
+    }
+    try {
+      await soClient.update<NightshiftAutomationAttributes>(
+        NIGHTSHIFT_AUTOMATION_SO_TYPE,
+        id,
+        {
+          workflowId: replacement.id,
+          isEnabled: false,
+          updatedAt: automation.updatedAt,
+        },
+        { version: existing.version }
+      );
+    } catch (error) {
+      await removeReplacement();
       throw error;
     }
     return { id, ...automation, workflowId: replacement.id };

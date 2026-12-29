@@ -7,6 +7,7 @@
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import { ALERT_EPISODE_STATUS } from './alert_action_schema';
+import { tagsSchema } from './common';
 import {
   ID_MAX_LENGTH,
   MAX_ALERT_EVENT_DATA_KEYS,
@@ -114,6 +115,13 @@ export const createAlertEventDataSchema = lazySchema(() =>
   createAlertEventBodyBaseObjectSchema
     .extend({
       source: externalEventSourceSchema,
+      routing: z
+        .object({
+          tags: tagsSchema.min(1).describe('Routing tags stored on this alert event.'),
+        })
+        .strict()
+        .optional()
+        .describe('Action-policy routing tags. Omit to leave routing unset.'),
     })
     .strict()
     .superRefine(refineIdentityFields)

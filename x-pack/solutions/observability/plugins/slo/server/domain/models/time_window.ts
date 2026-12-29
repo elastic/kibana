@@ -19,6 +19,9 @@ type CalendarAlignedTimeWindow = z.output<typeof calendarAlignedTimeWindowSchema
 
 export type { RollingTimeWindow, TimeWindow, CalendarAlignedTimeWindow };
 
+/** The accepted rolling time window durations, in days. */
+export const ROLLING_TIME_WINDOW_DAYS: readonly number[] = [7, 30, 90];
+
 export function toCalendarAlignedTimeWindowMomentUnit(
   timeWindow: CalendarAlignedTimeWindow
 ): moment.unitOfTime.StartOf {

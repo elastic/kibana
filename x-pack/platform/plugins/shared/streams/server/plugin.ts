@@ -17,7 +17,6 @@ import { DEFAULT_APP_CATEGORIES, SPACES_EXTENSION_ID } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { OBSERVABILITY_STREAMS_ENABLE_WIRED_STREAM_VIEWS } from '@kbn/management-settings-ids';
 import { registerRoutes } from '@kbn/server-route-repository';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { RulesClient, RulesClientCreateOptions } from '@kbn/alerting-plugin/server';
 import { ROOT_STREAM_NAMES, Streams } from '@kbn/streams-schema';
 import { isNotFoundError } from '@kbn/es-errors';
@@ -62,6 +61,7 @@ import type { AttachmentClient } from './lib/streams/attachments/attachment_clie
 import { registerStreamsSavedObjects } from './lib/saved_objects/register_saved_objects';
 import { createConfigDistributorClient } from './lib/unit_config/config_distributor_client';
 import { createComponentCatalogueService } from './lib/component_catalogue/component_catalogue_service';
+import { createPreviewServiceClient } from './lib/unit_preview/preview_service_client';
 import { createEncryptionKeyStore } from './lib/unit_config/encryption_key_store';
 import { createCredentialPreparer } from './lib/unit_config/seal_credentials';
 import type { UnitConfigHooks } from './lib/unit_config/types';
@@ -89,15 +89,12 @@ export interface StreamsPluginSetup {
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface StreamsPluginStart {}
 
-export class StreamsPlugin
-  implements
-    Plugin<
-      StreamsPluginSetup,
-      StreamsPluginStart,
-      StreamsPluginSetupDependencies,
-      StreamsPluginStartDependencies
-    >
-{
+export class StreamsPlugin implements Plugin<
+  StreamsPluginSetup,
+  StreamsPluginStart,
+  StreamsPluginSetupDependencies,
+  StreamsPluginStartDependencies
+> {
   public config: StreamsConfig;
   public logger: Logger;
   public server?: StreamsServer;
@@ -365,6 +362,12 @@ export class StreamsPlugin
       validateComponent: distributorClient.validateComponent,
       logger: this.logger.get('component-catalogue'),
     });
+    // The preview service takes the certificate Kibana presents to the distributor. An unset URL
+    // is not warned about: the preview routes answer 503 and name the setting.
+    const unitPreview = createPreviewServiceClient({
+      config: { url: this.config.preview.url, ssl: this.config.distributor.ssl },
+      logger: this.logger.get('pipeline-preview'),
+    });
 
     if (this.config.canvas.enabled && !this.config.distributor.url) {
       this.logger.warn(
@@ -405,10 +408,8 @@ export class StreamsPlugin
         getScopedClients: this.streamsGetScopedClients,
         unitConfigHooks,
         componentCatalogue,
-        getSpaceId: async (request: KibanaRequest) => {
-          const [, pluginsStart] = await core.getStartServices();
-          return pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
-        },
+        unitPreview,
+        getSpaceId: async (request: KibanaRequest) => request.spaceId,
       },
       core,
       logger: this.logger,

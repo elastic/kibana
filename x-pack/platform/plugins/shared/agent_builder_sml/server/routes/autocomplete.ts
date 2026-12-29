@@ -166,8 +166,7 @@ export const registerAutocompleteRoute = ({
         const coreContext = await ctx.core;
         const esClient = coreContext.elasticsearch.client;
 
-        const [, startDeps] = await coreSetup.getStartServices();
-        const spaceId = startDeps.spaces?.spacesService?.getSpaceId(request) ?? 'default';
+        const spaceId = request.spaceId;
 
         // The SML index belongs to the experimental features; without them, ask the types' own APIs.
         const isIndexEnabled = await coreContext.uiSettings.client.get<boolean>(
@@ -189,14 +188,12 @@ export const registerAutocompleteRoute = ({
             );
 
         const body: SmlAutocompleteHttpResponse = {
-          results: results.map(
-            ({ id, type, origin, title }): SmlAutocompleteHttpResultItem => ({
-              id,
-              type,
-              origin,
-              title,
-            })
-          ),
+          results: results.map(({ id, type, origin, title }): SmlAutocompleteHttpResultItem => ({
+            id,
+            type,
+            origin,
+            title,
+          })),
         };
 
         return response.ok({ body });

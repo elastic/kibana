@@ -8,8 +8,7 @@
 import { screen, render, fireEvent } from '@testing-library/react';
 import { getOr } from 'lodash/fp';
 import React from 'react';
-// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
-import 'jest-styled-components';
+import { setupStyledComponentsSnapshots } from '@kbn/test-jest-helpers';
 
 import { TestProviders, createMockStore } from '../../../../common/mock';
 import { networkModel } from '../../store';
@@ -17,6 +16,9 @@ import { networkModel } from '../../store';
 import { UsersTable } from '.';
 import { mockUsersData } from './mock';
 import { FlowTargetSourceDest } from '../../../../../common/search_strategy';
+
+// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
+setupStyledComponentsSnapshots();
 
 jest.mock('../../../../common/lib/kibana');
 

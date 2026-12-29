@@ -8,7 +8,7 @@
 import { APMEventClient } from '@kbn/apm-data-access-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import type { ElasticsearchClient, IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
-import { UI_SETTINGS } from '@kbn/data-plugin/server';
+import { UI_SETTINGS } from '@kbn/data-service';
 
 export type ApmIndices = Awaited<ReturnType<ApmDataAccessPluginSetup['getApmIndices']>>;
 

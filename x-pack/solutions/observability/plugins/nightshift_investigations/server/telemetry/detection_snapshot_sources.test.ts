@@ -13,9 +13,10 @@ import {
 } from '@kbn/core/server/mocks';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { AlertingServerStart as AlertingV2ServerStart } from '@kbn/alerting-v2-plugin/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { createDetectionSnapshotSources } from './detection_snapshot_sources';
 
-const setup = () => {
+const setup = ({ isDecisionTreesEnabled = false } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const soRepository = savedObjectsRepositoryMock.create();
   const findRules = jest.fn();
@@ -32,9 +33,18 @@ const setup = () => {
       getUnsecuredActionsClient: () => ({ getAll }),
     } as unknown as ActionsPluginStart,
     isMemoryEnabled: false,
+    isDecisionTreesEnabled,
     logger: loggingSystemMock.createLogger(),
   });
-  return { sources, esClient, findRules, getRulesClientWithRequestInSpace, getAll, request };
+  return {
+    sources,
+    esClient,
+    soRepository,
+    findRules,
+    getRulesClientWithRequestInSpace,
+    getAll,
+    request,
+  };
 };
 
 describe('createDetectionSnapshotSources', () => {
@@ -95,7 +105,7 @@ describe('createDetectionSnapshotSources', () => {
     });
 
     const [{ index, query, aggs }] = esClient.search.mock.calls[0] as [
-      { index: string; query: unknown; aggs: Record<string, unknown> }
+      { index: string; query: unknown; aggs: Record<string, unknown> },
     ];
     expect(index).toBe('.rule-events');
     expect(esClient.search.mock.calls[0][0]).toMatchObject({ allow_partial_search_results: false });
@@ -134,5 +144,111 @@ describe('createDetectionSnapshotSources', () => {
     });
     const [{ aggs }] = esClient.search.mock.calls[0] as [{ aggs: Record<string, unknown> }];
     expect(aggs).not.toHaveProperty('connector_sources');
+  });
+
+  describe('getSettings', () => {
+    const { signal } = new AbortController();
+
+    const stubSavedObjects = (
+      soRepository: ReturnType<typeof setup>['soRepository'],
+      {
+        quota,
+        ledgerCount = 0,
+        sources,
+      }: {
+        quota?: { enabled: boolean; limits: Record<string, number | null> };
+        ledgerCount?: number;
+        sources: { total: number; enabled: number };
+      }
+    ) => {
+      soRepository.get.mockImplementation(async (type) => {
+        if (type === 'nightshift-investigation-quota-settings' && quota) {
+          return { attributes: quota } as Awaited<ReturnType<typeof soRepository.get>>;
+        }
+        if (type === 'nightshift-investigation-quota-ledger') {
+          return { attributes: { count: ledgerCount } } as Awaited<
+            ReturnType<typeof soRepository.get>
+          >;
+        }
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError(type);
+      });
+      soRepository.find.mockImplementation((async ({
+        type,
+        filter,
+      }: {
+        type: string;
+        filter?: string;
+      }) => ({
+        saved_objects: [],
+        total: type === 'nightshift-source' ? (filter ? sources.enabled : sources.total) : 0,
+      })) as unknown as typeof soRepository.find);
+    };
+
+    it('reports an enforced limit that today count reached, and omits unlimited limits', async () => {
+      const { sources, soRepository } = setup();
+      stubSavedObjects(soRepository, {
+        quota: {
+          enabled: true,
+          limits: {
+            automatic_investigation: 5,
+            manual_investigation: null,
+            total_investigation: null,
+          },
+        },
+        ledgerCount: 5,
+        sources: { total: 4, enabled: 3 },
+      });
+
+      const settings = await sources.getSettings('default', signal);
+
+      expect(settings).toMatchObject({
+        quota_enabled: true,
+        quota_limit_automatic: 5,
+        quota_limit_reached_today: true,
+        nightshift_sources_total: 4,
+        nightshift_sources_enabled: 3,
+      });
+      expect(settings).not.toHaveProperty('quota_limit_manual');
+      expect(settings).not.toHaveProperty('quota_limit_total');
+      expect(settings).not.toHaveProperty('decision_trees');
+    });
+
+    it('reports the decision tree count when enabled and omits it when the search fails', async () => {
+      const { sources, soRepository, esClient } = setup({ isDecisionTreesEnabled: true });
+      stubSavedObjects(soRepository, { sources: { total: 0, enabled: 0 } });
+      esClient.search.mockResolvedValueOnce({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        hits: { hits: [] },
+      });
+
+      await expect(sources.getSettings('default', signal)).resolves.toMatchObject({
+        decision_trees: 0,
+      });
+
+      esClient.search.mockRejectedValueOnce(new Error('es down'));
+
+      const settings = await sources.getSettings('default', signal);
+      expect(settings).not.toHaveProperty('decision_trees');
+      expect(settings).toHaveProperty('nightshift_sources_total', 0);
+    });
+
+    it('does not report a reached limit while the quota is disabled', async () => {
+      const { sources, soRepository } = setup();
+      stubSavedObjects(soRepository, {
+        quota: {
+          enabled: false,
+          limits: { automatic_investigation: 1, manual_investigation: 1, total_investigation: 1 },
+        },
+        ledgerCount: 9,
+        sources: { total: 0, enabled: 0 },
+      });
+
+      await expect(sources.getSettings('default', signal)).resolves.toMatchObject({
+        quota_enabled: false,
+        quota_limit_reached_today: false,
+      });
+    });
   });
 });

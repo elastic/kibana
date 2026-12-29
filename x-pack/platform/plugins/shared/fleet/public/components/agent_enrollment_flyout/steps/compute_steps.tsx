@@ -17,11 +17,18 @@ import { getGcpIntegrationDetailsFromAgentPolicy } from '../../cloud_security_po
 
 import { StandaloneInstructions, ManualInstructions } from '../../enrollment_instructions';
 
-import { useGetOneEnrollmentAPIKey, useStartServices, useAgentVersion } from '../../../hooks';
+import {
+  useGetOneEnrollmentAPIKey,
+  useStartServices,
+  useAgentVersion,
+  useFleetStatus,
+} from '../../../hooks';
 import { useFetchFullPolicy } from '../hooks';
 
 import type { InstructionProps } from '../types';
 import { usePollingAgentCount } from '../confirm_agent_enrollment';
+
+import { getDefaultFipsEnabled, getFipsSupportedPlatforms } from './fips_utils';
 
 import {
   InstallCloudFormationManagedAgentStep,
@@ -58,6 +65,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
   cloudSecurityIntegration,
   downloadSource,
   downloadSourceProxy,
+  onAgentPolicyCreated,
 }) => {
   const { yaml, onCreateApiKey, isCreatingApiKey, apiKey, downloadYaml } = useFetchFullPolicy(
     selectedPolicy,
@@ -65,12 +73,18 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
   );
 
   const agentVersion = useAgentVersion();
+  const { isFipsEnabled } = useFleetStatus();
 
   const instructionsSteps = useMemo(() => {
-    const standaloneInstallCommands = StandaloneInstructions({
+    const standaloneInstructionsArgs = {
       agentVersion: agentVersion || '',
       downloadSource,
       downloadSourceProxy,
+    };
+    const standaloneInstallCommands = StandaloneInstructions(standaloneInstructionsArgs);
+    const fipsStandaloneInstallCommands = StandaloneInstructions({
+      ...standaloneInstructionsArgs,
+      isFips: true,
     });
 
     const steps: EuiContainedStepProps[] = !agentPolicy
@@ -83,6 +97,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
             setSelectedAPIKeyId,
             setSelectedPolicyId,
             refreshAgentPolicies,
+            onAgentPolicyCreated,
           }),
         ]
       : [];
@@ -108,6 +123,8 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
     steps.push(
       InstallStandaloneAgentStep({
         installCommand: standaloneInstallCommands,
+        fipsInstallCommand: fipsStandaloneInstallCommands,
+        defaultFipsEnabled: getDefaultFipsEnabled(isFipsEnabled, selectedPolicy),
         isK8s,
         cloudSecurityIntegration,
         rootIntegrations: getRootIntegrations(selectedPolicy?.package_policies ?? []),
@@ -118,6 +135,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
     return steps;
   }, [
     agentVersion,
+    isFipsEnabled,
     downloadSource,
     downloadSourceProxy,
     agentPolicy,
@@ -128,6 +146,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
     setSelectedPolicyId,
     selectedPolicyId,
     refreshAgentPolicies,
+    onAgentPolicyCreated,
     selectionType,
     isK8s,
     yaml,
@@ -190,8 +209,9 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
     getGcpIntegrationDetailsFromAgentPolicy(selectedPolicy);
 
   const showInstallServers = hasInstallServersInputs(agentPolicy?.package_policies ?? []);
+  const { isFipsEnabled } = useFleetStatus();
 
-  const installManagedCommands = ManualInstructions({
+  const manualInstructionsArgs = {
     apiKey: enrollToken,
     fleetServerHost,
     fleetServerHostConfig,
@@ -203,6 +223,11 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
     gcpOrganizationId,
     gcpAccountType,
     showInstallServers,
+  };
+  const installManagedCommands = ManualInstructions(manualInstructionsArgs);
+  const fipsInstallManagedCommands = ManualInstructions({
+    ...manualInstructionsArgs,
+    isFips: true,
   });
 
   const instructionsSteps = useMemo(() => {
@@ -269,6 +294,9 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
       steps.push(
         InstallManagedAgentStep({
           installCommand: installManagedCommands,
+          fipsInstallCommand: fipsInstallManagedCommands,
+          defaultFipsEnabled: getDefaultFipsEnabled(isFipsEnabled, selectedPolicy),
+          fipsSupportedPlatforms: getFipsSupportedPlatforms(agentPolicy?.package_policies ?? []),
           apiKeyData,
           selectedApiKeyId,
           isK8s,
@@ -322,6 +350,8 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
     enrollToken,
     fleetServerHost,
     installManagedCommands,
+    fipsInstallManagedCommands,
+    isFipsEnabled,
     gcpProjectId,
     isK8s,
     onClickViewAgents,

@@ -28,7 +28,6 @@ test.describe('Snapshot & Restore — home page', { tag: ['@local-stateful-class
   });
 
   test('cleanup repository via repository details flyout', async ({
-    page,
     browserAuth,
     pageObjects,
     esClient,
@@ -38,8 +37,7 @@ test.describe('Snapshot & Restore — home page', { tag: ['@local-stateful-class
     repository = await ensureSnapshotRepository(esClient, config.isCloud, `repo-${Date.now()}`);
 
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab({ state: 'loaded' });
+    await snapshotRestore.goto({ state: 'loaded' });
     await snapshotRestore.navToRepositories();
     await snapshotRestore.viewRepositoryDetails(repository.name);
 
