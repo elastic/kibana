@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import type { PluginSetupContract } from '../../plugin';
 import {
   materializeDeclarativeConnectorSpec,
@@ -15,11 +16,14 @@ import type { CatalogActionType, StoredCatalogDefinition } from './types';
 
 export type BuildTypeFromStoredSpec = (
   definition: StoredCatalogDefinition,
-  actions: PluginSetupContract
+  actions: PluginSetupContract,
+  logger: Logger
 ) => CatalogActionType;
 
-export const buildTypeFromStoredSpec: BuildTypeFromStoredSpec = (definition, actions) => {
-  const parsed = parseDeclarativeConnectorSpec(definition.yaml);
+export const buildTypeFromStoredSpec: BuildTypeFromStoredSpec = (definition, actions, logger) => {
+  const parsed = parseDeclarativeConnectorSpec(definition.yaml, {
+    dropUnsupportedAuthTypes: { logger },
+  });
   const { connectorId, version } = definition;
 
   if (parsed.id !== connectorId || parsed.version !== version) {
