@@ -41,8 +41,8 @@ event or another case of the batch, the severity, and the title, summary, hypoth
 impact. It is registered at setup and installed in the default space at start, only when the plugin
 is enabled (`xpack.nightshiftDetection.enabled`), so it never exists by default. Agent Builder is an
 optional dependency: without it the engine runs and the triager, its attachment type and its tools
-are not registered. Installation preserves the saved profile. Detection setup binds the profile to
-the space's detection account, after which Agent Builder requires `manage_security` to edit it.
+are not registered. Setup binds the saved profile to the detection account. Editing a bound
+profile requires `manage_security`.
 
 It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
 on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
@@ -51,9 +51,8 @@ nothing.
 
 ### The detection case attachment
 
-The engine inspector builds cases from its own signals in `.rule-events` and attaches those cases
-directly. The attachment keeps a reference to each stored signal so grounding can verify the
-planned evidence in the current space.
+Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to
+verify planned evidence.
 
 For callers replaying older Discovery detections, the attachment's `origin` is a JSON array of up to
 `TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
@@ -153,7 +152,7 @@ another through services that have no signal. So candidates are a shortlist, not
 triager may name any earlier case of the batch in `join_event_id`, when rows it read for the case,
 such as a source read filtered by a trace or request id both cases carry, show the failures are
 connected. The time gap then comes from the two signals' windows, since `minutes_apart` exists
-only on a candidate. Nothing validates the id yet.
+only on a candidate.
 
 Both ends of a failing path can come before its middle, and then neither end relates to the other. A
 signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
@@ -162,70 +161,30 @@ them; the rest take the places its weaker candidates leave.
 Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
 signal links nothing. The engine's own scoring does not do this.
 
-The inspector calls the triager. A `/converse` reply is chat
-text: Agent Builder's system prompt asks the model to write for a person, in Markdown with JSON in
-code blocks, while the triager's instructions ask for the JSON object alone, and `/converse` cannot
-bind a reply to a schema. Only a run through `executeAgent` with an output schema guarantees the
-shape. The cap of 10 cases per batch is provisional until a full batch is measured against the
-120,000-character limit per case.
-
 #### The triager service
 
-`server/lib/triage/triager/` decides which cases the triager sees and what each case gets back. It
-is not wired into the engine. Its caller, the triage step, builds a `CaseDetection` and a
-`JudgeCase` for each signal and keeps the cases that `needsTriage` says need an answer.
+**Triage newest signals** runs the judge on the current space's signals through
+`POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
+and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
+generate signals. The inspector runs triage on demand.
 
-- `planBatches` keeps the latest candidate of each series (`strategyId` and `groupHash`) and
-  serves the queues (a signal's `source_id`, or its strategy id) round robin from a rotating
-  cursor, so a loud source cannot take every slot. Older candidates of a series are `superseded`.
-  Candidates beyond `getCapacity` (the calls left and the calls that fit before the run's
-  deadline, times 10) are `templated` with reason `budget`. Each candidate lands in exactly one of
-  `batches`, `templated` and `superseded`.
-- `runTriager` makes one call per batch, one after another, and validates each answer against its
-  case (`validateAnswer`). A citation can use an unambiguous row ref returned anywhere in the
-  batch, or the local alias of repeated evidence. An absent or ambiguous ref is dropped and
-  recorded as a correction. An answer that joins itself, a later or unknown case, or a case that fell back is
-  invalid. A failed call never throws: the case gets the template (`buildTemplate`, severity
-  `medium`) with a reason: `budget`, `mode`, `circuit_open`, `timeout`, `agent_error`,
-  `invalid_answer` or `daily_cap`. A new event that a strategy's daily cap stops gets `daily_cap`.
-- A call counts against the run and day limits when it starts, so a call that fails or times out
-  still counts. The caller passes the day's total (`callsToday`); nothing here reads the run
-  summaries. Three consecutive failures to prepare or run the judge open a space's circuit for 15
-  minutes. The circuit and the planner's cursor live in memory per node, so a restart resets them.
-- The strategy's daily cap applies to the triager's answers. A template never joins, so the triage
-  step enforces the cap on any new event it opens, template or not. A superseded candidate has no
-  result: the triage step leaves it untriaged.
-- `createTriagerAgentRunner` dispatches the saved triager profile through Agent Builder. Agent Builder
-  checks the caller's permission to invoke bound agents and runs the judge as the space's detection
-  account. Replay checks the saved binding before dispatch. The adapter may move
-  behind a workflow. The inspector's "Triage newest signals" button runs the whole path on the
-  newest engine signals in the current space (`POST /internal/nightshift/detection/_triager_replay`).
-  The attachment and answer validation use the same selected cases. Replay returns full answers
-  under `results` and batch diagnostics under `activity`, including model-call counts when the
-  round reports them. Replay waits for Agent Builder to finish and cancels the execution if the
-  request disconnects. The attachment states whether the evidence item has hourly history and
-  whether its read timed out, so the judge can choose when to retry.
-- **Set up this space** attempts to bind a new shared profile. If the judge cannot be bound,
-  engine setup succeeds and returns a `triagerBindingWarning`. Replay uses the template until the
-  profile is bound to the detection account.
-- To bind an existing profile, an Agent Builder administrator with `manage_security` and write
-  access reviews its instructions and tools, sets its access to **Shared**, and removes explicit
-  access grants. Then send `POST /internal/nightshift/detection/service_account/_enable` in the
-  same space with the current `serviceAccountId` and `bindReviewedTriagerProfile: true`.
-- Each attempted batch is recorded as `judge` / `call`. The run records `judge` /
-  `template_fallback` for fallback cases and `cap` / `judge_call_cap` or `new_event_cap` for cap
-  decisions. Validated answers record the effective and shipped instructions hashes.
+The service batches up to ten cases, keeps the newest case per series, and falls back to a
+medium-severity template when the judge cannot answer or exceeds its budget.
 
-Set deployment defaults and per-space mode overrides in `kibana.yml`:
+Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
+uses the template until the judge is bound. To repair an existing profile, an Agent Builder admin
+with `manage_security` and profile write access reviews it, sets access to **Shared**, and removes
+explicit grants. In that space, call `POST /internal/nightshift/detection/service_account/_enable`
+with its `serviceAccountId` and `bindReviewedTriagerProfile: true`.
 
 ```yaml
 xpack.nightshiftDetection.triager:
-  mode: judge # `template` writes every case without a model, for evals and air-gapped spaces
+  mode: judge
   spaceModes:
     evals: template
-  maxCallsPerRun: 8 # 0 to 50; one call is a batch of up to 10 cases
-  maxCallsPerDay: 500 # 0 to 5000, per space and UTC day; the caller supplies the day's total
-  timeoutMs: 60000 # 5000 to 300000, per scheduled judge batch
+  maxCallsPerRun: 8
+  maxCallsPerDay: 500
+  timeoutMs: 60000
 ```
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
