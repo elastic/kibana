@@ -234,14 +234,21 @@ describe('HuntWatchClient.runHunts', () => {
   });
 
   it('B8: a sweep that reports `completed` is read immediately, not polled to the deadline', async () => {
-    const { client } = makeServer({
+    const { client, requests } = makeServer({
       sweepStatuses: ['running', 'running', 'completed'],
       children: [{ executionId: 'c1', reportId: 'rep-1', output: coordinatorOutput('d1') }],
     });
-    const started = Date.now();
-    const { runs } = await client.runHunts(['rep-1']);
-    expect(runs.size).toBe(1);
-    expect(Date.now() - started).toBeLessThan(40);
+    // One millisecond per reading, so the deadline does not depend on machine speed.
+    let clock = 0;
+    const now = jest.spyOn(Date, 'now').mockImplementation(() => clock++);
+    try {
+      const { runs } = await client.runHunts(['rep-1']);
+      expect(runs.size).toBe(1);
+    } finally {
+      now.mockRestore();
+    }
+    const statusReads = requests.filter((r) => r.path.endsWith('/executions/sweep-1'));
+    expect(statusReads).toHaveLength(3);
   });
 
   it('returns the sweep terminal status per report so a failed sweep is not read as a parse problem', async () => {
