@@ -43,9 +43,7 @@ jest.mock('../..', () => {
         warn: jest.fn(),
       }),
       getInternalUserSOClientWithoutSpaceExtension: jest.fn().mockReturnValue({}),
-      getExperimentalFeatures: jest.fn().mockReturnValue({
-        enableResolveDependencies: false,
-      }),
+      getExperimentalFeatures: jest.fn().mockReturnValue({}),
       getSecurity: jest.fn().mockReturnValue({
         authz: {
           mode: {
@@ -112,7 +110,6 @@ const mockDeletePackageKnowledgeBase = deletePackageKnowledgeBase as jest.Mocked
   typeof deletePackageKnowledgeBase
 >;
 const mockGetInstallation = getInstallation as jest.MockedFunction<typeof getInstallation>;
-const mockGetExperimentalFeatures = appContextService.getExperimentalFeatures as jest.Mock;
 
 describe('assertUninstallAuthorizedForAffectedSpaces', () => {
   const mockRequest = {} as KibanaRequest;
@@ -254,33 +251,7 @@ describe('cleanupDependenciesStep', () => {
       find: jest.fn().mockResolvedValue({ saved_objects: [] }),
       bulkResolve: jest.fn().mockResolvedValue({ resolved_objects: [] }),
     } as any;
-    mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: true });
     mockGetInstallation.mockReset();
-  });
-
-  afterEach(() => {
-    mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: false });
-  });
-
-  it('returns early when enableResolveDependencies is false', async () => {
-    mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: false });
-    const installation = {
-      name: 'parent',
-      version: '1.0.0',
-      dependencies: [{ name: 'dep-a', version: '1.0.0' }],
-      installed_kibana: [],
-      installed_es: [],
-    } as any;
-
-    await cleanupDependenciesStep({
-      savedObjectsClient: soClientMock,
-      pkgName: 'parent',
-      installation,
-      esClient: esClientMock,
-    });
-
-    expect(mockGetInstallation).not.toHaveBeenCalled();
-    expect(soClientMock.update).not.toHaveBeenCalled();
   });
 
   it('returns early when installation has no dependencies', async () => {
