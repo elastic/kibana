@@ -104,17 +104,14 @@ describe('BrowseAllIntegrationsTile', () => {
     expect(screen.queryByTestId('mockAddIntegrationModal')).not.toBeInTheDocument();
   });
 
-  it('opens and closes the modal filtered by Observability and OpenTelemetry when it is enabled', async () => {
+  it('opens and closes the modal with all integrations when it is enabled', async () => {
     const user = userEvent.setup();
     const core = renderTile({ modalStart: createModalStart(true) });
 
     await user.click(screen.getByTestId('observabilityOnboardingBrowseAllIntegrationsTile'));
 
     expect(core.application.navigateToApp).not.toHaveBeenCalled();
-    expect(screen.getByTestId('mockAddIntegrationModal')).toHaveAttribute(
-      'data-categories',
-      OBLT_DEFAULT_CATEGORIES.join(',')
-    );
+    expect(screen.getByTestId('mockAddIntegrationModal')).not.toHaveAttribute('data-categories');
     expect(core.analytics.reportEvent).toHaveBeenCalledWith(
       OBSERVABILITY_ONBOARDING_ADD_DATA_TILE_CLICK_TELEMETRY_EVENT.eventType,
       { tile_id: 'browse_all', surface: 'mini_tile', has_search_term: false }

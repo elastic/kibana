@@ -120,7 +120,6 @@ export const BrowseAllIntegrationsTile = () => {
       />
       {addIntegrationModal && isAddIntegrationModalEnabled && isAddIntegrationModalOpen && (
         <addIntegrationModal.Component
-          presetFilters={{ categories: OBLT_DEFAULT_CATEGORIES }}
           onSelect={onSelectIntegration}
           onClose={closeAddIntegrationModal}
         />
