@@ -93,4 +93,21 @@ describe('KeyValueField typed values', () => {
     // A whole reference is the existing reference form, not a nested value.
     expect(typeInFirstCell('objects', '{{ item.name }}')).toEqual({ name: '${{ item.name }}' });
   });
+
+  it('keeps a whole reference inside the nested value as the value form, and writes one inside a sentence as text', () => {
+    const typed =
+      '{"team":"${{ item.team }}","members":{"$map":{"items":"${{ item.members }}","item":"member"},"name":"${{ member.name }}"},"note":"by ${{ item.team }}"}';
+    const expected = {
+      name: {
+        team: '${{ item.team }}',
+        members: {
+          $map: { items: '${{ item.members }}', item: 'member' },
+          name: '${{ member.name }}',
+        },
+        note: 'by {{ item.team }}',
+      },
+    };
+    expect(typeInFirstCell('objects', typed)).toEqual(expected);
+    expect(typeInFirstCell(true, typed)).toEqual(expected);
+  });
 });

@@ -90,10 +90,12 @@ export interface SlackAvailableChannel {
   channel: string;
   /** Channel name, without the leading `#`. */
   displayName: string;
+  requiresJoin?: boolean;
 }
 
 export interface SlackAppAvailableChannelsResponse {
   channels: SlackAvailableChannel[];
+  canAutojoin?: boolean;
   /** True when the Relay stopped listing early, so some channels are missing. */
   truncated: boolean;
 }

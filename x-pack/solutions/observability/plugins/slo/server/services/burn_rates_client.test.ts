@@ -143,6 +143,83 @@ describe('SummaryClient', () => {
           burnRate: 33.333,
         });
       });
+
+      it('ends the lookback windows at the given date, minus the SLO delay once', async () => {
+        const slo = createSLO({ budgetingMethod: 'occurrences' });
+        const lookbackWindows = [
+          { name: LONG_WINDOW, duration: new Duration(1, DurationUnit.Hour) },
+          { name: SHORT_WINDOW, duration: new Duration(5, DurationUnit.Minute) },
+        ];
+        const bucket = { doc_count: 1, total: { value: 100 }, good: { value: 90 } };
+        esClientMock.search.mockResolvedValueOnce({
+          ...commonEsResponse,
+          aggregations: {
+            [LONG_WINDOW]: { buckets: [bucket] },
+            [SHORT_WINDOW]: { buckets: [bucket] },
+          },
+        });
+        const client = new DefaultBurnRatesClient(esClientMock);
+
+        await client.calculate(slo, ALL_VALUE, lookbackWindows, undefined, {
+          at: new Date('2022-12-30T12:00:00.000Z'),
+        });
+
+        expect(esClientMock.search.mock.lastCall?.[0]).toMatchObject({
+          query: {
+            bool: {
+              filter: expect.arrayContaining([
+                {
+                  range: {
+                    '@timestamp': {
+                      gte: '2022-12-30T10:57:00.000Z',
+                      lt: '2022-12-30T11:57:00.000Z',
+                    },
+                  },
+                },
+              ]),
+            },
+          },
+          aggs: {
+            [LONG_WINDOW]: {
+              date_range: {
+                ranges: [{ from: '2022-12-30T10:57:00.000Z', to: '2022-12-30T11:57:00.000Z' }],
+              },
+            },
+            [SHORT_WINDOW]: {
+              date_range: {
+                ranges: [{ from: '2022-12-30T11:52:00.000Z', to: '2022-12-30T11:57:00.000Z' }],
+              },
+            },
+          },
+        });
+      });
+
+      it('passes the signal to the Elasticsearch request', async () => {
+        const slo = createSLO({ budgetingMethod: 'occurrences' });
+        const lookbackWindows = [
+          { name: LONG_WINDOW, duration: new Duration(1, DurationUnit.Hour) },
+          { name: SHORT_WINDOW, duration: new Duration(5, DurationUnit.Minute) },
+        ];
+        const bucket = { doc_count: 1, total: { value: 100 }, good: { value: 90 } };
+        esClientMock.search.mockResolvedValueOnce({
+          ...commonEsResponse,
+          aggregations: {
+            [LONG_WINDOW]: { buckets: [bucket] },
+            [SHORT_WINDOW]: { buckets: [bucket] },
+          },
+        });
+        const { signal } = new AbortController();
+
+        await new DefaultBurnRatesClient(esClientMock).calculate(
+          slo,
+          ALL_VALUE,
+          lookbackWindows,
+          undefined,
+          { signal }
+        );
+
+        expect(esClientMock.search.mock.lastCall?.[1]).toEqual({ signal });
+      });
     });
 
     describe('calculateBatch', () => {

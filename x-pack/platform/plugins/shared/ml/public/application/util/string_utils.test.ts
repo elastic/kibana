@@ -167,7 +167,7 @@ describe('ML - string utils', () => {
       expect(escapeKueryForEmbeddableFieldValuePair('fieldName', '')).toBe('fieldName:""');
       expect(escapeKueryForEmbeddableFieldValuePair('', 'fieldValue')).toBe('"":fieldValue');
       expect(escapeKueryForEmbeddableFieldValuePair('@#specialCharsName%', '<>:;[})')).toBe(
-        '@#specialCharsName%:\\<\\>\\:;[}\\)'
+        '@#specialCharsName%:\\<\\>\\:;[\\}\\)'
       );
     });
   });

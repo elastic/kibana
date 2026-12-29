@@ -10,7 +10,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Comparators,
   EuiFlexGroup,
-  EuiIcon,
+  EuiIconTip,
   EuiInMemoryTable,
   EuiLoadingSpinner,
   EuiScreenReaderOnly,
@@ -22,7 +22,11 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
-import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../common/ebt_constants';
 import { formatTimestamp } from '../../../common/format_timestamp';
 import { useToggleAutomation, type Automation } from '../../../data/automations/use_automations';
 import {
@@ -138,6 +142,7 @@ export const AutomationsTable = ({
     {
       name: listLabels.trigger,
       width: '84px',
+      align: 'center',
       render: ({ trigger }: Automation) => {
         const triggers = new Map(
           trigger.rows.map((row) => {
@@ -146,23 +151,17 @@ export const AutomationsTable = ({
           })
         );
         return (
-          <EuiFlexGroup
-            direction="column"
-            alignItems="flexStart"
-            gutterSize="xs"
-            responsive={false}
-          >
+          <EuiFlexGroup direction="column" alignItems="center" gutterSize="xs" responsive={false}>
             {Array.from(triggers, ([label, icon]) => (
-              <EuiFlexGroup
+              <EuiIconTip
                 key={label}
-                alignItems="center"
-                gutterSize="xs"
-                responsive={false}
-                css={{ whiteSpace: 'nowrap' }}
-              >
-                <EuiIcon type={icon} size="s" aria-hidden css={{ flexShrink: 0 }} />
-                {label}
-              </EuiFlexGroup>
+                type={icon}
+                size="s"
+                aria-label={label}
+                content={label}
+                disableScreenReaderOutput
+                repositionOnScroll
+              />
             ))}
           </EuiFlexGroup>
         );
@@ -277,7 +276,7 @@ export const AutomationsTable = ({
             {...getEbtProps({
               action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION,
               element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
-              detail: isEnabled ? 'pause' : 'enable',
+              detail: isEnabled ? NIGHTSHIFT_EBT_DETAILS.PAUSE : NIGHTSHIFT_EBT_DETAILS.ENABLE,
             })}
             onChange={(event) =>
               toggleAutomation.mutate({

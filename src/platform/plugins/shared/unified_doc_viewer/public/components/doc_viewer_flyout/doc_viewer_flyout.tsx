@@ -265,7 +265,7 @@ export function UnifiedDocViewerFlyout({
   const historyKey = DOC_VIEWER_FLYOUT_HISTORY_KEY;
   const flyoutId = useGeneratedHtmlId({ prefix: 'docViewerFlyout' });
 
-  useDocViewerFlyoutSession({ flyoutId, historyKey, hitId: actualHit?.id, onClose });
+  useDocViewerFlyoutSession({ flyoutId, historyKey, hitId: actualHit?.id });
 
   return (
     <FlyoutHistoryKeyContext.Provider value={historyKey}>
