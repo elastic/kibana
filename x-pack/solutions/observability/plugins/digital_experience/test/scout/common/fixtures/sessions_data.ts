@@ -12,6 +12,7 @@ import {
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_BUCKET_DAYS,
   SESSIONS_INDEX_BASE,
   SESSIONS_INDEX_PATTERN,
   sessionsIndexFor,
@@ -43,8 +44,9 @@ const LIST_APPLICATIONS: ReadonlyArray<{ service: string; environment: string | 
 export const SESSIONS_TIME_RANGE = { rangeFrom: 'now-7d', rangeTo: 'now' };
 
 /**
- * A score is given only when the summaries hold the sessions from the start of the range, and they
- * are written from the last day: a longer range lists the sessions but cannot score them.
+ * A score is given only when the summaries hold the sessions from the start of the range, which
+ * starts a day after the oldest week kept: the fixture keeps an empty week before the sessions' one,
+ * so a range from the last day is scored on any weekday.
  */
 export const SCORED_SESSIONS_TIME_RANGE = { rangeFrom: 'now-1d', rangeTo: 'now' };
 
@@ -87,6 +89,8 @@ const TRANSACTION_ID = 'dx-session-transaction';
 const RAW_EVENTS_INDEX = 'logs-generic.otel-default';
 const SECOND_MS = 1000;
 const DAY_MS = 24 * 60 * 60 * SECOND_MS;
+const SUMMARIZE_TIMEOUT_MS = 120_000;
+const SUMMARIZE_POLL_MS = 2_000;
 
 const at = (startMs: number, offsetMs: number) => new Date(startMs + offsetMs).toISOString();
 
@@ -223,6 +227,35 @@ const enableSessions = async (kbnClient: KbnClient): Promise<void> => {
   });
 };
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Creates the empty summaries week before the one at `time`, unless it is there already. */
+const createPreviousSessionsWeek = async (esClient: EsClient, time: number): Promise<void> => {
+  const index = sessionsIndexFor(SESSIONS_INDEX_BASE, time - SESSIONS_BUCKET_DAYS * DAY_MS);
+  if (!(await esClient.indices.exists({ index }))) {
+    await esClient.indices.create({ index });
+  }
+};
+
+/** Runs the summaries task until the weeks it found let `SCORED_SESSIONS_TIME_RANGE` be scored. */
+const waitForScoredSessionsRange = async (kbnClient: KbnClient): Promise<void> => {
+  const deadline = Date.now() + SUMMARIZE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await runSessionsTask(kbnClient);
+    const { data } = await kbnClient.request<SessionsStatus>({
+      method: 'GET',
+      path: '/internal/digital_experience/sessions/status',
+      headers: { 'x-elastic-internal-origin': 'kibana' },
+    });
+    // Before its first run, the status has no weeks to go by and claims the whole lookback.
+    if (data.summarizedUntil !== null && data.retentionDays >= 1) {
+      return;
+    }
+    await sleep(SUMMARIZE_POLL_MS);
+  }
+  throw new Error('The summaries task did not find the week before the sessions in time');
+};
+
 /**
  * Sets sessions up as the system user, then writes the mock summaries, and a session of each other
  * application of the list, straight to the sessions index. The summaries task never rewrites them: their raw events have no
@@ -231,6 +264,7 @@ const enableSessions = async (kbnClient: KbnClient): Promise<void> => {
 export const ingestSessionsData = async (esClient: EsClient, kbnClient: KbnClient) => {
   const sessionsStartMs = Date.now() - DAY_MS;
   await enableSessions(kbnClient);
+  await createPreviousSessionsWeek(esClient, sessionsStartMs);
 
   const summaries = [
     ...Array.from({ length: SESSION_COUNT }, (_, index) => summaryOf(sessionsStartMs, index)),
@@ -300,6 +334,7 @@ export const ingestSessionsData = async (esClient: EsClient, kbnClient: KbnClien
   if (errors && failure) {
     throw new Error(`Could not ingest the sessions data: ${JSON.stringify(failure)}`);
   }
+  await waitForScoredSessionsRange(kbnClient);
 };
 
 /**
