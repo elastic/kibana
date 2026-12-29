@@ -46,7 +46,7 @@ describe(' Cleanup old assets', () => {
           saved_objects: [],
           aggregations: {
             versions: {
-              buckets: versions.map((v) => ({ key: '0.3.3' })),
+              buckets: versions.map((version) => ({ key: version })),
             },
           },
         });
@@ -284,6 +284,8 @@ describe(' Cleanup old assets', () => {
     const versionsQuery = soClient.find.mock.calls.find(
       ([options]: any[]) => options.type === 'epm-packages-assets'
     )?.[0];
-    expect(versionsQuery.aggs.versions.terms.size).toBe(1000);
+    expect(versionsQuery?.aggs?.versions).toEqual({
+      terms: { field: 'epm-packages-assets.attributes.package_version', size: 1000 },
+    });
   });
 });
