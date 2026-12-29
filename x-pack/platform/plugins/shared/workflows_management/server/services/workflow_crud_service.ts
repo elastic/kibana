@@ -192,6 +192,7 @@ const toBulkItemError = (error: estypes.ErrorCause, status: number): Error => {
 /** Only the management API consumes visibility, to retire search entries after a private save. */
 export interface WorkflowSaveVisibility {
   isPrivate?: boolean;
+  visibilitySynced?: boolean;
 }
 
 interface ApplyWorkflowUpdateResult {
@@ -225,10 +226,18 @@ export class WorkflowCrudService {
   readonly identities: WorkflowIdentities;
   private accessControlService?: WorkflowAccessControlService;
   private readonly ownerCredentials: OwnerCredentialProvider;
+  private onPrivateVisibilityCleanup?: WorkflowCrudDeps['onPrivateVisibilityCleanup'];
 
   constructor(private readonly deps: WorkflowCrudDeps) {
     this.identities = new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
     this.ownerCredentials = new OwnerCredentialProvider(deps, this.identities);
+    this.onPrivateVisibilityCleanup = deps.onPrivateVisibilityCleanup;
+  }
+
+  public setPrivateVisibilityCleanup(
+    cleanup?: WorkflowCrudDeps['onPrivateVisibilityCleanup']
+  ): void {
+    this.onPrivateVisibilityCleanup = cleanup;
   }
 
   public get access(): WorkflowAccessControlService {
@@ -1113,6 +1122,7 @@ export class WorkflowCrudService {
     const created: WorkflowDetailDto[] = [];
     const failed: BulkFailureEntry[] = [];
     const validWorkflows: BulkWorkflowEntry[] = [];
+    const singleCreates: Array<{ idx: number; command: CreateWorkflowCommand }> = [];
     const seenCustomIds = new Set<string>();
 
     for (let i = 0; i < workflows.length; i++) {
@@ -1147,7 +1157,7 @@ export class WorkflowCrudService {
           !options?.overwrite &&
           (getSavedRunAs(prepared.workflowData) || workflows[i].access_control)
         ) {
-          created.push(await this.createWorkflow(workflows[i], spaceId, request));
+          singleCreates.push({ idx: i, command: workflows[i] });
         } else {
           validWorkflows.push({
             accessControl: workflows[i].access_control,
@@ -1171,7 +1181,8 @@ export class WorkflowCrudService {
     const overwrite = options?.overwrite ?? false;
     const { resolvedWorkflows, failures } = await this.resolveAndDeduplicateBulkIds(
       validWorkflows,
-      overwrite
+      overwrite,
+      seenCustomIds
     );
     failed.push(...failures);
 
@@ -1257,6 +1268,24 @@ export class WorkflowCrudService {
           correlationId: randomBytes(16).toString('hex'),
         });
       }
+
+      // Run explicit-ID single creates before unnamed ones (and after bulk creates) so
+      // server-generated IDs on ACL/Run-as entries cannot steal an explicit ID from this batch.
+      const orderedSingleCreates = [
+        ...singleCreates.filter(({ command }) => Boolean(command.id)),
+        ...singleCreates.filter(({ command }) => !command.id),
+      ];
+      for (const { idx, command } of orderedSingleCreates) {
+        try {
+          created.push(await this.createWorkflow(command, spaceId, request));
+        } catch (error) {
+          failed.push({
+            index: idx,
+            id: command.id ?? `unknown-${idx}`,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
     }
 
     const taskScheduler = this.deps.getTaskScheduler();
@@ -1338,6 +1367,10 @@ export class WorkflowCrudService {
       access_control: accessControl,
       ...fields
     } = workflow;
+    const isAccessControlOnlyUpdate =
+      accessControl !== undefined &&
+      workflowYaml === undefined &&
+      Object.values(fields).every((value) => value === undefined);
     const yamlUpdate = workflowYaml
       ? await this.prepareYamlUpdate(workflowYaml, id, spaceId, request, {
           isManaged,
@@ -1426,36 +1459,66 @@ export class WorkflowCrudService {
       },
     });
 
-    if (finalData.version !== previousVersion) {
-      await this.logWorkflowChangesAfterWrite({
-        workflows: [{ id, document: finalData }],
-        action: historyAction,
-        spaceId,
-        timestamp: now,
-        request,
-        restoreMetadata,
-      });
+    const isPrivate = finalData.access_control?.access_mode === 'private';
+    let visibilitySynced = false;
+    let visibilityError: unknown;
+    if (isPrivate && this.onPrivateVisibilityCleanup) {
+      try {
+        await this.onPrivateVisibilityCleanup(id, spaceId, request);
+        visibilitySynced = true;
+      } catch (error) {
+        visibilityError = error;
+      }
     }
 
-    await this.syncSchedulerAfterWorkflowUpdate({
-      id,
-      request,
-      finalData,
-      shouldUpdateScheduler,
-    });
+    try {
+      if (finalData.version !== previousVersion) {
+        await this.logWorkflowChangesAfterWrite({
+          workflows: [{ id, document: finalData }],
+          action: historyAction,
+          spaceId,
+          timestamp: now,
+          request,
+          restoreMetadata,
+        });
+      }
 
-    await this.syncWorkflowForms(
-      [{ id, definition: finalData.definition }],
-      finalData.spaceId,
-      request
-    );
+      if (!isAccessControlOnlyUpdate) {
+        await this.syncSchedulerAfterWorkflowUpdate({
+          id,
+          request,
+          finalData,
+          shouldUpdateScheduler,
+        });
+      }
+
+      await this.syncWorkflowForms(
+        [{ id, definition: finalData.definition }],
+        finalData.spaceId,
+        request
+      );
+    } catch (error) {
+      if (visibilityError) {
+        this.deps.logger.warn(
+          `Could not remove searchable metadata for private workflow ${id}: ${
+            visibilityError instanceof Error ? visibilityError.message : String(visibilityError)
+          }`
+        );
+      }
+      throw error;
+    }
+
+    if (visibilityError) {
+      throw visibilityError;
+    }
 
     return {
       response: {
         id,
         version: finalData.version,
-        ...(finalData.access_control?.access_mode === 'private' && {
+        ...(isPrivate && {
           isPrivate: true,
+          ...(visibilitySynced && { visibilitySynced: true }),
         }),
         ...(await this.ownerCredentials.status(finalData)),
         lastUpdatedAt: finalData.updated_at,
@@ -2423,12 +2486,13 @@ export class WorkflowCrudService {
 
   private async resolveAndDeduplicateBulkIds(
     validWorkflows: readonly BulkWorkflowEntry[],
-    overwrite: boolean
+    overwrite: boolean,
+    reservedIds: ReadonlySet<string> = new Set()
   ): Promise<{ resolvedWorkflows: BulkWorkflowEntry[]; failures: BulkFailureEntry[] }> {
     const failures: BulkFailureEntry[] = [];
 
     const { serverGenerated, userSupplied } = partitionByIdSource(validWorkflows);
-    const seenIds = new Set<string>(userSupplied.map((wf) => wf.id));
+    const seenIds = new Set<string>([...reservedIds, ...userSupplied.map((wf) => wf.id)]);
 
     let resolvedServerGen = serverGenerated;
     if (serverGenerated.length > 0) {

@@ -13,7 +13,7 @@ import {
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   validateStepNameUniqueness,
 } from '@kbn/workflows';
-import type { ValidateWorkflowResponseDto, WorkflowYaml } from '@kbn/workflows';
+import type { RunAsMode, ValidateWorkflowResponseDto, WorkflowYaml } from '@kbn/workflows';
 import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { CalledWorkflowOutputs, WorkflowContextRegistry } from '@kbn/workflows-yaml';
@@ -95,6 +95,8 @@ export interface ValidateWorkflowYamlOptions {
    * while `applyYamlUpdate` preview keeps parsing drafts for impact checks.
    */
   checkRunAsModeAvailability?: boolean;
+  /** Run as modes accepted when `checkRunAsModeAvailability` is enabled. */
+  availableRunAsModes?: readonly RunAsMode[];
   /**
    * Looks up the service account named by `settings.run_as` to report missing,
    * unavailable, or unverifiable accounts (`serviceAccountNotFound`,
@@ -336,6 +338,7 @@ export async function validateWorkflowYaml(
 
   const serviceAccountDiagnostics = await collectServiceAccountDiagnostics(parseResult.document, {
     checkRunAsModeAvailability: options.checkRunAsModeAvailability,
+    availableRunAsModes: options.availableRunAsModes,
     lookupServiceAccount: options.lookupServiceAccount,
   });
 

@@ -217,6 +217,18 @@ export class WorkflowsService {
   private readonly initPromise: Promise<void>;
   /** One-shot stop signal; replaced on start so abort can fire again next lifecycle. */
   private stopController = new AbortController();
+  private onPrivateVisibilityCleanup?: (
+    id: string,
+    spaceId: string,
+    request: KibanaRequest
+  ) => Promise<void>;
+
+  public setPrivateVisibilityCleanup(
+    cleanup?: (id: string, spaceId: string, request: KibanaRequest) => Promise<void>
+  ): void {
+    this.onPrivateVisibilityCleanup = cleanup;
+    this.crudService?.setPrivateVisibilityCleanup(cleanup);
+  }
 
   constructor(
     public readonly core: CoreSetup<WorkflowsServerPluginStartDeps>,
@@ -372,6 +384,7 @@ export class WorkflowsService {
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
       formsSystemClient: this.forms?.getSystemClient(),
+      onPrivateVisibilityCleanup: this.onPrivateVisibilityCleanup,
       secretsEnabled: this.plugins.secrets !== undefined,
     });
 

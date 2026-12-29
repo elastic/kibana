@@ -57,6 +57,12 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   stepExecutionsDataClient: StepExecutionsDataClient;
   /** Keeps the `workflow-form` saved objects in step with the form triggers. */
   formsSystemClient?: WorkflowFormsSystemClient;
+  /** Retires searchable SML metadata right after a private write commits. */
+  onPrivateVisibilityCleanup?: (
+    id: string,
+    spaceId: string,
+    request: KibanaRequest
+  ) => Promise<void>;
   /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
   secretsEnabled: boolean;
 }
@@ -97,6 +103,6 @@ export interface WorkflowValidationDeps {
   formsEnabled: boolean;
   /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
   secretsEnabled: boolean;
-  /** `workflowsManagement.runAsModes.enabled`. When true, `settings.run_as: owner|initiator` is valid. */
+  /** `workflowsManagement.runAsModes.enabled`. When true, `settings.run_as: owner` is valid. */
   runAsModesEnabled?: boolean;
 }

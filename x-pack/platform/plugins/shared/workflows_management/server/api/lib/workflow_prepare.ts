@@ -14,7 +14,7 @@ import {
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
-import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
+import type { EsWorkflow, EsWorkflowCreate, RunAsMode, WorkflowYaml } from '@kbn/workflows';
 import {
   findSecretUses,
   InvalidYamlSchemaError,
@@ -92,9 +92,12 @@ export const readYamlRunAs = (yamlString: string): string | undefined => {
 };
 
 /** System installs have no authenticated creator who can consent to a mode. */
-export const assertRunAsModeAvailable = (yamlString: string): void => {
+export const assertRunAsModeAvailable = (
+  yamlString: string,
+  availableModes?: readonly RunAsMode[]
+): void => {
   const mode = findRunAsMode(readYamlRunAs(yamlString) ?? '');
-  if (mode) {
+  if (mode && !availableModes?.includes(mode)) {
     throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
   }
 };

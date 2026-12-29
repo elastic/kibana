@@ -228,7 +228,7 @@ describe('WorkflowCrudService', () => {
       core.userProfile.getCurrentProfileId.mockResolvedValue(owner.profile_uid);
       const { deps, client } = makeDeps(undefined, { getCoreStart: () => core, runAsModesEnabled });
       client.search.mockResolvedValue({ hits: { hits: [] } });
-      return { core, request, client, service: new WorkflowCrudService(deps) };
+      return { core, deps, request, client, service: new WorkflowCrudService(deps) };
     };
 
     describe('Owner saves', () => {
@@ -536,6 +536,110 @@ describe('WorkflowCrudService', () => {
         expect(OwnerCredentialProvider.prototype.status).not.toHaveBeenCalled();
         expect(client.index).not.toHaveBeenCalled();
       });
+
+      it('preserves scheduled task and credentials on an ACL-only update', async () => {
+        const scheduledDefinition = {
+          name: 'Scheduled Workflow',
+          enabled: true,
+          triggers: [{ type: 'scheduled' as const, with: { every: '5m' } }],
+          steps: [{ name: 'step', type: 'console' as const, with: { message: 'hi' } }],
+        };
+        const scheduledSource = makeSource({
+          ...existing,
+          enabled: true,
+          valid: true,
+          definition: scheduledDefinition as any,
+          triggerTypes: ['scheduled'],
+        });
+        const { deps, service, request } = update(scheduledSource);
+        const taskScheduler = {
+          updateWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+          unscheduleWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+        };
+        deps.getTaskScheduler = () => taskScheduler as any;
+
+        await service.updateWorkflow(
+          'existing',
+          {
+            access_control: { access_mode: 'private' },
+            version: scheduledSource.version,
+            if_last_updated_at: scheduledSource.updated_at,
+          },
+          'default',
+          request,
+          { isManaged: false }
+        );
+
+        expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
+        expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+      });
+
+      it.each(['update', 'restore'] as const)(
+        'runs private visibility cleanup even when scheduler sync rejects on %s',
+        async (operation) => {
+          const scheduledYaml = [
+            'name: Scheduled Owner',
+            'enabled: true',
+            'settings:',
+            '  run_as: owner',
+            'triggers:',
+            '  - type: scheduled',
+            '    with:',
+            '      every: 5m',
+            'steps:',
+            '  - name: step',
+            '    type: console',
+            '    with:',
+            '      message: hi',
+          ].join('\n');
+          const { deps, client, service, request } = update(makeSource(existing));
+          let storedSource = makeSource(existing);
+          client.search.mockImplementation(async () => ({
+            hits: { hits: [occSearchHit('existing', storedSource)] },
+          }));
+          client.index.mockImplementation(async ({ document }: { document: any }) => {
+            storedSource = document;
+            return { _seq_no: 6, _primary_term: 1 };
+          });
+          const cleanup = jest.fn().mockResolvedValue(undefined);
+          service.setPrivateVisibilityCleanup(cleanup);
+          const taskScheduler = {
+            updateWorkflowTasks: jest.fn().mockRejectedValue(new Error('scheduler down')),
+            unscheduleWorkflowTasks: jest.fn().mockRejectedValue(new Error('scheduler down')),
+          };
+          deps.getTaskScheduler = () => taskScheduler as any;
+
+          if (operation === 'restore') {
+            (deps.changeHistoryService as any).isInitialized = () => true;
+            (deps.changeHistoryService as any).getHistory = jest.fn().mockResolvedValue({
+              total: 1,
+              items: [
+                {
+                  object: {
+                    type: 'workflow',
+                    sequence: 2,
+                    snapshot: { yaml: scheduledYaml },
+                  },
+                },
+              ],
+            });
+          }
+
+          await expect(
+            operation === 'update'
+              ? service.updateWorkflow(
+                  'existing',
+                  { yaml: scheduledYaml, access_control: { access_mode: 'private' } },
+                  'default',
+                  request,
+                  { isManaged: false }
+                )
+              : service.restoreWorkflowVersion('existing', 'evt-2', 'default', request)
+          ).rejects.toThrow('scheduler down');
+          expect(cleanup).toHaveBeenCalledWith('existing', 'default', request);
+          expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
+        }
+      );
     });
 
     it('uses one UIAM key creator for the ACL and run owner, ignoring supplied fields', async () => {
@@ -5614,6 +5718,83 @@ describe('service account mutation race regressions', () => {
         { index: 1, id: 'same', error: "Duplicate workflow id 'same' in batch" },
       ]);
       expect(bindings.bindWorkload).toHaveBeenCalledTimes(boundFirst ? 1 : 0);
+    }
+  );
+
+  it.each([
+    {
+      label: 'unnamed ACL entry before explicit-ID plain entry',
+      unnamedHasAcl: true,
+      explicitHasAcl: false,
+    },
+    {
+      label: 'unnamed plain entry before explicit-ID ACL entry',
+      unnamedHasAcl: false,
+      explicitHasAcl: true,
+    },
+    {
+      label: 'unnamed ACL entry before explicit-ID ACL entry',
+      unnamedHasAcl: true,
+      explicitHasAcl: true,
+    },
+  ])(
+    'reserves explicit batch IDs before unnamed ACL entries ($label)',
+    async ({ unnamedHasAcl, explicitHasAcl }) => {
+      const { service, client, core } = setupProbe();
+      core.userProfile.getCurrentProfileId.mockResolvedValue('owner');
+      const writtenIds = new Set<string>();
+      client.search.mockImplementation(async (params: any) => {
+        const values: string[] = params?.query?.ids?.values ?? [];
+        return {
+          hits: {
+            hits: values.filter((id) => writtenIds.has(id)).map((id) => ({ _id: id })),
+          },
+        } as any;
+      });
+      client.bulk.mockImplementation(async (params: any) => ({
+        items: (params.operations as Array<{ create: { _id: string } }>).map(({ create }) => {
+          const id = create._id;
+          if (writtenIds.has(id)) {
+            return { create: { _id: id, status: 409, error: { reason: 'version conflict' } } };
+          }
+          writtenIds.add(id);
+          return { create: { _id: id, status: 201 } };
+        }),
+      }));
+      client.index.mockImplementation(async (params: any) => {
+        const id = params.id as string;
+        if (writtenIds.has(id)) {
+          throw Object.assign(new Error('version conflict'), { statusCode: 409 });
+        }
+        writtenIds.add(id);
+        return { _id: id, _seq_no: 1, _primary_term: 1 } as any;
+      });
+
+      const privateAccess = { access_mode: 'private' as const, entries: [] };
+      const unnamedYaml = `name: My Workflow\nenabled: false\ntriggers:\n  - type: manual\nsteps:\n  - name: step1\n    type: console\n    with:\n      message: "unnamed"\n`;
+      const explicitYaml = `name: Explicit Workflow\nenabled: false\ntriggers:\n  - type: manual\nsteps:\n  - name: step1\n    type: console\n    with:\n      message: "explicit"\n`;
+
+      const result = await service.bulkCreateWorkflows(
+        [
+          { yaml: unnamedYaml, ...(unnamedHasAcl && { access_control: privateAccess }) },
+          {
+            id: 'my-workflow',
+            yaml: explicitYaml,
+            ...(explicitHasAcl && { access_control: privateAccess }),
+          },
+        ],
+        'default',
+        httpServerMock.createKibanaRequest()
+      );
+
+      expect(result.failed).toEqual([]);
+      expect(result.created).toHaveLength(2);
+      expect(result.created).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'my-workflow', name: 'Explicit Workflow' }),
+          expect.objectContaining({ id: 'my-workflow-1', name: 'My Workflow' }),
+        ])
+      );
     }
   );
 
