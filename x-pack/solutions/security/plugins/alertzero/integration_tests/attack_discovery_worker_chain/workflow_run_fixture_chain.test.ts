@@ -69,7 +69,7 @@ describe('WorkflowRunFixture chain-run seam', () => {
         },
       });
       // The engine rewrites `context` into its own render shape once the run
-      // finishes, so the row the runner inserted is read before awaiting.
+      // finishes, so the row `runExecution` inserted is read before awaiting.
       const inserted = { ...engine.getExecution('exec-child')! };
       await run;
 
@@ -93,7 +93,7 @@ describe('WorkflowRunFixture chain-run seam', () => {
       expect(stepRuns(engine, 'exec-a', 'say')).toHaveLength(1);
     });
 
-    it("contrasts with the fixture's runWorkflow, which clears an execution the runner started", async () => {
+    it('contrasts with runWorkflow, which clears an execution runExecution started', async () => {
       await engine.runExecution({ executionId: 'exec-a', workflowYaml: CONSOLE_WORKFLOW });
       await engine.runWorkflow({ workflowYaml: CONSOLE_WORKFLOW });
 
