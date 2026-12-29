@@ -1783,8 +1783,7 @@ describe('observable write responses', () => {
   it.each([
     [
       'addObservable',
-      () =>
-        addObservable(caseSO.id, { observable: added }, mockClientArgs, mockCasesClient),
+      () => addObservable(caseSO.id, { observable: added }, mockClientArgs, mockCasesClient),
     ],
     [
       'bulkAddObservables',
@@ -1797,13 +1796,11 @@ describe('observable write responses', () => {
     ],
     [
       'updateObservable of the case field',
-      () =>
-        updateObservable(caseSO.id, mockObservable.id, edited, mockClientArgs, mockCasesClient),
+      () => updateObservable(caseSO.id, mockObservable.id, edited, mockClientArgs, mockCasesClient),
     ],
     [
       'updateObservable of the type',
-      () =>
-        updateObservable(caseSO.id, typeObservable.id, edited, mockClientArgs, mockCasesClient),
+      () => updateObservable(caseSO.id, typeObservable.id, edited, mockClientArgs, mockCasesClient),
     ],
     [
       'bulkDeleteObservables',

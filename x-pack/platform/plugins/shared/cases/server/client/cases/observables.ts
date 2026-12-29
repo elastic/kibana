@@ -657,10 +657,9 @@ export const updateObservable = async (
       retrievedCase: latestCase,
       patchedCase: updatedCase,
       totals,
-    } =
-      originalObservable !== undefined
-        ? await updateObservableInField({ ...storeArgs, originalObservable })
-        : await updateObservableInType(storeArgs);
+    } = originalObservable !== undefined
+      ? await updateObservableInField({ ...storeArgs, originalObservable })
+      : await updateObservableInType(storeArgs);
 
     const flattenedCase = flattenCaseSavedObject({
       savedObject: {
