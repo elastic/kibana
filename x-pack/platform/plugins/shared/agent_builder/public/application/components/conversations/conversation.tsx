@@ -130,6 +130,7 @@ export const Conversation: React.FC<{}> = () => {
 
   // Fades the bottom of the scrolling content into whatever background sits behind it.
   const scrollableStyles = css`
+    position: relative;
     ${useEuiScrollBar()}
     ${useEuiOverflowScroll('y')}
     scrollbar-gutter: stable both-edges;

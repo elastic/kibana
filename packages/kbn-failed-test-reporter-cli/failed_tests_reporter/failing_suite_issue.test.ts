@@ -113,8 +113,8 @@ describe('renderFailingSuiteIssueBody', () => {
         '**Owners** `elastic/kibana-data-discovery`',
         '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
           '|---|---|\n' +
-          `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n` +
-          `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |`,
+          `| 16&nbsp;Oct&nbsp;(latest) | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n` +
+          `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |`,
         '### Errors',
         `**100% of failed runs** (4 / 4) · Latest: ${job(102)}, 16 Oct.`,
         '```text\nError: expect(locator).toBeVisible() failed\n\nLocator: getByTestId("rows")\n```',
@@ -130,7 +130,7 @@ describe('renderFailingSuiteIssueBody', () => {
     );
   });
 
-  it('has a row per failing build, oldest first, and a column per target, in what each did there', () => {
+  it('has a row per failing build, newest first, and a column per target, in what each did there', () => {
     const on = (day: number) => ({ lastAt: new Date(Date.UTC(2026, 11, day, 10)) });
     const body = renderFailingSuiteIssueBody(
       {
@@ -153,13 +153,13 @@ describe('renderFailingSuiteIssueBody', () => {
       '|  | Serverless&nbsp;Observability&nbsp;(complete)&nbsp;·&nbsp;MKI | ' +
         'Serverless&nbsp;Search&nbsp;·&nbsp;MKI |\n' +
         '|---|---|---|\n' +
-        `| 16&nbsp;Dec | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} | - |\n` +
-        `| 16&nbsp;Dec | - | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n` +
+        `| 18&nbsp;Dec&nbsp;(latest) | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(105)} | ` +
+        `🟥&nbsp;Failed&nbsp;in&nbsp;${job(105)} |\n` +
         `| 17&nbsp;Dec | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(104)} | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(
           104
         )} |\n` +
-        `| 18&nbsp;Dec | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(105)} | ` +
-        `🟥&nbsp;Failed&nbsp;in&nbsp;${job(105)} |\n\n`
+        `| 16&nbsp;Dec | - | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n` +
+        `| 16&nbsp;Dec | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} | - |\n\n`
     );
     // the targets say where the builds ran
     expect(body).toContain(') on `main`**\n');
@@ -196,13 +196,13 @@ describe('renderFailingSuiteIssueBody', () => {
 
     expect(body).toContain(
       '|---|---|---|\n' +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} | - |\n` +
-        '| … | 2&nbsp;more&nbsp;builds&nbsp;in&nbsp;between |  |\n' +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(105)} | - |\n` +
-        `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(106)} | - |\n` +
+        `| 16&nbsp;Oct&nbsp;(latest) | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(109)} | ` +
+        `⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(109)} |\n` +
         `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(108)} | - |\n` +
-        `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(109)} | ` +
-        `⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(109)} |\n\n`
+        `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(106)} | - |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(105)} | - |\n` +
+        '| … | 2&nbsp;more&nbsp;failing&nbsp;builds&nbsp;in&nbsp;between |  |\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} | - |\n\n`
     );
     expect(body).not.toContain('compare');
     expect(body).toContain(
@@ -315,10 +315,9 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(renderFailingSuiteIssueBody(suite, esForward)).toContain(
       ') on `8.19` with Elasticsearch 9.7**\n'
     );
-    // the comment on an issue that is already open names the pipeline too
+    // the comment on an issue that is already open says it the same way
     expect(renderFailingSuiteComment(suite, esForward)).toContain(
-      'are failing on `8.19` in `kibana-es-forward-compatibility-testing-9-dot-x` ' +
-        'with Elasticsearch 9.7, after passing in [#100]'
+      '🔴 **2 tests failing on `8.19` with Elasticsearch 9.7** in 2 builds since 16 Oct\n'
     );
     expect(renderFailingSuiteIssueBody(suite, { ...ctx, pipeline: 'kibana-fips' })).toContain(
       ') on `main` with FIPS**\n'
@@ -337,7 +336,7 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(ftrBody).toContain(
       '|  | `appex-qa-stateful-kibana-ftr-tests` |\n' +
         '|---|---|\n' +
-        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n`
+        `| 16&nbsp;Oct&nbsp;(latest) | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n`
     );
     expect(ftrBody).toContain(`Latest: ${job(102)}, 16 Oct.\n`);
     // any other run scope says nothing more than the branch does
@@ -421,23 +420,90 @@ describe('renderFailingSuiteIssueBody', () => {
 });
 
 describe('renderFailingSuiteComment', () => {
-  it('says which test is failing, since when and what each failing build did', () => {
-    expect(renderFailingSuiteComment({ ...suite, tests: suite.tests.slice(0, 1) }, ctx)).toBe(
-      '🔴 `Discover ES|QL mode shows results` is failing on `main` in `kibana-on-merge`, ' +
-        'after passing in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100): ' +
-        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) failed every attempt, ' +
-        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) passed on retry. ' +
-        'Changes in between: [`1001001...1011011`](https://github.com/elastic/kibana/compare/100100100100100100100100100100...101101101101101101101101101101).'
+  const on = (day: number) => ({ lastAt: new Date(Date.UTC(2026, 11, day, 10)) });
+  const brokenForDays: FailingSuite = {
+    ...suite,
+    tests: suite.tests.slice(0, 1),
+    lastPassingBuild: build(100, { passed: 1, failed: 0, jobId: undefined, ...on(19) }),
+    failures: [
+      { target: LOCAL, builds: [build(101, on(20)), recovered(102, on(21)), pending(104, on(23))] },
+    ],
+  };
+
+  it('says how many tests are failing, where and for how long, then what each build did down to the last pass', () => {
+    expect(renderFailingSuiteComment(brokenForDays, ctx)).toBe(
+      [
+        '🔴 **1 test failing on `main`** for 3 days (3 builds) since 20 Dec',
+        '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
+          '|---|---|\n' +
+          `| 23&nbsp;Dec&nbsp;(latest) | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(104)} |\n` +
+          `| 21&nbsp;Dec | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n` +
+          `| 20&nbsp;Dec | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n` +
+          `| 19&nbsp;Dec | 🟩&nbsp;Passed&nbsp;in&nbsp;[#100](${BUILDS_URL}/100) |`,
+        '**Test:** `shows results`',
+      ].join('\n\n')
     );
   });
 
-  it('lists the tests when several are failing', () => {
+  it('says the tests are still failing once the break was posted on the issue', () => {
+    const postedOn = (day: number) => ({
+      ...ctx,
+      previousPostAt: new Date(Date.UTC(2026, 11, day)),
+    });
+
+    expect(renderFailingSuiteComment(brokenForDays, postedOn(22))).toContain(
+      '🔴 **1 test still failing on `main`** for 3 days (3 builds) since 20 Dec\n'
+    );
+    // a post from before the break began was about an earlier one
+    expect(renderFailingSuiteComment(brokenForDays, postedOn(1))).toContain(
+      '🔴 **1 test failing on `main`** for 3 days'
+    );
+  });
+
+  it('lists the tests when several are failing, and leaves out a last pass that is not on record', () => {
     expect(renderFailingSuiteComment({ ...suite, lastPassingBuild: undefined }, ctx)).toBe(
-      '🔴 2 tests are failing on `main` in `kibana-on-merge`, with no earlier passing run on record: ' +
-        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) failed every attempt, ' +
-        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) passed on retry. ' +
-        'Failing tests: `Discover ES|QL mode shows results` and ' +
-        '`Discover ES|QL mode switches back to the data view`.'
+      [
+        '🔴 **2 tests failing on `main`** in 2 builds since 16 Oct',
+        '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
+          '|---|---|\n' +
+          `| 16&nbsp;Oct&nbsp;(latest) | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n` +
+          `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |`,
+        '**Tests:**\n\n- `shows results`\n- `switches back to the data view`',
+      ].join('\n\n')
+    );
+  });
+
+  it('counts the builds of a longer break it does not name', () => {
+    const builds = [101, 102, 103, 105, 106, 108, 109].map((number) => build(number));
+    const comment = renderFailingSuiteComment(
+      { ...suite, failures: [{ target: LOCAL, builds }] },
+      ctx
+    );
+
+    expect(comment).toContain('** in 7 builds since 16 Oct\n');
+    expect(comment).toContain(
+      '| … | 2&nbsp;more&nbsp;failing&nbsp;builds&nbsp;in&nbsp;between |\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n` +
+        `| 16&nbsp;Oct | 🟩&nbsp;Passed&nbsp;in&nbsp;${job(100)} |\n`
+    );
+  });
+
+  it('puts the last pass under the target the tests broke first on', () => {
+    const comment = renderFailingSuiteComment(
+      {
+        ...suite,
+        leadTarget: onCloud('search'),
+        failures: [
+          { target: onCloud('observability_complete'), builds: [build(102)] },
+          { target: onCloud('search'), builds: [build(101), build(102)] },
+        ],
+      },
+      ctx
+    );
+
+    expect(comment).toContain(
+      `| 16&nbsp;Oct | - | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n` +
+        `| 16&nbsp;Oct | - | 🟩&nbsp;Passed&nbsp;in&nbsp;${job(100)} |\n`
     );
   });
 });

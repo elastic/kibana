@@ -88,6 +88,11 @@ export interface EdotBrowserClientOptions {
    * experimental `includeRawAttribution` option of the web-vitals instrumentation. Off by default.
    */
   includeRawAttribution?: boolean;
+  /**
+   * Records an `action.<name>` event, as EDOT Browser's `addAction` does, after a click on an
+   * element with a `data-otel-action` attribute works, named after the attribute. Off by default.
+   */
+  customActions?: boolean;
 }
 
 /**
@@ -160,6 +165,11 @@ export class EdotBrowserClient {
 
   public get isMobile(): boolean {
     return this.resourceAttributes['browser.mobile'] === true;
+  }
+
+  /** Whether the app records custom actions with `addAction` (see `customActions`). */
+  public get recordsActions(): boolean {
+    return this.options.customActions === true;
   }
 
   /** Only Chromium-based browsers implement `navigator.userAgentData`, and with it brands. */
@@ -471,6 +481,32 @@ export class EdotBrowserClient {
       'browser.mouse_event.button': button,
       ...(cssSelector !== undefined ? { 'browser.css_selector': cssSelector } : {}),
     });
+  }
+
+  /**
+   * An app-defined event of EDOT Browser's `addAction`, a log of the distro's logger named
+   * `action.<name>`, with the attributes the app passes and the page URL.
+   */
+  action({
+    name,
+    url,
+    attributes = {},
+  }: {
+    name: string;
+    /** The page URL when the app recorded it. */
+    url: string;
+    attributes?: Record<string, string | number | boolean>;
+  }) {
+    const distroVersion = this.resourceAttributes['telemetry.distro.version'];
+    return new EdotLog({ _index: BROWSER_LOGS_INDEX })
+      .eventName(`action.${name}`)
+      .severity(SEVERITY_INFO)
+      .scope({
+        name: DISTRO_SCOPE_NAME,
+        ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
+      })
+      .addResourceAttributes(this.resourceWithGeo)
+      .addAttributes({ ...attributes, 'url.full': url, ...this.processorAttributes });
   }
 
   /**

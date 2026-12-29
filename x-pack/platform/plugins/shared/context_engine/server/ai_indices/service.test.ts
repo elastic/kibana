@@ -1503,10 +1503,10 @@ describe('AiIndexService', () => {
         expect(storageClient.index).not.toHaveBeenCalled();
       });
 
-      it('orders transcript tie-breakers by session id then event id, not by their JSON text', async () => {
+      it('orders transcript tie-breakers by session id, seq, then event id, not by their JSON text', async () => {
         const saved = {
           from: cursor.from,
-          after: encodeAfter({ sessionId: 's', eventId: 'e-5' }),
+          after: encodeAfter({ sessionId: 's', seq: 9, eventId: 'e-5' }),
           date_saved: cursor.date_saved,
         };
         mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: saved } }));
@@ -1514,7 +1514,7 @@ describe('AiIndexService', () => {
         // Session 's!' sorts after 's', though its JSON text sorts before.
         await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
           from: cursor.from,
-          after: encodeAfter({ sessionId: 's!', eventId: 'e-1' }),
+          after: encodeAfter({ sessionId: 's!', seq: 1, eventId: 'e-1' }),
         });
         expect(storageClient.index).toHaveBeenCalledTimes(1);
 
@@ -1522,9 +1522,27 @@ describe('AiIndexService', () => {
         await expect(
           service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
             from: cursor.from,
-            after: encodeAfter({ sessionId: 's', eventId: 'e-1' }),
+            after: encodeAfter({ sessionId: 's', seq: 9, eventId: 'e-1' }),
           })
         ).resolves.toEqual({ from: cursor.from, after: saved.after });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
+          from: cursor.from,
+          after: encodeAfter({ sessionId: 's', seq: 10, eventId: 'e-1' }),
+        });
+        expect(storageClient.index).toHaveBeenCalledTimes(2);
+      });
+
+      it('moves on from a transcript cursor saved without a seq', async () => {
+        const saved = { from: cursor.from, after: '["s","e-5"]', date_saved: cursor.date_saved };
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: saved } }));
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
+          from: cursor.from,
+          after: encodeAfter({ sessionId: 's', seq: 0, eventId: 'e-1' }),
+        });
+
         expect(storageClient.index).toHaveBeenCalledTimes(1);
       });
 

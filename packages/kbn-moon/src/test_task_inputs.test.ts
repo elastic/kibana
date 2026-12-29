@@ -94,7 +94,9 @@ language: typescript
 toolchains:
   default: node
 dependsOn: [${dependencies.join(', ')}]
-tags: [jest-unit-tests, jest-integration-tests, scout-tests${id === 'app' ? ', registry-publisher' : ''}]
+tags: [jest-unit-tests, jest-integration-tests, scout-tests${
+          id === 'app' ? ', registry-publisher' : ''
+        }]
 `
       );
       write(`${id}/jest.config.js`, 'module.exports = {};\n');

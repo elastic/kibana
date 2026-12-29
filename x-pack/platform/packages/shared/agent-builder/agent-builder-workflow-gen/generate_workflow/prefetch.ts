@@ -133,14 +133,25 @@ export const prefetchStepDefinitions = async ({
   return [...builtIns, ...allConnectorSummaries, ...dynamicSummaries];
 };
 
+/**
+ * Built-in triggers plus the registered ones (connector events such as `inboundWebhook.received`,
+ * plugin triggers), so the model knows every trigger type without a lookup. Same catalog as
+ * `get_trigger_definitions` (`getAllTriggerDefinitionsForAgent`), without the schemas.
+ */
 export const prefetchTriggerDefinitions = async ({
   api,
-}: Pick<DepsBase, 'api'>): Promise<TriggerDefinitionSummary[]> =>
-  getBuiltInTriggerDefinitions(api.getTriggerSchemaOptions()).map((t) => ({
+}: Pick<DepsBase, 'api'>): Promise<TriggerDefinitionSummary[]> => {
+  const builtIns = getBuiltInTriggerDefinitions(api.getTriggerSchemaOptions()).map((t) => ({
     id: t.id,
     label: t.label,
     description: t.description,
   }));
+  const builtInIds = new Set(builtIns.map((t) => t.id));
+  const registered = (await api.getRegisteredTriggers())
+    .filter((t) => !builtInIds.has(t.id))
+    .map((t) => ({ id: t.id, label: t.title, description: t.description }));
+  return [...builtIns, ...registered];
+};
 
 function categorizeConnectorType(type: string): string {
   if (type.startsWith('kibana.')) return 'kibana';
