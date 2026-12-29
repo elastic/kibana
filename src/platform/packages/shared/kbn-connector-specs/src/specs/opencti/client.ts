@@ -9,6 +9,7 @@
 
 import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 
 interface GraphQlError {
   message: string;
@@ -19,6 +20,9 @@ interface GraphQlBody<T> {
   data: T;
   errors?: GraphQlError[];
 }
+
+const isGraphqlBody = <T>(body: unknown): body is GraphQlBody<T> =>
+  isRecord(body) && ('data' in body || 'errors' in body);
 
 /**
  * A GraphQL error OpenCTI answered with HTTP 200 (authentication, permission, validation and
@@ -49,7 +53,8 @@ export const getGraphqlUrl = (ctx: ActionContext): string => {
  * Sends one GraphQL document to OpenCTI and returns `data`. An HTTP failure keeps the axios
  * error (status, headers and body), with the action, the status and OpenCTI's message as its
  * message; a GraphQL
- * `errors` array, which OpenCTI sends with HTTP 200, is thrown as an {@link OpenctiGraphqlError}.
+ * `errors` array, which OpenCTI sends with HTTP 200, is thrown as an {@link OpenctiGraphqlError};
+ * a 2xx answer that is not a GraphQL body fails too.
  */
 export const openctiRequest = async <T>(
   ctx: ActionContext,
@@ -57,9 +62,9 @@ export const openctiRequest = async <T>(
   query: string,
   variables: Record<string, unknown>
 ): Promise<T> => {
-  let body: GraphQlBody<T>;
+  let body: unknown;
   try {
-    const response = await ctx.client.post<GraphQlBody<T>>(getGraphqlUrl(ctx), {
+    const response = await ctx.client.post<unknown>(getGraphqlUrl(ctx), {
       query,
       variables,
     });
@@ -71,6 +76,12 @@ export const openctiRequest = async <T>(
       error.message = `${action} failed (HTTP ${status})${vendorMessage ? `: ${vendorMessage}` : ''}`;
     }
     throw error;
+  }
+  // A wrong base path or a sign-in proxy can answer 2xx with an HTML page.
+  if (!isGraphqlBody<T>(body)) {
+    throw new Error(
+      `${action} failed: OpenCTI did not answer like a GraphQL API; check the URL and its base path`
+    );
   }
   const firstError = body.errors?.[0];
   if (firstError) {

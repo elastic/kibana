@@ -74,6 +74,21 @@ describe('OpenCTI client', () => {
       );
     });
 
+    it.each([
+      ['an HTML page', '<!DOCTYPE html><html><body>Sign in</body></html>'],
+      ['an empty body', ''],
+      ['a JSON object without data or errors', { status: 'ok' }],
+      ['a JSON array', []],
+    ])(
+      'fails a 2xx answer with %s, as from a wrong base path or a sign-in proxy',
+      async (_title, data) => {
+        post.mockResolvedValueOnce({ status: 200, data });
+        await expect(openctiRequest(ctx, 'listLabels', 'query { x }', {})).rejects.toThrow(
+          'listLabels failed: OpenCTI did not answer like a GraphQL API; check the URL and its base path'
+        );
+      }
+    );
+
     it.each([400, 401, 403, 404, 429, 500, 502, 503])(
       'rethrows the axios error of an HTTP %d with its response, the action and the status in its message, without retrying',
       async (status) => {

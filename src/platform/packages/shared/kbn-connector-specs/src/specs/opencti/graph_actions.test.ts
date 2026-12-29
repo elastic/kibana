@@ -224,5 +224,12 @@ describe('OpenCTI label, marking and delete actions', () => {
         response: { status: 502 },
       });
     });
+
+    it('fails instead of reporting a delete when the URL answers 200 with an HTML page', async () => {
+      post.mockResolvedValueOnce({ status: 200, data: '<!DOCTYPE html><html></html>' });
+      await expect(run('deleteObject', { id: INDICATOR_ID })).rejects.toThrow(
+        'deleteObject failed: OpenCTI did not answer like a GraphQL API'
+      );
+    });
   });
 });
