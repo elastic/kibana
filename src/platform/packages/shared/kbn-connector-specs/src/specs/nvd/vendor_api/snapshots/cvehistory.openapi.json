@@ -1,0 +1,107 @@
+{
+  "definitions": {
+    "changeItem": {
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "cveChangeId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "cveId": {
+          "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$",
+          "type": "string"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/definitions/detail"
+          },
+          "type": "array"
+        },
+        "eventName": {
+          "type": "string"
+        },
+        "sourceIdentifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cveId",
+        "eventName",
+        "cveChangeId",
+        "sourceIdentifier"
+      ]
+    },
+    "defChange": {
+      "additionalProperties": false,
+      "properties": {
+        "change": {
+          "$ref": "#/definitions/changeItem"
+        }
+      },
+      "required": [
+        "change"
+      ]
+    },
+    "detail": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "newValue": {
+          "type": [
+            "string",
+            "array",
+            "object"
+          ]
+        },
+        "oldValue": {
+          "type": [
+            "string",
+            "array",
+            "object"
+          ]
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  },
+  "info": {},
+  "paths": {},
+  "properties": {
+    "cveChanges": {
+      "items": {
+        "$ref": "#/definitions/defChange"
+      },
+      "type": "array"
+    },
+    "format": {
+      "type": "string"
+    },
+    "resultsPerPage": {
+      "type": "integer"
+    },
+    "startIndex": {
+      "type": "integer"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "totalResults": {
+      "type": "integer"
+    },
+    "version": {
+      "type": "string"
+    }
+  }
+}

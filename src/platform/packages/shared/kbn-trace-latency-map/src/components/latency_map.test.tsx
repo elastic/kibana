@@ -1597,6 +1597,22 @@ describe('LatencyMap', () => {
       });
     });
 
+    it('hands the loader the host source, with no ES|QL clauses folded in', async () => {
+      const loader = createLoader();
+      const hostSource = { ...source, contextKey: 'production' };
+      renderHostLoaded(loader, {
+        unit: 'traces',
+        selectionCondition: 'service.name == "cart"',
+        mapFilters: ['transaction.type == "request"'],
+        source: hostSource,
+      });
+      await waitForChart();
+      // `getMapSource` appends the root-span clause, the selection, and the map filters.
+      // The host reads the time range and `contextKey`, so those clauses must not ride along.
+      expect(loader.loadStats.mock.calls[0][0]).toEqual(hostSource);
+      expect(loader.loadCells.mock.calls[0][0]).toEqual(hostSource);
+    });
+
     it('has columns of whole minutes for data that tells minutes apart', async () => {
       const loader = createLoader();
       renderHostLoaded(loader, { timeResolutionMs: MINUTE });

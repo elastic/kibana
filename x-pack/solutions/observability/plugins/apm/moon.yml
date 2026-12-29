@@ -180,6 +180,7 @@ dependsOn:
   - '@kbn/apm-shared'
   - '@kbn/app-header'
   - '@kbn/core-chrome-app-menu-components'
+  - '@kbn/core-chrome-layout'
   - '@kbn/lens-common'
   - '@kbn/core-http-browser-mocks'
   - '@kbn/genai-common'

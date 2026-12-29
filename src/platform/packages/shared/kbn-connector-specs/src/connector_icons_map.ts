@@ -699,4 +699,18 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.qualys',
+    lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
+  ],
+  ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
+  [
+    '.check_point_firewall',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCheckPointFirewall" */ './specs/check_point_firewall/icon'
+        )
+    ),
+  ],
 ]);

@@ -7,16 +7,18 @@
 
 import type { AggregationsAggregationRange } from '@elastic/elasticsearch/lib/api/types';
 import { clamp } from 'lodash';
+import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import { getDurationFieldForTransactions } from '@kbn/apm-data-access-plugin/server/utils';
 import type {
   TracesLatencyMapCellsResponse,
   TracesLatencyMapStatsResponse,
 } from '@kbn/apm-api-shared';
-import { EVENT_OUTCOME } from '../../../common/es_fields/apm';
+import { EVENT_OUTCOME, TRANSACTION_DURATION_HISTOGRAM } from '../../../common/es_fields/apm';
 import { EventOutcome } from '../../../common/event_outcome';
 import type { APMEventClient } from '../../lib/helpers/create_es_client/create_apm_event_client';
 import { getProcessorEventForTransactions } from '../../lib/helpers/transactions';
 import { withApmSpan } from '../../utils/with_apm_span';
+import { hasExponentialHistogramMapping } from '../correlations/queries/has_exponential_histogram_mapping';
 import { getRootTransactionFilters } from './get_root_transaction_filters';
 
 interface TracesLatencyMapParams {
@@ -32,6 +34,30 @@ interface TracesLatencyMapParams {
 export const HDR_SIGNIFICANT_DIGITS = 2;
 
 /**
+ * The `hdr` option of a percentiles aggregation over `field`. A duration histogram mapped as
+ * `exponential_histogram` in any index rejects `hdr`, even for a range without hits there:
+ * it is left out then, as the latency distribution does, and the default algorithm is used.
+ */
+export const getHdrOption = async ({
+  apmEventClient,
+  field,
+}: {
+  apmEventClient: APMEventClient;
+  field: string;
+}): Promise<{ hdr?: { number_of_significant_value_digits: number } }> => {
+  const isExponential =
+    field === TRANSACTION_DURATION_HISTOGRAM &&
+    (await hasExponentialHistogramMapping({
+      apmEventClient,
+      eventType: ProcessorEvent.metric,
+      durationField: field,
+    }));
+  return isExponential
+    ? {}
+    : { hdr: { number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS } };
+};
+
+/**
  * The duration statistics of the traces of a range, in microseconds, which set the rows of
  * the latency map. Read from what the trace groups table reads: the transaction metrics, or
  * the transaction events when there are none.
@@ -43,6 +69,7 @@ export const getTracesLatencyMapStats = ({
 }: TracesLatencyMapParams): Promise<TracesLatencyMapStatsResponse> =>
   withApmSpan('get_traces_latency_map_stats', async () => {
     const field = getDurationFieldForTransactions(searchAggregatedTransactions);
+    const hdr = await getHdrOption({ apmEventClient, field });
     const response = await apmEventClient.search('get_traces_latency_map_stats', {
       apm: { events: [getProcessorEventForTransactions(searchAggregatedTransactions)] },
       track_total_hits: false,
@@ -61,7 +88,7 @@ export const getTracesLatencyMapStats = ({
           percentiles: {
             field,
             percents: [90, 95, 99],
-            hdr: { number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS },
+            ...hdr,
             keyed: false as const,
           },
         },

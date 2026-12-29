@@ -7,6 +7,7 @@
 
 import type { APMEventClient } from '../../lib/helpers/create_es_client/create_apm_event_client';
 import {
+  HDR_SIGNIFICANT_DIGITS,
   getRowRanges,
   getTracesLatencyMapCells,
   getTracesLatencyMapStats,
@@ -18,9 +19,16 @@ const end = Date.parse('2026-10-26T10:15:00.000Z');
 const filterParams = { environment: 'production', kuery: 'service.name: cart', start, end };
 
 /** An event client that records the search it is asked and answers with the given aggregations. */
-const createClient = (aggregations: unknown) => {
+const createClient = (aggregations: unknown, fieldTypes: string[] = ['histogram']) => {
   const search = jest.fn().mockResolvedValue({ aggregations });
-  return { search, apmEventClient: { search } as unknown as APMEventClient };
+  const fieldCaps = jest.fn().mockResolvedValue({
+    fields: {
+      'transaction.duration.histogram': Object.fromEntries(
+        fieldTypes.map((type) => [type, { type }])
+      ),
+    },
+  });
+  return { search, fieldCaps, apmEventClient: { search, fieldCaps } as unknown as APMEventClient };
 };
 
 const rows = (counts: number[]) => ({
@@ -85,14 +93,45 @@ describe('getTracesLatencyMapStats', () => {
     expect(filters).toContain(`"gte":${start}`);
   });
 
-  it('reads the transaction events when there are no metrics for the range', async () => {
+  it('asks for HDR percentiles of a classic duration histogram', async () => {
     const { search, apmEventClient } = createClient(aggregations);
+    await getTracesLatencyMapStats({
+      ...filterParams,
+      searchAggregatedTransactions: true,
+      apmEventClient,
+    });
+    const [, request] = search.mock.calls[0];
+    expect(request.aggs.percentiles.percentiles.hdr).toEqual({
+      number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS,
+    });
+  });
+
+  it('leaves HDR out when any index maps the duration histogram as exponential_histogram', async () => {
+    const { search, apmEventClient } = createClient(aggregations, [
+      'histogram',
+      'exponential_histogram',
+    ]);
+    await getTracesLatencyMapStats({
+      ...filterParams,
+      searchAggregatedTransactions: true,
+      apmEventClient,
+    });
+    const [, request] = search.mock.calls[0];
+    expect(request.aggs.percentiles.percentiles).not.toHaveProperty('hdr');
+    expect(request.aggs.percentiles.percentiles.percents).toEqual([90, 95, 99]);
+  });
+
+  it('reads the transaction events when there are no metrics for the range', async () => {
+    const { search, fieldCaps, apmEventClient } = createClient(aggregations);
     await getTracesLatencyMapStats({
       ...filterParams,
       searchAggregatedTransactions: false,
       apmEventClient,
     });
     const [, request] = search.mock.calls[0];
+    // The duration of an event is a number: no mapping to check, HDR stays.
+    expect(fieldCaps).not.toHaveBeenCalled();
+    expect(request.aggs.percentiles.percentiles.hdr).toBeDefined();
     expect(request.apm.events).toEqual(['transaction']);
     expect(request.aggs.min).toEqual({ min: { field: 'transaction.duration.us' } });
     expect(JSON.stringify(request.query.bool.filter)).toContain('parent.id');
