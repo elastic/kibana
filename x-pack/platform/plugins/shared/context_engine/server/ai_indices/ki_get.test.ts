@@ -9,8 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { getKi, kiIdQuery, pickCurrentRevision } from './ki_get';
 import { KiNotFoundError } from './errors';
 
-const DEST_VALUE = 'ai-index-idx-sample*';
-const BACKING_INDEX = 'ai-index-idx-sample';
+const DEST_VALUE = 'ai-index-idx-sample';
 
 describe('pickCurrentRevision', () => {
   it('returns undefined when there are no hits', () => {
@@ -65,7 +64,7 @@ describe('ki_get', () => {
         hits: [
           {
             _id: 'ki-1',
-            _index: BACKING_INDEX,
+            _index: DEST_VALUE,
             _source: {
               type: 'playbook',
               title: 'Refund playbook',
@@ -80,7 +79,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'index', value: DEST_VALUE },
-        index: BACKING_INDEX,
         kiId: 'ki-1',
       })
     ).resolves.toEqual({
@@ -97,13 +95,8 @@ describe('ki_get', () => {
         index: DEST_VALUE,
         ignore_unavailable: true,
         allow_no_indices: true,
-        query: {
-          bool: {
-            filter: [kiIdQuery('ki-1'), { term: { _index: BACKING_INDEX } }],
-          },
-        },
-        sort: [{ '@timestamp': { order: 'desc', unmapped_type: 'date' } }],
-        size: 10,
+        query: kiIdQuery('ki-1'),
+        size: 1,
         seq_no_primary_term: true,
         _source: true,
       },
@@ -141,7 +134,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'data_stream', value: 'ai-index-ds-sample' },
-        index: '.ds-ai-index-ds-sample-000001',
         kiId: 'ki-1',
       })
     ).resolves.toEqual({
@@ -174,7 +166,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'data_stream', value: 'ai-index-ds-sample' },
-        index: '.ds-ai-index-ds-sample-000001',
         kiId: 'ki-1',
         lifecycleStatuses: ['active', 'deleted'],
       })
@@ -194,7 +185,7 @@ describe('ki_get', () => {
         hits: [
           {
             _id: 'ki-1',
-            _index: BACKING_INDEX,
+            _index: DEST_VALUE,
             _source: { type: 'playbook', title: 'Active by default' },
           },
         ],
@@ -205,7 +196,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'index', value: DEST_VALUE },
-        index: BACKING_INDEX,
         kiId: 'ki-1',
         lifecycleStatuses: ['deleted'],
       })
@@ -218,7 +208,7 @@ describe('ki_get', () => {
         hits: [
           {
             _id: 'ki-1',
-            _index: BACKING_INDEX,
+            _index: DEST_VALUE,
             _source: {
               type: 'playbook',
               governance: { lifecycle: { status: 'active' } },
@@ -232,7 +222,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'index', value: DEST_VALUE },
-        index: BACKING_INDEX,
         kiId: 'ki-1',
         lifecycleStatuses: ['deleted'],
       })
@@ -260,7 +249,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'data_stream', value: 'ai-index-ds-sample' },
-        index: '.ds-ai-index-ds-sample-000001',
         kiId: 'ki-1',
       })
     ).rejects.toThrow(new KiNotFoundError('sample', 'ki-1'));
@@ -283,7 +271,6 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'data_stream', value: 'ai-index-ds-sample' },
-        index: '.ds-ai-index-ds-sample-000001',
         kiId: 'ki-1',
       })
     ).resolves.toEqual({
@@ -310,67 +297,8 @@ describe('ki_get', () => {
       getKi(esClient, {
         aiIndexId: 'sample',
         dest: { type: 'index', value: DEST_VALUE },
-        index: BACKING_INDEX,
         kiId: 'missing',
       })
     ).rejects.toThrow(new KiNotFoundError('sample', 'missing'));
-  });
-
-  it('throws KiNotFoundError when the index is outside the AI index dest', async () => {
-    search.mockResolvedValue({
-      hits: {
-        hits: [],
-      },
-    });
-
-    await expect(
-      getKi(esClient, {
-        aiIndexId: 'sample',
-        dest: { type: 'index', value: DEST_VALUE },
-        index: 'other-index',
-        kiId: 'ki-1',
-      })
-    ).rejects.toThrow(new KiNotFoundError('sample', 'ki-1'));
-  });
-
-  it('disambiguates the same id across backing indices within the dest', async () => {
-    search.mockResolvedValue({
-      hits: {
-        hits: [
-          {
-            _id: 'ki-1',
-            _index: 'idx-b',
-            _source: { type: 'playbook', title: 'B' },
-          },
-        ],
-      },
-    });
-
-    await expect(
-      getKi(esClient, {
-        aiIndexId: 'sample',
-        dest: { type: 'index', value: 'ai-index-idx-*' },
-        index: 'idx-b',
-        kiId: 'ki-1',
-      })
-    ).resolves.toEqual({
-      id: 'ki-1',
-      document: { type: 'playbook', title: 'B' },
-    });
-
-    expect(search).toHaveBeenCalledWith(
-      expect.objectContaining({
-        index: 'ai-index-idx-*',
-        query: {
-          bool: {
-            filter: [kiIdQuery('ki-1'), { term: { _index: 'idx-b' } }],
-          },
-        },
-        size: 10,
-        seq_no_primary_term: true,
-        _source: true,
-      }),
-      { signal: undefined }
-    );
   });
 });

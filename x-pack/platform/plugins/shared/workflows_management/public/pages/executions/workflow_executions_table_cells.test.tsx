@@ -7,14 +7,21 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
+import {
+  buildTriggerQuotaSkipReason,
+  ExecutionStatus,
+  type WorkflowExecutionListItemDto,
+} from '@kbn/workflows';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import {
   WorkflowExecutionDurationCell,
+  WorkflowExecutionIdentityCell,
   WorkflowExecutionRunNameCell,
   WorkflowExecutionStartedAtCell,
   WorkflowExecutionTagsCell,
   WorkflowExecutionWorkflowCell,
 } from './workflow_executions_table_cells';
+import { createStartServicesMock } from '../../mocks';
 import { getTestProvider } from '../../shared/mocks/test_providers';
 
 jest.mock('../../shared/ui/formatted_relative_enhanced/formatted_relative_enhanced', () => ({
@@ -110,6 +117,25 @@ describe('WorkflowExecutionWorkflowCell', () => {
 
     expect(screen.getByTestId('workflowExecutionWorkflowLink')).toHaveTextContent('Deploy');
     expect(screen.queryByText('Deploy staging')).not.toBeInTheDocument();
+  });
+
+  it('shows why a workflow execution was skipped', async () => {
+    const cancellationReason = buildTriggerQuotaSkipReason({
+      max: 20,
+      window: '1d',
+      key: 'alerts',
+      resetsAt: '2026-01-02T00:00:00.000Z',
+    });
+    const execution = createExecution({
+      workflowName: 'Deploy',
+      status: ExecutionStatus.SKIPPED,
+      cancellationReason,
+    });
+    render(<WorkflowExecutionWorkflowCell execution={execution} onOpen={onOpen} />, {
+      wrapper: getTestProvider({}),
+    });
+    fireEvent.mouseOver(screen.getByText('Reason for skipped execution'));
+    expect(await screen.findByText(cancellationReason)).toBeInTheDocument();
   });
 
   it('renders action required badge when status is WAITING_FOR_INPUT', () => {
@@ -246,5 +272,64 @@ describe('WorkflowExecutionTagsCell', () => {
     // Visible + popover copies: all five names appear at least once.
     expect(screen.getAllByText('alpha').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('bravo').length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('WorkflowExecutionIdentityCell', () => {
+  const renderWithShowExecutor = (
+    execution: WorkflowExecutionListItemDto,
+    field: 'executedBy' | 'effectiveIdentity',
+    showExecutor: boolean
+  ) => {
+    const services = createStartServicesMock();
+    services.settings.client.get.mockImplementation((key: string, defaultValue?: unknown) =>
+      key === WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID ? showExecutor : defaultValue
+    );
+    return render(<WorkflowExecutionIdentityCell execution={execution} field={field} />, {
+      wrapper: getTestProvider({ services }),
+    });
+  };
+
+  const ownerRun = createExecution({
+    executedBy: 'u_bob',
+    executedByName: 'Bob Smith',
+    triggeredBy: 'manual',
+    effectiveIdentity: {
+      type: 'user',
+      mode: 'owner',
+      username: 'Alice',
+      realm: 'native',
+      profileUid: 'u_alice',
+    },
+  });
+
+  it('renders stored starter display name and user run identity when showExecutor is on', () => {
+    const { rerender } = renderWithShowExecutor(ownerRun, 'executedBy', true);
+    expect(screen.getByText('Bob Smith')).toBeInTheDocument();
+
+    rerender(<WorkflowExecutionIdentityCell execution={ownerRun} field="effectiveIdentity" />);
+    expect(screen.getByText('Alice (Owner)')).toBeInTheDocument();
+  });
+
+  it('hides starter and run identity user details when showExecutor is off', () => {
+    const { container, unmount } = renderWithShowExecutor(ownerRun, 'executedBy', false);
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+
+    renderWithShowExecutor(ownerRun, 'effectiveIdentity', false);
+    expect(screen.getByText('Owner')).toBeInTheDocument();
+    expect(screen.queryByText(/Alice|Bob/i)).not.toBeInTheDocument();
+  });
+
+  it('shows service account run identity even when showExecutor is off', () => {
+    renderWithShowExecutor(
+      createExecution({
+        triggeredBy: 'scheduled',
+        effectiveIdentity: { type: 'service_account', id: 'kibana/reader' },
+      }),
+      'effectiveIdentity',
+      false
+    );
+    expect(screen.getByText('kibana/reader')).toBeInTheDocument();
   });
 });

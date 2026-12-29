@@ -101,6 +101,8 @@ export interface ConversationListItemRowProps {
   permissions: ConversationPermissions;
   isThreadsExpanded?: boolean;
   onToggleThreads?: () => void;
+  /** The `data-ebt-action` of the row's link. */
+  openEbtAction?: string;
 }
 
 export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = ({
@@ -119,6 +121,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
   permissions,
   isThreadsExpanded = false,
   onToggleThreads,
+  openEbtAction = AGENT_BUILDER_UI_EBT.action.conversationList.CONVERSATION_RESUME,
 }) => {
   const canRename = permissions.rename;
   const canDelete = permissions.delete;
@@ -380,7 +383,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
           }}
           {...getEbtProps({
             element: AGENT_BUILDER_UI_EBT.element.sidebar,
-            action: AGENT_BUILDER_UI_EBT.action.conversationList.CONVERSATION_RESUME,
+            action: openEbtAction,
           })}
         >
           <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
