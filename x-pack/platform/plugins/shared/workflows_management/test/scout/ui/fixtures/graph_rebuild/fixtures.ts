@@ -199,6 +199,18 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__WALLIX_BASTION_CONNECTOR_ID__',
+        name: 'scout-rebuild-wallix-bastion',
+        connectorTypeId: '.wallix_bastion',
+        config: { url: 'https://scout.example.com', username: 'scout' },
+        // Creating a connector does not call out, so the Bastion is never reached.
+        secrets: {
+          authType: 'api_key_header_with_tls',
+          apiKey: 'scout',
+          headerField: 'X-Auth-Key',
+        },
+      },
     ],
     knownGaps: [],
   },

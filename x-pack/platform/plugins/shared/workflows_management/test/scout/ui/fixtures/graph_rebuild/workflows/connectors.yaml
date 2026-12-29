@@ -85,3 +85,11 @@ steps:
     connector-id: __UPWIND_CONNECTOR_ID__
     with:
       perPage: 50
+
+  - name: list_bastion_sessions
+    type: wallix_bastion.listSessions
+    connector-id: __WALLIX_BASTION_CONNECTOR_ID__
+    with:
+      status: current
+      limit: 10
+      offset: 0
