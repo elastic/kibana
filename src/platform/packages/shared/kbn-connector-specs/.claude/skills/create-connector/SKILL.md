@@ -84,7 +84,8 @@ nested objects sent whole), the HTTP method and body shape of that exact route, 
 are encoded, whether optional modifier params (`scope`, filters, flags) on `POST`/`PATCH` actions belong
 in the query string or the JSON body, the auth scope or cloud role (and the level it is granted at) each
 action needs, each identifier field's allowed format, the resource variants the vendor documents, and
-whether the service has regional/self-hosted domain variants. See "Research the Vendor API Before Writing
+whether the service has regional/self-hosted domain variants (they become the variables and combinations
+of `endpoints.json`; see [reference/endpoints-json.md](reference/endpoints-json.md)). See "Research the Vendor API Before Writing
 Any Code" in
 [reference/custom-connector-setup.md](reference/custom-connector-setup.md) for the full checklist. Bugs
 found late (during manual testing or review) that trace back to skipping this step are expensive to fix
@@ -105,6 +106,10 @@ Follow the patterns in [reference/connector-patterns.md](reference/connector-pat
 2. **`types.ts`** — Zod input schemas and inferred TypeScript types for each action
 3. **`{connector_name}.test.ts`** — Unit tests
 4. **`icon/index.tsx`** — Brand icon component
+   **`endpoints.json`** — Every host the connector talks to, and the `source` the weekly drift check compares
+   with the vendor. Write it as [reference/endpoints-json.md](reference/endpoints-json.md) describes, and build
+   every URL, region option and sandbox host from it: the conventions test fails a connector without the file
+   or with a host literal in its code
 5. **Helper files, when the spec file passes 500 lines** — request plumbing, response shaping and
    credential exchanges in sibling files, each with its own test file. Keep `{connector_name}.ts` under
    500 lines and never over 1000; see
@@ -408,10 +413,13 @@ First run the deterministic checks, and fix every failure for your connector:
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/conventions.test.ts
 node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/connector_spec_vendor_api_contract.test.ts
+node scripts/connector_vendor_api --endpoints --connector <metadata id without the leading dot>
 ```
 
-They check that the docs page exists at the URL derived from the connector id, that it states the
+The conventions test checks that `endpoints.json` is valid and that no host is written in the code; the last
+command (needed only when the file has a `source`) compares the file with the vendor's live host list. The quality and vendor API contract tests check that the docs page exists at the URL derived from the connector id, that it states the
 availability `supportedFeatureIds` allows (and only that), that a page for a connector without workflow
 support does not describe workflow use, that the docs page avoids internal wording ("custom connector", "MCP-native",
 "connector spec"), that the navigation links resolve, that every tool action and input parameter has a
@@ -422,6 +430,11 @@ boundary, multi-page and error responses the spec allows. Do not re-check those 
 
 Then, before treating the connector as done, re-read the whole diff once, end to end, specifically hunting for:
 
+- A host written in code: a URL or host in a string literal, a regional or tenant host built with a template
+  literal instead of `serverUrl(ENDPOINTS, id, { variable })`, or a region, cloud or site list kept in code
+  next to `endpoints.json`. A region dropdown whose options differ from the file's `combinations`
+- An `endpoints.json` that misses a host the code calls (an OAuth host, an MCP host, a second API), or a `source`
+  that was skipped without a reason when the vendor publishes a spec with its servers
 - A spec file over 500 lines — move request plumbing, response shaping and credential exchanges into
   sibling helper files with their own tests, and fold duplicated handler code into one shared function
 - Any `isTool: true` action missing a `scope` field — every tool action must have one

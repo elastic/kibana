@@ -1,6 +1,6 @@
 ---
 name: update-connector
-description: Updates an existing connector after its vendor's API changed, typically for a `connector-validation` drift issue. Reproduces the drift, fixes the connector, refreshes its vendor_api artifacts and opens a draft PR. Use when asked to fix a vendor API drift issue, follow a vendor API change, or refresh a connector's vendor API artifacts.
+description: Updates an existing connector after its vendor's API changed, typically for a `connector-validation` drift issue, including an issue that says the hosts in its endpoints.json differ from the vendor's. Reproduces the drift, fixes the connector, refreshes its vendor_api artifacts or endpoints.json and opens a draft PR. Use when asked to fix a vendor API drift issue, follow a vendor API change, refresh a connector's vendor_api artifacts, or fix a hosts drift issue.
 allowed-tools: WebFetch, WebSearch, Read, Grep, Glob, Write, Edit, Bash, Skill
 argument-hint: [connector-id] [drift issue number or URL]
 ---
@@ -15,6 +15,54 @@ committed `vendor_api/` artifacts with the vendor's latest specs. Changes that n
 connector are refreshed in its bot PR. What it files as an issue needs a decision: a new limit to respect,
 a response that can now hold more than the connector expects, an operation that moved or is going away.
 Make the smallest change that handles it, and leave the rest of the connector alone.
+
+## Hosts drift: an `endpoints.json` issue
+
+A second weekly check compares the hosts in the connector's `endpoints.json` with the ones the vendor
+publishes (the file's `source`). It files its own `connector-validation` issue, titled "[Connector
+validation] <name>: hosts in endpoints.json differ from the vendor's" (marker
+`connector-validation-endpoints:<connector>`), apart from the spec drift issue. When $1 is one of these,
+or the question is about hosts, follow this section instead of Steps 1 to 3, then do Step 4's last check
+and Step 5. A connector can have both kinds of issue; fix them in one PR only when the user says so.
+
+Reproduce it, since the vendor may have changed again. The connector id is its metadata id without the
+leading dot:
+
+```bash
+node scripts/connector_vendor_api --endpoints --connector $0
+```
+
+Read the connector's `endpoints.json` and `source`, and the vendor document it names, before choosing.
+Each finding is one of these:
+
+- **Added** (`+`): a host on a domain the file knows. The bot's refresh PR writes it
+  (`--refresh` does the same locally). Check it against the vendor's page, and that the connector's
+  form and sandbox show it.
+- **Removed** or **changed**: the vendor dropped or moved a host. Confirm on the vendor's page, then edit
+  the server or option in `endpoints.json`. Keep the saved option keys of `combinations` as they are, so
+  saved connectors still resolve; a vendor that retires a region needs a decision from the user, because a
+  saved connector may still use it.
+- **New domain**: the vendor serves a domain the file doesn't know. Adding it widens the hosts the
+  connector may call and the sandbox allows, so add it deliberately (a server, an option or a pattern) and
+  say so in the PR.
+- **Fits none of the servers** (`unmatched`): the host doesn't fit any template. Add a server or option for
+  it, or put it in `source.accepted.missing` with a reason if the connector should not use it.
+- **A value the pattern rejects** (`value-rejected`, from the AWS `aws-regions` source): the vendor serves
+  a region that a connector's `match` rejects. Widen the `match` of the affected connectors' `region`
+  variable, and add a test for the region; or, if the partition is not supported on purpose, change the
+  extractor or document why.
+- **Unparsable** or **didn't load**: the vendor moved or redesigned the page. Find the new URL, or fix the
+  extractor (`kbn-connector-vendor-api-tooling/src/drift_checking/endpoints/extractors/`, with a saved
+  fixture and a test), and update `source.url`. Don't remove the `source` to quiet the issue.
+
+Then check the connector's code reads the new host from the file, with no literal. See
+`create-connector/reference/endpoints-json.md` for the file's shape. Rerun the command above until it
+says "the hosts match the vendor", and run the conventions test:
+
+```bash
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/conventions.test.ts -t "$0"
+node scripts/jest <connector folder>
+```
 
 ## Step 1: Reproduce
 
@@ -184,7 +232,9 @@ node scripts/type_check --project src/platform/packages/shared/kbn-connector-spe
 node scripts/connector_vendor_api --drift --connector $0
 ```
 
-The last one should now report `none (healthy)`. Anything else means a finding from Step 1 is left.
+The `--drift` run should now report `none (healthy)`; anything else means a finding from Step 1 is left. When
+the connector has a `source` in its `endpoints.json`, also run
+`node scripts/connector_vendor_api --endpoints --connector $0`: it must say "the hosts match the vendor".
 
 If the change affects what users see (a new limit on an input, an action that behaves differently, a
 migrated action), update the action's `.describe()` text, its `skill` content and the connector's docs

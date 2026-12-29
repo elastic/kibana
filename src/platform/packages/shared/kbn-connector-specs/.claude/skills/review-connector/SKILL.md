@@ -20,10 +20,14 @@ Start with the deterministic checks and report every failure for the connector u
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/conventions.test.ts
 node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/connector_spec_vendor_api_contract.test.ts
+node scripts/connector_vendor_api --endpoints --connector <metadata id without the leading dot>
 ```
 
-They cover the docs page location, the availability statement and workflow claims on the docs page,
+The conventions test covers `endpoints.json` (it exists, is valid, and no host is written in the
+connector's code); the `--endpoints` run, needed when the file has a `source`, must say "the hosts match the
+vendor". The other tests cover the docs page location, the availability statement and workflow claims on the docs page,
 internal wording in the docs page,
 navigation links, action and parameter descriptions, and `.max()` bounds on input strings and arrays.
 The vendor API contract test covers whether the connector's `vendor_api/` artifacts are current, and
@@ -123,6 +127,29 @@ and whether the vendor API artifacts are trustworthy.
   use `callToolJson(ctx, 'tool_name', args)`. File download or binary actions must use
   `callToolContent(ctx, 'tool_name', args)`. Using `callToolJson` on a binary response corrupts data;
   using `callToolContent` on a JSON response forces callers to parse raw content. Flag any mismatch.
+
+### Endpoints
+
+Every host the connector talks to is declared in `endpoints.json` and built from it (see
+`create-connector/reference/endpoints-json.md`). The conventions test catches a missing file and a
+host literal; it cannot judge whether the file is right.
+
+- **Complete**: every host the code calls is in the file (the API, OAuth authorize and token, MCP, a second
+  API, a download host), or in a shared set through `include`. A host the connector only learns while
+  running (a download link, a data region) is a `runtime` entry. A user-entered URL is a `fromConfig` field
+  with the right `kind`, so the sandbox allows it
+- **Built from the file**: URLs come from `serverUrl(ENDPOINTS, id, { variable })`, region and cloud
+  dropdowns from `combinations`, sandbox hosts from `sandboxFromEndpoints(ENDPOINTS)`. Flag a host built
+  with a template literal from a user value, and a list of regions or clouds kept in code beside the file
+- **Free values are bounded**: a free variable is one DNS label under a fixed vendor domain (or has a
+  `match`), never the whole host. Saved option keys are unchanged. Flag a free variable whose fixed part
+  is a public suffix, such as `github.io`, unless the server is `vendorServed`
+- **`source`**: when the vendor publishes where its API is served, the file has a `source` that is the
+  vendor's own document, with the right extractor. `accepted.extra` and `accepted.missing` each name a
+  reason that is true (OAuth host, MCP host) and are not hiding a real difference. Without a `source` the
+  PR description says why (self-hosted, templated host, MCP only)
+- **Verified**: `node scripts/connector_vendor_api --endpoints --connector <id>` says the hosts match the
+  vendor
 
 ### Vendor API Artifacts
 
