@@ -510,8 +510,8 @@ const ContentListClientProviderInner = ({
     const consumerOnSave = contentEditor.onSave;
     return {
       ...contentEditor,
-      onSave: async (args) => {
-        await consumerOnSave(args);
+      onSave: async (args, item) => {
+        await consumerOnSave(args, item);
         onInvalidate();
       },
     };

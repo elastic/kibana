@@ -10,7 +10,7 @@
     "browser": true,
     "server": false,
     "requiredPlugins": ["visualizations", "embeddable"],
-    "optionalPlugins": ["savedObjectsTagging", "dashboard"],
+    "optionalPlugins": ["savedObjectsTaggingOss", "dashboard"],
     "requiredBundles": [],
     "extraPublicDirs": []
   }

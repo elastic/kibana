@@ -1284,384 +1284,380 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
     );
 
   // Change agent privilege level
-  if (experimentalFeatures.enableAgentPrivilegeLevelChange) {
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.PRIVILEGE_LEVEL_CHANGE_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
-          },
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.PRIVILEGE_LEVEL_CHANGE_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
         },
-        summary: `Change agent privilege level`,
-        description: `Change the privilege level of a single agent to unprivileged.`,
-        options: {
-          tags: ['oas-tag:Elastic Agents'],
-          availability: {
-            since: '9.3.0',
-            stability: 'experimental',
-          },
+      },
+      summary: `Change agent privilege level`,
+      description: `Change the privilege level of a single agent to unprivileged.`,
+      options: {
+        tags: ['oas-tag:Elastic Agents'],
+        availability: {
+          since: '9.3.0',
+          stability: 'stable',
         },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          validate: {
-            request: ChangeAgentPrivilegeLevelRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => ChangeAgentPrivilegeLevelResponseSchema,
-              },
-              400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
-              },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: ChangeAgentPrivilegeLevelRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => ChangeAgentPrivilegeLevelResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
             },
           },
-          options: {
-            oasOperationObject: () => ({
-              requestBody: {
+        },
+        options: {
+          oasOperationObject: () => ({
+            requestBody: {
+              content: {
+                'application/json': {
+                  examples: {
+                    changeAgentPrivilegeLevelRequest: {
+                      value: {
+                        user_info: {
+                          username: 'username',
+                          groupname: 'groupname',
+                          password: 'password',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              200: {
                 content: {
                   'application/json': {
                     examples: {
-                      changeAgentPrivilegeLevelRequest: {
+                      successResponse: {
                         value: {
-                          user_info: {
-                            username: 'username',
-                            groupname: 'groupname',
-                            password: 'password',
-                          },
+                          actionId: 'actionId',
                         },
                       },
                     },
                   },
                 },
-              },
-              responses: {
-                200: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        successResponse: {
-                          value: {
-                            actionId: 'actionId',
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-                400: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        badRequestResponse: {
-                          value: {
-                            message: 'Bad Request',
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            }),
-          },
-        },
-
-        changeAgentPrivilegeLevelHandler
-      );
-
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.BULK_PRIVILEGE_LEVEL_CHANGE_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
-          },
-        },
-        summary: `Bulk change agent privilege level`,
-        description: `Change multiple agents' privilege level to unprivileged.`,
-        options: {
-          tags: ['oas-tag:Elastic Agents'],
-          availability: {
-            since: '9.3.0',
-            stability: 'experimental',
-          },
-        },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          validate: {
-            request: BulkChangeAgentsPrivilegeLevelRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => BulkChangeAgentsPrivilegeLevelResponseSchema,
               },
               400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
-              },
-            },
-          },
-          options: {
-            oasOperationObject: () => ({
-              requestBody: {
                 content: {
                   'application/json': {
                     examples: {
-                      bulkChangeAgentPrivilegeLevelRequest: {
+                      badRequestResponse: {
                         value: {
-                          agents: 'agent',
-                          user_info: {
-                            username: 'username',
-                            groupname: 'groupname',
-                            password: 'password',
-                          },
+                          message: 'Bad Request',
                         },
                       },
                     },
                   },
                 },
               },
-              responses: {
-                200: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        successResponse: {
-                          value: {
-                            actionId: 'actionId',
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-                400: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        badRequestResponse: {
-                          value: {
-                            message: 'Bad Request',
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            }),
-          },
+            },
+          }),
         },
+      },
 
-        bulkChangeAgentsPrivilegeLevelHandler
-      );
+      changeAgentPrivilegeLevelHandler
+    );
 
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.GENERATE_REPORT_PATTERN,
-        access: 'internal',
-        enableQueryVersion: true,
-        security: {
-          authz: {
-            requiredPrivileges: [
-              FLEET_API_PRIVILEGES.AGENTS.READ,
-              FLEET_API_PRIVILEGES.GENERATE_REPORTS.ALL,
-            ],
-          },
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.BULK_PRIVILEGE_LEVEL_CHANGE_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
         },
-        summary: `Generate agent csv report`,
-        options: {
-          tags: ['oas-tag:Elastic Agents'],
+      },
+      summary: `Bulk change agent privilege level`,
+      description: `Change multiple agents' privilege level to unprivileged.`,
+      options: {
+        tags: ['oas-tag:Elastic Agents'],
+        availability: {
+          since: '9.3.0',
+          stability: 'stable',
         },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.internal.v1,
-          validate: {
-            request: PostGenerateAgentsReportRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => PostGenerateAgentsReportResponseSchema,
-              },
-              400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
-              },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: BulkChangeAgentsPrivilegeLevelRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => BulkChangeAgentsPrivilegeLevelResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
             },
           },
         },
-        generateReportHandler
-      );
-  }
+        options: {
+          oasOperationObject: () => ({
+            requestBody: {
+              content: {
+                'application/json': {
+                  examples: {
+                    bulkChangeAgentPrivilegeLevelRequest: {
+                      value: {
+                        agents: 'agent',
+                        user_info: {
+                          username: 'username',
+                          groupname: 'groupname',
+                          password: 'password',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              200: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      successResponse: {
+                        value: {
+                          actionId: 'actionId',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              400: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      badRequestResponse: {
+                        value: {
+                          message: 'Bad Request',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        },
+      },
+
+      bulkChangeAgentsPrivilegeLevelHandler
+    );
+
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.GENERATE_REPORT_PATTERN,
+      access: 'internal',
+      enableQueryVersion: true,
+      security: {
+        authz: {
+          requiredPrivileges: [
+            FLEET_API_PRIVILEGES.AGENTS.READ,
+            FLEET_API_PRIVILEGES.GENERATE_REPORTS.ALL,
+          ],
+        },
+      },
+      summary: `Generate agent csv report`,
+      options: {
+        tags: ['oas-tag:Elastic Agents'],
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.internal.v1,
+        validate: {
+          request: PostGenerateAgentsReportRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => PostGenerateAgentsReportResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
+            },
+          },
+        },
+      },
+      generateReportHandler
+    );
 
   // Upgrade rollback
-  if (experimentalFeatures.enableAgentRollback) {
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.ROLLBACK_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
-          },
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.ROLLBACK_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
         },
-        summary: `Rollback an agent`,
-        description: `Rollback an agent to the previous version.`,
-        options: {
-          tags: ['oas-tag:Elastic Agent actions'],
-          availability: {
-            since: '9.4.0',
-            stability: 'experimental',
-          },
+      },
+      summary: `Rollback an agent`,
+      description: `Rollback an agent to the previous version.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent actions'],
+        availability: {
+          since: '9.4.0',
+          stability: 'experimental',
         },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          validate: {
-            request: PostAgentRollbackRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => PostAgentRollbackResponseSchema,
-              },
-              400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
-              },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: PostAgentRollbackRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => PostAgentRollbackResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
             },
           },
-          options: {
-            oasOperationObject: () => ({
-              responses: {
-                200: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        successResponse: {
-                          value: {
-                            actionId: 'actionId',
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-                400: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        badRequestResponse: {
-                          value: {
-                            message: 'Bad Request',
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            }),
-          },
         },
-        rollbackAgentHandler
-      );
-
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.BULK_ROLLBACK_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
-          },
-        },
-        summary: `Bulk rollback agents`,
-        description: `Rollback multiple agents to the previous version.`,
         options: {
-          tags: ['oas-tag:Elastic Agent actions'],
-          availability: {
-            since: '9.4.0',
-            stability: 'experimental',
-          },
-        },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          validate: {
-            request: PostBulkAgentRollbackRequestSchema,
-            response: {
+          oasOperationObject: () => ({
+            responses: {
               200: {
-                description: 'OK: A successful request.',
-                body: () => PostBulkAgentRollbackResponseSchema,
-              },
-              400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
-              },
-            },
-          },
-          options: {
-            oasOperationObject: () => ({
-              requestBody: {
                 content: {
                   'application/json': {
                     examples: {
-                      bulkRollbackAgentsRequest: {
+                      successResponse: {
                         value: {
-                          agents: ['agent-1', 'agent-2'],
-                          batchSize: 100,
-                          includeInactive: false,
+                          actionId: 'actionId',
                         },
                       },
                     },
                   },
                 },
               },
-              responses: {
-                200: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        successResponse: {
-                          value: {
-                            actionIds: ['actionId1', 'actionId2'],
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-                400: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        badRequestResponse: {
-                          value: {
-                            message: 'Bad Request',
-                          },
+              400: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      badRequestResponse: {
+                        value: {
+                          message: 'Bad Request',
                         },
                       },
                     },
                   },
                 },
               },
-            }),
+            },
+          }),
+        },
+      },
+      rollbackAgentHandler
+    );
+
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.BULK_ROLLBACK_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
+        },
+      },
+      summary: `Bulk rollback agents`,
+      description: `Rollback multiple agents to the previous version.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent actions'],
+        availability: {
+          since: '9.4.0',
+          stability: 'experimental',
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: PostBulkAgentRollbackRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => PostBulkAgentRollbackResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
+            },
           },
         },
-        bulkRollbackAgentHandler
-      );
-  }
+        options: {
+          oasOperationObject: () => ({
+            requestBody: {
+              content: {
+                'application/json': {
+                  examples: {
+                    bulkRollbackAgentsRequest: {
+                      value: {
+                        agents: ['agent-1', 'agent-2'],
+                        batchSize: 100,
+                        includeInactive: false,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              200: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      successResponse: {
+                        value: {
+                          actionIds: ['actionId1', 'actionId2'],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              400: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      badRequestResponse: {
+                        value: {
+                          message: 'Bad Request',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        },
+      },
+      bulkRollbackAgentHandler
+    );
 
   // Restart agent
   router.versioned

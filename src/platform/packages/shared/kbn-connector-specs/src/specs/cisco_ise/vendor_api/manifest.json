@@ -1,0 +1,241 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/endpointgroup/",
+        "source": "ers"
+      }
+    ],
+    "applyAncPolicy": [
+      {
+        "method": "put",
+        "path": "/ancendpoint/apply",
+        "source": "ers"
+      }
+    ],
+    "clearAncPolicy": [
+      {
+        "method": "put",
+        "path": "/ancendpoint/clear",
+        "source": "ers"
+      }
+    ],
+    "getAncEndpoint": [
+      {
+        "method": "get",
+        "path": "/ancendpoint/{id}",
+        "source": "ers"
+      }
+    ],
+    "getAncPolicy": [
+      {
+        "method": "get",
+        "path": "/ancpolicy/name/{name}",
+        "source": "ers"
+      }
+    ],
+    "getEndpoint": [
+      {
+        "method": "get",
+        "path": "/endpoint/name/{name}",
+        "source": "ers"
+      },
+      {
+        "method": "get",
+        "path": "/endpoint/{id}",
+        "source": "ers"
+      }
+    ],
+    "getSession": [
+      {
+        "method": "get",
+        "path": "/Session/EndPointIPAddress/{ip}",
+        "source": "mnt"
+      },
+      {
+        "method": "get",
+        "path": "/Session/MACAddress/{mac}",
+        "source": "mnt"
+      }
+    ],
+    "listActiveSessions": [
+      {
+        "method": "get",
+        "path": "/Session/ActiveList",
+        "source": "mnt"
+      }
+    ],
+    "listAncEndpoints": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/ancendpoint/",
+        "source": "ers"
+      }
+    ],
+    "listAncPolicies": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/ancpolicy/",
+        "source": "ers"
+      }
+    ],
+    "listEndpointGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/endpointgroup/",
+        "source": "ers"
+      }
+    ],
+    "listEndpoints": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/endpoint/",
+        "source": "ers"
+      }
+    ],
+    "listIseNodes": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/node/",
+        "source": "ers"
+      }
+    ],
+    "listNetworkDevices": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "SearchResult.resources",
+            "totalPath": "SearchResult.total"
+          },
+          "style": "page"
+        },
+        "path": "/networkdevice/",
+        "source": "ers"
+      }
+    ],
+    "reauthenticateEndpoint": [
+      {
+        "method": "get",
+        "path": "/CoA/Reauth/{node}/{mac}/{type}",
+        "source": "mnt"
+      },
+      {
+        "method": "get",
+        "path": "/Session/MACAddress/{mac}",
+        "source": "mnt"
+      }
+    ],
+    "terminateSession": [
+      {
+        "method": "get",
+        "path": "/CoA/Disconnect/{node}/{mac}/{option}/{nasIp}/{destinationIp}",
+        "source": "mnt"
+      },
+      {
+        "method": "get",
+        "path": "/Session/MACAddress/{mac}",
+        "source": "mnt"
+      }
+    ],
+    "updateEndpoint": [
+      {
+        "method": "patch",
+        "path": "/endpoint/{id}",
+        "source": "ers"
+      }
+    ],
+    "updateEndpointGroup": [
+      {
+        "method": "patch",
+        "path": "/endpoint/{id}",
+        "source": "ers"
+      }
+    ]
+  },
+  "sources": {
+    "ers": {
+      "apiVersion": "3.1.0",
+      "fetchedAt": "2026-12-29T01:13:53.163Z",
+      "format": "openapi",
+      "url": "https://pubhub.devnetcloud.com/media/identity-services-engine-api-v1/docs/endpoints/ERS-Open-API/ERS_APIs.yaml"
+    },
+    "mnt": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-12-29T01:21:42.513Z",
+      "format": "openapi",
+      "url": "https://pubhub.devnetcloud.com/media/identity-services-engine-api-v1/docs/endpoints/Monitoring-Open-API/monitoring-open-api.yaml"
+    }
+  }
+}
