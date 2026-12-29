@@ -63,7 +63,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         tags: ['oas-tag:Fleet cloud onboarding instances'],
         availability: {
           since: '9.5.0',
-          stability: 'stable',
+          stability: 'experimental',
         },
       },
     })
@@ -205,7 +205,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         tags: ['oas-tag:Fleet cloud onboarding instances'],
         availability: {
           since: '9.5.0',
-          stability: 'stable',
+          stability: 'experimental',
         },
       },
     })
@@ -259,7 +259,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         tags: ['oas-tag:Fleet cloud onboarding instances'],
         availability: {
           since: '9.5.0',
-          stability: 'stable',
+          stability: 'experimental',
         },
       },
     })
@@ -309,7 +309,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         tags: ['oas-tag:Fleet cloud onboarding instances'],
         availability: {
           since: '9.5.0',
-          stability: 'stable',
+          stability: 'experimental',
         },
       },
     })
@@ -363,7 +363,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         tags: ['oas-tag:Fleet cloud onboarding instances'],
         availability: {
           since: '9.5.0',
-          stability: 'stable',
+          stability: 'experimental',
         },
       },
     })

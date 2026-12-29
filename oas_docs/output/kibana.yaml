@@ -54263,7 +54263,7 @@ paths:
       summary: Create cloud onboarding instance
       tags:
         - Fleet cloud onboarding instances
-      x-state: Added in 9.5.0
+      x-state: Experimental; added in 9.5.0
   /api/fleet/cloud_onboarding_deployments/{id}:
     delete:
       description: |-
@@ -54359,7 +54359,7 @@ paths:
       summary: Delete cloud onboarding instance
       tags:
         - Fleet cloud onboarding instances
-      x-state: Added in 9.5.0
+      x-state: Experimental; added in 9.5.0
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -54735,7 +54735,7 @@ paths:
       summary: Get cloud onboarding instance
       tags:
         - Fleet cloud onboarding instances
-      x-state: Added in 9.5.0
+      x-state: Experimental; added in 9.5.0
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -55364,7 +55364,7 @@ paths:
       summary: Update cloud onboarding instance
       tags:
         - Fleet cloud onboarding instances
-      x-state: Added in 9.5.0
+      x-state: Experimental; added in 9.5.0
   /api/fleet/cloud_onboarding_deployments/connector/{connectorId}:
     get:
       description: |-
@@ -55730,7 +55730,7 @@ paths:
       summary: Get cloud onboarding instances by connector ID
       tags:
         - Fleet cloud onboarding instances
-      x-state: Added in 9.5.0
+      x-state: Experimental; added in 9.5.0
   /api/fleet/data_streams:
     get:
       description: |-
