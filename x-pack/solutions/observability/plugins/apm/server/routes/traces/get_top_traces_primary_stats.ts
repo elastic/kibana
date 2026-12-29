@@ -30,7 +30,7 @@ import {
 import type { RandomSampler } from '../../lib/helpers/get_random_sampler';
 import type { APMEventClient } from '../../lib/helpers/create_es_client/create_apm_event_client';
 import { getRootTransactionFilters } from './get_root_transaction_filters';
-import { HDR_SIGNIFICANT_DIGITS } from './get_traces_latency_map';
+import { getHdrOption } from './get_traces_latency_map';
 import {
   estimateSelectedMeanDuration,
   getDurationEstimatePoints,
@@ -129,6 +129,11 @@ export async function getTopTracesPrimaryStats({
     // No transaction of the window is inside the duration range: no group is either.
     if (durationRange && searchAggregatedTransactions && !estimatePoints) return { items: [] };
 
+    const hdr =
+      durationRange && estimatePoints
+        ? await getHdrOption({ apmEventClient, field: durationField })
+        : {};
+
     const searchGroups = (after?: Record<string, string | number>) =>
       apmEventClient.search('get_transaction_group_stats', {
         apm: {
@@ -194,7 +199,7 @@ export async function getTopTracesPrimaryStats({
                           percentile_ranks: {
                             field: durationField,
                             values: estimatePoints,
-                            hdr: { number_of_significant_value_digits: HDR_SIGNIFICANT_DIGITS },
+                            ...hdr,
                             keyed: false as const,
                           },
                         },
