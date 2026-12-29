@@ -501,6 +501,100 @@ describe('loadCatalogConnectorTypes', () => {
       expect(runningVersion('1.6')).toBe('1.6.1');
     });
 
+    describe('when the highest patch fails to build', () => {
+      const brokenYaml = 'id: [unclosed';
+
+      it('does not build a lower patch, marks the highest, and fails closed for the pin', async () => {
+        const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+          buildTypeFromStoredSpec(definition, actions)
+        );
+        const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+        const storage = createStorage({
+          manifest: rowsFor(['1.5.0', '1.5.1']),
+          definitions: [createDefinition(ID, '1.5.0'), createDefinition(ID, '1.5.1', brokenYaml)],
+        });
+
+        await loadCatalogConnectorTypes({
+          storage,
+          actionTypeRegistry: registry,
+          iconStore,
+          buildType,
+          logger,
+          signal: new AbortController().signal,
+        });
+
+        expect(buildType).toHaveBeenCalledTimes(1);
+        expect(buildType).toHaveBeenCalledWith(expect.objectContaining({ version: '1.5.1' }));
+        expect(markUnbuildableVersion).toHaveBeenCalledWith(ID, '1.5.1');
+        expect(() => registry.get(ID, '1.5')).toThrow(
+          expect.objectContaining({
+            constructor: SpecVersionUnavailableError,
+            reason: 'cannot_build',
+            specVersion: '1.5.1',
+          })
+        );
+      });
+
+      it('fails closed on a node that built the previous patch in an earlier load', async () => {
+        await load(
+          createStorage({ manifest: rowsFor(['1.5.0']), definitions: definitionsFor(['1.5.0']) })
+        );
+        expect(runningVersion('1.5')).toBe('1.5.0');
+
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.0', '1.5.1']),
+            definitions: [createDefinition(ID, '1.5.0'), createDefinition(ID, '1.5.1', brokenYaml)],
+          })
+        );
+
+        expect(() => registry.get(ID, '1.5')).toThrow(
+          expect.objectContaining({ reason: 'cannot_build', specVersion: '1.5.1' })
+        );
+        const result = await executeConnector(ID, '1.5');
+        expect(result).toEqual(
+          expect.objectContaining({
+            status: 'error',
+            retry: false,
+            message: expect.stringContaining('"1.5.1"'),
+          })
+        );
+      });
+
+      it('recovers the pin when a later load builds a higher patch', async () => {
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.0', '1.5.1']),
+            definitions: [createDefinition(ID, '1.5.0'), createDefinition(ID, '1.5.1', brokenYaml)],
+          })
+        );
+        expect(() => registry.get(ID, '1.5')).toThrow(SpecVersionUnavailableError);
+
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.0', '1.5.1', '1.5.2']),
+            definitions: definitionsFor(['1.5.2']),
+          })
+        );
+
+        expect(runningVersion('1.5')).toBe('1.5.2');
+      });
+
+      it('does not affect another minor of the same connector', async () => {
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.1', '1.6.0']),
+            definitions: [createDefinition(ID, '1.5.1', brokenYaml), createDefinition(ID, '1.6.0')],
+          })
+        );
+
+        expect(runningVersion('1.6')).toBe('1.6.0');
+        expect(() => registry.get(ID, '1.5')).toThrow(
+          expect.objectContaining({ reason: 'cannot_build' })
+        );
+      });
+    });
+
     it('does not build a patch that is already loaded when the highest row is unchanged', async () => {
       const versions = ['1.5.0', '1.5.1'];
       await load(

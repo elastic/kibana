@@ -383,7 +383,7 @@ export class ActionTypeRegistry {
 
   /**
    * Records a stored definition version that this node could not build.
-   * A built version registered via `registerNewVersion` always wins over a mark.
+   * A built patch of the same pin that is equal or higher wins over a mark.
    */
   public markUnbuildableVersion(id: string, version: string): void {
     let marked = this.unbuildableSpecVersions.get(id);
@@ -396,8 +396,11 @@ export class ActionTypeRegistry {
 
   /**
    * Returns an action type (or the requested `major.minor` pin for a versioned type), throws if unavailable.
+   * A pin resolves to its highest built patch. When a higher patch of the pin could not be built,
+   * it throws `cannot_build` with that patch instead of using a lower one.
    * When `version` is omitted, returns the registered entry (newest 1.y if loaded), unless
-   * `requireMajorOne` is set, which throws `not_loaded` when no 1.y version is loaded.
+   * `requireMajorOne` is set, which throws `not_loaded` when no 1.y version is loaded and applies the
+   * same rule to the newest 1.y.
    */
   public get<
     Config extends ActionTypeConfig = ActionTypeConfig,
@@ -441,16 +444,12 @@ export class ActionTypeRegistry {
           specVersion: version,
         });
       }
-      const matched = versions.get(version);
-      if (matched) {
-        return matched as ActionType<Config, Secrets, Params, ExecutorResultData>;
-      }
-      const unbuildableVersion = this.findHighestUnbuildableVersion(id, version);
-      throw new SpecVersionUnavailableError({
-        reason: unbuildableVersion ? 'cannot_build' : 'not_loaded',
-        actionTypeId: id,
-        specVersion: unbuildableVersion ?? version,
-      });
+      return this.getPinnedVersion(id, version, versions) as ActionType<
+        Config,
+        Secrets,
+        Params,
+        ExecutorResultData
+      >;
     }
 
     if (options?.requireMajorOne) {
@@ -462,10 +461,44 @@ export class ActionTypeRegistry {
           specVersion: DEFAULT_CONNECTOR_SPEC_VERSION,
         });
       }
-      return versions.get(latestV1)! as ActionType<Config, Secrets, Params, ExecutorResultData>;
+      return this.getPinnedVersion(id, latestV1, versions) as ActionType<
+        Config,
+        Secrets,
+        Params,
+        ExecutorResultData
+      >;
     }
 
     return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
+  }
+
+  /**
+   * The type that runs a `major.minor` pin: the highest built patch. Fails closed with `cannot_build`
+   * when a higher patch of the pin could not be built, instead of falling back to a lower patch.
+   */
+  private getPinnedVersion(id: string, pin: string, versions: Map<string, ActionType>): ActionType {
+    const built = versions.get(pin);
+    const builtPatch = built?.spec?.metadata.specVersion;
+    const unbuildableVersion = this.findHighestUnbuildableVersion(id, pin);
+
+    if (
+      unbuildableVersion &&
+      (!builtPatch || compareDefinitionVersions(unbuildableVersion, builtPatch) > 0)
+    ) {
+      throw new SpecVersionUnavailableError({
+        reason: 'cannot_build',
+        actionTypeId: id,
+        specVersion: unbuildableVersion,
+      });
+    }
+    if (!built) {
+      throw new SpecVersionUnavailableError({
+        reason: 'not_loaded',
+        actionTypeId: id,
+        specVersion: pin,
+      });
+    }
+    return built;
   }
 
   /**

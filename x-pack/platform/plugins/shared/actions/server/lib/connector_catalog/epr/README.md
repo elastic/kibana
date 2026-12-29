@@ -26,6 +26,7 @@ A package may list several versions of a connector id. A definition version has 
 - A new minor never changes what an older pin runs. `1.6.0` has no effect on a connector pinned to `1.5`.
 - The API, the saved object and the UI show the pin (`1.5`). The event log field `kibana.action.spec_version` holds the patch that ran (`1.5.1`).
 - A 2-part definition version is not valid in a package file name, a manifest row or a definition.
+- A patch that fails to build stops its `major.minor` on that node. A connector pinned to it fails closed with a non-retryable error that names the patch, and does not fall back to a lower patch. This also holds when the node built a lower patch on an earlier load. Other minors of the connector are not affected. A later load that builds a higher patch recovers the pin.
 
 ## Local development
 

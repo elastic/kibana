@@ -3602,6 +3602,72 @@ describe('execute() - patch resolution with a real registry', () => {
     ]);
   });
 
+  describe('when the highest patch of the pin cannot be built', () => {
+    beforeEach(() => {
+      realRegistry.markUnbuildableVersion('test', '1.5.3');
+    });
+
+    test('fails closed with a non-retryable error that names the patch and the Kibana version', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result).toEqual({
+        actionId: CONNECTOR_ID,
+        status: 'error',
+        retry: false,
+        errorSource: TaskErrorSource.FRAMEWORK,
+        message: expect.stringContaining('"1.5.3"'),
+      });
+      expect(result.message).toContain(KIBANA_VERSION);
+      for (const probe of Object.values(probes)) {
+        expect(probe.executor).not.toHaveBeenCalled();
+      }
+    });
+
+    test('records no spec_version on the failed execution events', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedSpecVersions()).toEqual([
+        { action: 'execute-start', specVersion: undefined },
+        { action: 'execute', specVersion: undefined },
+      ]);
+    });
+
+    test('does not affect a connector pinned to another minor', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.6')
+      );
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result.status).toBe('ok');
+      expect(probes['1.6.0'].executor).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('a pin with no loaded and no unbuildable patch stays retryable', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.4')
+    );
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'error',
+        retry: true,
+        message: expect.stringContaining('"1.4"'),
+      })
+    );
+  });
+
   test('runs a higher patch added after the first run with no saved object write', async () => {
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(
       savedObjectWithPin('1.5')

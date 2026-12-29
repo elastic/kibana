@@ -977,6 +977,8 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
  * A retry helps only when the version is not loaded yet. The text is in `message` because the task
  * runner keeps only the message.
  */
+// `err.specVersion` is the pin for `not_loaded` and `invalid_version`, and the `major.minor.patch`
+// definition version that failed to build for `cannot_build`.
 function createSpecVersionExecutionError({
   actionId,
   err,

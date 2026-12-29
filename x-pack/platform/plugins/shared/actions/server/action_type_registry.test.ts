@@ -526,6 +526,140 @@ describe('actionTypeRegistry', () => {
       }
     });
 
+    describe('fail closed on the highest patch of a pin', () => {
+      const unavailableReason = (fn: () => unknown) => {
+        try {
+          fn();
+        } catch (err) {
+          return err;
+        }
+        throw new Error('Expected the call to throw');
+      };
+
+      test('throws cannot_build naming the patch when the highest known patch is unbuildable', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+
+        const error = unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5'));
+
+        expect(error).toBeInstanceOf(SpecVersionUnavailableError);
+        expect(error).toMatchObject({
+          reason: 'cannot_build',
+          actionTypeId: 'catalog-type',
+          specVersion: '1.5.1',
+        });
+      });
+
+      test('returns the built patch when it is higher than the unbuildable one', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.1');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.0');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.1'
+        );
+      });
+
+      test('a built patch wins over a mark of the same patch', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.4'), '1.4.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.1');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.1'
+        );
+      });
+
+      test('a later higher built patch recovers the pin', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+        expect(() => actionTypeRegistry.get('catalog-type', '1.5')).toThrow(
+          SpecVersionUnavailableError
+        );
+
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.2');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.2'
+        );
+      });
+
+      test('uses the highest of several unbuildable patches in the error', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.9');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.10');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.2');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5'))
+        ).toMatchObject({ reason: 'cannot_build', specVersion: '1.5.10' });
+      });
+
+      test('an unbuildable patch of another minor does not affect the pin', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.6.0');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.0'
+        );
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.6'))
+        ).toMatchObject({ reason: 'cannot_build', specVersion: '1.6.0' });
+      });
+
+      test('throws cannot_build when no patch of the pin is built and the type has no other version', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.markUnbuildableVersion('all-unbuildable', '1.5.0');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('all-unbuildable', '1.5'))
+        ).toMatchObject({
+          reason: 'cannot_build',
+          actionTypeId: 'all-unbuildable',
+          specVersion: '1.5.0',
+        });
+      });
+
+      test('throws not_loaded with the pin when nothing is known for it', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.6'), '1.6.0');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5'))
+        ).toMatchObject({ reason: 'not_loaded', actionTypeId: 'catalog-type', specVersion: '1.5' });
+      });
+
+      test('treats a 3-part pin as invalid_version', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5.0'))
+        ).toMatchObject({
+          reason: 'invalid_version',
+          actionTypeId: 'catalog-type',
+          specVersion: '1.5.0',
+        });
+      });
+
+      test('the unpinned execution path applies the same rule to the newest loaded 1.y', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+
+        expect(
+          unavailableReason(() =>
+            actionTypeRegistry.get('catalog-type', undefined, { requireMajorOne: true })
+          )
+        ).toMatchObject({ reason: 'cannot_build', specVersion: '1.5.1' });
+      });
+    });
+
     test('picks the highest version for the summary entry regardless of registration order when no 1.y exists', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
       actionTypeRegistry.registerNewVersion(

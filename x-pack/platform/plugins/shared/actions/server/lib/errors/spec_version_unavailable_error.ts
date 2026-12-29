@@ -9,6 +9,9 @@
  * `not_loaded`: this node has not loaded the version (yet). A retry can succeed.
  * `cannot_build`: this node tried to build the version and failed. A retry cannot succeed.
  * `invalid_version`: the stored version string is not a valid "major.minor". A retry cannot succeed.
+ *
+ * `specVersion` of the error is the `major.minor` pin for `not_loaded` and `invalid_version`, and the
+ * full `major.minor.patch` definition version that failed to build for `cannot_build`.
  */
 export type SpecVersionUnavailableReason = 'not_loaded' | 'cannot_build' | 'invalid_version';
 

@@ -341,4 +341,43 @@ describe('transform connector for export', () => {
     });
     expect(exported[1].attributes.isMissingSecrets).toBe(false);
   });
+
+  it('exports a connector whose highest patch cannot be built as missing secrets', () => {
+    actionTypeRegistry.get.mockImplementation((id, version) => {
+      if (version === '1.4') {
+        throw new SpecVersionUnavailableError({
+          reason: 'cannot_build',
+          actionTypeId: id,
+          specVersion: '1.4.1',
+        });
+      }
+      return connectorType;
+    });
+
+    const exported = transformConnectorsForExport(
+      [
+        {
+          id: 'pinned-unbuildable',
+          type: 'action',
+          attributes: {
+            actionTypeId: '.catalog-connector',
+            name: 'unbuildable patch',
+            specVersion: '1.4',
+            isMissingSecrets: false,
+            config: {},
+            secrets: 'encrypted',
+          },
+          references: [],
+        },
+      ],
+      actionTypeRegistry
+    );
+
+    expect(exported).toHaveLength(1);
+    expect(exported[0].attributes).toMatchObject({
+      specVersion: '1.4',
+      isMissingSecrets: true,
+      secrets: {},
+    });
+  });
 });

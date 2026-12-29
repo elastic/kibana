@@ -400,6 +400,8 @@ describe('getSandboxCredentials()', () => {
       '1.0.0'
     );
     actionTypeRegistry.markUnbuildableVersion(versionedId, '1.5.0');
+    // 1.0.0 is built, but the higher patch 1.0.1 of the same pin is not.
+    actionTypeRegistry.markUnbuildableVersion(versionedId, '1.0.1');
 
     const savedWithPin = (specVersion: string): SavedObject<RawAction> => ({
       id: defaultConnectorId,
@@ -429,6 +431,14 @@ describe('getSandboxCredentials()', () => {
     ).rejects.toMatchObject({
       isBoom: true,
       output: { statusCode: 400 },
+    });
+
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.0'));
+    await expect(
+      actionsClient.getSandboxCredentials({ id: defaultConnectorId })
+    ).rejects.toMatchObject({
+      isBoom: true,
+      output: { statusCode: 400, payload: { message: expect.stringContaining('"1.0.1"') } },
     });
 
     unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('abc'));
