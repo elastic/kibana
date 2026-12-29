@@ -14,7 +14,6 @@ import type {
   HuntBehaviorArticleContext,
   HuntBehaviorIoc,
   HostOrigin,
-  HuntForThreatHit,
   HuntIncompleteness,
   HuntIncompleteReason,
 } from '@kbn/alertzero-common';
@@ -23,6 +22,7 @@ import {
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
   HUNT_HIT_NAME_MAX,
+  HuntForThreatHit,
   HuntUnlinkedMatch,
 } from '@kbn/alertzero-common';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
@@ -56,11 +56,14 @@ import {
   clampHuntTemplateString,
 } from '../common/hunt_prompt_templates';
 import { addFromExclusions, prepareEsqlForExecute } from './prepare_esql_for_execute';
+import { HUNT_MATCH_MAX_ROWS } from '../validation/validate_hunt_match';
+import { unlinkedMatchGapDetail } from '../validation/unlinked_match_text';
 import type {
   BehaviorExecution,
   HuntBehaviorParams,
-  HuntBehaviorResult,
+  HuntBehaviorRun,
   SeverityLevel,
+  UnlinkedMatchRows,
   ValidatedBehavior,
 } from './types';
 
@@ -451,6 +454,34 @@ const hitRefsOf = (
 };
 
 /**
+ * The ref a finding could store for each row the match check reads, by position, or undefined for
+ * a row with none. A failed collection leaves every row without one, with a warning.
+ */
+const checkedRowHitsOf = (
+  rows: unknown[][],
+  view: RowView,
+  techniqueId: string,
+  logger: Logger,
+  withheld: ReadonlySet<string>
+): Array<HuntForThreatHit | undefined> => {
+  try {
+    return rows.map((row) => {
+      const parsed = HuntForThreatHit.safeParse(hitRefsOf([row], view, 1, withheld)[0]);
+      return parsed.success ? parsed.data : undefined;
+    });
+  } catch (err) {
+    logger.warn(
+      `[hunt:esql] collecting the rows the match check may cite for ${techniqueId} failed, so ` +
+        `the rows stored for the match stay the first ones. ${((err as Error).message ?? '').slice(
+          0,
+          300
+        )}`
+    );
+    return [];
+  }
+};
+
+/**
  * The hosts, users and first rows of a match. A value out of bounds, or a failed collection,
  * drops them with a warning because the stored result is validated whole.
  */
@@ -522,6 +553,7 @@ const executeValidatedEsql = async ({
   affected_users_truncated?: boolean;
   hits?: HuntForThreatHit[];
   unlinked_match?: HuntUnlinkedMatch;
+  unlinked_match_rows?: UnlinkedMatchRows;
   /** The second look at the rows failed, so nothing checked whether they sit on an indicator host. */
   second_look_failed?: boolean;
 }> => {
@@ -626,6 +658,7 @@ const executeValidatedEsql = async ({
           `host or user IOC Hunt matched). Treating as hit: false.`
       );
       const unlinkedMatch = unlinkedMatchOf(asWritten, techniqueId, logger, withheld);
+      const checkedRows = asWritten.requiredRows.slice(0, HUNT_MATCH_MAX_ROWS);
       return {
         execution: {
           executed: true,
@@ -635,6 +668,12 @@ const executeValidatedEsql = async ({
           ...(asWritten.values.length >= rowCap ? { row_limit_reached: true } : {}),
         },
         ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
+        unlinked_match_rows: {
+          esql,
+          columns: asWritten.columns,
+          requiredRows: checkedRows,
+          rowHits: checkedRowHitsOf(checkedRows, asWritten, techniqueId, logger, withheld),
+        },
         ...(secondLookFailed ? { second_look_failed: true } : {}),
       };
     }
@@ -1051,7 +1090,7 @@ export const huntBehavior = async (
   params: HuntBehaviorParams,
   esClient?: ElasticsearchClient,
   mitreDataClient?: MitreAttackDataClient
-): Promise<HuntBehaviorResult> => {
+): Promise<HuntBehaviorRun> => {
   const {
     text,
     report_id: reportId,
@@ -1186,6 +1225,7 @@ export const huntBehavior = async (
   }
 
   const validated: ValidatedBehavior[] = [];
+  const unlinkedMatchRows = new Map<string, UnlinkedMatchRows>();
   const droppedIds: string[] = [];
   const ungroundedQuoteIds: string[] = [];
   const skippedAsSearched = new Set<string>();
@@ -1469,11 +1509,7 @@ export const huntBehavior = async (
         gap(
           behavior.technique_id,
           executeReason,
-          `Needs review: the query for ${behavior.technique_id} matched ` +
-            `${rowLimitReached ? 'at least ' : ''}${rowCount} row${rowCount === 1 ? '' : 's'} ` +
-            `in the hunt window. It filters on no extracted indicator and no matching row is on ` +
-            `a host or user where IOC Hunt matched an indicator, so nothing ties them to this ` +
-            `report. A review item opens for them if a run that retires the report finds them.`
+          unlinkedMatchGapDetail({ techniqueId: behavior.technique_id, rowCount, rowLimitReached })
         );
         if (executed.second_look_failed) {
           gap(
@@ -1503,6 +1539,9 @@ export const huntBehavior = async (
       if (executed.affected_users_truncated) behavior.affected_users_truncated = true;
       if (executed.hits) behavior.hits = executed.hits;
       if (executed.unlinked_match) behavior.unlinked_match = executed.unlinked_match;
+      if (executed.unlinked_match_rows) {
+        unlinkedMatchRows.set(behavior.technique_id, executed.unlinked_match_rows);
+      }
       return published;
     };
 
@@ -1630,6 +1669,7 @@ export const huntBehavior = async (
     indexed_behaviors: toIndexedBehaviors(validated, reportId),
     has_hit: hasHit,
     ...(incomplete.length > 0 && { incomplete }),
+    ...(unlinkedMatchRows.size > 0 ? { unlinkedMatchRows } : {}),
     next_step:
       validated.length === 0 && skippedAsSearched.size > 0 && incomplete.length === 0
         ? 'Every extracted technique was already searched by an earlier run on this report, so ' +

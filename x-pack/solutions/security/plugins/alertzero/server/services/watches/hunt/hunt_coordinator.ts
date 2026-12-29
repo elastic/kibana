@@ -51,7 +51,9 @@ import {
 } from './common/hunt_model_tiers';
 import type { HuntForThreatServiceResult } from './tier1/types';
 import { huntBehavior } from './tier2/hunt_behavior';
-import type { HuntBehaviorResult } from './tier2/types';
+import type { HuntBehaviorResult, HuntBehaviorRun } from './tier2/types';
+import { singleAttemptModel, validateHuntMatch } from './validation/validate_hunt_match';
+import { withMatchValidation } from './validation/validate_unlinked_matches';
 import { getPendingTechniqueIds } from './tier2/pending_technique_ids';
 import { getSearchedTechniqueIds } from './tier2/searched_technique_ids';
 
@@ -108,6 +110,8 @@ export interface HuntCoordinatorParams {
   max_tier2_sample_events?: number;
   trigger: 'manual' | 'scheduled';
   run_id: string;
+  /** Check each match nothing ties to the report with the model. Absent or false writes no `validation`. */
+  validateMatches?: boolean;
 }
 
 export interface HuntCoordinatorTier1 extends HuntForThreatResult {
@@ -603,6 +607,7 @@ const huntCoordinatorCore = async (
     policySkippedPatterns,
     crossProjectSearch = false,
     trigger,
+    validateMatches = false,
   } = params;
 
   // A report-driven run (the Worker's child passes only `report_id`) hunts the
@@ -1084,9 +1089,9 @@ const huntCoordinatorCore = async (
     trigger === 'scheduled' && callerText === undefined && reportContext
       ? reportContext
       : undefined;
-  let tier2Raw: HuntBehaviorResult;
+  let tier2Run: HuntBehaviorRun;
   try {
-    tier2Raw = await huntBehavior(
+    tier2Run = await huntBehavior(
       tier2Models,
       logger,
       {
@@ -1134,6 +1139,10 @@ const huntCoordinatorCore = async (
     });
   }
 
+  // The rows held for the match check stay in memory: nothing below may store them.
+  const { unlinkedMatchRows, ...tier2Found } = tier2Run;
+  let tier2Raw: HuntBehaviorResult = tier2Found;
+
   // An untied match is a gap only for a technique the run did not corroborate.
   const withoutCorroboratedMatchGaps = (tier2Raw.incomplete ?? []).filter(
     ({ reason, technique_id: techniqueId }) =>
@@ -1145,6 +1154,18 @@ const huntCoordinatorCore = async (
   );
   if (withoutCorroboratedMatchGaps.length !== (tier2Raw.incomplete ?? []).length) {
     tier2Raw = { ...tier2Raw, incomplete: withoutCorroboratedMatchGaps };
+  }
+  // A run with no report has no finding to carry the outcome.
+  if (validateMatches && reportId !== undefined) {
+    const validationModel = singleAttemptModel(tier2Models.esql);
+    tier2Raw = await withMatchValidation({
+      tier1,
+      tier2: tier2Raw,
+      unlinkedMatchRows,
+      reportText: text,
+      validate: (input, signal) => validateHuntMatch({ model: validationModel, input, signal }),
+      logger,
+    });
   }
   const tier2: HuntCoordinatorTier2 = { ...tier2Raw, tier: 2 };
   const hasConfirmedHit = tier1Raw.has_confirmed_hit || tier2Raw.has_hit;

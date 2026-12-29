@@ -320,6 +320,41 @@ export const HuntForThreatHit = lazySchema(() =>
 );
 export type HuntForThreatHit = z.infer<typeof HuntForThreatHit>;
 
+/**
+ * What a model made of a Behavior Hunt match. Readers parse it apart from the rows, so an invalid one is dropped on its own.
+ */
+export const HuntUnlinkedMatchValidation = lazySchema(() =>
+  z.object({
+    outcome: z.enum(['suspected', 'needs_review']),
+    /**
+     * The model's severity for a suspected match, otherwise low.
+     */
+    severity: z
+      .enum(['low', 'medium', 'high', 'critical'])
+      .describe("The model's severity for a suspected match, otherwise low."),
+    reason_code: z.enum([
+      'not_validated',
+      'check_failed',
+      'row_limit',
+      'read_as_routine',
+      'inconclusive',
+      'attack',
+    ]),
+    /**
+     * The model's verdict, present only when a call returned one.
+     */
+    verdict: z
+      .enum(['needs_more_work', 'not_important', 'inconclusive'])
+      .optional()
+      .describe("The model's verdict, present only when a call returned one."),
+    /**
+     * The model's words behind the verdict.
+     */
+    reason: z.string().max(600).optional().describe("The model's words behind the verdict."),
+  })
+);
+export type HuntUnlinkedMatchValidation = z.infer<typeof HuntUnlinkedMatchValidation>;
+
 export const HuntUnlinkedMatch = lazySchema(() =>
   z.object({
     /**
@@ -346,6 +381,7 @@ export const HuntUnlinkedMatch = lazySchema(() =>
       .max(10)
       .optional()
       .describe('The first matched rows as Discover refs.'),
+    validation: HuntUnlinkedMatchValidation.optional(),
   })
 );
 export type HuntUnlinkedMatch = z.infer<typeof HuntUnlinkedMatch>;
