@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { SLACK_CONNECTOR_TYPE_ID } from '@kbn/connector-specs/src/specs/slack/constants';
 import { OAuthAuthorizationService } from './oauth_authorization_service';
 import { actionsClientMock } from '../actions_client/actions_client.mock';
 import { createMockConnector } from '../application/connector/mocks';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 
 const mockActionsClient = actionsClientMock.create();
 
@@ -216,6 +218,45 @@ describe('OAuthAuthorizationService', () => {
         scope: undefined,
         scopeParamName: undefined,
       });
+    });
+
+    it('rejects with the outbound-off error before reading secrets when outbound is off', async () => {
+      const service = createService();
+      mockActionsClient.get.mockResolvedValue(
+        createMockConnector({
+          id: 'connector-1',
+          // A real dual type id: only dual types can have outbound turned off.
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code', outboundEnabled: false },
+        })
+      );
+
+      await expect(service.getOAuthConfig('connector-1', undefined)).rejects.toThrow(
+        OUTBOUND_ACTIONS_DISABLED_MESSAGE
+      );
+      expect(mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects when outbound was turned off between reading the connector and its secrets', async () => {
+      const service = createService();
+      mockActionsClient.get.mockResolvedValue(
+        createMockConnector({
+          id: 'connector-1',
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code' },
+        })
+      );
+      mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue({
+        attributes: {
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code', outboundEnabled: false },
+          secrets: { clientId: 'client-id' },
+        },
+      });
+
+      await expect(service.getOAuthConfig('connector-1', undefined)).rejects.toThrow(
+        OUTBOUND_ACTIONS_DISABLED_MESSAGE
+      );
     });
 
     it('throws when connector does not use OAuth Authorization Code flow', async () => {

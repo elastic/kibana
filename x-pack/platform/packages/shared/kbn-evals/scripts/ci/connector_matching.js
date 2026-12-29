@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-// Maps requested model groups (e.g. `eis/openai-gpt-5.4`, `openrouter/openai-gpt-5.4`, or a
+// Maps requested model groups (e.g. `eis/openai-gpt-5.4`, `llm-gateway/openai-gpt-5.4`, or a
 // connector id) to the ids of the inference endpoint definitions in a
 // `KIBANA_TESTING_INFERENCE_ENDPOINTS` map that satisfy them. Used by `get_fanout_matrix.js` to
 // build the connector/per-spec fanout, keeping the matching rule in one place.
@@ -18,7 +18,7 @@ const isEisEndpoint = (connector) => connector?.provider === 'elastic';
 function connectorMatchesModelGroup(connectorId, connector, requestedValue) {
   if (requestedValue === connectorId) return true;
 
-  if (requestedValue.startsWith('openrouter/') && slugifyId(requestedValue) === connectorId) {
+  if (requestedValue.startsWith('llm-gateway/') && slugifyId(requestedValue) === connectorId) {
     return true;
   }
 

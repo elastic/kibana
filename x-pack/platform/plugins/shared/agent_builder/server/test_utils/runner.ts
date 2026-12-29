@@ -40,6 +40,8 @@ import type {
   ToolPromptManager,
   ToolStateManager,
   WritableSkillsStore,
+  SkillLoadLog,
+  SkillLoadRecorder,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner/attachments_service';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
@@ -67,6 +69,8 @@ export const createDeploymentInfoMock = (): DeploymentInfo => ({
 
 export type ToolResultStoreMock = jest.Mocked<WritableToolResultStore>;
 export type SkillsStoreMock = jest.Mocked<WritableSkillsStore>;
+export type SkillLoadLogMock = jest.Mocked<SkillLoadLog>;
+export type SkillLoadRecorderMock = jest.Mocked<SkillLoadRecorder>;
 export type SkillRegistryMock = jest.Mocked<SkillRegistry>;
 export type AttachmentsServiceStartMock = jest.Mocked<AttachmentServiceStart>;
 export type ToolProviderMock = jest.Mocked<ToolProvider>;
@@ -146,6 +150,16 @@ export const createToolResultStoreMock = (): ToolResultStoreMock => {
   } as unknown as ToolResultStoreMock;
 };
 
+export const createSkillLoadRecorderMock = (): SkillLoadRecorderMock => ({
+  record: jest.fn(),
+});
+
+export const createSkillLoadLogMock = (): SkillLoadLogMock => ({
+  record: jest.fn(),
+  forToolCall: jest.fn().mockImplementation(() => createSkillLoadRecorderMock()),
+  drain: jest.fn().mockReturnValue([]),
+});
+
 export const createSkillsStoreMock = (): SkillsStoreMock => {
   return {
     has: jest.fn(),
@@ -206,13 +220,15 @@ export const createToolManagerMock = (): ToolManagerMock => {
     setMaxToolResultTokens: jest.fn(),
     addTools: jest.fn(),
     list: jest.fn(),
-    recordToolUse: jest.fn(),
     getToolIdMapping: jest.fn(),
+    resolveToolId: jest.fn((toolName: string) => toolName),
     getToolMeta: jest.fn(),
     getExecutable: jest.fn(),
-    getDynamicToolIds: jest.fn(),
+    hasExecutableTool: jest.fn().mockReturnValue(false),
+    syncDynamicTools: jest.fn(),
     getSummarizer: jest.fn(),
     getDynamicTool: jest.fn(),
+    hasDynamicTool: jest.fn().mockReturnValue(false),
     listDynamicTools: jest.fn().mockReturnValue([]),
   };
 };
@@ -262,6 +278,8 @@ export const createContextEngineServiceMock = (): ContextEngineServiceMock => {
   return {
     isAvailable: jest.fn().mockReturnValue(false),
     recall: jest.fn().mockResolvedValue([]),
+    remember: jest.fn().mockResolvedValue({ id: 'memory-id' }),
+    forget: jest.fn().mockResolvedValue([]),
   };
 };
 
@@ -281,7 +299,7 @@ export const createAttachmentStateManagerMock = (): AttachmentStateManagerMock =
   const mock: AttachmentStateManagerMock = {
     get: jest.fn(),
     getAttachmentRecord: jest.fn(),
-    getActive: jest.fn(),
+    getActive: jest.fn().mockReturnValue([]),
     getAll: jest.fn(),
     getDiff: jest.fn(),
     add: jest.fn(),
@@ -351,6 +369,7 @@ export interface AgentHandlerContextMock extends AgentHandlerContext {
   toolRegistry: ToolRegistryMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
+  skillLoads: SkillLoadLogMock;
   attachments: AttachmentsServiceMock;
   skills: SkillsServiceMock;
   plugins: PluginsServiceMock;
@@ -383,6 +402,7 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     conversationEvents: createConversationEventTypesServiceMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     attachmentStateManager: createAttachmentStateManagerMock(),
     events: {
       emit: jest.fn(),
@@ -410,7 +430,6 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     subAgentExecutor: {
       executeSubAgent: jest.fn(),
@@ -445,6 +464,7 @@ export interface ToolHandlerContextMock extends ToolHandlerContext {
   toolProvider: ToolProviderMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
+  skillLoads: SkillLoadRecorderMock;
   attachments: AttachmentStateManagerMock;
   prompts: ToolPromptManagerMock;
   stateManager: ToolStateManagerMock;
@@ -471,6 +491,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     runner: createScopedRunnerMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadRecorderMock(),
     events: {
       reportProgress: jest.fn(),
       sendUiEvent: jest.fn(),
@@ -492,7 +513,6 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     executionMode: AgentExecutionMode.conversation,
     interactivity: { enabled: true },
@@ -542,6 +562,7 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     request: httpServerMock.createKibanaRequest(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     attachmentStateManager: createAttachmentStateManagerMock(),
     attachmentsService: createAttachmentsServiceStartMock(),
     renderersService: { getRegisteredRenderers: () => [], getRenderer: () => undefined },
@@ -561,7 +582,6 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     subAgentExecutor: {
       executeSubAgent: jest.fn(),

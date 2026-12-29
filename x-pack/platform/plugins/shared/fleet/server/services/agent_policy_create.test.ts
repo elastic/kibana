@@ -9,15 +9,16 @@ import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/serv
 import type { KibanaRequest } from '@kbn/core/server';
 
 import { createAppContextStartContractMock } from '../mocks';
-import { PackagePolicyNameExistsError } from '../errors';
+import { OutputNotFoundError, PackagePolicyNameExistsError } from '../errors';
 
-import type { AgentPolicy, PackagePolicy } from '../types';
+import type { AgentPolicy, Output, PackagePolicy } from '../types';
 
 import { agentPolicyService, packagePolicyService, appContextService } from '.';
 import { createAgentPolicyWithPackages } from './agent_policy_create';
 import { bulkInstallPackages } from './epm/packages';
 import { incrementPackageName } from './package_policies';
 import { ensureDefaultEnrollmentAPIKeyForAgentPolicy } from './api_keys';
+import { getDataOutputForAgentPolicy } from './agent_policies/outputs_helpers';
 
 const mockedAgentPolicyService = agentPolicyService as jest.Mocked<typeof agentPolicyService>;
 const mockedPackagePolicyService = packagePolicyService as jest.Mocked<typeof packagePolicyService>;
@@ -33,6 +34,8 @@ const mockEnsureDefaultEnrollmentAPIKeyForAgentPolicy =
 jest.mock('./epm/packages', () => {
   return {
     bulkInstallPackages: jest.fn(),
+    isBulkInstallError: jest.requireActual('./epm/packages/bulk_install_packages')
+      .isBulkInstallError,
   };
 });
 
@@ -43,6 +46,16 @@ jest.mock('./api_keys', () => {
     ensureDefaultEnrollmentAPIKeyForAgentPolicy: jest.fn(),
   };
 });
+
+jest.mock('./agent_policies/outputs_helpers', () => {
+  return {
+    getDataOutputForAgentPolicy: jest.fn(),
+  };
+});
+
+const mockedGetDataOutputForAgentPolicy = getDataOutputForAgentPolicy as jest.MockedFunction<
+  typeof getDataOutputForAgentPolicy
+>;
 
 jest.mock('./agent_policy');
 jest.mock('./package_policy');
@@ -83,6 +96,11 @@ describe('createAgentPolicyWithPackages', () => {
       (soClient: any, packageName: string, spaceIds: string[]) =>
         Promise.resolve(`${packageName}-1`)
     );
+    mockedGetDataOutputForAgentPolicy.mockReset();
+    mockedGetDataOutputForAgentPolicy.mockResolvedValue({
+      id: 'es-output',
+      type: 'elasticsearch',
+    } as Output);
     jest.mocked(mockedBulkInstallPackages).mockReset();
     jest.mocked(mockedPackagePolicyService.create).mockReset();
     jest
@@ -242,6 +260,131 @@ describe('createAgentPolicyWithPackages', () => {
       expect.anything(),
       undefined,
       expect.anything()
+    );
+  });
+
+  describe('with an OTLP data output', () => {
+    beforeEach(() => {
+      mockedGetDataOutputForAgentPolicy.mockResolvedValue({
+        id: 'otlp-output',
+        type: 'otlp',
+      } as Output);
+    });
+
+    it('should create policy with hostmetrics_input_otel package instead of system', async () => {
+      const response = await createAgentPolicyWithPackages({
+        esClient: esClientMock,
+        soClient: soClientMock,
+        agentPolicyService: mockedAgentPolicyService,
+        newPolicy: { name: 'Agent policy 1', namespace: 'default', data_output_id: 'otlp-output' },
+        withSysMonitoring: true,
+        spaceId: 'default',
+        request: {} as KibanaRequest,
+      });
+
+      expect(response.id).toEqual('new_id');
+      expect(mockedGetDataOutputForAgentPolicy).toHaveBeenCalledWith(
+        soClientMock,
+        expect.objectContaining({ data_output_id: 'otlp-output' })
+      );
+      expect(mockedBulkInstallPackages).toHaveBeenCalledWith({
+        savedObjectsClient: soClientMock,
+        esClient: esClientMock,
+        packagesToInstall: [{ name: 'hostmetrics_input_otel', prerelease: true }],
+        spaceId: 'default',
+        request: expect.anything(),
+      });
+      expect(mockedPackagePolicyService.create).toHaveBeenCalledTimes(1);
+      expect(mockedPackagePolicyService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        getPackagePolicy('hostmetrics_input_otel-1', 'new_id'),
+        expect.anything(),
+        undefined,
+        expect.anything()
+      );
+    });
+
+    it('should use hostmetrics_input_otel when the default data output is OTLP', async () => {
+      await createAgentPolicyWithPackages({
+        esClient: esClientMock,
+        soClient: soClientMock,
+        agentPolicyService: mockedAgentPolicyService,
+        newPolicy: { name: 'Agent policy 1', namespace: 'default' },
+        withSysMonitoring: true,
+        monitoringEnabled: ['logs'],
+        spaceId: 'default',
+      });
+
+      expect(mockedBulkInstallPackages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          packagesToInstall: [
+            { name: 'hostmetrics_input_otel', prerelease: true },
+            'elastic_agent',
+          ],
+        })
+      );
+      expect(mockedPackagePolicyService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        getPackagePolicy('hostmetrics_input_otel-1', 'new_id'),
+        expect.anything(),
+        undefined,
+        undefined
+      );
+    });
+
+    it('should log a warning when hostmetrics_input_otel cannot be installed', async () => {
+      jest
+        .mocked(mockedBulkInstallPackages)
+        .mockResolvedValue([
+          { name: 'hostmetrics_input_otel', error: new Error('registry unavailable') },
+        ]);
+
+      await createAgentPolicyWithPackages({
+        esClient: esClientMock,
+        soClient: soClientMock,
+        agentPolicyService: mockedAgentPolicyService,
+        newPolicy: { name: 'Agent policy 1', namespace: 'default' },
+        withSysMonitoring: true,
+        spaceId: 'default',
+      });
+
+      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
+        'Failed to install package [hostmetrics_input_otel] for agent policy [Agent policy 1]: registry unavailable'
+      );
+    });
+
+    it('should not look up the data output when system monitoring is disabled', async () => {
+      await createAgentPolicyWithPackages({
+        esClient: esClientMock,
+        soClient: soClientMock,
+        agentPolicyService: mockedAgentPolicyService,
+        newPolicy: { name: 'Agent policy 1', namespace: 'default' },
+        withSysMonitoring: false,
+        spaceId: 'default',
+      });
+
+      expect(mockedGetDataOutputForAgentPolicy).not.toHaveBeenCalled();
+      expect(mockedBulkInstallPackages).not.toHaveBeenCalled();
+      expect(mockedPackagePolicyService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should create policy with system package when no data output is found', async () => {
+    mockedGetDataOutputForAgentPolicy.mockRejectedValue(new OutputNotFoundError('not found'));
+
+    await createAgentPolicyWithPackages({
+      esClient: esClientMock,
+      soClient: soClientMock,
+      agentPolicyService: mockedAgentPolicyService,
+      newPolicy: { name: 'Agent policy 1', namespace: 'default' },
+      withSysMonitoring: true,
+      spaceId: 'default',
+    });
+
+    expect(mockedBulkInstallPackages).toHaveBeenCalledWith(
+      expect.objectContaining({ packagesToInstall: ['system'] })
     );
   });
 

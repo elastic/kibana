@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type { Liquid, Template } from 'liquidjs';
+import type { Template } from 'liquidjs';
 import { toValue } from 'liquidjs';
 import { encodeKqlTemplateValue } from '@kbn/eval-kql';
 import { i18n } from '@kbn/i18n';
+import type { SafeLiquidEngine } from '@kbn/liquid-engine';
 import type { LiquidSettings } from '@kbn/workflows';
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 import { yieldToEventLoop } from '@kbn/workflows/server';
@@ -50,7 +51,7 @@ export class WorkflowTemplatingEngine {
 
   private readonly engine;
   private readonly liquidSettings?: LiquidSettings;
-  private kqlConditionEngine?: Liquid;
+  private kqlConditionEngine?: SafeLiquidEngine;
   private readonly parsedTemplateCache = new Map<string, Template[]>();
   private readonly parsedKqlConditionCache = new Map<string, Template[]>();
   private readonly variableSegmentsCache = new Map<string, TemplateVariableSegments[] | null>();
@@ -127,6 +128,28 @@ export class WorkflowTemplatingEngine {
     return extracted ? segments : null;
   }
 
+  /**
+   * Returns the global variable paths of a template string, keeping paths that have dynamic
+   * bracket segments rather than discarding the whole template. Returns `null` only when the
+   * template cannot be parsed or uses unsupported tags.
+   */
+  public extractTemplateVariablePaths(
+    template: string
+  ): ReturnType<SafeLiquidEngine['globalVariableSegmentsSync']> | null {
+    const normalizedTemplate = this.normalizeTemplate(template);
+
+    if (!WorkflowTemplatingEngine.TEMPLATE_SYNTAX_PATTERN.test(normalizedTemplate)) {
+      return [];
+    }
+
+    try {
+      this.validateTemplate(normalizedTemplate);
+      return this.engine.globalVariableSegmentsSync(this.getParsedTemplate(normalizedTemplate));
+    } catch {
+      return null;
+    }
+  }
+
   private renderValueRecursively(value: unknown, context: Record<string, unknown>): unknown {
     // Handle null and undefined
     if (value === null || value === undefined) {
@@ -194,7 +217,11 @@ export class WorkflowTemplatingEngine {
     return value.startsWith('${{') && value.endsWith('}}');
   }
 
-  private getKqlConditionEngine(): Liquid {
+  private normalizeTemplate(template: string): string {
+    return this.isExpressionTemplate(template) ? template.substring(1) : template;
+  }
+
+  private getKqlConditionEngine(): SafeLiquidEngine {
     if (!this.kqlConditionEngine) {
       const { liquidSettings } = this;
       const engine = createWorkflowLiquidEngine({
@@ -223,7 +250,7 @@ export class WorkflowTemplatingEngine {
   private renderString(
     template: string,
     context: Record<string, unknown>,
-    engine: Liquid = this.engine,
+    engine: SafeLiquidEngine = this.engine,
     cache: Map<string, Template[]> = this.parsedTemplateCache
   ): string {
     try {
@@ -279,8 +306,7 @@ export class WorkflowTemplatingEngine {
   }
 
   private extractTemplateVariableSegments(template: string): TemplateVariableSegments[] | null {
-    const normalizedTemplate =
-      template.startsWith('${{') && template.endsWith('}}') ? template.substring(1) : template;
+    const normalizedTemplate = this.normalizeTemplate(template);
 
     if (!WorkflowTemplatingEngine.TEMPLATE_SYNTAX_PATTERN.test(normalizedTemplate)) {
       return [];
@@ -293,31 +319,28 @@ export class WorkflowTemplatingEngine {
       return cached;
     }
 
-    try {
-      this.validateTemplate(normalizedTemplate);
-      const allSegments = this.engine.globalVariableSegmentsSync(
-        this.getParsedTemplate(normalizedTemplate)
-      );
-      const extractedSegments = allSegments.filter((path): path is TemplateVariableSegments =>
-        path.every(
-          (segment): segment is TemplateVariableSegment =>
-            typeof segment === 'string' || typeof segment === 'number'
-        )
-      );
-
-      const result = extractedSegments.length === allSegments.length ? extractedSegments : null;
-
-      this.setVariableSegmentsCache(normalizedTemplate, result);
-      return result;
-    } catch {
+    const allSegments = this.extractTemplateVariablePaths(normalizedTemplate);
+    if (allSegments === null) {
       this.setVariableSegmentsCache(normalizedTemplate, null);
       return null;
     }
+
+    const extractedSegments = allSegments.filter((path): path is TemplateVariableSegments =>
+      path.every(
+        (segment): segment is TemplateVariableSegment =>
+          typeof segment === 'string' || typeof segment === 'number'
+      )
+    );
+
+    const result = extractedSegments.length === allSegments.length ? extractedSegments : null;
+
+    this.setVariableSegmentsCache(normalizedTemplate, result);
+    return result;
   }
 
   private getParsedTemplate(
     template: string,
-    engine: Liquid = this.engine,
+    engine: SafeLiquidEngine = this.engine,
     cache: Map<string, Template[]> = this.parsedTemplateCache
   ): Template[] {
     const cached = cache.get(template);

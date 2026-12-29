@@ -175,7 +175,7 @@ export const GRAPH_TARGET_ENTITY_FIELDS = [
  * `cloud.provider` drive the condition-based branches (local namespace, asset-discovery
  * provider mapping) — see `entity_store/common/domain/definitions/user.ts`.
  */
-const ENTITY_NAMESPACE_SOURCE_FIELDS = [
+export const ENTITY_NAMESPACE_SOURCE_FIELDS = [
   'event.dataset',
   'event.module',
   'data_stream.dataset',

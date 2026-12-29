@@ -13,19 +13,9 @@ import type { AggregateQuery } from '@kbn/es-query';
 import { QuerySource, type TelemetryQuerySubmittedProps } from '@kbn/esql-types';
 import { prettifyQuery } from '@kbn/esql-utils';
 import { monaco } from '@kbn/code-editor';
+import type { PendingReviewActions } from '../comment_to_esql/use_review_host';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
-import { getToggleCommentLines } from '../helpers';
 import type { ESQLEditorProps } from '../types';
-
-/** Hooks a pending AI review into the query actions: running accepts it, replacing the query dismisses it. */
-export interface PendingReviewActions {
-  /** Accepts the pending review, which submits the resulting query itself; false if nothing was pending. */
-  accept: () => boolean;
-  /** Ends the pending review and removes its generated lines from the editor. */
-  dismiss: () => void;
-  /** Cancels AI requests still running, whose result would belong to the previous query. */
-  cancel: () => void;
-}
 
 interface UseQueryActionsParams {
   editorRef: React.MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
@@ -192,4 +182,25 @@ export const useQueryActions = ({
     queryRunButtonProperties,
     isQueryLoading,
   };
+};
+
+/**
+ * Computes toggled comment lines for a set of lines, following standard IDE behavior:
+ * comment all lines if any line is uncommented, uncomment all only if every line
+ * is already commented.
+ */
+export const getToggleCommentLines = (lines: string[]): string[] => {
+  const allCommented = lines.every((line) => line.startsWith('//'));
+  const shouldComment = !allCommented;
+
+  return lines.map((line) => {
+    const isCommented = line.startsWith('//');
+    if (shouldComment && !isCommented) {
+      return `//${line}`;
+    }
+    if (!shouldComment && isCommented) {
+      return line.replace('//', '');
+    }
+    return line;
+  });
 };

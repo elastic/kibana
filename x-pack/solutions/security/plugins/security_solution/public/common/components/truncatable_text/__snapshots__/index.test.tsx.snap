@@ -15,6 +15,20 @@ exports[`TruncatableText renders correctly against snapshot 1`] = `
   white-space: nowrap;
 }
 
+.c0,
+.c0 * {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-text-decoration: inherit;
+  text-decoration: inherit;
+  -webkit-text-decoration-thickness: inherit;
+  text-decoration-thickness: inherit;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
 <TruncatableText>
   <EllipsisText>
     <span

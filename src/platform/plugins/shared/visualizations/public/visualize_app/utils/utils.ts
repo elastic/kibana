@@ -12,7 +12,7 @@ import type { History } from 'history';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import type { ChromeStart, DocLinksStart } from '@kbn/core/public';
 import type { Filter, Query } from '@kbn/es-query';
-import { redirectWhenMissing } from '@kbn/kibana-utils-plugin/public';
+import { redirectWhenMissing } from '@kbn/kibana-utils-browser';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { VisualizeConstants } from '@kbn/visualizations-common';
 import { convertFromSerializedVis } from '../../utils/saved_visualize_utils';

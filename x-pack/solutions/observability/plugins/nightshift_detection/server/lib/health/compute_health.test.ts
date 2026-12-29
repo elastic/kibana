@@ -8,8 +8,8 @@
 import type { RunSummary, StrategyRunSummary } from '../../../common/run_summary';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
 import { computeHealth, type HealthInputs } from './compute_health';
+import { MINUTE_MS } from '../../../common/time';
 
-const MINUTE_MS = 60_000;
 const NOW = Date.parse('2026-11-26T10:00:00.000Z');
 
 const DESCRIPTOR: DetectionStrategyDescriptor = {
@@ -200,6 +200,35 @@ describe('computeHealth', () => {
       status: 'stalled',
       reasons: [
         'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
+      ],
+      last_run_at: '2026-11-26T09:52:00.000Z',
+    });
+  });
+
+  it('is stalled when ticks are refused, and names the latest refusal instead of counting it as a run', () => {
+    const refused = (minutesAgo: number, error: string): RunSummary => ({
+      ...createSummary({ minutesAgo }),
+      status: 'refused',
+      error,
+      strategies: [],
+    });
+
+    expect(
+      computeHealth(
+        healthyInputs({
+          summaries: [
+            refused(1, 'the space has no detection service account'),
+            { ...createSummary({ minutesAgo: 2 }), status: 'busy', strategies: [] },
+            refused(3, 'the account is not the one bound to this space'),
+            createSummary({ minutesAgo: 8 }),
+            refused(9, 'a refusal from before the last run'),
+          ],
+        })
+      )
+    ).toMatchObject({
+      status: 'stalled',
+      reasons: [
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 1 tick(s) since found the space held by a run that has not ended. 2 tick(s) were refused; the latest: the space has no detection service account',
       ],
       last_run_at: '2026-11-26T09:52:00.000Z',
     });

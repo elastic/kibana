@@ -21,7 +21,6 @@
     "@kbn/es-query",
     "@kbn/core-http-browser",
     "@kbn/core-notifications-browser",
-    "@kbn/kibana-utils-plugin",
     "@kbn/core-doc-links-browser",
     "@kbn/charts-plugin",
     "@kbn/data-plugin",
@@ -43,5 +42,6 @@
     "@kbn/licensing-plugin",
     "@kbn/licensing-types",
     "@kbn/test-jest-helpers",
+    "@kbn/kibana-utils-browser",
   ]
 }

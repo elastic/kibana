@@ -13,7 +13,7 @@ import { renderWithProviders } from '../../../test_utils/test_utils';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import type { IUiSettingsClient, HttpSetup } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type {
   OperationMetadata,

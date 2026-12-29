@@ -39,6 +39,8 @@ export interface JobSummary {
   jobtype: ReportSource['jobtype'];
   title: ReportSource['payload']['title'];
   errorCode?: ReportOutput['error_code'];
+  attempts?: ReportSource['attempts'];
+  maxAttempts?: ReportSource['max_attempts'];
   maxSizeReached: TaskRunResult['max_size_reached'];
   csvContainsFormulas: TaskRunResult['csv_contains_formulas'];
 }

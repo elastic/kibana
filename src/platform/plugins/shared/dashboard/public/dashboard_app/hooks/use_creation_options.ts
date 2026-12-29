@@ -9,7 +9,7 @@
 
 import type { ScopedHistory } from '@kbn/core-application-browser';
 import type { EmbeddablePackageState } from '@kbn/embeddable-plugin/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { ViewMode } from '@kbn/presentation-publishing';
 import type { History } from 'history';
 import { useCallback } from 'react';

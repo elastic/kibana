@@ -23,19 +23,20 @@ const backoff = (attempt: number) =>
   Math.random() * Math.min(BASE_DELAY_MS * 2 ** attempt, MAX_DELAY_MS);
 
 /**
- * Runs an index bootstrap call, retrying the Elasticsearch errors that a starting or busy cluster
- * produces (no living connections, timeouts, unavailable shards). Resource creation runs on the
- * first read or write after a deploy, when the cluster is least likely to be ready, and a failure
- * there fails the caller's request rather than only the installation.
+ * Runs an index bootstrap call, retrying transient Elasticsearch errors and results the caller
+ * marks as incomplete. Bootstrap checks can run on the first read or write after a deploy, when the
+ * cluster is least likely to be ready; if resource creation is needed, a failure there fails the
+ * caller's request rather than only the installation.
  */
 export const retryTransientEsErrors = async <T>(
   operation: string,
   esCall: () => Promise<T>,
-  { logger }: { logger: Logger }
+  { logger, retryOnResult }: { logger: Logger; retryOnResult?: (result: T) => string | undefined }
 ): Promise<T> => {
   for (let attempt = 0; ; attempt++) {
+    let result: T;
     try {
-      return await esCall();
+      result = await esCall();
     } catch (error) {
       if (
         attempt >= MAX_RETRIES ||
@@ -51,6 +52,24 @@ export const retryTransientEsErrors = async <T>(
         }`
       );
       await delay(delayMs);
+      continue;
     }
+
+    const retryReason = retryOnResult?.(result);
+    if (retryReason === undefined) {
+      return result;
+    }
+
+    if (attempt >= MAX_RETRIES) {
+      throw new Error(
+        `${operation} returned an incomplete response after ${attempt + 1} attempts: ${retryReason}`
+      );
+    }
+
+    const delayMs = BASE_DELAY_MS + backoff(attempt);
+    logger.debug(
+      `Retrying ${operation} in ${Math.round(delayMs)}ms after an incomplete response: ${retryReason}`
+    );
+    await delay(delayMs);
   }
 };

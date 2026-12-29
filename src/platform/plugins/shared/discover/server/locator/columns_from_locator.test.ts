@@ -260,3 +260,38 @@ test('uses the time field of an ad hoc data view', async () => {
 
   expect(columns).toEqual(['@timestamp', 'message']);
 });
+
+describe('tabs of the Discover session', () => {
+  beforeEach(() => {
+    const [firstTab] = defaultSavedSearch.attributes.tabs;
+    mockSavedSearch = {
+      ...defaultSavedSearch,
+      attributes: {
+        ...defaultSavedSearch.attributes,
+        tabs: [
+          firstTab,
+          {
+            ...firstTab,
+            id: 'tab-2',
+            label: 'Tab 2',
+            attributes: { ...firstTab.attributes, columns: ['bytes', 'host'] },
+          },
+        ],
+      },
+    };
+  });
+
+  test('uses the columns of the tab of the locator params', async () => {
+    const provider = columnsFromLocatorFactory(mockServices);
+    const columns = await provider({ savedSearchId: mockSavedSearchId, tab: { id: 'tab-2' } });
+
+    expect(columns).toEqual(['timestamp', 'bytes', 'host']);
+  });
+
+  test('uses the columns of the first tab if the session does not have the tab', async () => {
+    const provider = columnsFromLocatorFactory(mockServices);
+    const columns = await provider({ savedSearchId: mockSavedSearchId, tab: { id: 'new' } });
+
+    expect(columns).toEqual(['timestamp', 'response', 'url', 'clientip', 'machine.os', 'tags']);
+  });
+});

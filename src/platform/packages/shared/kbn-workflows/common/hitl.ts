@@ -8,6 +8,7 @@
  */
 
 import { CONNECTOR_ID_MAX_LENGTH } from './constants';
+import { WORKFLOW_FORM_APP_ROUTE } from './forms';
 
 export const DEFAULT_WAIT_FOR_INPUT_TIMEOUT = '72h' as const;
 
@@ -29,7 +30,7 @@ export const MAX_HITL_ACTION_LABEL_LENGTH = 256 as const;
 /** Max length for `respondedBy` on HITL step output. */
 export const MAX_HITL_RESPONDED_BY_LENGTH = 1024 as const;
 
-/** Max length for `channel` on HITL step output (e.g. inbox, kibana_execution_view, timeout). */
+/** Max length for `channel` on HITL step output (e.g. kibana_execution_view, external, timeout). */
 export const MAX_HITL_CHANNEL_LENGTH = 256 as const;
 
 /** Max length for `respondedAt` ISO-8601 timestamp on HITL step output. */
@@ -102,6 +103,26 @@ export const HITL_EXTERNAL_APPROVE_LINK_CONTEXT_KEY = 'externalApproveLink' as c
 
 /** Workflow context path: `context.hitl.externalRejectLink`. */
 export const HITL_EXTERNAL_REJECT_LINK_CONTEXT_KEY = 'externalRejectLink' as const;
+
+/**
+ * The external input form URL of a `waitForInput` step, served by the workflow forms app. The
+ * space prefix (`/s/{space}`) comes before it, and the resume token is the `token` query parameter.
+ */
+export const EXTERNAL_RESUME_FORM_APP_PATH =
+  `${WORKFLOW_FORM_APP_ROUTE}/resume/{executionId}/{stepId}` as const;
+
+/** The JSON API of the external input form. GET returns the form definition. POST submits it. */
+export const EXTERNAL_RESUME_FORM_INTERNAL_API_PATH =
+  '/internal/workflows/resume/{executionId}/{stepId}' as const;
+
+/** Puts the execution and step ids into one of the external resume paths. */
+export const fillExternalResumePath = (
+  path: string,
+  { executionId, stepId }: { executionId: string; stepId: string }
+): string =>
+  path
+    .replace('{executionId}', encodeURIComponent(executionId))
+    .replace('{stepId}', encodeURIComponent(stepId));
 
 export const DEFAULT_HITL_INPUT_OPEN_FORM_LABEL = 'Open form' as const;
 

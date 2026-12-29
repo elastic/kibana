@@ -36,6 +36,7 @@ describe('formatMeasureValue', () => {
 
 describe('formatMeasureChange', () => {
   const signedFormatters = {
+    formatDecimal: formatters.formatDecimal,
     formatSignedNumber: (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`,
     formatSignedPercent: formatters.formatSignedPercent,
   };

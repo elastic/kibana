@@ -56,7 +56,6 @@ dependsOn:
   - '@kbn/licensing-plugin'
   - '@kbn/agent-builder-browser'
   - '@kbn/sse-utils-server'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/server-route-repository-client'
   - '@kbn/core-analytics-browser'
   - '@kbn/apm-types'
@@ -70,6 +69,7 @@ dependsOn:
   - '@kbn/sse-utils'
   - '@kbn/cloud-plugin'
   - '@kbn/std'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

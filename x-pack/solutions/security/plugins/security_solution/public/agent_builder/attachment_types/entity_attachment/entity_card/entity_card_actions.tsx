@@ -30,8 +30,7 @@ const OPEN_ENTITY_ANALYTICS_LABEL = i18n.translate(
  * Follow-up action row rendered at the bottom of the entity card. The only
  * affordance is a jump into the Entity Analytics app: for host/user/service
  * entities backed by the entity store we deep-link straight into the
- * expandable flyout (same `?flyout=…` payload shape the EA page emits
- * itself), otherwise we fall back to the unfiltered EA home page and adjust
+ * entity flyout, otherwise we fall back to the unfiltered EA home page and adjust
  * the label from "Open in Entity Analytics" to "Open Entity Analytics" so
  * the copy matches the navigation target.
  */

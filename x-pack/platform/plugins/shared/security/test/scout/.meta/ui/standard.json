@@ -1,5 +1,5 @@
 {
-  "sha1": "0df9fb5f84f25b0ac5196c491a5aaab11fbd01d5",
+  "sha1": "47077e5c650b6c8c8c5235083694343c16481547",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -271,6 +271,20 @@
       }
     },
     {
+      "id": "3ab94ad2cedbde2-fb5e746c7192351",
+      "title": "Security - Login page accessibility login and logout states have no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login_a11y.spec.ts",
+        "line": 24,
+        "column": 68
+      }
+    },
+    {
       "id": "b565e04e3725128-2277edc47a75bdb",
       "title": "Security - Login Page can login",
       "expectedStatus": "passed",
@@ -338,48 +352,6 @@
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
         "line": 101,
         "column": 11
-      }
-    },
-    {
-      "id": "b565e04e3725128-8b0c10fd89dd0dc",
-      "title": "Security - Login Page login page has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 106,
-        "column": 9
-      }
-    },
-    {
-      "id": "b565e04e3725128-4d1313705fe31e1",
-      "title": "Security - Login Page logged-in state has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 118,
-        "column": 5
-      }
-    },
-    {
-      "id": "b565e04e3725128-a4db077106e7a2f",
-      "title": "Security - Login Page login error state has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/login.spec.ts",
-        "line": 132,
-        "column": 8
       }
     },
     {
@@ -560,8 +532,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 26,
-        "column": 64
+        "line": 19,
+        "column": 20
       }
     },
     {
@@ -574,78 +546,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 44,
-        "column": 23
-      }
-    },
-    {
-      "id": "f86ea5f8db904b6-1cd7f650127b8da",
-      "title": "Role Description roles main page has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 53,
-        "column": 23
-      }
-    },
-    {
-      "id": "f86ea5f8db904b6-b8e9c76a96a78ef",
-      "title": "Role Description search roles has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 62,
-        "column": 23
-      }
-    },
-    {
-      "id": "f86ea5f8db904b6-e270de808e0a758",
-      "title": "Role Description show reserved roles toggle has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 67,
-        "column": 78
-      }
-    },
-    {
-      "id": "f86ea5f8db904b6-e98631e16f69e32",
-      "title": "Role Description create role form has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 76,
-        "column": 5
-      }
-    },
-    {
-      "id": "f86ea5f8db904b6-782fe0b0eb970d8",
-      "title": "Role Description select and delete role UI has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_description.spec.ts",
-        "line": 81,
-        "column": 81
+        "line": 27,
+        "column": 24
       }
     },
     {
@@ -730,6 +632,62 @@
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/role_mappings.spec.ts",
         "line": 149,
         "column": 66
+      }
+    },
+    {
+      "id": "8f9d7813c016942-a63acd112a54923",
+      "title": "Security - Roles management accessibility roles list states have no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
+        "line": 38,
+        "column": 9
+      }
+    },
+    {
+      "id": "8f9d7813c016942-95c2844aa4cddd7",
+      "title": "Security - Roles management accessibility create role form has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
+        "line": 81,
+        "column": 11
+      }
+    },
+    {
+      "id": "8f9d7813c016942-c8a8f17d216c3dd",
+      "title": "Security - Roles management accessibility kibana space privilege flyout has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
+        "line": 99,
+        "column": 24
+      }
+    },
+    {
+      "id": "8f9d7813c016942-a819930a7d3e499",
+      "title": "Security - Roles management accessibility privilege summary flyout has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/roles_a11y.spec.ts",
+        "line": 120,
+        "column": 41
       }
     },
     {
@@ -901,6 +859,48 @@
       }
     },
     {
+      "id": "7694a7492f33159-5e8af463e49fda7",
+      "title": "Security - Users management accessibility users list states have no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users_a11y.spec.ts",
+        "line": 27,
+        "column": 42
+      }
+    },
+    {
+      "id": "7694a7492f33159-c3784c5ec35f954",
+      "title": "Security - Users management accessibility create user form has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users_a11y.spec.ts",
+        "line": 66,
+        "column": 73
+      }
+    },
+    {
+      "id": "7694a7492f33159-5f3dba39439e5f9",
+      "title": "Security - Users management accessibility edit user page has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users_a11y.spec.ts",
+        "line": 77,
+        "column": 13
+      }
+    },
+    {
       "id": "0d1225b71b2e81f-f57c4c396c70a04",
       "title": "Security - Users management should show the default elastic and kibana_system users",
       "expectedStatus": "passed",
@@ -910,8 +910,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 35,
-        "column": 23
+        "line": 23,
+        "column": 59
       }
     },
     {
@@ -924,8 +924,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 57,
-        "column": 16
+        "line": 46,
+        "column": 68
       }
     },
     {
@@ -938,8 +938,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 79,
-        "column": 79
+        "line": 70,
+        "column": 20
       }
     },
     {
@@ -952,8 +952,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 93,
-        "column": 24
+        "line": 82,
+        "column": 9
       }
     },
     {
@@ -966,8 +966,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 120,
-        "column": 9
+        "line": 108,
+        "column": 14
       }
     },
     {
@@ -980,8 +980,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 140,
-        "column": 14
+        "line": 127,
+        "column": 24
       }
     },
     {
@@ -994,8 +994,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 168,
-        "column": 18
+        "line": 155,
+        "column": 9
       }
     },
     {
@@ -1008,8 +1008,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 199,
-        "column": 11
+        "line": 184,
+        "column": 19
       }
     },
     {
@@ -1022,8 +1022,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 229,
-        "column": 15
+        "line": 217,
+        "column": 19
       }
     },
     {
@@ -1036,8 +1036,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 243,
-        "column": 24
+        "line": 233,
+        "column": 22
       }
     },
     {
@@ -1050,92 +1050,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 265,
-        "column": 24
-      }
-    },
-    {
-      "id": "0d1225b71b2e81f-1720d5ae6769b2b",
-      "title": "Security - Users management users page has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 277,
-        "column": 12
-      }
-    },
-    {
-      "id": "0d1225b71b2e81f-861498ae87aa550",
-      "title": "Security - Users management search users has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 283,
-        "column": 13
-      }
-    },
-    {
-      "id": "0d1225b71b2e81f-fa59227626fd69e",
-      "title": "Security - Users management show reserved users toggle has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 291,
-        "column": 23
-      }
-    },
-    {
-      "id": "0d1225b71b2e81f-d5d5e89bc0f52da",
-      "title": "Security - Users management create user panel has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 298,
-        "column": 81
-      }
-    },
-    {
-      "id": "0d1225b71b2e81f-e611354f9dba1fe",
-      "title": "Security - Users management delete user panel has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 302,
-        "column": 12
-      }
-    },
-    {
-      "id": "0d1225b71b2e81f-a188bb325e7b525",
-      "title": "Security - Users management edit user panel has no accessibility violations",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/security/test/scout/ui/tests/users.spec.ts",
-        "line": 327,
-        "column": 5
+        "line": 254,
+        "column": 9
       }
     }
   ]

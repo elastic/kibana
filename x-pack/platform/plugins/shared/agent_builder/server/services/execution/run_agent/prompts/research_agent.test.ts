@@ -294,7 +294,8 @@ describe('getResearchAgentPrompt', () => {
     const system = asText(messages[0]);
 
     expect(system).toContain('## AI INDICES');
-    expect(system).toContain('ES|QL target: sml-main');
+    expect(system).toContain('Registry ID: `elastic` — Kibana resources');
+    expect(system).not.toContain('sml-main');
     expect(system).toContain('call `recall`');
     expect(system).toContain('load the `ki-retrieval` skill');
     expect(system).toContain('This conversation runs in the space `marketing`');
@@ -470,10 +471,8 @@ describe('getResearchAgentPrompt', () => {
     );
     const system = asText(messages[0]);
 
-    expect(system).toContain('Registry ID: `elastic`; ES|QL target: sml-main');
-    expect(system).toContain(
-      'Registry ID: `my-custom`; ES|QL target: ai-index-idx-custom — Support tickets'
-    );
+    expect(system).toContain('Registry ID: `elastic` — Kibana resources');
+    expect(system).toContain('Registry ID: `my-custom` — Support tickets');
   });
 
   it('includes the static attachment tools guidance but no dynamic (conversation-specific) attachment content', async () => {

@@ -42,7 +42,7 @@ export interface AttackInsightsRowBaseProps extends AttackEntityListEntry {
   /**
    * Optional renderer for the host.ip value shown in the entity overview. Forwarded to
    * `HostDetails`/`UserDetails` so the attack Entities tool can open the network flyout as a
-   * child via the new flyout system, instead of the (unavailable) expandable-flyout API.
+   * child via the new flyout system.
    */
   renderIpLink?: (ip: string) => React.ReactNode;
   /**
@@ -172,9 +172,9 @@ export const AttackUserInsightsRow: React.FC<AttackInsightsRowBaseProps> = memo(
     return (
       <UserDetails
         userName={userDisplayName}
-        entityId={userEntityStoreId}
         timestamp={timestamp}
         scopeId={scopeId}
+        userEntityFromStoreResult={userEntityFromStore}
         isAttackDetails={true}
         renderIpLink={renderIpLink}
         onPreviewEntity={resolvedOverrides.onPreviewEntity}

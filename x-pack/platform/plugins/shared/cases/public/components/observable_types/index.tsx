@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   EuiButtonEmpty,
   EuiPanel,
@@ -19,17 +19,29 @@ import {
 import { MAX_CUSTOM_OBSERVABLE_TYPES } from '../../../common/constants';
 import * as i18n from './translations';
 import { useCasesContext } from '../cases_context/use_cases_context';
-import type { ObservableTypesConfiguration } from '../../../common/types/domain';
-import { ObservableTypesList } from './observable_types_list';
+import type {
+  ObservableTypesConfiguration,
+  ObservableTypeSettingConfiguration,
+} from '../../../common/types/domain';
+import { ObservableTypesTable } from './observable_types_table';
+import type { ObservableTypeRow } from './observable_type_rows';
+import { toObservableTypeRows } from './observable_type_rows';
+
+const NO_SETTINGS: readonly ObservableTypeSettingConfiguration[] = [];
 
 export interface ObservableTypesProps {
   observableTypes: ObservableTypesConfiguration;
+  observableTypeSettings?: readonly ObservableTypeSettingConfiguration[];
   disabled: boolean;
   hideTitle?: boolean;
+  /** Shows the fields of each type. Defaults to true. */
+  showFields?: boolean;
   isLoading: boolean;
   handleAddObservableType: () => void;
   handleDeleteObservableType: (key: string) => void;
   handleEditObservableType: (key: string) => void;
+  /** Saves the custom types and the settings of the rows that the user changed. */
+  handleSaveObservableTypeRows: (rows: ObservableTypeRow[]) => void;
   /**
    * Renders the list without the surrounding subdued panel, as line-separated
    * rows. Only used by the cases redesign settings page.
@@ -39,11 +51,14 @@ export interface ObservableTypesProps {
 const ObservableTypesComponent: React.FC<ObservableTypesProps> = ({
   disabled,
   hideTitle = false,
+  showFields = true,
   isLoading,
   handleAddObservableType,
   handleDeleteObservableType,
   handleEditObservableType,
+  handleSaveObservableTypeRows,
   observableTypes,
+  observableTypeSettings = NO_SETTINGS,
   useLineSeparators = false,
 }) => {
   const { permissions } = useCasesContext();
@@ -60,30 +75,26 @@ const ObservableTypesComponent: React.FC<ObservableTypesProps> = ({
     [handleEditObservableType]
   );
 
+  const rows = useMemo(
+    () => toObservableTypeRows({ observableTypes, observableTypeSettings }),
+    [observableTypes, observableTypeSettings]
+  );
+
   if (!permissions.settings) {
     return null;
   }
 
   const listAndFooter = (
     <>
-      {observableTypes.length ? (
-        <ObservableTypesList
-          disabled={!canModifyObservableTypes}
-          observableTypes={observableTypes}
-          onDeleteObservableType={handleDeleteObservableType}
-          onEditObservableType={onEditObservableType}
-          useLineSeparators={useLineSeparators}
-        />
-      ) : null}
+      <ObservableTypesTable
+        rows={rows}
+        disabled={!canModifyObservableTypes}
+        showFields={showFields}
+        onChangeRows={handleSaveObservableTypeRows}
+        onDeleteObservableType={handleDeleteObservableType}
+        onEditObservableType={onEditObservableType}
+      />
       <EuiSpacer size="s" />
-      {!observableTypes.length ? (
-        <EuiFlexGroup justifyContent="center">
-          <EuiFlexItem grow={false} data-test-subj="empty-observable-types">
-            {i18n.NO_OBSERVABLE_TYPES}
-            <EuiSpacer size="m" />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ) : null}
       <EuiFlexGroup justifyContent="center">
         <EuiFlexItem grow={false}>
           {observableTypes.length < MAX_CUSTOM_OBSERVABLE_TYPES ? (

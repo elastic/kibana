@@ -40,7 +40,7 @@ export interface OpsConfigEventLoopWatchdog {
   profiling: OpsConfigEventLoopWatchdogProfiling & { dir?: string };
   startup: {
     blockThreshold?: Duration;
-    profiling: Partial<OpsConfigEventLoopWatchdogProfiling>;
+    profiling: Partial<Omit<OpsConfigEventLoopWatchdogProfiling, 'startAfter'>>;
   };
 }
 
@@ -52,8 +52,13 @@ export interface OpsConfigType {
 }
 
 const blockThresholdBounds = { min: '200ms', max: '60s' } as const;
-// Low enough for a profile to finish before a liveness probe restarts a blocked Kibana.
-const startAfterBounds = { min: '2s', max: '4m' } as const;
+/**
+ * Bounds of `profiling.startAfter` and of the per-phase `startAfter` feature flags, in
+ * milliseconds. The maximum is low enough for a profile to finish before a liveness probe restarts
+ * a blocked Kibana. The minimum leaves short blocks time to sample after the profiler's cold start.
+ * @internal
+ */
+export const START_AFTER_BOUNDS_MS = { min: 500, max: 240_000 } as const;
 // A longer capture makes a larger profile, which the worker holds in memory. A shorter one can
 // end before the profiler's ~1.5s cold start on Serverless, leaving it empty.
 const maxDurationBounds = { min: '2s', max: '10s' } as const;
@@ -71,12 +76,14 @@ const configSchema = schema.object({
     enabled: schema.boolean({ defaultValue: false }),
     // Minimum block length to detect in the `running` phase.
     blockThreshold: schema.duration({ defaultValue: '200ms', ...blockThresholdBounds }),
-    // CPU profiling settings for long blocks that begin after startup. A role-specific feature
-    // flag enables profiling.
+    // CPU profiling settings for long blocks. `startAfter` and `dir` apply to both phases; the
+    // others apply to the `running` phase and are the defaults for `startup.profiling`. A
+    // role-specific feature flag enables profiling.
     profiling: schema.object({
       // Start a profile when a block reaches this duration, or the block threshold if that's
-      // longer: a block is only detected once it reaches the block threshold.
-      startAfter: schema.duration({ defaultValue: '30s', ...startAfterBounds }),
+      // longer: a block is only detected once it reaches the block threshold. Applies to both
+      // phases; the per-phase `startAfter` feature flags override it.
+      startAfter: schema.duration({ defaultValue: '30s', ...START_AFTER_BOUNDS_MS }),
       // Maximum duration of one profile capture.
       maxDuration: schema.duration({ defaultValue: '10s', ...maxDurationBounds }),
       // Minimum wait after a capture before another can start.
@@ -92,7 +99,6 @@ const configSchema = schema.object({
       blockThreshold: schema.maybe(schema.duration(blockThresholdBounds)),
       // Profiling settings for startup blocks. Each unset value uses its setting above.
       profiling: schema.object({
-        startAfter: schema.maybe(schema.duration(startAfterBounds)),
         maxDuration: schema.maybe(schema.duration(maxDurationBounds)),
         cooldown: schema.maybe(schema.duration(cooldownBounds)),
       }),

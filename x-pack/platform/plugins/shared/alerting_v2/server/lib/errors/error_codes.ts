@@ -51,6 +51,8 @@ export const ALERTING_ERROR_CODES = {
    * compose with its `query`.
    */
   INVALID_RULE_QUERY_CONFIG: 'INVALID_RULE_QUERY_CONFIG',
+  /** A rule's `reason.template` is not a valid template. */
+  INVALID_REASON_TEMPLATE: 'INVALID_REASON_TEMPLATE',
   /**
    * A by-query bulk operation was submitted with `force: true` and the filter
    * matched more resources than a single request may process. Rejected before
@@ -208,6 +210,12 @@ export const ALERTING_ERROR_CODES = {
    * with status 503 before any route-specific work runs.
    */
   ALERTING_DISABLED: 'ALERTING_DISABLED',
+  /**
+   * An Elasticsearch resource the request needs (e.g. a data stream) is not
+   * initialized yet, typically while Kibana is starting. Emitted with status
+   * 503; the request can be retried.
+   */
+  ALERTING_NOT_READY: 'ALERTING_NOT_READY',
 
   // ──────────────────────────── Generic ──────────────────────
   /** Catch-all 5xx code when no domain-specific code applies. */
@@ -588,6 +596,13 @@ export const ALERTING_LOG_CODES = {
    * external source was written, since the external source client always writes it.
    */
   EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND: 'EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND',
+  /**
+   * The connector created for an external source could not be deleted after the
+   * external source failed to save. The request still returns its own error, so
+   * the connector is left behind. Operator should delete the connector named in
+   * `connector_id` from the connectors page.
+   */
+  EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED: 'EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED',
 
   // ─────────────────────────── Rule executor ─────────────────────────
   /**
@@ -789,6 +804,26 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * An alert deletion cleanup failed. Alerts deleted before the failure stay
+   * deleted; the rest remain until the next cleanup.
+   */
+  TASKS_ALERT_DELETION_FAILED: 'TASKS_ALERT_DELETION_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task behind an alert deletion cleanup
+   * could not be cancelled.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED: 'TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED',
+  /**
+   * A step of an alert deletion cleanup failed with a transient Elasticsearch
+   * error. The cleanup keeps its progress and resumes in a minute.
+   */
+  TASKS_ALERT_DELETION_STEP_FAILED: 'TASKS_ALERT_DELETION_STEP_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task of a page no longer exists, for example
+   * because its node restarted. The page's delete is started again.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND: 'TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */

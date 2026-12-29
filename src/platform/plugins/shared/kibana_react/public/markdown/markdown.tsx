@@ -10,6 +10,7 @@
 import classNames from 'classnames';
 import React, { useEffect } from 'react';
 import MarkdownIt from 'markdown-it';
+import type { MarkdownIt as MarkdownItInstance } from 'markdown-it';
 import { memoize } from 'lodash';
 import { getSecureRelForTarget, useEuiTheme } from '@elastic/eui';
 import { markdownStyles } from './markdownStyles';
@@ -25,7 +26,7 @@ import { markdownStyles } from './markdownStyles';
  */
 export const markdownFactory = memoize(
   (whiteListedRules: string[] = [], openLinksInNewTab: boolean = false) => {
-    let markdownIt: MarkdownIt;
+    let markdownIt: MarkdownItInstance;
 
     // It is imperative that the html config property be set to false, to mitigate XSS: the output of markdown-it is
     // fed directly to the DOM via React's dangerouslySetInnerHTML below.
@@ -36,6 +37,7 @@ export const markdownFactory = memoize(
     } else {
       markdownIt = new MarkdownIt({ html: false, linkify: true });
     }
+    markdownIt.linkify.set({ fuzzyLink: true, urlAuth: true });
 
     if (openLinksInNewTab) {
       // All links should open in new browser tab.
@@ -49,7 +51,10 @@ export const markdownFactory = memoize(
       markdownIt.renderer.rules.link_open = function (tokens, idx, options, env, self) {
         const href = tokens[idx].attrGet('href');
         const target = '_blank';
-        const rel = getSecureRelForTarget({ href: href === null ? undefined : href, target });
+        const rel = getSecureRelForTarget({
+          href: typeof href === 'string' ? href : undefined,
+          target,
+        });
 
         // https://www.jitbit.com/alexblog/256-targetblank---the-most-underestimated-vulnerability-ever/
         tokens[idx].attrPush(['target', target]);

@@ -6,8 +6,8 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import type { Logger } from '@kbn/logging';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { isRequestAbortedError } from '@kbn/agent-builder-common';
 import { resolveNightshiftModelForRequest, type InferenceDocument } from '@kbn/nightshift-ai';
 import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
 import { isInferenceProviderError } from '@kbn/inference-common';
@@ -20,6 +20,8 @@ import { formatInferenceProviderError } from '../../../utils/create_connector_ss
 import {
   MS_PER_DAY,
   buildTelemetry,
+  isFeatureIdentificationCanceled,
+  toFeatureIdentificationFailureCode,
   identifyInferredFeatures,
   identifyComputedFeatures,
   MAX_INFERENCE_DOCUMENTS_BYTES,
@@ -38,6 +40,8 @@ import { installFeatureIdentificationAgent } from '../../../../agent_builder/age
 import { getWorkflowExecutionIdFromRequest } from '../../../../lib/telemetry/ebt/workflow_execution_id';
 import { trackTelemetryBestEffort } from '../../../../lib/telemetry/track_telemetry_best_effort';
 import { createSignificantEventsAvailability } from '../../../../agent_builder/tools/significant_events_availability';
+import { getSourceWriteConflictReason } from '../../../../lib/errors/source_write_conflict_error';
+import { isIndexNotFoundError } from '../../../../lib/significant_events/latest_source_query';
 import {
   buildMetricsSourceQuery,
   getMetricsDatasets,
@@ -54,6 +58,30 @@ import { SIGNAL_TEMPLATES } from '../../../../lib/significant_events/metrics/sig
 
 const getSerializedByteLength = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+const formatIdentificationFailure = (
+  kind: 'Inferred' | 'Computed',
+  sourceId: string,
+  error: unknown
+): string =>
+  `${kind} feature identification failed for source [${sourceId}]: ${
+    error instanceof Error ? error.message : String(error)
+  }`;
+
+const logIdentificationFailure = (
+  logger: Logger,
+  kind: 'Inferred' | 'Computed',
+  sourceId: string,
+  error: unknown
+): void => {
+  const message = formatIdentificationFailure(kind, sourceId, error);
+  // A refused source write is the expected outcome of a concurrent write or a source edit.
+  if (getSourceWriteConflictReason(error)) {
+    logger.warn(message);
+    return;
+  }
+  logger.error(message);
+};
 
 const inferenceDocumentSchema: z.ZodType<InferenceDocument> = z
   .object({
@@ -274,6 +302,8 @@ const identifyInferredFeaturesRoute = createServerRoute({
       });
     }
 
+    const signal = getRequestAbortSignal(request);
+
     try {
       const result = await identifyInferredFeatures({
         esClient: scopedClusterClient.asCurrentUser,
@@ -282,7 +312,7 @@ const identifyInferredFeaturesRoute = createServerRoute({
         request,
         connectorId,
         logger: routeLogger,
-        signal: getRequestAbortSignal(request),
+        signal,
         sourceId: source.id,
         runId: resolvedRunId,
         documents,
@@ -318,16 +348,12 @@ const identifyInferredFeaturesRoute = createServerRoute({
 
       return { ...result, connectorId };
     } catch (error) {
-      const canceled = isRequestAbortedError(error);
+      const canceled = isFeatureIdentificationCanceled(error, signal);
 
       if (canceled) {
         routeLogger.debug(`Inferred feature identification canceled for source [${sourceId}]`);
       } else {
-        routeLogger.error(
-          `Inferred feature identification failed for source [${sourceId}]: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
+        logIdentificationFailure(routeLogger, 'Inferred', sourceId, error);
       }
 
       trackTelemetryBestEffort({
@@ -349,7 +375,9 @@ const identifyInferredFeaturesRoute = createServerRoute({
                 has_filtered_documents: hasFilteredDocuments,
               },
               Date.now() - now,
-              { state: canceled ? 'canceled' : 'failure' }
+              canceled
+                ? { state: 'canceled' }
+                : { state: 'failure', errorCode: toFeatureIdentificationFailureCode(error) }
             ),
             request
           ),
@@ -432,11 +460,13 @@ const identifyComputedFeaturesRoute = createServerRoute({
         errors,
       };
     } catch (error) {
-      routeLogger.error(
-        `Computed feature identification failed for source [${sourceId}]: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
+      // The data behind the source was removed or is not there yet: there is nothing to compute,
+      // and a thrown error would be logged as a 500 and retried by the workflow.
+      if (isIndexNotFoundError(error)) {
+        routeLogger.warn(formatIdentificationFailure('Computed', sourceId, error));
+        return { computedFeatures: [], computedFeaturesCount: 0, errors: [] };
+      }
+      logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
       throw error;
     }
   },

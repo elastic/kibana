@@ -23,13 +23,19 @@ const renderAxisTicksSettings = (propsOverrides?: Partial<TitleSettingsProps>) =
   );
 
   return {
-    getAxisTitleSelect: () => screen.getByLabelText('Label'),
-    getAxisTitleInput: () => screen.getByLabelText('Axis title'),
+    getAxisTitleSelect: () => screen.getByRole('combobox', { name: 'Axis title' }),
+    getAxisTitleInput: () => screen.getByRole('textbox', { name: 'Axis title' }),
     ...rtlRender,
   };
 };
 
 describe('Axes Title settings', () => {
+  it('should include the visible label in the accessible name of the mode select', () => {
+    const { getAxisTitleSelect, getAxisTitleInput } = renderAxisTicksSettings();
+    expect(getAxisTitleSelect()).toHaveAccessibleName('Axis title');
+    expect(getAxisTitleInput()).toHaveAccessibleName('Axis title');
+  });
+
   it('should show the axes title on the corresponding input text', () => {
     const { getAxisTitleInput } = renderAxisTicksSettings();
     expect(getAxisTitleInput()).toHaveValue('My custom X axis title');

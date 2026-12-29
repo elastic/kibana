@@ -10,6 +10,7 @@ import {
   elasticsearchServiceMock,
   httpServerMock,
   savedObjectsServiceMock,
+  securityServiceMock,
   uiSettingsServiceMock,
 } from '@kbn/core/server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
@@ -109,6 +110,7 @@ describe('ToolsService', () => {
         uiSettings: uiSettingsServiceMock.createStartContract(),
         savedObjects: savedObjectsServiceMock.createStartContract(),
         actions: actionsMock.createStart(),
+        security: securityServiceMock.createStart(),
         securityPlugin: undefined,
         getPrincipalKey: () => undefined,
       });

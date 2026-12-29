@@ -91,11 +91,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.securitySolution.enableExperimental=${JSON.stringify(['endpointRbacEnabled'])}`,
         `--xpack.fleet.experimentalFeatures=${JSON.stringify({
           enablePackageRollback: true,
-          enableAgentPrivilegeLevelChange: true,
-          enableAgentRollback: true,
-          enableFleetPolicyRevisionsCleanupTask: false,
-          enableSloTemplates: true,
-          enableVersionSpecificPolicies: true,
           enableOpAMP: true,
           installIntegrationsKnowledge: false,
           // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;
@@ -126,6 +121,7 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.task_manager.unsafe.exclude_task_types=${JSON.stringify([
           'fleet:agent-status-change-task',
           'fleet:version-specific-policy-assignment-task',
+          'fleet:policy-revisions-cleanup-task',
         ])} `,
       ],
     },

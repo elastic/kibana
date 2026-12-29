@@ -6,10 +6,20 @@
  */
 
 import { monaco } from '@kbn/monaco';
+import type { SecretMetadata } from '@kbn/secrets';
 import { KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX } from '@kbn/workflows';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
+import {
+  getUnavailableConnectorActionBadgeHtml,
+  getUnavailableConnectorActionMessage,
+  UNAVAILABLE_CONNECTOR_ACTION_LABEL,
+} from './connector_action_availability';
 import { buildAutocompleteContext } from './context/build_autocomplete_context';
 import { getAllYamlProviders } from './intercept_monaco_yaml_provider';
+import {
+  isCursorDirectlyUnderSettings,
+  markDeprecatedSettingsKey,
+} from './mark_deprecated_settings_key';
 import { getSuggestions, isInsideLoopBody } from './suggestions/get_suggestions';
 import type { GetStepPropertyHandler } from './suggestions/step_property/get_step_property_suggestions';
 import { isInWorkflowOutputWithBlock } from './suggestions/workflow/get_workflow_outputs_suggestions';
@@ -17,6 +27,16 @@ import type { WorkflowEsqlCompletionServices } from './suggestions/workflow_esql
 import type { WorkflowKqlCompletionServices } from './suggestions/workflow_kql_completion_services';
 import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
 import type { WorkflowDetailState } from '../../../../entities/workflows/store';
+import { resolveFocusForLine } from '../../../../entities/workflows/store/workflow_detail/utils/trigger_finder';
+import { getUnavailableConnectorAction } from '../../../../shared/lib/action_type_utils';
+import {
+  isStepFragmentModel,
+  resolveStepFragmentTarget,
+} from '../step_fragment/step_fragment_models';
+import {
+  toFragmentSuggestion,
+  toVirtualPosition,
+} from '../step_fragment/step_fragment_virtual_yaml';
 
 // Unique identifier for the workflow completion provider
 export const WORKFLOW_COMPLETION_PROVIDER_ID = 'workflows-yaml-completion-provider';
@@ -112,26 +132,57 @@ function getDeduplicationKey(suggestion: monaco.languages.CompletionItem): strin
   return typeof suggestion.label === 'string' ? suggestion.label : suggestion.label.label;
 }
 
+function markConnectorActionUnavailable(
+  suggestion: monaco.languages.CompletionItem,
+  connectorName: string
+): monaco.languages.CompletionItem {
+  const unavailableMessage = getUnavailableConnectorActionMessage(connectorName);
+  const documentationNotice = `${getUnavailableConnectorActionBadgeHtml()}\n\n${unavailableMessage}`;
+  const existingDocumentation =
+    typeof suggestion.documentation === 'string'
+      ? suggestion.documentation
+      : suggestion.documentation?.value;
+  const documentation = {
+    ...(typeof suggestion.documentation === 'object' ? suggestion.documentation : {}),
+    supportHtml: true,
+    value: existingDocumentation
+      ? `${documentationNotice}\n\n${existingDocumentation}`
+      : documentationNotice,
+  };
+
+  return {
+    ...suggestion,
+    label:
+      typeof suggestion.label === 'string'
+        ? { label: suggestion.label, description: UNAVAILABLE_CONNECTOR_ACTION_LABEL }
+        : { ...suggestion.label, description: UNAVAILABLE_CONNECTOR_ACTION_LABEL },
+    documentation,
+    sortText: `zzzz-${suggestion.sortText ?? getDeduplicationKey(suggestion)}`,
+    preselect: false,
+  };
+}
+
 /**
  * Deprecated step types and steps that aren't `open` (`internal`, `managed_only`)
  * still validate, but users shouldn't be nudged toward them, so they are never suggested.
  */
-function isSuggestableKey(key: string): boolean {
-  return !isDeprecatedStepType(key) && getStepExposure(key) === 'open';
+function isSuggestableStepType(stepType: string): boolean {
+  return !isDeprecatedStepType(stepType) && getStepExposure(stepType) === 'open';
 }
 
 /**
  * Add suggestions to a deduplicated map, preferring suggestions with snippets over plain text.
- * Filters out deprecated, internal and managed-only step types so they don't appear in autocomplete.
+ * In a `type` field, filters out deprecated, internal and managed-only step types so they don't appear in autocomplete.
  */
 function mapSuggestions(
   map: Map<string, monaco.languages.CompletionItem>,
-  suggestions: monaco.languages.CompletionItem[]
+  suggestions: monaco.languages.CompletionItem[],
+  isTypeField: boolean
 ): void {
   for (const suggestion of suggestions) {
     const key = getDeduplicationKey(suggestion);
 
-    if (isSuggestableKey(key)) {
+    if (!isTypeField || isSuggestableStepType(key)) {
       const existing = map.get(key);
 
       if (existing) {
@@ -153,13 +204,68 @@ export function getCompletionItemProvider(
   getState: () => WorkflowDetailState,
   getKqlServices?: () => WorkflowKqlCompletionServices,
   getPropertyHandler?: GetStepPropertyHandler,
-  getEsqlServices?: () => WorkflowEsqlCompletionServices
+  getEsqlServices?: () => WorkflowEsqlCompletionServices,
+  /** The secrets of the space, undefined while secrets are disabled or not loaded. */
+  getSecrets?: () => readonly SecretMetadata[] | undefined
 ): monaco.languages.CompletionItemProvider {
+  /**
+   * Step-fragment editors (the graph panel's YAML tab) show one de-indented step. Autocomplete
+   * runs the same pipeline, against a hidden shadow model holding the full workflow YAML with the
+   * live fragment spliced back into the step's position (see `attachStepFragmentYamlSupport`), so
+   * suggestions see the whole document. Positions and ranges are mapped to and from that virtual
+   * document, and `focusedStepId` is recomputed because the fragment's cursor line does not match
+   * the main editor's cursor.
+   */
+  const provideForStepFragment = async (
+    model: monaco.editor.ITextModel,
+    position: monaco.Position,
+    completionContext: monaco.languages.CompletionContext,
+    token: monaco.CancellationToken
+  ): Promise<monaco.languages.CompletionList> => {
+    const noSuggestions: monaco.languages.CompletionList = { suggestions: [], incomplete: false };
+    const target = resolveStepFragmentTarget(model);
+    if (!target) return noSuggestions;
+
+    const virtualPosition = toVirtualPosition(position, target.virtual);
+    const lookup = target.computed.workflowLookup;
+    const focus = lookup
+      ? resolveFocusForLine(virtualPosition.lineNumber, lookup)
+      : { focusedStepId: undefined, focusedTriggerId: undefined };
+
+    const shadowProvider = getCompletionItemProvider(
+      registry,
+      () => ({ ...getState(), computed: target.computed, ...focus }),
+      getKqlServices,
+      getPropertyHandler,
+      getEsqlServices,
+      getSecrets
+    );
+    const result = await shadowProvider.provideCompletionItems(
+      target.model,
+      new monaco.Position(virtualPosition.lineNumber, virtualPosition.column),
+      completionContext,
+      token
+    );
+    if (!result) return noSuggestions;
+
+    return {
+      ...result,
+      // A command (e.g. "create connector") would act on virtual-document coordinates in the
+      // *main* editor, so drop it rather than mis-apply it.
+      suggestions: result.suggestions
+        .filter((suggestion) => !suggestion.command)
+        .map((suggestion) => toFragmentSuggestion(suggestion, target.virtual)),
+    };
+  };
+
   const provider: monaco.languages.CompletionItemProvider & { __providerId?: string } = {
     // Unique identifier to distinguish our provider from others
     __providerId: WORKFLOW_COMPLETION_PROVIDER_ID,
     triggerCharacters: [...WORKFLOW_TRIGGER_CHARACTERS],
-    provideCompletionItems: async (model, position, completionContext) => {
+    provideCompletionItems: async (model, position, completionContext, token) => {
+      if (isStepFragmentModel(model)) {
+        return provideForStepFragment(model, position, completionContext, token);
+      }
       const editorState = getState();
       const autocompleteContext = buildAutocompleteContext({
         registry,
@@ -167,6 +273,7 @@ export function getCompletionItemProvider(
         model,
         position,
         completionContext,
+        secrets: getSecrets?.(),
       });
       if (!autocompleteContext) {
         return {
@@ -200,6 +307,8 @@ export function getCompletionItemProvider(
         autocompleteContext.isInEsqlQueryField;
 
       const matchType = autocompleteContext.lineParseResult?.matchType ?? '';
+      // Elsewhere, a variable or a property can have the name of a deprecated step type.
+      const isTypeField = matchType === 'type';
       const isInTemplateExpression =
         TEMPLATE_EXPRESSION_MATCH_TYPES.has(matchType) ||
         (matchType === 'liquid-block-keyword' && autocompleteContext.isInLiquidBlock);
@@ -208,6 +317,7 @@ export function getCompletionItemProvider(
 
       if (!shouldUseExclusiveSuggestions && !isInTemplateExpression) {
         const allYamlProviders = getAllYamlProviders();
+        const isUnderSettings = isCursorDirectlyUnderSettings(model, position);
 
         for (const yamlProvider of allYamlProviders) {
           if (yamlProvider.provideCompletionItems) {
@@ -222,7 +332,12 @@ export function getCompletionItemProvider(
                 // Deduplicate across YAML providers only (snippet beats plain)
                 mapSuggestions(
                   deduplicatedMap,
-                  (result.suggestions || []).map(quoteKibanaBuiltinRefSuggestion)
+                  (result.suggestions || [])
+                    .map(quoteKibanaBuiltinRefSuggestion)
+                    .map((suggestion) =>
+                      isUnderSettings ? markDeprecatedSettingsKey(suggestion) : suggestion
+                    ),
+                  isTypeField
                 );
                 if (result.incomplete) {
                   isIncomplete = true;
@@ -248,12 +363,29 @@ export function getCompletionItemProvider(
       // Workflow suggestions always win over YAML duplicates.
       for (const suggestion of workflowSuggestions) {
         const key = getDeduplicationKey(suggestion);
-        if (isSuggestableKey(key)) {
+        if (!isTypeField || isSuggestableStepType(key)) {
           deduplicatedMap.set(key, suggestion);
         }
       }
 
       let suggestions = Array.from(deduplicatedMap.values());
+
+      const { path, yamlDocument, dynamicConnectorTypes } = autocompleteContext;
+      if (isTypeField && path && yamlDocument && dynamicConnectorTypes) {
+        const connectorId = yamlDocument.getIn([...path.slice(0, -1), 'connector-id']);
+        if (typeof connectorId === 'string') {
+          suggestions = suggestions.map((suggestion) => {
+            const unavailable = getUnavailableConnectorAction(
+              dynamicConnectorTypes,
+              connectorId,
+              getDeduplicationKey(suggestion)
+            );
+            return unavailable
+              ? markConnectorActionUnavailable(suggestion, unavailable.connectorName)
+              : suggestion;
+          });
+        }
+      }
 
       if (!isInsideLoopBody(autocompleteContext)) {
         suggestions = suggestions.filter((s) => {

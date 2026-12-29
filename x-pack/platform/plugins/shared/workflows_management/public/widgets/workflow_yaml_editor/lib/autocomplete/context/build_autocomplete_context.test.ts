@@ -14,6 +14,7 @@ import type { BuildAutocompleteContextParams } from './build_autocomplete_contex
 import { buildAutocompleteContext } from './build_autocomplete_context';
 import { createMockWorkflowContextRegistry } from '../../../../../../common/lib/create_workflow_context_registry.mock';
 import { createFakeMonacoModel } from '../../../../../../common/mocks/monaco_model';
+import { createSecretMetadataMock } from '../../../../../entities/secrets/model/secret_metadata.mock';
 import type { WorkflowDetailState } from '../../../../../entities/workflows/store/workflow_detail/types';
 import { performComputation } from '../../../../../entities/workflows/store/workflow_detail/utils/computation';
 import { findStepByLine } from '../../../../../entities/workflows/store/workflow_detail/utils/step_finder';
@@ -322,5 +323,27 @@ steps: []
       expect(result?.isInEsqlQueryField).toBe(false);
       expect(result?.esqlRegion).toBeNull();
     });
+  });
+
+  it('adds the secrets in the inputs of an http step, before the editor has parsed the text just typed', () => {
+    const params = getFakeAutocompleteContextParams(`steps:
+  - name: call
+    type: http
+    with:
+      url: "{{ |<-"
+`);
+    const staleEditorState = {
+      ...params.editorState,
+      computed: performComputation('steps:\n  - name: call\n    type: http\n'),
+    };
+
+    const result = buildAutocompleteContext({
+      ...params,
+      editorState: staleEditorState,
+      secrets: [createSecretMetadataMock('token')],
+    });
+
+    const { secrets } = (result?.contextSchema as z.ZodObject).shape;
+    expect(Object.keys((secrets as z.ZodObject).shape)).toEqual(['token']);
   });
 });

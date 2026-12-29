@@ -17,23 +17,23 @@ import { useKibana } from './use_kibana';
 interface KiMutationScope {
   aiIndexId: string;
   kiId: string;
-  index: string;
 }
 
+/** Invalidates every cached KI of the AI Index: their references show the status of other KIs. */
 const invalidateKiQueries = (
   queryClient: ReturnType<typeof useQueryClient>,
-  { aiIndexId, kiId, index }: KiMutationScope
+  aiIndexId: string
 ): Promise<unknown[]> =>
   Promise.all([
     queryClient.invalidateQueries({
       queryKey: ['context_engine', 'ai_index', aiIndexId, 'list_ki'],
     }),
     queryClient.invalidateQueries({
-      queryKey: ['context_engine', 'ai_index', aiIndexId, 'ki', index, kiId],
+      queryKey: ['context_engine', 'ai_index', aiIndexId, 'ki'],
     }),
   ]);
 
-export const useUpdateKi = ({ aiIndexId, kiId, index }: KiMutationScope) => {
+export const useUpdateKi = ({ aiIndexId, kiId }: KiMutationScope) => {
   const {
     services: { http },
   } = useKibana();
@@ -41,14 +41,14 @@ export const useUpdateKi = ({ aiIndexId, kiId, index }: KiMutationScope) => {
 
   return useMutation<UpdateKiResponse, Error, { content: string }>({
     mutationFn: async ({ content }) => {
-      const response = await updateKi(http, { aiIndexId, kiId, index, content });
-      await invalidateKiQueries(queryClient, { aiIndexId, kiId, index });
+      const response = await updateKi(http, { aiIndexId, kiId, content });
+      await invalidateKiQueries(queryClient, aiIndexId);
       return response;
     },
   });
 };
 
-export const useDeleteKi = ({ aiIndexId, kiId, index }: KiMutationScope) => {
+export const useDeleteKi = ({ aiIndexId, kiId }: KiMutationScope) => {
   const {
     services: { http },
   } = useKibana();
@@ -56,14 +56,14 @@ export const useDeleteKi = ({ aiIndexId, kiId, index }: KiMutationScope) => {
 
   return useMutation<DeleteKiResponse, Error, void>({
     mutationFn: async () => {
-      const response = await deleteKi(http, { aiIndexId, kiId, index });
-      await invalidateKiQueries(queryClient, { aiIndexId, kiId, index });
+      const response = await deleteKi(http, { aiIndexId, kiId });
+      await invalidateKiQueries(queryClient, aiIndexId);
       return response;
     },
   });
 };
 
-export const useRestoreKi = ({ aiIndexId, kiId, index }: KiMutationScope) => {
+export const useRestoreKi = ({ aiIndexId, kiId }: KiMutationScope) => {
   const {
     services: { http },
   } = useKibana();
@@ -71,8 +71,8 @@ export const useRestoreKi = ({ aiIndexId, kiId, index }: KiMutationScope) => {
 
   return useMutation<RestoreKiResponse, Error, void>({
     mutationFn: async () => {
-      const response = await restoreKi(http, { aiIndexId, kiId, index });
-      await invalidateKiQueries(queryClient, { aiIndexId, kiId, index });
+      const response = await restoreKi(http, { aiIndexId, kiId });
+      await invalidateKiQueries(queryClient, aiIndexId);
       return response;
     },
   });

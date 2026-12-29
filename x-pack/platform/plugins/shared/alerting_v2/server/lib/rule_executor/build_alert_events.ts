@@ -46,6 +46,20 @@ export const resolveAlertEventType = (rule: Pick<RuleResponse, 'kind'>): AlertEv
  */
 export const RULE_EXECUTION_SOURCE = 'internal';
 
+/**
+ * Copies rule `metadata.routing_tags` onto an alert event as `routing.tags`.
+ * Signal events, and alert rules with no tags, omit the field.
+ */
+const ruleEventRouting = (
+  type: AlertEventType,
+  routingTags: readonly string[] | undefined
+): Pick<AlertEventDocument, 'routing'> => {
+  if (type !== alertEventType.alert || routingTags == null || routingTags.length === 0) {
+    return {};
+  }
+  return { routing: { tags: [...routingTags] } };
+};
+
 const SEVERITY_COLUMN = 'severity';
 const SUPPORTED_SEVERITIES = new Set<AlertEventSeverity>(
   Object.values(alertEventSeverity) as AlertEventSeverity[]
@@ -128,6 +142,8 @@ export interface BuildAlertEventsBaseOpts {
   scheduledTimestamp: string;
   maxGroupsPerExecution: number;
   activeGroupHashes?: ReadonlySet<string>;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 export interface AlertEventsBatchBuilder {
@@ -144,6 +160,7 @@ export function createAlertEventsBatchBuilder({
   scheduledTimestamp,
   maxGroupsPerExecution,
   activeGroupHashes = new Set<string>(),
+  routingTags,
 }: BuildAlertEventsBaseOpts): AlertEventsBatchBuilder {
   const source = RULE_EXECUTION_SOURCE;
   const groupingFields = ruleAttributes.grouping?.fields ?? [];
@@ -186,6 +203,7 @@ export function createAlertEventsBatchBuilder({
         type,
         space_id: spaceId,
         severity: extractSeverity(rowDoc),
+        ...ruleEventRouting(type, routingTags),
       });
 
       alertEventsBatch.push(doc);
@@ -211,6 +229,8 @@ export interface BuildRecoveryAlertEventsOpts {
   scheduledTimestamp: string;
   type: AlertEventType;
   dataPresentGroupHashes?: ReadonlySet<string>;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 /**
@@ -228,6 +248,7 @@ export function buildRecoveryAlertEvents({
   scheduledTimestamp,
   type,
   dataPresentGroupHashes,
+  routingTags,
 }: BuildRecoveryAlertEventsOpts): AlertEventDocument[] {
   return activeGroupHashes
     .filter(
@@ -245,6 +266,7 @@ export function buildRecoveryAlertEvents({
         source: RULE_EXECUTION_SOURCE,
         type,
         space_id: spaceId,
+        ...ruleEventRouting(type, routingTags),
       })
     );
 }
@@ -256,6 +278,8 @@ export interface BuildContinuedBreachAlertEventsOpts {
   groupHashes: string[];
   scheduledTimestamp: string;
   type: AlertEventType;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 /**
@@ -271,6 +295,7 @@ export function buildContinuedBreachAlertEvents({
   groupHashes,
   scheduledTimestamp,
   type,
+  routingTags,
 }: BuildContinuedBreachAlertEventsOpts): AlertEventDocument[] {
   return groupHashes.map((groupHash) => ({
     scheduled_timestamp: scheduledTimestamp,
@@ -281,6 +306,7 @@ export function buildContinuedBreachAlertEvents({
     source: RULE_EXECUTION_SOURCE,
     type,
     space_id: spaceId,
+    ...ruleEventRouting(type, routingTags),
   }));
 }
 
@@ -291,6 +317,8 @@ export interface BuildNoDataAlertEventsOpts {
   groupHashes: string[];
   scheduledTimestamp: string;
   type: AlertEventType;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 /**
@@ -305,6 +333,7 @@ export function buildNoDataAlertEvents({
   groupHashes,
   scheduledTimestamp,
   type,
+  routingTags,
 }: BuildNoDataAlertEventsOpts): AlertEventDocument[] {
   return groupHashes.map((groupHash) => ({
     scheduled_timestamp: scheduledTimestamp,
@@ -315,6 +344,7 @@ export function buildNoDataAlertEvents({
     source: RULE_EXECUTION_SOURCE,
     type,
     space_id: spaceId,
+    ...ruleEventRouting(type, routingTags),
   }));
 }
 
@@ -328,6 +358,8 @@ export interface BuildQueryRecoveryAlertEventsOpts {
   rows: Array<Record<string, unknown>>;
   scheduledTimestamp: string;
   type: AlertEventType;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 /**
  * Creates `recovered` alert events by running a custom recovery query.
@@ -348,6 +380,7 @@ export function buildQueryRecoveryAlertEvents({
   rows,
   scheduledTimestamp,
   type,
+  routingTags,
 }: BuildQueryRecoveryAlertEventsOpts): AlertEventDocument[] {
   if (rows.length === 0) {
     return [];
@@ -385,6 +418,7 @@ export function buildQueryRecoveryAlertEvents({
       source: RULE_EXECUTION_SOURCE,
       type,
       space_id: spaceId,
+      ...ruleEventRouting(type, routingTags),
     })
   );
 }

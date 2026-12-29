@@ -66,6 +66,8 @@ interface Crash {
   message?: string;
   stacktrace?: string;
   source?: string;
+  /** `elastic.error.kind`, which picks a freeze's frame rules. */
+  errorKind?: string;
   storedFingerprint?: string;
   /** Unset for a crash whose resource has no device model. */
   deviceModel?: string;
@@ -80,7 +82,7 @@ const android = {
 
 /** The release and OS the delayed iOS crash happened on, before the updates that sent it. */
 export const IOS_CRASHED_RELEASE = '8.4.0';
-export const IOS_CRASHED_OS_VERSION = '17.5';
+export const IOS_CRASHED_OS_VERSION = '16.7.8';
 /** The environment of the iOS crash sent after the range. */
 export const IOS_LATE_CRASH_ENVIRONMENT = 'production';
 
@@ -174,7 +176,7 @@ const CRASHES: Crash[] = [
       )
       .replace(
         `OS Version:      iPhone OS ${ios.osVersion} (21G93)`,
-        `OS Version:      iPhone OS ${IOS_CRASHED_OS_VERSION} (21F79)`
+        `OS Version:      iPhone OS ${IOS_CRASHED_OS_VERSION} (20H343)`
       ),
   },
   {
@@ -505,6 +507,7 @@ const documents = [
         ...(crash.message ? { 'exception.message': crash.message } : {}),
         ...(crash.stacktrace ? { 'exception.stacktrace': crash.stacktrace } : {}),
         ...(crash.source ? { 'elastic.exception.source': crash.source } : {}),
+        ...(crash.errorKind ? { 'elastic.error.kind': crash.errorKind } : {}),
         ...(crash.storedFingerprint
           ? { 'elastic.error.grouping_key': crash.storedFingerprint }
           : {}),

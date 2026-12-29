@@ -56,9 +56,10 @@ export const getCrossOriginUnsafeHeaderNames = (
   headers: Record<string, unknown>,
   secretHeaderNames: readonly string[] = []
 ): string[] => {
-  const secretNames = new Set(secretHeaderNames.map((name) => name.toLowerCase()));
+  // Axios trims header names before sending, and a connector may store them untrimmed.
+  const secretNames = new Set(secretHeaderNames.map((name) => name.trim().toLowerCase()));
   return Object.keys(headers).filter((name) => {
-    const lowerName = name.toLowerCase();
+    const lowerName = name.trim().toLowerCase();
     return secretNames.has(lowerName) || !CROSS_ORIGIN_SAFE_HEADERS.has(lowerName);
   });
 };

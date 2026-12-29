@@ -55,6 +55,40 @@ describe('<IconButtonGroup />', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Tooltip');
   });
 
+  it('does not describe the button by a tooltip that repeats its label', async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <IconButtonGroup
+        legend="Legend"
+        buttons={[{ label: 'Text', onClick: jest.fn(), iconType: 'text', toolTipContent: 'Text' }]}
+      />
+    );
+
+    const button = screen.getByRole('button', { name: 'Text' });
+    await user.hover(button);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Text');
+    expect(button).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('describes the button by a tooltip with different content', async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <IconButtonGroup
+        legend="Legend"
+        buttons={[
+          { label: 'Text', onClick: jest.fn(), iconType: 'text', toolTipContent: 'Disabled' },
+        ]}
+      />
+    );
+
+    const button = screen.getByRole('button', { name: 'Text' });
+    await user.hover(button);
+
+    await screen.findByRole('tooltip');
+    expect(button).toHaveAttribute('aria-describedby');
+  });
+
   it('forwards EBT click attributes to the button', () => {
     renderWithI18n(
       <IconButtonGroup

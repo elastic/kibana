@@ -111,7 +111,7 @@ export class ExternalSourceSavedObjectService implements ExternalSourceSavedObje
     sortField = DEFAULT_SORT_FIELD,
     sortOrder = 'asc',
     connectorId,
-    type,
+    types,
   }: FindExternalSourceSavedObjectsParams): Promise<FindExternalSourceSavedObjectsResult> {
     const result = await this.client.find<ExternalSourceSavedObjectAttributes>({
       type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
@@ -129,11 +129,15 @@ export class ExternalSourceSavedObjectService implements ExternalSourceSavedObje
         ? { search, searchFields: SEARCH_FIELDS, defaultSearchOperator: 'AND' as const }
         : {}),
       ...(connectorId ? { hasReference: { type: ACTION_SAVED_OBJECT_TYPE, id: connectorId } } : {}),
-      ...(type
+      ...(types?.length
         ? {
-            filter: nodeBuilder.is(
-              `${EXTERNAL_SOURCE_SAVED_OBJECT_TYPE}.attributes.type`,
-              nodeTypes.literal.buildNode(type, true)
+            filter: nodeBuilder.or(
+              types.map((type) =>
+                nodeBuilder.is(
+                  `${EXTERNAL_SOURCE_SAVED_OBJECT_TYPE}.attributes.type`,
+                  nodeTypes.literal.buildNode(type, true)
+                )
+              )
             ),
           }
         : {}),

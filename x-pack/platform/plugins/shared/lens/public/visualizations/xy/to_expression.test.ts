@@ -25,7 +25,7 @@ import { coreMock, themeServiceMock } from '@kbn/core/public/mocks';
 import { DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import { LegendSize } from '@kbn/chart-expressions-common';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
 

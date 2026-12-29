@@ -11,8 +11,8 @@ import type { SerializableRecord } from '@kbn/utility-types';
 import { flow } from 'lodash';
 
 import type { Filter, TimeRange } from '@kbn/es-query';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/common';
-import type { LocatorDefinition, LocatorPublic } from '@kbn/share-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-common';
+import type { LocatorDefinition } from '@kbn/share-plugin/public';
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
 
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
@@ -39,8 +39,6 @@ export const cleanEmptyKeys = (stateObj: Record<string, unknown>) => {
   });
   return stateObj;
 };
-
-export type DashboardAppLocator = LocatorPublic<DashboardLocatorParams>;
 
 export interface DashboardAppLocatorDependencies {
   useHashedUrl: boolean;

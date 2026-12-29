@@ -38,15 +38,6 @@ export const titleComparators: StateComparators<SerializedTitles> = {
   hide_border: (a, b) => Boolean(a) === Boolean(b),
 };
 
-export const stateHasTitles = (state: unknown): state is SerializedTitles => {
-  return (
-    (state as SerializedTitles)?.title !== undefined ||
-    (state as SerializedTitles)?.description !== undefined ||
-    (state as SerializedTitles)?.hide_title !== undefined ||
-    (state as SerializedTitles)?.hide_border !== undefined
-  );
-};
-
 export interface TitlesApi
   extends PublishesWritableTitle, PublishesWritableDescription, PublishesWritableHideBorder {}
 

@@ -23,6 +23,10 @@ export type Phase = 'starting' | 'running';
 export type AdmissionOutcome = 'admitted' | 'same_frame' | 'hour_limit';
 
 export interface WatchdogProfilingData {
+  /**
+   * Initial `startAfter` per phase. The main thread writes the current values to shared slots, and
+   * the worker reads those slots, so changes apply without a restart.
+   */
   startAfterMs: Readonly<Record<Phase, number>>;
   maxDurationMs: Readonly<Record<Phase, number>>;
   cooldownMs: Readonly<Record<Phase, number>>;
@@ -49,6 +53,10 @@ export interface BlockLogMeta extends LogMeta {
       phase: Phase;
       /** True when the block was still ongoing at log time; `blockedMs` is its length so far. */
       ongoing: boolean;
+      /** What was running during the block, when its execution context was sampled. */
+      contexts?: BlockContexts;
+      /** How that sampling went, once a sample was requested. */
+      contextSampling?: BlockContextSampling;
     };
   };
 }
@@ -100,4 +108,52 @@ export interface ProfileLogMeta extends LogMeta {
       };
     };
   };
+}
+
+/**
+ * The execution context of code found running during a block: the `type`, `name` and `id` of a
+ * `KibanaExecutionContext`. The contexts nested in it are left out.
+ */
+export interface BlockExecutionContext {
+  readonly type?: string;
+  readonly name?: string;
+  readonly id?: string;
+}
+
+/** How often an execution context was found running during a block. */
+export interface BlockContextSamples {
+  readonly context: BlockExecutionContext;
+  /** Number of samples that found this context running. */
+  readonly samples: number;
+}
+
+/** What the main thread was running during a block, from samples taken while it lasted. */
+export interface BlockContexts {
+  /** Number of samples taken during the block. */
+  readonly samples: number;
+  /** Samples that found code running outside any execution context. */
+  readonly withoutContext: number;
+  /** The execution contexts found running, most samples first. Only the most sampled are kept. */
+  readonly top: readonly BlockContextSamples[];
+}
+
+/** How sampling a block's execution context went, for the block's log line. */
+export interface BlockContextSampling {
+  /**
+   * Samples requested. More of these than `answered` means some weren't answered while the block
+   * lasted, as when the main thread is inside one long native call.
+   */
+  requested: number;
+  /** Samples answered while the block was still ongoing. */
+  answered: number;
+  /**
+   * Time from requesting each of the `answered` samples until its answer, summed, in milliseconds.
+   * A sample waits for the main thread to reach a point where V8 can interrupt it, then runs the
+   * reader there; a block's first sample also opens the inspector session.
+   */
+  answerMs: number;
+  /** Largest such time for a single sample, in milliseconds. */
+  maxAnswerMs: number;
+  /** True when sampling the block failed; such a block isn't sampled further. */
+  failed: boolean;
 }

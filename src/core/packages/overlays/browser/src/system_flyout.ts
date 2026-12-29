@@ -9,7 +9,7 @@
 
 import type { OverlayRef } from '@kbn/core-mount-utils-browser';
 import type { EuiFlyoutProps } from '@elastic/eui';
-import type { FlyoutTemplateProps } from '@kbn/flyout-template';
+import type { FlyoutTemplateProps, FlyoutTemplateRef } from '@kbn/flyout-template';
 import type { OverlayFlyoutOpenOptions } from './flyout';
 
 /**
@@ -51,6 +51,11 @@ export type OverlaySystemFlyoutOpenOptions = Omit<
    * pixel width, so a reset can return to the default.
    */
   defaultSize?: EuiFlyoutProps['size'];
+  /**
+   * Mount the flyout with React 18 `createRoot` instead of legacy `ReactDOM.render`.
+   * @default false
+   */
+  concurrentRoot?: boolean;
 };
 
 /**
@@ -106,6 +111,9 @@ export interface OverlaySystemFlyoutStart {
  * the returned {@link OverlayRef} is closed. The dismiss handler passed into
  * the content component is supplied by the opener.
  *
+ * `ref` is declared here as an option, because the content component cannot reach the
+ * flyout's element: the flyout is rendered around it.
+ *
  * @public
  */
 export type OverlayFlyoutTemplateOpenOptions = Omit<FlyoutTemplateProps, 'children' | 'onClose'> & {
@@ -113,6 +121,22 @@ export type OverlayFlyoutTemplateOpenOptions = Omit<FlyoutTemplateProps, 'childr
    * Called when the flyout is dismissed, just before the returned {@link OverlayRef} is closed.
    */
   onClose?: () => void;
+  /**
+   * A React ref that receives the flyout's DOM element, for example to move focus into a push
+   * flyout when it opens. It is set once the flyout mounts, which is after `open` returns.
+   *
+   * This is separate from the {@link OverlayRef} that `open` returns: that one controls the
+   * flyout's lifecycle (`close()`, `onClose`) and gives no access to the element.
+   *
+   * EUI can call a callback ref again whenever the flyout re-renders, so a callback ref has to
+   * be idempotent.
+   */
+  ref?: FlyoutTemplateRef;
+  /**
+   * Mount the flyout with React 18 `createRoot` instead of legacy `ReactDOM.render`.
+   * @default false
+   */
+  concurrentRoot?: boolean;
 };
 
 /**
@@ -157,7 +181,9 @@ export interface OverlayFlyoutTemplateStart {
    *
    * @param options {@link OverlayFlyoutTemplateOpenOptions} - the template's props
    * @param content {@link OverlayFlyoutTemplateContent} - the component rendering the template
-   * @return {@link OverlayRef} A reference to the opened flyout panel.
+   * @return {@link OverlayRef} A lifecycle reference to the opened flyout panel: it closes the
+   * flyout and reports when it closed, and does not expose the flyout's element. For the element,
+   * pass `ref` in the options.
    */
   open(
     options: OverlayFlyoutTemplateOpenOptions,

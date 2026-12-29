@@ -12,7 +12,7 @@ import { connectStep } from './connect_step';
 const progress: SetupWizardProgress = {
   aiIndex: testAiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 
@@ -20,6 +20,6 @@ describe('connectStep', () => {
   it('is optional and done once an agent saved a memory', () => {
     expect(connectStep.isOptional).toBe(true);
     expect(connectStep.isDone(progress)).toBe(false);
-    expect(connectStep.isDone({ ...progress, memoryCount: 1 })).toBe(true);
+    expect(connectStep.isDone({ ...progress, hasSessionMemory: true })).toBe(true);
   });
 });

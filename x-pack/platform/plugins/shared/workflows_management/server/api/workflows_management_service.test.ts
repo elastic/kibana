@@ -851,24 +851,6 @@ describe('WorkflowsService (facade)', () => {
     });
   });
 
-  describe('listWaitingForInputSteps', () => {
-    it('delegates to WorkflowExecutionQueryService.listWaitingForInputSteps after init', async () => {
-      // Behavioural coverage for this method lives next to the implementation
-      // in `services/workflow_execution_query_service.test.ts`. This facade
-      // test only asserts the delegation shape.
-      const listSpy = jest
-        .spyOn(WorkflowExecutionQueryService.prototype, 'listWaitingForInputSteps')
-        .mockResolvedValue({ results: [], total: 0 } as never);
-      try {
-        const service = await buildService();
-        await service.listWaitingForInputSteps('my-space', { page: 2, perPage: 25 });
-        expect(listSpy).toHaveBeenCalledWith('my-space', { page: 2, perPage: 25 });
-      } finally {
-        listSpy.mockRestore();
-      }
-    });
-  });
-
   const claim: HitlStepClaim = {
     respondedBy: 'alice',
     respondedAt: '2026-04-29T10:00:00.000Z',
@@ -907,7 +889,33 @@ describe('WorkflowsService (facade)', () => {
             respondedBy: expect.any(String),
             respondedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
           }),
-          'default'
+          'default',
+          undefined
+        );
+      } finally {
+        markSpy.mockRestore();
+      }
+    });
+
+    it('forwards the refresh option to the query service', async () => {
+      const markSpy = jest
+        .spyOn(WorkflowExecutionQueryService.prototype, 'markStepAsResponded')
+        .mockResolvedValue(claim);
+      try {
+        const service = await buildService();
+        const request = { headers: {} } as unknown as Parameters<
+          typeof service.markStepAsResponded
+        >[2];
+        await service.markStepAsResponded('step-exec-1', 'run-1', request, 'proposals', 'default', {
+          refreshImmediately: true,
+        });
+
+        expect(markSpy).toHaveBeenCalledWith(
+          'step-exec-1',
+          'run-1',
+          expect.objectContaining({ channel: 'proposals' }),
+          'default',
+          { refreshImmediately: true }
         );
       } finally {
         markSpy.mockRestore();

@@ -466,7 +466,7 @@ export function registerToolsRoutes({
                       autoApprovedApisSchema({
                         scope: 'this run',
                         description:
-                          'Destructive Elasticsearch or Kibana APIs the tool may call without a user confirmation, keyed by backend. A tool run has no live user to answer the confirmation prompt, so a destructive API is refused unless it is listed here.',
+                          'Elasticsearch and Kibana write APIs that this tool run can call. A write API creates, modifies, or deletes data. A tool run cannot ask for confirmation, so it refuses any write API that is not listed.',
                         knownApisOnly: true,
                       })
                     ),

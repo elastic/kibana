@@ -11,7 +11,7 @@ import type { ExecutionChainHop, WorkflowExecutionDto, WorkflowYaml } from '@kbn
 import { isTopLevelWorkflowExecution } from '@kbn/workflows';
 import { ALERTZERO_MANAGED_WORKFLOW_OWNER_ID } from '../../../common/constants';
 import type { AlertZeroEnvelopeRoot } from '../../telemetry';
-import { describeError } from './describe_error';
+import { describeError } from '../../lib/describe_error';
 import { getParentExecutionId } from './get_parent_execution_id';
 import { parseExecutionChain } from './parse_execution_chain';
 import type { ReportWorkerOutcomeSkipReason } from './skip_reasons';

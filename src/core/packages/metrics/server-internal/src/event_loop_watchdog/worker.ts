@@ -21,6 +21,7 @@ import type { WorkerLogger } from '@kbn/core-threads-server-internal';
 import { createWorkerLogger } from '@kbn/core-threads-server-internal';
 import { WriteAdmission, profileSignature } from './admission';
 import { BlockDetector, type DetectedBlock } from './block_detector';
+import { ContextSampler } from './context_sampler';
 import {
   ProfileCapture,
   createInspectorSession,
@@ -30,6 +31,8 @@ import {
 import { fileName, prepareProfile } from './profile_file';
 import { summarizeProfile, type CallerSummary, type ProfileSummary } from './profile_summary';
 import type {
+  BlockContexts,
+  BlockExecutionContext,
   BlockLogMeta,
   CaptureStopReason,
   FramesLogMeta,
@@ -38,7 +41,14 @@ import type {
   ProfileLogMeta,
   WatchdogWorkerData,
 } from './types';
-import { POLL_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME, monotonicUs } from './constants';
+import {
+  HOUR_MS,
+  POLL_INTERVAL_MS,
+  START_AFTER_SLOTS,
+  Slot,
+  WATCHDOG_WORKER_NAME,
+  monotonicUs,
+} from './constants';
 
 export interface WatchdogWorkerDeps {
   logger: WorkerLogger;
@@ -66,8 +76,6 @@ interface Capture {
   profilerStartMs?: number;
   /** Set when the stop is requested. */
   stopReason?: CaptureStopReason;
-  /** When the block ended (milliseconds); only set for `block_ended`. */
-  blockEndedAt?: number;
   /** Largest heartbeat gap seen since a `block_ended` stop was requested. */
   stopHeartbeatGapMs: number;
 }
@@ -84,6 +92,31 @@ const formatFrame = ({ name, location }: CallerSummary): string =>
   location === undefined ? name : `${name} (${location})`;
 
 export const MAX_FRAMES_MESSAGE_BYTES = 3_000;
+
+const MESSAGE_ELLIPSIS = '...';
+
+const formatContext = ({ type, name, id }: BlockExecutionContext): string =>
+  `${type ?? ''}:${name ?? ''}:${id ?? ''}`;
+
+/** Longest execution context in a block message; the full one is in the line's `contexts`. */
+export const MAX_MESSAGE_CONTEXT_LENGTH = 200;
+
+/** `; <n> of <m> samples in <type:name:id>`, for the context most samples found. */
+const formatContexts = ({ samples, withoutContext, top }: BlockContexts): string => {
+  const [first] = top;
+  if (!first || first.samples < withoutContext) {
+    return `; ${withoutContext} of ${samples} samples outside any execution context`;
+  }
+  const context = formatContext(first.context);
+  return `; ${first.samples} of ${samples} samples in ${
+    context.length <= MAX_MESSAGE_CONTEXT_LENGTH
+      ? context
+      : `${context.slice(
+          0,
+          MAX_MESSAGE_CONTEXT_LENGTH - MESSAGE_ELLIPSIS.length
+        )}${MESSAGE_ELLIPSIS}`
+  }`;
+};
 
 const formatFramesJson = (blockedMs: number, { frames, kibanaFrames }: ProfileSummary): string => {
   const top = frames.map(({ percent, name, location }) => ({ percent, function: name, location }));
@@ -130,6 +163,29 @@ export const runWatchdogWorker = (
   let lastProfiledBlock: number | undefined;
   /** Ending a capture's session at shutdown rejects its pending commands; that isn't a failure. */
   let stopped = false;
+  /** At most one sampling failure is logged per hour; a failed block's warning also says so. */
+  let samplingFailureLoggedAt: number | undefined;
+  const sampler = new ContextSampler({
+    createSession,
+    nowUs,
+    // The heartbeat the block started at is still the last one: the main thread hasn't resumed.
+    isBlocked: (blockStartedAt) =>
+      toMs(Number(Atomics.load(shared, Slot.heartbeat))) <= blockStartedAt,
+    onFailure: (error) => {
+      const nowMs = toMs(nowUs());
+      if (
+        stopped ||
+        (samplingFailureLoggedAt !== undefined && nowMs - samplingFailureLoggedAt < HOUR_MS)
+      ) {
+        return;
+      }
+      samplingFailureLoggedAt = nowMs;
+      logger.warn(
+        `Failed to sample the execution context of an event loop block: ${errorMessage(error)}`,
+        { tags: ['event-loop-watchdog'] }
+      );
+    },
+  });
 
   /** Phase of a heartbeat: running once the main thread has marked it. */
   const phaseAt = (heartbeatUs: number): Phase => {
@@ -137,12 +193,28 @@ export const runWatchdogWorker = (
     return runningSince > 0 && heartbeatUs >= runningSince ? 'running' : 'starting';
   };
 
+  /** Read on every use: the main thread updates it while the worker runs. */
+  const startAfterMs = (phase: Phase): number =>
+    Number(Atomics.load(shared, START_AFTER_SLOTS[phase]));
+
   const onBlock = (block: DetectedBlock, nowMs: number) => {
-    if (!block.report) {
+    // Read before the block's sampling is ended.
+    const contextSampling = sampler.sampling(block.startedAt);
+    // A block that ended is done being sampled, also when it's too short for a warning.
+    const contexts = block.ongoing
+      ? sampler.contexts(block.startedAt)
+      : sampler.end(block.startedAt);
+    // A sampled block that ended too short for a warning is logged at debug level, so what its
+    // sampling cost can be measured where debug is turned on for this logger.
+    const sampledWithoutWarning = !block.report && !block.ongoing && contextSampling !== undefined;
+    if (!block.report && !sampledWithoutWarning) {
       return;
     }
     const { blockedMs, startedAt, phase, ongoing } = block;
-    logger.warn<BlockLogMeta>(`Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}`, {
+    const message = `Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}${
+      contexts ? formatContexts(contexts) : ''
+    }`;
+    const meta: BlockLogMeta = {
       tags: ['event-loop-watchdog'],
       kibana: {
         event_loop_watchdog: {
@@ -151,9 +223,16 @@ export const runWatchdogWorker = (
           startedAt: new Date(Date.now() - (nowMs - startedAt)).toISOString(),
           phase,
           ongoing,
+          ...(contexts ? { contexts } : {}),
+          ...(contextSampling ? { contextSampling } : {}),
         },
       },
-    });
+    };
+    if (sampledWithoutWarning) {
+      logger.debug<BlockLogMeta>(message, meta);
+    } else {
+      logger.warn<BlockLogMeta>(message, meta);
+    }
   };
 
   /** Time since the last heartbeat; includes up to one heartbeat interval even when idle. */
@@ -214,12 +293,11 @@ export const runWatchdogWorker = (
     blockEndedAt?: number
   ) => {
     current.stopReason = stopReason;
-    current.blockEndedAt = blockEndedAt;
     current.started
       .then(
         () =>
           current.profiler.stop().then(
-            (profile) => onProfile(current, profile, stopReason, blockedMs),
+            (profile) => onProfile(current, profile, stopReason, blockedMs, blockEndedAt),
             (error) => {
               if (stopped) {
                 return;
@@ -250,10 +328,12 @@ export const runWatchdogWorker = (
     current: Capture,
     profile: CpuProfile,
     stopReason: CaptureStopReason,
-    blockedMs: number
+    blockedMs: number,
+    /** When the block ended (milliseconds); only set for `block_ended`. */
+    blockEndedAt?: number
   ) => {
     const nowMs = toMs(nowUs());
-    const { phase, blockStartedAt, requestedAt, profilerStartMs = 0, blockEndedAt } = current;
+    const { phase, blockStartedAt, requestedAt, profilerStartMs = 0 } = current;
     // The profile's clock can be offset from the heartbeat clock, so anchor the block's end to the
     // first sample, taken once the start resolved. Not to `endTime`: native work right after the
     // block delays `Profiler.stop`. For `max_duration`, the block is still going at the stop.
@@ -370,7 +450,7 @@ export const runWatchdogWorker = (
       !profilingOn ||
       !block ||
       block.startedAt === lastProfiledBlock ||
-      nowMs - block.startedAt < profiling.startAfterMs[block.phase]
+      nowMs - block.startedAt < startAfterMs(block.phase)
     ) {
       return;
     }
@@ -397,6 +477,12 @@ export const runWatchdogWorker = (
     if (block) {
       onBlock(block, nowMs);
     }
+    const { current } = detector;
+    // Read on every poll: the flag takes effect without restarting the worker. A block that is
+    // being sampled when it turns off keeps the samples it has.
+    if (current && Atomics.load(shared, Slot.contextSampling) === 1n) {
+      sampler.sample(current.startedAt, nowMs);
+    }
     if (capture?.stopReason === 'block_ended') {
       capture.stopHeartbeatGapMs = Math.max(capture.stopHeartbeatGapMs, heartbeatGapMs(nowMs));
     }
@@ -409,6 +495,7 @@ export const runWatchdogWorker = (
   return () => {
     stopped = true;
     clearInterval(pollTimer);
+    sampler.release();
     if (capture) {
       endCapture(capture);
     }

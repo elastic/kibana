@@ -62,15 +62,8 @@ export type DataControlApi = StateManager<Omit<DataControlState, 'title'>>['api'
 export interface CustomOptionsComponentProps<State extends DataControlState = DataControlState> {
   initialState: Partial<State>;
   field?: FilterableField;
+  /** whether the parent supports required controls (pinned in a container that awaits required filters) */
+  canBeRequired: boolean;
   updateState: (newState: Partial<State>) => void;
   setControlEditorValid: (valid: boolean) => void;
-}
-
-interface DataControlField {
-  field: FilterableField;
-  compatibleControlTypes: string[];
-}
-
-export interface DataControlFieldRegistry {
-  [fieldName: string]: DataControlField;
 }

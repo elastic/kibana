@@ -14,7 +14,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 export interface PostPipelineArgs {
   connectorId: string;
   pipeline: IngestPipelineParams;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface PostPipelineResponse {
@@ -31,7 +31,7 @@ export const updatePipeline = async ({
     connectorId
   )}/pipeline`;
 
-  await http?.put(route, {
+  await http.put(route, {
     body: JSON.stringify(pipeline),
   });
   return { connectorId, pipeline };

@@ -7,7 +7,7 @@
 
 import assert from 'assert';
 import type { AuthenticatedUser, KibanaRequest, Logger } from '@kbn/core/server';
-import { abortSignalToPromise, AbortError } from '@kbn/kibana-utils-plugin/server';
+import { abortSignalToPromise, AbortError } from '@kbn/kibana-utils-server';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { SiemMigrationStatus } from '../../../../../common/siem_migrations/constants';
 import { initPromisePool } from '../../../../utils/promise_pool';

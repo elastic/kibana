@@ -50,7 +50,7 @@ import { initializeKbnUrlTracking } from './utils/initialize_kbn_url_tracking';
 import { defaultCustomizationContext } from './customizations/defaults';
 import {
   ACTION_ADD_DISCOVER_SESSION_PANEL,
-  ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER,
+  ACTION_OPEN_IN_DISCOVER,
   ACTION_VIEW_SAVED_SEARCH,
   LEGACY_LOG_STREAM_EMBEDDABLE,
 } from './embeddable/constants';
@@ -113,6 +113,15 @@ export class DiscoverPlugin implements Plugin<
     plugins: DiscoverSetupPlugins
   ): DiscoverSetup {
     const baseUrl = core.http.basePath.prepend('/app/discover');
+
+    // Lazy-load via @kbn/change-history-ui/telemetry to avoid pulling React UI into the page-load bundle.
+    void import('@kbn/change-history-ui/telemetry')
+      .then(({ registerChangeHistoryTelemetryEvents }) => {
+        registerChangeHistoryTelemetryEvents(core.analytics);
+      })
+      .catch(() => {
+        // Telemetry registration must not break plugin setup.
+      });
 
     if (plugins.share) {
       const useHash = core.uiSettings.get('state:storeInSessionStorage');
@@ -317,10 +326,10 @@ export class DiscoverPlugin implements Plugin<
 
     plugins.uiActions.addTriggerActionAsync(
       ON_OPEN_PANEL_MENU,
-      ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER,
+      ACTION_OPEN_IN_DISCOVER,
       async () => {
-        const { ExploreChangePointGridInDiscoverAction } = await getEmbeddableServices();
-        return new ExploreChangePointGridInDiscoverAction(core.application, this.locator!);
+        const { OpenInDiscoverAction } = await getEmbeddableServices();
+        return new OpenInDiscoverAction(core.application, this.locator!);
       }
     );
 

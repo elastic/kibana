@@ -6,69 +6,8 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { canCompileMatchMetric } from './can_compile_match_metric';
 import { compileMatchCountBreachQuery } from './match_count_query_compiler';
 import { METRIC_SERIES_CLOSED_BUCKETS, METRIC_SERIES_LIMIT } from './metric_series_contract';
-
-describe('canCompileMatchMetric', () => {
-  it('accepts filter-only MATCH queries', () => {
-    expect(canCompileMatchMetric('FROM logs-* | WHERE level == "error"')).toBe(true);
-  });
-
-  it('accepts FROM-only queries', () => {
-    expect(canCompileMatchMetric('FROM logs-*')).toBe(true);
-  });
-
-  it('rejects trailing SORT / LIMIT / KEEP', () => {
-    expect(
-      canCompileMatchMetric(
-        'FROM logs-* | WHERE level == "error" | SORT @timestamp DESC | LIMIT 10'
-      )
-    ).toBe(false);
-    expect(canCompileMatchMetric('FROM logs-* | WHERE level == "error" | KEEP message')).toBe(
-      false
-    );
-  });
-
-  it('rejects STATS queries', () => {
-    expect(
-      canCompileMatchMetric(
-        'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)'
-      )
-    ).toBe(false);
-  });
-
-  it('rejects KEEP / SORT / LIMIT / EVAL between FROM and WHERE', () => {
-    expect(canCompileMatchMetric('FROM logs-* | KEEP message | WHERE level == "error"')).toBe(
-      false
-    );
-    expect(
-      canCompileMatchMetric('FROM logs-* | SORT @timestamp DESC | WHERE level == "error"')
-    ).toBe(false);
-    expect(canCompileMatchMetric('FROM logs-* | LIMIT 100 | WHERE level == "error"')).toBe(false);
-    expect(canCompileMatchMetric('FROM logs-* | EVAL x = 1 | WHERE level == "error"')).toBe(false);
-  });
-
-  it('rejects empty and unparseable queries', () => {
-    expect(canCompileMatchMetric('   ')).toBe(false);
-    expect(canCompileMatchMetric('NOT VALID ESQL !!!')).toBe(false);
-  });
-
-  it('fails closed on parser errors (e.g. an unterminated string literal)', () => {
-    expect(canCompileMatchMetric('FROM logs-* | WHERE message == "queue full')).toBe(false);
-  });
-
-  it('accepts a filter-only query with a pipe inside a WHERE string literal', () => {
-    expect(
-      canCompileMatchMetric('FROM logs-* | WHERE message == "queue full | LIMIT exceeded"')
-    ).toBe(true);
-  });
-
-  it('accepts comments inside a filter-only query', () => {
-    expect(canCompileMatchMetric('FROM logs-* | WHERE level == "error" /* note */')).toBe(true);
-    expect(canCompileMatchMetric('FROM logs-* | WHERE level == "error" // note')).toBe(true);
-  });
-});
 
 describe('compileMatchCountBreachQuery', () => {
   it('compiles a MATCH KI into a closed-minute count series', () => {

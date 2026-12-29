@@ -1,0 +1,9 @@
+  - name: send_email
+    type: email
+    if: "${{ steps.scorecard.output.should_send == true }}"
+    connector-id: __EMAIL_CONNECTOR_ID__
+    with:
+      to: __EMAIL_RECIPIENTS__
+      subject: '{{ consts.email_subject }}'
+      message: '{{ steps.scorecard.output.summary }}'
+      attachments: ${{ steps.scorecard_pdf.output.attachments }}

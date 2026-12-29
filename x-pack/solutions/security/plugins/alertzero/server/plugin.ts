@@ -82,6 +82,7 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
+import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -109,7 +110,6 @@ export class AlertZeroPlugin implements Plugin<
   private readonly setServerlessTierAvailable = (available: boolean): void => {
     this.serverlessTierAvailable = available;
   };
-  private spaces?: AlertZeroStartDependencies['spaces'];
   private taskManager?: AlertZeroStartDependencies['taskManager'];
   private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   /** Resolved during `start`; the report step awaits it for its owner-bound managed check. */
@@ -151,9 +151,13 @@ export class AlertZeroPlugin implements Plugin<
   /** Set in start from `xpack.security.serviceAccounts.enabled`. False until then. */
   private serviceAccountsEnabled = false;
 
+  /** The id of each space's advanced-settings saved object. */
+  private readonly kibanaVersion: string;
+
   constructor(context: PluginInitializerContext<AlertZeroConfig>) {
     this.logger = context.logger.get();
     this.config = context.config.get();
+    this.kibanaVersion = context.env.packageInfo.version;
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
     this.workerContext = this.createWorkerServerContext();
   }
@@ -288,6 +292,7 @@ export class AlertZeroPlugin implements Plugin<
       resolveChatModel: (request) => this.resolveSummaryChatModel(request),
       readProposals: (proposalIds, spaceId, request) =>
         this.readProposals(proposalIds, spaceId, request),
+      readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
     });
 
     features.registerKibanaFeature({
@@ -316,21 +321,24 @@ export class AlertZeroPlugin implements Plugin<
 
     coreSetup.http.registerRouteHandlerContext<AlertZeroRequestHandlerContext, 'alertzero'>(
       'alertzero',
-      async (context, request) => ({
-        hasRequiredDependencies: Boolean(
-          agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
-        ),
-        isSpaceSupported: await isSpaceSupported({
-          isServerless: this.isServerless,
-          spaces: this.spaces,
-          request,
-        }),
-        subscription: getSubscriptionAvailability({
-          isServerless: this.isServerless,
-          serverlessTierAvailable: this.serverlessTierAvailable,
-          license: this.isServerless ? undefined : (await context.licensing).license,
-        }),
-      })
+      async (context, request) => {
+        const [, { spaces }] = await coreSetup.getStartServices();
+        return {
+          hasRequiredDependencies: Boolean(
+            agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
+          ),
+          isSpaceSupported: await isSpaceSupported({
+            isServerless: this.isServerless,
+            spaces,
+            request,
+          }),
+          subscription: getSubscriptionAvailability({
+            isServerless: this.isServerless,
+            serverlessTierAvailable: this.serverlessTierAvailable,
+            license: this.isServerless ? undefined : (await context.licensing).license,
+          }),
+        };
+      }
     );
     const router = coreSetup.http.createRouter<AlertZeroRequestHandlerContext>();
 
@@ -368,7 +376,6 @@ export class AlertZeroPlugin implements Plugin<
   }
 
   start(core: CoreStart, plugins: AlertZeroStartDependencies): AlertZeroPluginStart {
-    this.spaces = plugins.spaces;
     this.taskManager = plugins.taskManager;
     this.coreStart = core;
     this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
@@ -578,7 +585,7 @@ export class AlertZeroPlugin implements Plugin<
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   stop() {

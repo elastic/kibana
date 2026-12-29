@@ -112,6 +112,7 @@ export const oauthAuthorizeRoute = (
       },
       options: {
         access: 'internal',
+        httpResponseLogRedact: true,
       },
     },
     router.handleLegacyErrors(
@@ -181,6 +182,7 @@ export const oauthAuthorizeRoute = (
       },
       options: {
         access: 'public',
+        httpResponseLogRedact: true,
         summary: 'Start OAuth authorization (redirects to the identity provider)',
         tags: ['oas-tag:connectors'],
       },
@@ -280,7 +282,7 @@ async function startOAuthAuthorizationFlow(params: {
     }),
   });
 
-  const spaceId = spaces ? spaces.spacesService.getSpaceId(req) : 'default';
+  const spaceId = req.spaceId;
   let namespace: string | undefined;
   if (spaces && spaceId) {
     namespace = spaces.spacesService.spaceIdToNamespace(spaceId);
@@ -306,7 +308,11 @@ async function startOAuthAuthorizationFlow(params: {
     const returnUrlObj = new URL(returnUrl);
     const kibanaUrlObj = new URL(kibanaUrl);
 
-    if (returnUrlObj.origin !== kibanaUrlObj.origin) {
+    if (
+      returnUrlObj.origin !== kibanaUrlObj.origin ||
+      returnUrlObj.username ||
+      returnUrlObj.password
+    ) {
       throw new OAuthRouteError(
         `returnUrl must be same origin as Kibana. Expected: ${kibanaUrlObj.origin}, Got: ${returnUrlObj.origin}`,
         400
@@ -351,7 +357,6 @@ async function startOAuthAuthorizationFlow(params: {
       provider: oauthConfig.provider,
       profileUid: profile_uid,
       spaceId,
-      state: state.state,
     });
   } else {
     authorizationUrl = oauthService.buildAuthorizationUrl({

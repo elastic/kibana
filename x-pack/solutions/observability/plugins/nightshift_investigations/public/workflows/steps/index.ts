@@ -7,18 +7,19 @@
 
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 
+/** Registers the Nightshift investigations workflow steps with one dynamic import. */
 export const registerInvestigationsWorkflowSteps = (
   workflowsExtensions:
-    | Pick<WorkflowsExtensionsPublicPluginSetup, 'registerStepDefinition'>
+    | Pick<WorkflowsExtensionsPublicPluginSetup, 'registerStepDefinitions'>
     | undefined
 ): void => {
   if (!workflowsExtensions) {
     return;
   }
 
-  workflowsExtensions.registerStepDefinition(() =>
-    import('./trigger_investigation').then(
-      (module) => module.triggerInvestigationPublicStepDefinition
+  workflowsExtensions.registerStepDefinitions(() =>
+    import('./definitions').then(
+      ({ investigationsStepDefinitions }) => investigationsStepDefinitions
     )
   );
 };

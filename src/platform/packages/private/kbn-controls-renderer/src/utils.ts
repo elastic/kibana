@@ -11,10 +11,19 @@ import { CONTROL_WIDTH_MEDIUM, CONTROL_WIDTH_PIXELS } from '@kbn/controls-consta
 import type { ControlWidth } from '@kbn/controls-schemas';
 import type { FlexLayoutData } from '@kbn/grid-layout';
 
-import type { ControlsLayout, PublishesFocusedPanelId, PublishesLabel } from './types';
+import type {
+  ControlsLayout,
+  PublishesFocusedPanelId,
+  PublishesLabel,
+  PublishesRequired,
+} from './types';
 
 export const apiPublishesFocusedPanelId = (api: unknown): api is PublishesFocusedPanelId =>
   Boolean((api as PublishesFocusedPanelId).focusedPanelId$);
+
+export const apiPublishesRequired = (api: unknown): api is PublishesRequired =>
+  Boolean((api as PublishesRequired).required$) &&
+  typeof (api as PublishesRequired).setRequired === 'function';
 
 export const apiPublishesLabel = (api: unknown): api is PublishesLabel =>
   Boolean((api as PublishesLabel).label$);

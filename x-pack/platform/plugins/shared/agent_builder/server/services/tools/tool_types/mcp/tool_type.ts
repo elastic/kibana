@@ -7,7 +7,8 @@
 
 import { isObject, isPlainObject, isString } from 'lodash';
 import { z } from '@kbn/zod/v4';
-import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
+import { ToolType, ToolResultType, isUserProfileId } from '@kbn/agent-builder-common';
+import type { UserIdAndName } from '@kbn/agent-builder-common';
 import type { McpToolConfig } from '@kbn/agent-builder-common/tools';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type {
@@ -15,10 +16,14 @@ import type {
   ActionsClient,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
+import { asAgentBuilderExecutionSource } from '@kbn/actions-plugin/server';
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mcp/constants';
 import type { ListToolsResponse, Tool } from '@kbn/mcp-client';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
-import type { Logger } from '@kbn/core/server';
+import type { IScopedClusterClient, Logger, SecurityServiceStart } from '@kbn/core/server';
+import type { RunContext } from '@kbn/agent-builder-server';
+import { getAgentFromRunContext } from '@kbn/agent-builder-server';
+import { getUserFromRequest } from '../../../utils';
 import type { ToolTypeDefinition } from '../definitions';
 import { configurationSchema, configurationUpdateSchema } from './schemas';
 import { validateConfig } from './validate_configuration';
@@ -148,6 +153,45 @@ interface McpToolExecutionResultError {
 
 type McpToolExecutionResult = McpToolExecutionResultSuccess | McpToolExecutionResultError;
 
+type McpToolExecutionSource = ReturnType<typeof asAgentBuilderExecutionSource>;
+
+/**
+ * Builds the execution source whose `meta` the MCP connector sends as `_meta`.
+ */
+const getMcpToolExecutionSource = async ({
+  security,
+  request,
+  esClient,
+  toolId,
+  runContext,
+  owner,
+  runAs,
+}: {
+  security: SecurityServiceStart;
+  request: KibanaRequest;
+  esClient: IScopedClusterClient;
+  toolId: string;
+  runContext: RunContext;
+  owner: UserIdAndName | undefined;
+  runAs: string | undefined;
+}): Promise<McpToolExecutionSource> => {
+  // A bound execution's request is the service account's, so the user comes from the owner.
+  const user =
+    owner ?? (await getUserFromRequest({ request, security, esClient: esClient.asCurrentUser }));
+  const agent = getAgentFromRunContext(runContext);
+  return asAgentBuilderExecutionSource(
+    { toolId },
+    {
+      'co.elastic.kibana/username': user.username,
+      'co.elastic.kibana/user_profile_uid': isUserProfileId(user.id) ? user.id : undefined,
+      'co.elastic.kibana/agent_id': agent?.agentId,
+      'co.elastic.kibana/conversation_id': agent?.conversationId,
+      'co.elastic.kibana/agent_execution_id': agent?.executionId,
+      'co.elastic.kibana/run_as': runAs,
+    }
+  );
+};
+
 /**
  * Executes an MCP tool via the connector's callTool sub-action.
  * Connectors that are not of type `.mcp` are rejected without being executed.
@@ -158,12 +202,14 @@ async function executeMcpTool({
   connectorId,
   toolName,
   toolArguments,
+  source,
 }: {
   actions: ActionsPluginStart;
   request: KibanaRequest;
   connectorId: string;
   toolName: string;
   toolArguments: Record<string, unknown>;
+  source?: McpToolExecutionSource;
 }): Promise<McpToolExecutionResult> {
   const actionsClient = await actions.getActionsClientWithRequest(request);
 
@@ -187,8 +233,10 @@ async function executeMcpTool({
       subActionParams: {
         name: toolName,
         arguments: toolArguments,
+        ...(source ? { includeMetadata: true } : {}),
       },
     },
+    ...(source ? { source } : {}),
   });
 
   if (result.status === 'error') {
@@ -205,6 +253,17 @@ async function executeMcpTool({
 }
 
 /**
+ * How long a failed `listTools` call is reused within a request before it is retried, so one
+ * unreachable server costs one timeout rather than one per tool, yet a long agent run recovers.
+ */
+export const MCP_LIST_TOOLS_FAILURE_RETRY_MS = 10_000;
+
+interface ToolsCacheEntry {
+  promise: Promise<ListToolsResponse | undefined>;
+  expiresAt: number;
+}
+
+/**
  * MCP Tool Type for Agent Builder.
  *
  * An MCP tool maps 1:1 to a tool provided by an MCP server, connected via an MCP Stack Connector.
@@ -217,41 +276,77 @@ async function executeMcpTool({
  */
 export const getMcpToolType = ({
   actions,
+  security,
   logger,
 }: {
   actions: ActionsPluginStart;
+  security: SecurityServiceStart;
   logger: Logger;
 }): ToolTypeDefinition<ToolType.mcp, McpToolConfig, z.ZodObject<any>> => {
+  // One `listTools` call per connector per request, shared by every tool of that connector.
+  // Scoped to the request so the connector authorization checks in `listMcpTools` always run for
+  // the caller whose request populates it, and entries are released with the request. Failures are
+  // kept too (as `undefined`), but only for a short window.
+  const toolsByRequest = new WeakMap<KibanaRequest, Map<string, ToolsCacheEntry>>();
+
+  const getConnectorToolsOnce = ({
+    request,
+    connectorId,
+  }: {
+    request: KibanaRequest;
+    connectorId: string;
+  }): Promise<ListToolsResponse | undefined> => {
+    let byConnector = toolsByRequest.get(request);
+    if (!byConnector) {
+      byConnector = new Map();
+      toolsByRequest.set(request, byConnector);
+    }
+
+    const cached = byConnector.get(connectorId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.promise;
+    }
+
+    const entry: ToolsCacheEntry = {
+      // Stays valid for the request on success, and while the call is still pending.
+      expiresAt: Number.POSITIVE_INFINITY,
+      promise: listMcpTools({ actions, request, connectorId })
+        .catch((error) => {
+          logger.warn(
+            `Failed to list tools for MCP connector '${connectorId}', falling back to an empty schema: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          return undefined;
+        })
+        .then((result) => {
+          if (!result) {
+            entry.expiresAt = Date.now() + MCP_LIST_TOOLS_FAILURE_RETRY_MS;
+          }
+          return result;
+        }),
+    };
+    byConnector.set(connectorId, entry);
+    return entry.promise;
+  };
+
   return {
     toolType: ToolType.mcp,
     getDynamicProps: (config, { request }) => {
-      // Memoize the listTools call so repeated getSchema() invocations don't
-      // each pay a full connector round-trip.
-      let toolsPromise: Promise<ListToolsResponse | undefined> | undefined;
-      const getToolsOnce = () => {
-        if (!toolsPromise) {
-          toolsPromise = listMcpTools({
-            actions,
-            request,
-            connectorId: config.connector_id,
-          }).catch((error) => {
-            logger.warn(
-              `Failed to list tools for MCP tool '${config.tool_name}' on connector '${
-                config.connector_id
-              }', falling back to an empty schema: ${
-                error instanceof Error ? error.message : String(error)
-              }`
-            );
-            return undefined;
-          });
-        }
-        return toolsPromise;
-      };
+      const getToolsOnce = () =>
+        getConnectorToolsOnce({ request, connectorId: config.connector_id });
 
       return {
         getHandler: () => {
           return async (params, context) => {
-            const { logger: executionLogger } = context;
+            const {
+              logger: executionLogger,
+              callContext,
+              runContext,
+              esClient,
+              owner,
+              runAs,
+            } = context;
 
             executionLogger.debug(
               `Executing MCP tool: connector=${config.connector_id}, tool=${config.tool_name}`
@@ -264,6 +359,17 @@ export const getMcpToolType = ({
                 connectorId: config.connector_id,
                 toolName: config.tool_name,
                 toolArguments: params,
+                source: config.include_metadata
+                  ? await getMcpToolExecutionSource({
+                      security,
+                      request,
+                      esClient,
+                      toolId: callContext.toolId,
+                      runContext,
+                      owner,
+                      runAs,
+                    })
+                  : undefined,
               });
 
               if (result.isError) {

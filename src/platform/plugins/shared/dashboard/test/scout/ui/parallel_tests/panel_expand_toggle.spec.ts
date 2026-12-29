@@ -10,6 +10,7 @@
 import { findImportedSavedObjectId, spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
+  DASHBOARD_A11Y_EXCLUDE,
   DASHBOARD_DEFAULT_INDEX_TITLE,
   DASHBOARD_SAVED_SEARCH_ARCHIVE,
   FEW_PANELS_DASHBOARD_TITLE,
@@ -38,7 +39,7 @@ spaceTest.describe('Panel expand toggle', { tag: tags.deploymentAgnostic }, () =
     await scoutSpace.savedObjects.cleanStandardList();
   });
 
-  spaceTest('expands and restores panels', async ({ pageObjects }) => {
+  spaceTest('expands and restores panels', async ({ page, pageObjects }) => {
     await pageObjects.dashboard.openDashboardWithId(fewPanelsDashboardId);
 
     const initialPanelCount = await pageObjects.dashboard.getPanelCount();
@@ -47,6 +48,11 @@ spaceTest.describe('Panel expand toggle', { tag: tags.deploymentAgnostic }, () =
     await spaceTest.step('expanding a panel hides the others', async () => {
       await pageObjects.dashboard.togglePanelExpand();
       await expect.poll(() => pageObjects.dashboard.getPanelCount()).toBe(1);
+    });
+
+    await spaceTest.step('expanded panel has no accessibility violations', async () => {
+      const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
+      expect(violations).toStrictEqual([]);
     });
 
     await spaceTest.step('toggling the expand again restores all panels', async () => {

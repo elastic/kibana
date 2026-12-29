@@ -7,10 +7,18 @@
 
 import type { CoreWebVital, VitalRating } from '../core_web_vitals';
 import type { ChangeUnit } from '../negligible_change';
+import type { OverviewFilterOptions } from '../overview_filters';
 import type { VitalRatings } from './applications';
 
 export const MEASURE_UNITS = ['count', 'ms', 'score', 'rate', 'ratio'] as const;
 export type MeasureUnit = (typeof MEASURE_UNITS)[number];
+
+/** The change units a scorecard measure uses; the scorecard has no score-unit change such as Apdex's. */
+export const SCORECARD_CHANGE_UNITS = [
+  'relative',
+  'percentagePoints',
+] as const satisfies readonly ChangeUnit[];
+export type ScorecardChangeUnit = (typeof SCORECARD_CHANGE_UNITS)[number];
 
 /** `neutral` is a change that is neither better nor worse, such as traffic; `unknown` lacks a value. */
 export const SCORECARD_VERDICTS = ['better', 'worse', 'unchanged', 'neutral', 'unknown'] as const;
@@ -28,7 +36,7 @@ export interface ScorecardMeasure {
    * zero.
    */
   change: number | null;
-  changeUnit: ChangeUnit;
+  changeUnit: ScorecardChangeUnit;
   /** Better, worse or unchanged by the same cutoffs as the Overview's KPIs. */
   direction: ScorecardVerdict;
   /**
@@ -85,11 +93,32 @@ export interface CoreWebVitalsAssessment {
   failing: AssessedCoreWebVital[];
 }
 
+/** How many pages failing the Core Web Vitals the scorecard lists. */
+export const MAX_WORST_PAGES = 5;
+
+/** The longest page a worst page can be: a route, which is short, since only a page with one has vitals. */
+export const MAX_WORST_PAGE_LENGTH = 512;
+
+/** A page that fails the Core Web Vitals assessment: a vital that is not good at its 75th percentile. */
+export interface ScorecardWorstPage {
+  /** The route the app reports for the page, like `/products/{slug}`, or its URL without one. */
+  page: string;
+  pageLoads: number;
+  lcpP75Ms: number | null;
+  inpP75Ms: number | null;
+  clsP75: number | null;
+  /** The assessed vitals that are not good, in LCP, INP, CLS order. */
+  failing: AssessedCoreWebVital[];
+  jsErrors: number | null;
+}
+
 export interface ScorecardReport {
   serviceName: string;
   environment?: string;
   /** The environments of the application, for a picker. */
   environments: string[];
+  /** Filter values in the period for the scorecard's filter pickers (omitted in workflow output). */
+  filterOptions?: OverviewFilterOptions;
   period: ScorecardPeriod;
   previousPeriod: ScorecardPeriod;
   /** The four periods before this one, that the measures' baselines cover. */
@@ -100,4 +129,6 @@ export interface ScorecardReport {
   };
   generatedAt: number;
   sections: ScorecardSection[];
+  /** The pages with the most page loads that fail the Core Web Vitals, most loaded first. */
+  worstPages: ScorecardWorstPage[];
 }

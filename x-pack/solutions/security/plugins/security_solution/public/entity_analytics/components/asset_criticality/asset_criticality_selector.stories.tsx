@@ -10,7 +10,6 @@ import React from 'react';
 import { ThemeProvider } from 'styled-components';
 import { euiLightVars } from '@kbn/ui-theme';
 
-import { TestProvider } from '@kbn/expandable-flyout/src/test/provider';
 import { EntityType } from '../../../../common/entity_analytics/types';
 import { StorybookProviders } from '../../../common/mock/storybook_providers';
 import { AssetCriticalitySelector } from './asset_criticality_selector';
@@ -43,17 +42,15 @@ export default {
 export const Default: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '300px' }}>
-          <AssetCriticalitySelector
-            criticality={criticality}
-            entity={{
-              type: EntityType.host,
-              name: 'My test Host',
-            }}
-          />
-        </div>
-      </TestProvider>
+      <div css={{ maxWidth: '300px' }}>
+        <AssetCriticalitySelector
+          criticality={criticality}
+          entity={{
+            type: EntityType.host,
+            name: 'My test Host',
+          }}
+        />
+      </div>
     </StorybookProviders>
   );
 };
@@ -61,18 +58,16 @@ export const Default: StoryFn = () => {
 export const Compressed: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '300px' }}>
-          <AssetCriticalitySelector
-            criticality={criticality}
-            entity={{
-              type: EntityType.host as const,
-              name: 'My test Host',
-            }}
-            compressed
-          />
-        </div>
-      </TestProvider>
+      <div css={{ maxWidth: '300px' }}>
+        <AssetCriticalitySelector
+          criticality={criticality}
+          entity={{
+            type: EntityType.host as const,
+            name: 'My test Host',
+          }}
+          compressed
+        />
+      </div>
     </StorybookProviders>
   );
 };
@@ -80,17 +75,15 @@ export const Compressed: StoryFn = () => {
 export const Loading: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '300px' }}>
-          <AssetCriticalitySelector
-            criticality={criticalityLoading}
-            entity={{
-              type: EntityType.host as const,
-              name: 'My test Host',
-            }}
-          />
-        </div>
-      </TestProvider>
+      <div css={{ maxWidth: '300px' }}>
+        <AssetCriticalitySelector
+          criticality={criticalityLoading}
+          entity={{
+            type: EntityType.host as const,
+            name: 'My test Host',
+          }}
+        />
+      </div>
     </StorybookProviders>
   );
 };

@@ -872,11 +872,6 @@ export function DimensionEditor(props: DimensionEditorProps) {
                 currentIndexPattern={currentIndexPattern}
                 selectionStyle={selectedOperationDefinition.selectionStyle}
                 dateRange={dateRange}
-                labelAppend={selectedOperationDefinition?.getHelpMessage?.({
-                  data: props.data,
-                  uiSettings: props.uiSettings,
-                  currentColumn: layer.columns[columnId],
-                })}
                 isFullscreen={isFullscreen}
                 toggleFullscreen={toggleFullscreen}
                 paramEditorCustomProps={paramEditorCustomProps}
@@ -905,11 +900,6 @@ export function DimensionEditor(props: DimensionEditorProps) {
           incompleteOperation={incompleteOperation}
           incompleteParams={incompleteParams}
           currentFieldIsInvalid={currentFieldIsInvalid}
-          helpMessage={selectedOperationDefinition?.getHelpMessage?.({
-            data: props.data,
-            uiSettings: props.uiSettings,
-            currentColumn: state.layers[layerId].columns[columnId],
-          })}
           dimensionGroups={dimensionGroups}
           groupId={props.groupId}
           operationDefinitionMap={operationDefinitionMap}

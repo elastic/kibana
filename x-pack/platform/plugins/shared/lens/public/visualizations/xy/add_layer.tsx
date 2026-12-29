@@ -43,7 +43,7 @@ export interface AddLayerButtonProps {
   isEsqlChart?: boolean;
 }
 
-export enum AddLayerPanelType {
+enum AddLayerPanelType {
   main = 'main',
   selectAnnotationMethod = 'selectAnnotationMethod',
   selectReferenceSource = 'selectReferenceSource',

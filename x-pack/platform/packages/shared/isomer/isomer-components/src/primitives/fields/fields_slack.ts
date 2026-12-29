@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import type { SlackSectionBlock } from '@elastic/isomer-sdk/slack';
-import { SLACK_LIMITS, bold } from '@elastic/isomer-sdk/slack';
+import { SLACK_LIMITS, bold, clampEscapedMrkdwn } from '@elastic/isomer-sdk/slack';
 
-import { clampEscapedMrkdwn } from '../../lib';
+import type { SlackSectionBlock } from '../../lib';
 import { fieldEntries } from './field_entries';
 import type { FieldsNode } from './fields';
 

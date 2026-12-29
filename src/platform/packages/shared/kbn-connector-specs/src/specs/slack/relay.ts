@@ -19,16 +19,11 @@ import type {
   SlackUpdateMessageInput,
 } from './types';
 
-const getRelaySupportedActions = () => Object.keys(slackRelay.actions);
-
 /** The Relay's own max page size; the Slack schemas allow far larger limits. */
 const RELAY_MAX_BINDINGS_PAGE = 200;
 
 /** Marks results as coming from the connected bindings rather than a `conversations.list` call. */
 const RELAY_CHANNEL_SOURCE = 'relay-bindings' as const;
-
-const createChannelNotConnectedError = (channel: string): Error =>
-  new Error(`Channel ${channel} is not connected. Connect it in the Elastic Slack app settings.`);
 
 export type SlackRelayClient = Omit<RelayActionClient, 'trigger'> & {
   trigger(
@@ -76,16 +71,12 @@ const getStatusCode = (error: unknown): number | undefined => {
   return typeof statusCode === 'number' ? statusCode : undefined;
 };
 
-/**
- * Restates the Relay failures a rule author can act on. Status is enough: 403 is "not connected"
- * whether the name was unbound or the walk ran out, 409 is uninstalled, 429 is throttled.
- */
-function toUserFacingError(error: unknown, channel?: string): unknown {
+function toUserFacingError(error: unknown): unknown {
   switch (getStatusCode(error)) {
     case 403:
-      return channel
-        ? createChannelNotConnectedError(channel)
-        : new Error('Not allowed to read the connected channels. Reconnect the Elastic Slack app.');
+      return new Error(
+        'This channel is not connected. Connect it in the Elastic Slack app settings.'
+      );
     case 409:
       return new Error(
         'The Elastic Slack app is no longer installed in this workspace. Reconnect it.'
@@ -116,8 +107,8 @@ export async function relaySendMessage(
     );
   }
 
-  const channel = input.channel.trim();
-  if (channel.length === 0 || channel === '#') {
+  const channel = input.channel?.trim();
+  if (!channel || channel === '#') {
     throw new Error('Channel is required.');
   }
 
@@ -146,7 +137,7 @@ export async function relaySendMessage(
     };
   } catch (error) {
     ctx.log.error(`Slack sendMessage through relay failed: ${(error as Error).message}`);
-    throw toUserFacingError(error, channel);
+    throw toUserFacingError(error);
   }
 }
 
@@ -175,7 +166,7 @@ export async function relayUpdateMessage(
     return { ok: true, channel: resolvedChannel, ts: ref };
   } catch (error) {
     ctx.log.error(`Slack updateMessage through relay failed: ${(error as Error).message}`);
-    throw toUserFacingError(error, channel);
+    throw toUserFacingError(error);
   }
 }
 
@@ -215,6 +206,11 @@ const fetchBindingsPage = async (
     });
   } catch (error) {
     ctx.log.error(`Slack bindings lookup through relay failed: ${(error as Error).message}`);
+    if (getStatusCode(error) === 403) {
+      throw new Error(
+        'Not allowed to read the connected channels. Reconnect the Elastic Slack app.'
+      );
+    }
     throw toUserFacingError(error);
   }
 };
@@ -552,21 +548,8 @@ export async function relayTest(
   return {};
 }
 
-const assertNotSupported = (ctx: ActionContext, action: string): void => {
-  if (!isRelayAuth(ctx)) {
-    return;
-  }
-
-  throw new Error(
-    `${action} is not available through the Elastic Slack app. Supported actions: ${getRelaySupportedActions().join(
-      ', '
-    )}.`
-  );
-};
-
 export const slackRelay = {
   getConnection: getRelayConnection,
-  assertNotSupported,
   test: relayTest,
   actions: {
     sendMessage: relaySendMessage,

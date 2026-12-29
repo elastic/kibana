@@ -15,6 +15,7 @@ export function useValidateField<TFieldKey extends keyof FormConfig>({
   fieldKey,
   validation,
   validationError,
+  showErrorBeforeTouch = false,
   required,
   dependencies,
   customHook,
@@ -22,6 +23,7 @@ export function useValidateField<TFieldKey extends keyof FormConfig>({
   fieldKey: FieldMeta<TFieldKey>['fieldKey'];
   validation: FieldMeta<TFieldKey>['validation'];
   validationError: FieldMeta<TFieldKey>['error'];
+  showErrorBeforeTouch?: boolean;
   required: boolean;
   dependencies: FieldMeta<TFieldKey>['dependencies'];
   customHook: FieldMeta<TFieldKey>['customHook'];
@@ -71,7 +73,8 @@ export function useValidateField<TFieldKey extends keyof FormConfig>({
     ...(fieldValidator ?? {}),
   };
 
-  const showFieldAsInvalid = isFieldInvalid && (isFieldTouched || formState.isSubmitted);
+  const showFieldAsInvalid =
+    isFieldInvalid && (showErrorBeforeTouch || isFieldTouched || formState.isSubmitted);
 
   return {
     dependenciesValues,

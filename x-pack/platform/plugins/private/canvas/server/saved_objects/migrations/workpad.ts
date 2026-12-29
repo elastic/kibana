@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import { removeAttributesId } from './remove_attributes_id';
 import type { CanvasSavedObjectTypeMigrationsDeps } from './types';
 

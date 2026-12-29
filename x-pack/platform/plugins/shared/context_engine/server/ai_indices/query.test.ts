@@ -224,6 +224,25 @@ describe('queryAiIndices', () => {
     ).rejects.toThrow('boom');
   });
 
+  it('executeAiIndexQuery adds a filter to the space and user filters, and leaves the query alone', async () => {
+    const filter = { range: { id: { gt: 'a', lte: 'm' } } };
+
+    await executeAiIndexQuery({
+      esClient,
+      spaceId: 'default',
+      query: 'FROM ai-index-idx-a | KEEP title',
+      filter,
+      limit: 5,
+    });
+
+    expect(lastRequest().query.replace(/\s+/g, ' ')).toBe(
+      'FROM ai-index-idx-a | KEEP title | LIMIT 5'
+    );
+    expect(lastRequest().filter).toEqual({
+      bool: { filter: [buildAiIndexReadFilter({ spaceId: 'default' }), filter] },
+    });
+  });
+
   it('executeAiIndexQuery skips public _query length bounds and forwards allowPartialResults', async () => {
     const longQuery = `FROM "${'a'.repeat(MAX_AI_INDEX_QUERY_LENGTH)}"`;
     const longUserId = 'u'.repeat(MAX_AI_INDEX_USER_ID_LENGTH + 1);

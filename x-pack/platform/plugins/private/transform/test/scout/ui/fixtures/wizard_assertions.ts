@@ -35,6 +35,17 @@ const ECOMMERCE_TIME_RANGE = {
 };
 
 /**
+ * Waits for the chart's total hits, which arrive after the documents. Changing the time range
+ * while the chart request is in flight leaves Discover in a stale results state.
+ */
+export const waitForDiscoverTotalHits = async (page: ScoutPage) => {
+  await expect(page.getByTestId('discoverQueryTotalHits')).toHaveAttribute(
+    'data-fetch-status',
+    'complete'
+  );
+};
+
+/**
  * Asserts the Discover hit count of a destination index opened from the transform list.
  * A destination with a time field has no results in the last 15 minutes, so the time range is
  * widened to the sample's.
@@ -46,6 +57,7 @@ export const assertDiscoverHits = async (
 ) => {
   await pageObjects.discover.waitUntilSearchingHasFinished();
   if (destination.hasTimeField) {
+    await waitForDiscoverTotalHits(page);
     await pageObjects.datePicker.setCommonlyUsedTime('Last_15 minutes');
     await pageObjects.discover.waitUntilSearchingHasFinished();
     await expect(page.getByTestId('discoverNoResults')).toBeVisible();

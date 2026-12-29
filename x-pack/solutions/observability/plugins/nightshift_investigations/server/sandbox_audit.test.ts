@@ -46,6 +46,7 @@ const createSession = () =>
     writeFiles: jest.fn(),
     mkdirs: jest.fn(),
     statFiles: jest.fn(),
+    finish: jest.fn(),
   }) as unknown as jest.Mocked<SandboxSession>;
 
 describe('auditedSandboxSession', () => {
@@ -347,5 +348,37 @@ describe('createAuditedSandboxStart', () => {
     expect(unscoped.log).toHaveBeenCalledTimes(1);
     expect((unscoped.log.mock.calls[0][0] as any).kibana.space_id).toBe('my-space');
     expect(scoped.log).not.toHaveBeenCalled();
+  });
+
+  it('audits FinishSession as a process deletion event for an api caller', async () => {
+    const { session, scoped, start } = setup();
+    session.finish.mockResolvedValue({
+      value: { released: true },
+      rpc: rpc({ method: 'sandbox.SandboxService/FinishSession' }),
+    });
+
+    await expect(
+      start
+        .getSession(request, 'conv-1', { type: 'api', route: 'finish_sandbox_session' })
+        .finish('eval')
+    ).resolves.toEqual({ released: true });
+
+    expect(scoped.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          action: 'sandbox_rpc',
+          category: ['process'],
+          type: ['deletion'],
+          outcome: 'success',
+        }),
+        kibana: expect.objectContaining({
+          sandbox_caller: {
+            plugin_id: 'nightshiftInvestigations',
+            type: 'api',
+            id: 'finish_sandbox_session',
+          },
+        }),
+      })
+    );
   });
 });

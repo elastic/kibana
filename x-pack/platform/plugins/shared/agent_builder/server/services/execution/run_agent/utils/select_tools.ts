@@ -16,87 +16,52 @@ import type {
   InternalBuiltinToolDefinition,
 } from '@kbn/agent-builder-server';
 import type { AgentConfiguration, ToolSelection } from '@kbn/agent-builder-common';
-import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
-import type { AttachmentsService, SkillsService } from '@kbn/agent-builder-server/runner';
+import type { AttachmentsService } from '@kbn/agent-builder-server/runner';
 import type { ExecutableToolWithOrigin } from '@kbn/agent-builder-server/runner/tool_manager';
-import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import { getLatestVersion, toAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentFormatContext } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentTools } from '../../../tools/builtin/attachments';
-import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
-import type { ProcessedConversation } from './prepare_conversation';
+import type { ResolvedCapabilities } from '../types';
 
 export interface SelectToolsResult {
   staticTools: ExecutableToolWithOrigin[];
-  dynamicTools: ExecutableToolWithOrigin[];
 }
 
+/**
+ * The tools bound to the model for the run. The dynamic tools are not selected here: each source
+ * registers its own (see `SkillDynamicTools` and `AttachmentDynamicTools`).
+ */
 export const selectTools = async ({
-  conversation,
-  previousDynamicToolIds,
-  filteredSkills,
-  skills,
   request,
   toolProvider,
   agentConfiguration,
-  aiIndexCatalog,
-  memoryToolsEnabled,
   capabilities,
   attachmentsService,
   spaceId,
   runner,
 }: {
-  conversation: ProcessedConversation;
-  previousDynamicToolIds: string[];
-  filteredSkills: InternalSkillDefinition[];
-  skills: SkillsService;
   request: KibanaRequest;
   toolProvider: ToolProvider;
   attachmentsService: AttachmentsService;
   agentConfiguration: AgentConfiguration;
-  aiIndexCatalog?: AiIndexCatalogEntry[];
-  memoryToolsEnabled: boolean;
   capabilities: ResolvedCapabilities;
   spaceId: string;
   runner: ScopedRunner;
 }): Promise<SelectToolsResult> => {
   const formatContext: AttachmentFormatContext = { request, spaceId };
 
-  // create tool selection for attachments types
-  const attachmentTypes = conversation.attachmentTypes.map((type) => type.type);
-  const attachmentToolIds = getToolsForAttachmentTypes(attachmentTypes, attachmentsService);
-  const attachmentToolSelection: ToolSelection = {
-    tool_ids: attachmentToolIds,
-  };
-
-  const versionedAttachmentBoundTools = await getVersionedAttachmentBoundTools({
-    attachmentStateManager: conversation.attachmentStateManager,
-    attachmentsService,
-    formatContext,
-  });
-
-  // Only the five generic attachment tools are gated. Tools an attachment type declares
-  // (getTools) or binds to one attachment (getBoundedTools) are selected separately and stay.
+  // Only the five generic attachment tools are gated. The tools an attachment type declares
+  // (getTools) and the ones bound to one attachment (getBoundedTools) are dynamic tools, registered
+  // apart as attachments come and go, see `AttachmentDynamicTools`.
   const versionedAttachmentTools = capabilities.attachmentTools
     ? createVersionedAttachmentTools({ attachmentsService, formatContext, runner })
     : [];
 
-  // The read tools come from the `ki-retrieval` skill, which carries the guidance for using them.
-  // Memory tools have no skill of their own, so they stay static. They follow the same check as
-  // `recall` and the AI INDICES prompt section, which lists the ids `remember` is given.
-  const hasMemoryEnabledAiIndex =
-    aiIndexCatalog?.some(({ memoryEnabled }) => memoryEnabled) ?? false;
-
-  // pick tools from provider (from agent config and attachment-type tools)
+  // pick tools from provider (from agent config)
   const staticRegistryTools = await pickTools({
     selection: [
-      attachmentToolSelection,
       ...agentConfiguration.tools,
       ...(agentConfiguration.enable_elastic_capabilities
         ? [{ tool_ids: defaultAgentToolIds }]
-        : []),
-      ...(memoryToolsEnabled && hasMemoryEnabledAiIndex
-        ? [{ tool_ids: Object.values(contextEngineMemoryTools) }]
         : []),
     ],
     toolProvider,
@@ -104,7 +69,6 @@ export const selectTools = async ({
   });
 
   const staticTools = [
-    ...withOrigin(versionedAttachmentBoundTools, ToolOrigin.inline),
     ...withOrigin(versionedAttachmentTools, ToolOrigin.internal),
     ...withOrigin(staticRegistryTools, ToolOrigin.registry),
   ];
@@ -114,36 +78,13 @@ export const selectTools = async ({
     dedupedStaticTools.set(tool.id, tool);
   }
 
-  // Dynamic tools
-
-  const dynamicRegistryTools = await pickTools({
-    toolProvider,
-    selection: [{ tool_ids: previousDynamicToolIds }],
-    request,
-  });
-
-  const dynamicInlineTools = (
-    await Promise.all(
-      filteredSkills
-        .filter((skill) => skill.getInlineTools !== undefined)
-        .map((skill) => skill.getInlineTools!())
-    )
-  )
-    .flat()
-    .filter((tool) => previousDynamicToolIds.includes(tool.id))
-    .map((tool) => skills.convertSkillTool(tool));
-
-  return {
-    staticTools: [...dedupedStaticTools.values()],
-    dynamicTools: [
-      ...withOrigin(dynamicRegistryTools, ToolOrigin.registry),
-      ...withOrigin(dynamicInlineTools, ToolOrigin.inline),
-    ],
-  };
+  return { staticTools: [...dedupedStaticTools.values()] };
 };
 
-const withOrigin = (tools: ExecutableTool[], origin: ToolOrigin): ExecutableToolWithOrigin[] =>
-  tools.map((tool) => ({ ...tool, origin }));
+export const withOrigin = (
+  tools: ExecutableTool[],
+  origin: ToolOrigin
+): ExecutableToolWithOrigin[] => tools.map((tool) => ({ ...tool, origin }));
 
 /**
  * Creates executable tools for managing versioned conversation attachments.
@@ -207,58 +148,8 @@ export const builtinToolToExecutable = ({
   };
 };
 
-const getVersionedAttachmentBoundTools = async ({
-  attachmentStateManager,
-  attachmentsService,
-  formatContext,
-}: {
-  attachmentStateManager: AttachmentStateManager;
-  attachmentsService: AttachmentsService;
-  formatContext: AttachmentFormatContext;
-}): Promise<ExecutableTool[]> => {
-  const tools: ExecutableTool[] = [];
-
-  for (const attachment of attachmentStateManager.getActive()) {
-    const latest = getLatestVersion(attachment);
-    if (!latest) {
-      continue;
-    }
-
-    const definition = attachmentsService.getTypeDefinition(attachment.type);
-    if (!definition) {
-      continue;
-    }
-
-    try {
-      const formatted = await definition.format(toAttachment(attachment, latest), formatContext);
-      const boundedTools = formatted.getBoundedTools ? await formatted.getBoundedTools() : [];
-      for (const tool of boundedTools) {
-        tools.push(attachmentsService.convertAttachmentTool(tool));
-      }
-    } catch {
-      // Ignore formatting errors; bounded tools are optional.
-    }
-  }
-
-  return tools;
-};
-
-const getToolsForAttachmentTypes = (
-  attachmentTypes: string[],
-  attachmentsService: AttachmentsService
-): string[] => {
-  const tools = new Set<string>();
-
-  for (const type of attachmentTypes) {
-    const definition = attachmentsService.getTypeDefinition(type);
-    if (definition && definition.getTools) {
-      const definitionTools = definition.getTools();
-      definitionTools.forEach((toolId) => tools.add(toolId));
-    }
-  }
-
-  return [...tools];
-};
+/** For MCP clients only. Agents get the `remember` and `forget` system tools. */
+const contextEngineMemoryToolIds = new Set<string>(Object.values(contextEngineMemoryTools));
 
 export const pickTools = async ({
   toolProvider,
@@ -270,5 +161,8 @@ export const pickTools = async ({
   request: KibanaRequest;
 }): Promise<ExecutableTool[]> => {
   const tools = await toolProvider.list({ request });
-  return filterToolsBySelection(tools, selection);
+  return filterToolsBySelection(
+    tools.filter(({ id }) => !contextEngineMemoryToolIds.has(id)),
+    selection
+  );
 };

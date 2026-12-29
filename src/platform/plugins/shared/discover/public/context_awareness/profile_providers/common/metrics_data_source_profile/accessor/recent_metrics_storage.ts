@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 const RECENT_METRICS_STORAGE_KEY = 'discover:metricsExperience:recentlyExplored';
 const RECENT_METRICS_MAX_LENGTH = 100;

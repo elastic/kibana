@@ -9,17 +9,31 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ModalTableColumn, ModalTableProps } from './modal_table';
-import { ModalTable } from './modal_table';
+import { MODAL_TABLE_PAGE_SIZE, ModalTable } from './modal_table';
 
 interface Item {
   name: string;
   rule: string;
 }
 
-const ITEMS: Item[] = Array.from({ length: 30 }, (_, index) => ({
-  name: `index-${index + 1}`,
-  rule: `rule-${index + 1}`,
-}));
+const createItems = (count: number): Item[] =>
+  Array.from({ length: count }, (_, index) => ({
+    name: `index-${index + 1}`,
+    rule: `rule-${index + 1}`,
+  }));
+
+const ITEMS = createItems(30);
+const LONG_LIST_LENGTH = MODAL_TABLE_PAGE_SIZE * 2 + 5;
+
+const getRowNames = () =>
+  screen
+    .getAllByTestId('testTableRow')
+    .map((row) => within(row).getAllByRole('cell')[0].textContent);
+
+const getPageNames = (pageIndex: number, count = MODAL_TABLE_PAGE_SIZE) =>
+  createItems(LONG_LIST_LENGTH)
+    .slice(pageIndex * MODAL_TABLE_PAGE_SIZE, pageIndex * MODAL_TABLE_PAGE_SIZE + count)
+    .map(({ name }) => name);
 
 const COLUMNS: ReadonlyArray<ModalTableColumn<Item>> = [
   { id: 'name', name: 'Index', render: ({ name }) => name },
@@ -58,6 +72,60 @@ describe('ModalTable', () => {
       expect(headerRow.parentElement).toBe(table);
       expect(headerRow).toHaveStyleRule('position', 'sticky');
       rows.forEach((row) => expect(row.parentElement).toBe(table));
+    });
+
+    it('has no pagination while the rows fit in a page', () => {
+      renderTable({ isNested, items: createItems(MODAL_TABLE_PAGE_SIZE) });
+
+      expect(screen.getAllByTestId('testTableRow')).toHaveLength(MODAL_TABLE_PAGE_SIZE);
+      expect(screen.queryByTestId('testTablePagination')).not.toBeInTheDocument();
+    });
+
+    it('mounts a page of rows at a time, with every row reachable through the pagination', async () => {
+      renderTable({ isNested, items: createItems(LONG_LIST_LENGTH) });
+
+      const pagination = screen.getByRole('navigation', {
+        name: 'Pagination for table: Affected indices',
+      });
+      expect(getRowNames()).toEqual(getPageNames(0));
+
+      await userEvent.click(within(pagination).getByRole('link', { name: 'Next page' }));
+      expect(getRowNames()).toEqual(getPageNames(1));
+
+      await userEvent.click(within(pagination).getByRole('link', { name: 'Last page' }));
+      expect(getRowNames()).toEqual(getPageNames(2, 5));
+
+      await userEvent.click(within(pagination).getByRole('link', { name: 'First page' }));
+      expect(getRowNames()).toEqual(getPageNames(0));
+    });
+
+    it('starts each page from its top, with the table focused', async () => {
+      renderTable({ isNested, items: createItems(LONG_LIST_LENGTH) });
+      const table = screen.getByRole('table', { name: 'Affected indices' });
+      table.scrollTop = 120;
+
+      await userEvent.click(screen.getByRole('link', { name: 'Next page' }));
+
+      expect(table.scrollTop).toBe(0);
+      expect(table).toHaveFocus();
+    });
+
+    it('stays on the last page when the list shrinks below the open page', async () => {
+      const { rerender } = renderTable({ isNested, items: createItems(LONG_LIST_LENGTH) });
+      await userEvent.click(screen.getByRole('link', { name: 'Last page' }));
+
+      rerender(
+        <ModalTable
+          aria-label="Affected indices"
+          columns={COLUMNS}
+          items={createItems(MODAL_TABLE_PAGE_SIZE + 1)}
+          getRowId={({ name }) => name}
+          isNested={isNested}
+          data-test-subj="testTable"
+        />
+      );
+
+      expect(getRowNames()).toEqual([`index-${MODAL_TABLE_PAGE_SIZE + 1}`]);
     });
 
     it('can be focused with the keyboard, showing the focus ring around the sticky headers', async () => {

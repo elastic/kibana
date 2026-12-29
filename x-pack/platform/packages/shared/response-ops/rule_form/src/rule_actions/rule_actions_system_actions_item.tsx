@@ -14,9 +14,9 @@ import {
   EuiFlexItem,
   EuiIconTip,
   EuiPanel,
+  EuiSplitPanel,
   EuiText,
   EuiToolTip,
-  useEuiBackgroundColor,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -57,8 +57,6 @@ interface SystemActionAccordionContentProps extends RuleActionsSystemActionsItem
 const SystemActionAccordionContent: React.FC<SystemActionAccordionContentProps> = React.memo(
   ({ connector, checkEnabledResult, action, index, producerId, warning, onParamsChange }) => {
     const { alertFields } = useRuleFormState();
-    const { euiTheme } = useEuiTheme();
-    const plain = useEuiBackgroundColor('plain');
 
     if (!connector || !checkEnabledResult) {
       return null;
@@ -66,41 +64,29 @@ const SystemActionAccordionContent: React.FC<SystemActionAccordionContentProps> 
 
     if (!checkEnabledResult.isEnabled) {
       return (
-        <EuiFlexGroup
-          direction="column"
-          style={{
-            padding: euiTheme.size.l,
-            backgroundColor: plain,
-            borderRadius: euiTheme.border.radius.medium,
-          }}
-        >
-          <EuiFlexItem>{checkEnabledResult.messageCard}</EuiFlexItem>
-        </EuiFlexGroup>
+        <EuiSplitPanel.Inner color="plain" paddingSize="l">
+          {checkEnabledResult.messageCard}
+        </EuiSplitPanel.Inner>
       );
     }
 
     return (
-      <EuiFlexGroup
+      <EuiSplitPanel.Inner
+        color="plain"
+        paddingSize="l"
         data-test-subj="ruleActionsSystemActionsItemAccordionContent"
-        direction="column"
-        style={{
-          padding: euiTheme.size.l,
-          backgroundColor: plain,
-        }}
       >
-        <EuiFlexItem>
-          <RuleActionsMessage
-            useDefaultMessage
-            action={action}
-            index={index}
-            connector={connector}
-            producerId={producerId}
-            warning={warning}
-            templateFields={alertFields}
-            onParamsChange={onParamsChange}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+        <RuleActionsMessage
+          useDefaultMessage
+          action={action}
+          index={index}
+          connector={connector}
+          producerId={producerId}
+          warning={warning}
+          templateFields={alertFields}
+          onParamsChange={onParamsChange}
+        />
+      </EuiSplitPanel.Inner>
     );
   }
 );
@@ -229,16 +215,13 @@ export const RuleActionsSystemActionsItem = (props: RuleActionsSystemActionsItem
     return checkActionFormActionTypeEnabled(actionType, []);
   }, [actionType]);
 
-  return (
+  const accordion = (
     <EuiAccordion
       data-test-subj="ruleActionsSystemActionsItem"
       initialIsOpen
-      borders="all"
+      borders="none"
       css={ruleActionsSystemActionsItemCss}
-      style={{
-        backgroundColor: subdued,
-        borderRadius: euiTheme.border.radius.medium,
-      }}
+      style={{ backgroundColor: subdued }}
       id={action.id}
       onToggle={setIsOpen}
       buttonProps={{
@@ -281,6 +264,7 @@ export const RuleActionsSystemActionsItem = (props: RuleActionsSystemActionsItem
         <EuiPanel
           data-test-subj="ruleActionsSystemActionsItemAccordionButton"
           color="transparent"
+          hasBorder={false}
           paddingSize="m"
         >
           <EuiFlexGroup alignItems="center">
@@ -350,5 +334,11 @@ export const RuleActionsSystemActionsItem = (props: RuleActionsSystemActionsItem
         onParamsChange={onParamsChange}
       />
     </EuiAccordion>
+  );
+
+  return (
+    <EuiSplitPanel.Outer hasBorder hasShadow={false}>
+      {accordion}
+    </EuiSplitPanel.Outer>
   );
 };

@@ -6,6 +6,7 @@
  */
 
 import Path from 'path';
+import type { KnowledgeKind } from '@kbn/nightshift-investigation-evaluators';
 import type { EvidenceRound } from '@kbn/evals-plugin/server';
 import { WIKI_ENTITY_TYPE_BUCKETS, WIKI_ENTITY_TYPES } from '../../../common/wiki';
 import {
@@ -24,8 +25,6 @@ import { MEMORY_WORKSPACE_ROOT } from '../../memory/materialize';
 import { WIKI_WORKSPACE_ROOT } from '../../wiki/materialize';
 import { slugFromMemoryId } from '../../memory/page_store';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
-
-export type KnowledgeKind = 'wiki' | 'memory' | 'decision_tree';
 
 export interface KnowledgeRead {
   /** Canonical id: `wiki_<entityType>_<slug>`, `memory_<slug>` or `symptom:<slug>`. */

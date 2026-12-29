@@ -9,7 +9,7 @@
 
 import { EMPTY_CONTEXT_AWARENESS_TOOLKIT } from '../../../../../context_awareness/toolkit';
 import { waitFor } from '@testing-library/react';
-import { type IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import { type IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import { TEST_PROFILE_STATE_DEF } from '../../../../../context_awareness/__mocks__/profile_state';
 import {
   ProfileStateType,
@@ -20,7 +20,7 @@ import { createDiscoverServicesMock } from '../../../../../__mocks__/services';
 import { dataViewMockWithTimeField } from '@kbn/discover-utils/src/__mocks__';
 import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import { getPersistedTabMock } from '../__mocks__/internal_state.mocks';
-import { createTabItem } from '../utils';
+import { createTabItem } from '../../../../../utils/create_tab_item';
 import {
   createRuntimeStateManager,
   selectAllTabs,

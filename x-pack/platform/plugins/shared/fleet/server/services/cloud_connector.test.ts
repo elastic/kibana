@@ -9,6 +9,7 @@ import type { SavedObject, SavedObjectsClientContract } from '@kbn/core-saved-ob
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import {
   CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
@@ -32,6 +33,8 @@ import type {
   CloudConnector,
   CloudConnectorSecretReference,
 } from '../../common/types/models/cloud_connector';
+
+import { CloudConnectorGetListError, CloudConnectorNotFoundError } from '../errors';
 
 import { CloudConnectorService } from './cloud_connector';
 import { appContextService } from './app_context';
@@ -999,6 +1002,38 @@ describe('CloudConnectorService', () => {
         created_at: '2023-01-01T00:00:00.000Z',
         updated_at: '2023-01-01T01:00:00.000Z',
       });
+    });
+
+    it('throws CloudConnectorNotFoundError when the saved object does not exist', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      const result = service.getById(mockSoClient, 'deleted-id');
+
+      await expect(result).rejects.toBeInstanceOf(CloudConnectorNotFoundError);
+      // Still a get error, so callers that catch the broader type keep working.
+      await expect(result).rejects.toBeInstanceOf(CloudConnectorGetListError);
+    });
+
+    // The edit page reads a saved identity by id, so a deleted one is an expected answer.
+    it('logs a missing cloud connector at debug, not error', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      await expect(service.getById(mockSoClient, 'deleted-id')).rejects.toBeInstanceOf(
+        CloudConnectorNotFoundError
+      );
+
+      expect(mockLogger.error).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith('Cloud connector deleted-id not found');
     });
 
     it('should throw error when cloud connector is not found', async () => {

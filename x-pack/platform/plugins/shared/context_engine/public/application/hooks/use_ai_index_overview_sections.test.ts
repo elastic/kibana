@@ -34,8 +34,19 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current).toEqual({
       hideEditControls: false,
       showNoDocsOverview: true,
+      showOnboardingPanel: false,
       showAutomationsPanel: false,
+      showSpendPanel: false,
     });
+  });
+
+  it('keeps the spend panel when only removed automations have spend', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, hasRetainedSpend: true })
+    );
+
+    expect(result.current.showAutomationsPanel).toBe(false);
+    expect(result.current.showSpendPanel).toBe(true);
   });
 
   it('shows automations and keeps the no docs Overview until knowledge indicators exist', () => {
@@ -90,7 +101,9 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current).toEqual({
       hideEditControls: true,
       showNoDocsOverview: false,
+      showOnboardingPanel: false,
       showAutomationsPanel: true,
+      showSpendPanel: true,
     });
   });
 
@@ -102,5 +115,41 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current.showAutomationsPanel).toBe(true);
     expect(result.current.showNoDocsOverview).toBe(false);
     expect(result.current.hideEditControls).toBe(true);
+  });
+
+  it('shows the connect panel on the full Overview', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, hasKnowledgeIndicators: true })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(true);
+  });
+
+  it('shows the connect panel while the knowledge indicators summary is still loading', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, isKnowledgeIndicatorsLoading: true })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(true);
+  });
+
+  it('hides the connect panel while the AI index loads', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, aiIndex: undefined, isLoading: true })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(false);
+  });
+
+  it('hides the connect panel for a managed AI index with knowledge documents', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({
+        ...baseParams,
+        aiIndex: { ...baseIndex, managed: true },
+        hasKnowledgeIndicators: true,
+      })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(false);
   });
 });

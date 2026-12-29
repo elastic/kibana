@@ -23,6 +23,7 @@ import { AlertTableCellContextProvider as CellContextProvider } from './cell_val
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
 import { PageScope } from '../../../data_view_manager/constants';
 import { DefaultCellRenderer } from '../../../timelines/components/timeline/cell_rendering/default_cell_renderer';
+import { getEmptyValue } from '../../../common/components/empty_value';
 
 jest.mock('../../../common/lib/kibana');
 
@@ -207,5 +208,40 @@ describe('RenderCellValue', () => {
     expect(queryByText(/\[object Object\]/)).not.toBeInTheDocument();
     expect(baseElement.textContent).toContain('"alias":"_alias:project-one"');
     expect(baseElement.textContent).toContain('"alias":"_alias:project-two"');
+  });
+
+  describe('nested field leaf columns', () => {
+    const alertWithEnrichments = (): Alert =>
+      ({
+        ...(defaultProps.alert as Alert),
+        'threat.enrichments': [
+          { 'matched.atomic': ['atomic-one'], 'matched.field': ['source.ip'] },
+          { 'matched.atomic': ['atomic-two'], 'matched.field': ['source.ip'] },
+        ],
+      }) as unknown as Alert;
+
+    const renderNestedCell = (nestedColumnId: string) =>
+      render(
+        <RenderCellValueComponent
+          {...defaultProps}
+          alert={alertWithEnrichments()}
+          columnId={nestedColumnId}
+          header={{ ...cloneDeep(defaultHeaders[0]), id: nestedColumnId } as ColumnHeaderOptions}
+        />
+      );
+
+    it('renders the values of every nested document', () => {
+      const { getByText } = renderNestedCell('threat.enrichments.matched.atomic');
+
+      expect(getByText(/atomic-one/)).toBeInTheDocument();
+      expect(getByText(/atomic-two/)).toBeInTheDocument();
+    });
+
+    it('renders the empty placeholder when no nested document has the leaf', () => {
+      const { getByText, queryByText } = renderNestedCell('threat.enrichments.matched.type');
+
+      expect(getByText(getEmptyValue())).toBeInTheDocument();
+      expect(queryByText(/atomic-one/)).not.toBeInTheDocument();
+    });
   });
 });

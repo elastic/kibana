@@ -31,8 +31,8 @@ import { setSelectedLayerId, updateVisualizationState } from '../../../state_man
 
 jest.mock('../../../id_generator');
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const original = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const original = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...original,
     Storage: class Storage {

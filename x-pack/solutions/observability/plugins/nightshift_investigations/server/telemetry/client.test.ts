@@ -14,6 +14,9 @@ import {
 import { NIGHTSHIFT_ONLINE_EVAL_SCORE_EVENT } from './online_eval_score_event';
 import { NIGHTSHIFT_ALERT_ENTERED_PIPELINE_EVENT } from './alert_entered_pipeline_event';
 import { NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT } from './decision_tree_causal_check_event';
+import { NIGHTSHIFT_INVESTIGATION_ENDED_EVENT } from './investigation_ended_event';
+import { NightshiftTelemetryClient } from './client';
+import type { NightshiftMetrics } from './otel_metrics';
 
 describe('NightshiftTelemetryClient', () => {
   const logger = loggerMock.create();
@@ -148,5 +151,63 @@ describe('NightshiftTelemetryClient', () => {
       expect.stringContaining('Failed to report'),
       expect.objectContaining({ error: expect.any(Error) })
     );
+  });
+
+  describe('OTel metrics', () => {
+    beforeEach(() => {
+      analytics.reportEvent.mockReset();
+    });
+
+    const endedEvent = {
+      investigation_id: 'conv-1',
+      workflow_execution_id: 'exec-1',
+      outcome: 'completed' as const,
+      duration_ms: 60_000,
+    };
+
+    const createMetrics = () =>
+      ({
+        recordInvestigationStarted: jest.fn(),
+        recordInvestigationEnded: jest.fn(),
+        recordOnlineEvalsRoundClassified: jest.fn(),
+        recordOnlineEvalsStepFailed: jest.fn(),
+        recordOnlineEvalScore: jest.fn(),
+      }) as unknown as jest.Mocked<NightshiftMetrics>;
+
+    it('records the metrics alongside the EBT event', () => {
+      const metrics = createMetrics();
+      const client = new NightshiftTelemetryClient(analytics as never, logger, metrics);
+
+      client.reportInvestigationEnded(endedEvent);
+      client.reportOnlineEvalsRoundClassified({ shouldScore: true, roundKind: 'initial' });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        NIGHTSHIFT_INVESTIGATION_ENDED_EVENT,
+        endedEvent
+      );
+      expect(metrics.recordInvestigationEnded).toHaveBeenCalledWith(endedEvent);
+      expect(metrics.recordOnlineEvalsRoundClassified).toHaveBeenCalledWith({
+        shouldScore: true,
+        roundKind: 'initial',
+      });
+    });
+
+    it('still reports the EBT event when recording metrics throws', () => {
+      const metrics = createMetrics();
+      metrics.recordInvestigationEnded.mockImplementation(() => {
+        throw new Error('meter unavailable');
+      });
+      const client = new NightshiftTelemetryClient(analytics as never, logger, metrics);
+
+      expect(() => client.reportInvestigationEnded(endedEvent)).not.toThrow();
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        NIGHTSHIFT_INVESTIGATION_ENDED_EVENT,
+        endedEvent
+      );
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Failed to record Nightshift metrics',
+        expect.objectContaining({ error: expect.any(Error) })
+      );
+    });
   });
 });

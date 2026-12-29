@@ -20,6 +20,7 @@ export const configSchema = schema.object({
   healthScanTaskEnabled: schema.boolean({ defaultValue: true }),
   staleInstancesCleanupTaskEnabled: schema.boolean({ defaultValue: false }),
   compositeSloSummaryTaskEnabled: schema.boolean({ defaultValue: true }),
+  sliEmptyIndexCleanupTaskEnabled: schema.boolean({ defaultValue: true }),
   enabled: schema.boolean({ defaultValue: true }),
   sliRetention: schema.maybe(
     schema.object({

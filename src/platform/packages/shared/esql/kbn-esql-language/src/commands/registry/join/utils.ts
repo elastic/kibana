@@ -64,7 +64,7 @@ const lookupIndexFieldSet = {
   key: '',
 };
 
-export const getLookupFields = async (
+const getLookupFields = async (
   command: ESQLCommand,
   getColumnsForQuery: (query: string) => Promise<ESQLFieldWithMetadata[]>,
   context?: ICommandContext

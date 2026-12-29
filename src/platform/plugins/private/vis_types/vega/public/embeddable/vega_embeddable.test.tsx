@@ -14,7 +14,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
-import { AbortReason, SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason, SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { FilterStateStore } from '@kbn/es-query';
 import { BehaviorSubject, skip } from 'rxjs';
 import { ESQLVariableType } from '@kbn/esql-types';
@@ -22,7 +22,6 @@ import { getESQLQueryVariables } from '@kbn/esql-utils';
 import {
   apiHasLibraryTransforms,
   apiPublishesEsql,
-  apiPublishesWritableUnifiedSearch,
   type ViewMode,
 } from '@kbn/presentation-publishing';
 import { getMockPresentationContainer } from '@kbn/presentation-publishing/interfaces/containers/mocks';
@@ -661,7 +660,13 @@ describe('vegaEmbeddableFactory', () => {
       );
     });
     expect(api.esql$.getValue()).toEqual([{ esql }]);
-    expect(apiPublishesWritableUnifiedSearch(api)).toBe(true);
+    expect(api).toEqual(
+      expect.objectContaining({
+        setTimeRange: expect.any(Function),
+        setFilters: expect.any(Function),
+        setQuery: expect.any(Function),
+      })
+    );
     expect(api.serializeState()).toEqual(
       expect.objectContaining({
         query: { language: 'kql', expression: 'bytes > 1000' },

@@ -7,6 +7,7 @@
 
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { createEnqueueSourceReconciliation } from './create_enqueue_source_reconciliation';
+import { WorkflowNotFoundError } from './workflow_not_found_error';
 
 describe('createEnqueueSourceReconciliation', () => {
   const args = {
@@ -27,13 +28,14 @@ describe('createEnqueueSourceReconciliation', () => {
     const execute = jest.fn(async () => {
       if (executeError) throw executeError;
     });
+    const logger = loggingSystemMock.createLogger();
     const enqueue = createEnqueueSourceReconciliation({
       whenInstalled: () => install,
       isAvailable: () => available,
       execute,
-      logger: loggingSystemMock.createLogger(),
+      logger,
     });
-    return { enqueue, execute };
+    return { enqueue, execute, logger };
   };
 
   it('waits for the install in flight before running the workflow', async () => {
@@ -101,12 +103,22 @@ describe('createEnqueueSourceReconciliation', () => {
     }
   });
 
-  it('still surfaces the error when the install failed and the workflow is missing', async () => {
-    const { enqueue } = setup({
+  it('warns instead of failing when the workflow is still missing after the install', async () => {
+    const { enqueue, logger } = setup({
       install: Promise.reject(new Error('install failed')),
-      executeError: new Error('Workflow system-nightshift-source-reconciliation not found'),
+      executeError: new WorkflowNotFoundError('system-nightshift-source-reconciliation'),
     });
 
-    await expect(enqueue(args)).rejects.toThrow('not found');
+    await expect(enqueue(args)).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('not found'));
+  });
+
+  it('still surfaces any other execution error', async () => {
+    const { enqueue } = setup({
+      install: Promise.resolve(),
+      executeError: new Error('boom'),
+    });
+
+    await expect(enqueue(args)).rejects.toThrow('boom');
   });
 });

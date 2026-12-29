@@ -7,10 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 import {
   asCodeMetaSchema,
   asCodePaginationResponseMetaSchema,
+  asCodeRelatedItemSchema,
   getAsCodeSearchRequestSchema,
   getAsCodeTagsSchema,
   PAGINATION_MAX_SIZE,
@@ -91,12 +92,25 @@ export const discoverSessionGetResponseSchema = discoverSessionApiResponseSchema
   warnings: discoverSessionWarningsSchema.optional(),
 });
 
-export const discoverSessionSanitizeResponseSchema = z
-  .object({
-    data: discoverSessionApiDataSchema,
-    warnings: discoverSessionWarningsSchema.optional(),
-  })
-  .strict();
+// Matches the Dashboard sanitize route so the shared import flyout behaves the same in both apps.
+export const MAX_RELATED_ITEMS = 100;
+
+export const discoverSessionSanitizeResponseSchema = lazySchema(() =>
+  z
+    .object({
+      data: discoverSessionApiDataSchema,
+      warnings: discoverSessionWarningsSchema.optional(),
+      related_items: z.array(asCodeRelatedItemSchema).max(MAX_RELATED_ITEMS).optional().meta({
+        description:
+          'Saved objects referenced by the session that may need to exist in the destination space.',
+      }),
+      related_items_count: z.number().int().min(1).optional().meta({
+        description:
+          'Total number of unique related items discovered before related_items is truncated.',
+      }),
+    })
+    .strict()
+);
 
 export const discoverSessionSearchRequestParamsSchema = getAsCodeSearchRequestSchema({
   tags: {

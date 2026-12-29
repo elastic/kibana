@@ -43,6 +43,15 @@ const values: ContextEngineTranscriptDreamingBatchWorkflowTemplateValues = {
 const render = () => parse(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW.yamlTemplate(values));
 
 describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
+  it('sets the step size and Liquid limits itself rather than taking the engine defaults', () => {
+    expect(render().settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
+  });
+
   it('builds as an execution graph, as the workflow engine runs it', () => {
     expect(() => convertToWorkflowGraph(render())).not.toThrow();
   });
@@ -93,7 +102,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
     });
     expect(findStep(steps, 'apply_changes').with).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
-      memories: '${{ steps.load.output.memories }}',
+      memories: '${{ steps.load.output.memory_refs }}',
       changes: '${{ steps.extract.output.content }}',
       dry_run: '${{ inputs.dry_run == true }}',
     });

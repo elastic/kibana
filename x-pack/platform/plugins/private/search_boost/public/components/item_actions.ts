@@ -9,13 +9,22 @@ import { useMemo } from 'react';
 import useLatest from 'react-use/lib/useLatest';
 import type { ContentListItem, ContentListItemConfig } from '@kbn/content-list-provider';
 import type { ActionProps } from '@kbn/content-list';
-import { DELETE_LABEL, DUPLICATE_LABEL } from '../translations';
+import { DELETE_LABEL, DUPLICATE_LABEL, EDIT_LABEL } from '../translations';
 
-export const DUPLICATE_ACTION = 'duplicate';
+// Not `edit`, whose preset can only disable the action on a row, not leave it out.
+const EDIT_ACTION = 'change';
+const DUPLICATE_ACTION = 'duplicate';
 // Not `delete`, which would bring Content List's own confirmation modal.
-export const DELETE_ACTION = 'remove';
+const DELETE_ACTION = 'remove';
 
 type SharedActionProps = Pick<ActionProps, 'id' | 'name' | 'description' | 'icon' | 'color'>;
+
+export const EDIT_ACTION_PROPS: SharedActionProps = {
+  id: EDIT_ACTION,
+  name: EDIT_LABEL,
+  description: EDIT_LABEL,
+  icon: 'pencil',
+};
 
 export const DUPLICATE_ACTION_PROPS: SharedActionProps = {
   id: DUPLICATE_ACTION,
@@ -40,7 +49,6 @@ interface ItemActionsConfig<T> {
   onEdit?: (source: T) => void;
   onDuplicate?: (source: T) => void;
   onDelete?: (source: T) => void;
-  editRestriction?: Restriction;
   deleteRestriction?: Restriction;
 }
 
@@ -66,10 +74,7 @@ export const useItemActions = <T>(config: ItemActionsConfig<T>) => {
     return {
       actions: {
         ...(hasEdit && {
-          edit: {
-            onItemAction: callWithSource(() => latest.current.onEdit),
-            restriction: (item: ContentListItem) => latest.current.editRestriction?.(item),
-          },
+          [EDIT_ACTION]: { onItemAction: callWithSource(() => latest.current.onEdit) },
         }),
         ...(hasDuplicate && {
           [DUPLICATE_ACTION]: { onItemAction: callWithSource(() => latest.current.onDuplicate) },

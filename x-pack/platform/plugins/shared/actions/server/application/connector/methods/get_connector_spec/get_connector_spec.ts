@@ -19,7 +19,7 @@ export async function getConnectorSpecAsJsonSchema({
   context,
   id,
   specVersion,
-  configurationUtilities,
+  configurationUtilities = context.actionTypeRegistry.getUtils(),
 }: GetConnectorSpecParams): Promise<GetConnectorSpecResult> {
   try {
     await context.authorization.ensureAuthorized({ operation: 'get' });

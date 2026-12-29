@@ -189,6 +189,99 @@ describe('TaskScheduling', () => {
     expect(claimNudgeService.notify).not.toHaveBeenCalled();
   });
 
+  describe('requestImmediateClaim', () => {
+    test('nudges and refreshes the create for an enabled ad-hoc task', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+      };
+      const mockRequest = httpServerMock.createKibanaRequest();
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      const result = await taskScheduling.schedule(task, {
+        request: mockRequest,
+        requestImmediateClaim: true,
+      });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), {
+        request: mockRequest,
+        refresh: true,
+      });
+      expect(result.id).toEqual('my-foo-id');
+      expect(claimNudgeService.notify).toHaveBeenCalledTimes(1);
+      expect(recordClaimNudgeSpy).toHaveBeenCalledWith('schedule');
+    });
+
+    test('ignores requestImmediateClaim when the task is disabled', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+        enabled: false,
+      };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), undefined);
+      expect(claimNudgeService.notify).not.toHaveBeenCalled();
+    });
+
+    test('does not attempt to notify or force a refresh when no claim nudge service is configured', async () => {
+      const taskScheduling = new TaskScheduling(omit(taskSchedulingOpts, 'claimNudgeService'));
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+      };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), undefined);
+      expect(claimNudgeService.notify).not.toHaveBeenCalled();
+    });
+
+    test('does not fail the request when the claim nudge notification fails', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+      };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+      claimNudgeService.notify.mockRejectedValueOnce(new Error('nudge index unavailable'));
+
+      const result = await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(result.id).toEqual('my-foo-id');
+      expect(taskSchedulingOpts.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('nudge index unavailable')
+      );
+    });
+
+    test('ensureScheduled nudges when it creates a new task', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.ensureScheduled(
+        {
+          id: 'my-foo-id',
+          taskType: 'foo',
+          params: {},
+          state: {},
+        },
+        { requestImmediateClaim: true }
+      );
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), { refresh: true });
+      expect(claimNudgeService.notify).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test('allows scheduling tasks that are disabled', async () => {
     const taskScheduling = new TaskScheduling(taskSchedulingOpts);
     const task = {
@@ -1255,6 +1348,65 @@ describe('TaskScheduling', () => {
       ]);
     });
 
+    test.each([true, false])(
+      'should set runAt and scheduledAt to the next rrule occurrence when asked, with runSoon %s',
+      async (runSoon) => {
+        const task = taskManagerMock.createTask({
+          id,
+          enabled: false,
+          schedule: { rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] } },
+          runAt: new Date('1969-09-13T21:33:58.285Z'),
+          scheduledAt: new Date('1969-09-10T21:33:58.285Z'),
+        });
+        mockTaskStore.bulkUpdate.mockImplementation(() =>
+          Promise.resolve([{ tag: 'ok', value: task }])
+        );
+        mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+        const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+        await taskScheduling.bulkEnable([id], runSoon, { runRruleAtNextOccurrence: true });
+
+        const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0][0];
+
+        expect(bulkUpdatePayload).toEqual([
+          {
+            ...task,
+            enabled: true,
+            runAt: new Date('1970-01-01T09:00:00.000Z'),
+            scheduledAt: new Date('1970-01-01T09:00:00.000Z'),
+          },
+        ]);
+      }
+    );
+
+    test('should run an rrule task now if runSoon is true and the next occurrence is not asked', async () => {
+      const task = taskManagerMock.createTask({
+        id,
+        enabled: false,
+        schedule: { rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] } },
+        runAt: new Date('1969-09-13T21:33:58.285Z'),
+        scheduledAt: new Date('1969-09-10T21:33:58.285Z'),
+      });
+      mockTaskStore.bulkUpdate.mockImplementation(() =>
+        Promise.resolve([{ tag: 'ok', value: task }])
+      );
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      await taskScheduling.bulkEnable([id]);
+
+      const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0][0];
+
+      expect(bulkUpdatePayload).toEqual([
+        {
+          ...task,
+          enabled: true,
+          runAt: new Date('1970-01-01T00:00:00.000Z'),
+          scheduledAt: new Date('1970-01-01T00:00:00.000Z'),
+        },
+      ]);
+    });
+
     test('should not set runAt and scheduledAt if runSoon is false', async () => {
       const task = taskManagerMock.createTask({
         id,
@@ -1335,7 +1487,10 @@ describe('TaskScheduling', () => {
       mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
 
       const taskScheduling = new TaskScheduling(taskSchedulingOpts);
-      await taskScheduling.bulkEnable([id], false, { request: mockRequest });
+      await taskScheduling.bulkEnable([id], false, {
+        request: mockRequest,
+        runRruleAtNextOccurrence: true,
+      });
 
       const bulkUpdatePayload = mockTaskStore.bulkUpdate.mock.calls[0];
 

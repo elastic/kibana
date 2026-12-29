@@ -196,6 +196,9 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
 
     const onRefresh = useCallback(
       (payload: { dateRange: TimeRange }) => {
+        const refetchQueries = () =>
+          queries.forEach((q) => q.refetch && (q.refetch as inputsModel.Refetch)());
+
         if (payload.dateRange.from.includes('now') || payload.dateRange.to.includes('now')) {
           updateSearch({
             id,
@@ -207,11 +210,19 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
             filterManager,
             setTablesActivePageToZero,
           });
+          // A rounded range such as "Today" resolves to the same bounds, so updating the time
+          // above changes nothing and does not re-run the queries (e.g. on auto-refresh ticks).
+          if (
+            start === formatDate(payload.dateRange.from) &&
+            end === formatDate(payload.dateRange.to, { roundUp: true })
+          ) {
+            refetchQueries();
+          }
         } else {
-          queries.forEach((q) => q.refetch && (q.refetch as inputsModel.Refetch)());
+          refetchQueries();
         }
       },
-      [updateSearch, id, filterManager, queries, setTablesActivePageToZero]
+      [updateSearch, id, filterManager, queries, setTablesActivePageToZero, start, end]
     );
 
     const onSaved = useCallback(

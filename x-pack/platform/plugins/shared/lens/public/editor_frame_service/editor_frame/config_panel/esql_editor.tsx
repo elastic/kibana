@@ -16,24 +16,26 @@ import { useFetchContext } from '@kbn/presentation-publishing';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
 import { isEqual } from 'lodash';
 import type { MutableRefObject } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ESQLLangEditor, useESQLQueryStats } from '@kbn/esql/public';
 import { mapVariableToColumn } from '@kbn/esql-utils';
 import { type ESQLControlVariable, type ESQLQueryStats } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import type { DataView } from '@kbn/data-views-plugin/public';
-import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { Simplify } from '@kbn/chart-expressions-common';
 import { useObservable } from '@kbn/use-observable';
 import { EMPTY } from 'rxjs';
 import { useCurrentAttributes } from '../../../app_plugin/shared/edit_on_the_fly/use_current_attributes';
 import { useESQLEditorContext } from './esql_editor_context';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
-import { useLensSelector, selectSearchSessionId } from '../../../state_management';
+import {
+  useLensSelector,
+  selectSearchSessionId,
+  selectProjectRouting,
+} from '../../../state_management';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
-import { withEsqlLayerDataViewSpecs } from '../../../data_views_service/esql_layer_data_view_specs';
 import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';
 import { useESQLVariables } from '../../../app_plugin/shared/edit_on_the_fly/use_esql_variables';
 import { MAX_NUM_OF_COLUMNS } from '../../../datasources/text_based/utils';
@@ -160,6 +162,8 @@ export function ESQLEditor({
   // or when chart requests run under a new session). Used as an effect dependency to
   // re-fetch the ES|QL results grid for the last submitted query.
   const searchSessionId = useLensSelector(selectSearchSessionId);
+  // The routing the ES|QL search uses: the time field is resolved against the same projects
+  const projectRouting = useLensSelector(selectProjectRouting);
 
   const [errors, setErrors] = useState<Error[]>([]);
   const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
@@ -194,22 +198,6 @@ export function ESQLEditor({
   // avoiding stale closures when the user changes chart type/config between renders
   const currentAttributesRef = useRef(currentAttributes);
   currentAttributesRef.current = currentAttributes;
-
-  const adHocDataViews = useMemo(() => {
-    if (attributes && attributes.state.adHocDataViews) {
-      const textBasedState = attributes.state.datasourceStates?.textBased as
-        | TextBasedPersistedState
-        | undefined;
-      return Object.values(
-        withEsqlLayerDataViewSpecs(
-          attributes.state.adHocDataViews,
-          textBasedState?.layers,
-          attributes.references
-        )
-      );
-    }
-    return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
-  }, [attributes, framePublicAPI.dataViews.indexPatterns]);
 
   const submittedQueryDataView = isEqual(layerQueryRun?.query, submittedQuery)
     ? layerQueryRun?.dataView
@@ -261,13 +249,14 @@ export function ESQLEditor({
         try {
           const gridAttrs = await getGridAttrs(
             q,
-            adHocDataViews,
             data,
             http,
             uiSettings,
             abortController,
             esqlVariables,
-            isApproximate
+            isApproximate,
+            false,
+            projectRouting
           );
           const columns = mapVariableToColumn(q.esql, esqlVariables, gridAttrs.columns);
           // Commit the grid and fieldlist cache only after the layer accepted the
@@ -296,14 +285,14 @@ export function ESQLEditor({
         uiSettings,
         datasourceMap,
         visualizationMap,
-        adHocDataViews,
         setErrors,
         abortController,
         setDataGridAttrs,
         esqlVariables,
         shouldUpdateAttrs,
         currentAttributesRef.current,
-        isApproximate
+        isApproximate,
+        projectRouting
       );
       // An aborted run (e.g. the user clicked "Cancel", or a re-render tore
       // down the request) produced no result. Bail out *without* recording the
@@ -328,9 +317,9 @@ export function ESQLEditor({
       http,
       datasourceMap,
       visualizationMap,
-      adHocDataViews,
       esqlVariables,
       isApproximate,
+      projectRouting,
       setCurrentAttributes,
       updateSuggestion,
       onLayerQuerySubmit,
@@ -362,13 +351,14 @@ export function ESQLEditor({
     const abortController = new AbortController();
     getGridAttrs(
       lastSubmittedQuery,
-      adHocDataViews,
       data,
       http,
       uiSettings,
       abortController,
       esqlVariables,
-      isApproximate
+      isApproximate,
+      false,
+      projectRouting
     )
       .then((gridAttrs) => {
         const columns = mapVariableToColumn(
@@ -393,12 +383,12 @@ export function ESQLEditor({
   }, [
     onLayerQuerySubmit,
     dataGridAttrs,
-    adHocDataViews,
     data,
     http,
     uiSettings,
     esqlVariables,
     isApproximate,
+    projectRouting,
   ]);
 
   // Track and report query state to parent
@@ -429,13 +419,14 @@ export function ESQLEditor({
     if (onLayerQuerySubmit) {
       getGridAttrs(
         lastSubmittedQuery,
-        adHocDataViews,
         data,
         http,
         uiSettings,
         abortController,
         esqlVariables,
-        isApproximate
+        isApproximate,
+        false,
+        projectRouting
       )
         .then((gridAttrs) => {
           const columns = mapVariableToColumn(
@@ -457,14 +448,14 @@ export function ESQLEditor({
         uiSettings,
         datasourceMap,
         visualizationMap,
-        adHocDataViews,
         undefined,
         abortController,
         setDataGridAttrs,
         esqlVariables,
         false,
         currentAttributesRef.current,
-        isApproximate
+        isApproximate,
+        projectRouting
       ).catch(() => {
         // The chart itself will surface query errors via its own error handling path
       });
@@ -477,12 +468,12 @@ export function ESQLEditor({
     searchSessionId,
     esqlVariables,
     isApproximate,
+    projectRouting,
     data,
     http,
     uiSettings,
     datasourceMap,
     visualizationMap,
-    adHocDataViews,
     onLayerQuerySubmit,
   ]);
 
@@ -497,7 +488,6 @@ export function ESQLEditor({
         prevQuery={prevQuery}
         setQuery={setQuery}
         runQuery={runQuery}
-        adHocDataViews={adHocDataViews}
         hasNoTimeField={hasNoTimeField}
         errors={errors}
         setErrors={setErrors}
@@ -555,7 +545,6 @@ type InnerEditorProps = Simplify<
     isVisualizationLoading: boolean | undefined;
     setIsVisualizationLoading: (status: boolean) => void;
     suggestsLimitedColumns: boolean;
-    adHocDataViews: DataViewSpec[];
     hasNoTimeField: boolean;
     esqlVariables: ESQLControlVariable[] | undefined;
     queryStats?: ESQLQueryStats;
@@ -565,7 +554,6 @@ type InnerEditorProps = Simplify<
 
 function InnerESQLEditor({
   query,
-  adHocDataViews,
   hasNoTimeField,
   errors,
   setErrors,

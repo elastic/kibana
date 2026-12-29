@@ -35,6 +35,24 @@ describe('pageOfUrl', () => {
 });
 
 describe('matchedFilterValues', () => {
+  it('keeps optional route parameters exact without mistaking a saved URL for a template', () => {
+    expect(
+      matchedFilterValues('pageUrl', [
+        '/products/:id?',
+        '/:lang?/products/:id?',
+        '/products/:id?tab=details',
+        '/cart?next=/products/:id?',
+        'https://shop.example/products/:id?',
+      ])
+    ).toEqual([
+      '/products/:id?',
+      '/:lang?/products/:id?',
+      '/products/:id',
+      '/cart',
+      'https://shop.example/products/:id',
+    ]);
+  });
+
   it('matches a page saved with its query string as the page, and leaves a route as it is', () => {
     expect(
       matchedFilterValues('pageUrl', ['https://shop.example/landing?utm_source=email', '/x/{id}'])

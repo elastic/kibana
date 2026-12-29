@@ -7,6 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-// temporary export to ease migration
 export { SuggestionOrderingEngine, SuggestionCategory } from './sorting';
 export type { SortingContext } from './sorting';

@@ -17,6 +17,5 @@
     "@kbn/i18n",
     "@kbn/i18n-react",
     "@kbn/shared-ux-router",
-    "@kbn/expandable-flyout",
   ]
 }

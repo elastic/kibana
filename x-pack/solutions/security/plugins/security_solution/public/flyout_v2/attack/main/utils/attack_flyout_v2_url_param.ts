@@ -11,8 +11,8 @@ import { decode, encode } from '@kbn/rison';
  * URL parameter used to auto-open the v2 attack flyout on the attacks page.
  * The value is a rison-encoded object containing the attack id and index name.
  *
- * This is separate from the legacy `flyout` URL parameter (consumed by the
- * ExpandableFlyoutProvider) because the v2 flyout is opened programmatically
+ * This is separate from the legacy `flyout` URL parameter (translated by
+ * `useLegacyFlyoutUrlInterop`) because the v2 attack flyout is opened programmatically
  * via the system overlays API and does not sync with URL state.
  */
 export const ATTACK_FLYOUT_V2_URL_PARAM = 'attackFlyoutV2' as const;

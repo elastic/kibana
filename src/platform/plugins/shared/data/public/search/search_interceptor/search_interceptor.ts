@@ -54,8 +54,8 @@ import type {
 
 import { buildPath } from '@kbn/core-http-browser';
 import { toMountPoint } from '@kbn/react-kibana-mount';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/public';
-import { AbortError } from '@kbn/kibana-utils-plugin/public';
+import type { KibanaServerError } from '@kbn/kibana-utils-browser';
+import { AbortError } from '@kbn/kibana-utils-browser';
 import type {
   IKibanaSearchRequest,
   IKibanaSearchResponse,
@@ -64,7 +64,7 @@ import type {
   SanitizedConnectionRequestParams,
 } from '@kbn/search-types';
 import { createEsError, isEsError, renderSearchError } from '@kbn/search-errors';
-import { AbortReason, defaultFreeze } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason, defaultFreeze } from '@kbn/kibana-utils-common';
 import type { ICPSManager } from '@kbn/cps-utils';
 import moment from 'moment';
 import {
@@ -122,7 +122,7 @@ export class SearchInterceptor {
   private protocolSupportsMultiplexing: boolean = false;
   private performanceObserver?: PerformanceObserver;
   private readonly activeAsyncSearches = new Map<string, string>(); // id -> strategy
-  private boundPageHideHandler: ((event: PageTransitionEvent) => void) | null = null;
+  private boundPageHideHandler: (() => void) | null = null;
 
   /**
    * Observable that emits when the number of pending requests changes.
@@ -216,7 +216,7 @@ export class SearchInterceptor {
     this.activeAsyncSearches.clear();
   }
 
-  private handlePageHide(event: PageTransitionEvent): void {
+  private handlePageHide(): void {
     this.cancelAllActiveSearches();
   }
 

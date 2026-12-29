@@ -13,8 +13,12 @@ export const formatUsd = (amount: number): string =>
 export const formatTokens = (tokens: number): string =>
   new Intl.NumberFormat(i18n.getLocale(), { notation: 'compact' }).format(tokens);
 
-/** Calendar date of the period start, which is a UTC month boundary. */
-export const formatPeriodStart = (periodStart: string): string =>
-  new Intl.DateTimeFormat(i18n.getLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(periodStart)
-  );
+const formatUtcDate = (date: Date): string =>
+  new Intl.DateTimeFormat(i18n.getLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+
+/** The dates of a spend period: its first day, its last day (the end is exclusive) and the reset day. */
+export const formatPeriodDates = ({ start, end }: { start: string; end: string }) => ({
+  start: formatUtcDate(new Date(start)),
+  end: formatUtcDate(new Date(new Date(end).getTime() - 1)),
+  reset: formatUtcDate(new Date(end)),
+});

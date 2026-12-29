@@ -15,10 +15,10 @@ import { i18n } from '@kbn/i18n';
 import { SUGGEST_FIX_ROUTE, FIX_WITH_AI_COMMAND_ID } from '@kbn/esql-types';
 import type { HttpStart, NotificationsStart } from '@kbn/core/public';
 import { AiReviewAction, type ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
+import type { ReviewHost } from '../comment_to_esql/use_review_host';
 import { GENERATING_HINT_CLASS } from '../editor_ai.styles';
 import { findChangedRegion } from './utils';
 import { insertPendingPreview } from '../comment_to_esql/preview_pending';
-import type { PreviewPendingRef } from '../comment_to_esql/preview_pending';
 import { useReplaceReview } from '../comment_to_esql/use_replace_review';
 
 type SuggestFixHandler = (
@@ -73,9 +73,7 @@ interface UseSuggestFixParams {
   onSubmit: (query: string) => void;
   telemetryService?: ESQLEditorTelemetryService;
   onAfterInsert?: () => void;
-  previewPendingRef?: PreviewPendingRef;
-  publishQuery: (query: string) => void;
-  dismissAllReviews: () => void;
+  host: ReviewHost;
 }
 
 export const useSuggestFix = ({
@@ -87,10 +85,9 @@ export const useSuggestFix = ({
   onSubmit,
   telemetryService,
   onAfterInsert,
-  previewPendingRef,
-  publishQuery,
-  dismissAllReviews,
+  host,
 }: UseSuggestFixParams) => {
+  const { previewPendingRef, dismissAllReviews } = host;
   const { euiTheme } = useEuiTheme();
 
   const generatingDecorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | undefined>(
@@ -144,8 +141,7 @@ export const useSuggestFix = ({
       }),
     },
     editSourceId: 'esql-suggest-fix',
-    previewPendingRef,
-    publishQuery,
+    host,
     onAfterAccept: (state, acceptedQuery) => {
       trackFixReview(AiReviewAction.ACCEPT, state.generatedLineEnd - state.generatedLineStart + 1);
       onSubmit(acceptedQuery);

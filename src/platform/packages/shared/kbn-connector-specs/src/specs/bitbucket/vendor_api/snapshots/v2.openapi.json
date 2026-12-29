@@ -946,6 +946,10 @@
               "closed_by": {
                 "$ref": "#/components/schemas/account"
               },
+              "closed_on": {
+                "format": "date-time",
+                "type": "string"
+              },
               "comment_count": {
                 "minimum": 0,
                 "type": "integer"
