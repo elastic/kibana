@@ -28,10 +28,10 @@ interface ExpectedWorkerSettings {
    * deliberately not offered as a setting.
    */
   every?: string;
-  /** Present only for Workers with Watch-owned settings, nested under `extras` in the YAML. */
+  /** Present only for Workers with settings of their own, nested under `extras` in the YAML. */
   extras?: Record<string, unknown>;
   /**
-   * Watch-owned settings the YAML renders flat into `worker_settings` rather than nesting them
+   * Worker-owned settings the YAML renders flat into `worker_settings` rather than nesting them
    * under `extras`. Alert Triage diverges from Rule Tuning's shape here: the settings API uses
    * `extras` for both, only the rendered YAML differs.
    */
