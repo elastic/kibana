@@ -5,7 +5,13 @@
  * 2.0.
  */
 
+import type {
+  AggregationsCompositeAggregateKey,
+  AggregationsSumAggregate,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import { ConversationParentRelation } from '@kbn/agent-builder-common';
 import { chatSystemIndex } from '@kbn/agent-builder-server';
 import { isIndexNotFoundError } from '../utils/is_index_not_found_error';
 import { skillIndexName } from '../services/skills/persisted/client/storage';
@@ -19,6 +25,72 @@ export interface UsageCounterData {
   counterType: string;
   count: number;
   domainId: string;
+}
+
+/** Thread usage over a set of conversations. */
+export interface ThreadMetrics {
+  total: number;
+  parents_with_threads: number;
+  threads_per_parent: Array<{ bucket: string; count: number }>;
+  total_rounds: number;
+  share_of_all_rounds: number;
+  parents_truncated: boolean;
+}
+
+const THREADS_PER_PARENT_BUCKETS = [
+  { bucket: '1', min: 1, max: 1 },
+  { bucket: '2-3', min: 2, max: 3 },
+  { bucket: '4-10', min: 4, max: 10 },
+  { bucket: '11+', min: 11, max: Infinity },
+] as const;
+
+export const emptyThreadMetrics = (): ThreadMetrics => ({
+  total: 0,
+  parents_with_threads: 0,
+  threads_per_parent: THREADS_PER_PARENT_BUCKETS.map(({ bucket }) => ({ bucket, count: 0 })),
+  total_rounds: 0,
+  share_of_all_rounds: 0,
+  parents_truncated: false,
+});
+
+const PARENTS_PAGE_SIZE = 1000;
+/** Bounds the paging over parents, so one collection never runs away on a very large index. */
+const PARENTS_MAX_PAGES = 100;
+
+const isThreadFilter: QueryDslQueryContainer = {
+  term: { 'parent_conversation.relation': ConversationParentRelation.thread },
+};
+
+// Declares `rounds`, the rounds that ran in the conversation itself. A thread stores the rounds it
+// copied from its parent, and those started before the thread was created.
+const OWN_ROUNDS_PRELUDE = `
+  def source = params._source;
+  def storedRounds = source.conversation_rounds != null ? source.conversation_rounds : source.rounds;
+  def isThread = source.parent_conversation != null && source.parent_conversation.relation == '${ConversationParentRelation.thread}';
+  def rounds = new ArrayList();
+  if (storedRounds != null) {
+    for (def round : storedRounds) {
+      if (!isThread || (source.created_at != null && round.started_at != null && round.started_at.compareTo(source.created_at) >= 0)) {
+        rounds.add(round);
+      }
+    }
+  }
+`;
+
+const OWN_ROUNDS_COUNT_SCRIPT = `${OWN_ROUNDS_PRELUDE}
+  return rounds.size();
+`;
+
+interface ThreadsAggregation {
+  doc_count: number;
+  rounds: AggregationsSumAggregate;
+}
+
+interface ThreadsByParentAggregations {
+  parents: {
+    after_key?: AggregationsCompositeAggregateKey;
+    buckets: Array<{ doc_count: number }>;
+  };
 }
 
 /**
@@ -250,15 +322,17 @@ export class QueryUtils {
   }
 
   /**
-   * Get conversation metrics from Elasticsearch
+   * Get conversation metrics from Elasticsearch, with the thread usage among those conversations.
+   * Rounds a thread copied from its parent are left out, so no round is counted twice.
    */
   async getConversationMetrics(dateFilter?: { gte: string }) {
     try {
       const conversationIndexName = chatSystemIndex('conversations');
 
-      const query: Record<string, any> = dateFilter
-        ? { bool: { filter: [{ range: { created_at: { gte: dateFilter.gte } } }] } }
-        : { match_all: {} };
+      const filter: QueryDslQueryContainer[] = dateFilter
+        ? [{ range: { created_at: { gte: dateFilter.gte } } }]
+        : [];
+      const query: QueryDslQueryContainer = dateFilter ? { bool: { filter } } : { match_all: {} };
 
       const response = await this.esClient.search({
         index: conversationIndexName,
@@ -269,15 +343,14 @@ export class QueryUtils {
           rounds_distribution: {
             terms: {
               script: {
-                source: `
-                def source = params._source;
-                def roundsArray = source.conversation_rounds != null ? source.conversation_rounds : source.rounds;
-                def rounds = roundsArray != null ? roundsArray.size() : 0;
+                source: `${OWN_ROUNDS_PRELUDE}
+                def count = rounds.size();
 
-                if (rounds <= 5) return '1-5';
-                if (rounds <= 10) return '6-10';
-                if (rounds <= 20) return '11-20';
-                if (rounds <= 50) return '21-50';
+                if (count == 0) return '0';
+                if (count <= 5) return '1-5';
+                if (count <= 10) return '6-10';
+                if (count <= 20) return '11-20';
+                if (count <= 50) return '21-50';
                 return '51+';
               `,
                 lang: 'painless',
@@ -286,29 +359,22 @@ export class QueryUtils {
             },
           },
           total_rounds: {
-            sum: {
-              script: {
-                source: `
-                  def source = params._source;
-                  def roundsArray = source.conversation_rounds != null ? source.conversation_rounds : source.rounds;
-                  return roundsArray != null ? roundsArray.size() : 0;
-                `,
-                lang: 'painless',
-              },
+            sum: { script: { source: OWN_ROUNDS_COUNT_SCRIPT, lang: 'painless' } },
+          },
+          threads: {
+            filter: isThreadFilter,
+            aggs: {
+              rounds: { sum: { script: { source: OWN_ROUNDS_COUNT_SCRIPT, lang: 'painless' } } },
             },
           },
           total_input_tokens: {
             sum: {
               script: {
-                source: `
-                  def source = params._source;
-                  def roundsArray = source.conversation_rounds != null ? source.conversation_rounds : source.rounds;
+                source: `${OWN_ROUNDS_PRELUDE}
                   def total = 0;
-                  if (roundsArray != null) {
-                    for (def round : roundsArray) {
-                      if (round.model_usage != null) {
-                        total += round.model_usage.input_tokens != null ? round.model_usage.input_tokens : 0;
-                      }
+                  for (def round : rounds) {
+                    if (round.model_usage != null) {
+                      total += round.model_usage.input_tokens != null ? round.model_usage.input_tokens : 0;
                     }
                   }
                   return total;
@@ -320,15 +386,11 @@ export class QueryUtils {
           total_output_tokens: {
             sum: {
               script: {
-                source: `
-                  def source = params._source;
-                  def roundsArray = source.conversation_rounds != null ? source.conversation_rounds : source.rounds;
+                source: `${OWN_ROUNDS_PRELUDE}
                   def total = 0;
-                  if (roundsArray != null) {
-                    for (def round : roundsArray) {
-                      if (round.model_usage != null) {
-                        total += round.model_usage.output_tokens != null ? round.model_usage.output_tokens : 0;
-                      }
+                  for (def round : rounds) {
+                    if (round.model_usage != null) {
+                      total += round.model_usage.output_tokens != null ? round.model_usage.output_tokens : 0;
                     }
                   }
                   return total;
@@ -371,6 +433,11 @@ export class QueryUtils {
         tokens_input: tokensInput,
         tokens_output: tokensOutput,
         average_tokens_per_conversation: Math.round(averageTokensPerConversation * 100) / 100,
+        threads: await this.getThreadMetrics({
+          filter,
+          threads: response.aggregations?.threads as ThreadsAggregation | undefined,
+          totalRounds,
+        }),
       };
     } catch (error) {
       if (!isIndexNotFoundError(error)) {
@@ -385,6 +452,7 @@ export class QueryUtils {
         tokens_input: 0,
         tokens_output: 0,
         average_tokens_per_conversation: 0,
+        threads: emptyThreadMetrics(),
       };
     }
   }
@@ -467,12 +535,10 @@ export class QueryUtils {
                 state.byModel = new HashMap();
                 state.byAgent = new HashMap();
               `,
-              map_script: `
-                def agentId = params._source.agent_id;
+              map_script: `${OWN_ROUNDS_PRELUDE}
+                if (storedRounds == null) return;
+                def agentId = source.agent_id;
                 if (agentId == null) agentId = 'unknown';
-                def rounds = params._source.conversation_rounds;
-                if (rounds == null) { rounds = params._source.rounds; }
-                if (rounds == null) return;
 
                 if (!state.byAgent.containsKey(agentId)) {
                   state.byAgent.put(agentId, new ArrayList());
@@ -696,6 +762,91 @@ export class QueryUtils {
       }
       return empty;
     }
+  }
+
+  /**
+   * Thread usage among the conversations matching `filter`, from the counts their metrics query
+   * already holds. Only the spread over parents needs a search of its own.
+   */
+  private async getThreadMetrics({
+    filter,
+    threads,
+    totalRounds,
+  }: {
+    filter: QueryDslQueryContainer[];
+    threads: ThreadsAggregation | undefined;
+    totalRounds: number;
+  }): Promise<ThreadMetrics> {
+    const total = threads?.doc_count ?? 0;
+
+    if (total === 0) {
+      return emptyThreadMetrics();
+    }
+
+    const threadRounds = Math.round(threads?.rounds.value ?? 0);
+    const counted = {
+      ...emptyThreadMetrics(),
+      total,
+      total_rounds: threadRounds,
+      share_of_all_rounds:
+        totalRounds > 0 ? Math.round((threadRounds / totalRounds) * 10000) / 10000 : 0,
+    };
+
+    try {
+      const { counts, truncated } = await this.getThreadCountsByParent(filter);
+
+      return {
+        ...counted,
+        parents_with_threads: counts.length,
+        threads_per_parent: THREADS_PER_PARENT_BUCKETS.map(({ bucket, min, max }) => ({
+          bucket,
+          count: counts.filter((count) => count >= min && count <= max).length,
+        })),
+        parents_truncated: truncated,
+      };
+    } catch (error) {
+      // The thread and round counts came with the conversation metrics, so they are kept.
+      this.logger.warn(`Failed to fetch the parents of threads: ${error.message}`);
+      return counted;
+    }
+  }
+
+  /**
+   * The number of threads of each parent that has any, one entry per parent. `truncated` is true
+   * when the page limit was reached with parents left to read.
+   */
+  private async getThreadCountsByParent(
+    filter: QueryDslQueryContainer[]
+  ): Promise<{ counts: number[]; truncated: boolean }> {
+    const counts: number[] = [];
+    let after: AggregationsCompositeAggregateKey | undefined;
+
+    for (let page = 0; page < PARENTS_MAX_PAGES; page++) {
+      const response = await this.esClient.search<unknown, ThreadsByParentAggregations>({
+        index: chatSystemIndex('conversations'),
+        size: 0,
+        query: { bool: { filter: [...filter, isThreadFilter] } },
+        aggs: {
+          parents: {
+            composite: {
+              size: PARENTS_PAGE_SIZE,
+              sources: [{ parent: { terms: { field: 'parent_conversation.id' } } }],
+              ...(after ? { after } : {}),
+            },
+          },
+        },
+      });
+
+      const { buckets = [], after_key: afterKey } = response.aggregations?.parents ?? {};
+      counts.push(...buckets.map(({ doc_count: count }) => count));
+
+      if (buckets.length < PARENTS_PAGE_SIZE || !afterKey) {
+        return { counts, truncated: false };
+      }
+      after = afterKey;
+    }
+
+    return { counts, truncated: true };
   }
 
   /**

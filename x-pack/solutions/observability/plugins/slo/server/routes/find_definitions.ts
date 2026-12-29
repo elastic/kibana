@@ -7,7 +7,6 @@
 
 import path from 'path';
 import { findSloDefinitionsParamsSchema, findSloDefinitionsResponseSchema } from '@kbn/slo-schema';
-import { FindSLODefinitions } from '../services/find_slo_definitions';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 
 export const findSloDefinitionsRoute = createSloServerRoute({
@@ -29,10 +28,8 @@ export const findSloDefinitionsRoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => findSloDefinitionsResponseSchema },
   },
-  handler: async ({ request, logger, params, getScopedClients }) => {
-    const { repository, scopedClusterClient } = await getScopedClients({ request, logger });
-    const findSloDefinitions = new FindSLODefinitions(repository, scopedClusterClient, logger);
-
-    return await findSloDefinitions.execute(params?.query ?? {});
+  handler: async ({ request, params, getSloClient }) => {
+    const sloClient = await getSloClient(request);
+    return await sloClient.findDefinitions(params?.query);
   },
 });
