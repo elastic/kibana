@@ -112,23 +112,17 @@ describe('allowedExperimentalValues', () => {
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
-    'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
-    'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
     'enableFleetOrphanedPolicySweep',
-    'enableAgentRollback',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
     'enableSloTemplates',
-    'enableVersionSpecificPolicies',
     'enableIntegrationInactivityAlerting',
     'enableOpAMP',
-    'enableOTelVerifier',
     'enableResolveDependencies',
-    'enableOtelUI',
     'enableIncludeTagsInEvents',
   ];
 
