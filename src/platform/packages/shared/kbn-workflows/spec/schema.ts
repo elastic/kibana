@@ -593,47 +593,57 @@ const hitlChannelDescriptions = {
   http: 'Send the response links in an HTTP request. Set a connector-id or a url. Uses the workflow HTTP connector, including its destination controls.',
 } as const;
 
-export const WaitForInputChannelsSchema = z
-  .object({
-    slack: HitlSlackChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.slack),
-    slack_api: HitlSlackApiChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.slack_api),
-    email: HitlEmailChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.email),
-    slack2: HitlSlack2ChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.slack2),
-    teams: HitlTeamsChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.teams),
-    servicenow: HitlServiceNowChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.servicenow),
-    http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
-  })
-  .optional()
-  .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION);
+export const WaitForInputChannelsSchema = lazySchema(() =>
+  z
+    .object({
+      slack: HitlSlackChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.slack)
+        .meta({ doNotSuggest: true }),
+      slack_api: HitlSlackApiChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.slack_api)
+        .meta({ doNotSuggest: true }),
+      email: HitlEmailChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.email),
+      slack2: HitlSlack2ChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.slack2),
+      teams: HitlTeamsChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.teams),
+      servicenow: HitlServiceNowChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.servicenow),
+      http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
+    })
+    .optional()
+    .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION)
+);
 
-export const WaitForApprovalChannelsSchema = z
-  .object({
-    slack: HitlSlackChannelSchema.loose().optional().describe(hitlChannelDescriptions.slack),
-    slack_api: HitlSlackApiChannelSchema.loose()
-      .optional()
-      .describe(hitlChannelDescriptions.slack_api),
-    email: HitlEmailChannelSchema.loose().optional().describe(hitlChannelDescriptions.email),
-    slack2: HitlSlack2ChannelSchema.loose().optional().describe(hitlChannelDescriptions.slack2),
-    teams: HitlTeamsChannelSchema.loose().optional().describe(hitlChannelDescriptions.teams),
-    servicenow: HitlServiceNowChannelSchema.loose()
-      .optional()
-      .describe(hitlChannelDescriptions.servicenow),
-    http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
-  })
-  .optional()
-  .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION);
+export const WaitForApprovalChannelsSchema = lazySchema(() =>
+  z
+    .object({
+      slack: HitlSlackChannelSchema.loose()
+        .optional()
+        .describe(hitlChannelDescriptions.slack)
+        .meta({ doNotSuggest: true }),
+      slack_api: HitlSlackApiChannelSchema.loose()
+        .optional()
+        .describe(hitlChannelDescriptions.slack_api)
+        .meta({ doNotSuggest: true }),
+      email: HitlEmailChannelSchema.loose().optional().describe(hitlChannelDescriptions.email),
+      slack2: HitlSlack2ChannelSchema.loose().optional().describe(hitlChannelDescriptions.slack2),
+      teams: HitlTeamsChannelSchema.loose().optional().describe(hitlChannelDescriptions.teams),
+      servicenow: HitlServiceNowChannelSchema.loose()
+        .optional()
+        .describe(hitlChannelDescriptions.servicenow),
+      http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
+    })
+    .optional()
+    .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION)
+);
 
 export const WaitForInputStepInputSchema = lazySchema(() =>
   z

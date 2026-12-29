@@ -48,8 +48,6 @@ export const DEPRECATED_STEP_METADATA: Record<string, StepDeprecationInfo> = {
     replacementStepType: 'cases.addComment',
   },
   slack: SLACK_V1_DEPRECATION,
-  // Not a step type. This hides the `slack_api` channel of `waitForInput` and `waitForApproval` in autocomplete.
-  slack_api: SLACK_V1_DEPRECATION,
 };
 
 /**
@@ -89,8 +87,8 @@ export function isDeprecatedStepType(stepType: string): boolean {
   return getStepDeprecationInfo(stepType) !== undefined;
 }
 
-/** Returns true for the connectors behind the legacy Slack steps. LLM connectors stay usable through `ai.prompt`. */
-export function isLegacySlackConnectorType(actionTypeId: string): boolean {
+/** Returns true for connectors that a newer connector replaces in Workflows. LLM connectors stay usable through `ai.prompt`. */
+export function isLegacyConnectorType(actionTypeId: string): boolean {
   return actionTypeId === '.slack' || actionTypeId === '.slack_api';
 }
 

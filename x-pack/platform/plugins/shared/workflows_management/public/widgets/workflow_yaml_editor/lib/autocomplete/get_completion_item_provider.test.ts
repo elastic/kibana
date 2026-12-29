@@ -44,6 +44,7 @@ jest.mock('./context/build_autocomplete_context', () => ({
     path: ['triggers', 0, 'type'],
     linePrefix: '  - type:',
     lineSuffix: '',
+    lineParseResult: { matchType: 'type' },
     isInEsqlQueryField: false,
   })),
 }));
@@ -361,18 +362,17 @@ describe('getCompletionItemProvider', () => {
       expect(result?.suggestions?.[0].label).toBe('scheduled');
     });
 
-    it('should not suggest the legacy Slack notification channels', async () => {
-      (isDeprecatedStepType as jest.Mock).mockImplementation(
-        jest.requireActual('../../../../../common/schema').isDeprecatedStepType
-      );
-      monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, {
-        provideCompletionItems: jest.fn().mockResolvedValue({
-          suggestions: ['email', 'slack', 'slack_api', 'slack2', 'teams'].map((channel) => ({
-            label: channel,
-            insertText: channel,
-          })),
-        }),
+    it('should keep suggestions with the name of a deprecated step type outside a `type` field', async () => {
+      (isDeprecatedStepType as jest.Mock).mockImplementation((key: string) => key === 'slack');
+      (buildContext as jest.Mock).mockReturnValueOnce({
+        path: ['steps', 0, 'with', 'message'],
+        lineParseResult: { matchType: 'variable-unfinished' },
+        isInEsqlQueryField: false,
       });
+      (mockGetSuggestions as jest.Mock).mockReturnValueOnce([
+        { label: 'slack', insertText: 'slack' },
+        { label: 'channel', insertText: 'channel' },
+      ]);
 
       const provider = getCompletionItemProvider(emptyRegistry, getState);
       const result = await provider.provideCompletionItems!(
@@ -382,7 +382,7 @@ describe('getCompletionItemProvider', () => {
         {} as monaco.CancellationToken
       );
 
-      expect(result?.suggestions.map(({ label }) => label)).toEqual(['email', 'slack2', 'teams']);
+      expect(result?.suggestions.map(({ label }) => label)).toEqual(['slack', 'channel']);
     });
 
     it('should mark unsupported actions as unavailable for the selected connector', async () => {

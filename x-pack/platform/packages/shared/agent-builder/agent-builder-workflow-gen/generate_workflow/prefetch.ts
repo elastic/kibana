@@ -10,7 +10,7 @@ import type { BaseStepDefinition, ConnectorContractUnion } from '@kbn/workflows'
 import {
   builtInStepDefinitions,
   getBuiltInTriggerDefinitions,
-  isLegacySlackConnectorType,
+  isLegacyConnectorType,
 } from '@kbn/workflows';
 import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
 import {
@@ -53,7 +53,7 @@ export const prefetchConnectors = async ({
   const summaries: ConnectorSummary[] = [];
 
   for (const [actionTypeId, info] of Object.entries(connectorTypes)) {
-    if (info.enabled === false || isLegacySlackConnectorType(actionTypeId)) {
+    if (info.enabled === false || isLegacyConnectorType(actionTypeId)) {
       continue;
     }
     const baseStepType = actionTypeId.replace(/^\./, '');
