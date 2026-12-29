@@ -1636,11 +1636,30 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         await check({ archiveSignals: templateSignals });
 
         expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
-          kibana: expect.arrayContaining([
+          kibana: [
             'saved_object:slo_template/bulk_create',
-            'saved_object:alerting_rule_template/bulk_create',
-          ]),
+            'saved_object:slo_template/bulk_update',
+            'saved_object:slo_template/bulk_delete',
+            ...alertingRuleTemplatePrivileges,
+          ],
         });
+      });
+
+      it('does not check privileges when the archive only has slo templates and the installer skips them', async () => {
+        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
+          enableSloTemplates: false,
+        });
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({
+          archiveSignals: {
+            ...templateSignals,
+            savedObjectTypesFound: new Set([KibanaSavedObjectType.sloTemplate]),
+          },
+        });
+
+        expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
       });
 
       it('still gates the templates of an earlier install, which an upgrade deletes whatever the flags say', async () => {
