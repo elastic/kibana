@@ -236,7 +236,8 @@ the `models:judge:<id>` PR label, resolved by `normalizeEvaluationConnectorId`.
 config. It runs the shipped Behavior Hunt match validator (`validateHuntMatch`) and outcome rules
 (`decideMatchOutcome`) on the labeled matches in `datasets/match_validation.ts`, five runs per
 case, and does not touch the Worker. It is run by hand when the validator's prompt, schema or
-model changes. It is not on the weekly step, and `evals:all` skips it.
+model changes. It is not on the weekly step. On 9.6 the eval pipeline ignores `excludeFromEvalsAll`,
+so an `evals:all` label also runs it (41 cases, five runs each). Leave that label off 9.6 PRs.
 
 ```bash
 node scripts/evals start --suite hunt-watch-match-validation --profile dev-vault \
