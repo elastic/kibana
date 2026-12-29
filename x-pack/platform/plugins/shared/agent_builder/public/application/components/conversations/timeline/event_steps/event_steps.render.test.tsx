@@ -84,6 +84,8 @@ describe('EventSteps — steers', () => {
     const steerItem = screen.getByTestId('mockDeliveredMessageStep').parentElement;
     expect(steerItem).toHaveStyleRule('margin-block-start', 'calc(32px - 16px)');
     expect(steerItem).toHaveStyleRule('margin-block-end', 'calc(-1 * 16px)');
+    expect(steerItem).toHaveStyleRule('margin-inline-start', 'calc(-1 * calc(24px + 12px))');
+    expect(steerItem).toHaveStyleRule('inline-size', 'calc(100% + calc(24px + 12px))');
     expect(screen.getByTestId('agentBuilderToolCallStep').parentElement).not.toHaveStyleRule(
       'margin-block-start',
       expect.anything()

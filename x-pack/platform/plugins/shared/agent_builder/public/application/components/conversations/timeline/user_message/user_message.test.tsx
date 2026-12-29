@@ -207,23 +207,7 @@ describe('UserMessage', () => {
     expect(layout).toHaveStyleRule('align-items', 'flex-start');
   });
 
-  it("reaches back for another person's steer, so its avatar lines up with the agent's", () => {
-    render(
-      <UserMessage
-        input="Make it shorter"
-        author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
-        isPendingCurrentRound={false}
-        startedAt="2026-01-01T00:00:00.000Z"
-        isSteer
-      />
-    );
-
-    const layout = screen.getByTestId('agentBuilderUserMessageLayout');
-    expect(layout).toHaveStyleRule('margin-inline-start', 'calc(-1 * calc(24px + 12px))');
-    expect(layout).toHaveStyleRule('inline-size', 'calc(100% - calc(-1 * calc(24px + 12px)))');
-  });
-
-  it("does not move another person's message that is not a steer", () => {
+  it("does not move another person's message: where it sits is the parent's call", () => {
     render(
       <UserMessage
         input="Seeing it too"
@@ -291,40 +275,6 @@ describe('UserMessage', () => {
       expect(screen.getByTestId('agentBuilderUserMessageActions').parentElement).toHaveStyleRule(
         'opacity',
         '0'
-      );
-    });
-
-    it("sets another person's steer in by the agent's text inset", () => {
-      render(
-        <UserMessage
-          input="Make it shorter"
-          author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
-          isPendingCurrentRound={false}
-          startedAt="2020-03-04T10:30:00.000Z"
-          steerStatus={steerStatus}
-        />
-      );
-
-      expect(screen.getByTestId('agentBuilderUserMessageLayout')).toHaveStyleRule(
-        'margin-inline-start',
-        'calc(24px + 12px)'
-      );
-    });
-
-    it("does not set in the current user's steer", () => {
-      render(
-        <UserMessage
-          input="Make it shorter"
-          author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
-          isPendingCurrentRound={false}
-          startedAt="2020-03-04T10:30:00.000Z"
-          steerStatus={steerStatus}
-        />
-      );
-
-      expect(screen.getByTestId('agentBuilderUserMessageLayout')).not.toHaveStyleRule(
-        'margin-inline-start',
-        expect.anything()
       );
     });
   });

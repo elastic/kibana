@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { UserMessage } from '../user_message/user_message';
 import { createUserMessageEvent } from './user_message_event.factory';
 import { UserMessageEvent } from './user_message_event';
@@ -57,6 +57,28 @@ describe('UserMessageEvent', () => {
       expect.objectContaining({ steerStatus: undefined }),
       expect.anything()
     );
+  });
+
+  it("sets a steer the agent has not read in by the agent's text inset, from the start edge only", () => {
+    const steer = createUserMessageEvent({
+      data: { message: 'actually trace data', steer: { execution_id: 'exec-1' } },
+    });
+    render(<UserMessageEvent event={steer} steerState="waiting" />);
+
+    expect(screen.getByTestId('agentBuilderSteerMessage')).toHaveStyleRule(
+      'margin-inline-start',
+      'calc(24px + 12px)'
+    );
+    expect(screen.getByTestId('agentBuilderSteerMessage')).toHaveStyleRule(
+      'inline-size',
+      'calc(100% - calc(24px + 12px))'
+    );
+  });
+
+  it('keeps an ordinary message at the timeline edge', () => {
+    render(<UserMessageEvent event={createUserMessageEvent()} />);
+
+    expect(screen.queryByTestId('agentBuilderSteerMessage')).not.toBeInTheDocument();
   });
 
   describe('rendering cost', () => {

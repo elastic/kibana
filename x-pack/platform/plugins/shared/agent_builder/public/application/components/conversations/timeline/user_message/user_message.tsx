@@ -57,7 +57,6 @@ interface UserMessageProps {
   attachmentRefs?: AttachmentVersionRef[];
   conversationAttachments?: VersionedAttachment[];
   fallbackAttachments?: Attachment[];
-  isSteer?: boolean;
   /** A steer the agent has not read yet: what happens to it, shown in place of the time. */
   steerStatus?: string;
 }
@@ -75,7 +74,6 @@ export const UserMessage = ({
   attachmentRefs: eventAttachmentRefs,
   conversationAttachments,
   fallbackAttachments,
-  isSteer = false,
   steerStatus,
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
@@ -130,28 +128,12 @@ export const UserMessage = ({
   const avatarColumnWidth = euiTheme.size.l;
   const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
 
-  // A steer reaches back to the agent's avatar once read, and sits in line with the agent's text
-  // until then. The current user's, on the right, never moves.
-  const steerInsetStart = isCurrentUser
-    ? undefined
-    : isSteer
-      ? `calc(-1 * ${textInset})`
-      : steerStatus
-        ? textInset
-        : undefined;
-
   const layoutStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-${side};
     row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
-    ${
-      // The width follows the shift, so the right edge stays on the column's.
-      steerInsetStart
-        ? `margin-inline-start: ${steerInsetStart}; inline-size: calc(100% - ${steerInsetStart});`
-        : ''
-    }
   `;
 
   const headerStyles = css`

@@ -26,11 +26,11 @@ const step = createDeliveredMessageStep({
 });
 
 describe('DeliveredMessageStep', () => {
-  it('shows the steer as a message of its author, marked as a steer', () => {
+  it('shows the steer as a message of its author', () => {
     render(<DeliveredMessageStep step={step} />);
 
     expect(UserMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ input: 'Make it shorter', isSteer: true }),
+      expect.objectContaining({ input: 'Make it shorter', startedAt: '2026-01-01T00:00:00.000Z' }),
       expect.anything()
     );
   });
