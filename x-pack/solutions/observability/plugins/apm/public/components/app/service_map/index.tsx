@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import React, { useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import useWindowSize from 'react-use/lib/useWindowSize';
 import { cx } from '@emotion/css';
+import { layoutVar } from '@kbn/core-chrome-layout/constants';
 import type { BoolQuery } from '@kbn/es-query';
 import {
   useServiceMapFullScreen,
@@ -51,7 +52,13 @@ function PromptContainer({ children }: { children: ReactNode }) {
 }
 
 function LoadingSpinner() {
-  return <EuiLoadingSpinner size="xl" style={{ position: 'absolute', top: '50%', left: '50%' }} />;
+  return (
+    <EuiLoadingSpinner
+      data-test-subj="serviceMapLoadingSpinner"
+      size="xl"
+      style={{ position: 'absolute', top: '50%', left: '50%' }}
+    />
+  );
 }
 
 export function ServiceMapHome() {
@@ -141,11 +148,12 @@ export function ServiceMap({
     heightBeforeFullscreenRef.current = heightWithPadding;
   }
 
+  // The layout footer (e.g. the developer toolbar) takes space from the bottom of the page.
+  // A CSS variable keeps the map in sync when the footer is toggled, without a re-render.
+  const embeddedHeight = useStoredHeight ? heightBeforeFullscreenRef.current : heightWithPadding;
   const mapHeight = isFullscreen
     ? windowHeight - PADDING_BOTTOM
-    : useStoredHeight
-      ? heightBeforeFullscreenRef.current
-      : heightWithPadding;
+    : `calc(${embeddedHeight}px - ${layoutVar('footer.height', '0px')})`;
 
   const onToggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
