@@ -88,8 +88,7 @@ with `node scripts/evals compare` for that.
 - **Judge family.** The judge (Claude Opus) and the task model (Claude Sonnet) are the same family.
   A judge from another family would tell whether the Rationale scores hold.
 - **Holdout.** The `holdout` dataset has 8 gaps that must stay out of prompt tuning. With 8
-  examples it catches a broad drop, not one failing gap. Its answer key also needs a product
-  review.
+  examples it catches a broad drop, not one failing gap. An agent wrote its answer key too.
 
 ## Out of scope
 

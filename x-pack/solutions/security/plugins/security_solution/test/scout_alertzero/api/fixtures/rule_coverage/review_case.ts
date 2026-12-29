@@ -29,6 +29,7 @@ import {
   draftAnswer,
   draftedRule,
   NO_COVERAGE_VERDICT,
+  SEARCH_TERMS,
   type CoverageAgent,
   type DraftAnswer,
   type DraftedRule,
@@ -115,6 +116,10 @@ export const runScriptedCoverageCase = async (
           ],
         });
         return scripted.start((schemaProperties) => {
+          if (schemaProperties.includes(AGENT_ANSWER_FIELD.terms)) {
+            askedAgents.add('terms');
+            return SEARCH_TERMS;
+          }
           if (schemaProperties.includes(AGENT_ANSWER_FIELD.verdict)) {
             askedAgents.add('verdict');
             return NO_COVERAGE_VERDICT;
@@ -143,7 +148,7 @@ export const runScriptedCoverageCase = async (
     async ({ review, seeded: { indicatorId, drafted }, space }) => {
       const { decisions } = scenario;
       const checked = !isDecidedAs(decisions, 'entry_proposal', 'dismiss');
-      expect([...askedAgents].sort()).toStrictEqual(checked ? ['draft', 'verdict'] : []);
+      expect([...askedAgents].sort()).toStrictEqual(checked ? ['draft', 'terms', 'verdict'] : []);
       await check({ review, drafted, rules: await listSpaceRules(space), indicatorId, space });
     }
   );
