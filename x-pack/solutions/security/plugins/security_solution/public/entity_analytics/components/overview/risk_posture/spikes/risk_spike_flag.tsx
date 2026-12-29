@@ -21,6 +21,10 @@ import { useRiskSpikeDetails } from './use_risk_spike_details';
 const HOVER_OPEN_DELAY_MS = 150;
 const HOVER_CLOSE_DELAY_MS = 250;
 
+// The popover is drawn in a portal, but in React it is a child of the chart, so its mouse moves
+// bubble to the chart, which reads them as the pointer being over the chart and shows its tooltip.
+const stopPointerMoveBubbling = (event: React.SyntheticEvent) => event.stopPropagation();
+
 interface RiskSpikeFlagProps {
   spike: RiskSpike;
   startTimeLabel: string;
@@ -114,7 +118,6 @@ export const RiskSpikeFlag: React.FC<RiskSpikeFlagProps> = ({
       onClick={() => setIsHovered(false)}
       closePopover={unpin}
       ownFocus={isPinned}
-      anchorPosition="upCenter"
       panelPaddingSize="m"
       aria-label={SPIKE_POPOVER_TITLE}
       onMouseEnter={onPointerEnter}
@@ -123,7 +126,12 @@ export const RiskSpikeFlag: React.FC<RiskSpikeFlagProps> = ({
       panelRef={(node: HTMLElement | null) => {
         panelElement.current = node;
       }}
-      panelProps={{ onMouseEnter: onPointerEnter, onMouseLeave: onPointerLeave }}
+      panelProps={{
+        onMouseEnter: onPointerEnter,
+        onMouseLeave: onPointerLeave,
+        onMouseMove: stopPointerMoveBubbling,
+        onPointerMove: stopPointerMoveBubbling,
+      }}
       button={
         <EuiBadge color="danger" iconType="flag">
           {SPIKE_BADGE}
