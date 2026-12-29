@@ -14,6 +14,7 @@ export {
   usesConditionalValues,
 } from './conditional_values';
 export { TemplateRenderError } from './render_template';
+export { TEMPLATE_FILTERS_FEATURE, usesTemplateFilters } from './template_filters';
 export { DeclarativeConnectorSpecError } from './types';
 export type {
   DeclarativeAction,
