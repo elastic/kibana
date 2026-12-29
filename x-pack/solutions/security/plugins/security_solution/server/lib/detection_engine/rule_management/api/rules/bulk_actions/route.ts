@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { chunk, partition } from 'lodash';
+import { chunk } from 'lodash';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
@@ -17,10 +17,7 @@ import { RULES_API_ALL, RULES_API_READ } from '@kbn/security-solution-features/c
 import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
-import type {
-  BulkActionType,
-  PerformRulesBulkActionResponse,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+import type { PerformRulesBulkActionResponse } from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
   PerformRulesBulkActionRequestBody,
@@ -33,7 +30,6 @@ import {
 } from '../../../../../../../common/constants';
 import type { SetupPlugins } from '../../../../../../plugin';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
-import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import { initPromisePool } from '../../../../../../utils/promise_pool';
 import { routeLimitedConcurrencyTag } from '../../../../../../utils/route_limited_concurrency_tag';
 import { buildMlAuthz } from '../../../../../machine_learning/authz';
@@ -51,16 +47,16 @@ import { getExportByObjectIds } from '../../../logic/export/get_export_by_object
 import { RULE_MANAGEMENT_BULK_ACTION_SOCKET_TIMEOUT_MS } from '../../constants';
 import type { BulkActionOutcome } from './bulk_actions_response';
 import {
-  addBulkActionOutcome,
+  addOutcome,
   buildBulkResponse,
   createBulkActionTotals,
+  getFetchOutcome,
 } from './bulk_actions_response';
 import { bulkEnableDisableRules } from './bulk_enable_disable_rules';
 import {
   fetchExportRuleIds,
   fetchRuleIds,
   fetchRulesByIds,
-  BulkActionRuleNotFoundError,
   MAX_IDS_PER_FETCH,
 } from './fetch_rules';
 import { bulkScheduleBackfill } from './bulk_schedule_rule_run';
@@ -152,26 +148,6 @@ const prepareGapParams = ({
   return {
     gapRange: undefined,
     gapFillStatuses: undefined,
-  };
-};
-
-const getFetchOutcome = (
-  action: BulkActionType,
-  errors: Array<PromisePoolError<string>>
-): BulkActionOutcome => {
-  if (action !== BulkActionTypeEnum.delete) {
-    return { errors };
-  }
-
-  // Delete is idempotent, so rules that were not found are skipped rather than failed
-  const [notFound, other] = partition(
-    errors,
-    ({ error }) => error instanceof BulkActionRuleNotFoundError
-  );
-
-  return {
-    errors: other,
-    skipped: notFound.map(({ item }) => ({ id: item, skip_reason: 'RULE_NOT_FOUND' as const })),
   };
 };
 
@@ -586,18 +562,44 @@ export const performBulkActionRoute = (
 
           // Note that list of `ids` are a snapshot. Changes to rules during processing will not affect it.
           // There is also no rollback across batches, partial bulk changes stay applied.
+          // If a batch throws, processing stops and its rules and the remaining ids are reported as errors.
           // If query produces no matching rules, then there are no batches, and the response is an empty summary for every action.
           // A batch where no rules load still runs the action, which must treat empty `rules` as a no-op.
-          for (const batch of chunk(ids, BATCH_SIZE)) {
+          const batches = chunk(ids, BATCH_SIZE);
+          for (const [index, batch] of batches.entries()) {
             if (abortController.signal.aborted === true) {
               throw new AbortError('Bulk action was aborted');
             }
 
             const fetched = await fetchRulesByIds({ rulesClient, ids: batch });
-            addBulkActionOutcome(totals, getFetchOutcome(body.action, fetched.errors), isDryRun);
+            addOutcome(totals, getFetchOutcome(body.action, fetched.errors), isDryRun);
 
             const rules = fetched.results.map(({ result }) => result);
-            addBulkActionOutcome(totals, await processBatch(rules), isDryRun);
+            let outcome: BulkActionOutcome;
+            try {
+              outcome = await processBatch(rules);
+            } catch (error) {
+              // Whole-batch failure: stop, attribute the error to each rule in this batch, and report
+              // remaining ids as not processed. Earlier batches stay applied and are kept in the response,
+              // so the client gets a partial-failure response (500) rather than a bare error.
+              if (error instanceof AbortError) {
+                throw error;
+              }
+              logger.error(
+                `Bulk ${body.action} stopped after a batch of ${rules.length} rules failed: ${error.message}`
+              );
+              const rest = batches.slice(index + 1).flat();
+              const notProcessed = new Error(
+                'Not processed: bulk action stopped after an earlier batch failed'
+              );
+              const errors = [
+                ...rules.map((rule) => ({ item: rule, error })),
+                ...rest.map((id) => ({ item: id, error: notProcessed })),
+              ];
+              addOutcome(totals, { errors }, isDryRun);
+              break;
+            }
+            addOutcome(totals, outcome, isDryRun);
           }
 
           if (abortController.signal.aborted === true) {

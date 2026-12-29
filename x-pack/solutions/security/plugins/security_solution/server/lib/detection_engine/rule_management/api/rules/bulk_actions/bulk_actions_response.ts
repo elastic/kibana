@@ -10,7 +10,7 @@ import type { BulkActionSkipResult } from '@kbn/alerting-plugin/common';
 import type { BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import { truncate } from 'lodash';
+import { partition, truncate } from 'lodash';
 import type {
   BulkEditActionResults,
   BulkEditActionSummary,
@@ -28,6 +28,7 @@ import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import type { RuleAlertType } from '../../../../rule_schema';
 import type { DryRunError } from '../../../logic/bulk_actions/dry_run';
 import { internalRuleToAPIResponse } from '../../../logic/detection_rules_client/converters/internal_rule_to_api_response';
+import { BulkActionRuleNotFoundError } from './fetch_rules';
 
 const MAX_ERROR_MESSAGE_LENGTH = 1000;
 const EMPTY_RULE_LISTS = '"updated":[],"created":[],"deleted":[]';
@@ -66,7 +67,7 @@ export const createBulkActionTotals = (): BulkActionTotals => ({
 /**
  * Adds one batch's outcome to the totals, converting its rules to the API shape as they come in.
  */
-export const addBulkActionOutcome = (
+export const addOutcome = (
   totals: BulkActionTotals,
   { updated = [], created = [], deleted = [], skipped = [], errors = [] }: BulkActionOutcome,
   isDryRun?: boolean
@@ -83,6 +84,29 @@ export const addBulkActionOutcome = (
   totals.results.updated.push(...updated.map((rule) => internalRuleToAPIResponse(rule)));
   totals.results.created.push(...created.map((rule) => internalRuleToAPIResponse(rule)));
   totals.results.deleted.push(...deleted.map((rule) => internalRuleToAPIResponse(rule)));
+};
+
+/**
+ * Turns fetch errors for a batch into a bulk action outcome. Delete reports missing rules as skipped.
+ */
+export const getFetchOutcome = (
+  action: BulkActionType,
+  errors: Array<PromisePoolError<string>>
+): BulkActionOutcome => {
+  if (action !== BulkActionTypeEnum.delete) {
+    return { errors };
+  }
+
+  // Delete is idempotent, so rules that were not found are skipped rather than failed
+  const [notFound, other] = partition(
+    errors,
+    ({ error }) => error instanceof BulkActionRuleNotFoundError
+  );
+
+  return {
+    errors: other,
+    skipped: notFound.map(({ item }) => ({ id: item, skip_reason: 'RULE_NOT_FOUND' as const })),
+  };
 };
 
 export const buildBulkResponse = (
