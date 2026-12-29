@@ -61,6 +61,8 @@ dependsOn:
   - '@kbn/search-errors'
   - '@kbn/datemath'
   - '@kbn/metrics-exemplars-common'
+  - '@kbn/core-chrome-browser'
+  - '@kbn/core-chrome-browser-mocks'
 tags:
   - shared-browser
   - package

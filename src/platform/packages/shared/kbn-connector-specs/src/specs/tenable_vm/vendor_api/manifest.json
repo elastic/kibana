@@ -188,7 +188,7 @@
     },
     "vm": {
       "apiVersion": "1.0.0",
-      "fetchedAt": "2026-12-08T14:13:29.481Z",
+      "fetchedAt": "2026-12-21T11:23:19.222Z",
       "format": "openapi",
       "url": "https://developer.tenable.com/openapi/vulnerability-management.json"
     }

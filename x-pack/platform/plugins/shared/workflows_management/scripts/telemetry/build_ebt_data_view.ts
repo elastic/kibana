@@ -19,6 +19,7 @@ import {
   toConsoleRequests,
 } from './runtime_fields';
 import { workflowsTelemetryEvents } from '../../public/common/lib/telemetry/events/workflows';
+import { registerFormEventTypes } from '../../server/forms/form_events';
 import { registerLibraryEventTypes } from '../../server/library/telemetry/events';
 
 /*
@@ -38,17 +39,19 @@ interface DataViewResponse {
 
 /** Every Workflows event type that the browser and the server register, with its schema. */
 const getWorkflowsEvents = (): TelemetryEvent[] => {
-  const serverLibraryEvents: TelemetryEvent[] = [];
-  registerLibraryEventTypes({
+  const serverEvents: TelemetryEvent[] = [];
+  const analytics = {
     registerEventType: <EventTypeData>({ eventType, schema }: EventTypeOpts<EventTypeData>) => {
-      serverLibraryEvents.push({ eventType, schema });
+      serverEvents.push({ eventType, schema });
     },
-  });
+  };
+  registerLibraryEventTypes(analytics);
+  registerFormEventTypes(analytics);
   return [
     ...workflowsTelemetryEvents,
     runWorkflowExecutedEventType,
     ...libraryTelemetryEventTypes,
-    ...serverLibraryEvents,
+    ...serverEvents,
     ...Object.entries(workflowExecutionEventSchemas).map(([eventType, schema]) => ({
       eventType,
       schema,

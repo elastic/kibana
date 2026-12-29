@@ -163,6 +163,9 @@
                 "excludeLocalTags": {
                   "$ref": "#/components/schemas/ExcludeLocalTagsRestSearchFilter"
                 },
+                "exclude_crafted": {
+                  "$ref": "#/components/schemas/ExcludeCraftedRestSearchFlag"
+                },
                 "extended": {
                   "$ref": "#/components/schemas/ExtendedRestSearchFlag"
                 },
@@ -679,6 +682,9 @@
           },
           "excludeDecayed": {
             "$ref": "#/components/schemas/ExcludeDecayedRestSearchFlag"
+          },
+          "exclude_crafted": {
+            "$ref": "#/components/schemas/ExcludeCraftedRestSearchFlag"
           },
           "first_seen": {
             "type": "string"
@@ -1402,6 +1408,10 @@
           "yara-json"
         ],
         "type": "string"
+      },
+      "ExcludeCraftedRestSearchFlag": {
+        "nullable": true,
+        "type": "boolean"
       },
       "ExcludeDecayedRestSearchFlag": {
         "default": false,

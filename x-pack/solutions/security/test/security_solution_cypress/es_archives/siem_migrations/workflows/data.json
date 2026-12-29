@@ -1,0 +1,47 @@
+{
+  "type": "doc",
+  "value": {
+    "index": ".kibana-siem-workflow-migrations-migrations-default",
+    "id": "fa1d1636-3842-44db-8404-8d1d4e93be77",
+    "source": {
+      "name": "Test workflow migration",
+      "created_by": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+      "created_at": "2025-10-01T13:44:12.605Z"
+    }
+  }
+}
+
+{
+  "type": "doc",
+  "value": {
+    "index": ".kibana-siem-workflow-migrations-workflows-default",
+    "id": "workflow-1",
+    "source": {
+      "migration_id": "fa1d1636-3842-44db-8404-8d1d4e93be77",
+      "@timestamp": "2025-10-01T13:44:12.605Z",
+      "created_by": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+      "updated_by": "assistant",
+      "updated_at": "2025-10-01T13:44:12.605Z",
+      "original_workflow": {
+        "id": "story-guid-1",
+        "title": "Kibana Alert Automation",
+        "vendor": "tines",
+        "format": "json",
+        "data": "{\"name\":\"Kibana Alert Automation\",\"guid\":\"story-guid-1\",\"agents\":[{\"type\":\"Agents::EventTransformationAgent\",\"name\":\"Prepare alert\",\"guid\":\"agent-1\",\"options\":{\"mode\":\"message_only\",\"payload\":{\"message\":\"Alert received\"}}}],\"links\":[]}"
+      },
+      "status": "completed",
+      "translation_result": "full",
+      "elastic_workflow": {
+        "title": "Kibana Alert Automation",
+        "yaml": "version: \"1\"\nname: Kibana Alert Automation\nenabled: false\ntriggers:\n  - type: manual\nsteps:\n  - name: prepare_alert\n    type: console\n    with:\n      message: Alert received"
+      },
+      "comments": [
+        {
+          "created_by": "assistant",
+          "created_at": "2025-10-01T13:44:12.605Z",
+          "message": "## Translation summary\n\nConstructs — Full: 1 · Partial: 0 · Untranslatable: 0"
+        }
+      ]
+    }
+  }
+}
