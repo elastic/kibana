@@ -80,14 +80,7 @@ describe('DetectionTriagerAgentInstaller', () => {
     },
   ])(
     '$name',
-    async ({
-      mode,
-      editor,
-      existingAccount,
-      workloadAccount,
-      bindingError,
-      expectedStatus,
-    }) => {
+    async ({ mode, editor, existingAccount, workloadAccount, bindingError, expectedStatus }) => {
       let binding = workloadAccount ?? existingAccount;
       const installer = new DetectionTriagerAgentInstaller(createNightshiftSpaceGate());
       installer.set({
