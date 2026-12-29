@@ -61,6 +61,17 @@ describe('When on integration detail', () => {
     });
   };
 
+  // The detail page conditionally refetches several times. `waitForApi` returns as soon as no call
+  // is in flight, so each round also yields a macrotask for the next refetch to be scheduled.
+  const flushDetailQueries = async () => {
+    for (let i = 0; i < 4; i++) {
+      await act(() => mockedApi.waitForApi());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     testRenderer = createIntegrationsTestRendererMock();
@@ -71,11 +82,7 @@ describe('When on integration detail', () => {
   describe('and the package is installed', () => {
     beforeEach(async () => {
       await render();
-      await act(() => mockedApi.waitForApi());
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     it('should display policy usage count', async () => {
@@ -112,10 +119,7 @@ describe('When on integration detail', () => {
         item: { ...itemWithAlertingAssets, type: 'input' as const } as typeof baseResponse.item,
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
 
       expect(await renderResult.findByTestId('tab-alerting')).not.toBeNull();
     });
@@ -144,10 +148,7 @@ describe('When on integration detail', () => {
         item: itemWithoutAlertingAssets as typeof baseResponse.item,
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
 
       expect(renderResult.queryByTestId('tab-alerting')).toBeNull();
 
@@ -180,10 +181,7 @@ describe('When on integration detail', () => {
         item: itemWithoutAlertingAssets as typeof baseResponse.item,
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
 
       expect(await renderResult.findByTestId('tab-alerting')).not.toBeNull();
 
@@ -219,10 +217,7 @@ describe('When on integration detail', () => {
         item: itemWithInstalledAlertingAssets as typeof baseResponse.item,
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
 
       expect(await renderResult.findByTestId('tab-alerting')).not.toBeNull();
     });
@@ -259,11 +254,7 @@ describe('When on integration detail', () => {
       });
       mockGAAndPrereleaseVersions('1.0.0-beta');
       await render();
-      await act(() => mockedApi.waitForApi());
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     it('should display expected version and prerelease elements', async () => {
@@ -318,15 +309,11 @@ describe('When on integration detail', () => {
       });
 
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     it('should display the version selector even when viewing an old pinned version after uninstall', async () => {
-      const versionSelect = renderResult.queryByTestId('versionSelect');
-      expect(versionSelect).toBeInTheDocument();
+      expect(await renderResult.findByTestId('versionSelect')).toBeInTheDocument();
       expect(renderResult.queryByTestId('versionText')).not.toBeInTheDocument();
     });
   });
@@ -338,11 +325,7 @@ describe('When on integration detail', () => {
         item: { prerelease_integrations_enabled: false, id: '' },
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     it('should NOT display policy usage count', async () => {
@@ -355,8 +338,8 @@ describe('When on integration detail', () => {
 
     it('should display static version text and no callout if prerelease setting disabled and only one version available', async () => {
       // Only one version available (no newer GA, no prerelease) → selector collapses to static text.
+      expect(await renderResult.findByTestId('versionText')).toBeInTheDocument();
       expect(renderResult.queryByTestId('versionSelect')).toBeNull();
-      expect(renderResult.queryByTestId('versionText')).toBeInTheDocument();
       expect(renderResult.queryByTestId('prereleaseCallout')).toBeNull();
     });
   });
@@ -367,11 +350,7 @@ describe('When on integration detail', () => {
         item: { prerelease_integrations_enabled: false, id: '' },
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     it('should show overview and settings tabs', () => {
@@ -477,11 +456,7 @@ describe('When on integration detail', () => {
 
       await render();
 
-      await act(() => mockedApi.waitForApi());
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     afterEach(() => {
@@ -530,10 +505,7 @@ describe('When on integration detail', () => {
         is_fips_enabled: isFipsEnabled,
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     };
 
     it(
@@ -589,10 +561,7 @@ describe('When on integration detail', () => {
         is_fips_enabled: isFipsEnabled,
       });
       await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     };
 
     it(
@@ -625,11 +594,7 @@ describe('When on integration detail', () => {
   describe('and the Add integration button is clicked', () => {
     beforeEach(async () => {
       await render();
-      await act(() => mockedApi.waitForApi());
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     }, TESTS_TIMEOUT);
 
     it('should link to the create page', () => {
@@ -674,11 +639,7 @@ describe('When on integration detail', () => {
       mockedApi.responseProvider.epmGetInfo.mockReturnValue(buildAssetOnlyInfo(options));
 
       await render();
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     };
 
     it(
@@ -851,11 +812,7 @@ describe('When on integration detail', () => {
       );
 
       await render();
-      // All those waitForApi call are needed to avoid flakyness because details conditionnaly refetch multiple time
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
+      await flushDetailQueries();
     };
 
     it(
@@ -874,8 +831,9 @@ describe('When on integration detail', () => {
       'should start a new onboarding session when the Add button is clicked',
       async () => {
         await renderAwsDetail();
+        const addButton = await renderResult.findByTestId('addIntegrationPolicyButton');
         await act(async () => {
-          (await renderResult.findByTestId('addIntegrationPolicyButton')).click();
+          addButton.click();
         });
 
         expect(testRenderer.startServices.application.navigateToApp).toHaveBeenCalledWith(
@@ -895,8 +853,9 @@ describe('When on integration detail', () => {
           })
         );
         await renderAwsDetail();
+        const addButton = await renderResult.findByTestId('addIntegrationPolicyButton');
         await act(async () => {
-          (await renderResult.findByTestId('addIntegrationPolicyButton')).click();
+          addButton.click();
         });
 
         expect(testRenderer.startServices.application.navigateToApp).not.toHaveBeenCalledWith(
