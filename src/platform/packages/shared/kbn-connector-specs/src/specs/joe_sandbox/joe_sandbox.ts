@@ -70,7 +70,7 @@ const JoeSandboxConfigSchema = lazySchema(() =>
         }),
         helpText: i18n.translate('connectorSpecs.joeSandbox.config.apiUrl.helpText', {
           defaultMessage:
-            'Keep the default for Joe Sandbox Cloud. For an on-premises appliance, enter its Web API URL, for example https://sandbox.example.com/joesandbox/index.php/api. Only https URLs are accepted.',
+            'Keep the default for Joe Sandbox Cloud Pro. For Cloud Basic, enter https://www.joesandbox.com/api. For an on-premises appliance, enter its Web API URL, for example https://sandbox.example.com/joesandbox/index.php/api. Only https URLs are accepted.',
         }),
       }),
   })
