@@ -226,12 +226,15 @@ Two clients, two identities:
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
 
-The mutable event and reading stores use `.nightshift-detection_engine-events` and
-`.nightshift-detection_engine-state`. Before wiring them into a tick, verify the deployed Kibana
-identity can create, read, write, and refresh those exact indices. The upstream grant is tracked in
-[Elasticsearch #166272](https://github.com/elastic/elasticsearch/pull/166272). Tick integration must
-choose one authoritative space lease and set the retention window once the supported replay horizon
-is known.
+Events live in `.rule-events`. The space-scoped triage queue uses one document per series and
+bucket in `.nightshift-detection_engine-state`. Run triage under the engine's existing `SpaceRunLock`.
+Save the decision against the version read before judging. On conflict, discard the local result
+and reload the queue. Resume a saved decision without judging again. After confirmed publication,
+keep only the space and published phase under the reading ID to deduplicate replays.
+
+Before wiring the queue into a tick, verify create, read, write and refresh permissions for the
+deployed Kibana identity ([Elasticsearch #166272](https://github.com/elastic/elasticsearch/pull/166272)).
+Define receipt retention from the replay horizon and handle ambiguous publication acknowledgements.
 
 ## Activity log
 
