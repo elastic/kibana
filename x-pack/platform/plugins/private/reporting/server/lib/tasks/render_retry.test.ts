@@ -85,6 +85,14 @@ describe('decideRenderRetry', () => {
     expect(decide(new RenderServiceUnavailableError(), state)).toMatchObject({ state });
   });
 
+  it('keeps the time of the first run through every kind of retry', () => {
+    const state = { firstRunAt: NOW - 90_000 };
+
+    expect(decide(new RenderServiceSaturatedError(), state)).toMatchObject({ state });
+    expect(decide(new RenderServiceUnavailableError(), state)).toMatchObject({ state });
+    expect(decide(new RenderFailedError(), state)).toMatchObject({ state });
+  });
+
   it('fails a failed render once the report has used its attempts', () => {
     expect(decide(new RenderFailedError(), {}, 3)).toEqual({
       action: RenderRetryAction.FAIL,

@@ -22,7 +22,8 @@ describe('scheduledTaskStateSchemaByVersion', () => {
       reportId: 'report-id',
       reportIndex: '.reporting-index',
       occurrenceRunAt: 2,
-      lastRunAt: 3,
+      resumeAt: 3,
+      firstRunAt: 4,
     };
     expect(schema.validate(up(state))).toEqual(state);
   });

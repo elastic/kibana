@@ -19,10 +19,11 @@ const stateSchemaV1 = schema.object(
     unavailableRuns: schema.maybe(schema.number()),
     queued: schema.maybe(schema.boolean()),
     waitingSince: schema.maybe(schema.number()),
+    firstRunAt: schema.maybe(schema.number()),
     reportId: schema.maybe(schema.string()),
     reportIndex: schema.maybe(schema.string()),
     occurrenceRunAt: schema.maybe(schema.number()),
-    lastRunAt: schema.maybe(schema.number()),
+    resumeAt: schema.maybe(schema.number()),
   },
   { unknowns: 'ignore' }
 );

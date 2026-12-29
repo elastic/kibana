@@ -1844,6 +1844,18 @@ describe('Run Single Report Task', () => {
       });
     });
 
+    it('times its wait from its first run, and keeps that across runs', async () => {
+      const firstRunAt = Date.parse('2026-10-14T12:03:00.000Z');
+      const { result, runTaskFn } = await runFailingWith(new RenderServiceSaturatedError(), {
+        state: { queued: true, firstRunAt },
+      });
+
+      await expect(result).resolves.toMatchObject({ state: { firstRunAt } });
+      expect(runTaskFn.mock.calls[0][0].taskInstanceFields.report.firstRunAt).toEqual(
+        new Date(firstRunAt)
+      );
+    });
+
     it('tells the render when its wait restarted after a failed render', async () => {
       const waitingSince = Date.parse('2026-10-14T12:05:00.000Z');
       const { result, runTaskFn } = await runFailingWith(new RenderServiceSaturatedError(), {
@@ -1864,7 +1876,7 @@ describe('Run Single Report Task', () => {
       await expect(result).resolves.toEqual({
         // Keeps its place ahead of reports queued after it.
         runAt: CLAIMED_RUN_AT,
-        state: { unavailableRuns: 1, queued: true },
+        state: { unavailableRuns: 1, queued: true, firstRunAt: expect.any(Number) },
       });
       // Closes the execution the run started, without calling it an error.
       expect(logRetry).toHaveBeenCalledTimes(1);
@@ -1878,7 +1890,7 @@ describe('Run Single Report Task', () => {
       const resolved = await result;
       expect(resolved).toEqual({
         runAt: expect.any(Date),
-        state: { unavailableRuns: 1, queued: true },
+        state: { unavailableRuns: 1, queued: true, firstRunAt: expect.any(Number) },
       });
       expect((resolved as { runAt: Date }).runAt.getTime()).toBeGreaterThan(Date.now());
     });
@@ -1889,7 +1901,12 @@ describe('Run Single Report Task', () => {
       const resolved = await result;
       expect(resolved).toEqual({
         runAt: expect.any(Date),
-        state: { unavailableRuns: 0, queued: false, waitingSince: expect.any(Number) },
+        state: {
+          unavailableRuns: 0,
+          queued: false,
+          firstRunAt: expect.any(Number),
+          waitingSince: expect.any(Number),
+        },
       });
       expect((resolved as { runAt: Date }).runAt.getTime()).toBeGreaterThan(Date.now());
       expect(store.setReportError).toHaveBeenCalled();

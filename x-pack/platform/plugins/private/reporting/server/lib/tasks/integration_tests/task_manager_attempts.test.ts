@@ -17,6 +17,8 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import {
   calculateNextRunAtFromSchedule,
+  createTaskRunError,
+  TaskErrorSource,
   throwRetryableError,
 } from '@kbn/task-manager-plugin/server';
 import { TaskManagerPlugin } from '@kbn/task-manager-plugin/server/plugin';
@@ -71,6 +73,8 @@ const waitFor = async (assertion: () => void | Promise<void>, timeoutMs = 60_000
  * `isNewAttempt` reads Task Manager's attempt count and task state, so it relies on Task Manager
  * restarting the count after a `{ runAt }` result and keeping state when a run throws. A capacity
  * hand-back returns the claimed `runAt`, so it relies on Task Manager storing a past `runAt` as is.
+ * A scheduled report recognizes its occurrence by the `runAt` it returned, so it relies on Task
+ * Manager running the task at exactly that time, and moving it on when a run throws.
  */
 describe('Task Manager behavior that report render retries rely on', () => {
   let esServer: TestElasticsearchUtils;
@@ -134,8 +138,14 @@ describe('Task Manager behavior that report render retries rely on', () => {
 
   describe('a recurring task that hands back or reschedules', () => {
     const schedule: RruleSchedule = { rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC' } };
-    const topOfHour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
-    const nextOccurrence = new Date(topOfHour.getTime() + 3_600_000);
+    // Set per test, as starting Elasticsearch can take the suite into the next hour.
+    let topOfHour: Date;
+    let nextOccurrence: Date;
+
+    beforeEach(() => {
+      topOfHour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+      nextOccurrence = new Date(topOfHour.getTime() + 3_600_000);
+    });
 
     it('keeps its state between runs and takes the explicit runAt the finished run returns', async () => {
       mockRun.mockClear();
@@ -174,6 +184,55 @@ describe('Task Manager behavior that report render retries rely on', () => {
         const task = await taskManager.get(id!);
         expect(task.state).toEqual({});
         expect(task.runAt).toEqual(nextOccurrence);
+      });
+    });
+
+    it('runs again at exactly the runAt it returned, also when the result reports an error', async () => {
+      mockRun.mockClear();
+      mockRuns.length = 0;
+      const resumeAt = new Date(Date.now() + 1_234);
+      mockRun
+        .mockImplementationOnce(() => ({
+          runAt: resumeAt,
+          state: { reportId: 'report-1', resumeAt: resumeAt.getTime() },
+          taskRunError: createTaskRunError(new Error('es'), TaskErrorSource.FRAMEWORK),
+        }))
+        .mockImplementationOnce(() => ({ state: {}, runAt: new Date(Date.now() + 3_600_000) }));
+
+      await taskManager.schedule({
+        taskType: mockTaskType,
+        params: {},
+        state: {},
+        schedule,
+        runAt: topOfHour,
+      });
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+
+      expect(mockRun.mock.calls[1][0].runAt).toEqual(resumeAt);
+      expect(mockRuns[1].state).toEqual({ reportId: 'report-1', resumeAt: resumeAt.getTime() });
+    });
+
+    it('moves on to the next occurrence with its old state when a run throws', async () => {
+      mockRun.mockClear();
+      const state = { reportId: 'report-1', resumeAt: topOfHour.getTime() };
+      mockRun.mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+
+      const { id } = await taskManager.schedule({
+        taskType: mockTaskType,
+        params: {},
+        state,
+        schedule,
+        runAt: topOfHour,
+      });
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+
+      await waitFor(async () => {
+        const task = await taskManager.get(id!);
+        // An `hourly` rule without a minute counts from the late start of the run.
+        expect(task.runAt.getTime()).toBeGreaterThan(Date.now());
+        expect(task.state).toEqual(state);
       });
     });
   });
