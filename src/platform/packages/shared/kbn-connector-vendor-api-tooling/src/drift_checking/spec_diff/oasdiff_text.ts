@@ -86,6 +86,24 @@ export const isRequestChange = (id: string): boolean => REQUEST_CHANGE.test(id);
 /** Whether the change is to what a response holds. */
 export const isResponseChange = (id: string): boolean => RESPONSE_CHANGE.test(id);
 
+/** Whether the change adds or removes a value of an enum. */
+export const isEnumValueChange = (id: string): boolean => /-enum-value-(added|removed)$/.test(id);
+
+/** Whether the change is to the concrete types a discriminator's keys name. */
+export const isDiscriminatorChange = (id: string): boolean => /discriminator-mapping/.test(id);
+
+/** Whether the change adds or removes a variant: a combinator's member, or a discriminator's key. */
+export const isVariantChange = (id: string): boolean =>
+  isDiscriminatorChange(id) || /-(one|any|all)-of-(added|removed)$/.test(id);
+
+/** Whether the change is to a request parameter. */
+export const isParameterChange = (id: string): boolean => /parameter/.test(id);
+
+const COMBINATORS: ReadonlySet<string> = new Set(['oneOf', 'anyOf', 'allOf']);
+
+/** Whether a message names a body's own combinator, where it would name the field it is of. */
+export const isCombinator = (name: string): boolean => COMBINATORS.has(name);
+
 /** Every name between backticks in a message, in order. */
 export const quoted = (text: string): string[] =>
   [...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name);

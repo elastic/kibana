@@ -24,7 +24,15 @@ import {
   parametersOf,
   pathItemOf,
 } from '../../emulator/protocols/openapi/openapi_paths';
-import { quoted, requestParameterOf } from './oasdiff_text';
+import {
+  isCombinator,
+  isDiscriminatorChange,
+  isEnumValueChange,
+  isParameterChange,
+  isVariantChange,
+  quoted,
+  requestParameterOf,
+} from './oasdiff_text';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
 type Json = Record<string, unknown>;
@@ -210,8 +218,6 @@ const responseOf = (responses: unknown, text: string): unknown => {
   return success === undefined ? undefined : responses[success];
 };
 
-const VARIANT_RULE = /discriminator-mapping|-(one|any|all)-of-(added|removed)$/;
-
 // A selector that is a whole segment at the end of a path, `…/oneOf[subschema #1]`; one stuck to a
 // property's name, `payload-oneOf[…]`, is part of that name.
 const SELECTOR_TAIL = /(?:^|\/)(?:allOf|oneOf|anyOf)\[[^\]]*\]$/;
@@ -228,12 +234,12 @@ export const ownerOfPart = (path: string): string | undefined =>
 
 /** The field the change names: for an enum value or a variant, the field they are of. */
 const fieldPathOf = (id: string, names: readonly string[]): string | undefined => {
-  if (/-enum-value-(added|removed)$/.test(id) || VARIANT_RULE.test(id)) {
+  if (isEnumValueChange(id) || isVariantChange(id)) {
     const field = names[1];
-    if (field === undefined || ['oneOf', 'anyOf', 'allOf'].includes(field)) return undefined;
+    if (field === undefined || isCombinator(field)) return undefined;
     // Keys added to a part, such as the base type a chat extends, are not the field's type: that
     // is the field's own, `value` as a list of chats rather than its items' base.
-    const owner = /discriminator-mapping/.test(id) ? ownerOfPart(field) : undefined;
+    const owner = isDiscriminatorChange(id) ? ownerOfPart(field) : undefined;
     if (owner !== undefined) {
       return owner === '' ? undefined : owner;
     }
@@ -268,7 +274,7 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
   }
   const names = quoted(text);
 
-  if (/parameter/.test(id)) {
+  if (isParameterChange(id)) {
     const parameter = requestParameterOf(text);
     if (parameter === undefined) {
       return {};
@@ -291,7 +297,7 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
   if (root === undefined) {
     return {};
   }
-  const ofPart = /discriminator-mapping/.test(id) && ownerOfPart(names[1] ?? '') !== undefined;
+  const ofPart = isDiscriminatorChange(id) && ownerOfPart(names[1] ?? '') !== undefined;
   let field = fieldPathOf(id, names);
   // The part may be of a variant of an array's items, `value/items/oneOf[…]/allOf[…]`, whose field
   // is the array: selectors and array steps are taken off in turn, down to a property or the body.
@@ -317,7 +323,7 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
   // A new enum value or variant is about what the field is made of, so a named schema is shown
   // by its values or variants; keys added to a part of it leave the field's own name.
   const shown =
-    !ofPart && (/-enum-value-(added|removed)$/.test(id) || VARIANT_RULE.test(id))
+    !ofPart && (isEnumValueChange(id) || isVariantChange(id))
       ? resolveLocalRef(document, node)
       : node;
   return {
