@@ -39,16 +39,13 @@ export const bulkUninstallAgentsHandler: FleetRequestHandler<
   const coreContext = await context.core;
   const esClient = coreContext.elasticsearch.client.asInternalUser;
   const soClient = coreContext.savedObjects.client;
-  const { agents, delay_seconds: delaySeconds, batchSize, includeInactive } = request.body;
-  const agentOptions = Array.isArray(agents)
-    ? { agentIds: agents }
-    : { kuery: agents, showInactive: includeInactive };
+  const { agents, delay_seconds: delaySeconds, batchSize } = request.body;
+  const agentOptions = Array.isArray(agents) ? { agentIds: agents } : { kuery: agents };
 
   const result = await AgentService.bulkUninstallAgents(esClient, soClient, {
     ...agentOptions,
     delaySeconds,
     batchSize,
-    includeInactive,
   });
   return response.ok({ body: { actionId: result.actionId } });
 };

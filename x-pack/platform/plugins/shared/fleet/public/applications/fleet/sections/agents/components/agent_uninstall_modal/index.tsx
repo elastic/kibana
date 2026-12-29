@@ -71,7 +71,6 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
         await sendPostBulkAgentUninstall({
           agents: Array.isArray(agents) ? agents.map((agent) => agent.id) : agents,
           delay_seconds: delaySeconds,
-          includeInactive: false,
         });
       }
 

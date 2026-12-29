@@ -199,7 +199,7 @@ describe('uninstallBatch', () => {
     expect(errorsArg['agentless-1'].message).toMatch(/managed agent/i);
   });
 
-  it('creates the action before writing error results', async () => {
+  it('writes error results before the action, so a retried batch cannot publish it twice', async () => {
     const callOrder: string[] = [];
     mockCreateAgentAction.mockImplementation(async () => {
       callOrder.push('createAgentAction');
@@ -212,7 +212,7 @@ describe('uninstallBatch', () => {
 
     await uninstallBatch(esClient, soClient, [makeAgent('x', { uninstallPending: false })], timing);
 
-    expect(callOrder).toEqual(['createAgentAction', 'createErrorActionResults']);
+    expect(callOrder).toEqual(['createErrorActionResults', 'createAgentAction']);
   });
 
   it('uses actionId and total from options when provided', async () => {
@@ -347,6 +347,33 @@ describe('uninstallBatch', () => {
           asyncOptions
         )
       ).rejects.toThrow('Could not write the error results of 1 of 1 agents');
+      expect(mockCreateAgentAction).not.toHaveBeenCalled();
+    });
+
+    it('cancels the batch it just published when a cancel landed while publishing', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+      mockGetCancelledActions
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ actionId: 'bulk-action' }]);
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction).toHaveBeenCalledTimes(2);
+      expect(mockCreateAgentAction.mock.calls[0][2]).toMatchObject({ type: 'UNINSTALL' });
+      expect(mockCreateAgentAction.mock.calls[1][2]).toMatchObject({
+        type: 'CANCEL',
+        agents: ['a1'],
+        data: { target_id: 'bulk-action' },
+      });
+    });
+
+    it('does not cancel anything when no cancel landed while publishing', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+      mockGetCancelledActions.mockResolvedValue([]);
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction).toHaveBeenCalledTimes(1);
     });
   });
 

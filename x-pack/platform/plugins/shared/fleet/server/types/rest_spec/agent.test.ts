@@ -24,6 +24,8 @@ import {
   PostBulkAgentReassignRequestSchema,
   PostBulkAgentRestartRequestSchema,
   PostBulkAgentRollbackRequestSchema,
+  PostAgentUninstallRequestSchema,
+  PostBulkAgentUninstallRequestSchema,
   PostBulkAgentUnenrollRequestSchema,
   PostBulkAgentUpgradeRequestSchema,
   PostBulkRemoveCollectorsRequestSchema,
@@ -309,5 +311,28 @@ describe('AgentResponseSchema', () => {
     expect(() =>
       AgentResponseSchema.validate({ ...baseAgent, uninstall_pending: true })
     ).not.toThrow();
+  });
+});
+
+describe('uninstall request schemas', () => {
+  it('accepts a whole number of seconds within the grace period', () => {
+    expect(() =>
+      PostAgentUninstallRequestSchema.body.validate({ delay_seconds: 7200 })
+    ).not.toThrow();
+  });
+
+  it('rejects a delay that is not a whole number of seconds', () => {
+    expect(() => PostAgentUninstallRequestSchema.body.validate({ delay_seconds: 3600.5 })).toThrow(
+      /whole number of seconds/
+    );
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({ agents: ['a1'], delay_seconds: 3600.5 })
+    ).toThrow(/whole number of seconds/);
+  });
+
+  it('no longer accepts includeInactive on the bulk request', () => {
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({ agents: ['a1'], includeInactive: true })
+    ).toThrow();
   });
 });

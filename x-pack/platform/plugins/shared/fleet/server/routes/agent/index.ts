@@ -1992,7 +1992,6 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
                         agents: ['agent-1', 'agent-2'],
                         delay_seconds: 7200,
                         batchSize: 100,
-                        includeInactive: false,
                       },
                     },
                   },

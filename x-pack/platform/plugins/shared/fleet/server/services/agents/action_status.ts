@@ -360,6 +360,46 @@ export async function getCancelledActions(
   }));
 }
 
+/**
+ * Returns which of the given agents have an UNINSTALL scheduled that has not expired or been cancelled.
+ * An agent that already received it keeps it queued and cannot receive a cancel, so callers use this to
+ * refuse removing the agent before the uninstall is cancelled.
+ */
+export async function getAgentIdsWithScheduledUninstall(
+  esClient: ElasticsearchClient,
+  agentIds: string[]
+): Promise<Set<string>> {
+  if (agentIds.length === 0) return new Set();
+  const res = await esClient.search<FleetServerAgentAction>({
+    index: AGENT_ACTIONS_INDEX,
+    ignore_unavailable: true,
+    size: SO_SEARCH_LIMIT,
+    _source: ['action_id', 'agents'],
+    query: {
+      bool: {
+        filter: [
+          { term: { type: 'UNINSTALL' } },
+          { terms: { agents: agentIds } },
+          { range: { expiration: { gt: new Date().toISOString() } } },
+        ],
+      },
+    },
+  });
+  if (res.hits.hits.length === 0) return new Set();
+
+  const cancelledIds = new Set((await getCancelledActions(esClient)).map((c) => c.actionId));
+  const requested = new Set(agentIds);
+  const scheduled = new Set<string>();
+  for (const hit of res.hits.hits) {
+    const { action_id: actionId, agents } = hit._source ?? {};
+    if (actionId && cancelledIds.has(actionId)) continue;
+    for (const agentId of agents ?? []) {
+      if (requested.has(agentId)) scheduled.add(agentId);
+    }
+  }
+  return scheduled;
+}
+
 async function getHostNames(esClient: ElasticsearchClient, agentIds: string[]) {
   const agentsRes = await esClient.search({
     index: AGENTS_INDEX,

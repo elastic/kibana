@@ -38,6 +38,7 @@ import {
 } from './actions';
 import { getAgentPolicyRestrictions, isAgentlessAgent, isHostedAgent } from './hosted_agent';
 import { BulkActionTaskType } from './bulk_action_types';
+import { getAgentIdsWithScheduledUninstall } from './action_status';
 
 export class UnenrollActionRunner extends ActionRunner {
   protected async processAgents(agents: Agent[]): Promise<{ actionId: string }> {
@@ -61,6 +62,9 @@ export const getPendingUninstallReset = (
   agent: Pick<Agent, 'uninstall_pending'>
 ): Pick<AgentSOAttributes, 'uninstall_pending' | 'uninstall_pending_since'> | undefined =>
   agent.uninstall_pending ? { uninstall_pending: false, uninstall_pending_since: null } : undefined;
+
+export const scheduledUninstallMessage = (agentId: string): string =>
+  `Agent ${agentId} has an uninstall scheduled. Cancel the scheduled uninstall before force unenrolling it.`;
 
 export function isAgentUnenrolled(agent: Agent, revoke?: boolean): boolean {
   return Boolean(
@@ -111,6 +115,18 @@ export async function unenrollBatch(
     }
     return agents;
   }, []);
+
+  if (options.revoke && !options.startTime && agentsToUpdate.length > 0) {
+    const scheduledUninstall = await getAgentIdsWithScheduledUninstall(
+      esClient,
+      agentsToUpdate.map((agent) => agent.id)
+    );
+    for (const agent of [...agentsToUpdate]) {
+      if (!scheduledUninstall.has(agent.id)) continue;
+      outgoingErrors[agent.id] = new FleetError(scheduledUninstallMessage(agent.id));
+      agentsToUpdate.splice(agentsToUpdate.indexOf(agent), 1);
+    }
+  }
 
   const now = new Date().toISOString();
   const actionId = options.actionId ?? uuidv4();

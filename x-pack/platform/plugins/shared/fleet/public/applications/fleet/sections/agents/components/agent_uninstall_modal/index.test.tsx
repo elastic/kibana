@@ -108,7 +108,6 @@ describe('AgentUninstallModal', () => {
     expect(mockSendPostBulkAgentUninstall).toHaveBeenCalledWith({
       agents: ['a1', 'a2'],
       delay_seconds: 3600,
-      includeInactive: false,
     });
     expect(mockSendPostAgentUninstall).not.toHaveBeenCalled();
   });
@@ -123,7 +122,6 @@ describe('AgentUninstallModal', () => {
     expect(mockSendPostBulkAgentUninstall).toHaveBeenCalledWith({
       agents: 'status:online',
       delay_seconds: 3600,
-      includeInactive: false,
     });
   });
 

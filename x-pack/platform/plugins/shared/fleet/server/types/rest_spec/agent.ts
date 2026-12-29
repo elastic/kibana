@@ -1298,6 +1298,7 @@ export const PostBulkAgentRestartRequestSchema = {
 const UninstallDelaySecondsSchema = schema.number({
   min: UNINSTALL_DELAY_MIN_SECONDS,
   max: UNINSTALL_DELAY_MAX_SECONDS,
+  validate: (value) => (Number.isInteger(value) ? undefined : 'must be a whole number of seconds'),
   meta: {
     description: `Grace period in seconds before the uninstall runs, between ${UNINSTALL_DELAY_MIN_SECONDS} (1 hour) and ${UNINSTALL_DELAY_MAX_SECONDS} (24 hours). You can cancel the uninstall during this period. Defaults to ${UNINSTALL_DELAY_DEFAULT_SECONDS} (1 hour).`,
   },
@@ -1332,12 +1333,6 @@ export const PostBulkAgentUninstallRequestSchema = {
         },
       })
     ),
-    includeInactive: schema.boolean({
-      defaultValue: false,
-      meta: {
-        description: 'When passing agents by KQL query, also includes inactive agents.',
-      },
-    }),
   }),
 };
 

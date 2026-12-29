@@ -96,7 +96,6 @@ export async function bulkUninstallAgents(
   options: GetAgentsOptions & {
     delaySeconds?: number;
     batchSize?: number;
-    includeInactive?: boolean;
   }
 ): Promise<{ actionId: string }> {
   const currentSpaceId = getCurrentNamespace(soClient);
@@ -124,12 +123,11 @@ export async function bulkUninstallAgents(
   }
 
   const batchSize = options.batchSize ?? SO_SEARCH_LIMIT;
-  const showInactive = options.includeInactive ?? false;
 
   const { total } = await getAgentsByKuery(esClient, soClient, {
     kuery: options.kuery,
     spaceId: currentSpaceId,
-    showInactive,
+    showInactive: false,
     page: 1,
     perPage: 0,
   });
@@ -138,7 +136,7 @@ export async function bulkUninstallAgents(
     const { agents } = await getAgentsByKuery(esClient, soClient, {
       kuery: options.kuery,
       spaceId: currentSpaceId,
-      showInactive,
+      showInactive: false,
       page: 1,
       perPage: batchSize,
     });
@@ -155,7 +153,7 @@ export async function bulkUninstallAgents(
       batchSize,
       total,
       spaceId: currentSpaceId,
-      showInactive,
+      showInactive: false,
     },
     { pitId: await openPointInTime(esClient) }
   );

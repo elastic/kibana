@@ -126,7 +126,6 @@ describe('uninstall handlers', () => {
             agents: ['agent-1', 'agent-2'],
             delay_seconds: 7200,
             batchSize: 100,
-            includeInactive: false,
           },
         } as any,
         mockResponse
@@ -136,7 +135,6 @@ describe('uninstall handlers', () => {
         agentIds: ['agent-1', 'agent-2'],
         delaySeconds: 7200,
         batchSize: 100,
-        includeInactive: false,
       });
       expect(mockResponse.ok).toHaveBeenCalledWith({ body: { actionId: 'bulk-action-1' } });
     });
@@ -148,16 +146,14 @@ describe('uninstall handlers', () => {
 
       await bulkUninstallAgentsHandler(
         mockContext,
-        { body: { agents: 'status:online', batchSize: 50, includeInactive: true } } as any,
+        { body: { agents: 'status:online', batchSize: 50 } } as any,
         mockResponse
       );
 
       expect(AgentService.bulkUninstallAgents).toHaveBeenCalledWith(esClientMock, soClientMock, {
         kuery: 'status:online',
-        showInactive: true,
         delaySeconds: undefined,
         batchSize: 50,
-        includeInactive: true,
       });
       const call = (mockResponse.ok as jest.Mock).mock.calls[0][0];
       expect(call.body).toEqual({ actionId: 'bulk-action-2' });

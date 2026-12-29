@@ -31,6 +31,7 @@ import { invalidateAPIKeysForAgents, isAgentUnenrolled } from './unenroll_action
 import { createClientMock } from './action.mock';
 import * as crud from './crud';
 import * as unenrollActionRunner from './unenroll_action_runner';
+import * as actionStatus from './action_status';
 
 jest.mock('../api_keys');
 
@@ -38,6 +39,7 @@ const mockedInvalidateAPIKeys = invalidateAPIKeys as jest.MockedFunction<typeof 
 
 describe('unenroll', () => {
   beforeEach(async () => {
+    jest.spyOn(actionStatus, 'getAgentIdsWithScheduledUninstall').mockResolvedValue(new Set());
     const { soClient } = createClientMock();
     appContextService.start(
       createAppContextStartContractMock({}, false, {
@@ -131,6 +133,22 @@ describe('unenroll', () => {
       expect(calledWith[0] as estypes.UpdateRequest).not.toHaveProperty('doc.unenrolled_reason');
     });
 
+    describe('force unenrolling an agent with a scheduled uninstall', () => {
+      it('refuses and leaves the agent untouched', async () => {
+        const { soClient, esClient, agentInRegularDoc } = createClientMock();
+        jest
+          .spyOn(actionStatus, 'getAgentIdsWithScheduledUninstall')
+          .mockResolvedValue(new Set([agentInRegularDoc._id]));
+
+        await expect(
+          unenrollAgent(soClient, esClient, agentInRegularDoc._id, { force: true, revoke: true })
+        ).rejects.toThrow('Cancel the scheduled uninstall before force unenrolling');
+
+        expect(esClient.update).not.toHaveBeenCalled();
+        expect(mockedInvalidateAPIKeys).not.toHaveBeenCalled();
+      });
+    });
+
     describe('force unenrolling an agent that is pending uninstall', () => {
       const pendingFields = {
         uninstall_pending: true,
@@ -221,6 +239,33 @@ describe('unenroll', () => {
         expect(doc).toHaveProperty('unenrollment_started_at');
       }
     });
+    it('reports agents with a scheduled uninstall as failed and force unenrolls the rest', async () => {
+      const { soClient, esClient, agentInRegularDoc, agentInRegularDoc2 } = createClientMock();
+      esClient.search.mockReset();
+      esClient.search.mockImplementation(async (request) => {
+        if (request?.index === AGENT_ACTIONS_INDEX) {
+          return { hits: { hits: [] } } as any;
+        }
+        if (request?.index === AGENT_ACTIONS_RESULTS_INDEX) {
+          return { hits: { hits: [] }, aggregations: { agent_ids: { buckets: [] } } } as any;
+        }
+        return { hits: { hits: [agentInRegularDoc, agentInRegularDoc2] } } as any;
+      });
+      jest
+        .spyOn(actionStatus, 'getAgentIdsWithScheduledUninstall')
+        .mockResolvedValue(new Set([agentInRegularDoc._id]));
+
+      await unenrollAgents(soClient, esClient, {
+        agentIds: [agentInRegularDoc._id, agentInRegularDoc2._id],
+        revoke: true,
+      });
+
+      const updatedIds = (esClient.bulk.mock.calls[0][0] as estypes.BulkRequest)
+        .operations!.filter((operation: any) => operation.update)
+        .map((operation: any) => operation.update._id);
+      expect(updatedIds).toEqual([agentInRegularDoc2._id]);
+    });
+
     it('clears the pending-uninstall state only for revoked agents that are pending uninstall', async () => {
       const { soClient, esClient, agentInRegularDoc, agentInRegularDoc2 } = createClientMock();
       const pendingDoc = {

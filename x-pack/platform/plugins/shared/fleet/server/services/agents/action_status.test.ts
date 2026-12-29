@@ -15,6 +15,7 @@ import {
   hasRolloutPeriodPassed,
   getActionStatuses,
   getCancelledActions,
+  getAgentIdsWithScheduledUninstall,
 } from './action_status';
 
 // Needed by getActionStatuses → getActions → addNamespaceFilteringToQuery
@@ -460,5 +461,45 @@ describe('getCancelledActions', () => {
       { term: { type: 'CANCEL' } },
       { range: { '@timestamp': { gte: '2026-12-01T00:00:00.000Z' } } },
     ]);
+  });
+});
+
+describe('getAgentIdsWithScheduledUninstall', () => {
+  const makeClient = (uninstalls: any[], cancels: any[]) =>
+    ({
+      search: jest
+        .fn()
+        .mockResolvedValueOnce({ hits: { hits: uninstalls.map((_source) => ({ _source })) } })
+        .mockResolvedValueOnce({ hits: { hits: cancels.map((_source) => ({ _source })) } }),
+    }) as any;
+
+  it('does not search when there are no agents', async () => {
+    const esClient = makeClient([], []);
+    await expect(getAgentIdsWithScheduledUninstall(esClient, [])).resolves.toEqual(new Set());
+    expect(esClient.search).not.toHaveBeenCalled();
+  });
+
+  it('returns only the requested agents of uninstalls that are not cancelled', async () => {
+    const esClient = makeClient(
+      [
+        { action_id: 'live', agents: ['a1', 'other'] },
+        { action_id: 'cancelled', agents: ['a2'] },
+      ],
+      [{ data: { target_id: 'cancelled' } }]
+    );
+
+    await expect(getAgentIdsWithScheduledUninstall(esClient, ['a1', 'a2', 'a3'])).resolves.toEqual(
+      new Set(['a1'])
+    );
+  });
+
+  it('only reads unexpired UNINSTALL actions that target the agents', async () => {
+    const esClient = makeClient([], []);
+    await getAgentIdsWithScheduledUninstall(esClient, ['a1']);
+
+    const filter = esClient.search.mock.calls[0][0].query.bool.filter;
+    expect(filter[0]).toEqual({ term: { type: 'UNINSTALL' } });
+    expect(filter[1]).toEqual({ terms: { agents: ['a1'] } });
+    expect(filter[2].range.expiration).toHaveProperty('gt');
   });
 });
