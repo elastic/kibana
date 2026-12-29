@@ -24,12 +24,32 @@ const outcomes = [
   'stale',
 ] as const;
 
+const judgeFallbackReasons = [
+  'budget',
+  'mode',
+  'circuit_open',
+  'timeout',
+  'agent_error',
+  'invalid_answer',
+  'daily_cap',
+] as const;
+
+export type JudgeFallbackReason = (typeof judgeFallbackReasons)[number];
+
 export const signalTriageSchema = lazySchema(() =>
   z.object({
     comparison: z.enum(BASELINE_COMPARISONS),
     outcome: z.enum(outcomes).optional(),
     outcome_reason: z
-      .enum(['no_candidate', 'join_target_unavailable', 'pending_owner', 'unknown_status'])
+      .enum([
+        'no_candidate',
+        'join_declined',
+        'join_target_unavailable',
+        'pending_owner',
+        'unknown_status',
+        'reading_limit',
+        ...judgeFallbackReasons,
+      ])
       .optional(),
     event_id: z.string().max(512).optional(),
   })

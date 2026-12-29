@@ -55,6 +55,10 @@ decisions before deciding new readings. The step takes judge and publisher imple
 caller. The scheduled engine tick still uses the generator-only path while the live attachment and
 rollover-safe publisher are developed.
 
+When lifecycle is wired, it must share triage's per-space event-writer lease and run after triage
+recovers accepted decisions. If recovery fails, the tick must exit before lifecycle can update the
+event version required by the saved decision.
+
 ### The detection case attachment
 
 Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to

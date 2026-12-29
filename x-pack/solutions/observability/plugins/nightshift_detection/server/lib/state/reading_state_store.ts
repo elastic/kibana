@@ -12,7 +12,7 @@ import { DAY_MS, MINUTE_MS } from '../../../common/time';
 import { StateConflictError } from '../errors/state_conflict_error';
 
 type ReadingStatus<Decision extends object> =
-  | { phase: 'pending'; retries: number }
+  | { phase: 'pending'; retries: number; last_deferred_run_id?: string }
   | { phase: 'decided'; decision: Decision }
   | { phase: 'published'; decision: Decision; published_at: number };
 
@@ -50,6 +50,7 @@ interface SpaceRecord<Decision extends object> {
   owner: string;
   expires_at: number;
   accepted?: AcceptedTransition<Decision>;
+  judge_reading_id?: string;
 }
 
 export interface ReadingLease {
@@ -85,10 +86,13 @@ function getNextStatus<Decision extends object>(
   id: string,
   status: ReadingStatus<Decision>,
   action: ReadingAction<Decision>,
-  now: number
+  now: number,
+  runId: string
 ): ReadingStatus<Decision> {
   if (status.phase === 'pending') {
-    if (action.type === 'defer') return { phase: 'pending', retries: status.retries + 1 };
+    if (action.type === 'defer') {
+      return { phase: 'pending', retries: status.retries + 1, last_deferred_run_id: runId };
+    }
     if (action.type === 'decide') return { phase: 'decided', decision: action.decision };
   }
   if (status.phase === 'decided' && action.type === 'publish') {
@@ -290,6 +294,19 @@ export class ReadingStateStore<Decision extends object> {
     return reading?.document.space_id === spaceId ? reading.document : undefined;
   }
 
+  /** Reserves judge dispatch for a pending reading under the current space lease. */
+  public async reserveJudge(lease: ReadingLease, readingId: string): Promise<void> {
+    const current = await this.getLease(lease);
+    const reading = await this.readReading(lease.spaceId, readingId);
+    if (current.document.accepted || reading?.status.phase !== 'pending') {
+      throw new StateConflictError(readingId);
+    }
+    await this.replaceLease(lease, current.version, {
+      ...current.document,
+      judge_reading_id: readingId,
+    });
+  }
+
   /** Accepts a single state transition with the same conditional write that guards lease ownership. */
   public async accept(
     lease: ReadingLease,
@@ -304,7 +321,20 @@ export class ReadingStateStore<Decision extends object> {
     if (!reading || reading.document.space_id !== lease.spaceId) {
       throw new Error(`Reading [${readingId}] is unavailable in space [${lease.spaceId}]`);
     }
-    const status = getNextStatus(readingId, reading.document.status, action, this.now());
+    if (
+      action.type === 'defer' &&
+      reading.document.status.phase === 'pending' &&
+      reading.document.status.last_deferred_run_id === lease.runId
+    ) {
+      return;
+    }
+    const status = getNextStatus(
+      readingId,
+      reading.document.status,
+      action,
+      this.now(),
+      lease.runId
+    );
     await this.replaceLease(lease, current.version, {
       ...current.document,
       accepted: {

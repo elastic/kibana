@@ -9,9 +9,11 @@ import { randomUUID } from 'node:crypto';
 import type { ActivityRecord } from '../../../common/activity';
 import type { BaselineReading } from '../../../common/baseline_comparison';
 import type { DetectionSignal } from '../../../common/detection_signal';
+import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import type { JoinCandidate, JoinDependencies } from '../../../common/join_candidates';
 import type { JoinDecisionSettings } from '../../../common/join_decision';
-import type { SignalTriage } from '../../../common/signal_triage';
+import type { JudgeFallbackReason, SignalTriage } from '../../../common/signal_triage';
+import { MINUTE_MS } from '../../../common/time';
 import type { EngineEvent, EventStore } from '../events/event_store';
 import { getEventBaselineWindows } from '../events/event_store';
 import { compareWithNormal } from './baseline/compare_with_normal';
@@ -35,7 +37,18 @@ export interface ReadingDecision {
   activity: ActivityRecord[];
 }
 
-type JudgeProposal = { type: 'separate' } | { type: 'refute' } | { type: 'join'; eventId: string };
+type JudgeProposal =
+  | { type: 'separate' }
+  | { type: 'refute' }
+  | { type: 'join'; eventId: string }
+  | { type: 'join_earlier'; readingId: string }
+  | { type: 'fallback'; reason: JudgeFallbackReason };
+
+export interface EarlierReading {
+  id: string;
+  signal: DetectionSignal;
+  eventId: string;
+}
 
 export interface ReadingDecisionServices {
   joinDecisionSettings?: JoinDecisionSettings;
@@ -50,6 +63,7 @@ export interface ReadingDecisionServices {
     kind: 'new_event' | 'join' | 'new_episode';
     signal: DetectionSignal;
     candidates: readonly JoinCandidate[];
+    earlierReadings: readonly EarlierReading[];
   }): Promise<JudgeProposal>;
   canOpen(signal: DetectionSignal): Promise<boolean>;
 }
@@ -96,17 +110,31 @@ function closedEpisodes(event: EngineEvent): NonNullable<EngineEvent['previous_e
 
 const isOpen = ({ status }: EngineEvent): boolean => status === 'active' || status === 'recovering';
 
+function precedes(
+  { data: earlier, group_hash: earlierGroup }: DetectionSignal,
+  current: DetectionSignal
+) {
+  const { data, group_hash: currentGroup } = current;
+  const order =
+    Math.floor(earlier.bucket_start / MINUTE_MS) - Math.floor(data.bucket_start / MINUTE_MS) ||
+    data.importance - earlier.importance ||
+    earlier.bucket_start - data.bucket_start;
+  return order === 0 ? earlierGroup < currentGroup : order < 0;
+}
+
 /** Evaluates one reading against the state left by earlier readings in the tick. */
 export async function decideReading({
   readingId,
   signal,
   workingSet,
   services,
+  earlierReadings,
 }: {
   readingId: string;
   signal: DetectionSignal;
   workingSet: ReadonlyMap<string, EventMutation>;
   services: ReadingDecisionServices;
+  earlierReadings: readonly EarlierReading[];
 }): Promise<ReadingDecision> {
   const events = Array.from(workingSet.values(), ({ event }) => event);
   const { data, status, group_hash: groupHash } = signal;
@@ -153,6 +181,33 @@ export async function decideReading({
   }
 
   const member = makeMember(signal, data.value, threshold);
+  const eligibleOpenEvents = events.filter(
+    (event) => isOpen(event) && event.episode.started_at < data.bucket_end
+  );
+  const earlierTargets = earlierReadings
+    .filter(({ signal: earlier, eventId }) => {
+      const event = workingSet.get(eventId)?.event;
+      return (
+        event &&
+        eligibleOpenEvents.includes(event) &&
+        precedes(earlier, signal) &&
+        earlier.data.bucket_end > event.episode.started_at &&
+        event.members.some(({ group_hash: group }) => group === earlier.group_hash)
+      );
+    })
+    .slice(-(TRIAGER_BATCH_MAX - 1));
+  const judge = (kind: 'new_event' | 'join' | 'new_episode', candidates: JoinCandidate[]) =>
+    services.judge({ kind, signal, candidates, earlierReadings: earlierTargets });
+  const closedOwner = events.find(({ previous_episodes: previous }) =>
+    previous?.some(
+      ({ started_at: from, ended_at: to, members }) =>
+        data.bucket_end > from &&
+        data.bucket_start < to &&
+        members.some(({ group_hash: group }) => group === groupHash)
+    )
+  );
+  if (closedOwner) return finish('stale', undefined, undefined, closedOwner.event_id);
+
   const identity = resolveIdentity({ signal, events, threshold });
   const mutate = (event: EngineEvent, version?: EventVersion): EventMutation => ({
     event: { ...event, last_reading_id: readingId },
@@ -164,6 +219,9 @@ export async function decideReading({
     if (!stored) throw new Error(`Missing identity event [${identity.event.event_id}]`);
     const { event, version } = stored;
     if (identity.outcome === 'continue') {
+      if (data.bucket_end <= event.episode.started_at) {
+        return finish('stale', undefined, undefined, event.event_id);
+      }
       const members = event.members.map((existing) =>
         existing.group_hash === groupHash ? { ...existing, ...identity.patch } : existing
       );
@@ -177,8 +235,16 @@ export async function decideReading({
     if (event.episode.ended_at !== undefined && data.bucket_start < event.episode.ended_at) {
       return finish('stale', undefined, undefined, event.event_id);
     }
-    const proposal = await services.judge({ kind: 'new_episode', signal, candidates: [] });
-    if (proposal.type === 'refute') return finish('refuted');
+    const proposal = await judge('new_episode', []);
+    if (proposal.type === 'refute') {
+      record('judge', 'refuted', `The judge refuted ${data.title}.`);
+      return finish('refuted');
+    }
+    if (proposal.type === 'fallback') {
+      record('judge', 'fallback', `The judge used the template (${proposal.reason}).`);
+    } else {
+      record('judge', 'reopened', `The judge evaluated a new episode of ${event.event_id}.`);
+    }
     record('identity', 'reopened', `Reopened event ${event.event_id} for the same series.`);
     return finish(
       'reopened',
@@ -192,7 +258,8 @@ export async function decideReading({
           members: [member],
         },
         version
-      )
+      ),
+      proposal.type === 'fallback' ? proposal.reason : undefined
     );
   }
   if (identity.reason === 'stale_bucket') return finish('stale');
@@ -201,7 +268,7 @@ export async function decideReading({
     return finish('deferred', undefined, identity.reason);
   }
 
-  const openEvents = events.filter(isOpen);
+  const openEvents = eligibleOpenEvents;
   const { nodes, dependencies } = await services.readTopology(signal, openEvents);
   const { candidates } = scoreJoinCandidates({
     signal: toJoinSignal(signal, nodes),
@@ -234,32 +301,44 @@ export async function decideReading({
     if (!target) throw new Error(`Missing join target [${join.candidate.event_id}]`);
     return applyJoin(target);
   }
-  if (supporting && join.decision === 'new') {
+  if (supporting && join.decision === 'new' && earlierTargets.length === 0) {
     return finish('unmatched_supporting', undefined, 'no_candidate');
   }
-  const proposal = await services.judge({
-    kind: join.decision === 'ask' ? 'join' : 'new_event',
-    signal,
-    candidates: join.decision === 'ask' ? join.candidates : [],
-  });
-  if (proposal.type === 'refute') return finish('refuted');
+  const proposal = await judge(
+    join.decision === 'ask' ? 'join' : 'new_event',
+    join.decision === 'ask' ? join.candidates : []
+  );
+  if (proposal.type === 'refute') {
+    record('judge', 'refuted', `The judge refuted ${data.title}.`);
+    return finish('refuted');
+  }
   let reason: SignalTriage['outcome_reason'];
-  if (proposal.type === 'join') {
-    const target = workingSet.get(proposal.eventId);
-    if (
-      target &&
-      isOpen(target.event) &&
-      join.decision === 'ask' &&
-      join.candidates.some(({ event_id: eventId }) => eventId === proposal.eventId)
-    ) {
+  if (proposal.type === 'join' || proposal.type === 'join_earlier') {
+    const targetId =
+      proposal.type === 'join_earlier'
+        ? earlierTargets.find(({ id }) => id === proposal.readingId)?.eventId
+        : join.decision === 'ask'
+          ? join.candidates.find(({ event_id: eventId }) => eventId === proposal.eventId)?.event_id
+          : undefined;
+    const target = targetId === undefined ? undefined : workingSet.get(targetId);
+    if (target && eligibleOpenEvents.includes(target.event)) {
+      record('judge', 'joined', `The judge joined ${data.title} to ${target.event.event_id}.`);
       return applyJoin(target);
     }
     reason = 'join_target_unavailable';
+    record('judge', reason, 'The join proposed by the judge had no eligible event.');
+  } else if (proposal.type === 'fallback') {
+    reason = proposal.reason;
+    record('judge', 'fallback', `The judge used the template (${reason}).`);
+  } else {
+    record('judge', 'separate', `The judge kept ${data.title} separate.`);
   }
-  if (supporting) return finish('unmatched_supporting', undefined, reason ?? 'no_candidate');
+  if (supporting) {
+    return finish('unmatched_supporting', undefined, reason ?? 'join_declined');
+  }
   if (!(await services.canOpen(signal))) {
     record('cap', 'capped', `The daily new-event cap was reached for ${data.strategy}.`);
-    return finish('capped', undefined, reason);
+    return finish('capped', undefined, reason ?? 'daily_cap');
   }
   return finish(
     'new_event',
