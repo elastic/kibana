@@ -492,6 +492,12 @@ describe('Matrix connector', () => {
       expect(Matrix.test.enabled).toBe(true);
     });
 
+    it('names no account when the answer does not give one', async () => {
+      await expect(Matrix.test.handler(mockCtx(answer({})))).resolves.toEqual({
+        message: 'Connected to Matrix.',
+      });
+    });
+
     it('fails when the server refuses the token', async () => {
       const refused = httpError(401, {
         errcode: 'M_UNKNOWN_TOKEN',

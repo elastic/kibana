@@ -374,11 +374,11 @@ export const Matrix: ConnectorSpec = {
         'Checks the homeserver URL, the certificate and the access token. It does not check which rooms the account has joined.',
     }),
     handler: async (ctx) => {
-      const { user_id: userId } = await matrixRequest<{ user_id: string }>(ctx, {
+      const { user_id: userId } = await matrixRequest<{ user_id?: string }>(ctx, {
         method: 'GET',
         path: '/v3/account/whoami',
       });
-      return { message: `Connected to Matrix as ${userId}.` };
+      return { message: `Connected to Matrix${userId ? ` as ${userId}` : ''}.` };
     },
   },
 };
