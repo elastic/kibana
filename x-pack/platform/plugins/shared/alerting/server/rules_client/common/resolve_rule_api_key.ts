@@ -58,11 +58,9 @@ export const resolveRuleAPIKey = async (
 
   const isApiKeyAuth = context.isAuthenticationTypeAPIKey();
 
-  // With object-level security, a new key is checked against the rule's connectors right away, and
-  // that check finds the key's creator by searching the API key index, so the key has to be
-  // searchable first. Without it, bulk operations skip the refresh: Task Manager reads keys by ID.
-  const grantRefresh = context.ols ? 'wait_for' : refresh;
-  const cloneRefresh = context.ols ? 'wait_for' : undefined;
+  // Forward `refresh` to both grant and clone so callers that need immediate API key visibility
+  // (for example, checking a rule against restricted connectors under OLS) can pass `'wait_for'`
+  // without overriding bulk `refresh: false` paths.
 
   // The client-level flag and the per-call option both declare the caller's API key as borrowed:
   // the rule must be minted its own key instead of persisting the caller's. The declaration is
@@ -76,13 +74,11 @@ export const resolveRuleAPIKey = async (
   const frameworkManaged = apiKeyOwnership?.apiKeyCreatedByUser === false;
 
   if (callerKeyIsBorrowed) {
-    return cloneKey(context, name, cloneRefresh);
+    return cloneKey(context, name, refresh);
   }
 
   if (frameworkManaged) {
-    return isApiKeyAuth
-      ? cloneKey(context, name, cloneRefresh)
-      : grantKey(context, name, grantRefresh);
+    return isApiKeyAuth ? cloneKey(context, name, refresh) : grantKey(context, name, refresh);
   }
 
   if (isApiKeyAuth) {
@@ -92,5 +88,5 @@ export const resolveRuleAPIKey = async (
     };
   }
 
-  return grantKey(context, name, grantRefresh);
+  return grantKey(context, name, refresh);
 };
