@@ -440,63 +440,69 @@ describe('AgentClient', () => {
     });
 
     const emptyHits = { hits: { hits: [] } };
-
-    beforeEach(() => {
-      jest.useFakeTimers();
+    const notFoundError = Object.assign(new Error('resource_not_found_exception'), {
+      statusCode: 404,
     });
+    const systemDocumentId = `${testSpace}_agent-1`;
+    const systemDoc = () => ({ ...buildDoc(), _id: systemDocumentId, found: true });
 
-    afterEach(() => {
-      jest.useRealTimers();
-    });
-
-    it('creates and returns the default agent', async () => {
-      mockEsClient.search
-        .mockResolvedValueOnce(emptyHits)
-        .mockResolvedValue({ hits: { hits: [buildDoc()] } });
+    it('creates the default agent and reads it back by its id', async () => {
+      mockEsClient.search.mockResolvedValue(emptyHits);
       mockEsClient.index.mockResolvedValue({});
+      mockEsClient.get.mockResolvedValue(systemDoc());
 
       await expect(client.ensureDefaultAgent(profile as never)).resolves.toMatchObject({
         id: 'agent-1',
       });
+      expect(mockEsClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({ id: systemDocumentId, op_type: 'create' })
+      );
+      expect(mockEsClient.get).toHaveBeenCalledWith({ id: systemDocumentId });
+      // Only the existence pre-check searches; the read-back does not wait for a refresh.
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
     });
 
-    it('retries the read until a concurrently created agent becomes searchable', async () => {
-      mockEsClient.search
-        .mockResolvedValueOnce(emptyHits) // existence pre-check
-        .mockResolvedValueOnce(emptyHits) // read-back before the winner's refresh
-        .mockResolvedValueOnce(emptyHits)
-        .mockResolvedValue({ hits: { hits: [buildDoc()] } });
-      mockEsClient.index.mockRejectedValue(conflictError);
-
-      const promise = client.ensureDefaultAgent(profile as never);
-      await jest.advanceTimersByTimeAsync(1000);
-
-      await expect(promise).resolves.toMatchObject({ id: 'agent-1' });
-      expect(mockEsClient.search).toHaveBeenCalledTimes(4);
-    });
-
-    it('rejects with not found when the agent never becomes searchable', async () => {
+    it('returns an agent a concurrent request created before it is searchable', async () => {
       mockEsClient.search.mockResolvedValue(emptyHits);
       mockEsClient.index.mockRejectedValue(conflictError);
+      mockEsClient.get.mockResolvedValue(systemDoc());
 
-      const promise = client.ensureDefaultAgent(profile as never);
-      promise.catch(() => {
-        // prevent unhandled rejection while timers advance
+      await expect(client.ensureDefaultAgent(profile as never)).resolves.toMatchObject({
+        id: 'agent-1',
       });
-      await jest.advanceTimersByTimeAsync(10_000);
+      expect(mockEsClient.get).toHaveBeenCalledTimes(1);
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+    });
 
-      const error = await promise.catch((e) => e);
+    it('falls back to a search for an agent stored without the system id', async () => {
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [buildDoc()] } });
+      mockEsClient.get.mockRejectedValue(notFoundError);
+
+      await expect(client.ensureDefaultAgent(profile as never)).resolves.toMatchObject({
+        id: 'agent-1',
+      });
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+      expect(mockEsClient.get).toHaveBeenCalledWith({ id: systemDocumentId });
+      expect(mockEsClient.search).toHaveBeenCalledTimes(2);
+    });
+
+    it('rejects with not found when no agent exists by id or by search', async () => {
+      mockEsClient.search.mockResolvedValue(emptyHits);
+      mockEsClient.index.mockRejectedValue(conflictError);
+      mockEsClient.get.mockRejectedValue(notFoundError);
+
+      const error = await client.ensureDefaultAgent(profile as never).catch((e) => e);
+
       expect(isAgentNotFoundError(error)).toBe(true);
     });
 
-    it('does not retry the read on non-not-found errors', async () => {
-      mockEsClient.search
-        .mockResolvedValueOnce(emptyHits)
-        .mockRejectedValue(new Error('search failure'));
-      mockEsClient.index.mockRejectedValue(conflictError);
+    it('rethrows a read error other than not found', async () => {
+      mockEsClient.search.mockResolvedValue(emptyHits);
+      mockEsClient.index.mockResolvedValue({});
+      mockEsClient.get.mockRejectedValue(new Error('get failure'));
 
-      await expect(client.ensureDefaultAgent(profile as never)).rejects.toThrow('search failure');
-      expect(mockEsClient.search).toHaveBeenCalledTimes(2);
+      await expect(client.ensureDefaultAgent(profile as never)).rejects.toThrow('get failure');
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
     });
   });
 
