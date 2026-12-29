@@ -23,6 +23,7 @@ import {
   sendUpdatePackagePolicy,
   sendUpgradePackagePolicyDryRun,
 } from '../../../../../../hooks';
+import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../../components/cloud_connector/constants';
 import { createFleetTestRendererMock } from '../../../../../../mock';
 
 import { usePackagePolicyWithRelatedData } from './use_package_policy';
@@ -1013,5 +1014,41 @@ describe('usePackagePolicy - agentless legacy upgrade dry-run', () => {
     await waitFor(() => expect(result.current.packagePolicy?.name).toBe('nginx-1'));
 
     expect(sendUpgradePackagePolicyDryRun).toHaveBeenCalledWith(['package-policy-1']);
+  });
+});
+
+describe('usePackagePolicy - cloud connector template details', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('warns when the policy saved but its cloud connector could not record the template details', async () => {
+    // The request helper reports a failed template-details write through the options it is handed;
+    // the save itself still succeeds, so the hook must surface it as a warning, not an error.
+    jest.mocked(sendUpdatePackagePolicy).mockImplementation(async (_id, _body, options) => {
+      options?.onIacPersistError?.(new Error('connector update failed'));
+      return { data: { item: { id: 'nginx-1' } }, error: null } as any;
+    });
+
+    const renderer = createFleetTestRendererMock();
+    const { result } = renderer.renderHook(() =>
+      usePackagePolicyWithRelatedData('package-policy-1', {})
+    );
+    await waitFor(() => expect(result.current.packagePolicy?.name).toBe('nginx-1'));
+
+    let saveResult: any;
+    await act(async () => {
+      saveResult = await result.current.savePackagePolicy();
+    });
+
+    expect(saveResult.error).toBeNull();
+    expect(renderer.startServices.notifications.toasts.addWarning).toHaveBeenCalledWith(
+      IAC_TEMPLATE_WRITE_FAILED_TOAST
+    );
+    expect(renderer.startServices.notifications.toasts.addError).not.toHaveBeenCalled();
   });
 });
