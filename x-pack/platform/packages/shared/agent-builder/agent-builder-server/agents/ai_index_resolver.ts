@@ -16,8 +16,11 @@ export interface AiIndexDetail {
   /** May be a concrete index name, a pattern, or a comma-separated list. */
   esqlTarget: string;
   description?: string;
-  /** Whether this AI Index accepts memory writes. Absent entries fail closed for memory tools. */
-  memoryEnabled?: boolean;
+  /**
+   * Whether the requesting user can write memories to this AI Index: it takes memories and they may
+   * write to it. Absent entries fail closed for memory tools and session events.
+   */
+  canWriteMemories?: boolean;
 }
 
 /**

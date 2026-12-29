@@ -28,9 +28,9 @@ import {
 } from '@elastic/eui';
 import type { EuiPanelProps } from '@elastic/eui/src/components/panel/panel';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useHistory } from 'react-router-dom';
 import type { ScopedHistory } from '@kbn/core/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import type { CreateHrefOptions, ReactRouterProps } from '.';
 import { generateReactRouterProps } from '.';
 /**
@@ -44,7 +44,7 @@ export const EuiLinkTo: React.FC<ReactRouterEuiLinkProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiLink
@@ -69,7 +69,7 @@ export const EuiButtonTo: React.FC<ReactRouterEuiButtonProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiButton
@@ -97,7 +97,7 @@ export const EuiButtonEmptyTo: React.FC<ReactRouterEuiButtonEmptyProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiButtonEmpty
@@ -124,7 +124,7 @@ export const EuiButtonIconTo: React.FC<ReactRouterEuiButtonIconProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiButtonIcon
@@ -152,7 +152,7 @@ export const EuiPanelTo: React.FC<ReactRouterEuiPanelProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiPanel
@@ -179,7 +179,7 @@ export const EuiCardTo: React.FC<ReactRouterEuiCardProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiCard
@@ -206,7 +206,7 @@ export const EuiListGroupItemTo: React.FC<ReactRouterEuiListGroupItemProps> = ({
   shouldNotCreateHref,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   return (
     <EuiListGroupItem
@@ -236,7 +236,7 @@ export const EuiBadgeTo: React.FC<ReactRouterEuiBadgeProps> = ({
   to,
   ...rest
 }) => {
-  const { services } = useKibana();
+  const { services } = useKibanaContextForPlugin();
   const history = useHistory();
   const routerProps = generateReactRouterProps({
     onClick,

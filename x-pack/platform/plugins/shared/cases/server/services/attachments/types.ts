@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import type {
   Logger,
   SavedObject,
@@ -16,7 +15,11 @@ import type {
 } from '@kbn/core/server';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
 import type { KueryNode } from '@kbn/es-query';
-import type { AttachmentType } from '../../../common';
+import type {
+  AttachmentType,
+  SECURITY_ATTACK_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
+} from '../../../common';
 import type {
   AttachmentAttributesV2,
   AttachmentPatchAttributesV2,
@@ -82,8 +85,10 @@ export type OptionalAttributes<T> = PartialField<SavedObject<T>, 'attributes'> &
   error?: SavedObjectError;
 };
 
-export interface BulkOptionalAttributes<T>
-  extends Omit<SavedObjectsBulkResponse<T>, 'saved_objects'> {
+export interface BulkOptionalAttributes<T> extends Omit<
+  SavedObjectsBulkResponse<T>,
+  'saved_objects'
+> {
   saved_objects: Array<OptionalAttributes<T>>;
 }
 
@@ -118,8 +123,23 @@ export interface AlertIdsAggsResult {
   };
 }
 
-export interface AttackIdsAggsResult {
-  attackIds: {
+/**
+ * Unified-only types (stored only in cases-attachments) that are looked up by id alone.
+ * Not the full unified-only set; add a type when a caller needs it.
+ */
+export type UnifiedOnlyAttachmentType =
+  | typeof SECURITY_ATTACK_ATTACHMENT_TYPE
+  | typeof SECURITY_TIMELINE_ATTACHMENT_TYPE;
+
+export interface GetAttachedUnifiedOnlyIdsArgs {
+  caseId: string;
+  type: UnifiedOnlyAttachmentType;
+  attachmentIds: string[];
+  filter?: KueryNode;
+}
+
+export interface AttachmentIdsAggsResult {
+  attachmentIds: {
     buckets: Array<{
       key: string;
     }>;
@@ -148,11 +168,6 @@ export type AlertsAttachedToCaseArgs = AttachedToCaseArgs & {
   originOnly?: boolean;
 };
 
-export interface AttachmentsAttachedToCaseArgs extends AttachedToCaseArgs {
-  attachmentType: AttachmentType;
-  aggregations: Record<string, estypes.AggregationsAggregationContainer>;
-}
-
 export interface DeleteAttachmentArgs extends IndexRefresh {
   savedObjectIds: string[];
 }
@@ -177,7 +192,12 @@ export interface UpdateArgs {
   options?: Omit<SavedObjectsUpdateOptions<AttachmentAttributesV2>, 'upsert'>;
 }
 
-export type UpdateAttachmentArgs = UpdateArgs;
+export interface UpdateAttachmentArgs extends UpdateArgs {
+  /**
+   * The saved object type the attachment is stored as. Skips the type lookup when the caller already read it.
+   */
+  savedObjectType?: AttachmentSavedObjectType;
+}
 
 export interface BulkUpdateAttachmentArgs extends IndexRefresh {
   comments: UpdateArgs[];

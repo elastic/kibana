@@ -60,12 +60,13 @@ export const detectDataPresence = async ({
   });
 
   try {
-    const rows = await queryService.executeQueryRows({
+    const rows = await queryService.executeQuery({
       query: noDataQuery,
       filter: queryPayload.filter,
       params: queryPayload.params,
       abortSignal: input.executionContext.signal,
       maxResponseSize,
+      normalizeDates: true,
     });
 
     return collectGroupHashesFromRows({ rule, rows });

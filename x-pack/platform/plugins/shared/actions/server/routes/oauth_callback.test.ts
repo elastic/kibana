@@ -23,9 +23,12 @@ import { OAuthStateClient } from '../lib/oauth_state_client';
 import { UserConnectorTokenClient } from '../lib/user_connector_token_client';
 import { requestOAuthAuthorizationCodeToken } from '../lib/request_oauth_authorization_code_token';
 import { requestEarsToken } from '../lib/ears/request_ears_token';
+import { EarsRequestError } from '../lib/ears/ears_request_error';
 import { asSpaceId } from '@kbn/core-spaces-common';
+import { SLACK_CONNECTOR_TYPE_ID } from '@kbn/connector-specs/src/specs/slack/constants';
 
 const KIBANA_URL = 'https://kibana.example.com';
+const SECURITY_HEADERS = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
 
 const MockOAuthStateClient = OAuthStateClient as jest.MockedClass<typeof OAuthStateClient>;
 const MockUserConnectorTokenClient = UserConnectorTokenClient as jest.MockedClass<
@@ -152,6 +155,7 @@ describe('oauthCallbackRoute', () => {
 
     const [config] = router.get.mock.calls[0];
     expect(config.path).toBe('/api/actions/connector/_oauth_callback');
+    expect(config.options?.httpResponseLogRedact).toBe(true);
   });
 
   it('returns unauthorized when no current user', async () => {
@@ -164,7 +168,11 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.unauthorized).toHaveBeenCalledWith(
       expect.objectContaining({
-        headers: { 'content-type': 'text/html' },
+        headers: {
+          'content-type': 'text/html',
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
+        },
       })
     );
   });
@@ -179,7 +187,11 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.ok).toHaveBeenCalledWith(
       expect.objectContaining({
-        headers: { 'content-type': 'text/html' },
+        headers: {
+          'content-type': 'text/html',
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
+        },
         body: expect.stringContaining('Unable to retrieve Kibana user profile ID'),
       })
     );
@@ -211,7 +223,11 @@ describe('oauthCallbackRoute', () => {
     expect(mockRateLimiter.log).toHaveBeenCalledWith('test-profile-uid', 'callback');
     expect(res.ok).toHaveBeenCalledWith(
       expect.objectContaining({
-        headers: { 'content-type': 'text/html' },
+        headers: {
+          'content-type': 'text/html',
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
+        },
         body: expect.stringContaining('Too many authorization attempts'),
       })
     );
@@ -240,7 +256,7 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.ok).toHaveBeenCalledWith(
       expect.objectContaining({
-        headers: { 'content-type': 'text/html' },
+        headers: { ...SECURITY_HEADERS, 'content-type': 'text/html' },
         body: expect.stringContaining('access_denied'),
       })
     );
@@ -269,7 +285,7 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.ok).toHaveBeenCalledWith(
       expect.objectContaining({
-        headers: { 'content-type': 'text/html' },
+        headers: { ...SECURITY_HEADERS, 'content-type': 'text/html' },
         body: expect.stringContaining('Missing required OAuth authorization code'),
       })
     );
@@ -293,7 +309,7 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.ok).toHaveBeenCalledWith(
       expect.objectContaining({
-        headers: { 'content-type': 'text/html' },
+        headers: { ...SECURITY_HEADERS, 'content-type': 'text/html' },
         body: expect.stringContaining('Authorization Failed'),
       })
     );
@@ -323,6 +339,30 @@ describe('oauthCallbackRoute', () => {
       })
     );
   });
+
+  it.each(['https://attacker.example.com/', 'https://user@kibana.example.com/', 'not a url'])(
+    'rejects invalid stored return URL %s before token exchange',
+    async (kibanaReturnUrl) => {
+      mockOAuthStateClientInstance.get.mockResolvedValue({
+        id: 'state-id',
+        connectorId: 'connector-1',
+        kibanaReturnUrl,
+        createdBy: 'test-profile-uid',
+      });
+      const [, handler] = registerRoute();
+      const req = httpServerMock.createKibanaRequest({
+        query: { code: 'auth-code', state: 'valid-state' },
+      });
+      const res = httpServerMock.createResponseFactory();
+      await handler(createMockContext(), req, res);
+      expect(res.redirected).not.toHaveBeenCalled();
+      expect(res.ok).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.stringContaining('Invalid OAuth return URL') })
+      );
+      expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
+      expect(mockRequestEarsToken).not.toHaveBeenCalled();
+    }
+  );
 
   it('exchanges code for tokens and redirects on success', async () => {
     const credentialMutationOrder: string[] = [];
@@ -425,6 +465,7 @@ describe('oauthCallbackRoute', () => {
     // Verify redirect
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location:
           'https://kibana.example.com/app/connectors?oauth_authorization=success&connector_id=connector-1&status_code=200',
       },
@@ -471,6 +512,7 @@ describe('oauthCallbackRoute', () => {
       refreshToken: 'ears-refresh',
       expiresIn: 3600,
       refreshTokenExpiresIn: 7200,
+      earsRequestId: 'req-1',
     });
 
     const [, handler] = registerRoute();
@@ -490,6 +532,7 @@ describe('oauthCallbackRoute', () => {
     expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining(
           'oauth_authorization=success&connector_id=connector-1&status_code=200'
         ),
@@ -499,6 +542,159 @@ describe('oauthCallbackRoute', () => {
     // grant (the new token shares the same grant).
     expect(mockConnectorTokenClientInstance.deleteConnectorTokens).toHaveBeenCalledWith(
       expect.objectContaining({ skipRevocation: true })
+    );
+
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      'EARS token_exchange success: connectorId=connector-1 provider=test-provider profileUid=test-profile-uid spaceId=default earsRequestId=req-1',
+      { tags: ['ears', 'token_exchange', 'success'] }
+    );
+    // The state, authorization code, PKCE verifier and tokens must never be logged.
+    const logged = JSON.stringify([
+      (mockLogger.info as jest.Mock).mock.calls,
+      (mockLogger.warn as jest.Mock).mock.calls,
+      (mockLogger.error as jest.Mock).mock.calls,
+      (mockLogger.debug as jest.Mock).mock.calls,
+    ]);
+    expect(logged).not.toContain('auth-code');
+    expect(logged).not.toContain('valid-state');
+    expect(logged).not.toContain('test-verifier');
+    expect(logged).not.toContain('ears-token');
+    expect(logged).not.toContain('ears-refresh');
+  });
+
+  it('logs a tagged failure line with the EARS status and request id when the EARS token exchange fails', async () => {
+    mockOAuthStateClientInstance.get.mockResolvedValue({
+      id: 'state-id',
+      state: 'valid-state',
+      codeVerifier: 'test-verifier',
+      connectorId: 'connector-1',
+      kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
+      spaceId: asSpaceId('default'),
+      createdAt: '2025-01-01T00:00:00.000Z',
+      expiresAt: '2025-01-01T00:10:00.000Z',
+      createdBy: 'test-profile-uid',
+    });
+    mockEncryptedSavedObjectsClient.getClient.mockReturnValue({
+      getDecryptedAsInternalUser: jest.fn().mockResolvedValue({
+        attributes: {
+          config: { authType: 'ears' },
+          secrets: { provider: 'test-provider' },
+        },
+      }),
+    });
+    mockRequestEarsToken.mockRejectedValue(
+      new EarsRequestError({
+        message: 'Failed to request access token from auth redirect service',
+        status: 400,
+        earsRequestId: 'req-400',
+      })
+    );
+
+    const [, handler] = registerRoute();
+    const req = httpServerMock.createKibanaRequest({
+      query: { code: 'auth-code', state: 'valid-state' },
+    });
+    const res = httpServerMock.createResponseFactory();
+
+    await handler(createMockContext(), req, res);
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'EARS token_exchange failure: connectorId=connector-1 provider=test-provider profileUid=test-profile-uid spaceId=default earsRequestId=req-400 status=400',
+      { tags: ['ears', 'token_exchange', 'failure'] }
+    );
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'OAuth callback failed: Failed to request access token from auth redirect service'
+    );
+    expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('keeps the EARS request id on the failure line when storing the token fails after a successful exchange', async () => {
+    mockOAuthStateClientInstance.get.mockResolvedValue({
+      id: 'state-id',
+      state: 'valid-state',
+      codeVerifier: 'test-verifier',
+      connectorId: 'connector-1',
+      kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
+      spaceId: asSpaceId('default'),
+      createdAt: '2025-01-01T00:00:00.000Z',
+      expiresAt: '2025-01-01T00:10:00.000Z',
+      createdBy: 'test-profile-uid',
+    });
+    mockEncryptedSavedObjectsClient.getClient.mockReturnValue({
+      getDecryptedAsInternalUser: jest.fn().mockResolvedValue({
+        attributes: {
+          config: { authType: 'ears' },
+          secrets: { provider: 'test-provider' },
+        },
+      }),
+    });
+    mockRequestEarsToken.mockResolvedValue({
+      tokenType: 'Bearer',
+      accessToken: 'ears-token',
+      expiresIn: 3600,
+      refreshToken: 'ears-refresh',
+      refreshTokenExpiresIn: 7200,
+      earsRequestId: 'req-1',
+    });
+    mockConnectorTokenClientInstance.createWithRefreshToken.mockRejectedValue(
+      new Error('storage failed')
+    );
+
+    const [, handler] = registerRoute();
+    const req = httpServerMock.createKibanaRequest({
+      query: { code: 'auth-code', state: 'valid-state' },
+    });
+    await handler(createMockContext(), req, httpServerMock.createResponseFactory());
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'EARS token_exchange failure: connectorId=connector-1 provider=test-provider profileUid=test-profile-uid spaceId=default earsRequestId=req-1 reason="storage failed"',
+      { tags: ['ears', 'token_exchange', 'failure'] }
+    );
+  });
+
+  it('logs only a failure line when deleting the OAuth state fails after the token was stored', async () => {
+    mockOAuthStateClientInstance.get.mockResolvedValue({
+      id: 'state-id',
+      state: 'valid-state',
+      codeVerifier: 'test-verifier',
+      connectorId: 'connector-1',
+      kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
+      spaceId: asSpaceId('default'),
+      createdAt: '2025-01-01T00:00:00.000Z',
+      expiresAt: '2025-01-01T00:10:00.000Z',
+      createdBy: 'test-profile-uid',
+    });
+    mockEncryptedSavedObjectsClient.getClient.mockReturnValue({
+      getDecryptedAsInternalUser: jest.fn().mockResolvedValue({
+        attributes: {
+          config: { authType: 'ears' },
+          secrets: { provider: 'test-provider' },
+        },
+      }),
+    });
+    mockRequestEarsToken.mockResolvedValue({
+      tokenType: 'Bearer',
+      accessToken: 'ears-token',
+      expiresIn: 3600,
+      refreshToken: 'ears-refresh',
+      refreshTokenExpiresIn: 7200,
+      earsRequestId: 'req-1',
+    });
+    mockOAuthStateClientInstance.delete.mockRejectedValueOnce(new Error('delete failed'));
+
+    const [, handler] = registerRoute();
+    const req = httpServerMock.createKibanaRequest({
+      query: { code: 'auth-code', state: 'valid-state' },
+    });
+    await handler(createMockContext(), req, httpServerMock.createResponseFactory());
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'EARS token_exchange failure: connectorId=connector-1 provider=test-provider profileUid=test-profile-uid spaceId=default earsRequestId=req-1 reason="delete failed"',
+      { tags: ['ears', 'token_exchange', 'failure'] }
+    );
+    expect(mockLogger.info).not.toHaveBeenCalledWith(
+      expect.stringContaining('EARS token_exchange success'),
+      expect.anything()
     );
   });
 
@@ -542,6 +738,11 @@ describe('oauthCallbackRoute', () => {
     await handler(context, req, res);
 
     expect(mockLogger.error).toHaveBeenCalledWith('OAuth callback failed: Token exchange failed');
+    expect(
+      (mockLogger.warn as jest.Mock).mock.calls.filter(
+        ([, meta]: [unknown, { tags?: string[] } | undefined]) => meta?.tags?.includes('ears')
+      )
+    ).toEqual([]);
     expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
       'auth.phase': 'authorize',
       'connector.auth_type': 'none',
@@ -550,6 +751,7 @@ describe('oauthCallbackRoute', () => {
     });
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location:
           'https://kibana.example.com/app/connectors?oauth_authorization=error&connector_id=connector-1&status_code=500&error=OAuth+authorization+failed',
       },
@@ -596,9 +798,63 @@ describe('oauthCallbackRoute', () => {
     );
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location:
           'https://kibana.example.com/app/connectors?oauth_authorization=error&connector_id=connector-1&status_code=500&error=OAuth+authorization+failed',
       },
+    });
+  });
+
+  describe.each([
+    ['the default space', undefined],
+    ['a space other than default', 'space-1'],
+  ])('when the connector has outbound off, in %s', (_label, namespace) => {
+    it('does not exchange the code and reads the connector in its own space', async () => {
+      mockOAuthStateClientInstance.get.mockResolvedValue({
+        id: 'state-id',
+        state: 'valid-state',
+        codeVerifier: 'test-verifier',
+        connectorId: 'connector-1',
+        kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
+        spaceId: asSpaceId(namespace ?? 'default'),
+        createdAt: '2025-01-01T00:00:00.000Z',
+        expiresAt: '2025-01-01T00:10:00.000Z',
+        createdBy: 'test-profile-uid',
+      });
+      mockSpacesService.spaceIdToNamespace.mockReturnValue(namespace);
+      const getDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+        attributes: {
+          // A real dual type id, because only dual types can have outbound turned off.
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { outboundEnabled: false },
+          secrets: {},
+        },
+      });
+      mockEncryptedSavedObjectsClient.getClient.mockReturnValue({ getDecryptedAsInternalUser });
+
+      const [, handler] = registerRoute();
+      const req = httpServerMock.createKibanaRequest({
+        query: { code: 'auth-code', state: 'valid-state' },
+      });
+      const res = httpServerMock.createResponseFactory();
+
+      await handler(createMockContext(), req, res);
+
+      expect(getDecryptedAsInternalUser).toHaveBeenCalledWith('action', 'connector-1', {
+        namespace,
+      });
+      expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'connector.type': SLACK_CONNECTOR_TYPE_ID, success: false })
+      );
+      expect(res.redirected).toHaveBeenCalledWith({
+        headers: {
+          ...SECURITY_HEADERS,
+          location: expect.stringContaining('status_code=400'),
+        },
+      });
     });
   });
 
@@ -634,6 +890,7 @@ describe('oauthCallbackRoute', () => {
     expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining(
           'oauth_authorization=error&connector_id=connector-1&status_code=403'
         ),
@@ -666,6 +923,7 @@ describe('oauthCallbackRoute', () => {
     expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining(
           'oauth_authorization=error&connector_id=connector-1&status_code=403'
         ),
@@ -718,11 +976,13 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining('status_code=403'),
       },
     });
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining('oauth_authorization=error'),
       },
     });
@@ -802,6 +1062,7 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining('oauth_authorization=success'),
       },
     });
@@ -852,11 +1113,13 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining('status_code=403'),
       },
     });
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining('oauth_authorization=error'),
       },
     });
@@ -905,6 +1168,7 @@ describe('oauthCallbackRoute', () => {
 
     expect(res.redirected).toHaveBeenCalledWith({
       headers: {
+        ...SECURITY_HEADERS,
         location: expect.stringContaining('status_code=500'),
       },
     });

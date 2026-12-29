@@ -492,6 +492,140 @@ describe('resolveResource', () => {
     });
   });
 
+  describe('resolveResourceForEsql with project routing', () => {
+    beforeEach(() => {
+      esClient.fieldCaps.mockResolvedValue({
+        indices: ['metrics-a'],
+        fields: { cpu: { double: { type: 'double', searchable: true, aggregatable: true } } },
+      });
+    });
+
+    it('resolves in the routed projects and reads fields with field caps', async () => {
+      esClient.indices.resolveIndex.mockResolvedValue({
+        indices: [],
+        aliases: [],
+        data_streams: [{ name: 'metrics-a', backing_indices: [], timestamp_field: '@timestamp' }],
+      });
+
+      const result = await resolveResourceForEsql({
+        resourceName: 'metrics-a',
+        esClient,
+        projectRouting: '_alias:_origin',
+      });
+
+      expect(esClient.indices.resolveIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ project_routing: '_alias:_origin' })
+      );
+      expect(esClient.fieldCaps).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 'metrics-a', project_routing: '_alias:_origin' })
+      );
+      // The data stream API only sees the origin project.
+      expect(esClient.indices.getDataStream).not.toHaveBeenCalled();
+      expect(result.type).toBe(EsResourceType.indexPattern);
+      expect(result.fields).toEqual([expect.objectContaining({ path: 'cpu' })]);
+    });
+
+    it('forwards the routing for a remote target', async () => {
+      await resolveResourceForEsql({
+        resourceName: 'remote:metrics-*',
+        esClient,
+        projectRouting: '_alias:*',
+      });
+
+      expect(esClient.fieldCaps).toHaveBeenCalledWith(
+        expect.objectContaining({ project_routing: '_alias:*' })
+      );
+    });
+  });
+
+  describe('resolveResourceForEsql with only the read index privilege', () => {
+    // `read` grants _resolve/index and _field_caps, but not the metadata APIs
+    // (_data_stream, _mapping, _settings), which need view_index_metadata.
+    const forbidden = (action: string) =>
+      new esErrors.ResponseError({
+        statusCode: 403,
+        body: {
+          error: { type: 'security_exception', reason: `action [${action}] is unauthorized` },
+        },
+      } as any);
+
+    beforeEach(() => {
+      esClient.fieldCaps.mockResolvedValue({
+        indices: ['.ds-logs-okta.system-default-001'],
+        fields: {
+          'user.name': { keyword: { type: 'keyword', searchable: true, aggregatable: true } },
+        },
+      });
+      esClient.indices.getDataStream.mockRejectedValue(forbidden('indices:admin/data_stream/get'));
+      esClient.indices.getMapping.mockRejectedValue(forbidden('indices:admin/mappings/get'));
+      esClient.indices.getSettings.mockRejectedValue(forbidden('indices:monitor/settings/get'));
+    });
+
+    it('resolves a pattern that matches a single data stream', async () => {
+      esClient.indices.resolveIndex.mockResolvedValue({
+        indices: [],
+        aliases: [],
+        data_streams: [
+          {
+            name: 'logs-okta.system-default',
+            backing_indices: ['.ds-logs-okta.system-default-001'],
+            timestamp_field: '@timestamp',
+          },
+        ],
+      });
+
+      const result = await resolveResourceForEsql({
+        resourceName: 'logs-okta.system-*',
+        esClient,
+      });
+
+      expect(result.type).toBe(EsResourceType.indexPattern);
+      expect(result.fields).toEqual([expect.objectContaining({ path: 'user.name' })]);
+    });
+
+    it('resolves a pattern that matches a single index', async () => {
+      esClient.indices.resolveIndex.mockResolvedValue({
+        indices: [{ name: 'logs-okta-legacy', attributes: ['open'] }],
+        aliases: [],
+        data_streams: [],
+      });
+
+      const result = await resolveResourceForEsql({
+        resourceName: 'logs-okta-legacy*',
+        esClient,
+      });
+
+      expect(result.type).toBe(EsResourceType.indexPattern);
+      expect(result.fields).toEqual([expect.objectContaining({ path: 'user.name' })]);
+    });
+
+    it('rethrows errors other than 403', async () => {
+      esClient.indices.resolveIndex.mockResolvedValue({
+        indices: [{ name: 'logs-okta-legacy', attributes: ['open'] }],
+        aliases: [],
+        data_streams: [],
+      });
+      esClient.indices.getMapping.mockRejectedValue(new Error('connection reset'));
+      esClient.indices.getSettings.mockResolvedValue({});
+
+      await expect(
+        resolveResourceForEsql({ resourceName: 'logs-okta-legacy', esClient })
+      ).rejects.toThrow('connection reset');
+    });
+
+    it('does not change resolveResource, which needs exact mapping types', async () => {
+      esClient.indices.resolveIndex.mockResolvedValue({
+        indices: [{ name: 'logs-okta-legacy', attributes: ['open'] }],
+        aliases: [],
+        data_streams: [],
+      });
+
+      await expect(resolveResource({ resourceName: 'logs-okta-legacy', esClient })).rejects.toThrow(
+        'security_exception'
+      );
+    });
+  });
+
   describe('isTsdb flag', () => {
     it('ignores field markers for concrete index and follows index.mode setting', async () => {
       // Index advertises time_series in settings, even with no field-level markers -> true

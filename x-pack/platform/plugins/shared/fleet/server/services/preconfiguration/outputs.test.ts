@@ -288,6 +288,7 @@ describe('Outputs preconfiguration', () => {
             auth_type: 'keytab',
             config_path: '/etc/krb5.conf',
             keytab: '/etc/kafka.keytab',
+            username: 'kafka',
             realm: 'EXAMPLE.COM',
           },
         },
@@ -757,7 +758,7 @@ describe('Outputs preconfiguration', () => {
         },
       ]);
 
-      expect(mockedOutputService.create).toBeCalled();
+      expect(mockedOutputService.create).toHaveBeenCalled();
       expect(mockedOutputService.create.mock.calls[0][2]).toMatchObject({
         hosts: ['http://default-es:9200'],
       });
@@ -878,8 +879,46 @@ describe('Outputs preconfiguration', () => {
         },
       ]);
 
-      expect(mockedOutputService.create).toBeCalled();
-      expect(mockedOutputService.update).not.toBeCalled();
+      expect(mockedOutputService.create).toHaveBeenCalled();
+      expect(mockedOutputService.update).not.toHaveBeenCalled();
+    });
+
+    it('should skip an OTLP output with a private key in a certificate setting', async () => {
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      await createOrUpdatePreconfiguredOutputs(soClient, esClient, [
+        {
+          id: 'non-existing-otlp-output-1',
+          name: 'OTLP Output 1',
+          type: 'otlp',
+          is_default: false,
+          is_default_monitoring: false,
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4317',
+            protocol: 'grpc',
+            tls: {
+              cert_pem: '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----',
+            },
+          },
+        },
+        {
+          id: 'non-existing-es-output-2',
+          name: 'ES Output 2',
+          type: 'elasticsearch',
+          is_default: false,
+          is_default_monitoring: false,
+          hosts: ['http://es.co:80'],
+        },
+      ]);
+
+      expect(mockedOutputService.create).toHaveBeenCalledTimes(1);
+      expect(mockedOutputService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ name: 'ES Output 2' }),
+        expect.objectContaining({ id: 'non-existing-es-output-2' })
+      );
     });
 
     it('should skip the OTLP output but create the non-OTLP output when the version requirement is not met', async () => {
@@ -1011,7 +1050,7 @@ describe('Outputs preconfiguration', () => {
         expect.objectContaining({
           is_preconfigured: true,
         }),
-        { fromPreconfiguration: true, secretHashes: expect.anything() }
+        { fromPreconfiguration: true, secretHashes: expect.anything(), declaresAllSecrets: true }
       );
       expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).toHaveBeenCalled();
     });
@@ -1409,6 +1448,139 @@ describe('Outputs preconfiguration', () => {
       expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).not.toHaveBeenCalled();
     });
 
+    describe('OTLP output with a private key in a certificate setting', () => {
+      const privateKeyPem = '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----';
+      const existingOtlpOutput = (tls: Record<string, unknown>) =>
+        ({
+          id: 'existing-otlp-output-1',
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'OTLP Output 1',
+          type: 'otlp',
+          is_preconfigured: true,
+          allow_edit: ['otlp_exporter'],
+          otlp_exporter: { endpoint: 'https://otel.example.com:4317', protocol: 'grpc', tls },
+        }) as Output;
+      const preconfiguredOtlpOutput = (tls: Record<string, unknown>) => ({
+        id: 'existing-otlp-output-1',
+        is_default: false,
+        is_default_monitoring: false,
+        name: 'OTLP Output 1 renamed',
+        type: 'otlp' as const,
+        allow_edit: ['otlp_exporter'],
+        otlp_exporter: {
+          endpoint: 'https://otel.example.com:4317',
+          protocol: 'grpc' as const,
+          tls,
+        },
+      });
+
+      it('should update the output when the key is only in a setting that allow_edit keeps', async () => {
+        mockedOutputService.bulkGet.mockResolvedValue([existingOtlpOutput({ ca_pem: null })]);
+        const soClient = savedObjectsClientMock.create();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+        // the saved exporter is kept, so the key in the config is never saved
+        await createOrUpdatePreconfiguredOutputs(soClient, esClient, [
+          preconfiguredOtlpOutput({ cert_pem: privateKeyPem }),
+        ]);
+
+        expect(mockedOutputService.update).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          'existing-otlp-output-1',
+          expect.objectContaining({
+            name: 'OTLP Output 1 renamed',
+            // the saved exporter, not the one of the config with the key
+            otlp_exporter: {
+              endpoint: 'https://otel.example.com:4317',
+              protocol: 'grpc',
+              tls: { ca_pem: null },
+            },
+          }),
+          expect.anything()
+        );
+      });
+
+      it('should skip the output when the kept exporter has the key', async () => {
+        mockedOutputService.bulkGet.mockResolvedValue([
+          existingOtlpOutput({ cert_pem: privateKeyPem }),
+        ]);
+        const soClient = savedObjectsClientMock.create();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+        await createOrUpdatePreconfiguredOutputs(soClient, esClient, [
+          preconfiguredOtlpOutput({ ca_pem: null }),
+        ]);
+
+        expect(mockedOutputService.update).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should not update output on repeated setup if stored otel_disable_beatsauth is false and preconfigured does not set it', async () => {
+      mockedOutputService.bulkGet.mockResolvedValue([
+        {
+          id: 'existing-es-output-1',
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'ES Output 1',
+          type: 'elasticsearch',
+          hosts: ['http://es.co:80'],
+          is_preconfigured: true,
+          otel_disable_beatsauth: false,
+        } as Output,
+      ]);
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      const preconfiguredOutputs = [
+        {
+          id: 'existing-es-output-1',
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'ES Output 1',
+          type: 'elasticsearch' as const,
+          hosts: ['http://es.co:80'],
+        },
+      ];
+
+      await createOrUpdatePreconfiguredOutputs(soClient, esClient, preconfiguredOutputs);
+      await createOrUpdatePreconfiguredOutputs(soClient, esClient, preconfiguredOutputs);
+
+      expect(mockedOutputService.create).not.toHaveBeenCalled();
+      expect(mockedOutputService.update).not.toHaveBeenCalled();
+      expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).not.toHaveBeenCalled();
+    });
+
+    it('should update output if stored otel_disable_beatsauth is true and preconfigured does not set it', async () => {
+      mockedOutputService.bulkGet.mockResolvedValue([
+        {
+          id: 'existing-es-output-1',
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'ES Output 1',
+          type: 'elasticsearch',
+          hosts: ['http://es.co:80'],
+          is_preconfigured: true,
+          otel_disable_beatsauth: true,
+        } as Output,
+      ]);
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      await createOrUpdatePreconfiguredOutputs(soClient, esClient, [
+        {
+          id: 'existing-es-output-1',
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'ES Output 1',
+          type: 'elasticsearch',
+          hosts: ['http://es.co:80'],
+        },
+      ]);
+
+      expect(mockedOutputService.update).toHaveBeenCalled();
+      expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).toHaveBeenCalled();
+    });
+
     it('should update output if preconfigured remote ES output exists and otel_exporter_config_yaml changed', async () => {
       const soClient = savedObjectsClientMock.create();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
@@ -1499,6 +1671,31 @@ describe('Outputs preconfiguration', () => {
       expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).not.toHaveBeenCalled();
     });
 
+    it('should not update output if preconfigured kafka output only differs by proxy_id', async () => {
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      await createOrUpdatePreconfiguredOutputs(soClient, esClient, [
+        {
+          id: 'existing-kafka-output-1',
+          is_default: false,
+          is_default_monitoring: false,
+          name: 'Kafka Output 1',
+          type: 'kafka',
+          hosts: ['kafka.co:80'],
+          password: 'unsecurePassword',
+          ssl: {
+            key: 'unsecureKey',
+          },
+          // Kafka clears proxy_id on save, so it must never be seen as a change (#267281)
+          proxy_id: 'non-existent-proxy',
+        } as PreconfiguredOutput,
+      ]);
+
+      expect(mockedOutputService.create).not.toHaveBeenCalled();
+      expect(mockedOutputService.update).not.toHaveBeenCalled();
+      expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).not.toHaveBeenCalled();
+    });
+
     it('should not update output if preconfigured remote ES output exists and did not change', async () => {
       const soClient = savedObjectsClientMock.create();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
@@ -1573,6 +1770,7 @@ describe('Outputs preconfiguration', () => {
         auth_type: 'keytab',
         config_path: '/etc/krb5.conf',
         keytab: '/etc/kafka.keytab',
+        username: 'kafka',
         realm: 'EXAMPLE.COM',
       };
       const kerberosOutput = (fields: Record<string, unknown> = {}) =>
@@ -1586,7 +1784,7 @@ describe('Outputs preconfiguration', () => {
           auth_type: 'kerberos',
           kerberos,
           ...fields,
-        } as any);
+        }) as any;
 
       it('should create the output when Kerberos is allowed', async () => {
         const soClient = savedObjectsClientMock.create();
@@ -1657,7 +1855,7 @@ describe('Outputs preconfiguration', () => {
           oauth2: { client_id: 'my-client', token_url: 'https://idp.example.com/oauth2/token' },
           secrets: { oauth2: { client_secret: 'secretClientSecret' } },
           ...fields,
-        } as any);
+        }) as any;
 
       it('should create the output when OAuth2 is allowed', async () => {
         const soClient = savedObjectsClientMock.create();
@@ -1788,7 +1986,7 @@ describe('Outputs preconfiguration', () => {
           type: 'kafka',
           hosts: ['kafka.co:80'],
           secrets,
-        } as any);
+        }) as any;
 
       it('should not update the output if its nested secrets did not change', async () => {
         const soClient = savedObjectsClientMock.create();
@@ -1913,9 +2111,9 @@ describe('Outputs preconfiguration', () => {
         },
       ]);
 
-      expect(mockedOutputService.create).not.toBeCalled();
-      expect(mockedOutputService.update).not.toBeCalled();
-      expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).not.toBeCalled();
+      expect(mockedOutputService.create).not.toHaveBeenCalled();
+      expect(mockedOutputService.update).not.toHaveBeenCalled();
+      expect(spyAgentPolicyServicBumpAllAgentPoliciesForOutput).not.toHaveBeenCalled();
     });
 
     const SCENARIOS: Array<{ name: string; data: PreconfiguredOutput }> = [

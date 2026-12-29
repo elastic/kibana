@@ -5,4 +5,11 @@
  * 2.0.
  */
 
-export type MapContentType = 'map';
+import type { CamelCasedProperties } from 'type-fest';
+
+/**
+ * Stored state. Multi-word keys are snake_case, or camelCase in state saved before
+ * descriptors were snake_cased. Stored state is not validated, so every key is typed as
+ * optional. Keys required by the schema are asserted with `!` but not verified.
+ */
+export type MaybeLegacyCamelCased<T> = Partial<T> & Partial<CamelCasedProperties<T>>;

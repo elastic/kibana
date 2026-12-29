@@ -46,10 +46,12 @@ import {
   OneOfTaskTypes,
   RecognizedTask,
   tasksWithPartitions,
+  tasksNotWithIds,
 } from '../queries/mark_available_tasks_as_claimed';
 
 import type { TaskStore, SearchOpts } from '../task_store';
 import { isOk, asOk } from '../lib/result_type';
+import { isUnreadableTaskError } from '../lib/errors';
 import { selectTasksByCapacity } from './lib/task_selector_by_capacity';
 import { getTaskCost } from './lib/get_task_cost';
 import type { TaskPartitioner } from '../lib/task_partitioner';
@@ -61,6 +63,7 @@ interface OwnershipClaimingOpts {
   taskTypes: Set<string>;
   getCapacity: (taskType?: string | undefined) => number;
   excludedTaskTypePatterns: string[];
+  excludedTaskIds: string[];
   taskStore: TaskStore;
   events$: Subject<TaskClaim>;
   definitions: TaskTypeDictionary;
@@ -101,7 +104,7 @@ export async function claimAvailableTasksMget(
 
 async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershipResult> {
   const { getCapacity, claimOwnershipUntil, batches, events$, taskStore, taskPartitioner } = opts;
-  const { definitions, excludedTaskTypes, taskMaxAttempts } = opts;
+  const { definitions, excludedTaskTypes, excludedTaskIds = [], taskMaxAttempts } = opts;
   const logger = createWrappedLogger({ logger: opts.logger, tags: [claimAvailableTasksMget.name] });
   const initialCapacity = getCapacity();
   const stopTaskTimer = startTaskTimer();
@@ -111,6 +114,7 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
     definitions,
     taskTypes: new Set(definitions.getAllTypes()),
     excludedTaskTypePatterns: excludedTaskTypes,
+    excludedTaskIds,
     taskStore,
     events$,
     claimOwnershipUntil,
@@ -209,6 +213,9 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   // perform the task object updates, deal with errors
   const updatedTasks: Record<string, PartialConcreteTaskInstance> = {};
   let conflicts = 0;
+  // tasks deleted after the version check have nothing left to claim,
+  // so they're skipped like missingTasks instead of failing the claim cycle
+  let deletedDuringClaim = 0;
   let bulkUpdateErrors = 0;
   let bulkGetErrors = 0;
 
@@ -222,6 +229,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       // check for 409 conflict errors
       if (status === 409) {
         conflicts++;
+      } else if (status === 404 && 'type' in error && error.type === 'document_missing_exception') {
+        deletedDuringClaim++;
       } else {
         logger.error(`Error updating task ${id}:${type} during claim: ${JSON.stringify(error)}`);
         bulkUpdateErrors++;
@@ -230,6 +239,7 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   }
 
   // perform an mget to get the full task instance for claiming
+  const unreadableTasks: PartialConcreteTaskInstance[] = [];
   const fullTasksToRun = (await taskStore.bulkGet(Object.keys(updatedTasks))).reduce<
     ConcreteTaskInstance[]
   >((acc, task) => {
@@ -240,16 +250,24 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       conflicts++;
     } else if (isOk(task)) {
       acc.push(task.value);
+    } else if (task.error.error.statusCode === 404) {
+      deletedDuringClaim++;
     } else {
       const { id, type, error } = task.error;
       logger.error(`Error getting full task ${id}:${type} during claim: ${error.message}`);
       bulkGetErrors++;
+      if (isUnreadableTaskError(error) && updatedTasks[id]) {
+        unreadableTasks.push(updatedTasks[id]);
+      }
     }
     return acc;
   }, []);
 
+  await markUnreadableTasksAsFailed({ taskStore, tasks: unreadableTasks, logger });
+
   // TODO: need a better way to generate stats
-  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missingTasks.length}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
+  const missing = missingTasks.length + deletedDuringClaim;
+  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
   logger.debug(message);
 
   // build results
@@ -273,6 +291,48 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   return finalResult;
 }
 
+interface MarkUnreadableTasksAsFailedOpts {
+  taskStore: TaskStore;
+  tasks: PartialConcreteTaskInstance[];
+  logger: Logger;
+}
+
+// An unreadable task fails the same way on every claim, so it's taken out of the claim cycle
+// instead of being left running until its retryAt.
+async function markUnreadableTasksAsFailed({
+  taskStore,
+  tasks,
+  logger,
+}: MarkUnreadableTasksAsFailedOpts): Promise<void> {
+  if (tasks.length === 0) return;
+
+  try {
+    const results = await taskStore.bulkPartialUpdate(
+      tasks.map(({ id, version, attempts = 0 }) => ({
+        id,
+        version,
+        status: TaskStatus.Failed,
+        attempts: Math.max(attempts - 1, 0),
+        startedAt: null,
+        retryAt: null,
+        ownerId: null,
+      }))
+    );
+    for (const result of results) {
+      if (!isOk(result)) {
+        const { id, type, error } = result.error;
+        logger.warn(
+          `Error marking unreadable task ${id}:${type} as failed during claim: ${JSON.stringify(
+            error
+          )}`
+        );
+      }
+    }
+  } catch (e) {
+    logger.warn(`Error marking unreadable tasks as failed during claim: ${e.message}`);
+  }
+}
+
 interface SearchAvailableTasksResponse {
   docs: TaskClaimCandidate[];
   versionMap: Map<string, ConcreteTaskInstanceVersion>;
@@ -285,6 +345,7 @@ async function searchAvailableTasks({
   definitions,
   taskTypes,
   excludedTaskTypePatterns,
+  excludedTaskIds,
   taskStore,
   getCapacity,
   size,
@@ -318,6 +379,7 @@ async function searchAvailableTasks({
   }
 
   const sort: NonNullable<SearchOpts['sort']> = getClaimSort(definitions);
+  const notExcludedById = excludedTaskIds.length ? tasksNotWithIds(excludedTaskIds) : undefined;
   const searches: SearchOpts[] = [];
 
   // not handling removed types yet
@@ -339,7 +401,8 @@ async function searchAvailableTasks({
     const queryUnlimitedTasks = matchesClauses(
       queryForUnlimitedTasks,
       filterDownBy(InactiveTasks),
-      partitions.length ? tasksWithPartitions(partitions) : undefined
+      partitions.length ? tasksWithPartitions(partitions) : undefined,
+      notExcludedById
     );
     searches.push({
       query: queryUnlimitedTasks,
@@ -366,7 +429,8 @@ async function searchAvailableTasks({
     const query = matchesClauses(
       queryForLimitedTasks,
       filterDownBy(InactiveTasks),
-      partitions.length ? tasksWithPartitions(partitions) : undefined
+      partitions.length ? tasksWithPartitions(partitions) : undefined,
+      notExcludedById
     );
     searches.push({
       query,

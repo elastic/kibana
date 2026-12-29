@@ -4,7 +4,10 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { NavigationTreeDefinition } from '@kbn/core-chrome-browser';
+import type {
+  NavigationTreeDefinition,
+  PanelOpenerChildDefinition,
+} from '@kbn/core-chrome-browser';
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import type { AddSolutionNavigationArg } from '@kbn/navigation-plugin/public';
@@ -16,7 +19,7 @@ import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
 import { EVALS_APP_ID } from '@kbn/deeplinks-evals';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { Location } from 'history';
-import { NightshiftNavigationIcon } from '@kbn/observability-shared-plugin/public';
+import { getNightshiftNavPanel } from './nav/get_nightshift_nav_panel';
 import { getAlertsNavPanel, shouldIncludeStackManagementRules } from './nav/get_alerts_nav_panel';
 import type { ObservabilityPublicPluginsStart } from './plugin';
 
@@ -52,6 +55,7 @@ function createNavTree({
   showAiAssistant,
   isCloudEnabled,
   ingestHubAvailable,
+  entityInventoryNavGroup,
 }: {
   coreStart: CoreStart;
   significantEventsAvailable: boolean;
@@ -59,17 +63,11 @@ function createNavTree({
   showAiAssistant?: boolean;
   isCloudEnabled?: boolean;
   ingestHubAvailable?: boolean;
+  entityInventoryNavGroup?: PanelOpenerChildDefinition;
 }) {
   const navTree: NavigationTreeDefinition = {
     body: [
-      ...(significantEventsAvailable
-        ? [
-            {
-              link: 'nightshift' as const,
-              icon: NightshiftNavigationIcon,
-            },
-          ]
-        : []),
+      ...(significantEventsAvailable ? getNightshiftNavPanel(coreStart) : []),
       {
         link: 'observability-overview',
         title: i18n.translate('xpack.observability.obltNav.overview', {
@@ -261,11 +259,18 @@ function createNavTree({
               },
             ],
           },
+          ...(entityInventoryNavGroup ? [entityInventoryNavGroup] : []),
           {
             id: 'profiling',
             title: i18n.translate('xpack.observability.obltNav.infrastructure.universalProfiling', {
               defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // three links below when there is no profiling data (or profiling is disabled). They are
+            // not nav deep links, so without this the Infrastructure panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 link: 'profiling:stacktraces',
@@ -741,10 +746,11 @@ export const createDefinition = (
     id: 'oblt',
     title,
     icon: 'logoObservability',
+    ownerPluginId: 'observability',
     navigationTree$: combineLatest([
       pluginsStart.streams?.navigationStatus$ || of({ status: 'disabled' as const }),
       coreStart.settings.client.get$<AIChatExperience>(AI_CHAT_EXPERIENCE_TYPE),
-      pluginsStart.ingestHub?.navigationAvailable$ || of(false),
+      pluginsStart.fleet?.ingestHub.navigationAvailable$ || of(false),
       coreStart.featureFlags.getBooleanValue$(NIGHTSHIFT_ENABLED_FLAG, false),
     ]).pipe(
       map(([{ status }, chatExperience, ingestHubAvailable, significantEventsAvailable]) =>
@@ -755,6 +761,7 @@ export const createDefinition = (
           showAiAssistant: chatExperience !== AIChatExperience.Agent,
           isCloudEnabled: pluginsStart.cloud?.isCloudEnabled,
           ingestHubAvailable,
+          entityInventoryNavGroup: pluginsStart.entityInventoryApp?.navTreeGroup,
         })
       )
     ),

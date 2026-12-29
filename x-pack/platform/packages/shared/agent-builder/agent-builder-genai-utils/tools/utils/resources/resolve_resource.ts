@@ -10,7 +10,7 @@ import type {
   IndicesResolveIndexResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { isNotFoundError } from '@kbn/es-errors';
+import { isNotFoundError, isResponseError } from '@kbn/es-errors';
 import { EsResourceType } from '@kbn/agent-builder-common';
 import type { MappingField } from '../mappings';
 import { flattenMapping, getIndexMappings } from '../mappings';
@@ -198,6 +198,8 @@ const EMPTY_RESOLVE_RESPONSE: IndicesResolveIndexResponse = {
  * when multiple resources are resolved. Multi-target results use {@link EsResourceType.indexPattern}.
  * When `includeViews` is true, a name that resolves to no index falls back to an ES|QL view.
  * When `includeDatasets` is true, a name that resolves to no index falls back to an external ES|QL dataset.
+ * With `projectRouting`, sources resolve in the routed projects, and fields always come from
+ * field caps: the mapping, settings and data stream APIs only see the origin project.
  */
 export const resolveResourceForEsql = async ({
   resourceName,
@@ -205,18 +207,22 @@ export const resolveResourceForEsql = async ({
   includeDatasets = false,
   includeViews = false,
   includeFrozen = false,
+  projectRouting,
 }: {
   resourceName: string;
   esClient: ElasticsearchClient;
   includeDatasets?: boolean;
   includeViews?: boolean;
   includeFrozen?: boolean;
+  /** CPS project routing, e.g. the `SET project_routing` of the query being edited. */
+  projectRouting?: string;
 }): Promise<ResolveResourceResponse> => {
   if (isCcsTarget(resourceName)) {
     const fields = await getFieldsFromFieldCaps({
       resource: resourceName,
       esClient,
       includeFrozen,
+      projectRouting,
     });
     return {
       name: resourceName,
@@ -232,6 +238,7 @@ export const resolveResourceForEsql = async ({
       name: [resourceName],
       allow_no_indices: false,
       expand_wildcards: ['all'],
+      ...(projectRouting ? { project_routing: projectRouting } : {}),
     });
   } catch (e) {
     if (!isNotFoundError(e)) {
@@ -259,11 +266,25 @@ export const resolveResourceForEsql = async ({
     throw new Error(`No resource found for '${resourceName}'`);
   }
 
-  if (resourceCount === 1) {
-    return resolveSingleResource({ resourceName, resolveRes, esClient, includeFrozen });
+  if (resourceCount === 1 && !projectRouting) {
+    try {
+      return await resolveSingleResource({ resourceName, resolveRes, esClient, includeFrozen });
+    } catch (e) {
+      // The mapping, settings and data stream APIs used for a single target need
+      // `view_index_metadata`. A caller with only `read` can still query the target,
+      // so fall through to _field_caps, which needs `read`.
+      if (!isResponseError(e) || e.statusCode !== 403) {
+        throw e;
+      }
+    }
   }
 
-  const fieldCapRes = await fetchFieldCaps({ index: resourceName, esClient, includeFrozen });
+  const fieldCapRes = await fetchFieldCaps({
+    index: resourceName,
+    esClient,
+    includeFrozen,
+    projectRouting,
+  });
   const { fields } = processFieldCapsResponse(fieldCapRes);
 
   return {

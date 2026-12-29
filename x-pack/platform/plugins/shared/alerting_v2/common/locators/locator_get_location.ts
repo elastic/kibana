@@ -15,12 +15,30 @@ import type {
   AlertingV2RulesLocatorParams,
 } from './locators';
 
+/** Escapes quotes and backslashes for a search-bar filter value. */
+const quoteSearchValue = (value: string): string =>
+  `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
 /**
- * The rules list search text that filters to the rules created from the given template. The
- * `template` field name must match `TEMPLATE_FILTER_ID` on the rules list page.
+ * Builds the rules list search text for locator filters. Field names must match
+ * `TEMPLATE_FILTER_ID` (`template`) and `TAG_FILTER_ID` (`tag`) on the rules list page.
  */
-const buildTemplateQuery = (templateId: string): string =>
-  `template:"${templateId.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const buildRulesListQuery = ({
+  derivedFromTemplateId,
+  tags,
+}: Pick<AlertingV2RulesLocatorParams, 'derivedFromTemplateId' | 'tags'>): string | undefined => {
+  const terms: string[] = [];
+  if (derivedFromTemplateId) {
+    terms.push(`template:${quoteSearchValue(derivedFromTemplateId)}`);
+  }
+  for (const tag of tags ?? []) {
+    const trimmed = tag.trim();
+    if (trimmed) {
+      terms.push(`tag:${quoteSearchValue(trimmed)}`);
+    }
+  }
+  return terms.length > 0 ? terms.join(' ') : undefined;
+};
 
 export const getRulesLocation = (params: AlertingV2RulesLocatorParams): KibanaLocation => {
   const { app, pathPrefix } = params.host;
@@ -28,11 +46,23 @@ export const getRulesLocation = (params: AlertingV2RulesLocatorParams): KibanaLo
   if (params.page === 'sequence_create') {
     return { app, path: `${pathPrefix}/sequence/create`, state: {} };
   }
+  if (params.page === 'sequence_edit' && params.ruleId) {
+    return {
+      app,
+      path: `${pathPrefix}/sequence/${encodeURIComponent(params.ruleId)}/edit`,
+      state: {},
+    };
+  }
+  if (params.page === 'sequence_clone' && params.ruleId) {
+    const search = new URLSearchParams({ cloneFrom: params.ruleId });
+    return { app, path: `${pathPrefix}/sequence/create?${search.toString()}`, state: {} };
+  }
   if (params.ruleId) {
     return { app, path: `${pathPrefix}/${encodeURIComponent(params.ruleId)}`, state: {} };
   }
-  if (params.derivedFromTemplateId) {
-    const search = new URLSearchParams({ q: buildTemplateQuery(params.derivedFromTemplateId) });
+  const listQuery = buildRulesListQuery(params);
+  if (listQuery) {
+    const search = new URLSearchParams({ q: listQuery });
     return { app, path: `${pathPrefix}?${search.toString()}`, state: {} };
   }
   return { app, path: pathPrefix, state: {} };
@@ -66,6 +96,7 @@ export const getEpisodesLocation = (params: AlertingV2EpisodesLocatorParams): Ki
         ruleId: params.filters?.ruleId,
         groupHash: params.filters?.groupHash,
         status: params.filters?.status,
+        queryString: params.filters?.queryString,
         groupingValues:
           params.filters?.groupingValues && Object.keys(params.filters.groupingValues).length > 0
             ? params.filters.groupingValues

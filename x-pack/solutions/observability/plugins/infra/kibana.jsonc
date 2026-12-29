@@ -55,13 +55,11 @@
       "agentBuilder",
       "licenseManagement",
       "serverless",
-      "cps",
-      "entityInventoryApp"
+      "cps"
     ],
     "requiredBundles": [
       "observability",
       "licenseManagement",
-      "kibanaUtils",
       "kibanaReact",
       "ml",
       "fleet",

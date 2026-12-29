@@ -19,10 +19,10 @@ import type {
 import { DataGridDensity } from '@kbn/discover-session-constants';
 import type { TimeRange } from '@kbn/es-query';
 import { omit } from 'lodash';
-import { toSearchEmbeddableByValueState } from '../../common/agent_builder/to_search_embeddable_by_value_state';
 import { NEW_TAB_ID } from '../../common/constants';
 import type { DiscoverAppLocatorParams, DiscoverSessionEmbeddableByValueState } from '../../common';
 import type { SearchEmbeddableInputState } from '../embeddable/types';
+import { fromSessionApiTab } from '../embeddable/utils/panel_tab';
 
 export const DEFAULT_DISCOVER_SESSION_TIME_RANGE: TimeRange = { from: 'now-24h', to: 'now' };
 
@@ -36,6 +36,34 @@ export const getDiscoverSessionSeedTimeRange = ({
   mappedTimeRange?: TimeRange;
   screenContextTimeRange?: TimeRange;
 }): TimeRange => mappedTimeRange ?? screenContextTimeRange ?? DEFAULT_DISCOVER_SESSION_TIME_RANGE;
+
+/**
+ * Projects Discover session API data into as-code by-value search embeddable state.
+ * Extra session tabs are ignored: embeddable by-value currently supports one tab.
+ */
+export const toSearchEmbeddableByValueState = (
+  data: DiscoverSessionApiData
+): DiscoverSessionEmbeddableByValueState => {
+  const [tab] = data.tabs;
+  // Keeps only the fields a panel tab has. Like a linked panel, ES|QL gets no sample_size.
+  const { tab: panelTab } = fromSessionApiTab(tab);
+
+  const state: DiscoverSessionEmbeddableByValueState = {
+    title: data.title,
+    tabs: [panelTab],
+  };
+
+  if (data.description) {
+    state.description = data.description;
+  }
+
+  // Chat has no global timefilter, so copy the tab time range onto the panel.
+  if (tab.time_range) {
+    state.time_range = tab.time_range;
+  }
+
+  return state;
+};
 
 export const buildDiscoverSessionEmbeddableInput = (
   data: DiscoverSessionApiData,

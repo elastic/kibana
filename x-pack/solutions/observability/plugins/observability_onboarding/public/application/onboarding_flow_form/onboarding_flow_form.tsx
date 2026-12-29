@@ -30,7 +30,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { LazyPackageCard } from '@kbn/fleet-plugin/public';
 import type { IntegrationCardItem } from '@kbn/fleet-plugin/public';
-import { usePerformanceContext } from '@kbn/ebt-tools';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
 import { ObservabilityOnboardingPricingFeature } from '../../../common/pricing_features';
 import { PackageListSearchForm } from '../package_list_search_form/package_list_search_form';
 import type { Category } from './types';
@@ -365,25 +365,25 @@ export const OnboardingFlowForm: FunctionComponent = () => {
                     }
                   )
                 : selectedCategory === 'application'
-                ? i18n.translate(
-                    'xpack.observability_onboarding.experimentalOnboardingFlow.applicationPackagesTitle',
-                    {
-                      defaultMessage: 'Monitor your Application using:',
-                    }
-                  )
-                : selectedCategory === 'cloud'
-                ? i18n.translate(
-                    'xpack.observability_onboarding.experimentalOnboardingFlow.cloudPackagesTitle',
-                    {
-                      defaultMessage: 'Select your Cloud provider:',
-                    }
-                  )
-                : i18n.translate(
-                    'xpack.observability_onboarding.experimentalOnboardingFlow.hostPackagesTitle',
-                    {
-                      defaultMessage: 'Monitor your Host using:',
-                    }
-                  )}
+                  ? i18n.translate(
+                      'xpack.observability_onboarding.experimentalOnboardingFlow.applicationPackagesTitle',
+                      {
+                        defaultMessage: 'Monitor your Application using:',
+                      }
+                    )
+                  : selectedCategory === 'cloud'
+                    ? i18n.translate(
+                        'xpack.observability_onboarding.experimentalOnboardingFlow.cloudPackagesTitle',
+                        {
+                          defaultMessage: 'Select your Cloud provider:',
+                        }
+                      )
+                    : i18n.translate(
+                        'xpack.observability_onboarding.experimentalOnboardingFlow.hostPackagesTitle',
+                        {
+                          defaultMessage: 'Monitor your Host using:',
+                        }
+                      )}
             </strong>
           </EuiTitle>
           <EuiSpacer size="m" />

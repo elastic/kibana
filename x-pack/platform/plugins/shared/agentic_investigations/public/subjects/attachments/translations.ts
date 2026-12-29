@@ -51,10 +51,47 @@ export const subjectTriggerLabel = (type: InvestigationSubjectType): string =>
     values: { type: SUBJECT_TYPE_LABELS[type] },
   });
 
+/** Same as {@link subjectTriggerLabel}, when an automation started the investigation. */
+export const subjectAutomatedTriggerLabel = (type: InvestigationSubjectType): string =>
+  i18n.translate('xpack.agenticInvestigations.subjects.automatedTriggerLabel', {
+    defaultMessage: 'Trigger (automated) · {type}',
+    values: { type: SUBJECT_TYPE_LABELS[type] },
+  });
+
 export const OPENS_IN_NEW_TAB = i18n.translate(
   'xpack.agenticInvestigations.subjects.opensInNewTab',
   { defaultMessage: 'Opens in a new tab' }
 );
+
+export const OPEN_IN_FLYOUT = i18n.translate('xpack.agenticInvestigations.subjects.openInFlyout', {
+  defaultMessage: 'Open in flyout',
+});
+
+export const OPEN_NEW_TAB = i18n.translate('xpack.agenticInvestigations.subjects.openNewTab', {
+  defaultMessage: 'Open new tab',
+});
+
+export const OPEN_IN_NEW_TAB = i18n.translate('xpack.agenticInvestigations.subjects.openInNewTab', {
+  defaultMessage: 'Open in new tab',
+});
+
+export const VIEW_AUTOMATION = i18n.translate(
+  'xpack.agenticInvestigations.subjects.viewAutomation',
+  { defaultMessage: 'View automation' }
+);
+
+export const MORE_OPTIONS = i18n.translate('xpack.agenticInvestigations.subjects.moreOptions', {
+  defaultMessage: 'More',
+});
+
+/** Expand a truncated question title in place (no flyout). */
+export const EXPAND_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.expand', {
+  defaultMessage: 'Expand',
+});
+
+export const COLLAPSE_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.collapse', {
+  defaultMessage: 'Collapse',
+});
 
 /** The summary row of several alerts. */
 export const alertsCountLabel = (count: number): string =>
@@ -63,6 +100,67 @@ export const alertsCountLabel = (count: number): string =>
     values: { count },
   });
 
-export const TRIGGER_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.trigger', {
-  defaultMessage: 'Trigger',
+/** Fallback name in the View automation menu when the subject has no via label. */
+export const AUTOMATION_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.automation', {
+  defaultMessage: 'Automation',
 });
+
+export const ALERT_FLYOUT_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.title',
+  { defaultMessage: 'Alert details' }
+);
+
+export const ALERT_FLYOUT_OVERVIEW_TAB = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.overviewTab',
+  { defaultMessage: 'Overview' }
+);
+
+export const ALERT_FLYOUT_FIELDS_TAB = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.fieldsTab',
+  { defaultMessage: 'Fields' }
+);
+
+export const ALERT_FLYOUT_LOADING = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.loading',
+  { defaultMessage: 'Loading alert details' }
+);
+
+export const ALERT_FLYOUT_ERROR_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.errorTitle',
+  { defaultMessage: 'Unable to load this alert' }
+);
+
+export const ALERT_FLYOUT_ERROR_BODY = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.errorBody',
+  { defaultMessage: 'The alert may have been deleted, or you may not have access to it.' }
+);
+
+export const ALERT_FLYOUT_VIEW_DETAILS = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.viewDetails',
+  { defaultMessage: 'View alert details' }
+);
+
+export const ALERT_FLYOUT_FIELD_RULE = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.fieldRule',
+  { defaultMessage: 'Rule' }
+);
+
+export const ALERT_FLYOUT_FIELD_REASON = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.fieldReason',
+  { defaultMessage: 'Reason' }
+);
+
+export const ALERT_FLYOUT_FIELD_STARTED = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.fieldStarted',
+  { defaultMessage: 'Started' }
+);
+
+export const ALERT_FLYOUT_FIELD_DURATION = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.fieldDuration',
+  { defaultMessage: 'Duration' }
+);
+
+export const ALERT_FLYOUT_FIELD_TAGS = i18n.translate(
+  'xpack.agenticInvestigations.subjects.alertFlyout.fieldTags',
+  { defaultMessage: 'Tags' }
+);

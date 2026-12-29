@@ -327,6 +327,12 @@ const SCHEMA_DISCOVER_SESSION_V19 = SCHEMA_DISCOVER_SESSION_V18.extends({
   tabs: schema.arrayOf(SCHEMA_TAB_V19, { minSize: 1, maxSize: MAX_DISCOVER_SESSION_TABS }),
 });
 
+// Sequence of the latest version recorded in the change history. Optional so sessions saved
+// before version history keep validating. Not exposed by the public Discover session APIs.
+const SCHEMA_DISCOVER_SESSION_V20 = SCHEMA_DISCOVER_SESSION_V19.extends({
+  historySequence: schema.maybe(schema.number({ min: 1 })),
+});
+
 // Add new model versions here, which automatically registers them
 export const DISCOVER_SESSION_MODEL_VERSIONS: SavedObjectsModelVersionMap = {
   13: {
@@ -387,11 +393,18 @@ export const DISCOVER_SESSION_MODEL_VERSIONS: SavedObjectsModelVersionMap = {
       create: SCHEMA_DISCOVER_SESSION_V19,
     },
   },
+  20: {
+    changes: [],
+    schemas: {
+      forwardCompatibility: SCHEMA_DISCOVER_SESSION_V20.extends({}, { unknowns: 'ignore' }),
+      create: SCHEMA_DISCOVER_SESSION_V20,
+    },
+  },
 };
 
 // Set constants to the latest schemas, which updates derived types and content management
 export const SCHEMA_TAB_LATEST = SCHEMA_TAB_V19;
-export const SCHEMA_DISCOVER_SESSION_LATEST = SCHEMA_DISCOVER_SESSION_V19;
+export const SCHEMA_DISCOVER_SESSION_LATEST = SCHEMA_DISCOVER_SESSION_V20;
 
 export type DiscoverSessionTabAttributes = TypeOf<typeof SCHEMA_TAB_LATEST>['attributes'];
 export type DiscoverSessionTab = TypeOf<typeof SCHEMA_TAB_LATEST>;

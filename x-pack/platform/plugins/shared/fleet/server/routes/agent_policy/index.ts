@@ -44,7 +44,6 @@ import {
 } from '../../types';
 
 import { K8S_API_ROUTES } from '../../../common/constants';
-import { type ExperimentalFeatures } from '../../../common/experimental_features';
 
 import { genericErrorResponse } from '../schema/errors';
 import { ListResponseSchema } from '../schema/utils';
@@ -69,14 +68,12 @@ import {
   getAgentPoliciesPackagePoliciesSummaryHandler,
 } from './handlers';
 
-export const registerRoutes = (
-  router: FleetAuthzRouter,
-  experimentalFeatures: ExperimentalFeatures
-) => {
+export const registerRoutes = (router: FleetAuthzRouter) => {
   // List - Fleet Server needs access to run setup
   router.versioned
     .get({
       path: AGENT_POLICY_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -123,6 +120,7 @@ export const registerRoutes = (
   router.versioned
     .post({
       path: AGENT_POLICY_API_ROUTES.BULK_GET_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -170,6 +168,7 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: AGENT_POLICY_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -212,57 +211,61 @@ export const registerRoutes = (
       getOneAgentPolicyHandler
     );
 
-  if (experimentalFeatures.enableAutomaticAgentUpgrades) {
-    router.versioned
-      .get({
-        path: AGENT_POLICY_API_ROUTES.AUTO_UPGRADE_AGENTS_STATUS_PATTERN,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
-          },
+  router.versioned
+    .get({
+      path: AGENT_POLICY_API_ROUTES.AUTO_UPGRADE_AGENTS_STATUS_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
         },
-        summary: `Get auto upgrade agent status`,
-        description: `Get the auto-upgrade status for agents assigned to an agent policy.`,
+      },
+      summary: `Get auto upgrade agent status`,
+      description: `Get the auto-upgrade status for agents assigned to an agent policy.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent policies'],
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
         options: {
-          tags: ['oas-tag:Elastic Agent policies'],
+          oasOperationObject: () =>
+            path.join(__dirname, 'examples/get_auto_upgrade_agents_status.yaml'),
         },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          options: {
-            oasOperationObject: () =>
-              path.join(__dirname, 'examples/get_auto_upgrade_agents_status.yaml'),
-          },
-          validate: {
-            request: GetAutoUpgradeAgentsStatusRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => GetAutoUpgradeAgentsStatusResponseSchema,
-              },
-              400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
-              },
+        validate: {
+          request: GetAutoUpgradeAgentsStatusRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => GetAutoUpgradeAgentsStatusResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
             },
           },
         },
-        getAutoUpgradeAgentsStatusHandler
-      );
-  }
+      },
+      getAutoUpgradeAgentsStatusHandler
+    );
 
   // Create
   router.versioned
     .post({
       path: AGENT_POLICY_API_ROUTES.CREATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Create an agent policy`,
-      description: `Create a new agent policy.`,
+      description:
+        'Create a new agent policy. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege.',
       options: {
         tags: ['oas-tag:Elastic Agent policies'],
       },
@@ -298,6 +301,9 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Create an agent policy and its package policies in one request`,
@@ -334,13 +340,18 @@ export const registerRoutes = (
   router.versioned
     .put({
       path: AGENT_POLICY_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Update an agent policy`,
-      description: `Update an agent policy by ID.`,
+      description:
+        'Update an agent policy by ID. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege, even if the values are unchanged.',
       options: {
         tags: ['oas-tag:Elastic Agent policies'],
       },
@@ -372,6 +383,7 @@ export const registerRoutes = (
   router.versioned
     .post({
       path: AGENT_POLICY_API_ROUTES.COPY_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
@@ -410,6 +422,7 @@ export const registerRoutes = (
   router.versioned
     .post({
       path: AGENT_POLICY_API_ROUTES.DELETE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
@@ -448,9 +461,13 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: AGENT_POLICY_API_ROUTES.FULL_INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
-          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.READ],
+          requiredPrivileges: [
+            FLEET_API_PRIVILEGES.AGENT_POLICIES.READ,
+            FLEET_API_PRIVILEGES.INTEGRATIONS.READ,
+          ],
         },
       },
       summary: `Get a full agent policy`,
@@ -486,11 +503,20 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: AGENT_POLICY_API_ROUTES.FULL_INFO_DOWNLOAD_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
             {
-              anyRequired: [FLEET_API_PRIVILEGES.AGENT_POLICIES.READ, FLEET_API_PRIVILEGES.SETUP],
+              anyRequired: [
+                {
+                  allOf: [
+                    FLEET_API_PRIVILEGES.AGENT_POLICIES.READ,
+                    FLEET_API_PRIVILEGES.INTEGRATIONS.READ,
+                  ],
+                },
+                FLEET_API_PRIVILEGES.SETUP,
+              ],
             },
           ],
         },
@@ -533,6 +559,7 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: K8S_API_ROUTES.K8S_INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -575,6 +602,7 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: K8S_API_ROUTES.K8S_DOWNLOAD_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -621,6 +649,7 @@ export const registerRoutes = (
   router.versioned
     .post({
       path: AGENT_POLICY_API_ROUTES.LIST_OUTPUTS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -662,6 +691,7 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: AGENT_POLICY_API_ROUTES.INFO_OUTPUTS_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [

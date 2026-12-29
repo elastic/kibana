@@ -41,6 +41,8 @@ const mockedUseEntityForAttachment = useEntityForAttachment as jest.Mock;
 const mockedNavigateToFlyout = navigateToEntityAnalyticsWithFlyoutInApp as jest.Mock;
 const mockedNavigateToHome = navigateToEntityAnalyticsHomePageInApp as jest.Mock;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const baseEntityData = (override: Partial<EntityForAttachment> = {}): EntityForAttachment => ({
   entityType: EntityType.host,
   displayName: 'host-1',
@@ -97,6 +99,21 @@ describe('EntityTable', () => {
     const cells = screen.getAllByTestId('entityAttachmentTableName');
     expect(cells).toHaveLength(2);
     expect(cells[0].textContent).toContain('host-1');
+  });
+
+  it('shows the lifecycle last seen, not the write time, in the Last seen column', () => {
+    mockedUseEntityForAttachment.mockReturnValue({
+      data: baseEntityData({
+        lastSeen: new Date(Date.now() - 3 * DAY_MS).toISOString(),
+        timestamp: new Date(Date.now() - 10 * DAY_MS).toISOString(),
+      }),
+      isLoading: false,
+      error: null,
+      refetch: jest.fn(),
+    });
+    renderTable();
+    expect(screen.getAllByText('3 days ago').length).toBeGreaterThan(0);
+    expect(screen.queryByText('10 days ago')).not.toBeInTheDocument();
   });
 
   it('keeps the footer "Open Entity Analytics" button visible', () => {

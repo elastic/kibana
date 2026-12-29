@@ -22,7 +22,7 @@ import {
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import deepEqual from 'fast-deep-equal';
-import type { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import type { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { ISearchSource, Query } from '@kbn/data-plugin/common';
 import { type SavedQuery } from '@kbn/data-plugin/common';
 import type { DataView } from '@kbn/data-views-plugin/common';

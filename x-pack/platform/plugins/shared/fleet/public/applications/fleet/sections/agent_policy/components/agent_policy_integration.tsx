@@ -60,6 +60,7 @@ export const AgentPolicyIntegrationForm: React.FunctionComponent<
         <AgentPolicyFormSystemMonitoringCheckbox
           withSysMonitoring={withSysMonitoring}
           updateSysMonitoring={updateSysMonitoring}
+          dataOutputId={agentPolicy.data_output_id}
         />
       </EuiDescribedFormGroup>
     </EuiForm>

@@ -20,6 +20,7 @@ import {
 } from '../hooks';
 import { allowedExperimentalValues } from '../../common/experimental_features';
 import { ExperimentalFeaturesService } from '../services';
+import type { PackagePolicyReturnTarget } from '../services/package_policy_return_target';
 
 import { PackagePolicyActionsMenu } from './package_policy_actions_menu';
 
@@ -48,6 +49,8 @@ jest.mock('../hooks', () => {
           return '/mock/app/fleet/policies/some-uuid1/edit-integration/some-uuid2';
         } else if (page === 'integration_policy_edit') {
           return '/mock/app/integrations/edit-integration/some-uuid2';
+        } else if (page === 'integration_policy_copy') {
+          return '/mock/app/integrations/copy-integration/some-uuid2';
         } else {
           return '/mock/app';
         }
@@ -65,6 +68,7 @@ jest.mock(
 
 // Capture the textToCopy prop passed to EuiCopy so tests can assert the bundle text
 let capturedCopyText: string | undefined;
+const mockCopy = jest.fn();
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');
   return {
@@ -77,7 +81,7 @@ jest.mock('@elastic/eui', () => {
       children: (fn: () => void) => React.ReactNode;
     }) => {
       capturedCopyText = textToCopy;
-      return <>{children(() => {})}</>;
+      return <>{children(mockCopy)}</>;
     },
   };
 });
@@ -96,6 +100,8 @@ function renderMenu({
   defaultIsOpen = true,
   onUpgraded,
   agent,
+  onboardingEnabled = true,
+  returnTarget = 'agent-policy',
 }: {
   agentPolicies: AgentPolicy[];
   packagePolicy: InMemoryPackagePolicy;
@@ -103,8 +109,15 @@ function renderMenu({
   defaultIsOpen?: boolean;
   onUpgraded?: () => void;
   agent?: Agent;
+  onboardingEnabled?: boolean;
+  returnTarget?: PackagePolicyReturnTarget;
 }) {
   const renderer = createIntegrationsTestRendererMock();
+  // Read by useOnboardingInstanceUrl, which uses the renderer's services.
+  renderer.startServices.featureFlags.useBooleanValue.mockReturnValue(onboardingEnabled);
+  renderer.startServices.application.getUrlForApp.mockImplementation(
+    (appId, { path = '' } = {}) => `/app/${appId}${path}`
+  );
 
   const utils = renderer.render(
     <PackagePolicyActionsMenu
@@ -115,6 +128,7 @@ function renderMenu({
       defaultIsOpen={defaultIsOpen}
       onUpgraded={onUpgraded}
       agent={agent}
+      returnTarget={returnTarget}
       key="test1"
     />
   );
@@ -276,6 +290,67 @@ describe('PackagePolicyActionsMenu', () => {
     jest.mocked(ExperimentalFeaturesService.get).mockRestore();
   });
 
+  describe('a policy managed by a cloud onboarding instance', () => {
+    const onboardingPackagePolicy = (props: Partial<InMemoryPackagePolicy> = {}) =>
+      createMockPackagePolicy({ onboarding_deployment_id: 'deploy-1', ...props });
+
+    it('links to the onboarding instance instead of editing or deleting the policy', async () => {
+      const { utils } = renderMenu({
+        agentPolicies: createMockAgentPolicies(),
+        packagePolicy: onboardingPackagePolicy(),
+      });
+
+      const manageItem = await utils.findByTestId('PackagePolicyActionsManageInOnboardingItem');
+      expect(manageItem).toHaveAttribute(
+        'href',
+        expect.stringContaining('/aws?deploymentId=deploy-1')
+      );
+      expect(utils.queryByTestId('PackagePolicyActionsEditItem')).toBeNull();
+      expect(utils.queryByText('Delete integration')).toBeNull();
+      // A copy is not managed by the onboarding instance.
+      expect(utils.getByTestId('PackagePolicyActionsCopyItem')).toBeInTheDocument();
+    });
+
+    it('explains instead of linking while the onboarding flow is turned off', async () => {
+      const { utils } = renderMenu({
+        agentPolicies: createMockAgentPolicies(),
+        packagePolicy: onboardingPackagePolicy(),
+        onboardingEnabled: false,
+      });
+
+      const manageItem = await utils.findByTestId('PackagePolicyActionsManageInOnboardingItem');
+      expect(manageItem).toBeDisabled();
+      expect(manageItem).not.toHaveAttribute('href');
+      expect(utils.queryByTestId('PackagePolicyActionsEditItem')).toBeNull();
+      expect(utils.queryByText('Delete integration')).toBeNull();
+    });
+
+    it('does not link to the upgrade page of an agent-based policy, which edits it', async () => {
+      const { utils } = renderMenu({
+        agentPolicies: createMockAgentPolicies(),
+        packagePolicy: onboardingPackagePolicy({ hasUpgrade: true }),
+      });
+
+      await utils.findByTestId('PackagePolicyActionsManageInOnboardingItem');
+      expect(utils.queryByTestId('PackagePolicyActionsUpgradeItem')).toBeNull();
+    });
+
+    it('keeps the in-place upgrade of a managed integration', async () => {
+      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
+        ...allowedExperimentalValues,
+      });
+      const { utils } = renderMenu({
+        agentPolicies: createMockAgentPolicies({ supports_agentless: true }),
+        packagePolicy: onboardingPackagePolicy({ hasUpgrade: true, supports_agentless: true }),
+      });
+
+      expect(await utils.findByTestId('PackagePolicyActionsUpgradeItem')).not.toHaveAttribute(
+        'href'
+      );
+      jest.mocked(ExperimentalFeaturesService.get).mockRestore();
+    });
+  });
+
   it('Should not be able to delete integration from a managed policy', async () => {
     const agentPolicies = createMockAgentPolicies({ is_managed: true });
     const packagePolicy = createMockPackagePolicy();
@@ -349,6 +424,28 @@ describe('PackagePolicyActionsMenu', () => {
     });
   });
 
+  it.each([
+    ['installed-integrations', '?from=installed-integrations'],
+    ['integration-policies', ''],
+  ] as const)(
+    'Should open Edit and Copy integration in Integrations when returning to %s',
+    async (returnTarget, query) => {
+      const agentPolicies = createMockAgentPolicies();
+      const packagePolicy = createMockPackagePolicy();
+      const { utils } = renderMenu({ agentPolicies, packagePolicy, returnTarget });
+      await waitFor(() => {
+        expect(utils.getByTestId('PackagePolicyActionsEditItem')).toHaveAttribute(
+          'href',
+          `/mock/app/integrations/edit-integration/some-uuid2${query}`
+        );
+        expect(utils.getByTestId('PackagePolicyActionsCopyItem')).toHaveAttribute(
+          'href',
+          `/mock/app/integrations/copy-integration/some-uuid2${query}`
+        );
+      });
+    }
+  );
+
   it('Should show Edit integration with correct href when an agentless agentPolicy is defined', async () => {
     const agentPolicies = createMockAgentPolicies({});
     const packagePolicy = createMockPackagePolicy({
@@ -366,7 +463,7 @@ describe('PackagePolicyActionsMenu', () => {
       // agentless API instead of the package-policy API.
       expect(editButton).toHaveAttribute(
         'href',
-        '/mock/app/integrations/edit-integration/some-uuid2?isAgentless=true'
+        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list&isAgentless=true'
       );
     });
   });
@@ -389,7 +486,7 @@ describe('PackagePolicyActionsMenu', () => {
       // back to the legacy package-policy APIs.
       expect(editButton).toHaveAttribute(
         'href',
-        '/mock/app/integrations/edit-integration/some-uuid2'
+        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list'
       );
     });
     jest.mocked(ExperimentalFeaturesService.get).mockRestore();
@@ -527,6 +624,22 @@ describe('PackagePolicyActionsMenu', () => {
       await waitFor(() => {
         expect(utils.getByTestId('PackagePolicyActionsCopySupportInfoItem')).not.toBeNull();
       });
+    });
+
+    it('should copy the support info and show a success toast when clicked', async () => {
+      mockCopy.mockClear();
+      const { useStartServices } = jest.requireMock('../hooks');
+      const { addSuccess } = useStartServices().notifications.toasts;
+      addSuccess.mockClear();
+      const agentPolicies = createMockAgentPolicies({ supports_agentless: true });
+      const packagePolicy = createMockPackagePolicy({ supports_agentless: true });
+      const { utils } = renderMenu({ agentPolicies, packagePolicy });
+      await waitFor(() => {
+        expect(utils.getByTestId('PackagePolicyActionsCopySupportInfoItem')).not.toBeNull();
+      });
+      fireEvent.click(utils.getByTestId('PackagePolicyActionsCopySupportInfoItem'));
+      expect(mockCopy).toHaveBeenCalledTimes(1);
+      expect(addSuccess).toHaveBeenCalledWith('Support info copied to clipboard');
     });
 
     it('should include deployment_id and policy_id from agentPolicy on ECH', async () => {

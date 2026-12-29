@@ -150,7 +150,7 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) WHERE KQL("customer_gender:\\"MALE\\"") BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) WHERE KQL("customer_gender:\\"MALE\\"") BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
         columnNames: ['COUNT(*) WHERE KQL("customer_gender:\\"MALE\\"")', 'order_date'],
         expectedSourceIds: {
           'COUNT(*) WHERE KQL("customer_gender:\\"MALE\\"")': ['col2'],
@@ -169,7 +169,7 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | STATS COUNT(*) BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | STATS COUNT(*) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
         columnNames: ['COUNT(*)', 'order_date'],
         expectedSourceIds: {
           'COUNT(*)': ['col2'],
@@ -190,7 +190,7 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS SUM(taxful_total_price) BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS SUM(taxful_total_price) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
         columnNames: ['SUM(taxful_total_price)', 'order_date'],
         expectedSourceIds: {
           'SUM(taxful_total_price)': ['col2'],
@@ -217,7 +217,7 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS AVG(taxful_total_price) BY order_date = BUCKET(order_date, 75, ?_tstart, ?_tend)`,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS AVG(taxful_total_price) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend)`,
         columnNames: ['AVG(taxful_total_price)', 'order_date'],
         expectedSourceIds: {
           'AVG(taxful_total_price)': ['col2'],
@@ -226,6 +226,20 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
         expectedFormats: {
           'AVG(taxful_total_price)': { id: 'bytes', params: { decimals: 2 } },
         },
+      },
+    },
+    {
+      group: 'core',
+      dataset: ecommerce,
+      description: 'stored layer sampling is ignored when a max column forces 100%',
+      columns: { col1: metric('max', 'total_quantity') },
+      columnOrder: ['col1'],
+      sampling: 0.1,
+      expected: {
+        success: true,
+        esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS MAX(total_quantity)`,
+        columnNames: ['MAX(total_quantity)'],
+        expectedSourceIds: { 'MAX(total_quantity)': ['col1'] },
       },
     },
     // --- failure cases (unit-only; Scout consumers skip these) ---
@@ -259,6 +273,15 @@ export const buildCoreCases = (): EsqlConversionCase[] => {
       columns: { col1: metric('average', 'taxful_total_price', { reducedTimeRange: '5m' }) },
       columnOrder: ['col1'],
       expected: { success: false, reason: 'reduced_time_range_not_supported' },
+    },
+    {
+      group: 'core',
+      dataset: ecommerce,
+      description: 'reduced layer sampling is not convertible',
+      columns: { col1: metric('average', 'taxful_total_price') },
+      columnOrder: ['col1'],
+      sampling: 0.1,
+      expected: { success: false, reason: 'sampling_not_supported' },
     },
   ];
 };

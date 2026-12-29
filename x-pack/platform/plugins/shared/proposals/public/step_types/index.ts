@@ -30,6 +30,10 @@ export const registerProposalsPublicStepDefinitions = (
   );
 
   workflowsExtensions.registerStepDefinition(() =>
+    import('./abort_proposal_step').then((m) => m.abortProposalPublicStepDefinition)
+  );
+
+  workflowsExtensions.registerStepDefinition(() =>
     import('./check_decide_privileges_step').then(
       (m) => m.checkDecidePrivilegesPublicStepDefinition
     )
@@ -47,5 +51,9 @@ export const registerProposalsPublicStepDefinitions = (
     import('./settle_incomplete_proposal_step').then(
       (m) => m.settleIncompleteProposalPublicStepDefinition
     )
+  );
+
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./get_latest_revision_step').then((m) => m.getLatestRevisionPublicStepDefinition)
   );
 };

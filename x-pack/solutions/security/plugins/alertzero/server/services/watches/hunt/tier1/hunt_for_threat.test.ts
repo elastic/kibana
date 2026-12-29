@@ -18,7 +18,7 @@ const scope: HuntForThreatParams['scope'] = {
 const buildEsClient = (searchResponse: unknown): ElasticsearchClient =>
   ({
     search: jest.fn().mockResolvedValue(searchResponse),
-  } as unknown as ElasticsearchClient);
+  }) as unknown as ElasticsearchClient;
 
 const emptySearchResponse = {
   hits: { total: { value: 0 }, hits: [] },
@@ -40,6 +40,7 @@ describe('huntForThreat', () => {
 
     expect(result.status).toBe('no_searchable_terms');
     expect(result.has_confirmed_hit).toBe(false);
+    expect(result.searched_ioc_count).toBe(0);
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
@@ -96,7 +97,15 @@ describe('huntForThreat', () => {
       const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
       expect(searchBody.query.bool.should).toEqual(
         expect.arrayContaining([
-          { term: { 'dns.question.name': { value: 'example.com', case_insensitive: true } } },
+          {
+            term: {
+              'dns.question.name': {
+                value: 'example.com',
+                case_insensitive: true,
+                _name: 'ioc_0|dns.question.name',
+              },
+            },
+          },
         ])
       );
       expect(JSON.stringify(searchBody.query)).not.toContain(' example.com ');
@@ -134,6 +143,7 @@ describe('huntForThreat', () => {
       expect(result.hits[0].matched).toEqual({
         ioc: { type: 'domain', value: 'example.com' },
         field: 'dns.question.name',
+        iocs: [{ type: 'domain', value: 'example.com', field: 'dns.question.name' }],
       });
       expect(result.has_confirmed_hit).toBe(true);
     });
@@ -225,6 +235,49 @@ describe('huntForThreat', () => {
     expect(result.hits).toHaveLength(1);
   });
 
+  it('reports a hit for a techniques-only search that matches a document in a searched index', async () => {
+    const esClient = buildEsClient({
+      hits: {
+        total: { value: 1 },
+        hits: [
+          {
+            _index: 'logs-forwarded-alerts',
+            _id: 'abc',
+            _score: 1,
+            _source: {
+              '@timestamp': '2026-09-01T00:00:00.000Z',
+              'kibana.alert.rule.threat.technique.id': ['T1078'],
+            },
+          },
+        ],
+      },
+      aggregations: {
+        per_index: { buckets: [{ key: 'logs-forwarded-alerts', doc_count: 1 }] },
+        affected_hosts: { buckets: [] },
+        affected_users: { buckets: [] },
+      },
+    });
+
+    const result = await huntForThreat(esClient, { scope, techniques: ['T1078'] });
+
+    expect(result.status).toBe('environment_hits_found');
+    expect(result.has_confirmed_hit).toBe(true);
+    expect(result.searched_ioc_count).toBe(0);
+  });
+
+  it('counts no searched indicator when the only indicator is an unknown-length hash', async () => {
+    const esClient = buildEsClient(emptySearchResponse);
+
+    const result = await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'hash', value: 'odd-length-hash' }],
+      techniques: ['T1078.004'],
+    });
+
+    expect(result.status).toBe('no_environment_hits');
+    expect(result.searched_ioc_count).toBe(0);
+  });
+
   it('returns a slim hit with matched attribution and no source fields', async () => {
     const esClient = buildEsClient({
       hits: {
@@ -258,9 +311,14 @@ describe('huntForThreat', () => {
       id: 'abc',
       index: 'logs-aws.cloudtrail-default',
       timestamp: '2026-09-01T00:00:00.000Z',
+      fields: {
+        'event.action': 'AssumeRole',
+        'source.ip': '10.0.0.1',
+      },
       matched: {
         ioc: { type: 'ip', value: '10.0.0.1' },
         field: 'source.ip',
+        iocs: [{ type: 'ip', value: '10.0.0.1', field: 'source.ip' }],
       },
     });
   });
@@ -415,6 +473,7 @@ describe('huntForThreat', () => {
   it.each([
     ['an empty list', []],
     ['exclusions only', ['-*elastic-cloud-logs-*', '-logs-elastic_agent*']],
+    ['remote exclusions only', ['remote:-logs-elastic_agent*', '-other:*']],
   ])('returns scope_blocked without searching for %s', async (_label, search_patterns) => {
     const esClient = buildEsClient(emptySearchResponse);
 
@@ -425,6 +484,7 @@ describe('huntForThreat', () => {
 
     expect(result.status).toBe('scope_blocked');
     expect(result.has_confirmed_hit).toBe(false);
+    expect(result.searched_ioc_count).toBe(0);
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
@@ -441,6 +501,16 @@ describe('huntForThreat', () => {
 
     expect(result.time_range).toEqual(timeRange);
     expect(esClient.search).toHaveBeenCalledWith(expect.objectContaining({ size: 100 }));
+  });
+
+  it('counts no searched indicator for a techniques-only search', async () => {
+    const esClient = buildEsClient(emptySearchResponse);
+
+    const result = await huntForThreat(esClient, { scope, techniques: ['T1078.004'] });
+
+    expect(result.status).toBe('no_environment_hits');
+    expect(result.searched_techniques).toBe(1);
+    expect(result.searched_ioc_count).toBe(0);
   });
 
   it('maps technique IDs to both the technique.id and subtechnique.id terms clauses', async () => {
@@ -525,6 +595,144 @@ describe('huntForThreat', () => {
     expect(result.affected_assets.services).toEqual([{ name: 'escalated-role', hit_count: 6 }]);
   });
 
+  describe('affected assets with indicator matches', () => {
+    const bucket = (key: string, count: number, indicatorMatches: number) => ({
+      key,
+      doc_count: count,
+      indicator_matches: { doc_count: indicatorMatches },
+    });
+    const humanUser = (key: string, count: number) => ({
+      key,
+      doc_count: count,
+      non_human_identity: { doc_count: 0 },
+    });
+    const indicatorAssets = (
+      hosts: Array<{ key: string; doc_count: number }>,
+      users: unknown[]
+    ) => ({
+      doc_count: 5,
+      hosts: { buckets: hosts },
+      users: { buckets: users },
+    });
+    const huntAssets = async (total: number, aggregations: Record<string, unknown>) => {
+      const esClient = buildEsClient({
+        hits: { total: { value: total }, hits: [] },
+        aggregations: { per_index: { buckets: [] }, ...aggregations },
+      });
+      const result = await huntForThreat(esClient, {
+        scope,
+        iocs: [{ type: 'ip', value: '10.0.0.1' }],
+        techniques: ['T1543.002'],
+      });
+      return result.affected_assets;
+    };
+
+    it.each([
+      {
+        name: 'says which hosts and users were on a document that matched an indicator',
+        total: 9,
+        aggregations: {
+          affected_hosts: { buckets: [bucket('web-host', 5, 2), bucket('build-host', 4, 0)] },
+          affected_users: { buckets: [bucket('alice', 3, 3), bucket('bob', 1, 0)] },
+        },
+        expected: {
+          hosts: [
+            { name: 'web-host', hit_count: 5, indicator_hit_count: 2 },
+            { name: 'build-host', hit_count: 4 },
+          ],
+          users: [
+            { name: 'alice', hit_count: 3, indicator_hit_count: 3 },
+            { name: 'bob', hit_count: 1 },
+          ],
+          services: [],
+        },
+      },
+      {
+        name: 'keeps a host, user and role that matched an indicator when busier ones fill the lists',
+        total: 90,
+        aggregations: {
+          // Ranked by every hit, alerts that only carry a technique id included.
+          affected_hosts: { buckets: [bucket('busy-host', 40, 0)] },
+          affected_users: { buckets: [bucket('bob', 30, 0)] },
+          indicator_assets: indicatorAssets(
+            [{ key: 'db-host', doc_count: 2 }],
+            [
+              humanUser('alice', 2),
+              { key: 'escalated-role', doc_count: 3, non_human_identity: { doc_count: 3 } },
+            ]
+          ),
+        },
+        expected: {
+          hosts: [
+            { name: 'busy-host', hit_count: 40 },
+            { name: 'db-host', hit_count: 2, indicator_hit_count: 2 },
+          ],
+          users: [
+            { name: 'bob', hit_count: 30 },
+            { name: 'alice', hit_count: 2, indicator_hit_count: 2 },
+          ],
+          services: [{ name: 'escalated-role', hit_count: 3, indicator_hit_count: 3 }],
+        },
+      },
+      {
+        name: 'does not list an indicator host twice when it is already among the busiest',
+        total: 5,
+        aggregations: {
+          affected_hosts: { buckets: [bucket('web-host', 5, 2)] },
+          affected_users: { buckets: [] },
+          indicator_assets: indicatorAssets([{ key: 'web-host', doc_count: 2 }], []),
+        },
+        expected: {
+          hosts: [{ name: 'web-host', hit_count: 5, indicator_hit_count: 2 }],
+          users: [],
+          services: [],
+        },
+      },
+      {
+        name: 'takes the indicator count from the indicator matches when a listed host or user shows none',
+        total: 12,
+        aggregations: {
+          // A shard that left the asset out of its top terms holds its only indicator match.
+          affected_hosts: { buckets: [bucket('web-host', 9, 0)] },
+          affected_users: { buckets: [bucket('alice', 7, 1)] },
+          indicator_assets: indicatorAssets(
+            [{ key: 'web-host', doc_count: 2 }],
+            [humanUser('alice', 3)]
+          ),
+        },
+        expected: {
+          hosts: [{ name: 'web-host', hit_count: 9, indicator_hit_count: 2 }],
+          users: [{ name: 'alice', hit_count: 7, indicator_hit_count: 3 }],
+          services: [],
+        },
+      },
+    ])('$name', async ({ total, aggregations, expected }) => {
+      expect(await huntAssets(total, aggregations)).toEqual(expected);
+    });
+
+    it('asks for indicator matches per host and user with the indicator clauses alone', async () => {
+      const esClient = buildEsClient(emptySearchResponse);
+
+      await huntForThreat(esClient, {
+        scope,
+        iocs: [{ type: 'domain', value: 'updates.example.test' }],
+        techniques: ['T1543.002'],
+      });
+
+      const [{ aggs }] = (esClient.search as jest.Mock).mock.calls[0];
+      for (const filter of [
+        aggs.indicator_assets.filter,
+        aggs.affected_hosts.aggs.indicator_matches.filter,
+        aggs.affected_users.aggs.indicator_matches.filter,
+      ]) {
+        expect(JSON.stringify(filter)).toContain('updates.example.test');
+        expect(JSON.stringify(filter)).not.toContain('T1543.002');
+      }
+      expect(aggs.indicator_assets.aggs.hosts.terms.field).toBe('host.name');
+      expect(aggs.indicator_assets.aggs.users.terms.field).toBe('user.name');
+    });
+  });
+
   it('counts non-human identities with match queries on the base field, so it works on keyword and dynamic text mappings alike', async () => {
     const esClient = buildEsClient(emptySearchResponse);
 
@@ -555,7 +763,16 @@ describe('huntForThreat', () => {
 
       const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
       expect(searchBody.query.bool.should).toEqual(
-        expect.arrayContaining([{ term: { 'file.hash.sha256': UPPER_SHA256.toLowerCase() } }])
+        expect.arrayContaining([
+          {
+            term: {
+              'file.hash.sha256': {
+                value: UPPER_SHA256.toLowerCase(),
+                _name: 'ioc_0|file.hash.sha256',
+              },
+            },
+          },
+        ])
       );
       expect(JSON.stringify(searchBody.query)).not.toContain(UPPER_SHA256);
     });
@@ -591,6 +808,7 @@ describe('huntForThreat', () => {
       expect(result.hits[0].matched).toEqual({
         ioc: { type: 'hash', value: UPPER_SHA256 },
         field: 'file.hash.sha256',
+        iocs: [{ type: 'hash', value: UPPER_SHA256, field: 'file.hash.sha256' }],
       });
     });
   });
@@ -606,19 +824,29 @@ describe('huntForThreat', () => {
       // likely to be the side carrying the mixed case.
       expect(searchBody.query.bool.should).toEqual(
         expect.arrayContaining([
-          { term: { 'dns.question.name': { value: 'Example.COM', case_insensitive: true } } },
+          {
+            term: {
+              'dns.question.name': {
+                value: 'Example.COM',
+                case_insensitive: true,
+                _name: 'ioc_0|dns.question.name',
+              },
+            },
+          },
         ])
       );
     });
 
-    it('leaves a case-sensitive type on a plain term clause', async () => {
+    it('leaves a case-sensitive type on an object term clause without case_insensitive', async () => {
       const esClient = buildEsClient(emptySearchResponse);
 
       await huntForThreat(esClient, { scope, iocs: [{ type: 'ip', value: '10.0.0.1' }] });
 
       const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
       expect(searchBody.query.bool.should).toEqual(
-        expect.arrayContaining([{ term: { 'source.ip': '10.0.0.1' } }])
+        expect.arrayContaining([
+          { term: { 'source.ip': { value: '10.0.0.1', _name: 'ioc_0|source.ip' } } },
+        ])
       );
       expect(JSON.stringify(searchBody.query)).not.toContain('case_insensitive');
     });
@@ -655,6 +883,7 @@ describe('huntForThreat', () => {
       expect(result.hits[0].matched).toEqual({
         ioc: { type: 'domain', value: 'Example.COM' },
         field: 'dns.question.name',
+        iocs: [{ type: 'domain', value: 'Example.COM', field: 'dns.question.name' }],
       });
     });
   });
@@ -678,16 +907,24 @@ describe('huntForThreat', () => {
       }
     );
 
-    it('keeps the display fields and skips IOC fields for types that were not searched', async () => {
+    it('keeps the display and evidence fields and skips hash-only IOC fields when hashes were not searched', async () => {
       const esClient = buildEsClient(emptySearchResponse);
 
       await huntForThreat(esClient, { scope, iocs: [{ type: 'ip', value: '10.0.0.1' }] });
 
       const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
       expect(searchBody._source).toEqual(
-        expect.arrayContaining(['@timestamp', 'kibana.alert.rule.threat'])
+        expect.arrayContaining([
+          '@timestamp',
+          'kibana.alert.rule.threat',
+          'process.name',
+          'file.hash.sha256',
+          'event.action',
+        ])
       );
-      expect(searchBody._source).not.toContain('file.hash.sha256');
+      // The evidence allowlist always projects `file.hash.sha256`; other hash slots stay scoped to hash hunts.
+      expect(searchBody._source).not.toContain('process.hash.sha256');
+      expect(searchBody._source).not.toContain('dll.hash.sha256');
     });
   });
 
@@ -726,7 +963,7 @@ describe('huntForThreat', () => {
     const buildPartialEsClient = (searchOverrides: Record<string, unknown>): ElasticsearchClient =>
       ({
         search: jest.fn().mockResolvedValue({ ...emptySearchResponse, ...searchOverrides }),
-      } as unknown as ElasticsearchClient);
+      }) as unknown as ElasticsearchClient;
 
     it('reports a timed-out scope search as a retryable gap instead of a quiet environment', async () => {
       const esClient = buildPartialEsClient({ timed_out: true });
@@ -789,6 +1026,421 @@ describe('huntForThreat', () => {
       });
 
       expect(result.incomplete).toBeUndefined();
+    });
+  });
+
+  describe('host origin', () => {
+    const hostBucket = (
+      name: string,
+      indices: string[],
+      sumOther = 0,
+      /** `null` leaves the field out of the bucket. */
+      docCountError: number | null = 0
+    ): Record<string, unknown> => ({
+      key: name,
+      doc_count: indices.length + sumOther,
+      ...(docCountError === null ? {} : { doc_count_error_upper_bound: docCountError }),
+      by_index: {
+        buckets: indices.map((key) => ({ key, doc_count: 1 })),
+        sum_other_doc_count: sumOther,
+      },
+    });
+
+    const huntWithHosts = async (hostBuckets: Array<Record<string, unknown>>) => {
+      const esClient = buildEsClient({
+        hits: { total: { value: 1 }, hits: [] },
+        aggregations: {
+          per_index: { buckets: [{ key: 'logs-endpoint.events-default', doc_count: 1 }] },
+          affected_hosts: { buckets: hostBuckets },
+          affected_users: { buckets: [] },
+        },
+      });
+      const result = await huntForThreat(esClient, {
+        scope,
+        iocs: [{ type: 'ip', value: '10.0.0.1' }],
+      });
+      return { esClient, hosts: result.affected_assets.hosts };
+    };
+
+    it('breaks each host down by `_index`', async () => {
+      const { esClient } = await huntWithHosts([]);
+
+      const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
+      expect(searchBody.aggs.affected_hosts.terms).toEqual(
+        expect.objectContaining({ field: 'host.name', show_term_doc_count_error: true })
+      );
+      expect(searchBody.aggs.affected_hosts.aggs.by_index).toEqual({
+        terms: { field: '_index', size: 20 },
+      });
+    });
+
+    it('leaves a remote-looking host unknown when a shard may have left it out', async () => {
+      // A shard where the host was rare (possibly a local one) dropped it from its top terms,
+      // and its `_index` breakdown with it, so the remote-only list proves nothing.
+      const { hosts } = await huntWithHosts([hostBucket('web-1', ['cluster_b:logs-a'], 0, 10)]);
+
+      expect(hosts).toEqual([{ name: 'web-1', hit_count: 1 }]);
+    });
+
+    it('leaves a remote-looking host unknown when the response reports no per-bucket error', async () => {
+      const { hosts } = await huntWithHosts([hostBucket('web-1', ['cluster_b:logs-a'], 0, null)]);
+
+      expect(hosts).toEqual([{ name: 'web-1', hit_count: 1 }]);
+    });
+
+    it('still marks a host local when a shard may have left it out', async () => {
+      const { hosts } = await huntWithHosts([
+        hostBucket('web-1', ['logs-endpoint.events-default'], 0, 10),
+      ]);
+
+      expect(hosts).toEqual([{ name: 'web-1', hit_count: 1, local: true, remote_clusters: [] }]);
+    });
+
+    it('marks a host seen on a local index as local, naming any remote cluster too', async () => {
+      const { hosts } = await huntWithHosts([
+        hostBucket('web-1', ['logs-endpoint.events-default', 'cluster_b:logs-endpoint.events-x']),
+      ]);
+
+      expect(hosts).toEqual([
+        { name: 'web-1', hit_count: 2, local: true, remote_clusters: ['cluster_b'] },
+      ]);
+    });
+
+    it('marks a host seen only on remote indices as remote, with its clusters', async () => {
+      const { hosts } = await huntWithHosts([
+        hostBucket('ubuntu', ['cluster_c:logs-a', 'cluster_b:logs-a']),
+      ]);
+
+      expect(hosts).toEqual([
+        { name: 'ubuntu', hit_count: 2, local: false, remote_clusters: ['cluster_b', 'cluster_c'] },
+      ]);
+    });
+
+    it('leaves a remote-looking host unknown when the `_index` breakdown was cut off', async () => {
+      // The buckets past the cap could hold a local index, so "remote only" is not proven.
+      const { hosts } = await huntWithHosts([hostBucket('ubuntu', ['cluster_b:logs-a'], 3)]);
+
+      expect(hosts).toEqual([{ name: 'ubuntu', hit_count: 4 }]);
+    });
+
+    it('still marks a cut-off breakdown local once a local index is in it', async () => {
+      const { hosts } = await huntWithHosts([
+        hostBucket('web-1', ['logs-endpoint.events-default'], 3),
+      ]);
+
+      expect(hosts).toEqual([{ name: 'web-1', hit_count: 4, local: true, remote_clusters: [] }]);
+    });
+
+    it('leaves a host unknown when its breakdown is empty', async () => {
+      const { hosts } = await huntWithHosts([
+        { key: 'web-1', doc_count: 2, by_index: { buckets: [] } },
+      ]);
+
+      expect(hosts).toEqual([{ name: 'web-1', hit_count: 2 }]);
+    });
+
+    describe('a host listed only because it matched an indicator', () => {
+      const huntWithIndicatorHosts = async (hostBuckets: Array<Record<string, unknown>>) => {
+        const esClient = buildEsClient({
+          hits: { total: { value: 1 }, hits: [] },
+          aggregations: {
+            per_index: { buckets: [] },
+            affected_hosts: { buckets: [] },
+            affected_users: { buckets: [] },
+            indicator_assets: { hosts: { buckets: hostBuckets }, users: { buckets: [] } },
+          },
+        });
+        const result = await huntForThreat(esClient, {
+          scope,
+          iocs: [{ type: 'ip', value: '10.0.0.1' }],
+        });
+        return { esClient, hosts: result.affected_assets.hosts };
+      };
+
+      it('breaks each one down by `_index` like the busiest hosts', async () => {
+        const { esClient } = await huntWithIndicatorHosts([]);
+
+        const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
+        const { terms, aggs } = searchBody.aggs.indicator_assets.aggs.hosts;
+        expect(terms).toEqual(
+          expect.objectContaining({ field: 'host.name', show_term_doc_count_error: true })
+        );
+        expect(aggs.by_index).toEqual({ terms: { field: '_index', size: 20 } });
+      });
+
+      it('marks one seen only on remote indices as remote', async () => {
+        const { hosts } = await huntWithIndicatorHosts([
+          hostBucket('ubuntu', ['cluster_b:logs-a']),
+        ]);
+
+        expect(hosts).toEqual([
+          {
+            name: 'ubuntu',
+            hit_count: 1,
+            indicator_hit_count: 1,
+            local: false,
+            remote_clusters: ['cluster_b'],
+          },
+        ]);
+      });
+
+      it('leaves one unknown when its breakdown was cut off', async () => {
+        const { hosts } = await huntWithIndicatorHosts([
+          hostBucket('ubuntu', ['cluster_b:logs-a'], 3),
+        ]);
+
+        expect(hosts).toEqual([{ name: 'ubuntu', hit_count: 4, indicator_hit_count: 4 }]);
+      });
+    });
+
+    it('leaves a host unknown when the response carries no breakdown', async () => {
+      const { hosts } = await huntWithHosts([{ key: 'web-1', doc_count: 2 }]);
+
+      expect(hosts).toEqual([{ name: 'web-1', hit_count: 2 }]);
+    });
+  });
+
+  describe('named IOC clauses and per_ioc filters', () => {
+    it('names one object-form clause per IOC field as ioc_<i>|<field>', async () => {
+      const esClient = buildEsClient(emptySearchResponse);
+
+      await huntForThreat(esClient, {
+        scope,
+        iocs: [
+          { type: 'ip', value: '10.0.0.1' },
+          { type: 'domain', value: 'evil.test' },
+        ],
+      });
+
+      const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
+      expect(searchBody.query.bool.should).toEqual(
+        expect.arrayContaining([
+          { term: { 'source.ip': { value: '10.0.0.1', _name: 'ioc_0|source.ip' } } },
+          { term: { 'destination.ip': { value: '10.0.0.1', _name: 'ioc_0|destination.ip' } } },
+          {
+            term: {
+              'dns.question.name': {
+                value: 'evil.test',
+                case_insensitive: true,
+                _name: 'ioc_1|dns.question.name',
+              },
+            },
+          },
+        ])
+      );
+    });
+
+    it('adds one filters agg entry per searchable IOC with the four sub-aggs', async () => {
+      const esClient = buildEsClient(emptySearchResponse);
+
+      await huntForThreat(esClient, {
+        scope,
+        iocs: [
+          { type: 'ip', value: '10.0.0.1' },
+          { type: 'domain', value: 'evil.test' },
+        ],
+      });
+
+      const [{ aggs }] = (esClient.search as jest.Mock).mock.calls[0];
+      expect(aggs.per_ioc.filters.filters).toEqual(
+        expect.objectContaining({
+          ioc_0: {
+            bool: {
+              should: expect.arrayContaining([
+                { term: { 'source.ip': { value: '10.0.0.1', _name: 'ioc_0|source.ip' } } },
+              ]),
+              minimum_should_match: 1,
+            },
+          },
+          ioc_1: {
+            bool: {
+              should: expect.arrayContaining([
+                {
+                  term: {
+                    'dns.question.name': {
+                      value: 'evil.test',
+                      case_insensitive: true,
+                      _name: 'ioc_1|dns.question.name',
+                    },
+                  },
+                },
+              ]),
+              minimum_should_match: 1,
+            },
+          },
+        })
+      );
+      expect(aggs.per_ioc.aggs).toEqual({
+        host_count: { cardinality: { field: 'host.name' } },
+        user_count: { cardinality: { field: 'user.name' } },
+        first_seen: { min: { field: '@timestamp', format: 'strict_date_optional_time' } },
+        last_seen: { max: { field: '@timestamp', format: 'strict_date_optional_time' } },
+      });
+    });
+
+    it('excludes unknown-length hashes, collapses duplicates, and sets searched_ioc_count', async () => {
+      const esClient = buildEsClient(emptySearchResponse);
+
+      const result = await huntForThreat(esClient, {
+        scope,
+        iocs: [
+          { type: 'ip', value: '10.0.0.1' },
+          { type: 'ip', value: '10.0.0.1' },
+          { type: 'hash', value: 'too-short' },
+          { type: 'IP' as 'ip', value: '10.0.0.1' },
+        ],
+      });
+
+      const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
+      const named = JSON.stringify(searchBody.query.bool.should);
+      expect(named).toContain('ioc_0|source.ip');
+      expect(named).not.toContain('ioc_1|');
+      expect(named).not.toContain('too-short');
+      expect(result.searched_ioc_count).toBe(1);
+      // resolved_iocs still echoes every non-blank trimmed input, including the short hash.
+      expect(result.resolved_iocs).toEqual([
+        { type: 'ip', value: '10.0.0.1' },
+        { type: 'ip', value: '10.0.0.1' },
+        { type: 'hash', value: 'too-short' },
+        { type: 'IP', value: '10.0.0.1' },
+      ]);
+    });
+
+    it('maps non-zero per_ioc buckets count-descending with the observed field, host_count, and time span', async () => {
+      const esClient = buildEsClient({
+        hits: { total: { value: 100 }, hits: [] },
+        aggregations: {
+          per_index: { buckets: [] },
+          affected_hosts: { buckets: [] },
+          affected_users: { buckets: [] },
+          per_ioc: {
+            buckets: {
+              ioc_0: {
+                doc_count: 10,
+                host_count: { value: 2 },
+                user_count: { value: 1 },
+                first_seen: { value: 1, value_as_string: '2026-09-01T00:00:00.000Z' },
+                last_seen: { value: 2, value_as_string: '2026-09-02T00:00:00.000Z' },
+              },
+              ioc_1: {
+                doc_count: 50,
+                host_count: { value: 4 },
+                user_count: { value: 3 },
+                first_seen: { value: 1, value_as_string: '2026-09-01T12:00:00.000Z' },
+                last_seen: { value: 2, value_as_string: '2026-09-03T00:00:00.000Z' },
+              },
+              ioc_2: { doc_count: 0 },
+            },
+          },
+          // The ip matched only on destination.ip; the domain hit two fields, the second
+          // more often. Neither is the first searched field.
+          per_clause: {
+            buckets: {
+              'ioc_0|source.ip': { doc_count: 0 },
+              'ioc_0|destination.ip': { doc_count: 10 },
+              'ioc_1|dns.question.name': { doc_count: 20 },
+              'ioc_1|destination.domain': { doc_count: 30 },
+            },
+          },
+        },
+      });
+
+      const result = await huntForThreat(esClient, {
+        scope,
+        iocs: [
+          { type: 'ip', value: '10.0.0.1' },
+          { type: 'domain', value: 'evil.test' },
+          { type: 'url', value: 'https://evil.test/a' },
+        ],
+      });
+
+      const [{ aggs }] = (esClient.search as jest.Mock).mock.calls[0];
+      expect(aggs.per_clause.filters.filters['ioc_0|destination.ip']).toEqual({
+        term: { 'destination.ip': { value: '10.0.0.1', _name: 'ioc_0|destination.ip' } },
+      });
+      expect(result.per_ioc).toEqual([
+        {
+          type: 'domain',
+          value: 'evil.test',
+          field: 'destination.domain',
+          count: 50,
+          host_count: 4,
+          user_count: 3,
+          first_seen: '2026-09-01T12:00:00.000Z',
+          last_seen: '2026-09-03T00:00:00.000Z',
+        },
+        {
+          type: 'ip',
+          value: '10.0.0.1',
+          field: 'destination.ip',
+          count: 10,
+          host_count: 2,
+          user_count: 1,
+          first_seen: '2026-09-01T00:00:00.000Z',
+          last_seen: '2026-09-02T00:00:00.000Z',
+        },
+      ]);
+      expect(result.searched_ioc_count).toBe(3);
+      expect(result.per_ioc_truncated).toBeUndefined();
+    });
+
+    it('attributes from matched_queries when ES returns them', async () => {
+      const esClient = buildEsClient({
+        hits: {
+          total: { value: 1 },
+          hits: [
+            {
+              _index: 'logs-endpoint.events.network-default',
+              _id: 'evt-1',
+              matched_queries: ['ioc_0|destination.ip'],
+              _source: {
+                '@timestamp': '2026-09-01T00:00:00.000Z',
+                'destination.ip': '10.0.0.1',
+                'source.ip': '10.0.0.1',
+                'process.name': 'curl',
+                'host.name': 'host-a',
+              },
+            },
+          ],
+        },
+        aggregations: {
+          per_index: { buckets: [] },
+          affected_hosts: { buckets: [] },
+          affected_users: { buckets: [] },
+          per_ioc: {
+            buckets: {
+              ioc_0: {
+                doc_count: 1,
+                host_count: { value: 1 },
+                user_count: { value: 0 },
+                first_seen: { value: 1, value_as_string: '2026-09-01T00:00:00.000Z' },
+                last_seen: { value: 1, value_as_string: '2026-09-01T00:00:00.000Z' },
+              },
+            },
+          },
+        },
+      });
+
+      const result = await huntForThreat(esClient, {
+        scope,
+        iocs: [{ type: 'ip', value: '10.0.0.1' }],
+      });
+
+      expect(result.hits[0]).toEqual(
+        expect.objectContaining({
+          host: 'host-a',
+          fields: expect.objectContaining({
+            'process.name': 'curl',
+            'destination.ip': '10.0.0.1',
+            'source.ip': '10.0.0.1',
+          }),
+          matched: {
+            ioc: { type: 'ip', value: '10.0.0.1' },
+            field: 'destination.ip',
+            iocs: [{ type: 'ip', value: '10.0.0.1', field: 'destination.ip' }],
+          },
+        })
+      );
     });
   });
 });

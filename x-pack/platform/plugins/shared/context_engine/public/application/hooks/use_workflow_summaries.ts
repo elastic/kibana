@@ -14,8 +14,13 @@ export interface WorkflowSummary {
   id: string;
   name?: string;
   enabled?: boolean;
+  managed?: boolean;
   definition?: WorkflowYaml | null;
 }
+
+/** True when the user can read the workflow and it still exists, so its runs can be read too. */
+export const hasReadableWorkflow = (summary: WorkflowSummary | undefined): boolean =>
+  summary?.definition != null;
 
 const is403 = (error: unknown): boolean => {
   if (error instanceof Error && 'response' in error) {
@@ -30,13 +35,14 @@ const is403 = (error: unknown): boolean => {
  * When `missingReadPrivilege` is true when the server returned 403 — the caller
  * should surface a clear "missing permissions" message.
  */
-export const useWorkflowSummaries = (workflowIds: string[]) => {
+export const useWorkflowSummaries = (workflowIds: readonly string[]) => {
   const api = useWorkflowsApi();
   const ids = useMemo(() => [...new Set(workflowIds)].sort(), [workflowIds]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['context_engine', 'workflow_summaries', ids],
-    queryFn: () => api.mgetWorkflows({ ids, source: ['id', 'name', 'enabled', 'definition'] }),
+    queryFn: () =>
+      api.mgetWorkflows({ ids, source: ['id', 'name', 'enabled', 'managed', 'definition'] }),
     enabled: ids.length > 0,
     // Editing the automations changes the query key, which would otherwise drop the resolved summaries.
     keepPreviousData: true,
@@ -53,6 +59,7 @@ export const useWorkflowSummaries = (workflowIds: string[]) => {
         id: workflow.id,
         name: workflow.name,
         enabled: workflow.enabled,
+        managed: workflow.managed,
         definition: workflow.definition,
       });
     }

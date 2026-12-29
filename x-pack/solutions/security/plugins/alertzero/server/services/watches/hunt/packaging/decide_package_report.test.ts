@@ -12,19 +12,29 @@ import {
   ALERTZERO_ACTION_MEMORY_DUMP_WORKFLOW_ID,
   ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
-import { buildProposalSubjectKey } from '../../../proposals/dedup';
+import { v5 as uuidv5 } from 'uuid';
+import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
   buildActionInput,
+  buildMatchReviewProposal,
   buildProposalSummaryBullets,
   canFillRespondAction,
   collectSubjects,
+  decideMatchHandling,
   decidePackageReport,
+  type MatchRunFacts,
 } from './decide_package_report';
 import {
   MAX_SUMMARY_BULLETS_CHARS,
   MAX_SUMMARY_PROPOSAL_BULLETS,
-} from '../../../../../common/step_types/package_report';
-import type { CurrentRunHost, CurrentRunState, ProcessSelector, Subject } from './types';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
+import type {
+  CurrentRunHost,
+  CurrentRunState,
+  ProcessSelector,
+  Subject,
+  UnconfirmedMatch,
+} from './types';
 
 // Fake ids: these exercise the generic fan-out, which governs any fillable action the
 // selection table does not name.
@@ -301,6 +311,21 @@ describe('decidePackageReport', () => {
     expect(result.proposals[0].comment).toContain('ghost');
   });
 
+  it('mints no executable action for a run whose evidence is all on a remote cluster', () => {
+    const result = decidePackageReport({
+      conversationId,
+      state: baseHitState({
+        hosts: [{ name: 'ubuntu', enrolled: false, capabilities: [] }],
+        allEventsActionable: false,
+        hasProcessBearingEvent: false,
+      }),
+      catalog: { ok: true, actions: [isolateHost] },
+    });
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0].actionWorkflowId).toBeUndefined();
+    expect(result.proposals[0].title).toBe('Analyst recommendation');
+  });
+
   it('mints executable plus a recommendation when some hosts are unenrolled (trigger: partial enrollment)', () => {
     const result = decidePackageReport({
       conversationId,
@@ -319,6 +344,52 @@ describe('decidePackageReport', () => {
     expect(recommendation).toBeDefined();
     expect(recommendation?.comment).toContain('ghost');
     expect(recommendation?.comment).toContain('not enrolled');
+  });
+
+  it('packages a remote-only host as a recommendation naming its cluster, beside the local host action', () => {
+    const result = decidePackageReport({
+      conversationId,
+      state: baseHitState({
+        hosts: [
+          enrolledHost('host-a', 'agent-a'),
+          { name: 'ubuntu', enrolled: false, capabilities: [], remoteClusters: ['infosec_zocalo'] },
+        ],
+      }),
+      catalog: { ok: true, actions: [isolateHost] },
+    });
+
+    expect(result.proposals.map((p) => p.title).sort()).toEqual([
+      'Analyst recommendation',
+      'Isolate host host-a',
+    ]);
+    const recommendation = result.proposals.find((p) => p.title === 'Analyst recommendation');
+    expect(recommendation?.comment).toContain(
+      "Host ubuntu (infosec_zocalo) was seen only on a remote cluster, so response actions from this deployment can't reach it."
+    );
+    // It was never looked up in local Fleet, so "not enrolled" would be unchecked.
+    expect(recommendation?.comment).not.toContain('not enrolled');
+  });
+
+  it('names local unenrolled and remote-only hosts on separate lines', () => {
+    const result = decidePackageReport({
+      conversationId,
+      state: baseHitState({
+        hosts: [
+          { name: 'ghost', enrolled: false, capabilities: [] },
+          { name: 'ubuntu', enrolled: false, capabilities: [], remoteClusters: ['b', 'c'] },
+          { name: 'db-1', enrolled: false, capabilities: [], remoteClusters: ['d'] },
+        ],
+      }),
+      catalog: { ok: true, actions: [isolateHost] },
+    });
+
+    const [recommendation] = result.proposals;
+    expect(recommendation.comment).toContain(
+      'Host ghost is not enrolled, so no Defend action reaches it.'
+    );
+    expect(recommendation.comment).toContain(
+      "Hosts ubuntu (b, c), db-1 (d) were seen only on a remote cluster, so response actions from this deployment can't reach them."
+    );
   });
 
   it('mints a recommendation when the catalog errors (trigger: no executable proposal at all)', () => {
@@ -679,6 +750,32 @@ describe('decidePackageReport', () => {
 
       expect(keyIn('conv-1')).toEqual(keyIn('conv-1'));
       expect(keyIn('conv-1')).not.toEqual(keyIn('conv-2'));
+    });
+
+    it('keeps one analyst recommendation key on an Investigation, whatever a run recommends', () => {
+      const recommendationKey = (
+        state: CurrentRunState,
+        catalog: Parameters<typeof decidePackageReport>[0]['catalog']
+      ) =>
+        decidePackageReport({ conversationId: 'conv-1', state, catalog }).proposals.find(
+          (proposal) => proposal.title === 'Analyst recommendation'
+        )?.subjectKey;
+
+      const keys = [
+        recommendationKey(baseHitState({ hosts: [] }), { ok: true, actions: [isolateHost] }),
+        recommendationKey(
+          baseHitState({
+            runId: 'run-2',
+            techniques: ['T1098.004'],
+            corroboratedTechniques: ['T1098.004'],
+            hosts: [{ name: 'ghost', enrolled: false, capabilities: [] }],
+            users: ['svc-deploy'],
+          }),
+          { ok: false, reason: 'catalog_error' }
+        ),
+      ];
+
+      expect(keys).toEqual([expect.any(String), keys[0]]);
     });
   });
 
@@ -1065,6 +1162,26 @@ describe('decidePackageReport', () => {
       expect(result.proposals[0].comment).toContain('Held back');
     });
 
+    it('mints no process action for exited processes but still counts them toward isolate', () => {
+      const result = decidePackageReport({
+        conversationId,
+        state: baseHitState({
+          hosts: [withMemdump],
+          processSelectors: [
+            selector({ ...ps1, exitedAt: '2026-09-26T10:02:00.000Z' }),
+            selector({ ...rundll, exitedAt: '2026-09-26T10:05:00.000Z' }),
+          ],
+        }),
+        catalog: { ok: true, actions: defendCatalog },
+      });
+      const executable = result.proposals.filter((p) => p.actionWorkflowId);
+      expect(kinds(executable)).toEqual([ALERTZERO_ACTION_ISOLATE_HOST_WORKFLOW_ID]);
+      expect(executable[0].comment).toContain('Rule: multiple suspicious processes');
+      const recommendation = result.proposals.find((p) => !p.actionWorkflowId);
+      expect(recommendation?.comment).toContain('exited at 2026-09-26T10:02:00.000Z');
+      expect(recommendation?.comment).toContain('exited at 2026-09-26T10:05:00.000Z');
+    });
+
     it('mints isolate on a confirmed lateral-movement sub-technique with one process', () => {
       const result = decidePackageReport({
         conversationId,
@@ -1267,5 +1384,82 @@ describe('buildProposalSummaryBullets', () => {
       bullets: [expect.stringContaining('`host-a`')],
       omittedCount: 0,
     });
+  });
+});
+
+describe('decideMatchHandling', () => {
+  const facts = (overrides: Partial<MatchRunFacts>): MatchRunFacts => ({
+    huntStatus: 'retired_incomplete',
+    hasConfirmedHit: false,
+    confirmedFindingsMissing: false,
+    matchCount: 1,
+    reviewFindingsMissing: false,
+    ...overrides,
+  });
+
+  it.each([
+    [
+      'a retired run with a hit and a match opens a review beside the hit',
+      { hasConfirmedHit: true },
+      'review_beside_hit',
+    ],
+    [
+      'a retired run with no hit and a match opens a review without a hit',
+      {},
+      'review_without_hit',
+    ],
+    [
+      'a retired hit run whose review finding is missing packages as today',
+      { hasConfirmedHit: true, reviewFindingsMissing: true },
+      'as_today',
+    ],
+    [
+      'a retired no-hit run whose review finding is missing still reviews without a hit',
+      { reviewFindingsMissing: true },
+      'review_without_hit',
+    ],
+    [
+      'a missing confirmed finding packages as today',
+      { hasConfirmedHit: true, confirmedFindingsMissing: true },
+      'as_today',
+    ],
+    ['a partial run packages as today', { huntStatus: 'partial' }, 'as_today'],
+    ['a retired run with no match packages as today', { matchCount: 0 }, 'as_today'],
+  ] as Array<[string, Partial<MatchRunFacts>, string]>)('%s', (_name, overrides, handling) => {
+    expect(decideMatchHandling(facts(overrides))).toBe(handling);
+  });
+});
+
+describe('buildMatchReviewProposal', () => {
+  const match = (overrides: Partial<UnconfirmedMatch> = {}): UnconfirmedMatch => ({
+    techniqueId: 'T1053.003',
+    rowCount: 2,
+    rowLimitReached: false,
+    ...overrides,
+  });
+  const keyOf = (matches: UnconfirmedMatch[]) =>
+    buildMatchReviewProposal({ conversationId: 'conv-1', matches }).subjectKey;
+
+  it('keeps one recommendation for a rerun that reads every match the same way', () => {
+    expect(keyOf([match(), match({ techniqueId: 'T1003.001' })])).toBe(
+      keyOf([match({ techniqueId: 'T1003.001' }), match()])
+    );
+  });
+
+  it('keys matches that need review by their techniques alone, as before a model checked them', () => {
+    expect(keyOf([match({ techniqueId: 'T1003.001' }), match()])).toBe(
+      uuidv5('conv-1|match_review|T1003.001,T1053.003', PROPOSAL_SUBJECT_UUID_NAMESPACE)
+    );
+  });
+
+  it.each([
+    ['needs review becomes a Suspected hit', {}, { suspectedSeverity: 'high' as const }],
+    [
+      'a Suspected hit changes severity',
+      { suspectedSeverity: 'high' as const },
+      { suspectedSeverity: 'critical' as const },
+    ],
+  ])('opens its own recommendation when %s', (_, before, after) => {
+    expect(keyOf([match(before)])).not.toBe(keyOf([match(after)]));
   });
 });

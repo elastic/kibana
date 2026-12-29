@@ -13,7 +13,7 @@ import { render, unmountComponentAtNode } from 'react-dom';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import type { ExpressionRenderDefinition } from '@kbn/expressions-plugin/common/expression_renderers';
 import { css } from '@emotion/react';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
 import { METRIC_TYPE } from '@kbn/analytics';
 import {
   createPerformanceTracker,

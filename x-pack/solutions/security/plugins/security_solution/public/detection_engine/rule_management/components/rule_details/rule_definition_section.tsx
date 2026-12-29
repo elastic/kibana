@@ -369,7 +369,7 @@ export const RequiredFields = ({ requiredFields }: RequiredFieldsProps) => {
         <EuiButtonEmpty
           size="xs"
           flush="left"
-          iconType={isExpanded ? 'arrowUp' : 'arrowDown'}
+          iconType={isExpanded ? 'chevronSingleUp' : 'chevronSingleDown'}
           onClick={toggleExpanded}
           data-test-subj="toggleRequiredFieldsPropertyValueFoldButton"
         >
@@ -954,8 +954,9 @@ const prepareDefinitionSectionListItems = ({
   return definitionSectionListItems;
 };
 
-export interface RuleDefinitionSectionProps
-  extends React.ComponentProps<typeof EuiDescriptionList> {
+export interface RuleDefinitionSectionProps extends React.ComponentProps<
+  typeof EuiDescriptionList
+> {
   rule: Partial<RuleResponse>;
   columnWidths?: EuiDescriptionListProps['columnWidths'];
   isInteractive?: boolean;

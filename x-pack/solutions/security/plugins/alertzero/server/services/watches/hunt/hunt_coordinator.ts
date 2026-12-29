@@ -8,24 +8,32 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type {
+  AffectedAsset,
   HuntBehaviorArticleContext,
   HuntCompleteness,
   HuntCoordinatorStatus,
   HuntForThreatResult,
   HuntIncompleteness,
+  HuntIncompleteReason,
   HuntIoc,
 } from '@kbn/alertzero-common';
-import type { HuntScopeResolution } from '@kbn/alertzero-common';
 import {
   completedSuccessfully,
   FINAL_WHEN_NOTHING_SEARCHABLE,
   huntCompletenessOf,
+  isUnlinkedMatch,
+  retryableReasonsOf,
 } from './common/completeness';
+import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
 import { resolveHuntScope } from './common/resolve_index_scope';
 import { needsModelDatasetMatch, resolveTier2Targets } from './common/resolve_tier2_targets';
 import type { Tier2TargetSource } from './common/resolve_tier2_targets';
 import { generateRecommendations } from './common/build_recommendations';
+import { selectHuntCallModel } from './common/select_hunt_call_model';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
+import { unsearchedGaps } from './common/unsearched_patterns';
+import { blockedScopeGuidance } from './common/blocked_scope_guidance';
+import { isBlockedByPolicyOnly } from './common/partition_hunt_universe';
 import type { HuntNarrativeContext } from './common/build_hunt_narrative';
 import { isTier1SearchableIoc } from './tier1/attribute_hits';
 import { loadReportHuntContext, MAX_HUNT_REPORT_TEXT_CHARS } from './common/load_report_context';
@@ -33,6 +41,8 @@ import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
+import { isCorroborated } from './common/sse_mapper';
+import { tier1SearchedEnvironment } from './common/searched_environment';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
   TIER2_MODEL_TIERS,
@@ -41,7 +51,11 @@ import {
 } from './common/hunt_model_tiers';
 import type { HuntForThreatServiceResult } from './tier1/types';
 import { huntBehavior } from './tier2/hunt_behavior';
-import type { HuntBehaviorResult } from './tier2/types';
+import type { HuntBehaviorResult, HuntBehaviorRun } from './tier2/types';
+import { singleAttemptModel, validateHuntMatch } from './validation/validate_hunt_match';
+import { withMatchValidation } from './validation/validate_unlinked_matches';
+import { getPendingTechniqueIds } from './tier2/pending_technique_ids';
+import { getSearchedTechniqueIds } from './tier2/searched_technique_ids';
 
 export type HuntCoordinatorTier2SkipReason =
   /**
@@ -76,10 +90,15 @@ export interface HuntCoordinatorParams {
   spaceId: string;
   /**
    * The hunt universe: the space's Security Solution default data view patterns,
-   * exclusions included. Tier 1 searches exactly this list; the caller reads it from the
+   * exclusions included. Tier 1 searches this list minus unresolved local names; the caller reads
+   * it from the
    * `securitySolution:defaultIndex` setting.
    */
   indexPatterns: string[];
+  /** Default data view entries removed by policy (dot-prefixed names), echoed into the scope. */
+  policySkippedPatterns?: string[];
+  /** Cross-project search is on: unqualified patterns in the universe reach linked projects. */
+  crossProjectSearch?: boolean;
   text?: string;
   iocs?: HuntIoc[];
   techniques?: string[];
@@ -91,6 +110,8 @@ export interface HuntCoordinatorParams {
   max_tier2_sample_events?: number;
   trigger: 'manual' | 'scheduled';
   run_id: string;
+  /** Check each match nothing ties to the report with the model. Absent or false writes no `validation`. */
+  validateMatches?: boolean;
 }
 
 export interface HuntCoordinatorTier1 extends HuntForThreatResult {
@@ -107,7 +128,8 @@ export interface HuntCoordinatorCoreResult {
   report_id?: string;
   run_id: string;
   /**
-   * What Tier 1 searched: the hunt universe, exclusions included, never an alerts index.
+   * What Tier 1 searched: the hunt universe, exclusions included; dot-prefixed names are never
+   * included.
    * Empty when the scope was blocked, when resolution failed, or when the run stopped
    * before a scope existed.
    */
@@ -129,6 +151,8 @@ export interface HuntCoordinatorCoreResult {
    * events to name. Empty when neither signal matched.
    */
   report_intent_targets: string[];
+  /** Copied from the resolved scope when present; omitted with no usable scope. */
+  actionable_indices_note?: string;
   /**
    * Streams and indices in the universe whose mapping carries `process.entity_id` or
    * `process.pid`: where a hit can become a Defend response action. A mapping says a host
@@ -139,10 +163,16 @@ export interface HuntCoordinatorCoreResult {
   tier2?: HuntCoordinatorTier2;
   tier2_skipped_reason?: HuntCoordinatorTier2SkipReason;
   /**
-   * The model tiers that had no usable model on this run, in tier order; absent when every
-   * tier resolved. Reported whether or not the run needed them: a missing Efficient model
-   * quietly degrades dataset matching and recommendations without skipping anything, and a
-   * missing Frontier model is what makes Tier 2 report `no_inference`.
+   * Why Tier 2 was skipped when the reason alone is ambiguous. Set only when `no_inference` means
+   * the dataset-match model call failed on a model that was selected, not that none was configured.
+   */
+  tier2_skip_detail?: string;
+  /**
+   * Tiers whose consumers had no model on this run, in tier order; absent when every
+   * consumer resolved. A Cyber domain model covers the consumers it is selected for, so a
+   * missing Efficient tier is not listed when that model ran dataset matching and
+   * recommendations. A missing Frontier model is what makes Tier 2 report `no_inference`,
+   * including when a template-required Cyber model cannot run ES|QL generation.
    */
   unavailable_model_tiers?: HuntModelTier[];
   message: string;
@@ -172,6 +202,13 @@ export interface HuntCoordinatorCoreResult {
    */
   completed_successfully: boolean;
   /**
+   * The distinct reasons of the gaps that kept this run `incomplete_retryable`, from the
+   * coordinator and both tiers, judged as `completeness` judged them. The caller recording the
+   * outcome reads these rather than reclassifying every gap by name, since a reason can be final
+   * in this run's context. Empty when the run is not retryable; absent on paths that record nothing.
+   */
+  retryable_reasons?: HuntIncompleteReason[];
+  /**
    * The coordinator's own coverage gaps — input this run had to truncate, and a Tier 2
    * that was requested but could not run, or had nothing to run against. Not a copy of
    * `tier1.incomplete` / `tier2.incomplete`, which the caller already has; this is the
@@ -181,12 +218,33 @@ export interface HuntCoordinatorCoreResult {
    */
   incomplete?: HuntIncompleteness[];
   /**
-   * Report IOCs excluded by adjudication and not searched by this run. Present only when
+   * Report IOCs excluded as ineligible (adjudicated out, deferred, or a non-routable
+   * `ip` / `cidr`) and not searched by this run. Present only when
    * the run used the report's IOC list (not a caller-supplied override) and at least one
    * searchable IOC was ineligible. This is not an `incomplete` gap: the run is complete,
    * it chose not to search those values.
    */
   excluded_report_iocs?: { count: number };
+  /**
+   * The techniques Tier 2 searched on this run, which the caller records so a later run on
+   * the same report spends its generation budget on the ones still unsearched. Absent when
+   * Tier 2 did not run.
+   */
+  searched_technique_ids?: string[];
+  /**
+   * The techniques Tier 2 could not search on this run but a later one still should (the ones a
+   * retryable gap names). The caller records them so the next run keeps them as pending even if
+   * its own extraction no longer returns them. Absent when Tier 2 did not run, which tells the
+   * caller to leave what is already recorded alone; empty when nothing is pending.
+   */
+  pending_technique_ids?: string[];
+  /**
+   * Whether this run was a manual replay of the whole report: Tier 1 and Tier 2 ran on the report's
+   * own indicators and text, without skipping anything an earlier run searched. The caller reads it to let this run's result
+   * replace an earlier finding, which a run that skipped techniques (or never reached Tier 2)
+   * cannot do. Absent when Tier 2 did not run.
+   */
+  replayed_whole_report?: boolean;
   /**
    * Up to 8 analyst next-step lines for a confirmed hit, grounded to this run's own SSE-visible
    * entities. Absent when there is no confirmed hit or the run stopped before Tier 2.
@@ -208,6 +266,8 @@ export interface HuntCoordinatorResult extends HuntCoordinatorCoreResult {
 const DEFAULT_TIER2_SAMPLE_EVENTS = 5;
 /** Matches the OpenAPI `HuntBehaviorArticleContext.matched_indices` maxItems; `per_index` can carry far more buckets. */
 const MAX_MATCHED_INDICES = 50;
+/** Matches the OpenAPI `HuntBehaviorArticleContext` maxItems; the indicator lists that decide the link are never cut. */
+const MAX_CONTEXT_ASSETS = 50;
 
 /**
  * Elasticsearch clients the coordinator needs. Telemetry, alerts, and ES|QL run
@@ -285,7 +345,9 @@ const sampleTier2TargetEvents = async ({
     );
   } catch (err) {
     logger.warn(
-      `hunt_coordinator: could not sample Tier 2 targets for grounding — ${(err as Error).message}`
+      `hunt_coordinator: could not sample Behavior Hunt targets for grounding — ${
+        (err as Error).message
+      }`
     );
     return [];
   }
@@ -298,10 +360,29 @@ const buildArticleContext = (
 ): HuntBehaviorArticleContext | undefined => {
   if (tier1.status === 'environment_hits_found') {
     const context: HuntBehaviorArticleContext = {};
-    const hosts = tier1.affected_assets.hosts.map((h) => h.name).filter((n) => n.length > 0);
-    const users = tier1.affected_assets.users.map((u) => u.name).filter((n) => n.length > 0);
+    const hosts = tier1.affected_assets.hosts
+      .map((h) => h.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
+    const users = tier1.affected_assets.users
+      .map((u) => u.name)
+      .filter((n) => n.length > 0)
+      .slice(0, MAX_CONTEXT_ASSETS);
     if (hosts.length > 0) context.affected_hosts = hosts;
     if (users.length > 0) context.affected_users = users;
+    // An asset seen only on technique-id alerts matched no indicator, so it ties nothing.
+    const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
+      name.length > 0 && count > 0;
+    // Matched by name alone, a host seen only on a remote cluster would tie a same-named local machine.
+    const indicatorHosts = tier1.affected_assets.hosts
+      .filter((host) => onIndicator(host) && host.local !== false)
+      .map((h) => h.name);
+    // Behavior Hunt reads a role or service account as `user.name`, so it ties a match like a person.
+    const indicatorUsers = [...tier1.affected_assets.users, ...tier1.affected_assets.services]
+      .filter(onIndicator)
+      .map((u) => u.name);
+    if (indicatorHosts.length > 0) context.indicator_hosts = indicatorHosts;
+    if (indicatorUsers.length > 0) context.indicator_users = indicatorUsers;
     // Every searched index confirms, so the indices Tier 1 hit steer Tier 2 generation.
     const matchedIndices = tier1.per_index
       .map((entry) => entry.index)
@@ -333,37 +414,11 @@ const buildArticleContext = (
 };
 
 /**
- * What to tell the caller when the scope is blocked, keyed on why. `_resolve/index` is
- * cluster-wide and privilege-scoped, so the wording talks about what is visible to this
- * hunt rather than what exists in a space.
- */
-const blockedScopeGuidance = ({
-  resolution,
-  indexPatterns,
-}: {
-  resolution: HuntScopeResolution;
-  indexPatterns: string[];
-}): { message: string; nextStep: string } => {
-  const checked = indexPatterns.join(', ');
-  if (resolution === 'blocked:discovery_failed') {
-    return {
-      message: `Hunt scope resolution failed, so no index was searched (checked: ${checked}).`,
-      nextStep:
-        "Check Elasticsearch connectivity and the calling user's index privileges, then retry.",
-    };
-  }
-  return {
-    message: `No index in the space's default data view is visible to this hunt (checked: ${checked}).`,
-    nextStep:
-      "Ingest data into an index the space's Security Solution default data view covers, or adjust the `securitySolution:defaultIndex` setting.",
-  };
-};
-
-/**
  * Whether Tier 2 sits this run out before any target is chosen, and why. Checked in order:
  *
  * 1. `never` always wins: `configured_never`.
- * 2. Tier 1 mapped nothing to search (`no_searchable_terms`): `always` runs Tier 2;
+ * 2. Tier 1 searched no indicator and matched nothing (a technique-id lookup on alert fields
+ *    does not count, see `tier1SearchedEnvironment`): `always` runs Tier 2;
  *    `on_hits` runs it too when the run has Tier 2 input (report text, or a vendor or
  *    product from the report), because `on_hits` means "skip Tier 2 when Tier 1 ran
  *    clean" and Tier 1 never ran, so there is nothing to gate on. A real KEV report
@@ -386,7 +441,7 @@ const decideTier2Skip = ({
   hasTier2Input: boolean;
 }): HuntCoordinatorTier2SkipReason | null => {
   if (tier2When === 'never') return 'configured_never';
-  if (tier1.status === 'no_searchable_terms') {
+  if (!tier1SearchedEnvironment(tier1)) {
     if (tier2When === 'always' || hasTier2Input) return null;
     return 'no_searchable_input';
   }
@@ -417,6 +472,16 @@ const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReaso
   'tier2_failed',
 ]);
 
+/** How many gaps are parts of the hunt that did not run, and how many are unlinked matches. */
+const describeGapCounts = (gaps: readonly HuntIncompleteness[]): string => {
+  const unlinked = gaps.filter(({ reason }) => isUnlinkedMatch(reason)).length;
+  const notRun = gaps.length - unlinked;
+  return [
+    ...(notRun > 0 ? [`${notRun} part(s) of this hunt did not run`] : []),
+    ...(unlinked > 0 ? [`${unlinked} match(es) could not be tied to the report`] : []),
+  ].join(' and ');
+};
+
 /**
  * Coverage the coordinator can see and neither tier can, keyed on what actually
  * matters: whether any query reached the environment, and whether the run covered
@@ -430,12 +495,12 @@ const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReaso
  * evidence retires the report either way.
  */
 const coordinatorGaps = ({
-  tier1Status,
+  tier1,
   tier2Executed,
   skipReason,
   skipDetail,
 }: {
-  tier1Status: HuntForThreatResult['status'];
+  tier1: HuntForThreatResult;
   tier2Executed: boolean;
   skipReason?: HuntCoordinatorTier2SkipReason;
   skipDetail?: string;
@@ -446,20 +511,20 @@ const coordinatorGaps = ({
     gaps.push({
       reason: 'generation_failed',
       detail:
-        `Tier 2 was requested but could not run (${skipReason}${
+        `Behavior Hunt was requested but could not run (${skipReason}${
           skipDetail ? `: ${skipDetail}` : ''
-        }), so this report's behavioral techniques were never hunted. Tier 1's result covers its ` +
+        }), so this report's behavioral techniques were never hunted. IOC Hunt's result covers its ` +
         `IOCs only.`,
     });
   }
 
-  if (tier1Status === 'no_searchable_terms' && !tier2Executed) {
+  if (!tier1SearchedEnvironment(tier1) && !tier2Executed) {
     gaps.push({
       reason: 'nothing_searched',
       detail:
-        `Tier 1 mapped no searchable term from this report and Tier 2 executed no query, so ` +
-        `nothing reached the environment. The absence of hits says nothing about whether the ` +
-        `environment is clean.`,
+        `IOC Hunt searched no indicator from this report and Behavior Hunt executed no query. A ` +
+        `lookup of the report's technique ids on alert fields is not counted as a search. The ` +
+        `absence of hits says nothing about whether the environment is clean.`,
     });
   }
 
@@ -541,6 +606,10 @@ const huntCoordinatorCore = async (
     text: callerText,
     run_id,
     indexPatterns,
+    policySkippedPatterns,
+    crossProjectSearch = false,
+    trigger,
+    validateMatches = false,
   } = params;
 
   // A report-driven run (the Worker's child passes only `report_id`) hunts the
@@ -580,7 +649,7 @@ const huntCoordinatorCore = async (
       gap: {
         reason: 'extraction_pending',
         detail:
-          'This report has not been enriched yet, so neither Tier 1 nor Tier 2 ran against it. It is not marked as hunted, so a later sweep can pick it up once enrichment finishes.',
+          'This report has not been enriched yet, so neither IOC Hunt nor Behavior Hunt ran against it. It is not marked as hunted, so a later sweep can pick it up once enrichment finishes.',
       },
     });
   }
@@ -590,8 +659,8 @@ const huntCoordinatorCore = async (
   // alone — still searched the report's IOCs and could confirm a hit on them.
   const iocs = callerIocs ?? reportContext?.iocs ?? [];
   const techniques = callerTechniques ?? reportContext?.techniques ?? [];
-  // Caller-supplied IOCs replace the report's list, so adjudication exclusions from the
-  // report are not coverage this run chose to skip (same gating as `truncated` below).
+  // Caller-supplied IOCs replace the report's list, so the report's ineligible-IOC exclusions
+  // are not coverage this run chose to skip (same gating as `truncated` below).
   const excludedIocs = callerIocs === undefined ? reportContext?.excluded_iocs : undefined;
   // Clamp after merge: request schema bounds caller `text`, but report-loaded
   // `content.body_text` has no such bound and must not exceed the Tier 2 contract.
@@ -673,11 +742,14 @@ const huntCoordinatorCore = async (
       esClient,
       spaceId,
       indexPatterns,
+      policySkippedPatterns,
+      crossProjectSearch,
       report: scopeReport,
       logger,
     });
   } catch (err) {
     logger.warn(`hunt_coordinator: scope resolution failed — ${(err as Error).message}`);
+    narrativeContext.scopeResolutionFailed = true;
     // Return a degraded result rather than hard-failing.
     const emptyTier1: HuntCoordinatorTier1 = {
       tier: 1,
@@ -721,10 +793,8 @@ const huntCoordinatorCore = async (
   // visible to this hunt, so there is nothing to search and the caller must not write
   // hunt evidence.
   if (scope.status === 'blocked') {
-    const { message, nextStep } = blockedScopeGuidance({
-      resolution: scope.resolution,
-      indexPatterns,
-    });
+    const { message, nextStep } = blockedScopeGuidance(scope, indexPatterns);
+    narrativeContext.blockedByPolicyOnly = isBlockedByPolicyOnly(scope);
     return {
       status: 'blocked',
       report_id: reportId,
@@ -758,6 +828,16 @@ const huntCoordinatorCore = async (
     };
   }
 
+  // Names the scope dropped from the search: the run never looked there, so it is not a clean
+  // search, and the same data view reproduces it. One final gap carries them.
+  const scopeGaps = unsearchedGaps(scope, indexPatterns);
+  // No `message` below names the dropped index on its own. The hunt child quotes `message` as
+  // the gap that retired the report, so the scope gap goes on it, as a sentence of its own.
+  const withScopeGap = (message: string): string => {
+    if (scopeGaps.length === 0) return message;
+    return `${/[.!?]$/.test(message) ? message : `${message}.`} ${scopeGaps[0].detail}`;
+  };
+
   const tier1Raw = await huntForThreat(esClient, {
     scope: {
       search_patterns: scope.index_patterns,
@@ -779,6 +859,7 @@ const huntCoordinatorCore = async (
   // applies to every return below, whether or not Tier 2 ran.
   const runGaps = (readReportText: boolean) => [
     ...inputGaps(readReportText),
+    ...scopeGaps,
     ...(tier1Raw.incomplete ?? []),
   ];
 
@@ -792,17 +873,35 @@ const huntCoordinatorCore = async (
   // The model is a fallback inside it and spends tokens, so a run that Tier 2 will not
   // reach gets the deterministic targets only; they still describe the run.
   // The one place a hunt workload is mapped to a tier (see `HuntModels` for the reasoning).
-  // Both Tier 2 jobs run on Frontier, so Tier 2 is unreachable without it.
-  const tier2Models: HuntBehaviorModels | undefined = models.frontier
-    ? { extraction: models.frontier, esql: models.frontier }
-    : undefined;
+  // A saved Cyber domain model replaces the tier for extraction, dataset matching, and
+  // recommendations. ES|QL generation keeps Frontier when that model requires a prompt template.
+  // `unavailable_model_tiers` follows this selection: a tier is listed only when one of its
+  // consumers was left without a model.
+  const extractionModel = selectHuntCallModel({
+    tierModel: models.frontier,
+    cyberModel: models.cyber,
+  });
+  const esqlModel = selectHuntCallModel({
+    tierModel: models.frontier,
+    cyberModel: models.cyber,
+    messagesOnly: true,
+  });
+  const tier2Models: HuntBehaviorModels | undefined =
+    extractionModel && esqlModel ? { extraction: extractionModel, esql: esqlModel } : undefined;
   const tier2Reachable = gatedSkipReason === null && tier2Models !== undefined && Boolean(text);
+  // Dataset matching: a selection task from a list, so the efficient tier unless a
+  // cyber-domain model is saved. Resolved once so the empty-target guard below keys
+  // on the model the call actually used.
+  const datasetMatchModel = tier2Reachable
+    ? selectHuntCallModel({ tierModel: models.efficient, cyberModel: models.cyber })
+    : undefined;
   const targets = await resolveTier2Targets({
     scope,
     tier1: tier1Raw,
     report: scopeReport,
-    // Dataset matching: a selection task from a list, so the efficient tier.
-    model: tier2Reachable ? models.efficient : undefined,
+    model: datasetMatchModel,
+    messagesFallback: models.efficient,
+    crossProjectSearch,
     logger,
   });
 
@@ -818,6 +917,7 @@ const huntCoordinatorCore = async (
     message,
     nextStep,
     skipDetail,
+    surfaceSkipDetail = false,
     // True only where Tier 2 was handed the report text before this run gave up on it.
     readReportText = false,
   }: {
@@ -825,22 +925,25 @@ const huntCoordinatorCore = async (
     message: string;
     nextStep: string;
     skipDetail?: string;
+    /** Carries `skipDetail` onto the result so the narrative can tell why `no_inference` happened. */
+    surfaceSkipDetail?: boolean;
     readReportText?: boolean;
   }): HuntCoordinatorCoreResult => {
     // Tier 2 never ran on any of these paths, so nothing it could have executed
     // counts towards coverage.
     const skipGaps = coordinatorGaps({
-      tier1Status: tier1Raw.status,
+      tier1: tier1Raw,
       tier2Executed: false,
       skipReason: reason,
       skipDetail,
     });
-    const completeness = huntCompletenessOf([...runGaps(readReportText), ...skipGaps]);
+    const runAndSkipGaps = [...runGaps(readReportText), ...skipGaps];
+    const completeness = huntCompletenessOf(runAndSkipGaps);
     // The coordinator's own gaps, not a copy of `tier1.incomplete` (which the caller
     // already has): on this path it's the only place `nothing_searched` and a
     // requested-but-unavailable Tier 2 reach the wire at all, since `next_step` here
     // is a fixed string rather than one assembled from the gaps.
-    const coordinatorOwnGaps = [...inputGaps(readReportText), ...skipGaps];
+    const coordinatorOwnGaps = [...inputGaps(readReportText), ...scopeGaps, ...skipGaps];
     return {
       status: 'tier1_only',
       report_id: reportId,
@@ -849,14 +952,19 @@ const huntCoordinatorCore = async (
       tier2_targets: targets.tier2_targets,
       tier2_target_sources: targets.tier2_target_sources,
       report_intent_targets: targets.report_intent_targets,
+      ...(scope.actionable_indices_note
+        ? { actionable_indices_note: scope.actionable_indices_note }
+        : {}),
       actionable_indices: scope.actionable_indices,
       tier1,
       tier2_skipped_reason: reason,
-      message,
+      ...(surfaceSkipDetail && skipDetail ? { tier2_skip_detail: skipDetail } : {}),
+      message: withScopeGap(message),
       next_step: nextStep,
       has_confirmed_hit: tier1Raw.has_confirmed_hit,
       completeness,
       completed_successfully: completedSuccessfully(completeness),
+      retryable_reasons: retryableReasonsOf(runAndSkipGaps),
       ...(coordinatorOwnGaps.length > 0 ? { incomplete: coordinatorOwnGaps } : {}),
       ...(excludedIocs ? { excluded_report_iocs: { count: excludedIocs.count } } : {}),
     };
@@ -865,11 +973,15 @@ const huntCoordinatorCore = async (
   if (gatedSkipReason) {
     return tier1Only({
       reason: gatedSkipReason,
-      message: `Tier 1: ${tier1Raw.status}. Tier 2 skipped (${gatedSkipReason}).`,
+      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (${gatedSkipReason}).`,
       nextStep:
-        tier1Raw.status === 'environment_hits_found'
-          ? 'Tier 1 matched. Re-run with tier2_when: "always" for behavioral rule proposals.'
-          : 'No environment matches. Consider widening time_range.',
+        gatedSkipReason === 'no_searchable_input'
+          ? 'IOC Hunt searched no indicator, and this run has no report text, vendor, or product for Behavior Hunt. Provide report text (or vendor/product) and re-run.'
+          : tier1Raw.status === 'environment_hits_found'
+            ? 'IOC Hunt matched. Re-run with tier2_when: "always" for behavioral rule proposals.'
+            : tier1SearchedEnvironment(tier1Raw)
+              ? 'No environment matches. Consider widening time_range.'
+              : 'IOC Hunt searched no indicator, so widening time_range will not change the result. Re-run with tier2_when: "always" to hunt the report\'s behaviors.',
     });
   }
 
@@ -877,20 +989,21 @@ const huntCoordinatorCore = async (
     const missingTiers = describeModelTiers(unavailableModelTiers(models, TIER2_MODEL_TIERS));
     return tier1Only({
       reason: 'no_inference',
-      message: `Tier 1: ${tier1Raw.status}. Tier 2 skipped (no model available for the ${missingTiers}).`,
-      nextStep: `Tier 2 needs a model for the ${missingTiers}. Create a GenAI connector if there is none, then pick it for the tier in Stack Management → Feature Settings.`,
+      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no model available for the ${missingTiers}).`,
+      nextStep: `Behavior Hunt needs a model for the ${missingTiers}. Create a GenAI connector if there is none, then pick it for the tier in Stack Management → Feature Settings.`,
     });
   }
 
   if (!text) {
     // There is no text on this path, so there is no dropped text either.
     const skipGaps = coordinatorGaps({
-      tier1Status: tier1Raw.status,
+      tier1: tier1Raw,
       tier2Executed: false,
       skipReason: 'no_report_text',
     });
-    const completeness = huntCompletenessOf([...runGaps(false), ...skipGaps]);
-    const coordinatorOwnGaps = [...inputGaps(false), ...skipGaps];
+    const noTextGaps = [...runGaps(false), ...skipGaps];
+    const completeness = huntCompletenessOf(noTextGaps);
+    const coordinatorOwnGaps = [...inputGaps(false), ...scopeGaps, ...skipGaps];
     return {
       status: 'tier2_only_skipped',
       report_id: reportId,
@@ -899,15 +1012,21 @@ const huntCoordinatorCore = async (
       tier2_targets: targets.tier2_targets,
       tier2_target_sources: targets.tier2_target_sources,
       report_intent_targets: targets.report_intent_targets,
+      ...(scope.actionable_indices_note
+        ? { actionable_indices_note: scope.actionable_indices_note }
+        : {}),
       actionable_indices: scope.actionable_indices,
       tier1,
       tier2_skipped_reason: 'no_report_text',
-      message: `Tier 1: ${tier1Raw.status}. Tier 2 skipped (no report text).`,
+      message: withScopeGap(
+        `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no report text).`
+      ),
       next_step:
-        'Tier 2 needs report text. Pass `text` explicitly or use a `report_id` whose `content.body_text` has been ingested.',
+        'Behavior Hunt needs report text. Pass `text` explicitly or use a `report_id` whose `content.body_text` has been ingested.',
       has_confirmed_hit: tier1Raw.has_confirmed_hit,
       completeness,
       completed_successfully: completedSuccessfully(completeness),
+      retryable_reasons: retryableReasonsOf(noTextGaps),
       ...(coordinatorOwnGaps.length > 0 ? { incomplete: coordinatorOwnGaps } : {}),
       ...(excludedIocs ? { excluded_report_iocs: { count: excludedIocs.count } } : {}),
     };
@@ -918,26 +1037,42 @@ const huntCoordinatorCore = async (
   // because a query with no allowed index could only be refused at the source gate.
   //
   // That only holds when every signal was consulted. Choosing a dataset by model is the last
-  // one, and without a model for the Efficient tier it never ran, so "no targets" says nothing
-  // about this report and a run with the model restored may find some. That is a Tier 2 that
-  // was requested but could not run, which stays retryable, and not a report to retire.
+  // one, and without a model for that call it never ran, so "no targets" says nothing
+  // about this report and a run with the model restored may find some. The call uses the
+  // Efficient tier unless a Cyber domain model is saved. Either one counts: a saved Cyber
+  // model that found nothing is `no_tier2_targets`, not a missing Efficient tier. A call
+  // that never ran stays retryable, and is not a report to retire.
+  //
+  // The same holds for a call that ran and failed: no answer is not an empty answer, so it stays
+  // retryable too. Only a call that answered and found nothing retires the report.
   if (targets.tier2_targets.length === 0) {
+    if (targets.dataset_match?.status === 'failed') {
+      const failure = targets.dataset_match.message ?? 'the model call failed';
+      return tier1Only({
+        reason: 'no_inference',
+        message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (the dataset-match model call failed: ${failure}).`,
+        nextStep:
+          'Behavior Hunt could not choose where to hunt because the dataset-match model call failed. Check the connector for the model that tier uses; the next sweep retries.',
+        skipDetail: failure,
+        surfaceSkipDetail: true,
+      });
+    }
     if (
-      !models.efficient &&
+      !datasetMatchModel &&
       needsModelDatasetMatch({ scope, tier1: tier1Raw, report: scopeReport })
     ) {
       const missingTier = describeModelTiers(['efficient']);
       return tier1Only({
         reason: 'no_inference',
-        message: `Tier 1: ${tier1Raw.status}. Tier 2 skipped (no model available for the ${missingTier} to choose where to hunt).`,
-        nextStep: `Tier 2 could not choose where to hunt because the ${missingTier} has no model. Create a GenAI connector if there is none, then pick it for the tier in Stack Management → Feature Settings.`,
+        message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no model available for the ${missingTier} to choose where to hunt).`,
+        nextStep: `Behavior Hunt could not choose where to hunt because the ${missingTier} has no model. Create a GenAI connector if there is none, then pick it for the tier in Stack Management → Feature Settings.`,
       });
     }
     return tier1Only({
       reason: 'no_tier2_targets',
-      message: `Tier 1: ${tier1Raw.status}. Tier 2 skipped (no_tier2_targets).`,
+      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no_tier2_targets).`,
       nextStep:
-        "The report matched no dataset, Tier 1 hit no index, and no index in the default data view carries process telemetry, so Tier 2 had no safe target. Install an integration for the report's vendor to hunt its behaviors.",
+        "The report matched no dataset, IOC Hunt hit no index, and no index in the default data view carries process telemetry, so Behavior Hunt had no safe target. Install an integration for the report's vendor to hunt its behaviors.",
     });
   }
 
@@ -955,9 +1090,16 @@ const huntCoordinatorCore = async (
       sampleEvents,
     });
   }
-  let tier2Raw: HuntBehaviorResult;
+  // The ledger continues the scheduled sweep over the report's own text. A manual run replays the
+  // whole report (candidate selection lifts the hunt-once gate for it), and caller-supplied text is
+  // a different search, so neither skips what an earlier run searched or carries its pending ids.
+  const continuation =
+    trigger === 'scheduled' && callerText === undefined && reportContext
+      ? reportContext
+      : undefined;
+  let tier2Run: HuntBehaviorRun;
   try {
-    tier2Raw = await huntBehavior(
+    tier2Run = await huntBehavior(
       tier2Models,
       logger,
       {
@@ -974,7 +1116,21 @@ const huntCoordinatorCore = async (
         row_limit: scope.row_limit,
         // Every reader downstream (the allowlist, the schema probe, the publish/execute
         // gates, the hit bar) treats this as the set Tier 2 may read.
-        allowed_indices: targets.tier2_targets,
+        allowed_indices: tier2AllowedIndices({
+          targets: targets.tier2_targets,
+          universe: scope.index_patterns,
+          crossProjectSearch,
+        }),
+        cross_project_search: crossProjectSearch,
+        ...(crossProjectSearch
+          ? { excluded_indices: unqualifiedExclusions(scope.index_patterns) }
+          : {}),
+        ...(continuation
+          ? {
+              already_searched_technique_ids: continuation.already_searched_technique_ids,
+              pending_technique_ids: continuation.pending_technique_ids,
+            }
+          : {}),
       },
       esClient,
       mitreDataClient
@@ -983,14 +1139,42 @@ const huntCoordinatorCore = async (
     logger.warn(`hunt_coordinator: tier2 huntBehavior failed — ${(err as Error).message}`);
     return tier1Only({
       reason: 'tier2_failed',
-      message: `Tier 1: ${tier1Raw.status}. Tier 2 failed: ${(err as Error).message}`,
-      nextStep: 'Tier 2 LLM call failed. Check connector configuration and retry.',
+      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt failed: ${(err as Error).message}`,
+      nextStep: 'Behavior Hunt LLM call failed. Check connector configuration and retry.',
       skipDetail: (err as Error).message,
       // Tier 2 had the text and failed on it, so the prefix it read is what it failed on.
       readReportText: true,
     });
   }
 
+  // The rows held for the match check stay in memory: nothing below may store them.
+  const { unlinkedMatchRows, ...tier2Found } = tier2Run;
+  let tier2Raw: HuntBehaviorResult = tier2Found;
+
+  // An untied match is a gap only for a technique the run did not corroborate.
+  const withoutCorroboratedMatchGaps = (tier2Raw.incomplete ?? []).filter(
+    ({ reason, technique_id: techniqueId }) =>
+      !(
+        isUnlinkedMatch(reason) &&
+        techniqueId &&
+        isCorroborated({ tier1, tier2: { ...tier2Raw, tier: 2 } }, techniqueId)
+      )
+  );
+  if (withoutCorroboratedMatchGaps.length !== (tier2Raw.incomplete ?? []).length) {
+    tier2Raw = { ...tier2Raw, incomplete: withoutCorroboratedMatchGaps };
+  }
+  // A run with no report has no finding to carry the outcome.
+  if (validateMatches && reportId !== undefined) {
+    const validationModel = singleAttemptModel(tier2Models.esql);
+    tier2Raw = await withMatchValidation({
+      tier1,
+      tier2: tier2Raw,
+      unlinkedMatchRows,
+      reportText: text,
+      validate: (input, signal) => validateHuntMatch({ model: validationModel, input, signal }),
+      logger,
+    });
+  }
   const tier2: HuntCoordinatorTier2 = { ...tier2Raw, tier: 2 };
   const hasConfirmedHit = tier1Raw.has_confirmed_hit || tier2Raw.has_hit;
   const tier2Gaps = tier2Raw.incomplete ?? [];
@@ -1001,11 +1185,11 @@ const huntCoordinatorCore = async (
   // An absent `execution` is a behavior that never reached execute, which queried
   // exactly as much as one that executed and returned nothing: nothing.
   const tier2Executed = tier2Raw.behaviors.some(({ execution }) => execution?.executed === true);
-  const ownGaps = coordinatorGaps({ tier1Status: tier1Raw.status, tier2Executed });
+  const ownGaps = coordinatorGaps({ tier1: tier1Raw, tier2Executed });
   const gaps = [...runGaps(true), ...tier2Gaps, ...ownGaps];
   // The coordinator's own gaps, not a copy of `tier1.incomplete` / `tier2.incomplete`
   // (the caller already has both of those).
-  const coordinatorOwnGaps = [...inputGaps(true), ...ownGaps];
+  const coordinatorOwnGaps = [...inputGaps(true), ...scopeGaps, ...ownGaps];
   // Both tiers ran, so `completed_successfully` is no longer a hardcoded `true`: it
   // follows the gaps each tier reported. A deterministic gap still retires the report,
   // because re-running reproduces it exactly and would re-spend the generation budget
@@ -1013,18 +1197,50 @@ const huntCoordinatorCore = async (
   // writing hunt evidence can tell a searched-and-clean environment from one this run
   // never reached.
   //
-  // When Tier 1 had nothing to search and no Tier 2 query grounded either, the report
-  // has shown it carries nothing a query can be anchored to: no IOC, no technique, and
-  // prose the grounding gate refused on every behavior. That gap is deterministic for
-  // this report, since the same text yields the same refusal every sweep, and leaving it
-  // retryable turned every IOC-less KEV entry into a Tier 2 call per sweep that never
-  // retired (seen live). If even one behavior grounded and executed, the text does hold
-  // usable literals and the remaining ungrounded ones keep their retry.
-  const nothingGroundable = tier1Raw.status === 'no_searchable_terms' && !tier2Executed;
-  const completeness = huntCompletenessOf(
-    gaps,
-    nothingGroundable ? { treatAsFinal: FINAL_WHEN_NOTHING_SEARCHABLE } : {}
+  // When Tier 1 mapped nothing (`no_searchable_terms`), the report handed Tier 2 no
+  // indicators, and no Tier 2 query grounded either, short-prose KEV bodies fail the
+  // grounding gate the same way every sweep. Leaving that retryable turned every
+  // IOC-less KEV entry into a Tier 2 call per sweep that never retired (seen live).
+  // Unsearchable indicators still count: `assertEsqlGroundedInReport` accepts them as
+  // literals even when Tier 1 could not search them, so require `iocs.length === 0`.
+  // Techniques-only stays outside this cut (`no_environment_hits`, not
+  // `no_searchable_terms`), and if even one behavior grounded and executed the remaining
+  // ungrounded ones keep their retry.
+  const nothingGroundable =
+    tier1Raw.status === 'no_searchable_terms' && iocs.length === 0 && !tier2Executed;
+  // Extraction did not run only when the managed ATT&CK catalog was missing or disabled, which leaves
+  // one report-level gap (no technique_id); per-technique catalog gaps mean it ran. Then the recorded
+  // pending list is neither consumed nor replaced.
+  const extractionRan = !tier2Gaps.some(
+    ({ reason, technique_id: techniqueId }) =>
+      !techniqueId && (reason === 'catalog_unavailable' || reason === 'catalog_disabled')
   );
+  // A technique an earlier run left pending gets exactly one more run. When this run's extraction
+  // did not return it, nothing can search it (only extracted techniques are searched), so it is
+  // given up on: its gap is still reported, but it no longer keeps the report eligible, and it is
+  // not carried forward again. Without this bound the gap is re-emitted every sweep until the
+  // publish-date window closes, re-running Tier 1 and an extraction call each time.
+  // A technique the extraction did return counts as named even if it did not survive validation:
+  // its own gap (a refused quote, a failed query) keeps its retry. Only the `generation_budget`
+  // gap that `pendingGaps` adds for a technique nothing named is the one given up on.
+  const namedTechniqueIds = new Set([
+    ...tier2Raw.behaviors.map(({ technique_id: techniqueId }) => techniqueId),
+    ...tier2Gaps
+      .filter(({ reason }) => reason !== 'generation_budget')
+      .map(({ technique_id: techniqueId }) => techniqueId),
+  ]);
+  const droppedTechniqueIds = new Set(
+    extractionRan
+      ? (continuation?.pending_technique_ids ?? []).filter(
+          (techniqueId) => !namedTechniqueIds.has(techniqueId)
+        )
+      : []
+  );
+  const completenessContext = {
+    ...(nothingGroundable ? { treatAsFinal: FINAL_WHEN_NOTHING_SEARCHABLE } : {}),
+    finalTechniqueIds: droppedTechniqueIds,
+  };
+  const completeness = huntCompletenessOf(gaps, completenessContext);
 
   const coreResult: HuntCoordinatorCoreResult = {
     status: 'tier1_and_tier2',
@@ -1034,27 +1250,48 @@ const huntCoordinatorCore = async (
     tier2_targets: targets.tier2_targets,
     tier2_target_sources: targets.tier2_target_sources,
     report_intent_targets: targets.report_intent_targets,
+    ...(scope.actionable_indices_note
+      ? { actionable_indices_note: scope.actionable_indices_note }
+      : {}),
     actionable_indices: scope.actionable_indices,
     tier1,
     tier2,
-    message:
-      `Tier 1: ${tier1Raw.status}. Tier 2: ${tier2Raw.status} ` +
-      `(${tier2Raw.behaviors.length} proposed` +
-      `${gaps.length > 0 ? `, ${gaps.length} coverage gap(s)` : ''}).`,
+    message: withScopeGap(
+      `IOC Hunt: ${tier1Raw.status}. Behavior Hunt: ${tier2Raw.status} ` +
+        `(${tier2Raw.behaviors.length} proposed` +
+        `${gaps.length > 0 ? `, ${gaps.length} coverage gap(s)` : ''}).`
+    ),
     next_step:
       tier2Raw.status === 'behaviors_proposed'
         ? gaps.length > 0
-          ? `Behaviors proposed, but ${gaps.length} part(s) of this hunt did not run: ` +
+          ? `Behaviors proposed, but ${describeGapCounts(gaps)}: ` +
             `${gaps.map(({ detail }) => detail).join(' ')}`
           : hasConfirmedHit
-          ? 'Behaviors proposed; at least one tier confirmed an environment hit.'
-          : 'Behaviors proposed for Investigation staging.'
+            ? 'Behaviors proposed; at least one tier confirmed an environment hit.'
+            : 'Behaviors proposed for Investigation staging.'
         : 'No behavioral candidates survived catalog validation.',
     has_confirmed_hit: hasConfirmedHit,
     completeness,
     completed_successfully: completedSuccessfully(completeness),
+    retryable_reasons: retryableReasonsOf(gaps, completenessContext),
     ...(coordinatorOwnGaps.length > 0 ? { incomplete: coordinatorOwnGaps } : {}),
     ...(excludedIocs ? { excluded_report_iocs: { count: excludedIocs.count } } : {}),
+    searched_technique_ids: getSearchedTechniqueIds(tier2Raw),
+    // Left out when extraction did not run: an absent list keeps what the report recorded, while
+    // an empty one would erase the techniques an earlier run still owes.
+    ...(extractionRan
+      ? {
+          pending_technique_ids: getPendingTechniqueIds(
+            tier2Raw,
+            nothingGroundable ? { treatAsFinal: FINAL_WHEN_NOTHING_SEARCHABLE } : {}
+          ).filter((techniqueId) => !droppedTechniqueIds.has(techniqueId)),
+        }
+      : {}),
+    replayed_whole_report:
+      trigger === 'manual' &&
+      callerText === undefined &&
+      callerIocs === undefined &&
+      callerTechniques === undefined,
   };
 
   if (!hasConfirmedHit) {
@@ -1078,8 +1315,11 @@ const huntCoordinatorCore = async (
     .join('\n');
 
   const recommendations = await generateRecommendations({
-    // A few short grounded lines with a template floor, so the efficient tier.
-    model: models.efficient,
+    // A few short grounded lines with a deterministic floor, so the efficient tier
+    // unless a cyber-domain model is saved. The efficient model takes the call when
+    // the gateway rejects the cyber model's template.
+    model: selectHuntCallModel({ tierModel: models.efficient, cyberModel: models.cyber }),
+    messagesFallback: models.efficient,
     logger,
     result: coreResult,
     context: recommendationContext,
@@ -1106,7 +1346,7 @@ export const huntCoordinator = async (
     unavailable.length > 0 ? { ...coreResult, unavailable_model_tiers: unavailable } : coreResult;
   return {
     ...core,
-    headline: buildHuntHeadline(core),
+    headline: buildHuntHeadline(core, narrativeContext),
     narrative: buildHuntNarrative(core, narrativeContext),
   };
 };

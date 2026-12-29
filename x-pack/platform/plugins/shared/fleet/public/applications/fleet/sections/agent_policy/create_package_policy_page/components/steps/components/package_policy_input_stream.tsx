@@ -58,7 +58,6 @@ import type { PackagePolicyConfigValidationResults } from '../../../services';
 import { isAdvancedVar, validationHasErrors } from '../../../services';
 import { PackagePolicyEditorDatastreamPipelines } from '../../datastream_pipelines';
 import { PackagePolicyEditorDatastreamMappings } from '../../datastream_mappings';
-import { useAgentless } from '../../../single_page_layout/hooks/setup_technology';
 
 import { useIndexTemplateExists } from '../../datastream_hooks';
 
@@ -90,8 +89,19 @@ interface Props {
   showConditionField?: boolean;
   hasStreamToggle?: boolean;
   varGroupSelections?: Record<string, string>;
+  /**
+   * Whether this policy uses the agentless deployment mode. This is the
+   * policy's own mode (from the setup-technology step), not "agentless is
+   * available in this deployment" — the two differ on Cloud with agentless
+   * enabled for an agent-based policy, and the var_group defaults must
+   * follow the policy, exactly like validation derives its mode from
+   * `packagePolicy.supports_agentless`.
+   */
+  isAgentless?: boolean;
   /** Parent input's `policy_template`; required for correct composable multi-template matching. */
   inputPolicyTemplate?: string;
+  /** Disables the stream on/off switch (a launched stack is being created). */
+  isToggleLocked?: boolean;
 }
 
 export const PackagePolicyInputStreamConfig = memo<Props>(
@@ -107,10 +117,11 @@ export const PackagePolicyInputStreamConfig = memo<Props>(
     showConditionField = false,
     hasStreamToggle = true,
     varGroupSelections = {},
+    isAgentless = false,
     inputPolicyTemplate,
+    isToggleLocked = false,
   }) => {
     const { docLinks } = useStartServices();
-    const { isAgentlessEnabled } = useAgentless();
     const formContext = useCreatePackagePolicyFormContext();
     const pkgVarGroups = packageInfo.var_groups;
     const streamVarGroups = packageInputStream.var_groups;
@@ -193,8 +204,16 @@ export const PackagePolicyInputStreamConfig = memo<Props>(
     } = useVarGroupSelections({
       varGroups: hasStreamLevelVarGroups ? streamVarGroups : undefined,
       savedSelections: packagePolicyInputStream.var_group_selections,
-      isAgentlessEnabled,
+      isAgentlessEnabled: isAgentless,
       onSelectionsChange: updatePackagePolicyInputStream,
+      // Clear the populated vars of deselected options on a stream-level
+      // selection change, so stale values don't leak into the agent template
+      streamVars: packagePolicyInputStream.vars,
+      // On the edit page, infer the selection from this stream's own vars so
+      // the form agrees with validation (which infers from the same vars);
+      // without this the form always defaulted to the first visible option.
+      varsForInference: packagePolicyInputStream.vars,
+      isEditPage,
     });
 
     // Use stream-level selections, or fall back to package-level prop
@@ -336,7 +355,7 @@ export const PackagePolicyInputStreamConfig = memo<Props>(
                             <EuiSwitch
                               data-test-subj="streamOptions.switch"
                               label={packageInputStream.title}
-                              disabled={packagePolicyInputStream.keep_enabled}
+                              disabled={packagePolicyInputStream.keep_enabled || isToggleLocked}
                               checked={packagePolicyInputStream.enabled}
                               onChange={(e) => {
                                 const enabled = e.target.checked;
@@ -436,7 +455,7 @@ export const PackagePolicyInputStreamConfig = memo<Props>(
                       varGroup={varGroup}
                       selectedOptionName={streamVarGroupSelections[varGroup.name]}
                       onSelectionChange={handleStreamVarGroupSelectionChange}
-                      isAgentlessEnabled={isAgentlessEnabled}
+                      isAgentlessEnabled={isAgentless}
                     />
                   </EuiFlexItem>
                 ))}

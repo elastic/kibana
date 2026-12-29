@@ -182,10 +182,6 @@ describe('Upgrade Agentless Deployments', () => {
       mockAgentPolicyService.fetchAllAgentPolicies = getMockAgentPolicyFetchAllAgentPolicies([
         mockAgentPolicy,
       ]);
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enabledUpgradeAgentlessDeploymentsTask: true } as any);
-
       mockedGetAgentsByKuery.mockResolvedValue({
         agents,
       });
@@ -301,16 +297,6 @@ describe('Upgrade Agentless Deployments', () => {
       await runTask();
 
       expect(abortController.signal.throwIfAborted).toHaveBeenCalled();
-    });
-
-    it('should not call upgrade agentless api to upgrade when agent policy is not found', async () => {
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enabledUpgradeAgentlessDeploymentsTask: false } as any);
-
-      await runTask();
-
-      expect(agentlessAgentService.upgradeAgentlessDeployment).not.toHaveBeenCalled();
     });
 
     it('should use the version-aware kuery when fetching agents', async () => {

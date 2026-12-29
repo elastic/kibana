@@ -34,6 +34,8 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/index-management-shared-types'
   - '@kbn/licensing-types'
+  - '@kbn/geo-precision'
+  - '@kbn/std'
 tags:
   - shared-common
   - package

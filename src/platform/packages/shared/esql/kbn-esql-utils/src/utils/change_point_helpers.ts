@@ -15,6 +15,7 @@ import type {
   ESQLCommandOption,
 } from '@elastic/esql/types';
 import { escapeStringValue } from './append_to_query/utils';
+import { replaceColumnNamesIfRenamed } from './query_parsing_helpers';
 import { sanitazeESQLInput } from './sanitaze_input';
 
 /**
@@ -34,7 +35,8 @@ export const hasChangePointCommand = (esql?: string): boolean => {
 
 /**
  * Output column names for the CHANGE_POINT command (type and pvalue).
- * Defaults are 'type' and 'pvalue' unless the query uses AS type_name, pvalue_name.
+ * Defaults are 'type' and 'pvalue' unless the query uses AS type_name, pvalue_name, and
+ * later RENAME commands are followed left to right, as Elasticsearch applies them.
  * These are needed to find annotation columns in the returned datatable.
  * @param esql - The ES|QL query string
  * @returns Object with typeColumn and pvalueColumn names, or undefined if no CHANGE_POINT command
@@ -45,14 +47,16 @@ export const getChangePointOutputColumnNames = (
   if (!esql) return undefined;
   try {
     const { root } = Parser.parse(esql);
-    const cp = root.commands.find((c) => c.name === CommandNames.CHANGE_POINT) as
-      | ESQLAstChangePointCommand
-      | undefined;
-    if (!cp) return undefined;
-    return {
-      typeColumn: cp.target?.type?.parts?.join('.') ?? 'type',
-      pvalueColumn: cp.target?.pvalue?.parts?.join('.') ?? 'pvalue',
-    };
+    const cpIndex = root.commands.findIndex((c) => c.name === CommandNames.CHANGE_POINT);
+    if (cpIndex < 0) return undefined;
+    const cp = root.commands[cpIndex] as ESQLAstChangePointCommand;
+    // Only renames after CHANGE_POINT can affect its output columns.
+    const [typeColumn, pvalueColumn] = replaceColumnNamesIfRenamed(
+      { ...root, commands: root.commands.slice(cpIndex + 1) },
+      [cp.target?.type?.parts?.join('.') ?? 'type', cp.target?.pvalue?.parts?.join('.') ?? 'pvalue']
+    );
+
+    return { typeColumn, pvalueColumn };
   } catch {
     return undefined;
   }
@@ -100,6 +104,37 @@ export const getChangePointByColumns = (esql?: string): string[] | undefined => 
     return cols.length ? cols : undefined;
   } catch {
     return undefined;
+  }
+};
+
+/**
+ * Default change point table columns: the split (BY) columns, then type, the caller's Summary
+ * column, and pvalue, using the final names after later RENAME commands.
+ * @param esql - The ES|QL query string
+ * @param summaryColumn - The Summary column id, inserted between type and pvalue
+ */
+export const getChangePointTableColumns = (esql: string, summaryColumn: string): string[] => {
+  const fallback = ['type', summaryColumn, 'pvalue'];
+  try {
+    const { root } = Parser.parse(esql);
+    const cpIndex = root.commands.findIndex((c) => c.name === CommandNames.CHANGE_POINT);
+    if (cpIndex < 0) return fallback;
+    const cp = root.commands[cpIndex] as ESQLAstChangePointCommand;
+    const byOption = cp.args.find((arg) => isOptionNode(arg) && arg.name === 'by') as
+      | ESQLCommandOption
+      | undefined;
+    const byColumns = byOption?.args.filter(isColumn).map((c) => c.parts.join('.')) ?? [];
+    const [typeColumn, pvalueColumn, ...renamedByColumns] = replaceColumnNamesIfRenamed(
+      { ...root, commands: root.commands.slice(cpIndex + 1) },
+      [
+        cp.target?.type?.parts?.join('.') ?? 'type',
+        cp.target?.pvalue?.parts?.join('.') ?? 'pvalue',
+        ...byColumns,
+      ]
+    );
+    return [...new Set([...renamedByColumns, typeColumn, summaryColumn, pvalueColumn])];
+  } catch {
+    return fallback;
   }
 };
 
@@ -168,6 +203,40 @@ const normalizePrintedEsql = (printed: string): string =>
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .join(' ');
+
+/**
+ * Narrows a CHANGE_POINT query to one series by inserting a WHERE after the command before
+ * CHANGE_POINT. Comments and spacing between that command and CHANGE_POINT stay in place.
+ * Returns the original query when there are no entity columns. Returns undefined for invalid
+ * queries, queries without a top-level CHANGE_POINT, and FORK queries.
+ */
+export const narrowChangePointEsqlToEntity = (
+  esql: string,
+  row: Readonly<Record<string, unknown>>,
+  entityColumnIds: readonly string[]
+): string | undefined => {
+  if (!esql) return undefined;
+  try {
+    const { root } = Parser.parse(esql);
+    if (root.commands.some((command) => command.name === 'fork')) return undefined;
+
+    const changePointIndex = root.commands.findIndex(
+      (command) => command.name === CommandNames.CHANGE_POINT
+    );
+    const previousCommand = root.commands[changePointIndex - 1];
+    if (changePointIndex < 1 || !previousCommand?.location) return undefined;
+    if (!entityColumnIds.length) return esql;
+
+    const predicates = entityColumnIds.map((columnId) =>
+      formatEsqlEntityPredicate(columnId, row[columnId])
+    );
+    // location.max is the command's last character, so the pipe and any comment stay with CHANGE_POINT.
+    const insertAt = previousCommand.location.max + 1;
+    return `${esql.slice(0, insertAt)} | WHERE ${predicates.join(' AND ')}${esql.slice(insertAt)}`;
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Builds the ES|QL used as the Lens line-chart dataset: pipeline before CHANGE_POINT (trailing SORT

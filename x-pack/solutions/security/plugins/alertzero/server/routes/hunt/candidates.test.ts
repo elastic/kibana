@@ -51,15 +51,19 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
     logger,
     getSpaceId: () => spaceId,
     getHuntServices: () =>
-      ({ getProposalsService: () => ({ list }) } as unknown as ReturnType<
+      ({ getProposalsService: () => ({ list }) }) as unknown as ReturnType<
         RouteDependencies['getHuntServices']
-      >),
+      >,
   } as unknown as RouteDependencies);
 
   const asCurrentUser = { search: jest.fn() };
   const asInternalUser = { search: jest.fn() };
   const context = {
-    alertzero: Promise.resolve({ subscription: 'available', hasRequiredDependencies: true }),
+    alertzero: Promise.resolve({
+      subscription: 'available',
+      hasRequiredDependencies: true,
+      isSpaceSupported: true,
+    }),
     core: Promise.resolve({
       uiSettings: { client: { get: jest.fn().mockResolvedValue(true) } },
       elasticsearch: { client: { asCurrentUser, asInternalUser } },

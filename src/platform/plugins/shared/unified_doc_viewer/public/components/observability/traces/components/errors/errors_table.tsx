@@ -103,7 +103,7 @@ export const ErrorsTable = forwardRef<ScrollableSectionWrapperApi, Props>(
 
     return (
       <ScrollableSectionWrapper ref={ref} defaultState="open">
-        {({ onToggle, forceState }) => (
+        {() => (
           <ContentFrameworkSection
             data-test-subj="unifiedDocViewerErrorsAccordion"
             id="errorsSection"

@@ -6,96 +6,85 @@
  */
 
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
+import type { DataView } from '@kbn/data-views-plugin/common';
 import type { HistogramIndicator } from '@kbn/slo-schema';
-import { is, histogramIndicatorSchemaZod } from '@kbn/slo-schema';
-import { TransformGenerator, getElasticsearchQueryOrThrow, parseIndex } from '.';
-import {
-  SLI_DESTINATION_INDEX_NAME,
-  getSLOPipelineId,
-  getSLOTransformId,
-} from '../../../common/constants';
-import { getSLOTransformTemplate } from '../../assets/transform_templates/slo_transform_template';
+import { is, histogramIndicatorSchema } from '@kbn/slo-schema';
 import type { SLODefinition } from '../../domain/models';
 import { InvalidTransformError } from '../../errors';
 import { GetHistogramIndicatorAggregation } from '../aggregations';
-import { getFilterRange, getTimesliceTargetComparator } from './common';
+import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
+import type { RollupTransformContext } from './transform_generator';
+import {
+  buildCommonGroupBy,
+  buildCommonRuntimeMappings,
+  buildIsGoodSliceAgg,
+  buildRollupTransform,
+  getIndicatorDataView,
+} from './transform_generator';
 
-export class HistogramTransformGenerator extends TransformGenerator {
-  public async getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    if (!is(histogramIndicatorSchemaZod, slo.indicator)) {
-      throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
-    }
-
-    return getSLOTransformTemplate(
-      this.buildTransformId(slo),
-      this.buildDescription(slo),
-      await this.buildSource(slo, slo.indicator),
-      this.buildDestination(slo),
-      this.buildCommonGroupBy(slo, slo.indicator.params.timestampField),
-      await this.buildAggregations(slo, slo.indicator),
-      this.buildSettings(slo, slo.indicator.params.timestampField),
-      slo,
-      this.getProjectRouting(slo)
-    );
+export const generateHistogramTransform = async (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+): Promise<TransformPutTransformRequest> => {
+  if (!is(histogramIndicatorSchema, slo.indicator)) {
+    throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
   }
 
-  private buildTransformId(slo: SLODefinition): string {
-    return getSLOTransformId(slo.id, slo.revision);
-  }
+  const dataView = await getIndicatorDataView(
+    ctx.dataViewsService,
+    slo.indicator.params.dataViewId
+  );
 
-  private async buildSource(slo: SLODefinition, indicator: HistogramIndicator) {
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
+  return buildRollupTransform(slo, ctx, {
+    source: buildSource(slo, slo.indicator, dataView, ctx),
+    groupBy: buildCommonGroupBy(slo, slo.indicator.params.timestampField),
+    aggregations: buildAggregations(slo, slo.indicator, dataView),
+    syncFallbackField: slo.indicator.params.timestampField,
+  });
+};
 
-    return {
-      index: parseIndex(indicator.params.index),
-      runtime_mappings: this.buildCommonRuntimeMappings(dataView),
-      query: {
-        bool: {
-          filter: [
-            getFilterRange(slo, indicator.params.timestampField, this.isServerless),
-            getElasticsearchQueryOrThrow(indicator.params.filter, dataView),
-          ],
-        },
+const buildSource = (
+  slo: SLODefinition,
+  indicator: HistogramIndicator,
+  dataView: DataView | undefined,
+  ctx: RollupTransformContext
+) => {
+  return {
+    index: parseIndex(indicator.params.index),
+    runtime_mappings: buildCommonRuntimeMappings(dataView),
+    query: {
+      bool: {
+        filter: [
+          getFilterRange(slo, indicator.params.timestampField, ctx.isServerless),
+          getElasticsearchQueryOrThrow(indicator.params.filter, dataView),
+        ],
       },
-    };
-  }
+    },
+  };
+};
 
-  private buildDestination(slo: SLODefinition) {
-    return {
-      pipeline: getSLOPipelineId(slo.id, slo.revision),
-      index: SLI_DESTINATION_INDEX_NAME,
-    };
-  }
+const buildAggregations = (
+  slo: SLODefinition,
+  indicator: HistogramIndicator,
+  dataView: DataView | undefined
+) => {
+  const getHistogramIndicatorAggregations = new GetHistogramIndicatorAggregation(
+    indicator,
+    dataView
+  );
 
-  private async buildAggregations(slo: SLODefinition, indicator: HistogramIndicator) {
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
-    const getHistogramIndicatorAggregations = new GetHistogramIndicatorAggregation(
-      indicator,
-      dataView
-    );
-
-    return {
-      ...getHistogramIndicatorAggregations.execute({
-        type: 'good',
-        aggregationKey: 'slo.numerator',
-      }),
-      ...getHistogramIndicatorAggregations.execute({
-        type: 'total',
-        aggregationKey: 'slo.denominator',
-      }),
-      ...(slo.budgetingMethod === 'timeslices' && {
-        'slo.isGoodSlice': {
-          bucket_script: {
-            buckets_path: {
-              goodEvents: 'slo.numerator>value',
-              totalEvents: 'slo.denominator>value',
-            },
-            script: `if (params.totalEvents == 0) { return 1 } else { return params.goodEvents / params.totalEvents ${getTimesliceTargetComparator(
-              slo.objective.timesliceTarget!
-            )} ${slo.objective.timesliceTarget} ? 1 : 0 }`,
-          },
-        },
-      }),
-    };
-  }
-}
+  return {
+    ...getHistogramIndicatorAggregations.execute({
+      type: 'good',
+      aggregationKey: 'slo.numerator',
+    }),
+    ...getHistogramIndicatorAggregations.execute({
+      type: 'total',
+      aggregationKey: 'slo.denominator',
+    }),
+    ...buildIsGoodSliceAgg(slo, {
+      goodEventsPath: 'slo.numerator>value',
+      totalEventsPath: 'slo.denominator>value',
+    }),
+  };
+};

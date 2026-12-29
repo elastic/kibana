@@ -18,7 +18,7 @@ import {
 
 /**
  * SHA-256 hash of a sorted, comma-joined id list. Used to derive a stable node id when
- * multiple entity ids collapse into a single graph node (group node, label node).
+ * multiple entity ids collapse into a single graph node (group node, event node).
  * Input is sorted internally so callers don't need to remember.
  */
 export const hashIds = (ids: string[]): string =>
@@ -270,6 +270,12 @@ export const rebuildDocData = (
     // Omitted entirely when absent: an unscored / uncategorized entity carries no key,
     // rather than a null the client would have to distinguish from a real value.
     if (enrichment?.riskScore != null) entityData.riskScore = enrichment.riskScore;
+    if (enrichment?.riskLevel != null) entityData.riskLevel = enrichment.riskLevel;
+    if (enrichment?.riskScoreChange != null)
+      entityData.riskScoreChange = enrichment.riskScoreChange;
+    if (enrichment?.riskScoreChangeSince != null) {
+      entityData.riskScoreChangeSince = enrichment.riskScoreChangeSince;
+    }
     // Levels the graph does not model are dropped rather than passed through, so a future or
     // invalid value can never reach a consumer whose label map has no entry for it. Enforced
     // here as well as at the enrichment source, since this is the single point every entity
@@ -281,6 +287,9 @@ export const rebuildDocData = (
       entityData.assetCriticality = enrichment.assetCriticality;
     }
     if (enrichment?.sources?.length) entityData.sources = enrichment.sources;
+    // Only ever set on the origin entity or an actor of an origin event, and only when a summary
+    // exists: absent, never empty.
+    if (enrichment?.aiSummary) entityData.aiSummary = enrichment.aiSummary;
 
     delete doc.sourceFields;
     doc.entity = entityData;

@@ -15,6 +15,18 @@ export {
 
 export type { NormalizeLogSamplesResult } from './upload_samples_limits';
 
+export {
+  LOG_SAMPLE_SIGNATURE_BYTES,
+  validateLogSampleContent,
+  validateLogSampleFileName,
+  validateLogSampleFileSignature,
+} from './log_sample_validation';
+
+export type {
+  LogSampleContentValidationResult,
+  LogSampleValidationResult,
+} from './log_sample_validation';
+
 export type {
   ApproveIntegrationRequest,
   CreateAutoImportIntegrationResponse,
@@ -42,8 +54,50 @@ export {
   DeleteDataStreamRequestParams,
   ReanalyzeDataStreamRequestParams,
   ReanalyzeDataStreamRequestBody,
-  UpdateDataStreamPipelineRequestBody,
+  ApplyDataStreamEditsRequestBody,
+  ApplyDataStreamEditsRequestParams,
 } from './model/api/data_streams/data_stream.gen';
+
+export {
+  isUnsafeProperty,
+  mergeObjectElements,
+  mergeSamples,
+  mergeValueTypes,
+} from './merge_samples';
+
+export type {
+  ApplyDataStreamEditsResponse,
+  ApprovedFieldType,
+  DataStreamEditsFailure,
+  DataStreamEditsResult,
+  DataStreamResults,
+  FieldMapping,
+  FieldTypeChange,
+  FieldTypeError,
+  FieldTypeOverride,
+  PipelineErrors,
+} from './model/api/data_streams/data_stream.gen';
+
+export {
+  getConvertType,
+  getFieldTypeProcessorTag,
+  getGeneratedConvertTypes,
+  hasMixedArrayShape,
+  readBackFieldTypeProcessors,
+  stripFieldTypeProcessors,
+  syncFieldTypeProcessors,
+} from './field_type_processors';
+export type { FieldTypeEdit, PipelineDefinition } from './field_type_processors';
+
+export {
+  SUPPORTED_FIELD_TYPES,
+  MAX_FIELD_TYPE_OVERRIDES,
+  APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES,
+  isSupportedFieldType,
+  getFieldTypeCompatibility,
+  getFieldValue,
+} from './field_type_compatibility';
+export type { FieldTypeCompatibility, FieldTypeIssue } from './field_type_compatibility';
 
 export type {
   Integration,
@@ -82,10 +136,15 @@ export {
   type DataStreamDeleteConfirmedPayload,
   type DataStreamRefreshConfirmedPayload,
   type PipelineEditedPayload,
+  type DataStreamEditsOutcome,
+  type DataStreamEditsSubmittedPayload,
   type AutomaticImportTelemetryEventPayload,
 } from './telemetry/types';
 
-export { MAX_STRING_LENGTH } from './constants';
+export { MAX_STRING_LENGTH, MAX_USER_CONTEXT_DESCRIPTION_LENGTH } from './constants';
+
+export { getDataStreamEditState } from './data_stream_edit_state';
+export type { DataStreamEditState } from './data_stream_edit_state';
 
 export {
   DATA_STREAM_PHASES,

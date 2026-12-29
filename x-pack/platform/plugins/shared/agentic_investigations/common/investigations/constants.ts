@@ -13,6 +13,7 @@ export const INVESTIGATIONS_INTERNAL_URL =
 /** URL for the per-investigation assignment route. */
 export const INVESTIGATION_ASSIGN_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}/assignees` as const;
 
+export const INVESTIGATIONS_UI_CAPABILITY_READ = 'readInvestigations' as const;
 export const INVESTIGATIONS_UI_CAPABILITY_SHOW = 'showInvestigations' as const;
 export const INVESTIGATIONS_UI_CAPABILITY_MANAGE = 'manageInvestigations' as const;
 
@@ -38,10 +39,18 @@ export const INVESTIGATION_SEVERITIES = ['low', 'medium', 'high', 'critical'] as
 /** Severity filter value for investigations whose severity has not been set. */
 export const INVESTIGATION_SEVERITY_NONE = 'none' as const;
 
+/** Assignee filter value for investigations without assignees. */
+export const INVESTIGATION_ASSIGNEE_NONE = 'none' as const;
+
 /** `metadata.status` values. A missing status reads as open. */
 export const INVESTIGATION_METADATA_STATUSES = ['open', 'closed'] as const;
 
-export const INVESTIGATIONS_SORT_FIELDS = ['created_at', 'updated_at', 'severity'] as const;
+export const INVESTIGATIONS_SORT_FIELDS = [
+  'created_at',
+  'updated_at',
+  'severity',
+  'title',
+] as const;
 
 export const MAX_INVESTIGATIONS_PAGE_SIZE = 100;
 

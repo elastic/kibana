@@ -10,11 +10,10 @@ import React, { useEffect, useMemo } from 'react';
 import type { History } from 'history';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
-import { useLocation } from 'react-router-dom';
+import { useHistory } from 'react-router-dom';
 import type { Store } from 'redux-v4';
 import { Provider, useStore } from 'react-redux-v7';
 import { CellActionsProvider } from '@kbn/cell-actions';
-import { ExpandableFlyoutProvider } from '@kbn/expandable-flyout';
 import { NavigationProvider } from '@kbn/security-solution-navigation';
 import { EntityStoreEuidApiProvider } from '@kbn/entity-store/public';
 import type { StartServices } from '../../../types';
@@ -60,17 +59,9 @@ const TimeRangeSync: FC<{ children: ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
-const useHasRouterContext = (): boolean => {
-  try {
-    useLocation();
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const FlyoutRouter: FC<{ children: ReactNode; history?: History }> = ({ children, history }) => {
-  const hasRouterContext = useHasRouterContext();
+  // `useHistory` reads the context provided by `<Router>`, so it is undefined outside of one.
+  const hasRouterContext = useHistory() !== undefined;
   const fallbackHistory = useMemo(() => createMemoryHistory(), []);
 
   // Security app flyouts can be opened from inside an existing Router, while Discover can
@@ -93,16 +84,12 @@ export const flyoutProviders = ({
   children: ReactNode;
   history?: History;
 }): ReactElement => {
-  // This is currently necessary because of Analyzer (which internally has the logic to open other flyouts)
-  // TODO remove ExpandableFlyoutProvider when we're ready to drop the expandable flyout
   // ConsoleManager and AssistantProvider must live inside the Router because the Respond
   // PageOverlay they render calls `useLocation()` (for `hideOnUrlPathnameChange`).
   const flyoutContent = (
     <FlyoutRouter history={history}>
       <ConsoleManager>
-        <AssistantProvider>
-          <ExpandableFlyoutProvider>{children}</ExpandableFlyoutProvider>
-        </AssistantProvider>
+        <AssistantProvider>{children}</AssistantProvider>
       </ConsoleManager>
     </FlyoutRouter>
   );

@@ -12,7 +12,13 @@ import { Graph, type GraphProps } from './graph';
 import { TestProviders } from '../mock/test_providers';
 import type { NodeViewModel, EdgeViewModel } from '../types';
 import type { Edge, Node, ReactFlowInstance, ReactFlowProps } from '@xyflow/react';
-import { GRAPH_CONTROLS_LAYERS_ID } from '../test_ids';
+import {
+  GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID,
+  GRAPH_CONTROLS_LAYERS_ID,
+  GRAPH_KEYBOARD_SHORTCUTS_PANEL_CLOSE_ID,
+  GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID,
+  GRAPH_ID,
+} from '../test_ids';
 
 // Turn off the optimization that hides elements that are not visible in the viewport
 jest.mock('../constants', () => ({
@@ -82,14 +88,14 @@ describe('<Graph />', () => {
       });
     });
 
-    it('should render hexagon node', async () => {
+    it('should render entity node', async () => {
       const { container } = renderGraphPreview({
         nodes: [
           {
             id: '1',
             label: 'Node 1',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
           },
         ],
         edges: [],
@@ -103,14 +109,14 @@ describe('<Graph />', () => {
       });
     });
 
-    it('should render label node', async () => {
+    it('should render event node', async () => {
       const { container } = renderGraphPreview({
         nodes: [
           {
             id: '2',
             label: 'Node 2',
             color: 'primary',
-            shape: 'label',
+            kind: 'event',
           },
         ],
         edges: [],
@@ -130,7 +136,7 @@ describe('<Graph />', () => {
           {
             id: 'rel1',
             label: 'Owns',
-            shape: 'relationship',
+            kind: 'relationship',
           },
         ],
         edges: [],
@@ -151,13 +157,13 @@ describe('<Graph />', () => {
             id: '1',
             label: 'Node 1',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
           },
           {
             id: '2',
             label: 'Node 2',
             color: 'primary',
-            shape: 'label',
+            kind: 'event',
           },
         ],
         edges: [
@@ -195,19 +201,19 @@ describe('<Graph />', () => {
         id: 'entity1',
         label: 'Entity Node 1',
         color: 'primary',
-        shape: 'hexagon',
+        kind: 'entity',
       },
       {
         id: 'label1',
         label: 'Label Node',
         color: 'primary',
-        shape: 'label',
+        kind: 'event',
       },
       {
         id: 'entity2',
         label: 'Entity Node 2',
         color: 'primary',
-        shape: 'ellipse',
+        kind: 'entity',
       },
     ];
 
@@ -304,7 +310,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -363,7 +369,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -421,7 +427,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -477,7 +483,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -531,7 +537,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -582,7 +588,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -604,17 +610,17 @@ describe('<Graph />', () => {
     it('should center on origin relationship nodes for entity origin scenario', async () => {
       const props = {
         nodes: [
-          { id: 'originEntity', label: 'Origin Entity', color: 'primary', shape: 'ellipse' },
-          { id: 'target1', label: 'Target 1', color: 'primary', shape: 'hexagon' },
-          { id: 'target2', label: 'Target 2', color: 'primary', shape: 'rectangle' },
-          { id: 'rel-owns', label: 'Owns', shape: 'relationship', isOrigin: true },
+          { id: 'originEntity', label: 'Origin Entity', color: 'primary', kind: 'entity' },
+          { id: 'target1', label: 'Target 1', color: 'primary', kind: 'entity' },
+          { id: 'target2', label: 'Target 2', color: 'primary', kind: 'entity' },
+          { id: 'rel-owns', label: 'Owns', kind: 'relationship', isOrigin: true },
           {
             id: 'rel-communicates',
             label: 'Communicates with',
-            shape: 'relationship',
+            kind: 'relationship',
             isOrigin: true,
           },
-          { id: 'rel-depends', label: 'Depends on', shape: 'relationship' },
+          { id: 'rel-depends', label: 'Depends on', kind: 'relationship' },
         ] as NodeViewModel[],
         edges: [
           { id: 'e1', source: 'originEntity', target: 'rel-owns', color: 'primary' },
@@ -637,7 +643,7 @@ describe('<Graph />', () => {
       });
 
       const newNodes: NodeViewModel[] = [
-        { id: 'target1a', label: 'Target 1a', color: 'primary', shape: 'diamond' },
+        { id: 'target1a', label: 'Target 1a', color: 'primary', kind: 'entity' },
       ];
 
       rerender(
@@ -689,7 +695,7 @@ describe('<Graph />', () => {
           id: 'newEntity1',
           label: 'New Entity 1',
           color: 'danger',
-          shape: 'pentagon',
+          kind: 'entity',
         },
       ];
 
@@ -718,13 +724,13 @@ describe('<Graph />', () => {
         id: 'entity1',
         label: 'Entity Node',
         color: 'primary',
-        shape: 'hexagon',
+        kind: 'entity',
       },
       {
         id: 'label1',
         label: 'Label Node',
         color: 'primary',
-        shape: 'label',
+        kind: 'event',
       },
     ];
 
@@ -806,7 +812,7 @@ describe('<Graph />', () => {
         {
           id: 'rel1',
           label: 'Owns',
-          shape: 'relationship',
+          kind: 'relationship',
         },
       ];
 
@@ -826,7 +832,7 @@ describe('<Graph />', () => {
 
   describe('layers panel', () => {
     const layersPanelNodes: NodeViewModel[] = [
-      { id: 'entity1', label: 'Entity', color: 'primary', shape: 'hexagon' },
+      { id: 'entity1', label: 'Entity', color: 'primary', kind: 'entity' },
     ];
 
     afterEach(() => {
@@ -930,6 +936,176 @@ describe('<Graph />', () => {
           event: expect.objectContaining({ sourceIpAddress: false }),
         })
       );
+    });
+  });
+
+  describe('keyboard shortcuts panel', () => {
+    const keyboardShortcutsNodes: NodeViewModel[] = [
+      { id: 'entity1', label: 'Entity', color: 'primary', kind: 'entity' },
+    ];
+
+    it('should render the keyboard shortcuts button when interactive is true', async () => {
+      const { getByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+      });
+
+      await waitFor(() => {
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument();
+      });
+    });
+
+    it('should not render the keyboard shortcuts button when interactive is false', async () => {
+      const { queryByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: false,
+      });
+
+      await waitFor(() => {
+        expect(queryByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).not.toBeInTheDocument();
+      });
+    });
+
+    it('should list all shortcuts when search and centering are available', async () => {
+      const { getByTestId } = renderGraphPreview({
+        nodes: [{ ...keyboardShortcutsNodes[0], isOrigin: true }],
+        edges: [],
+        interactive: true,
+        onToggleSearch: jest.fn(),
+      });
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.click(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID));
+
+      await waitFor(() => {
+        const panel = getByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID);
+        [
+          'Toggle search',
+          'Toggle layers',
+          'Zoom in',
+          'Zoom out',
+          'Fit to screen',
+          'Focus on origin',
+        ].forEach((label) => expect(panel).toHaveTextContent(label));
+      });
+    });
+
+    it('should hide the search and center shortcuts when they are unavailable', async () => {
+      const { getByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+      });
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.click(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID));
+
+      await waitFor(() => {
+        const panel = getByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID);
+        expect(panel).toHaveTextContent('Zoom in');
+        expect(panel).not.toHaveTextContent('Toggle search');
+        expect(panel).not.toHaveTextContent('Focus on origin');
+      });
+    });
+
+    it('should invoke onToggleSearch when "s" is pressed', async () => {
+      const onToggleSearch = jest.fn();
+      const { getByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+        onToggleSearch,
+      });
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.keyDown(getByTestId(GRAPH_ID), { key: 's' });
+
+      expect(onToggleSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not handle shortcuts while focus is outside the graph', async () => {
+      const onToggleSearch = jest.fn();
+      const { getByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+        onToggleSearch,
+      });
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.keyDown(document.body, { key: 's' });
+
+      expect(onToggleSearch).not.toHaveBeenCalled();
+    });
+
+    it('should not handle shortcuts when the graph is not interactive', async () => {
+      const onToggleSearch = jest.fn();
+      const { container, getByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: false,
+        onToggleSearch,
+      });
+
+      await waitFor(() => expect(container.querySelector('[data-id="entity1"]')).not.toBeNull());
+
+      fireEvent.keyDown(getByTestId(GRAPH_ID), { key: 's' });
+
+      expect(onToggleSearch).not.toHaveBeenCalled();
+    });
+
+    it('should open the layers panel when "d" is pressed', async () => {
+      const { getByTestId, getByRole } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+      });
+
+      await waitFor(() => expect(getByTestId(GRAPH_CONTROLS_LAYERS_ID)).toBeInTheDocument());
+
+      fireEvent.keyDown(getByTestId(GRAPH_ID), { key: 'd' });
+
+      await waitFor(() =>
+        expect(getByRole('checkbox', { name: 'Asset criticality' })).toBeInTheDocument()
+      );
+    });
+
+    it('should close the panel when the close button is clicked', async () => {
+      const { getByTestId, queryByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+      });
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.click(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID));
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_CLOSE_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.click(getByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_CLOSE_ID));
+
+      await waitFor(() => {
+        expect(queryByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID)).not.toBeInTheDocument();
+      });
     });
   });
 });

@@ -44,6 +44,15 @@ describe('collapseIndexName', () => {
       'logs-endpoint.events.e8c68216.2026.09.29*'
     );
   });
+
+  it('collapses a remote backing index to its remote stream, keeping the cluster', () => {
+    expect(
+      collapseIndexName('infosec_zocalo:.ds-logs-aws.cloudtrail-default-2026.10.26-000001')
+    ).toBe('infosec_zocalo:logs-aws.cloudtrail-default*');
+    expect(collapseIndexName('infosec_zocalo:logs-endpoint.events.e8c68216.2026.09.29')).toBe(
+      'infosec_zocalo:logs-endpoint.events.e8c68216.2026.09.29*'
+    );
+  });
 });
 
 describe('collapseToDataSourcePattern', () => {
@@ -68,7 +77,29 @@ describe('collapseToDataSourcePattern', () => {
       '.ds-logs-elastic_agent.filebeat-default-2026.10.08-000001',
       undefined,
     ],
+    [
+      'an agent_builder.otel backing index',
+      '.ds-logs-agent_builder.otel-default-2026.10.08-000001',
+      'logs-agent_builder.otel-*',
+    ],
     ['an unknown family', 'custom-index-2026.10.08', undefined],
+    [
+      'a remote data stream backing index',
+      'infosec_zocalo:.ds-logs-aws.cloudtrail-default-2026.10.26-000001',
+      'infosec_zocalo:logs-aws.cloudtrail-*',
+    ],
+    [
+      'a remote dataset pattern',
+      'infosec_redsector:logs-endpoint.events.process-*',
+      'infosec_redsector:logs-endpoint.events.process-*',
+    ],
+    [
+      'a dashed remote cluster',
+      'infosec-zocalo:logs-aws.cloudtrail-*',
+      'infosec-zocalo:logs-aws.cloudtrail-*',
+    ],
+    ['a remote beats index', 'remote:filebeat-8.17.0-2026.10.08', 'remote:filebeat-*'],
+    ['a remote security alerts index', 'remote:.alerts-security.alerts-default', undefined],
   ])('returns the expected pattern for %s', (_label, name, expected) => {
     expect(collapseToDataSourcePattern(name)).toBe(expected);
   });
@@ -111,6 +142,26 @@ describe('boundTargetPatterns', () => {
       collapsed: true,
       fits: true,
     });
+  });
+
+  it('keeps the cluster, including a dashed one, when collapsing remote patterns per dataset and per vendor', () => {
+    const perDataset = Array.from({ length: MAX_SCOPE_TARGETS / 2 }, (_, i) => [
+      `infosec-zocalo:logs-vendor${i}.stream-default*`,
+      `infosec-zocalo:logs-vendor${i}.stream-prod*`,
+      `infosec-zocalo:logs-vendor${i}.stream-staging*`,
+    ]).flat();
+    expect(boundTargetPatterns(perDataset).patterns).toContain(
+      'infosec-zocalo:logs-vendor0.stream-*'
+    );
+
+    const perVendor = Array.from(
+      { length: MAX_SCOPE_TARGETS + 1 },
+      (_, i) => `infosec-zocalo:logs-vendor0.stream${i}-default*`
+    );
+    expect(boundTargetPatterns(perVendor).patterns).toEqual([
+      'infosec-zocalo:logs-vendor0-*',
+      'infosec-zocalo:logs-vendor0.*',
+    ]);
   });
 
   it('reports that nothing fits when even the vendor wildcards overflow', () => {
@@ -303,6 +354,32 @@ describe('classifyActionableIndices', () => {
     expect(result.patterns).toEqual(['logs-endpoint.events.process-default*']);
   });
 
+  it('drops agent_builder.otel telemetry from actionable indices only', async () => {
+    fieldCapsMock.mockResolvedValue({
+      indices: [
+        '.ds-logs-agent_builder.otel-default-2026.09.30-000001',
+        '.ds-logs-agent_builder.otel-my-space-2026.09.30-000001',
+        '.ds-logs-agent_builder.otel.spans-default-2026.09.30-000001',
+        'remote:.ds-logs-agent_builder.otel-default-2026.09.30-000001',
+        '.ds-traces-agent_builder.otel-default-2026.09.30-000001',
+        '.ds-logs-endpoint.events.process-default-2026.09.30-000001',
+        '.ds-logs-agent_builder.custom-default-2026.09.30-000001',
+        '.ds-logs-agent_builder.otel_custom-default-2026.09.30-000001',
+        '.ds-logs-agent_builder_custom.events-default-2026.09.30-000001',
+      ],
+      fields: { 'process.pid': { long: capability() } },
+    });
+
+    const result = await classifyActionableIndices({ esClient, indexPatterns: UNIVERSE });
+
+    expect(result.patterns).toEqual([
+      'logs-agent_builder.custom-default*',
+      'logs-agent_builder.otel_custom-default*',
+      'logs-agent_builder_custom.events-default*',
+      'logs-endpoint.events.process-default*',
+    ]);
+  });
+
   it('collapses past the request-path bound to one pattern per dataset and reads degraded', async () => {
     const logger = loggerMock.create();
     const indices = Array.from(
@@ -320,6 +397,12 @@ describe('classifyActionableIndices', () => {
     // One per dataset is still past the bound here, so it lands on the vendor wildcard pair.
     expect(result.patterns).toEqual(['logs-acme-*', 'logs-acme.*']);
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Defend-actionable'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('request-size bound'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broader pattern(s)'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('IOC Hunt search patterns are unchanged')
+    );
   });
 
   it('collapses beats-style names to their first segment', async () => {
@@ -352,7 +435,12 @@ describe('classifyActionableIndices', () => {
 
     expect(result).toEqual({ patterns: [], degraded: true });
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Defend-actionable'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('request-size bound'));
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('naming none this run'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('IOC Hunt search patterns are unchanged')
+    );
   });
 
   it('logs once and returns [] degraded when _field_caps fails', async () => {

@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { Composition, PrimitiveNode } from '@elastic/isomer-sdk';
+import type { Composition } from '@elastic/isomer-sdk';
+import type { ComponentsNode } from '@kbn/isomer-components';
 import type { MaybePromise } from '@kbn/utility-types';
 import type {
   Attachment,
@@ -93,6 +94,10 @@ export interface AttachmentTypeDefinition<TType extends string = string, TConten
    * Should be used to expose generic tools related to the attachment type.
    *
    * E.g. the "esql" attachment type exposes the "execute_esql" tool that way.
+   *
+   * The tools are exposed as dynamic tools while at least one attachment of the type is active:
+   * their definitions are rendered once, after the first attachment event of the type, and the
+   * agent calls them through `execute_dynamic_tool`. They are never added to its native tool list.
    */
   getTools?: () => string[];
   /**
@@ -143,25 +148,19 @@ export interface AttachmentResolveContext extends AttachmentFormatContext {
 
 /**
  * Context passed to the {@link AttachmentTypeDefinition.toSurfaceComposition} function: the
- * request and space it renders for, like {@link AttachmentFormatContext}.
+ * request and space it renders for, like {@link AttachmentFormatContext}, and the agent that
+ * rendered it.
  */
-export type AttachmentSurfaceCompositionContext = AttachmentFormatContext;
-
-/** A block of GitHub-flavored markdown in a {@link SurfaceComposition}. */
-export interface MarkdownNode extends PrimitiveNode {
-  type: 'markdown';
-  text: string;
+export interface AttachmentSurfaceCompositionContext extends AttachmentFormatContext {
+  agentId: string;
 }
-
-/** The node types of a {@link SurfaceComposition}, the ones Agent Builder's Isomer pack renders. */
-export type SurfaceNode = MarkdownNode;
 
 /**
  * An [Isomer](https://github.com/elastic/isomer) composition built from Agent Builder's node
  * types: the same document renders to every surface, such as Slack. What an attachment type's
  * `toSurfaceComposition` returns, and what a response message becomes.
  */
-export type SurfaceComposition = Composition<SurfaceNode>;
+export type SurfaceComposition = Composition<ComponentsNode>;
 
 /**
  * Return type for attachment's validation handlers.

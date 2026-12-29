@@ -30,7 +30,7 @@ import {
 } from '../common/constants';
 
 import { AS_TELEMETRY_NAME } from './collectors/app_search/telemetry';
-import { registerTelemetryUsageCollector as registerCNTelemetryUsageCollector } from './collectors/connectors/telemetry';
+import { registerTelemetryUsageCollector as registerCNTelemetryUsageCollector } from './collectors/connectors/register_telemetry';
 import {
   ES_TELEMETRY_NAME,
   registerTelemetryUsageCollector as registerESTelemetryUsageCollector,

@@ -31,7 +31,8 @@ interface SourcesToolbarProps {
   onQueryChange: (query: string) => void;
   onSelectedTypesChange: (types: SourceType[]) => void;
   onRefresh: () => void;
-  onAddSource: () => void;
+  /** Omitted for users who cannot edit the unit, which hides the add button. */
+  onAddSource?: () => void;
   isAddDisabled?: boolean;
 }
 
@@ -53,6 +54,7 @@ export const SourcesToolbar = ({
       <EuiFlexItem>
         <EuiFieldSearch
           fullWidth
+          compressed
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={i18n.translate('xpack.streams.sources.searchPlaceholder', {
@@ -65,7 +67,7 @@ export const SourcesToolbar = ({
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiFilterGroup>
+        <EuiFilterGroup compressed>
           <SourceFilter
             label={i18n.translate('xpack.streams.sources.typeFilterLabel', {
               defaultMessage: 'Type',
@@ -87,7 +89,7 @@ export const SourcesToolbar = ({
             color="primary"
             display="base"
             iconType="refresh"
-            size="m"
+            size="s"
             isLoading={isRefreshing}
             onClick={onRefresh}
             aria-label={i18n.translate('xpack.streams.sources.refreshButtonAriaLabel', {
@@ -97,27 +99,32 @@ export const SourcesToolbar = ({
           />
         </EuiToolTip>
       </EuiFlexItem>
-      <EuiFlexItem grow={false} aria-hidden>
-        <EuiHorizontalRule
-          margin="none"
-          css={css`
-            block-size: ${euiTheme.size.xl};
-            inline-size: ${euiTheme.border.width.thin};
-          `}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiButton
-          fill
-          onClick={onAddSource}
-          isDisabled={isAddDisabled}
-          data-test-subj="streamsAddSourceButton"
-        >
-          {i18n.translate('xpack.streams.sources.addSourceButtonLabel', {
-            defaultMessage: 'Add source',
-          })}
-        </EuiButton>
-      </EuiFlexItem>
+      {onAddSource && (
+        <>
+          <EuiFlexItem grow={false} aria-hidden>
+            <EuiHorizontalRule
+              margin="none"
+              css={css`
+                block-size: ${euiTheme.size.l};
+                inline-size: ${euiTheme.border.width.thin};
+              `}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              size="s"
+              fill
+              onClick={onAddSource}
+              isDisabled={isAddDisabled}
+              data-test-subj="streamsAddSourceButton"
+            >
+              {i18n.translate('xpack.streams.sources.addSourceButtonLabel', {
+                defaultMessage: 'Add source',
+              })}
+            </EuiButton>
+          </EuiFlexItem>
+        </>
+      )}
     </EuiFlexGroup>
   );
 };

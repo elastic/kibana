@@ -8,7 +8,13 @@
 import type { FeatureUpsert, StreamQuery } from '@kbn/significant-events-schema';
 import { computeFeatureUuid } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
-import { fromStoredFeature, fromStoredQuery, toStoredFeature, toStoredQuery } from './serializers';
+import {
+  fromStoredFeature,
+  fromStoredQuery,
+  toStoredFeature,
+  toStoredQuery,
+  toTombstone,
+} from './serializers';
 
 const SPACE = 'marketing';
 const SOURCE_ID = 'logs.test';
@@ -18,7 +24,6 @@ function makeQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
     id: 'q-1',
     title: 'Test query',
     description: 'desc',
-    type: 'match',
     esql: { query: 'FROM logs-* | WHERE x == 1' },
     ...overrides,
   };
@@ -56,6 +61,10 @@ describe('toStoredQuery', () => {
     const stored = storeQuery(makeQuery());
 
     expect(stored.query.features).toBeUndefined();
+  });
+
+  it('stores the query type the previous release filters on', () => {
+    expect(storeQuery(makeQuery()).query.query_type).toBe('match');
   });
 
   it('keys the revision by source id', () => {
@@ -126,5 +135,21 @@ describe('toStoredFeature', () => {
     });
 
     expect(fromStoredFeature(stored).source_id).toBe(SOURCE_ID);
+  });
+});
+
+describe('revision_id', () => {
+  it('is derived from the identity fields on every revision document', () => {
+    const feature = toStoredFeature({
+      sourceId: SOURCE_ID,
+      feature: makeFeature(),
+      includeEmbedding: false,
+    });
+    const query = storeQuery(makeQuery());
+    const tombstone = toTombstone(SOURCE_ID, { id: 'q-1', type: 'query' });
+
+    expect(feature.revision_id).toBe(`${feature.id}:${feature['@timestamp']}`);
+    expect(query.revision_id).toBe(`q-1:${query['@timestamp']}`);
+    expect(tombstone.revision_id).toBe(`q-1:${tombstone['@timestamp']}`);
   });
 });

@@ -7,7 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 
-import { isDiffPathProtocol } from '../../../common/services';
+import { isDiffPathProtocol, isValidNamespace } from '../../../common/services';
 
 const EnrollmentSettingsProxySchema = schema.object({
   id: schema.string(),
@@ -226,9 +226,15 @@ export const PutSpaceSettingsRequestSchema = {
     allowed_namespace_prefixes: schema.maybe(
       schema.arrayOf(
         schema.string({
+          maxLength: 100,
           validate: (v) => {
             if (v.includes('-')) {
               return 'Must not contain -';
+            }
+            // A prefix is the start of a namespace, so it must only contain characters allowed in one.
+            const { valid, error } = isValidNamespace(v);
+            if (!valid) {
+              return `Invalid prefix: ${error}`;
             }
           },
         }),
@@ -241,7 +247,12 @@ export const PutSpaceSettingsRequestSchema = {
 export const GetEnrollmentSettingsRequestSchema = {
   query: schema.maybe(
     schema.object({
-      agentPolicyId: schema.maybe(schema.string()),
+      agentPolicyId: schema.maybe(
+        schema.savedObjectId.warn({
+          minLength: 0,
+          label: 'fleet.enrollment_settings.agentPolicyId',
+        })
+      ),
     })
   ),
 };

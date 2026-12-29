@@ -48,7 +48,6 @@ const baseProps: React.ComponentProps<typeof DiscoverGridEmbeddable> = {
   rows: [],
   columns: [],
   sort: [],
-  isPlainRecord: false,
   isSortEnabled: true,
   isPaginationEnabled: true,
   loadingState: DataLoadingState.loaded,

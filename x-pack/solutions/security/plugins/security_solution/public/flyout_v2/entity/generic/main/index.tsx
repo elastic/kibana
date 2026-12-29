@@ -27,16 +27,16 @@ import {
   CspInsightLeftPanelSubTab,
   EntityDetailsLeftPanelTab,
   type EntityDetailsPath,
-} from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../shared/components/left_panel_header';
 import {
   useGetGenericEntity,
   type UseGetGenericEntityParams,
-} from '../../../../flyout/entity_details/generic_right/hooks/use_get_generic_entity';
-import { useGenericEntityCriticality } from '../../../../flyout/entity_details/generic_right/hooks/use_generic_entity_criticality';
-import { GenericEntityFlyoutHeader } from '../../../../flyout/entity_details/generic_right/header';
-import { GenericEntityFlyoutContent } from '../../../../flyout/entity_details/generic_right/content';
-import { GenericEntityFlyoutFooter } from '../../../../flyout/entity_details/generic_right/footer';
-import { GENERIC_FLYOUT_STORAGE_KEYS } from '../../../../flyout/entity_details/generic_right/constants';
+} from './hooks/use_get_generic_entity';
+import { useGenericEntityCriticality } from './hooks/use_generic_entity_criticality';
+import { GenericEntityFlyoutHeader } from './header';
+import { GenericEntityFlyoutContent } from './content';
+import { GenericEntityFlyoutFooter } from './footer';
+import { GENERIC_FLYOUT_STORAGE_KEYS } from './constants';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 
@@ -48,8 +48,7 @@ export type GenericEntityProps = {
 /**
  * Standalone generic-entity details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `GenericEntityPanel`, but without the expandable-flyout
- * navigation or preview-mode handling. Detail panels (fields table, CSP insights) open as separate
+ * Detail panels (fields table, CSP insights) open as separate
  * system flyouts via `useFlyoutApi`.
  */
 export const GenericEntity: FC<GenericEntityProps> = memo(function GenericEntity(params) {
@@ -223,8 +222,6 @@ export const GenericEntity: FC<GenericEntityProps> = memo(function GenericEntity
         scopeId={scopeId}
       />
       <GenericEntityFlyoutFooter
-        scopeId={scopeId}
-        isPreviewMode={false}
         entityId={entity.id}
         entityFields={fields}
         assetCriticalityLevel={assetCriticalityLevel}

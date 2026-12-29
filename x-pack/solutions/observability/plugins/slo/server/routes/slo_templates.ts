@@ -8,14 +8,13 @@
 import {
   findSLOTemplatesParamsSchema,
   getSLOTemplateParamsSchema,
-  sloTemplateSchemaZod,
+  sloTemplateSchema,
   type FindSLOTemplatesResponse,
   type FindSLOTemplateTagsResponse,
   type GetSLOTemplateResponse,
 } from '@kbn/slo-schema';
 import { IllegalArgumentError } from '../errors';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSLOTemplateRoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slo_templates/{templateId}',
@@ -30,14 +29,12 @@ export const getSLOTemplateRoute = createSloServerRoute({
     request,
     logger,
     params,
-    plugins,
     getScopedClients,
   }): Promise<GetSLOTemplateResponse> => {
-    await assertPlatinumLicense(plugins);
     const { templateRepository } = await getScopedClients({ request, logger });
 
     const template = await templateRepository.findById(params.path.templateId);
-    return sloTemplateSchemaZod.encode(template);
+    return sloTemplateSchema.encode(template);
   },
 });
 
@@ -53,11 +50,9 @@ export const findSLOTemplatesRoute = createSloServerRoute({
   handler: async ({
     request,
     logger,
-    plugins,
     params,
     getScopedClients,
   }): Promise<FindSLOTemplatesResponse> => {
-    await assertPlatinumLicense(plugins);
     const { templateRepository } = await getScopedClients({ request, logger });
     const { page = 1, perPage = 20, search, tags } = params?.query ?? {};
     if (page <= 0) {
@@ -78,7 +73,7 @@ export const findSLOTemplatesRoute = createSloServerRoute({
 
     return {
       ...templatesPaginated,
-      results: templatesPaginated.results.map((template) => sloTemplateSchemaZod.encode(template)),
+      results: templatesPaginated.results.map((template) => sloTemplateSchema.encode(template)),
     };
   },
 });
@@ -91,13 +86,7 @@ export const findSLOTemplateTagsRoute = createSloServerRoute({
       requiredPrivileges: ['slo_read'],
     },
   },
-  handler: async ({
-    request,
-    logger,
-    plugins,
-    getScopedClients,
-  }): Promise<FindSLOTemplateTagsResponse> => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, getScopedClients }): Promise<FindSLOTemplateTagsResponse> => {
     const { templateRepository } = await getScopedClients({ request, logger });
 
     const tags = await templateRepository.tags();

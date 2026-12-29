@@ -77,12 +77,11 @@ export type {
   FeatureFlagsStart,
   FeatureFlagsSetup,
 } from '@kbn/core-feature-flags-server';
-export { defineTopic } from '@kbn/core-pubsub-server';
+export { defineTopic, PUBSUB_MAX_ID_LENGTH } from '@kbn/core-pubsub-server';
 export type {
   PubSubEvent,
   PubSubEventInit,
   PubSubHandler,
-  PubSubPublishResult,
   PubSubSetup,
   PubSubStart,
   PubSubSubscription,
@@ -142,6 +141,13 @@ export type {
   SecurityServiceStart,
   CoreAuthenticationService,
   CoreAuditService,
+  CoreOlsService,
+  CoreScopedOlsService,
+  OlsFilterVisibleParams,
+  OlsGetPermissionsParams,
+  OlsGetReadFilterParams,
+  OlsObjectAccessParams,
+  OlsValidateInitialAclParams,
   CoreServiceAccountsService,
   ServiceAccount,
   CreateServiceAccountParams,
@@ -251,6 +257,7 @@ export type {
   IsAuthenticated,
   AuthStatus,
   GetAuthHeaders,
+  IAuthHeadersStorage,
   IContextContainer,
   HttpAuth,
   HttpServerInfo,
@@ -262,6 +269,15 @@ export type {
   HttpSelfResponse,
   HttpSelfScopedClient,
   HttpSelfService,
+  HttpSelfCredentialRefresher,
+  HttpSelfCredentialRefresherNotHandledResult,
+  HttpSelfCredentialRefresherOptions,
+  HttpSelfCredentialRefresherRejectParams,
+  HttpSelfCredentialRefresherRejectResult,
+  HttpSelfCredentialRefresherReplaceParams,
+  HttpSelfCredentialRefresherReplaceResult,
+  HttpSelfCredentialRefresherResult,
+  HttpSelfCredentialRefresherToolkit,
   HttpSelfUnauthorizedErrorHandler,
   HttpSelfUnauthorizedErrorHandlerNotHandledResult,
   HttpSelfUnauthorizedErrorHandlerOptions,
@@ -319,6 +335,7 @@ export type {
   SharedGlobalConfig,
   MakeUsageFromSchema,
   ExposedToBrowserDescriptor,
+  PluginInitialization,
 } from '@kbn/core-plugins-server';
 export type {
   PluginsServiceSetup,
@@ -420,6 +437,7 @@ export type {
   SavedObjectsEncryptionExtensionFactory,
   SavedObjectsSecurityExtensionFactory,
   SavedObjectsSpacesExtensionFactory,
+  SavedObjectsOlsExtensionFactory,
   SavedObjectsExtensionFactory,
   SavedObjectTypeExcludeFromUpgradeFilterHook,
   SavedObjectsExportResultDetails,
@@ -464,12 +482,19 @@ export type {
   RedactNamespacesParams,
   ISavedObjectsSecurityExtension,
   ISavedObjectsSpacesExtension,
+  ISavedObjectsOlsExtension,
+  OlsObject,
+  OlsRepositoryOperation,
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
   SavedObjectsExtensions,
 } from '@kbn/core-saved-objects-server';
 export {
   ENCRYPTION_EXTENSION_ID,
   SECURITY_EXTENSION_ID,
   SPACES_EXTENSION_ID,
+  OLS_EXTENSION_ID,
+  getOlsObjectKey,
   SavedObjectsErrorHelpers,
 } from '@kbn/core-saved-objects-server';
 export { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
@@ -623,7 +648,7 @@ type PublicRequestHandler<
   B = unknown,
   Context extends RequestHandlerContext = RequestHandlerContext,
   Method extends RouteMethod = any,
-  ResponseFactory extends KibanaResponseFactory = KibanaResponseFactory
+  ResponseFactory extends KibanaResponseFactory = KibanaResponseFactory,
 > = RequestHandler<P, Q, B, Context, Method, ResponseFactory>;
 
 export type { PublicRequestHandler as RequestHandler, RequestHandler as BaseRequestHandler };

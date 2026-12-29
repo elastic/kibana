@@ -20,7 +20,9 @@ export {
 export type { WorkflowExecutionResult } from './execute_workflow_types';
 export {
   hasWorkflowReadPrivilege,
+  hasWorkflowReadManagedPrivilege,
   hasWorkflowExecutionReadPrivilege,
+  hasWorkflowExecutionReadManagedPrivilege,
   hasWorkflowExecutePrivilege,
   hasWorkflowCreatePrivilege,
   hasWorkflowUpdatePrivilege,

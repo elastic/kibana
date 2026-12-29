@@ -137,6 +137,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 3,
       signalsGenerated: 3,
+      breachedEventsGenerated: 3,
     });
   });
 
@@ -156,6 +157,7 @@ describe('PersistedRuleEventsRecorder', () => {
 
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 2,
+      breachedEventsGenerated: 2,
     });
   });
 
@@ -183,6 +185,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 3,
       signalsGenerated: 1,
+      breachedEventsGenerated: 3,
     });
   });
 
@@ -209,6 +212,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 2,
       signalsGenerated: 2,
+      breachedEventsGenerated: 2,
     });
   });
 
@@ -232,6 +236,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 3,
       newEpisodesGenerated: 2,
+      breachedEventsGenerated: 3,
     });
   });
 
@@ -258,6 +263,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 1,
       newEpisodesGenerated: 1,
+      breachedEventsGenerated: 1,
     });
   });
 
@@ -284,6 +290,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 3,
       newEpisodesGenerated: 1,
+      breachedEventsGenerated: 3,
     });
   });
 
@@ -305,6 +312,7 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 1,
       signalsGenerated: 1,
+      breachedEventsGenerated: 1,
     });
   });
 
@@ -331,6 +339,108 @@ describe('PersistedRuleEventsRecorder', () => {
     expect(collector.snapshot().counters).toEqual({
       ruleEventsGenerated: 6,
       signalsGenerated: 6,
+      breachedEventsGenerated: 6,
+    });
+  });
+
+  it('partitions persisted docs by status into breached / recovered / no_data counters', () => {
+    const persisted = [
+      createAlertEvent({ type: 'alert', status: 'breached' }),
+      createAlertEvent({ type: 'alert', status: 'breached' }),
+      createAlertEvent({ type: 'alert', status: 'recovered' }),
+      createAlertEvent({ type: 'alert', status: 'no_data' }),
+    ];
+
+    recorder.record(
+      collector,
+      buildContext({
+        meta: {
+          observations: {
+            bulkIndexResult: { attempted: 4, docs: persisted, errors: [] },
+          },
+        },
+      })
+    );
+
+    expect(collector.snapshot().counters).toEqual({
+      ruleEventsGenerated: 4,
+      breachedEventsGenerated: 2,
+      recoveredEventsGenerated: 1,
+      noDataEventsGenerated: 1,
+    });
+  });
+
+  it('counts a doc with an unknown status in the total but in no status counter', () => {
+    const known = createAlertEvent({ type: 'alert', status: 'breached' });
+    const unknown = createAlertEvent({
+      type: 'alert',
+      // @ts-expect-error: this is a test case for an unknown status
+      status: 'something_unexpected',
+    });
+
+    recorder.record(
+      collector,
+      buildContext({
+        meta: {
+          observations: {
+            bulkIndexResult: { attempted: 2, docs: [known, unknown], errors: [] },
+          },
+        },
+      })
+    );
+
+    expect(collector.snapshot().counters).toEqual({
+      ruleEventsGenerated: 2,
+      breachedEventsGenerated: 1,
+    });
+  });
+
+  it('counts status only from persisted docs, ignoring what failed to index', () => {
+    const persistedRecovered = createAlertEvent({ type: 'alert', status: 'recovered' });
+    const failedRecovered = createAlertEvent({ type: 'alert', status: 'recovered' });
+
+    recorder.record(
+      collector,
+      buildContext({
+        meta: {
+          observations: {
+            bulkIndexResult: {
+              attempted: 2,
+              docs: [persistedRecovered],
+              errors: [rejection(failedRecovered)],
+            },
+          },
+        },
+      })
+    );
+
+    expect(collector.snapshot().counters).toEqual({
+      ruleEventsGenerated: 1,
+      recoveredEventsGenerated: 1,
+    });
+  });
+
+  it('counts a breached event regardless of whether it is a signal or an alert', () => {
+    const persisted = [
+      createAlertEvent({ type: 'signal', status: 'breached' }),
+      createAlertEvent({ type: 'alert', status: 'breached' }),
+    ];
+
+    recorder.record(
+      collector,
+      buildContext({
+        meta: {
+          observations: {
+            bulkIndexResult: { attempted: 2, docs: persisted, errors: [] },
+          },
+        },
+      })
+    );
+
+    expect(collector.snapshot().counters).toEqual({
+      ruleEventsGenerated: 2,
+      signalsGenerated: 1,
+      breachedEventsGenerated: 2,
     });
   });
 });

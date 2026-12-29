@@ -8,7 +8,6 @@
 import { createHash } from 'crypto';
 import { stableStringify } from '@kbn/std';
 
-import type { EsqlQueryResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { AlertEventSeverity, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { alertEventSeverity } from '@kbn/alerting-v2-schemas';
 import type { AlertEventDocument, AlertEventType } from '../../resources/datastreams/alert_events';
@@ -39,6 +38,27 @@ export const resolveAlertEventType = (rule: Pick<RuleResponse, 'kind'>): AlertEv
       throw new Error(`Unhandled rule.kind: ${unhandled as string}`);
     }
   }
+};
+
+/**
+ * `source` of every alert event the rule executor writes. The
+ * `alerting.alertStatusChanged` trigger reports it as `event.source`, so the
+ * two must not drift apart.
+ */
+export const RULE_EXECUTION_SOURCE = 'internal';
+
+/**
+ * Copies rule `metadata.routing_tags` onto an alert event as `routing.tags`.
+ * Signal events, and alert rules with no tags, omit the field.
+ */
+const ruleEventRouting = (
+  type: AlertEventType,
+  routingTags: readonly string[] | undefined
+): Pick<AlertEventDocument, 'routing'> => {
+  if (type !== alertEventType.alert || routingTags == null || routingTags.length === 0) {
+    return {};
+  }
+  return { routing: { tags: [...routingTags] } };
 };
 
 const SEVERITY_COLUMN = 'severity';
@@ -204,6 +224,8 @@ export interface BuildAlertEventsBaseOpts {
   scheduledTimestamp: string;
   maxGroupsPerExecution: number;
   activeGroupHashes?: ReadonlySet<string>;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 export interface AlertEventsBatchBuilder {
@@ -220,8 +242,9 @@ export function createAlertEventsBatchBuilder({
   scheduledTimestamp,
   maxGroupsPerExecution,
   activeGroupHashes = new Set<string>(),
+  routingTags,
 }: BuildAlertEventsBaseOpts): AlertEventsBatchBuilder {
-  const source = 'internal';
+  const source = RULE_EXECUTION_SOURCE;
   const groupingFields = ruleAttributes.grouping?.fields ?? [];
   const hasGroupingFields = groupingFields.length > 0;
   const groupHashes = new Set<string>();
@@ -262,6 +285,7 @@ export function createAlertEventsBatchBuilder({
         type,
         space_id: spaceId,
         severity: extractSeverity(rowDoc),
+        ...ruleEventRouting(type, routingTags),
       });
 
       alertEventsBatch.push(doc);
@@ -287,6 +311,8 @@ export interface BuildRecoveryAlertEventsOpts {
   scheduledTimestamp: string;
   type: AlertEventType;
   dataPresentGroupHashes?: ReadonlySet<string>;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 /**
@@ -304,6 +330,7 @@ export function buildRecoveryAlertEvents({
   scheduledTimestamp,
   type,
   dataPresentGroupHashes,
+  routingTags,
 }: BuildRecoveryAlertEventsOpts): AlertEventDocument[] {
   return activeGroupHashes
     .filter(
@@ -318,9 +345,10 @@ export function buildRecoveryAlertEvents({
         group_hash,
         data: {},
         status: 'recovered',
-        source: 'internal',
+        source: RULE_EXECUTION_SOURCE,
         type,
         space_id: spaceId,
+        ...ruleEventRouting(type, routingTags),
       })
     );
 }
@@ -332,6 +360,8 @@ export interface BuildContinuedBreachAlertEventsOpts {
   groupHashes: string[];
   scheduledTimestamp: string;
   type: AlertEventType;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 /**
@@ -347,6 +377,7 @@ export function buildContinuedBreachAlertEvents({
   groupHashes,
   scheduledTimestamp,
   type,
+  routingTags,
 }: BuildContinuedBreachAlertEventsOpts): AlertEventDocument[] {
   return groupHashes.map((groupHash) => ({
     scheduled_timestamp: scheduledTimestamp,
@@ -354,9 +385,10 @@ export function buildContinuedBreachAlertEvents({
     group_hash: groupHash,
     data: {},
     status: 'breached' as const,
-    source: 'internal',
+    source: RULE_EXECUTION_SOURCE,
     type,
     space_id: spaceId,
+    ...ruleEventRouting(type, routingTags),
   }));
 }
 
@@ -367,6 +399,8 @@ export interface BuildNoDataAlertEventsOpts {
   groupHashes: string[];
   scheduledTimestamp: string;
   type: AlertEventType;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 
 /**
@@ -381,6 +415,7 @@ export function buildNoDataAlertEvents({
   groupHashes,
   scheduledTimestamp,
   type,
+  routingTags,
 }: BuildNoDataAlertEventsOpts): AlertEventDocument[] {
   return groupHashes.map((groupHash) => ({
     scheduled_timestamp: scheduledTimestamp,
@@ -388,21 +423,11 @@ export function buildNoDataAlertEvents({
     group_hash: groupHash,
     data: {},
     status: 'no_data' as const,
-    source: 'internal',
+    source: RULE_EXECUTION_SOURCE,
     type,
     space_id: spaceId,
+    ...ruleEventRouting(type, routingTags),
   }));
-}
-
-export function rowToDocument(
-  columns: EsqlQueryResponse['columns'],
-  row: unknown[]
-): Record<string, unknown> {
-  const doc: Record<string, unknown> = {};
-  for (let i = 0; i < columns.length; i++) {
-    doc[columns[i].name] = row[i];
-  }
-  return doc;
 }
 
 export interface BuildQueryRecoveryAlertEventsOpts {
@@ -412,9 +437,11 @@ export interface BuildQueryRecoveryAlertEventsOpts {
   ruleAttributes: Pick<RuleResponse, 'grouping'>;
   activeGroupHashes: ActiveAlertGroupHash[];
   breachedGroupHashes: ReadonlySet<string>;
-  esqlResponse: EsqlQueryResponse;
+  rows: Array<Record<string, unknown>>;
   scheduledTimestamp: string;
   type: AlertEventType;
+  /** Rule `metadata.routing_tags`. Written as `routing.tags` on alert events only. */
+  routingTags?: readonly string[];
 }
 /**
  * Creates `recovered` alert events by running a custom recovery query.
@@ -432,14 +459,12 @@ export function buildQueryRecoveryAlertEvents({
   ruleAttributes,
   activeGroupHashes,
   breachedGroupHashes,
-  esqlResponse,
+  rows,
   scheduledTimestamp,
   type,
+  routingTags,
 }: BuildQueryRecoveryAlertEventsOpts): AlertEventDocument[] {
-  const columns = esqlResponse.columns ?? [];
-  const values = esqlResponse.values ?? [];
-
-  if (columns.length === 0 || values.length === 0) {
+  if (rows.length === 0) {
     return [];
   }
 
@@ -449,8 +474,7 @@ export function buildQueryRecoveryAlertEvents({
   // Keep the first matching row's data per group hash.
   const recoveredByGroupHash = new Map<string, Record<string, unknown>>();
 
-  for (let i = 0; i < values.length; i++) {
-    const rowDoc = rowToDocument(columns, values[i]);
+  for (const rowDoc of rows) {
     const groupHash = buildGroupHash({ rowDoc, groupKeyFields: groupingFields });
 
     if (
@@ -473,9 +497,10 @@ export function buildQueryRecoveryAlertEvents({
       group_hash: groupHash,
       data,
       status: 'recovered',
-      source: 'internal',
+      source: RULE_EXECUTION_SOURCE,
       type,
       space_id: spaceId,
+      ...ruleEventRouting(type, routingTags),
     })
   );
 }

@@ -7,12 +7,20 @@
 
 import { injectable } from 'inversify';
 import type { MetricCollectorWriter, MetricRecorder, MetricRecorderContext } from '../types';
-import { RULE_EXECUTION_COUNTERS } from '../counters';
+import { RULE_EXECUTION_COUNTERS, type RuleExecutionCounter } from '../counters';
 import type { BulkIndexObservationError } from '../../types';
 import {
+  alertEventStatus,
   alertEventType,
+  type AlertEventStatus,
   type AlertEventDocument,
 } from '../../../../resources/datastreams/alert_events';
+
+const EVENT_STATUS_COUNTER: Readonly<Record<AlertEventStatus, RuleExecutionCounter>> = {
+  [alertEventStatus.breached]: RULE_EXECUTION_COUNTERS.breachedEventsGenerated,
+  [alertEventStatus.recovered]: RULE_EXECUTION_COUNTERS.recoveredEventsGenerated,
+  [alertEventStatus.no_data]: RULE_EXECUTION_COUNTERS.noDataEventsGenerated,
+};
 
 /**
  * Domain-aware {@link MetricRecorder} that translates a bulk-write
@@ -23,6 +31,9 @@ import {
  * - `ruleEventsGenerated` / `signalsGenerated` come straight from the persisted
  *   documents on `meta.observations.bulkIndexResult.docs` (the latter filtered
  *   by `type`).
+ * - `breachedEventsGenerated` / `recoveredEventsGenerated` /
+ *   `noDataEventsGenerated` partition those same docs by `status`, an
+ *   orthogonal axis to `type` (a breached event can be a signal or an alert).
  * - `newEpisodesGenerated` is the one metric that needs a second input: which
  *   episodes are *new* is the director's knowledge, not a property of the doc.
  *   `DirectorStep` threads the freshly-opened episode ids on
@@ -53,29 +64,59 @@ export class PersistedRuleEventsRecorder implements MetricRecorder {
     }
 
     const persistedDocs = bulkIndexResult.docs as readonly AlertEventDocument[];
-    const persistedEpisodeIds = new Set(
-      persistedDocs.flatMap((doc) => (doc.alert ? [doc.alert.id] : []))
-    );
 
-    const counts = {
-      [RULE_EXECUTION_COUNTERS.ruleEventsDeduplicated]:
-        bulkIndexResult.errors.filter(isDeduplicationConflict).length,
-      [RULE_EXECUTION_COUNTERS.ruleEventsGenerated]: persistedDocs.length,
-      [RULE_EXECUTION_COUNTERS.signalsGenerated]: persistedDocs.filter(
-        (doc) => doc.type === alertEventType.signal
-      ).length,
-      // Count episodes, not docs: a single-series rule writes many docs that
-      // share one new episode id, and that is one new episode. A new episode
-      // counts once if any of its docs landed, and not at all if they all
-      // failed to index.
-      [RULE_EXECUTION_COUNTERS.newEpisodesGenerated]: [...new Set(state.newEpisodeIds)].filter(
-        (episodeId) => persistedEpisodeIds.has(episodeId)
-      ).length,
-    };
+    const deduplicatedCount = bulkIndexResult.errors.filter(isDeduplicationConflict).length;
+    if (deduplicatedCount > 0) {
+      collector.increment(RULE_EXECUTION_COUNTERS.ruleEventsDeduplicated, deduplicatedCount);
+    }
 
-    Object.entries(counts)
-      .filter(([, count]) => count > 0)
-      .forEach(([counter, count]) => collector.increment(counter, count));
+    if (persistedDocs.length === 0) {
+      return;
+    }
+
+    collector.increment(RULE_EXECUTION_COUNTERS.ruleEventsGenerated, persistedDocs.length);
+
+    let signalsCount = 0;
+    const statusCounts = new Map<RuleExecutionCounter, number>();
+    const persistedEpisodeIds = new Set<string>();
+
+    for (const doc of persistedDocs) {
+      if (doc.type === alertEventType.signal) {
+        signalsCount += 1;
+      }
+
+      const statusCounter = EVENT_STATUS_COUNTER[doc.status];
+
+      if (statusCounter) {
+        statusCounts.set(statusCounter, (statusCounts.get(statusCounter) ?? 0) + 1);
+      }
+
+      if (doc.alert) {
+        persistedEpisodeIds.add(doc.alert.id);
+      }
+    }
+
+    if (signalsCount > 0) {
+      collector.increment(RULE_EXECUTION_COUNTERS.signalsGenerated, signalsCount);
+    }
+
+    for (const [counter, count] of statusCounts) {
+      collector.increment(counter, count);
+    }
+
+    // Count episodes, not docs: a single-series rule writes many docs that share
+    // one new episode id, and that is one new episode. A new episode counts once
+    // if any of its docs landed, and not at all if they all failed to index.
+    let newEpisodesCount = 0;
+    for (const episodeId of new Set(state.newEpisodeIds)) {
+      if (persistedEpisodeIds.has(episodeId)) {
+        newEpisodesCount += 1;
+      }
+    }
+
+    if (newEpisodesCount > 0) {
+      collector.increment(RULE_EXECUTION_COUNTERS.newEpisodesGenerated, newEpisodesCount);
+    }
   }
 }
 

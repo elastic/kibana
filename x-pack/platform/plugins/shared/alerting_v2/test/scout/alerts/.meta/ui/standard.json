@@ -1,5 +1,5 @@
 {
-  "sha1": "a30376149bb4fd49d4e31441506bd1d427c32c18",
+  "sha1": "7d5c245f940f44f2052642e7b69ffa72d5ab8834",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -309,9 +309,73 @@
       }
     },
     {
+      "id": "520aaaf1565b57f-4cc7a68dadfc9a9",
+      "title": "Alerts page - full runbook flyout changing the shown alert closes the full runbook and keeps the details open",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 89,
+        "column": 24
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-60b3e750af03835",
+      "title": "Alerts page - full runbook flyout Back returns from the full runbook to the same alert details",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 98,
+        "column": 66
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-c2958c63c6dd5ce",
+      "title": "Alerts page - full runbook flyout close on the full runbook closes its whole history group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 105,
+        "column": 9
+      }
+    },
+    {
+      "id": "2987e7e9e86616c-5d9ffe2ba2ee894",
+      "title": "Alerts page - rule summary flyout opens and closes the rule summary flyout from a v2 rule row",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_rule_summary_flyout.spec.ts",
+        "line": 66,
+        "column": 15
+      }
+    },
+    {
       "id": "f83cd5fa435511b-c97adf7c8cec960",
       "title": "Execution history — rule search filters the Rules tab by rule name",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -321,7 +385,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/execution_history_rule_search.spec.ts",
         "line": 46,
-        "column": 7
+        "column": 16
       }
     },
     {

@@ -6,6 +6,7 @@
  */
 
 import type {
+  MappingProperty,
   MappingTypeMapping,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
@@ -182,6 +183,21 @@ const threatReportsTemplate = {
                 context: { type: 'text' as const, index: false },
               },
             },
+            // Technologies the report is about, written once by enrich. Null or absent means
+            // not assessed; an empty array means assessed and none named. Hunt reads `kind` to
+            // tell a device from software that may run on a monitored host. Elasticsearch does
+            // not index an empty array, so `exists` cannot tell those two apart: read `_source`.
+            technologies: {
+              type: 'nested' as const,
+              properties: {
+                vendor: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                product: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                kind: { type: 'keyword' as const },
+                demoted_from: { type: 'keyword' as const },
+                platforms: { type: 'keyword' as const },
+                evidence_quote: { type: 'text' as const, index: false },
+              },
+            },
             threat_actors: { type: 'keyword' as const },
             target_sectors: { type: 'keyword' as const },
             // Closed-set 15-category taxonomy. Populated by the stage-2
@@ -356,6 +372,20 @@ const threatReportsTemplate = {
             last_hunt_status: { type: 'keyword' as const },
             last_hunt_run_id: { type: 'keyword' as const },
             last_hunt_event_hit_count: { type: 'integer' as const },
+            // Hunt coverage ledger. The ATT&CK technique ids this space has already
+            // searched for the report (bounded by the writer), so a later run spends its
+            // query budget on the rest. `coverage_pending` is true while a later run
+            // could still search more, which keeps the report in the candidate pool.
+            // `pending_technique_ids` is the other half of the ledger: the techniques a
+            // run could not search but a later one still should, kept so the next run does
+            // not depend on its own extraction returning them again.
+            hunted_technique_ids: { type: 'keyword' as const },
+            pending_technique_ids: { type: 'keyword' as const },
+            coverage_pending: { type: 'boolean' as const },
+            // Consecutive hunt runs that ended retryable without settling the report. The
+            // writer retires the report once it reaches its bound, and candidate selection
+            // ranks reports by it so a retry only takes a slot no new report wants.
+            hunt_retry_count: { type: 'integer' as const },
             // rank_score * a boost derived from hunt feedback. Reserved mapping
             // only: no writer or reader exists yet, Hunt Watch's writer owns it.
             corroborated_rank_score: { type: 'float' as const },
@@ -956,6 +986,68 @@ const migrateExistingPublishedAtMapping = async (
         `Failed to migrate content.published_at on ${indexName}: ${
           (err as Error).message
         }. The mapping is dynamic: strict, so writes of reports carrying published_at will be rejected and ingest will fail until the mapping is updated.`
+      );
+    }
+  }
+};
+
+/**
+ * `evidence.hunted_technique_ids`, `evidence.pending_technique_ids`,
+ * `evidence.coverage_pending` and `evidence.hunt_retry_count`, the hunt coverage ledger, for
+ * clusters whose reports index predates them. `evidence` is already `nested`, so the fragment
+ * declares it nested: an omitted `type` defaults to `object`, which Elasticsearch refuses to merge
+ * into a nested field. An index without `evidence` is left to the stale-index check, since the
+ * v30 object-to-nested change cannot be applied in place.
+ */
+const migrateExistingHuntLedgerMapping = async (
+  esClient: ElasticsearchClient,
+  reportIndices: readonly string[],
+  logger: Logger
+): Promise<void> => {
+  const log = logger.get('hunt-ledger-mapping-migration');
+
+  for (const indexName of reportIndices) {
+    try {
+      const { [indexName]: indexMappings } = await esClient.indices.getMapping({
+        index: indexName,
+      });
+      const evidenceProps = (
+        (
+          indexMappings?.mappings?.properties as
+            | Record<string, { properties?: Record<string, unknown> }>
+            | undefined
+        )?.evidence as { properties?: Record<string, unknown> } | undefined
+      )?.properties;
+
+      // An index without evidence is stale beyond this migration; the schema check reports it.
+      if (
+        evidenceProps &&
+        (!evidenceProps.hunted_technique_ids ||
+          !evidenceProps.pending_technique_ids ||
+          !evidenceProps.coverage_pending ||
+          !evidenceProps.hunt_retry_count)
+      ) {
+        await esClient.indices.putMapping({
+          index: indexName,
+          properties: {
+            evidence: {
+              type: 'nested',
+              properties: {
+                hunted_technique_ids: { type: 'keyword' },
+                pending_technique_ids: { type: 'keyword' },
+                coverage_pending: { type: 'boolean' },
+                hunt_retry_count: { type: 'integer' },
+              },
+            },
+          },
+        });
+        log.info(`Migrated evidence hunt coverage ledger fields on ${indexName}`);
+      }
+    } catch (err) {
+      log.error(
+        `Failed to migrate the evidence hunt coverage ledger on ${indexName}: ${
+          (err as Error).message
+        }. The mapping is dynamic: strict, so hunt evidence writes carrying the ledger will be rejected until the mapping is updated.`
       );
     }
   }
@@ -1630,6 +1722,8 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'content.article_url', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'content.published_at' },
   { path: 'extracted.artifacts' },
+  { path: 'extracted.technologies' },
+  { path: 'extracted.technologies.demoted_from' },
   { path: 'extracted.core.model_id' },
   { path: 'extracted.core.context_mode' },
   { path: 'extracted.core.context_coverage' },
@@ -1665,6 +1759,11 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   // putMapping-able; without this leaf a stale index rejects writes under
   // dynamic:strict and the workflow swallows it.
   { path: 'evidence.space_id' },
+  // Leaves of the hunt coverage ledger, patched onto the nested evidence field in place.
+  { path: 'evidence.hunted_technique_ids' },
+  { path: 'evidence.pending_technique_ids' },
+  { path: 'evidence.coverage_pending' },
+  { path: 'evidence.hunt_retry_count' },
   { path: 'extracted.iocs.value', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'extracted.iocs.defanged', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'extracted.iocs.reference', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
@@ -1709,6 +1808,76 @@ const getMappedField = (
     node = next.properties;
   }
   return undefined;
+};
+
+/**
+ * Report mappings added after the template first shipped. The definition is read from
+ * `threatReportsTemplate`, so a migrated index cannot differ from a new one.
+ */
+const ADDITIVE_REPORT_MAPPINGS = [
+  'extracted.technologies',
+  // A leaf added after the parent, for an index created before it existed.
+  'extracted.technologies.demoted_from',
+] as const;
+
+/**
+ * Wraps `definition` in its ancestors. Each ancestor keeps the `type` the template gives it,
+ * because an omitted type defaults to `object` and Elasticsearch rejects that against a
+ * `nested` field that already exists.
+ */
+const nestUnderPath = (
+  path: string,
+  definition: Record<string, unknown>,
+  templateMappings: MappingTypeMapping
+): Record<string, MappingProperty> => {
+  const segments = path.split('.');
+  return segments.reduceRight<Record<string, unknown>>((inner, segment, index) => {
+    if (index === segments.length - 1) return { [segment]: definition };
+    const ancestor = getMappedField(templateMappings, segments.slice(0, index + 1).join('.'));
+    return {
+      [segment]: {
+        ...(ancestor?.type ? { type: ancestor.type } : {}),
+        properties: inner,
+      },
+    };
+  }, {}) as Record<string, MappingProperty>;
+};
+
+const migrateAdditiveReportMappings = async (
+  esClient: ElasticsearchClient,
+  reportIndices: readonly string[],
+  logger: Logger
+): Promise<void> => {
+  const log = logger.get('additive-report-mappings-migration');
+  const templateMappings = threatReportsTemplate.template.mappings as MappingTypeMapping;
+
+  for (const indexName of reportIndices) {
+    try {
+      const { [indexName]: indexMappings } = await esClient.indices.getMapping({
+        index: indexName,
+      });
+      const patched: string[] = [];
+      for (const path of ADDITIVE_REPORT_MAPPINGS) {
+        const definition = getMappedField(templateMappings, path);
+        // A path under one just patched is already there: the parent's definition included it.
+        const coveredByParent = patched.some((done) => path.startsWith(`${done}.`));
+        if (!coveredByParent && definition && !getMappedField(indexMappings?.mappings, path)) {
+          patched.push(path);
+          await esClient.indices.putMapping({
+            index: indexName,
+            properties: nestUnderPath(path, definition, templateMappings),
+          });
+          log.info(`Migrated ${path} mappings on ${indexName}`);
+        }
+      }
+    } catch (err) {
+      log.error(
+        `Failed to migrate additive report mappings on ${indexName}: ${(err as Error).message}. ` +
+          `Fields that enrich writes will be rejected by dynamic: strict until the mapping is ` +
+          `updated.`
+      );
+    }
+  }
 };
 
 /** Returns a description of what is wrong with a required mapping, or undefined. */
@@ -1873,10 +2042,12 @@ export const installIndexTemplates = async ({
   await migrateExistingIndicatorKeywordBounds(esClient, log);
   await migrateExistingReportKeywordBounds(esClient, reportIndices, log);
   await migrateExistingVulnerabilityMappings(esClient, reportIndices, log);
+  await migrateAdditiveReportMappings(esClient, reportIndices, log);
   await backfillKevRankScore(esClient, reportIndices, log);
   await migrateExistingContentScrubbedMapping(esClient, reportIndices, log);
   await migrateExistingCoreEnrichmentMappings(esClient, reportIndices, log);
   await migrateExistingPublishedAtMapping(esClient, reportIndices, log);
+  await migrateExistingHuntLedgerMapping(esClient, reportIndices, log);
   await migrateExistingIndicesToHidden(esClient, reportIndices, log);
 
   // Fails the install (and therefore bootstrap readiness) when a migration left the

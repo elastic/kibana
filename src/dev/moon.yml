@@ -31,6 +31,7 @@ dependsOn:
   - '@kbn/storybook'
   - '@kbn/std'
   - '@kbn/dev-utils'
+  - '@kbn/oxfmt'
   - '@kbn/utils'
   - '@kbn/rspack-optimizer'
   - '@kbn/peggy'
@@ -54,6 +55,8 @@ dependsOn:
   - '@kbn/swc-register'
   - '@kbn/dev-validation-runner'
   - '@kbn/test'
+  - '@kbn/product-doc-common'
+  - '@kbn/inference-common'
 tags:
   - tooling
   - package
@@ -61,6 +64,8 @@ tags:
   - group-platform
   - private
   - jest-unit-tests
+  - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - '**/*.js'

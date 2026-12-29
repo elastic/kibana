@@ -10,12 +10,20 @@
 import { schema } from '@kbn/config-schema';
 import type { IRouter, Logger, PluginInitializerContext } from '@kbn/core/server';
 import { VIEWS_BULK_DELETE_ROUTE, VIEWS_ROUTE } from '@kbn/esql-types';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
 
 const MAX_VIEW_NAME_LENGTH = 255;
 const MAX_VIEW_QUERY_LENGTH = 100_000;
 const MAX_VIEW_DESCRIPTION_LENGTH = 1_000;
 const MAX_VIEWS_PER_CLUSTER = 500;
+const ELASTICSEARCH_WARNING_MESSAGE = /^\d{3} Elasticsearch-\S+ "((?:\\.|[^"\\])*)"/;
+
+const parseViewValidationWarnings = (warnings: string[] | null | undefined): string[] =>
+  (warnings ?? []).map((warning) => {
+    const message = ELASTICSEARCH_WARNING_MESSAGE.exec(warning)?.[1];
+    return message?.replace(/\\"/g, '"') ?? warning;
+  });
 
 interface ElasticsearchError {
   body?: { error?: { type?: unknown } };
@@ -27,23 +35,12 @@ const viewNameSchema = schema.string({
   maxLength: MAX_VIEW_NAME_LENGTH,
 });
 
-const routeSecurity = {
-  authz: {
-    enabled: false,
-    reason: 'This route delegates authorization to the scoped ES client',
-  },
-} as const;
-
 const reportRouteError = (route: string, action: string, error: unknown, logger: Logger) => {
   const statusCode = getErrorStatusCode(error);
   const elasticsearchError = error as ElasticsearchError | null;
   const errorType =
     elasticsearchError?.body?.error?.type ?? elasticsearchError?.meta?.body?.error?.type;
-  esqlRouteRequestCounter.add(1, {
-    route,
-    outcome: 'failure',
-    'http.response.status_code': statusCode,
-  });
+  recordRouteFailure(route, statusCode);
   const message = error instanceof Error ? error.message : String(error);
   logger.error(`Failed to ${action} ES|QL view: ${message}`, {
     tags: ['esql', 'views', action],
@@ -56,14 +53,6 @@ const reportRouteError = (route: string, action: string, error: unknown, logger:
       ...(typeof errorType === 'string' ? { attributes: { errorType } } : {}),
     },
   };
-};
-
-const reportRouteSuccess = (route: string): void => {
-  esqlRouteRequestCounter.add(1, {
-    route,
-    outcome: 'success',
-    'http.response.status_code': 200,
-  });
 };
 
 export const registerViewsManagementRoutes = (
@@ -96,7 +85,7 @@ export const registerViewsManagementRoutes = (
           });
         }
 
-        reportRouteSuccess('views.get');
+        recordRouteSuccess('views.get');
         return response.ok({ body: view });
       } catch (error) {
         return response.customError(reportRouteError('views.get', 'get', error, pluginLogger));
@@ -109,6 +98,9 @@ export const registerViewsManagementRoutes = (
       path: `${VIEWS_ROUTE}/{name}`,
       validate: {
         params: schema.object({ name: viewNameSchema }),
+        query: schema.object({
+          validate: schema.boolean({ defaultValue: false }),
+        }),
         body: schema.object({
           query: schema.string({ minLength: 1, maxLength: MAX_VIEW_QUERY_LENGTH }),
           description: schema.maybe(schema.string({ maxLength: MAX_VIEW_DESCRIPTION_LENGTH })),
@@ -122,15 +114,30 @@ export const registerViewsManagementRoutes = (
     async (requestHandlerContext, request, response) => {
       const { name } = request.params;
       const { query, description } = request.body;
+      const validate = request.query?.validate === true;
       try {
         const core = await requestHandlerContext.core;
-        const result = await core.elasticsearch.client.asCurrentUser.esql.putView({
+        const esql = core.elasticsearch.client.asCurrentUser.esql;
+        const putViewRequest = {
           name,
           query,
           ...(description === undefined ? {} : { body: { description } }),
-        });
+          ...(validate ? { querystring: { validate: true } } : {}),
+        };
 
-        reportRouteSuccess('views.upsert');
+        if (validate) {
+          const { body, warnings } = await esql.putView(putViewRequest, { meta: true });
+          recordRouteSuccess('views.upsert');
+          return response.ok({
+            body: {
+              ...body,
+              warnings: parseViewValidationWarnings(warnings),
+            },
+          });
+        }
+
+        const result = await esql.putView(putViewRequest);
+        recordRouteSuccess('views.upsert');
         return response.ok({ body: result });
       } catch (error) {
         return response.customError(
@@ -157,7 +164,7 @@ export const registerViewsManagementRoutes = (
         const core = await requestHandlerContext.core;
         const result = await core.elasticsearch.client.asCurrentUser.esql.deleteView({ name });
 
-        reportRouteSuccess('views.delete');
+        recordRouteSuccess('views.delete');
         return response.ok({ body: result });
       } catch (error) {
         return response.customError(
@@ -191,7 +198,7 @@ export const registerViewsManagementRoutes = (
           name: names,
         });
 
-        reportRouteSuccess('views.bulk_delete');
+        recordRouteSuccess('views.bulk_delete');
         return response.ok({ body: result });
       } catch (error) {
         return response.customError(

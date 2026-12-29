@@ -14,3 +14,11 @@ export {
   type InvestigationLocatorParams,
   type InvestigationLocator,
 } from './investigation_locator';
+export {
+  NightshiftAutomationLocatorDefinition,
+  type NightshiftAutomationLocator,
+} from './automation_locator';
+export {
+  NightshiftSettingsLocatorDefinition,
+  type NightshiftSettingsLocator,
+} from './settings_locator';

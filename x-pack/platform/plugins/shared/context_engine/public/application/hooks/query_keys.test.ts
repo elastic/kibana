@@ -86,30 +86,30 @@ describe('contextEngineQueryKeys.aiIndex.listKi', () => {
     expect(omitted).not.toEqual(activeOnly);
     expect(allStatuses).not.toEqual(activeOnly);
   });
+
+  it('keeps excluded types as a sorted array, so type names with commas never clash', () => {
+    const key = (excludeTypes?: string[]) =>
+      contextEngineQueryKeys.aiIndex.listKi(
+        'idx',
+        25,
+        undefined,
+        undefined,
+        [],
+        'updated',
+        excludeTypes
+      );
+
+    expect(key(['b', 'a'])).toEqual(key(['a', 'b']));
+    expect(key(['a,b'])).not.toEqual(key(['a', 'b']));
+    expect(key()).not.toEqual(key(['a']));
+  });
 });
 
 describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
-  it('differs when index or ki id changes', () => {
-    const first = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-a',
-      'ki-1',
-      KI_LIFECYCLE_STATUSES
-    );
-    const otherIndex = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-b',
-      'ki-1',
-      KI_LIFECYCLE_STATUSES
-    );
-    const otherKi = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-a',
-      'ki-2',
-      KI_LIFECYCLE_STATUSES
-    );
+  it('differs when the ki id changes', () => {
+    const first = contextEngineQueryKeys.aiIndex.viewKi('idx', 'ki-1', KI_LIFECYCLE_STATUSES);
+    const otherKi = contextEngineQueryKeys.aiIndex.viewKi('idx', 'ki-2', KI_LIFECYCLE_STATUSES);
 
-    expect(first).not.toEqual(otherIndex);
     expect(first).not.toEqual(otherKi);
   });
 
@@ -121,15 +121,62 @@ describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
       undefined,
       KI_LIFECYCLE_STATUSES
     );
-    const viewKey = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-a',
-      'ki-1',
-      KI_LIFECYCLE_STATUSES
-    );
+    const viewKey = contextEngineQueryKeys.aiIndex.viewKi('idx', 'ki-1', KI_LIFECYCLE_STATUSES);
 
     expect(listKey).not.toEqual(viewKey);
     expect(listKey[3]).toBe('list_ki');
     expect(viewKey[3]).toBe('ki');
+  });
+});
+
+describe('contextEngineQueryKeys.aiIndex.kiTypeCounts', () => {
+  it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
+    const key = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx');
+    expect(key.slice(0, 4)).toEqual(['context_engine', 'ai_index', 'idx', 'list_ki']);
+    expect(key[4]).toBe('_type_counts');
+  });
+
+  it('differs when type patterns change', () => {
+    const withoutTypes = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx');
+    const withTypes = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx', ['fact.*', 'entity.*']);
+
+    expect(withoutTypes).not.toEqual(withTypes);
+    expect(withoutTypes[5]).toEqual([]);
+    expect(withTypes[5]).toEqual(['fact.*', 'entity.*']);
+  });
+
+  it('differs when the status or search filter changes', () => {
+    const counts = (status?: Array<'active' | 'expired'>, query?: string) =>
+      contextEngineQueryKeys.aiIndex.kiTypeCounts('idx', undefined, status, query);
+
+    expect(counts()).not.toEqual(counts(['active']));
+    expect(counts(['active'])).not.toEqual(counts(['active', 'expired']));
+    expect(counts(['active'])).not.toEqual(counts(['active'], 'cluster'));
+    expect(counts(['active'], 'cluster')).toEqual(counts(['active'], 'cluster'));
+  });
+});
+
+describe('contextEngineQueryKeys.aiIndex.kiHistogram', () => {
+  it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
+    expect(contextEngineQueryKeys.aiIndex.kiHistogram('idx')).toEqual([
+      'context_engine',
+      'ai_index',
+      'idx',
+      'list_ki',
+      '_histogram',
+    ]);
+  });
+});
+
+describe('contextEngineQueryKeys.aiIndex.kiConnections', () => {
+  it('sits under the ki prefix, so KI mutations invalidate it too', () => {
+    expect(contextEngineQueryKeys.aiIndex.kiConnections('idx', 'ki-1')).toEqual([
+      'context_engine',
+      'ai_index',
+      'idx',
+      'ki',
+      'ki-1',
+      '_connections',
+    ]);
   });
 });

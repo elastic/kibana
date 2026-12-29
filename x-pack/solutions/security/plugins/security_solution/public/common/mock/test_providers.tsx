@@ -21,7 +21,6 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { Action } from '@kbn/ui-actions-plugin/public';
 import { CellActionsProvider } from '@kbn/cell-actions';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
-import { TestProvider as ExpandableFlyoutTestProvider } from '@kbn/expandable-flyout/src/test/provider';
 import { useKibana } from '../lib/kibana';
 import { UpsellingProvider } from '../components/upselling_provider';
 import { MockAssistantProvider } from './mock_assistant_provider';
@@ -89,17 +88,15 @@ export const TestProvidersComponent = ({
                 <QueryClientProvider client={queryClient}>
                   <MockDiscoverInTimelineContext>
                     <MockAssistantProvider>
-                      <ExpandableFlyoutTestProvider>
-                        <ConsoleManager>
-                          <CellActionsProvider
-                            getTriggerCompatibleActions={() => Promise.resolve(cellActions)}
-                          >
-                            <EuiProvider highContrastMode={false}>
-                              <DragDropContext onDragEnd={onDragEnd}>{children}</DragDropContext>
-                            </EuiProvider>
-                          </CellActionsProvider>
-                        </ConsoleManager>
-                      </ExpandableFlyoutTestProvider>
+                      <ConsoleManager>
+                        <CellActionsProvider
+                          getTriggerCompatibleActions={() => Promise.resolve(cellActions)}
+                        >
+                          <EuiProvider highContrastMode={false}>
+                            <DragDropContext onDragEnd={onDragEnd}>{children}</DragDropContext>
+                          </EuiProvider>
+                        </CellActionsProvider>
+                      </ConsoleManager>
                     </MockAssistantProvider>
                   </MockDiscoverInTimelineContext>
                 </QueryClientProvider>

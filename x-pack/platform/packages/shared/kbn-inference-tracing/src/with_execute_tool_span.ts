@@ -98,6 +98,9 @@ export function withExecuteToolSpan<T>(
         if (isPromise(res)) {
           return res.then(
             (value) => {
+              if (!span.isRecording()) {
+                return value;
+              }
               const stringified = safeJsonStringify(value);
               if (stringified) {
                 span.setAttribute(GenAISemanticConventions.GenAIToolCallResult, stringified);

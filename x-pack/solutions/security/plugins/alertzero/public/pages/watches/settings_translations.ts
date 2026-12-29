@@ -13,7 +13,6 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { BUDGET_PER_HOUR_MAX, LOOKBACK_HOURS_MAX, LOOKBACK_HOURS_MIN } from '@kbn/alertzero-common';
 
 /* -------------------------------------------------------------------------- */
 /* Header                                                                     */
@@ -23,108 +22,6 @@ export const ENABLED_SWITCH_LABEL = i18n.translate(
   'xpack.alertzero.watches.settings.enabledSwitch',
   {
     defaultMessage: 'Enabled',
-  }
-);
-
-/* -------------------------------------------------------------------------- */
-/* Threat intel supply (Hunt Watch)                                           */
-/* -------------------------------------------------------------------------- */
-
-export const THREAT_INTEL_SUPPLY_SECTION_TITLE = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.sectionTitle',
-  { defaultMessage: 'Threat intel supply' }
-);
-
-export const THREAT_INTEL_SUPPLY_SECTION_SUBTITLE = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.sectionSubtitle',
-  {
-    defaultMessage:
-      'These workflows feed Hunt Watch. Ingest and enrich are shared across all spaces.',
-  }
-);
-
-export const THREAT_INTEL_SUPPLY_INGEST_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.ingestLabel',
-  { defaultMessage: 'Ingest' }
-);
-
-export const THREAT_INTEL_SUPPLY_ENRICH_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.enrichLabel',
-  { defaultMessage: 'Enrich' }
-);
-
-export const THREAT_INTEL_SUPPLY_ATTRIBUTE_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.attributeLabel',
-  { defaultMessage: 'Attribute alerts to reports' }
-);
-
-export const THREAT_INTEL_SUPPLY_SCOPE_DEPLOYMENT = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.scopeDeployment',
-  { defaultMessage: 'Deployment' }
-);
-
-export const THREAT_INTEL_SUPPLY_SCOPE_SPACE = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.scopeSpace',
-  { defaultMessage: 'This space' }
-);
-
-export const THREAT_INTEL_SUPPLY_ON = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.on',
-  { defaultMessage: 'On' }
-);
-
-export const THREAT_INTEL_SUPPLY_OFF = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.off',
-  { defaultMessage: 'Off' }
-);
-
-export const THREAT_INTEL_SUPPLY_IN_USE_ELSEWHERE = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.inUseElsewhere',
-  { defaultMessage: 'In use in other spaces' }
-);
-
-export const THREAT_INTEL_SUPPLY_RESTORE_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.restoreLabel',
-  { defaultMessage: 'Restore threat intel supply' }
-);
-
-export const THREAT_INTEL_SUPPLY_DRIFT_MESSAGE = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.driftMessage',
-  {
-    defaultMessage:
-      'Hunt Watch is on, but one or more threat intel supply workflows are off. Restore supply, or turn Hunt off.',
-  }
-);
-
-export const THREAT_INTEL_SUPPLY_HARD_GATE_EMBEDDING = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.hardGateEmbedding',
-  {
-    defaultMessage:
-      'Hunt Watch needs Machine Learning embedding support for threat intel report supply. Finish ML and threat intel setup before turning Hunt on.',
-  }
-);
-
-export const THREAT_INTEL_SUPPLY_HARD_GATE_BLOCKED = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.hardGateBlocked',
-  {
-    defaultMessage:
-      'Threat intel reports are not ready in this deployment. Finish threat intel bootstrap before turning Hunt on.',
-  }
-);
-
-export const THREAT_INTEL_SUPPLY_HARD_GATE_UNMANAGED = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.hardGateUnmanaged',
-  {
-    defaultMessage:
-      'The threat reports index (.kibana-threat-reports) exists without its template. Back up any reports you want to keep (see the Elasticsearch reindex API at https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-reindex), then delete the index and restart Kibana to recreate it before turning Hunt on.',
-  }
-);
-
-export const THREAT_INTEL_SUPPLY_STATUS_ERROR = i18n.translate(
-  'xpack.alertzero.watches.settings.threatIntelSupply.statusError',
-  {
-    defaultMessage:
-      'Unable to check threat intel supply readiness. Retry later, or refresh the page before turning Hunt on.',
   }
 );
 
@@ -259,6 +156,11 @@ export const WORKER_SETTINGS_SAVE_ERROR = i18n.translate(
   { defaultMessage: 'Could not save this Worker. Other saved changes were kept.' }
 );
 
+export const WORKER_DOCS_LINK_LABEL = i18n.translate(
+  'xpack.alertzero.watches.settings.worker.docsLinkLabel',
+  { defaultMessage: 'Learn more' }
+);
+
 export const WATCH_SETTINGS_INVALID = i18n.translate(
   'xpack.alertzero.watches.settings.invalidDrafts',
   { defaultMessage: 'Fix invalid settings before saving.' }
@@ -361,24 +263,23 @@ export const TRIGGER_AMOUNT_ARIA_LABEL = i18n.translate(
 );
 
 export const TRIGGER_EVERY = i18n.translate('xpack.alertzero.watches.settings.trigger.every', {
-  defaultMessage: 'Every',
+  defaultMessage: 'Runs every',
 });
 
 export const TRIGGER_HELP_TEXT = i18n.translate(
   'xpack.alertzero.watches.settings.trigger.helpText',
-  { defaultMessage: 'How often this Worker runs. Applies to this Worker only.' }
+  { defaultMessage: 'Set how often this Worker runs.' }
 );
 
 export const TRIGGER_HELP_READ_ONLY_4H = i18n.translate(
   'xpack.alertzero.watches.settings.trigger.helpTextReadOnly4h',
   {
-    defaultMessage:
-      'Hunt Watch runs every 4 hours on a fixed schedule. The interval cannot be changed.',
+    defaultMessage: 'The interval is fixed.',
   }
 );
 
 export const TRIGGER_LABEL = i18n.translate('xpack.alertzero.watches.settings.trigger.label', {
-  defaultMessage: 'Trigger',
+  defaultMessage: 'Schedule',
 });
 
 export const TRIGGER_UNIT_ARIA_LABEL = i18n.translate(
@@ -398,162 +299,4 @@ export const WORKERS_EMPTY_TITLE = i18n.translate(
   {
     defaultMessage: 'No Workers in this Watch',
   }
-);
-
-/* -------------------------------------------------------------------------- */
-/* Alert Triage Worker extras                                                 */
-/* -------------------------------------------------------------------------- */
-
-export const MINIMUM_CONFIDENCE_SCORE_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.minimumConfidenceScoreLabel',
-  { defaultMessage: 'Minimum confidence score' }
-);
-
-export const MINIMUM_CONFIDENCE_SCORE_HELP_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.minimumConfidenceScoreHelpText',
-  {
-    defaultMessage:
-      'Lowest confidence at which a false positive is surfaced for review or auto-closed.',
-  }
-);
-
-export const MINIMUM_CONFIDENCE_SCORE_DETAIL_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.minimumConfidenceScoreDetailText',
-  {
-    defaultMessage:
-      'Alerts below the threshold are still tagged with the verdict but require no action. Lower values surface more alerts; higher values are more conservative.',
-  }
-);
-
-export const BUDGET_PER_HOUR_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.budgetPerHourLabel',
-  { defaultMessage: 'Triage budget per hour' }
-);
-
-export const BUDGET_PER_HOUR_HELP_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.budgetPerHourHelpText',
-  { defaultMessage: 'How much triage work the worker plans each hour, in cost units.' }
-);
-
-export const getBudgetPerHourDetailText = (min: number): string =>
-  i18n.translate('xpack.alertzero.watches.settings.alertTriage.budgetPerHourDetailText', {
-    defaultMessage:
-      'A batch of alerts costs a fixed overhead plus a cost per alert, so a larger budget triages more alerts and uses more model capacity. The budget is split across runs: a shorter schedule means smaller, more frequent runs, and only raising the budget triages more alerts per hour. Between {min} and {max}; the minimum rises with a shorter schedule so each run can fund at least one batch.',
-    values: { min, max: BUDGET_PER_HOUR_MAX },
-  });
-
-export const BUDGET_PER_HOUR_ARIA_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.budgetPerHourAriaLabel',
-  { defaultMessage: 'Triage budget per hour' }
-);
-
-export const MINIMUM_SEVERITY_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.minimumSeverityLabel',
-  { defaultMessage: 'Minimum severity' }
-);
-
-export const MINIMUM_SEVERITY_HELP_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.minimumSeverityHelpText',
-  { defaultMessage: 'Lowest alert severity that is triaged.' }
-);
-
-export const MINIMUM_SEVERITY_DETAIL_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.minimumSeverityDetailText',
-  {
-    defaultMessage:
-      'Alerts below this severity are never sent to the Worker. Choose Low to triage every alert.',
-  }
-);
-
-export const EXCLUDE_BUILDING_BLOCKS_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludeBuildingBlocksLabel',
-  { defaultMessage: 'Exclude building-block alerts' }
-);
-
-export const EXCLUDE_BUILDING_BLOCKS_HELP_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludeBuildingBlocksHelpText',
-  { defaultMessage: 'Skip alerts from building-block rules.' }
-);
-
-export const EXCLUDE_BUILDING_BLOCKS_DETAIL_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludeBuildingBlocksDetailText',
-  {
-    defaultMessage:
-      'Alerts from EQL sequence rules are still triaged: a sequence raises its own alert in addition to its building-block alerts.',
-  }
-);
-
-export const EXCLUDED_RULE_TAGS_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludedRuleTagsLabel',
-  { defaultMessage: 'Excluded rule tags' }
-);
-
-export const EXCLUDED_RULE_TAGS_HELP_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludedRuleTagsHelpText',
-  { defaultMessage: 'Skip alerts from rules that carry any of these tags.' }
-);
-
-export const EXCLUDED_RULE_TAGS_DETAIL_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludedRuleTagsDetailText',
-  {
-    defaultMessage:
-      'Press Enter after each tag to add several. Alerts from a rule with any one of the tags are skipped. Tags are matched exactly, including case.',
-  }
-);
-
-export const EXCLUDED_RULE_TAGS_PLACEHOLDER = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.excludedRuleTagsPlaceholder',
-  { defaultMessage: 'Add a rule tag, for example in-development' }
-);
-
-export const excludedRuleTagTooLong = (max: number) =>
-  i18n.translate('xpack.alertzero.watches.settings.alertTriage.excludedRuleTagTooLong', {
-    defaultMessage: 'A tag can be at most {max} characters.',
-    values: { max },
-  });
-
-export const excludedRuleTagsLimitReached = (max: number) =>
-  i18n.translate('xpack.alertzero.watches.settings.alertTriage.excludedRuleTagsLimitReached', {
-    defaultMessage: 'You can exclude at most {max} tags.',
-    values: { max },
-  });
-
-export const SEVERITY_LOW = i18n.translate('xpack.alertzero.watches.settings.severity.low', {
-  defaultMessage: 'Low',
-});
-
-export const SEVERITY_MEDIUM = i18n.translate('xpack.alertzero.watches.settings.severity.medium', {
-  defaultMessage: 'Medium',
-});
-
-export const SEVERITY_HIGH = i18n.translate('xpack.alertzero.watches.settings.severity.high', {
-  defaultMessage: 'High',
-});
-
-export const SEVERITY_CRITICAL = i18n.translate(
-  'xpack.alertzero.watches.settings.severity.critical',
-  { defaultMessage: 'Critical' }
-);
-
-export const LOOKBACK_HOURS_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.lookbackHoursLabel',
-  { defaultMessage: 'Lookback (hours)' }
-);
-
-export const LOOKBACK_HOURS_HELP_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.lookbackHoursHelpText',
-  { defaultMessage: 'How many hours back each run looks for alerts to triage.' }
-);
-
-export const LOOKBACK_HOURS_DETAIL_TEXT = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.lookbackHoursDetailText',
-  {
-    defaultMessage: 'Alerts older than this are not triaged. Between {min} and {max}.',
-    values: { min: LOOKBACK_HOURS_MIN, max: LOOKBACK_HOURS_MAX },
-  }
-);
-
-export const LOOKBACK_HOURS_ARIA_LABEL = i18n.translate(
-  'xpack.alertzero.watches.settings.alertTriage.lookbackHoursAriaLabel',
-  { defaultMessage: 'Lookback in hours' }
 );

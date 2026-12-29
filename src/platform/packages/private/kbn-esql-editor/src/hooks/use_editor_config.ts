@@ -9,13 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ESQLCallbacks, ESQLTelemetryCallbacks } from '@kbn/esql-types';
-import {
-  ESQLLang,
-  ESQL_LANG_ID,
-  type CodeEditorProps,
-  type MonacoMessage,
-  monaco,
-} from '@kbn/code-editor';
+import { ESQLLang, type CodeEditorProps, type MonacoMessage, monaco } from '@kbn/code-editor';
 import type { EsqlLanguageDeps } from '../types';
 
 // Module-level singleton: maps each Monaco model URI to its ES|QL language
@@ -35,8 +29,8 @@ const sharedEsqlCodeActionProvider = ESQLLang.getCodeActionProvider?.({
   getModelDependencies,
 });
 
-// This provider depends on isSuggestFixEnabled, which resolves asynchronously (a license
-// check) after the editor mounts. `monaco.languages.onLanguage` — used to register this
+// This provider depends on isSuggestFixEnabled, which resolves asynchronously (the license
+// and AI availability checks) after the editor mounts. `monaco.languages.onLanguage` — used to register this
 // provider — only fires once per language, so a value closed over at registration time can
 // never pick up a later change; it must be resolved per-model, at call time, instead.
 const sharedEsqlHoverProvider = ESQLLang.getHoverProvider?.({
@@ -221,7 +215,6 @@ export const useEditorConfig = ({
       scrollBeyondLastLine: false,
       acceptSuggestionOnTab: 'off',
       tabSize: 2,
-      theme: ESQL_LANG_ID,
       wordWrap: 'on',
       wrappingIndent: 'none',
     }),

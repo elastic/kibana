@@ -11,6 +11,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { createMemoryHistory } from 'history';
 
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { Router } from '@kbn/shared-ux-router';
@@ -26,7 +27,7 @@ import { docLinksMock } from '../doc_links_mock';
 // `CreateDatasetWizardPage` reaches `@kbn/monaco` through code editors used in the mapping step.
 // Loading the real module pulls in Monaco language registration which evaluates generated i18n
 // messages at import time (and can throw in Jest).
-/* eslint-disable @kbn/imports/no_direct_monaco_import */
+/* eslint-disable @kbn/kbn-monaco/no_direct_monaco_import */
 jest.mock('@kbn/monaco', () => ({ PainlessLang: { ID: 'painless' } }));
 
 jest.mock('@kbn/code-editor', () => ({
@@ -135,6 +136,45 @@ describe('CreateDatasetWizardPage', () => {
       </EuiProvider>
     );
     return { ...view, history, add, remove, loadDataSets, reportUiCounter };
+  };
+
+  const renderCloneWizard = (
+    cloneFromDataSet: DataSetWithName,
+    existingDataSetNames: readonly string[] = [cloneFromDataSet.name]
+  ) => {
+    const history = createMemoryHistory({
+      initialEntries: [`/datasets/clone/${cloneFromDataSet.name}`],
+    });
+    const add = jest.fn().mockResolvedValue(undefined);
+    const loadDataSets = jest.fn().mockResolvedValue(undefined);
+    const reportUiCounter = jest.fn();
+    const view = render(
+      <EuiProvider>
+        <I18nProvider>
+          <MockAppHeaderProvider>
+            <Router history={history}>
+              <KibanaContextProvider
+                services={{
+                  docLinks: docLinksMock,
+                  datasetsClient: { add },
+                  dataSourcesClient: { add: jest.fn() },
+                  reportUiCounter,
+                }}
+              >
+                <CreateDatasetWizardPage
+                  dataSources={dataSources}
+                  existingDataSetNames={existingDataSetNames}
+                  loadDataSets={loadDataSets}
+                  loadDataSources={jest.fn().mockResolvedValue(undefined)}
+                  cloneFromDataSet={cloneFromDataSet}
+                />
+              </KibanaContextProvider>
+            </Router>
+          </MockAppHeaderProvider>
+        </I18nProvider>
+      </EuiProvider>
+    );
+    return { ...view, history, add, loadDataSets, reportUiCounter };
   };
 
   it('auto-selects format from resource extension', async () => {
@@ -297,7 +337,8 @@ describe('CreateDatasetWizardPage', () => {
           data_source: 'source-1',
           resource: 's3://bucket/*',
           settings: expect.objectContaining({ format: 'csv' }),
-        })
+        }),
+        { create: true }
       );
       expect(loadDataSets).toHaveBeenCalledTimes(1);
       expect(history.location.pathname).toBe(DATASETS_PATH);
@@ -412,7 +453,8 @@ describe('CreateDatasetWizardPage', () => {
             file_order: 'desc',
             partition_sample_size: '100',
           }),
-        })
+        }),
+        { create: false }
       );
       expect(remove).not.toHaveBeenCalled();
       expect(loadDataSets).toHaveBeenCalledTimes(1);
@@ -422,7 +464,7 @@ describe('CreateDatasetWizardPage', () => {
     expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasetUpdate);
   });
 
-  it('deletes the previous dataset when the name changes in edit mode', async () => {
+  it('makes the dataset name read-only in edit mode and saves under the original name', async () => {
     const initialDataSet: DataSetWithName = {
       name: 'logs-dataset',
       data_source: 'source-1',
@@ -431,11 +473,9 @@ describe('CreateDatasetWizardPage', () => {
       settings: { format: 'csv' },
     };
 
-    const { getByTestId, add, remove, reportUiCounter } = renderEditWizard(initialDataSet);
+    const { getByTestId, add, remove } = renderEditWizard(initialDataSet);
 
-    fireEvent.change(getByTestId('createDatasetName'), {
-      target: { value: 'renamed-dataset' },
-    });
+    expect(getByTestId('createDatasetName')).toHaveAttribute('readonly');
     await clickNext(getByTestId);
     expect(
       await waitFor(() => getByTestId('createDatasetWizardAdditionalStep'))
@@ -447,85 +487,17 @@ describe('CreateDatasetWizardPage', () => {
     await clickNext(getByTestId);
 
     await waitFor(() => {
-      expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'renamed-dataset' }));
-      expect(remove).toHaveBeenCalledWith('logs-dataset');
+      expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'logs-dataset' }), {
+        create: false,
+      });
     });
-    expect(reportUiCounter).toHaveBeenCalledTimes(1);
-    expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasetUpdate);
+    expect(remove).not.toHaveBeenCalled();
   });
 
-  it('shows a delete error distinct from a save error when the previous dataset cannot be deleted', async () => {
-    const history = createMemoryHistory({ initialEntries: ['/datasets/edit/logs-dataset'] });
-    const add = jest.fn().mockResolvedValue(undefined);
-    const remove = jest.fn().mockRejectedValue(new Error('security_exception: unauthorized'));
-    const loadDataSets = jest.fn().mockResolvedValue(undefined);
-    const reportUiCounter = jest.fn();
-    const initialDataSet: DataSetWithName = {
-      name: 'logs-dataset',
-      data_source: 'source-1',
-      resource: 's3://bucket/*',
-      description: '',
-      settings: { format: 'csv' },
-    };
+  it('does not make the dataset name read-only when creating a dataset', () => {
+    const { getByTestId } = renderWizard();
 
-    const { getByTestId, queryByTestId, findByTestId } = render(
-      <EuiProvider>
-        <I18nProvider>
-          <MockAppHeaderProvider>
-            <Router history={history}>
-              <KibanaContextProvider
-                services={{
-                  docLinks: docLinksMock,
-                  datasetsClient: { add, delete: remove },
-                  dataSourcesClient: { add: jest.fn() },
-                  reportUiCounter,
-                }}
-              >
-                <CreateDatasetWizardPage
-                  dataSources={dataSources}
-                  existingDataSetNames={['logs-dataset']}
-                  loadDataSets={loadDataSets}
-                  loadDataSources={jest.fn().mockResolvedValue(undefined)}
-                  initialDataSet={initialDataSet}
-                />
-              </KibanaContextProvider>
-            </Router>
-          </MockAppHeaderProvider>
-        </I18nProvider>
-      </EuiProvider>
-    );
-
-    fireEvent.change(getByTestId('createDatasetName'), {
-      target: { value: 'renamed-dataset' },
-    });
-    await clickNext(getByTestId);
-    expect(
-      await waitFor(() => getByTestId('createDatasetWizardAdditionalStep'))
-    ).toBeInTheDocument();
-    await clickNext(getByTestId);
-    expect(await waitFor(() => getByTestId('createDatasetWizardMappingStep'))).toBeInTheDocument();
-    const timestampPathInput = queryByTestId('createDatasetWizardTimestampPath');
-    if (timestampPathInput) {
-      fireEvent.change(timestampPathInput, { target: { value: 'event_time' } });
-    }
-    await clickNext(getByTestId);
-    expect(await waitFor(() => getByTestId('createDatasetWizardReviewStep'))).toBeInTheDocument();
-    await clickNext(getByTestId);
-
-    const callout = await findByTestId('createDatasetWizardSaveError');
-    expect(callout).toHaveTextContent(createDatasetWizardStrings.deletePreviousErrorTitle);
-    expect(callout).not.toHaveTextContent(createDatasetWizardStrings.saveErrorTitle);
-    expect(callout).toHaveTextContent(
-      createDatasetWizardStrings.deletePreviousErrorText(
-        'renamed-dataset',
-        'logs-dataset',
-        'security_exception: unauthorized'
-      )
-    );
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'renamed-dataset' }));
-    expect(loadDataSets).not.toHaveBeenCalled();
-    expect(reportUiCounter).not.toHaveBeenCalled();
-    expect(history.location.pathname).toBe('/datasets/edit/logs-dataset');
+    expect(getByTestId('createDatasetName')).not.toHaveAttribute('readonly');
   });
 
   it('returns to the datasets list and reports a refresh failure after saving in a toast', async () => {
@@ -693,7 +665,8 @@ describe('CreateDatasetWizardPage', () => {
             max_field_size: 2048,
             region: 'us-east-1',
           }),
-        })
+        }),
+        { create: false }
       );
       expect(remove).not.toHaveBeenCalled();
       expect(loadDataSets).toHaveBeenCalledTimes(1);
@@ -1033,6 +1006,127 @@ describe('CreateDatasetWizardPage', () => {
 
     expect(await waitFor(() => getByTestId('createDatasetWizardDatasetStep'))).toBeInTheDocument();
     expect(queryByTestId('createDatasetWizardAdditionalStep')).toBeNull();
+  });
+
+  describe('clone mode', () => {
+    const sourceDataSet: DataSetWithName = {
+      name: 'logs-dataset',
+      data_source: 'source-1',
+      resource: 's3://bucket/*',
+      description: 'Source description',
+      settings: { format: 'csv', delimiter: ';', target_split_size: '64mb' },
+    };
+
+    it('prefills a new dataset from the source with "-copy" appended to the name and saves it', async () => {
+      const { getByTestId, history, add, reportUiCounter } = renderCloneWizard(sourceDataSet);
+
+      expect(getByTestId('appHeaderTitle')).toHaveTextContent(createDatasetWizardStrings.pageTitle);
+      expect(getByTestId('createDatasetName')).toHaveValue('logs-dataset-copy');
+      expect(getByTestId('createDatasetName')).not.toHaveAttribute('readonly');
+      expect(getByTestId('createDatasetResource')).toHaveValue('s3://bucket/*');
+      expect(getByTestId('createDatasetDescription')).toHaveValue('Source description');
+
+      await clickStep(getByTestId, 'review');
+      expect(await waitFor(() => getByTestId('createDatasetWizardReviewStep'))).toBeInTheDocument();
+      expect(getByTestId('nextButton')).toHaveTextContent(
+        createDatasetWizardStrings.addDatasetButton
+      );
+      await clickNext(getByTestId);
+
+      await waitFor(() => {
+        expect(add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'logs-dataset-copy',
+            data_source: 'source-1',
+            resource: 's3://bucket/*',
+            description: 'Source description',
+            settings: expect.objectContaining({
+              format: 'csv',
+              delimiter: ';',
+              target_split_size: '64mb',
+            }),
+          }),
+          { create: true }
+        );
+        expect(history.location.pathname).toBe(DATASETS_PATH);
+      });
+      expect(reportUiCounter).toHaveBeenCalledWith(['dataset_create', 'dataset_create_csv']);
+    });
+
+    it('keeps an explicit empty file_exclusions from the source when saving the copy', async () => {
+      const { getByTestId, add } = renderCloneWizard({
+        ...sourceDataSet,
+        settings: { format: 'csv', file_exclusions: [] },
+      });
+
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      await waitFor(() => {
+        expect(add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'logs-dataset-copy',
+            settings: expect.objectContaining({ format: 'csv', file_exclusions: [] }),
+          }),
+          { create: true }
+        );
+      });
+    });
+
+    it('names the rejected dataset when saving reports a name conflict', async () => {
+      const { getByTestId, findByTestId, history, add } = renderCloneWizard(sourceDataSet);
+      add.mockRejectedValue(
+        createHttpFetchError('Conflict', 'Error', undefined, new Response(null, { status: 409 }), {
+          message: 'A dataset named [logs-dataset-copy] already exists.',
+        })
+      );
+
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      const callout = await findByTestId('createDatasetWizardSaveError');
+      expect(callout).toHaveTextContent(
+        createDatasetWizardStrings.saveNameConflict('logs-dataset-copy')
+      );
+      expect(callout).not.toHaveTextContent('[logs-dataset-copy]');
+      expect(history.location.pathname).not.toBe(DATASETS_PATH);
+
+      await clickStep(getByTestId, 'dataset');
+      fireEvent.change(await findByTestId('createDatasetName'), {
+        target: { value: 'logs-dataset-renamed' },
+      });
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+
+      const calloutAfterRename = getByTestId('createDatasetWizardSaveError');
+      expect(calloutAfterRename).toHaveTextContent(
+        createDatasetWizardStrings.saveNameConflict('logs-dataset-copy')
+      );
+      expect(calloutAfterRename).not.toHaveTextContent('logs-dataset-renamed');
+    });
+
+    it('validates the copied name against existing dataset names', async () => {
+      const { getByTestId, queryByTestId, add } = renderCloneWizard(sourceDataSet, [
+        'logs-dataset',
+        'logs-dataset-copy',
+      ]);
+
+      await clickNext(getByTestId);
+      expect(queryByTestId('createDatasetWizardAdditionalStep')).toBeNull();
+      expect(getByTestId('createDatasetName')).toHaveAttribute('aria-invalid', 'true');
+
+      fireEvent.change(getByTestId('createDatasetName'), {
+        target: { value: 'logs-dataset-copy-2' },
+      });
+      await waitFor(() => expect(getByTestId('nextButton')).toBeEnabled());
+      await clickNext(getByTestId);
+      expect(
+        await waitFor(() => getByTestId('createDatasetWizardAdditionalStep'))
+      ).toBeInTheDocument();
+      expect(add).not.toHaveBeenCalled();
+    });
   });
 
   describe('create mode step navigation', () => {

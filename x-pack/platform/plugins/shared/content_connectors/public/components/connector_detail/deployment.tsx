@@ -28,7 +28,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import { ConnectorStatus } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { GetApiKeyByIdLogic } from '../../api/api_key/get_api_key_by_id_api_logic';
 
 import { GenerateConnectorApiKeyApiLogic } from '../../api/connector/generate_connector_api_key_api_logic';
@@ -52,7 +52,7 @@ export const ConnectorDeployment: React.FC = () => {
   const { kibanaVersion } = useAppContext();
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { generatedData, isGenerateLoading } = useValues(DeploymentLogic);
   const { index, isLoading, connector, connectorId } = useValues(ConnectorViewLogic({ http }));
   const { fetchConnector } = useActions(ConnectorViewLogic({ http }));
@@ -142,7 +142,7 @@ export const ConnectorDeployment: React.FC = () => {
                       <EuiText size="s">
                         <FormattedMessage
                           id="xpack.contentConnectors.content.connector_detail.configurationConnector.steps.configureIndexAndApiKey.description.source"
-                          defaultMessage="We automatically generate a connector configuration, an API key, and create a new Elasticsearch index. Connector information and API key will be added to the {configYaml} file of your connector. You can also use an existing API key."
+                          defaultMessage="We automatically generate a content crawler configuration, an API key, and create a new Elasticsearch index. Content crawler information and API key will be added to the {configYaml} file of your content crawler. You can also use an existing API key."
                           values={{
                             configYaml: (
                               <EuiCode>
@@ -175,7 +175,9 @@ export const ConnectorDeployment: React.FC = () => {
                       ) : (
                         <GenerateConfigButton
                           connectorId={connector.id}
-                          generateConfiguration={generateConfiguration}
+                          generateConfiguration={(params) =>
+                            generateConfiguration({ ...params, http })
+                          }
                           isGenerateLoading={isGenerateLoading}
                         />
                       )}
@@ -221,7 +223,7 @@ export const ConnectorDeployment: React.FC = () => {
                   title: i18n.translate(
                     'xpack.contentConnectors.connector_detail.configurationConnector.steps.runConnector.title',
                     {
-                      defaultMessage: 'Run connector service',
+                      defaultMessage: 'Run content crawler',
                     }
                   ),
                   titleSize: 'xs',
@@ -240,7 +242,7 @@ export const ConnectorDeployment: React.FC = () => {
                   title: i18n.translate(
                     'xpack.contentConnectors.connector_detail.configurationConnector.steps.waitingForConnector.title',
                     {
-                      defaultMessage: 'Waiting for your connector to check in',
+                      defaultMessage: 'Waiting for your content crawler to check in',
                     }
                   ),
                   titleSize: 'xs',

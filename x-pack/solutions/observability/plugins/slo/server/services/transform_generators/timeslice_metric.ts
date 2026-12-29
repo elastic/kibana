@@ -6,110 +6,106 @@
  */
 
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
+import type { DataView } from '@kbn/data-views-plugin/common';
 import type { TimesliceMetricIndicator } from '@kbn/slo-schema';
 import {
   timesliceMetricComparatorMapping,
   is,
-  timesliceMetricIndicatorSchemaZod,
+  timesliceMetricIndicatorSchema,
 } from '@kbn/slo-schema';
-import { getElasticsearchQueryOrThrow, parseIndex, TransformGenerator } from '.';
-import {
-  getSLOPipelineId,
-  getSLOTransformId,
-  SLI_DESTINATION_INDEX_NAME,
-} from '../../../common/constants';
-import { getSLOTransformTemplate } from '../../assets/transform_templates/slo_transform_template';
+import { INVALID_EQUATION_REGEX } from '../../../common/constants';
 import type { SLODefinition } from '../../domain/models';
 import { InvalidTransformError } from '../../errors';
 import { GetTimesliceMetricIndicatorAggregation } from '../aggregations';
-import { getFilterRange } from './common';
+import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
+import type { RollupTransformContext } from './transform_generator';
+import {
+  buildCommonGroupBy,
+  buildCommonRuntimeMappings,
+  buildRollupTransform,
+  getIndicatorDataView,
+} from './transform_generator';
 
-const INVALID_EQUATION_REGEX = /[^A-Z|+|\-|\s|\d+|\.|\(|\)|\/|\*|>|<|=|\?|\:|&|\!|\|]+/g;
-
-export class TimesliceMetricTransformGenerator extends TransformGenerator {
-  public async getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    if (!is(timesliceMetricIndicatorSchemaZod, slo.indicator)) {
-      throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
-    }
-
-    return getSLOTransformTemplate(
-      this.buildTransformId(slo),
-      this.buildDescription(slo),
-      await this.buildSource(slo, slo.indicator),
-      this.buildDestination(slo),
-      this.buildCommonGroupBy(slo, slo.indicator.params.timestampField),
-      await this.buildAggregations(slo, slo.indicator),
-      this.buildSettings(slo, slo.indicator.params.timestampField),
-      slo,
-      this.getProjectRouting(slo)
-    );
+export const generateTimesliceMetricTransform = async (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+): Promise<TransformPutTransformRequest> => {
+  if (!is(timesliceMetricIndicatorSchema, slo.indicator)) {
+    throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
   }
 
-  private buildTransformId(slo: SLODefinition): string {
-    return getSLOTransformId(slo.id, slo.revision);
+  const dataView = await getIndicatorDataView(
+    ctx.dataViewsService,
+    slo.indicator.params.dataViewId
+  );
+
+  return buildRollupTransform(slo, ctx, {
+    source: buildSource(slo, slo.indicator, dataView, ctx),
+    groupBy: buildCommonGroupBy(slo, slo.indicator.params.timestampField),
+    aggregations: buildAggregations(slo, slo.indicator, dataView),
+    syncFallbackField: slo.indicator.params.timestampField,
+  });
+};
+
+const buildSource = (
+  slo: SLODefinition,
+  indicator: TimesliceMetricIndicator,
+  dataView: DataView | undefined,
+  ctx: RollupTransformContext
+) => {
+  return {
+    index: parseIndex(indicator.params.index),
+    runtime_mappings: buildCommonRuntimeMappings(dataView),
+    query: {
+      bool: {
+        filter: [
+          getFilterRange(slo, indicator.params.timestampField, ctx.isServerless),
+          getElasticsearchQueryOrThrow(indicator.params.filter, dataView),
+        ],
+      },
+    },
+  };
+};
+
+const buildAggregations = (
+  slo: SLODefinition,
+  indicator: TimesliceMetricIndicator,
+  dataView: DataView | undefined
+) => {
+  if (indicator.params.metric.equation.match(INVALID_EQUATION_REGEX)) {
+    throw new Error(`Invalid equation: ${indicator.params.metric.equation}`);
   }
 
-  private async buildSource(slo: SLODefinition, indicator: TimesliceMetricIndicator) {
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
+  if (slo.budgetingMethod !== 'timeslices') {
+    throw new Error('The sli.metric.timeslice indicator MUST have a timeslice budgeting method.');
+  }
 
-    return {
-      index: parseIndex(indicator.params.index),
-      runtime_mappings: this.buildCommonRuntimeMappings(dataView),
-      query: {
-        bool: {
-          filter: [
-            getFilterRange(slo, indicator.params.timestampField, this.isServerless),
-            getElasticsearchQueryOrThrow(indicator.params.filter, dataView),
-          ],
+  const getIndicatorAggregation = new GetTimesliceMetricIndicatorAggregation(indicator, dataView);
+  const comparator = timesliceMetricComparatorMapping[indicator.params.metric.comparator];
+  return {
+    ...getIndicatorAggregation.execute('_metric'),
+    'slo.numerator': {
+      bucket_script: {
+        buckets_path: { value: '_metric>value' },
+        script: {
+          source: `params.value ${comparator} params.threshold ? 1 : 0`,
+          params: { threshold: indicator.params.metric.threshold },
         },
       },
-    };
-  }
-
-  private buildDestination(slo: SLODefinition) {
-    return {
-      pipeline: getSLOPipelineId(slo.id, slo.revision),
-      index: SLI_DESTINATION_INDEX_NAME,
-    };
-  }
-
-  private async buildAggregations(slo: SLODefinition, indicator: TimesliceMetricIndicator) {
-    if (indicator.params.metric.equation.match(INVALID_EQUATION_REGEX)) {
-      throw new Error(`Invalid equation: ${indicator.params.metric.equation}`);
-    }
-
-    if (slo.budgetingMethod !== 'timeslices') {
-      throw new Error('The sli.metric.timeslice indicator MUST have a timeslice budgeting method.');
-    }
-
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
-    const getIndicatorAggregation = new GetTimesliceMetricIndicatorAggregation(indicator, dataView);
-    const comparator = timesliceMetricComparatorMapping[indicator.params.metric.comparator];
-    return {
-      ...getIndicatorAggregation.execute('_metric'),
-      'slo.numerator': {
-        bucket_script: {
-          buckets_path: { value: '_metric>value' },
-          script: {
-            source: `params.value ${comparator} params.threshold ? 1 : 0`,
-            params: { threshold: indicator.params.metric.threshold },
-          },
-        },
+    },
+    'slo.denominator': {
+      bucket_script: {
+        buckets_path: {},
+        script: '1',
       },
-      'slo.denominator': {
-        bucket_script: {
-          buckets_path: {},
-          script: '1',
+    },
+    'slo.isGoodSlice': {
+      bucket_script: {
+        buckets_path: {
+          goodEvents: 'slo.numerator>value',
         },
+        script: `params.goodEvents == 1 ? 1 : 0`,
       },
-      'slo.isGoodSlice': {
-        bucket_script: {
-          buckets_path: {
-            goodEvents: 'slo.numerator>value',
-          },
-          script: `params.goodEvents == 1 ? 1 : 0`,
-        },
-      },
-    };
-  }
-}
+    },
+  };
+};

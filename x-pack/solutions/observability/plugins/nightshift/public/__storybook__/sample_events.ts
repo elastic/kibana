@@ -93,13 +93,6 @@ export const resolvedPaymentEvent: SignificantEvent = {
   summary: 'Payment gateway timeout rates returned to their expected baseline.',
   severity: 'medium',
   confidence: 0.78,
-  investigations: [
-    {
-      workflow_execution_id: 'payment-investigation',
-      started_at: '2026-07-23T22:08:00.000Z',
-      completed_at: '2026-07-23T22:13:00.000Z',
-    },
-  ],
 };
 
 export const inactiveShippingEvent: SignificantEvent = {
@@ -164,11 +157,10 @@ export const checkoutOccurrences: QueryOccurrencesResponse = {
   queries: [
     {
       id: 'checkout-api-p95-latency',
-      type: 'match',
-      title: 'Checkout API P95 latency',
-      description: 'Tracks checkout latency alerts.',
+      title: 'Checkout API slow requests',
+      description: 'Matches checkout requests slower than two seconds.',
       esql: {
-        query: 'FROM logs.checkout-api | STATS p95_latency = PERCENTILE(transaction.duration, 95)',
+        query: 'FROM logs.checkout-api | WHERE transaction.duration > 2000',
       },
       severity_score: 80,
       rule_uuid: checkoutDetection.rule_uuid ?? 'checkout-latency-rule',
@@ -213,17 +205,6 @@ export const checkoutFeature: Feature = {
     related_apm_service: 'checkout-api',
   },
 };
-
-export const completedInvestigation = {
-  workflow_execution_id: 'checkout-investigation',
-  started_at: '2026-07-24T09:45:00.000Z',
-  completed_at: '2026-07-24T09:51:00.000Z',
-} satisfies NonNullable<SignificantEvent['investigations']>[number];
-
-export const runningInvestigation = {
-  workflow_execution_id: 'checkout-investigation-running',
-  started_at: '2026-07-24T09:45:00.000Z',
-} satisfies NonNullable<SignificantEvent['investigations']>[number];
 
 export const entityWithoutEvidence: Feature = {
   ...checkoutFeature,

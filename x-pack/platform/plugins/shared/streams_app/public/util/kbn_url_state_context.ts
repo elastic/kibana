@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import createContainer from 'constate';
 import { useState } from 'react';
 import { useKibana } from '../hooks/use_kibana';

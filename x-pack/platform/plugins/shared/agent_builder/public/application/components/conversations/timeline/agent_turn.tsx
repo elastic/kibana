@@ -15,12 +15,16 @@ import { AgentAvatar } from '../../common/agent_avatar';
 import { AuthorHeader } from './author_header';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { EventSteps } from './event_steps/event_steps';
+import { groupSteps } from './event_steps/group_steps';
 import { AgentResponse } from './agent_response';
 import { executionTerminatedToResponse } from './items/execution_terminated_event';
 import { ExecutionFailedEvent } from './items/execution_failed_event';
 import { ExecutionAbortedEvent } from './items/execution_aborted_event';
 import { PendingPrompts } from './items/pending_prompts';
 import type { AgentTurnItem } from './types';
+import { useHoverOrFocus } from './use_hover_or_focus';
+import { useHasOtherAuthors } from './use_has_other_authors';
+import { turnAvatarColumnWidth, turnColumnGap } from './turn_content_inset';
 import {
   isCompletedTurn,
   isFailedTurn,
@@ -38,6 +42,14 @@ interface AgentTurnProps {
   conversationAttachments?: VersionedAttachment[];
   /** True while an answered prompt's resume is in flight but its first event has not arrived yet. */
   isResuming?: boolean;
+  /** The newest reply keeps its action icons visible; older ones show them on hover or focus. */
+  isLatest?: boolean;
+}
+
+interface TurnInteractionState {
+  isLatest: boolean;
+  isActive: boolean;
+  startedAt: string;
 }
 
 // One `AgentResponse` at the same position for running, awaiting-prompt and completed turns, so
@@ -47,13 +59,14 @@ interface AgentTurnProps {
 const renderContent = (
   item: AgentTurnItem,
   conversationId: string | undefined,
-  conversationAttachments?: VersionedAttachment[]
+  conversationAttachments: VersionedAttachment[] | undefined,
+  { isLatest, isActive, startedAt }: TurnInteractionState
 ): React.ReactNode => {
   const { executionId } = item;
   if (isFailedTurn(item) || isAbortedTurn(item)) {
     return (
-      <EuiFlexGroup direction="column" gutterSize="s">
-        {item.steps.length > 0 && (
+      <EuiFlexGroup direction="column" gutterSize="m">
+        {groupSteps(item.steps).length > 0 && (
           <EuiFlexItem grow={false}>
             <EventSteps
               steps={item.steps}
@@ -103,6 +116,9 @@ const renderContent = (
           attachmentRefs={item.attachmentRefs}
           triggerAttachmentRefs={completed ? item.triggerAttachmentRefs : undefined}
           executionId={executionId}
+          isLatest={isLatest}
+          isActive={isActive}
+          startedAt={startedAt}
         />
       )}
       {isAwaiting && promptRequestedEventId && (
@@ -120,46 +136,60 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
   agent,
   conversationAttachments,
   isResuming = false,
+  isLatest = true,
 }) => {
   const { euiTheme } = useEuiTheme();
+  const { isActive, handlers } = useHoverOrFocus();
+  const isMultiUser = useHasOtherAuthors();
   const conversationId = useConversationId();
   const { status, startedAt, origin } = item;
   const isLoading = status === 'running' || isResuming;
+  const showAvatar = isMultiUser || isLatest;
+  const avatar = isLoading ? (
+    <EuiLoadingElastic size="l" aria-label={loadingLabel} />
+  ) : (
+    agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
+  );
+
+  const rowStyles = css`
+    column-gap: ${turnColumnGap(euiTheme)};
+  `;
 
   const avatarColumnStyles = css`
-    min-inline-size: ${euiTheme.size.l};
+    min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
   `;
 
   const contentColumnStyles = css`
     min-inline-size: 0;
   `;
 
-  const content = renderContent(item, conversationId, conversationAttachments);
+  const content = renderContent(item, conversationId, conversationAttachments, {
+    isLatest,
+    isActive,
+    startedAt,
+  });
 
   return (
-    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+    <EuiFlexGroup
+      gutterSize="none"
+      css={rowStyles}
+      alignItems="flexStart"
+      responsive={false}
+      {...handlers}
+    >
       {/* The column keeps its width while the agent definition is still loading. */}
       <EuiFlexItem
         grow={false}
         css={avatarColumnStyles}
         data-test-subj="agentBuilderTimelineAvatar"
       >
-        {isLoading ? (
-          <EuiLoadingElastic size="l" aria-label={loadingLabel} />
-        ) : (
-          agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
-        )}
+        {showAvatar && avatar}
       </EuiFlexItem>
       <EuiFlexItem grow={true} css={contentColumnStyles}>
-        <EuiFlexGroup direction="column" gutterSize="s">
-          {agent && (
+        <EuiFlexGroup direction="column" gutterSize="xs">
+          {isMultiUser && agent && (
             <EuiFlexItem grow={false}>
-              <AuthorHeader
-                name={agent.name}
-                showAgentBadge
-                origin={origin}
-                startedAt={startedAt ?? new Date().toISOString()}
-              />
+              <AuthorHeader name={agent.name} origin={origin} isActive={isActive} />
             </EuiFlexItem>
           )}
           {content && <EuiFlexItem grow={false}>{content}</EuiFlexItem>}

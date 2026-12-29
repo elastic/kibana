@@ -11,7 +11,7 @@ import { apm } from '@elastic/apm-rum';
 
 type LabelValue = string | number | boolean | null | undefined;
 
-export interface ReportEsqlErrorOptions {
+interface ReportEsqlErrorOptions {
   errorType: string;
   labels?: Record<string, LabelValue>;
 }

@@ -14,6 +14,7 @@ import type { SecurityTelemetryFtrProviderContext } from '../config.base';
 import { testSubjectIds } from '../constants/test_subject_ids';
 
 const {
+  GRAPH_PREVIEW_CONTENT_TEST_ID,
   GRAPH_PREVIEW_TITLE_LINK_TEST_ID,
   GRAPH_INVESTIGATION_TEST_ID,
   GRAPH_NODE_POPOVER_EXPLORE_RELATED_TEST_ID,
@@ -22,8 +23,8 @@ const {
   GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID,
   GRAPH_NODE_POPOVER_SHOW_GROUPED_ENTITIES_ITEM_ID,
   GRAPH_NODE_POPOVER_SHOW_ENTITY_RELATIONSHIPS_ITEM_ID,
-  GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID,
-  GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID,
+  GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID,
+  GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID,
   GRAPH_ACTIONS_TOGGLE_SEARCH_ID,
   GRAPH_ACTIONS_INVESTIGATE_IN_TIMELINE_ID,
   GRAPH_CONTROL_FIT_TO_VIEW_TEST_ID,
@@ -32,9 +33,11 @@ const {
   GRAPH_IPS_POPOVER_CONTENT_ID,
   GRAPH_IPS_POPOVER_IP_ID,
   GRAPH_IPS_POPOVER_IP_LINK_ID,
-  PREVIEW_SECTION_BANNER_PANEL,
   GRAPH_GROUPED_NODE_TEST_ID,
+  GRAPH_ENTITY_NODE_TEST_ID,
   GRAPH_NODE_ENTITY_DETAILS_ID,
+  GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+  GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID,
   GRAPH_NODE_ENTITY_TAG_TEXT_ID,
   GRAPH_NODE_ENTITY_TAG_COUNT_ID,
   GROUPED_ITEM_TITLE_TEST_ID_TEXT,
@@ -42,8 +45,11 @@ const {
   GROUPED_ITEM_TEST_ID,
   GROUPED_ITEM_ACTOR_TEST_ID,
   GROUPED_ITEM_TARGET_TEST_ID,
-  PREVIEW_SECTION_CLOSE_BUTTON_TEST_ID,
-  PREVIEW_SECTION_TEST_ID,
+  GROUPED_ITEM_IP_TEST_ID,
+  GROUPED_ITEM_GEO_TEST_ID,
+  GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID,
+  NETWORK_FLYOUT_HEADER_TEXT_TEST_ID,
+  FLYOUT_CLOSE_BUTTON_TEST_ID,
 } = testSubjectIds;
 
 type Filter = Parameters<FilterBarService['addFilter']>[0];
@@ -60,6 +66,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   private readonly filterBar = this.ctx.getService('filterBar');
   private readonly browser = this.ctx.getService('browser');
   private readonly retry = this.ctx.getService('retry');
+  private readonly find = this.ctx.getService('find');
 
   async expandGraph(): Promise<void> {
     await this.testSubjects.click(GRAPH_PREVIEW_TITLE_LINK_TEST_ID);
@@ -134,7 +141,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   /**
    * Finds toolbar buttons belonging to a specific node, matching any of the given test subjects.
    *
-   * Label nodes render their toolbar via a ReactFlow NodeToolbar portal
+   * Event nodes render their toolbar via a ReactFlow NodeToolbar portal
    * (`.react-flow__node-toolbar[data-id="..."]`).
    * Entity nodes render their toolbar as an absolutely-positioned div inside the node element
    * (`.react-flow__node[data-id="..."]`) — no portal is used.
@@ -231,7 +238,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   async showEventsOfSameAction(nodeId: string): Promise<void> {
     await this.clickOnNodeToolbarItem(
       nodeId,
-      GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
+      GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
     );
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
@@ -239,7 +246,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   async showEventOrAlertDetails(nodeId: string): Promise<void> {
     await this.clickOnNodeToolbarItem(
       nodeId,
-      GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID
+      GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID
     );
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
@@ -247,7 +254,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   async hideEventsOfSameAction(nodeId: string): Promise<void> {
     await this.clickOnNodeToolbarItem(
       nodeId,
-      GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
+      GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
     );
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
@@ -327,7 +334,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     await this.testSubjects.existOrFail(GRAPH_IPS_POPOVER_CONTENT_ID);
     const popoverContent = await this.testSubjects.find(GRAPH_IPS_POPOVER_CONTENT_ID);
     // Prefer the clickable link element (onNetworkPreview path); fall back to the list item
-    // for the scopeId / plain-label paths where no inner link is rendered.
+    // for the plain-label path where no inner link is rendered.
     let firstIpElement: WebElementWrapper;
     try {
       firstIpElement = await popoverContent.findByTestSubject(GRAPH_IPS_POPOVER_IP_LINK_ID);
@@ -337,8 +344,11 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     await firstIpElement.click();
   }
 
-  async assertPreviewPopoverIsOpen(): Promise<void> {
-    await this.testSubjects.existOrFail(PREVIEW_SECTION_BANNER_PANEL);
+  /**
+   * Asserts the network (IP) flyout opened as a child flyout of the graph's main flyout.
+   */
+  async assertNetworkFlyoutIsOpen(): Promise<void> {
+    await this.testSubjects.existOrFail(NETWORK_FLYOUT_HEADER_TEXT_TEST_ID, { timeout: 10000 });
   }
 
   async assertIpsPopoverContainsIps(expectedIps: string[]): Promise<void> {
@@ -379,9 +389,59 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     });
   }
 
+  /** Asserts the entity card of the node shows an AI summary containing the expected text. */
+  async assertNodeAiSummary(nodeId: string, expectedText: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const aiSummary = await node.findByTestSubject(GRAPH_NODE_ENTITY_AI_SUMMARY_ID);
+      expect(await aiSummary.getVisibleText()).to.contain(expectedText);
+    });
+  }
+
+  /** Asserts the entity card of the node renders without an AI summary. */
+  async assertNodeHasNoAiSummary(nodeId: string): Promise<void> {
+    // The card has to be rendered before its missing summary means anything.
+    const node = await this.retry.try(async () => await this.selectNode(nodeId));
+    const aiSummaries = await node.findAllByTestSubject(
+      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(aiSummaries.length).to.be(0);
+  }
+
+  /** Clicks the "View full summary" link of the AI summary on the entity card of the node. */
+  async clickNodeAiSummaryViewDetails(nodeId: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const viewDetails = await node.findByTestSubject(
+        GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID
+      );
+      await viewDetails.click();
+    });
+    await this.pageObjects.header.waitUntilLoadingHasFinished();
+  }
+
+  /**
+   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
+   * which shows an AI summary.
+   */
+  async assertPreviewHasNoAiSummary(): Promise<void> {
+    await this.retry.try(async () => {
+      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
+      expect(entityCards.length).to.be.greaterThan(0);
+    });
+    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+    const aiSummaries = await preview.findAllByTestSubject(
+      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(aiSummaries.length).to.be(0);
+  }
+
   async assertPreviewPanelGroupedItemTitleTextNumber(expected: number): Promise<void> {
     await this.retry.try(async () => {
-      await this.testSubjects.existOrFail(PREVIEW_SECTION_TEST_ID, { timeout: 10000 });
+      await this.assertGroupedNodePanelIsOpen();
       const titleTextElements = await this.testSubjects.findAll(GROUPED_ITEM_TITLE_TEST_ID_TEXT);
       expect(titleTextElements.length).to.be(expected);
     });
@@ -389,14 +449,98 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
 
   async assertPreviewPanelGroupedItemTitleLinkNumber(expected: number): Promise<void> {
     await this.retry.try(async () => {
-      await this.testSubjects.existOrFail(PREVIEW_SECTION_TEST_ID, { timeout: 10000 });
+      await this.assertGroupedNodePanelIsOpen();
       const groupedItems = await this.testSubjects.findAll(GROUPED_ITEM_TITLE_TEST_ID_LINK);
       expect(groupedItems.length).to.be(expected);
     });
   }
 
-  async closePreviewSection(): Promise<void> {
-    await this.testSubjects.click(PREVIEW_SECTION_CLOSE_BUTTON_TEST_ID);
+  /**
+   * Asserts the grouped node panel (opened from a grouped graph node) is rendered. It opens as a
+   * child flyout of the graph tool flyout.
+   */
+  async assertGroupedNodePanelIsOpen(): Promise<void> {
+    await this.testSubjects.existOrFail(GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID, {
+      timeout: 10000,
+    });
+  }
+
+  /**
+   * Closes the child flyout opened from the graph (grouped node panel, entity, network or document
+   * flyout) to return to the graph tool flyout. The graph tool is a main flyout (it starts its own
+   * session), so closing its child keeps it mounted along with its filters and pins. The flyout
+   * Back button would instead pop the whole graph session, since the child has no child history.
+   */
+  async closeChildFlyout(): Promise<void> {
+    // Inactive flyouts from earlier sessions stay in the DOM, so click the last displayed close
+    // button of a child-level flyout, which belongs to the top-most child.
+    await this.retry.try(async () => {
+      const closeButtons = await this.find.allByCssSelector(
+        `[data-managed-flyout-level="child"] [data-test-subj="${FLYOUT_CLOSE_BUTTON_TEST_ID}"]`
+      );
+      let closeButton: WebElementWrapper | undefined;
+      for (const candidate of closeButtons) {
+        if (await candidate.isDisplayed()) {
+          closeButton = candidate;
+        }
+      }
+      if (!closeButton) {
+        throw new Error(`No displayed child flyout "${FLYOUT_CLOSE_BUTTON_TEST_ID}" button found`);
+      }
+      await closeButton.click();
+    });
+    await this.testSubjects.missingOrFail(GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID);
+    await this.waitGraphIsLoaded();
+  }
+
+  /**
+   * Asserts the grouped items show exactly the expected event or alert rows: the action as the
+   * title, the first source IP and, when given, the country name.
+   */
+  async assertGroupedItemsMetadata(
+    expected: Array<{ title: string; ip: string; country?: string }>
+  ): Promise<void> {
+    await this.retry.try(async () => {
+      await this.assertGroupedNodePanelIsOpen();
+      const groupedItems = await this.testSubjects.findAll(GROUPED_ITEM_TEST_ID);
+
+      const readText = async (item: WebElementWrapper, testSubject: string) => {
+        const elements = await item.findAllByTestSubject(testSubject);
+        return elements.length > 0 ? (await elements[0].getVisibleText()).trim() : '';
+      };
+
+      const actual = [];
+      for (const groupedItem of groupedItems) {
+        actual.push({
+          title:
+            (await readText(groupedItem, GROUPED_ITEM_TITLE_TEST_ID_LINK)) ||
+            (await readText(groupedItem, GROUPED_ITEM_TITLE_TEST_ID_TEXT)),
+          ip: (await readText(groupedItem, GROUPED_ITEM_IP_TEST_ID)).replace(/^IP:\s*/, ''),
+          country: await readText(groupedItem, GROUPED_ITEM_GEO_TEST_ID),
+        });
+      }
+
+      expect(actual.length).to.be(expected.length);
+      // Each expected row consumes a distinct actual row, so one correct row cannot satisfy two
+      // expectations while another row renders without its metadata.
+      const remaining = [...actual];
+      for (const { title, ip, country } of expected) {
+        const index = remaining.findIndex(
+          (item) =>
+            item.title === title &&
+            item.ip === ip &&
+            (country === undefined || item.country.includes(country))
+        );
+        if (index === -1) {
+          throw new Error(
+            `No unmatched grouped item with title "${title}", ip "${ip}"${
+              country ? `, country "${country}"` : ''
+            } in ${JSON.stringify(actual)}`
+          );
+        }
+        remaining.splice(index, 1);
+      }
+    });
   }
 
   async assertGroupedItemActorAndTargetValues(
@@ -405,7 +549,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     target: string
   ): Promise<void> {
     await this.retry.try(async () => {
-      await this.testSubjects.existOrFail(PREVIEW_SECTION_TEST_ID, { timeout: 10000 });
+      await this.assertGroupedNodePanelIsOpen();
       const groupedItems = await this.testSubjects.findAll(GROUPED_ITEM_TEST_ID);
       expect(groupedItems.length).to.be.greaterThan(0);
 

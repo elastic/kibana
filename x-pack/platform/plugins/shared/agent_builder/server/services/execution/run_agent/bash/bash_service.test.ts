@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { BashService } from './bash_service';
-import type { ExecToolFn } from './exec_tool_command';
+import type { RunToolReturn, ToolScope } from '@kbn/agent-builder-server/runner';
 import { FilesystemService } from '../../filesystem/filesystem_service';
 import { WorkspaceVolume } from '../../filesystem/workspace_volume';
 import { MemoryVolume } from '../../runner/store/memory_volume';
@@ -33,21 +33,29 @@ const makeFixture = async (opts?: { workspaceId?: string; generateId?: () => str
   return { fsService, workspaceVolume, workspaceClient };
 };
 
+type ExecToolFn = (toolId: string, toolParams: Record<string, unknown>) => Promise<RunToolReturn>;
+
 const makeBash = (
   fsService: FilesystemService,
   workspaceVolume: WorkspaceVolume,
   extra?: { execToolFn?: ExecToolFn; timeoutMs?: number }
-) =>
-  new BashService({
+) => {
+  const service = new BashService({
     filesystemService: fsService,
     workspaceVolume,
-    toolAccess: {
-      execToolFn: extra?.execToolFn ?? jest.fn(),
-      resolveToolId: (id) => id,
-      getToolSchema: () => z.object({}),
-    },
     timeoutMs: extra?.timeoutMs,
   });
+  const execToolFn = extra?.execToolFn ?? jest.fn();
+  const toolScope: ToolScope = {
+    resolveToolId: (id) => id,
+    getSchema: async () => z.object({}),
+    execute: ({ toolId, toolParams }) => execToolFn(toolId, toolParams),
+  };
+  return {
+    exec: (command: string) => service.exec(command, { toolScope }),
+    getOrCreateWorkspaceId: () => service.getOrCreateWorkspaceId(),
+  };
+};
 
 describe('BashService', () => {
   it('exec runs a script in the unified FS, cwd is /tmp', async () => {

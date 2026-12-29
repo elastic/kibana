@@ -17,6 +17,7 @@ import type {
   Logger,
 } from '@kbn/core/server';
 import { getEarsEndpointsForProvider, resolveEarsUrl } from '../lib/ears';
+import { logEarsEvent } from '../lib/ears/log_ears_event';
 import type { ILicenseState } from '../lib';
 import {
   BASE_ACTION_API_PATH,
@@ -34,7 +35,10 @@ import { OAUTH_API_TAG } from '../feature';
 import { getConnectorAuthInitiateErrorType, recordConnectorAuth } from '../lib/connector_metrics';
 
 class OAuthRouteError extends Error {
-  constructor(message: string, public readonly statusCode: number) {
+  constructor(
+    message: string,
+    public readonly statusCode: number
+  ) {
     super(message);
     this.name = 'OAuthRouteError';
   }
@@ -108,6 +112,7 @@ export const oauthAuthorizeRoute = (
       },
       options: {
         access: 'internal',
+        httpResponseLogRedact: true,
       },
     },
     router.handleLegacyErrors(
@@ -177,6 +182,7 @@ export const oauthAuthorizeRoute = (
       },
       options: {
         access: 'public',
+        httpResponseLogRedact: true,
         summary: 'Start OAuth authorization (redirects to the identity provider)',
         tags: ['oas-tag:connectors'],
       },
@@ -276,7 +282,7 @@ async function startOAuthAuthorizationFlow(params: {
     }),
   });
 
-  const spaceId = spaces ? spaces.spacesService.getSpaceId(req) : 'default';
+  const spaceId = req.spaceId;
   let namespace: string | undefined;
   if (spaces && spaceId) {
     namespace = spaces.spacesService.spaceIdToNamespace(spaceId);
@@ -302,7 +308,11 @@ async function startOAuthAuthorizationFlow(params: {
     const returnUrlObj = new URL(returnUrl);
     const kibanaUrlObj = new URL(kibanaUrl);
 
-    if (returnUrlObj.origin !== kibanaUrlObj.origin) {
+    if (
+      returnUrlObj.origin !== kibanaUrlObj.origin ||
+      returnUrlObj.username ||
+      returnUrlObj.password
+    ) {
       throw new OAuthRouteError(
         `returnUrl must be same origin as Kibana. Expected: ${kibanaUrlObj.origin}, Got: ${returnUrlObj.origin}`,
         400
@@ -340,6 +350,14 @@ async function startOAuthAuthorizationFlow(params: {
       state: state.state,
       pkceChallenge: codeChallenge,
     });
+    logEarsEvent(routeLogger, {
+      step: 'authorize',
+      outcome: 'success',
+      connectorId,
+      provider: oauthConfig.provider,
+      profileUid: profile_uid,
+      spaceId,
+    });
   } else {
     authorizationUrl = oauthService.buildAuthorizationUrl({
       baseAuthorizationUrl: oauthConfig.authorizationUrl,
@@ -374,10 +392,10 @@ function handleOAuthStartError(
     err instanceof OAuthRouteError
       ? err.statusCode
       : Boom.isBoom(err)
-      ? err.output.statusCode
-      : err instanceof Error && typeof (err as { statusCode?: unknown }).statusCode === 'number'
-      ? (err as Error & { statusCode: number }).statusCode
-      : 500;
+        ? err.output.statusCode
+        : err instanceof Error && typeof (err as { statusCode?: unknown }).statusCode === 'number'
+          ? (err as Error & { statusCode: number }).statusCode
+          : 500;
 
   // The connector may not have been resolved when the flow failed, so its type is unknown here.
   recordConnectorAuth({

@@ -18,11 +18,10 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import {
   canTruncateFieldValue,
-  formatFieldValueReact,
-  formatHitReact,
   MAX_RENDERED_FIELD_VALUE_LENGTH,
   truncateFieldValue,
 } from '@kbn/discover-utils';
+import { formatFieldValueReact, formatHitReact } from '@kbn/discover-utils/components';
 import {
   EuiDescriptionList,
   EuiDescriptionListDescription,
@@ -92,10 +91,10 @@ export function SourceDocument({
       <Fragment key={fieldDisplayName}>
         <EuiDescriptionListTitle className="unifiedDataTable__descriptionListTitle">
           {fieldDisplayName}
-        </EuiDescriptionListTitle>
+        </EuiDescriptionListTitle>{' '}
         <EuiDescriptionListDescription className="unifiedDataTable__descriptionListDescription">
           {value}
-        </EuiDescriptionListDescription>
+        </EuiDescriptionListDescription>{' '}
       </Fragment>
     );
   }
@@ -120,7 +119,7 @@ export function SourceDocument({
 type UnformattedTopLevelObjectPair = [
   fieldDisplayName: string,
   values: unknown[],
-  fieldName: string
+  fieldName: string,
 ];
 
 /**
@@ -221,7 +220,7 @@ const componentStyles = {
 
       // Following guidelines for CSS-in-JS - styles for high granularity components should be assigned to a parent and targeting classes of repeating children
       '.unifiedDataTable__descriptionListTitle': {
-        marginInline: `0 ${euiTheme.size.s}`,
+        marginInline: 0,
         paddingInline: 0,
         background: 'transparent',
         fontWeight: euiTheme.font.weight.bold,
@@ -230,7 +229,7 @@ const componentStyles = {
       },
 
       '.unifiedDataTable__descriptionListDescription': {
-        marginInline: `0 ${euiTheme.size.s}`,
+        marginInline: 0,
         paddingInline: 0,
         wordBreak: 'break-all',
         whiteSpace: 'normal',

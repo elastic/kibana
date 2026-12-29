@@ -63,16 +63,25 @@ export const useDashboardMenuItems = ({
   const dashboardApi = useDashboardApi();
   const dashboardInternalApi = useDashboardInternalApi();
 
-  const [hasOverlays, hasUnsavedChanges, lastSavedId, viewMode, accessControl, canRedo, canUndo] =
-    useBatchedPublishingSubjects(
-      dashboardApi.hasOverlays$,
-      dashboardApi.hasUnsavedChanges$,
-      dashboardApi.savedObjectId$,
-      dashboardApi.viewMode$,
-      dashboardApi.accessControl$,
-      dashboardInternalApi.canRedo$,
-      dashboardInternalApi.canUndo$
-    );
+  const [
+    hasOverlays,
+    hasUnsavedChanges,
+    lastSavedId,
+    viewMode,
+    accessControl,
+    canRedo,
+    canUndo,
+    awaitingRequiredFilters,
+  ] = useBatchedPublishingSubjects(
+    dashboardApi.hasOverlays$,
+    dashboardApi.hasUnsavedChanges$,
+    dashboardApi.savedObjectId$,
+    dashboardApi.viewMode$,
+    dashboardApi.accessControl$,
+    dashboardInternalApi.canRedo$,
+    dashboardInternalApi.canUndo$,
+    dashboardApi.awaitingRequiredFilters$
+  );
 
   const disableTopNav = isSaveInProgress || hasOverlays;
   const { isInEditAccessMode, canManageAccessControl } = useMemo(
@@ -129,10 +138,15 @@ export const useDashboardMenuItems = ({
       }
       confirmDiscardUnsavedChanges(async () => {
         setIsResetting(true);
-        await dashboardApi.asyncResetToLastSavedState();
-        if (isMounted()) {
-          setIsResetting(false);
-          switchModes?.();
+        try {
+          await dashboardApi.asyncResetToLastSavedState();
+          if (isMounted()) switchModes?.();
+        } catch (error) {
+          coreServices.notifications.toasts.addError(error, {
+            title: topNavStrings.resetChangesError.title,
+          });
+        } finally {
+          if (isMounted()) setIsResetting(false);
         }
       }, viewMode);
     },
@@ -151,7 +165,7 @@ export const useDashboardMenuItems = ({
    */
   const quickSaveDashboard = useCallback(() => {
     setIsSaveInProgress(true);
-    dashboardApi.runQuickSave().then(() =>
+    dashboardApi.runQuickSave().finally(() =>
       setTimeout(() => {
         setIsSaveInProgress(false);
       }, 100)
@@ -343,7 +357,11 @@ export const useDashboardMenuItems = ({
         iconType: 'plus',
         testId: 'dashboardAddTopNavButton',
         htmlId: 'dashboardAddTopNavButton',
-        disableButton: disableTopNav,
+        // the grid is hidden while required filters are pending, so panels can't register and adding one would hang
+        disableButton: disableTopNav || awaitingRequiredFilters,
+        tooltipContent: awaitingRequiredFilters
+          ? topNavStrings.add.awaitingRequiredFiltersTooltip
+          : undefined,
         run: openAddPanelFlyout,
         order: 2,
       } as AppMenuItemType,
@@ -431,6 +449,7 @@ export const useDashboardMenuItems = ({
     isQuickSaveButtonDisabled,
     hasUnsavedChanges,
     openAddPanelFlyout,
+    awaitingRequiredFilters,
     resetChangesMenuItem,
     exportItems,
     viewMode,

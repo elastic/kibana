@@ -28,7 +28,8 @@ import {
   aggregationStats,
   buildExtractionSourceClause,
   buildFieldEvaluations,
-  buildPaginationSection,
+  buildPaginationCursorFilter,
+  buildPaginationSortAndLimit,
   buildPostStatsLogicalToColumnMap,
   buildSetFieldsByCondition,
   extractPaginationParams,
@@ -204,41 +205,29 @@ describe('aggregationStats', () => {
 });
 
 describe('fieldsToKeep', () => {
-  it('should collapse dotted paths to wildcard roots and dedupe', () => {
+  it('lists extraction-owned destinations and defaults explicitly, without duplicates', () => {
     const definitionFields: EntityField[] = [
       { source: 'a', destination: 'host.name', retention: { operation: 'prefer_newest_value' } },
       { source: 'b', destination: 'host.id', retention: { operation: 'prefer_newest_value' } },
+      { source: 'c', destination: 'host.name', retention: { operation: 'collect_values' } },
     ];
     const result = fieldsToKeep(definitionFields, [MAIN_ENTITY_ID_FIELD, TIMESTAMP_FIELD]);
-    expect(result.split(',\n').sort()).toEqual(
-      // `entity.id` collapses to `entity*` (first segment + wildcard), same as `host.name` / `host.id`.
-      ['entity*', TIMESTAMP_FIELD, 'host*'].sort()
-    );
+    expect(result.split(',\n')).toEqual([
+      'host.name',
+      'host.id',
+      MAIN_ENTITY_ID_FIELD,
+      TIMESTAMP_FIELD,
+    ]);
   });
 
-  it('should keep single-segment field names as-is', () => {
+  it('omits managed fields, and no wildcard can match them', () => {
     const definitionFields: EntityField[] = [
-      { source: 's', destination: 'name', retention: { operation: 'prefer_newest_value' } },
+      { source: 'a', destination: 'entity.name', retention: { operation: 'prefer_newest_value' } },
+      { source: 'b', destination: 'entity.risk.score', retention: { operation: 'managed' } },
     ];
-    expect(fieldsToKeep(definitionFields, ['id'])).toBe('name,\nid');
-  });
-
-  it('should omit managed fields from KEEP patterns', () => {
-    const definitionFields: EntityField[] = [
-      {
-        source: 'a',
-        destination: 'included.field',
-        retention: { operation: 'prefer_newest_value' },
-      },
-      {
-        source: 'b',
-        destination: 'skipped.field',
-        retention: { operation: 'managed' },
-      },
-    ];
-    const result = fieldsToKeep(definitionFields, []);
-    expect(result).toContain('included*');
-    expect(result).not.toContain('skipped*');
+    const kept = fieldsToKeep(definitionFields, []).split(',\n');
+    expect(kept).toEqual(['entity.name']);
+    expect(kept.some((column) => column.includes('*'))).toBe(false);
   });
 });
 
@@ -422,40 +411,34 @@ describe('buildSetFieldsByCondition post-STATS context', () => {
   });
 });
 
-describe('buildPaginationSection', () => {
+describe('pagination query fragments', () => {
   const paginationFields: PaginationFields = {
     idFieldInQuery: 'recent.id',
     finalIdField: 'final.id',
   };
 
-  it('should emit SORT and LIMIT only when pagination is absent', () => {
-    expect(buildPaginationSection(25, paginationFields)).toEqual([
-      '| SORT recent.id ASC',
-      '| LIMIT 25',
-    ]);
+  it('should emit no cursor filter on the first page', () => {
+    expect(buildPaginationCursorFilter(paginationFields)).toEqual([]);
   });
 
-  it('should sort by the id field alone, never by a timestamp', () => {
-    const parts = buildPaginationSection(25, paginationFields, { idCursor: 'cursor-id' });
-    expect(parts[0]).toBe('| SORT recent.id ASC');
+  it('should add an id-only WHERE cursor clause when pagination is provided', () => {
+    const parts = buildPaginationCursorFilter(paginationFields, { idCursor: 'cursor-id' });
+    expect(parts).toEqual(['| WHERE recent.id > "cursor-id"']);
     expect(parts.join('\n')).not.toContain('@timestamp');
     expect(parts.join('\n')).not.toContain('TO_DATETIME');
   });
 
-  it('should add an id-only WHERE cursor clause when pagination is provided', () => {
-    const parts = buildPaginationSection(25, paginationFields, { idCursor: 'cursor-id' });
-    expect(parts).toEqual([
-      '| SORT recent.id ASC',
-      '| WHERE recent.id > "cursor-id"',
-      '| LIMIT 25',
-    ]);
-  });
-
   it('should escape double quotes and backslashes in idCursor to prevent ESQL injection', () => {
-    const parts = buildPaginationSection(25, paginationFields, {
+    const parts = buildPaginationCursorFilter(paginationFields, {
       idCursor: 'evil"id\\with"chars',
     });
-    expect(parts[1]).toBe('| WHERE recent.id > "evil\\"id\\\\with\\"chars"');
+    expect(parts).toEqual(['| WHERE recent.id > "evil\\"id\\\\with\\"chars"']);
+  });
+
+  it('should sort by the id field alone, never by a timestamp, and cap at docsLimit', () => {
+    const parts = buildPaginationSortAndLimit(25, paginationFields);
+    expect(parts).toEqual(['| SORT recent.id ASC', '| LIMIT 25']);
+    expect(parts.join('\n')).not.toContain('@timestamp');
   });
 });
 

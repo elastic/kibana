@@ -23,6 +23,7 @@ import type { SearchOpts, StoreOpts } from '../task_store';
 import type { TaskEvent } from '../task_events';
 import { asTaskClaimEvent } from '../task_events';
 import { asOk, asErr, isOk, unwrap } from '../lib/result_type';
+import { getUnreadableTaskError } from '../lib/errors';
 import { TaskTypeDictionary } from '../task_type_dictionary';
 import { mockLogger } from '../test_utils';
 import type { OwnershipClaimingOpts, TaskClaimingOpts } from '../queries/task_claiming';
@@ -30,7 +31,6 @@ import { TaskClaiming, TASK_MANAGER_MARK_AS_CLAIMED } from '../queries/task_clai
 import { taskStoreMock } from '../task_store.mock';
 import apm from 'elastic-apm-node';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
-import { tracing } from '@elastic/opentelemetry-node/sdk';
 import { TASK_MANAGER_TRANSACTION_TYPE } from '../task_running';
 import type { ClaimOwnershipResult } from '.';
 import type { FillPoolResult } from '../lib/fill_pool';
@@ -40,6 +40,11 @@ import {
   createDiscoveryServiceMock,
   createFindSO,
 } from '../kibana_discovery_service/mock_kibana_discovery_service';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 jest.mock('../constants', () => ({
   CONCURRENCY_ALLOW_LIST_BY_TASK_TYPE: [
@@ -121,13 +126,13 @@ const taskPartitioner = new TaskPartitioner({
 });
 
 // needs more tests in the similar to the `strategy_default.test.ts` test suite
-let otelExporter: tracing.InMemorySpanExporter;
-let otelProvider: tracing.BasicTracerProvider;
+let otelExporter: InMemorySpanExporter;
+let otelProvider: TracerProvider;
 
 beforeAll(() => {
-  otelExporter = new tracing.InMemorySpanExporter();
-  otelProvider = new tracing.BasicTracerProvider({
-    spanProcessors: [new tracing.SimpleSpanProcessor(otelExporter)],
+  otelExporter = new InMemorySpanExporter();
+  otelProvider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter: otelExporter })],
   });
   trace.setGlobalTracerProvider(otelProvider);
 });
@@ -324,6 +329,44 @@ describe('TaskClaiming', () => {
         .flatMap((search) => JSON.stringify(search));
       expect(queriedTypes.some((s) => s.includes('"foo"'))).toBe(true);
       expect(queriedTypes.some((s) => s.includes('"bar"'))).toBe(false);
+    });
+
+    test('excludes the configured task ids from every claim search', async () => {
+      const { taskClaiming, store } = initialiseTestClaiming({
+        storeOpts: {},
+        taskClaimingOpts: { excludedTaskIds: ['held-1', 'held-2'] },
+        hits: [generateFakeTasks(1)],
+      });
+
+      await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+
+      const searches = store.msearch.mock.calls.flatMap(([calls]) => calls ?? []);
+      expect(searches.length).toBeGreaterThan(0);
+      for (const search of searches) {
+        expect(search.query?.bool?.must_not).toEqual([
+          { ids: { values: ['task:held-1', 'task:held-2'] } },
+        ]);
+      }
+    });
+
+    test('does not add an id exclusion to the claim searches when no task ids are configured', async () => {
+      const { taskClaiming, store } = initialiseTestClaiming({
+        storeOpts: {},
+        taskClaimingOpts: {},
+        hits: [generateFakeTasks(1)],
+      });
+
+      await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+
+      const searches = store.msearch.mock.calls.flatMap(([calls]) => calls ?? []);
+      expect(searches.length).toBeGreaterThan(0);
+      for (const search of searches) {
+        expect(search.query?.bool?.must_not).toBeUndefined();
+      }
     });
 
     test('makes calls to APM as expected when markAvailableTasksAsClaimed throws error', async () => {
@@ -1346,6 +1389,123 @@ describe('TaskClaiming', () => {
       expect(result.docs.length).toEqual(3);
     });
 
+    describe('unreadable tasks', () => {
+      const setupClaimWithUnreadableTask = () => {
+        const store = taskStoreMock.create({ taskManagerId: 'test-test' });
+        store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
+
+        const fetchedTasks = [
+          mockInstance({ id: `id-1`, taskType: 'report', version: '123' }),
+          mockInstance({ id: `id-2`, taskType: 'report', version: '123' }),
+          mockInstance({ id: `id-3`, taskType: 'report', version: '123' }),
+        ];
+
+        const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
+        store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap });
+        store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
+        store.bulkPartialUpdate.mockResolvedValueOnce(
+          fetchedTasks.map(({ id }) =>
+            asOk({ id, version: `${id}-claimed`, attempts: 3, status: TaskStatus.Running })
+          )
+        );
+        store.bulkGet.mockResolvedValueOnce([
+          asOk({ ...fetchedTasks[0], version: 'id-1-claimed' }),
+          asErr({
+            type: 'task',
+            id: 'id-2',
+            error: getUnreadableTaskError(`Task "id-2"'s params field has invalid JSON: {invalid`),
+          }),
+          asErr({
+            type: 'task',
+            id: 'id-3',
+            error: {
+              error: 'Internal Server Error',
+              message: "Unable to decrypt the task's API keys: Decryption unavailable",
+              statusCode: 500,
+            },
+          }),
+        ]);
+
+        const taskClaiming = new TaskClaiming({
+          logger: taskManagerLogger,
+          strategy: CLAIM_STRATEGY_MGET,
+          definitions: taskDefinitions,
+          taskStore: store,
+          excludedTaskTypes: [],
+          maxAttempts: 2,
+          getAvailableCapacity: () => 10,
+          taskPartitioner,
+        });
+
+        return { store, taskClaiming };
+      };
+
+      const claim = async (taskClaiming: TaskClaiming) =>
+        unwrap(
+          await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+            claimOwnershipUntil: new Date(),
+          })
+        ) as ClaimOwnershipResult;
+
+      test('marks a task with an unreadable document as failed, and leaves tasks with other errors', async () => {
+        const { store, taskClaiming } = setupClaimWithUnreadableTask();
+        store.bulkPartialUpdate.mockResolvedValueOnce([
+          asOk({ id: 'id-2', version: 'id-2-failed', status: TaskStatus.Failed }),
+        ]);
+
+        const result = await claim(taskClaiming);
+
+        expect(store.bulkPartialUpdate).toHaveBeenCalledTimes(2);
+        expect(store.bulkPartialUpdate).toHaveBeenLastCalledWith([
+          {
+            id: 'id-2',
+            version: 'id-2-claimed',
+            status: TaskStatus.Failed,
+            attempts: 2,
+            startedAt: null,
+            retryAt: null,
+            ownerId: null,
+          },
+        ]);
+        expect(result.docs.map(({ id }) => id)).toEqual(['id-1']);
+        expect(result.stats.tasksErrors).toBe(2);
+        expect(taskManagerLogger.warn).not.toHaveBeenCalled();
+      });
+
+      test('logs a warning when an unreadable task cannot be marked as failed', async () => {
+        const { store, taskClaiming } = setupClaimWithUnreadableTask();
+        store.bulkPartialUpdate.mockResolvedValueOnce([
+          asErr({
+            type: 'task',
+            id: 'id-2',
+            status: 409,
+            error: { type: 'version_conflict_engine_exception', reason: 'conflict' },
+          }),
+        ]);
+
+        const result = await claim(taskClaiming);
+
+        expect(taskManagerLogger.warn).toHaveBeenCalledWith(
+          'Error marking unreadable task id-2:task as failed during claim: {"type":"version_conflict_engine_exception","reason":"conflict"}',
+          { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+        );
+        expect(result.docs.map(({ id }) => id)).toEqual(['id-1']);
+      });
+
+      test('logs a warning when marking unreadable tasks as failed throws', async () => {
+        const { store, taskClaiming } = setupClaimWithUnreadableTask();
+        store.bulkPartialUpdate.mockRejectedValueOnce(new Error('Bulk update failed'));
+
+        const result = await claim(taskClaiming);
+
+        expect(taskManagerLogger.warn).toHaveBeenCalledWith(
+          'Error marking unreadable tasks as failed during claim: Bulk update failed',
+          { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+        );
+        expect(result.docs.map(({ id }) => id)).toEqual(['id-1']);
+      });
+    });
+
     test('should skip tasks where bulkGet returns a newer task document than the bulkPartialUpdate', async () => {
       const store = taskStoreMock.create({ taskManagerId: 'test-test' });
       store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
@@ -1594,13 +1754,10 @@ describe('TaskClaiming', () => {
         asErr({
           type: 'task',
           id: fetchedTasks[1].id,
-          status: 404,
+          status: 429,
           error: {
-            type: 'document_missing_exception',
-            reason: '[5]: document missing',
-            index_uuid: 'aAsFqTI0Tc2W0LCWgPNrOA',
-            shard: '0',
-            index: '.kibana_task_manager_8.16.0_001',
+            type: 'es_rejected_execution_exception',
+            reason: 'rejected execution of coordinating operation',
           },
         }),
         getPartialUpdateResult(fetchedTasks[2]),
@@ -1644,7 +1801,7 @@ describe('TaskClaiming', () => {
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).toHaveBeenCalledWith(
-        'Error updating task id-2:task during claim: {"type":"document_missing_exception","reason":"[5]: document missing","index_uuid":"aAsFqTI0Tc2W0LCWgPNrOA","shard":"0","index":".kibana_task_manager_8.16.0_001"}',
+        'Error updating task id-2:task during claim: {"type":"es_rejected_execution_exception","reason":"rejected execution of coordinating operation"}',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -1712,6 +1869,206 @@ describe('TaskClaiming', () => {
         staleTasks: 0,
       });
       expect(result.docs.length).toEqual(3);
+    });
+
+    test('should skip tasks deleted before the bulk update without counting them as errors', async () => {
+      const store = taskStoreMock.create({ taskManagerId: 'test-test' });
+      store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
+
+      const fetchedTasks = [
+        mockInstance({ id: `id-1`, taskType: 'report' }),
+        mockInstance({ id: `id-2`, taskType: 'report' }),
+        mockInstance({ id: `id-3`, taskType: 'yawn' }),
+      ];
+
+      const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
+      store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap });
+      store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
+      store.bulkPartialUpdate.mockResolvedValueOnce([
+        getPartialUpdateResult(fetchedTasks[0]),
+        asErr({
+          type: 'task',
+          id: fetchedTasks[1].id,
+          status: 404,
+          error: {
+            type: 'document_missing_exception',
+            reason: '[task:id-2]: document missing',
+          },
+        }),
+        getPartialUpdateResult(fetchedTasks[2]),
+      ]);
+      store.bulkGet.mockResolvedValueOnce([asOk(fetchedTasks[0]), asOk(fetchedTasks[2])]);
+
+      const taskClaiming = new TaskClaiming({
+        logger: taskManagerLogger,
+        strategy: CLAIM_STRATEGY_MGET,
+        definitions: taskDefinitions,
+        taskStore: store,
+        excludedTaskTypes: [],
+        maxAttempts: 2,
+        getAvailableCapacity: () => 10,
+        taskPartitioner,
+      });
+
+      const resultOrErr = await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+
+      if (!isOk<ClaimOwnershipResult, FillPoolResult>(resultOrErr)) {
+        expect(resultOrErr).toBe(undefined);
+      }
+
+      const result = unwrap(resultOrErr) as ClaimOwnershipResult;
+
+      expect(taskManagerLogger.debug).toHaveBeenCalledWith(
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+      expect(taskManagerLogger.error).not.toHaveBeenCalled();
+      expect(store.bulkGet).toHaveBeenCalledWith(['id-1', 'id-3']);
+      expect(result.stats).toEqual({
+        tasksClaimed: 2,
+        tasksConflicted: 0,
+        tasksErrors: 0,
+        tasksUpdated: 2,
+        tasksLeftUnclaimed: 0,
+        staleTasks: 0,
+      });
+      expect(result.docs.map(({ id }) => id)).toEqual(['id-1', 'id-3']);
+    });
+
+    test('should count a missing task index on bulk update as an error, not as a deleted task', async () => {
+      const store = taskStoreMock.create({ taskManagerId: 'test-test' });
+      store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
+
+      const fetchedTasks = [
+        mockInstance({ id: `id-1`, taskType: 'report' }),
+        mockInstance({ id: `id-2`, taskType: 'report' }),
+        mockInstance({ id: `id-3`, taskType: 'yawn' }),
+      ];
+
+      const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
+      store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap });
+      store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
+      store.bulkPartialUpdate.mockResolvedValueOnce([
+        getPartialUpdateResult(fetchedTasks[0]),
+        asErr({
+          type: 'task',
+          id: fetchedTasks[1].id,
+          status: 404,
+          error: {
+            type: 'index_not_found_exception',
+            reason: 'no such index [.kibana_task_manager]',
+          },
+        }),
+        getPartialUpdateResult(fetchedTasks[2]),
+      ]);
+      store.bulkGet.mockResolvedValueOnce([asOk(fetchedTasks[0]), asOk(fetchedTasks[2])]);
+
+      const taskClaiming = new TaskClaiming({
+        logger: taskManagerLogger,
+        strategy: CLAIM_STRATEGY_MGET,
+        definitions: taskDefinitions,
+        taskStore: store,
+        excludedTaskTypes: [],
+        maxAttempts: 2,
+        getAvailableCapacity: () => 10,
+        taskPartitioner,
+      });
+
+      const resultOrErr = await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+
+      if (!isOk<ClaimOwnershipResult, FillPoolResult>(resultOrErr)) {
+        expect(resultOrErr).toBe(undefined);
+      }
+
+      const result = unwrap(resultOrErr) as ClaimOwnershipResult;
+
+      expect(taskManagerLogger.debug).toHaveBeenCalledWith(
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 1; getErrors: 0; malformed data errors: 0',
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+      expect(taskManagerLogger.error).toHaveBeenCalledWith(
+        'Error updating task id-2:task during claim: {"type":"index_not_found_exception","reason":"no such index [.kibana_task_manager]"}',
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+      expect(result.stats).toEqual({
+        tasksClaimed: 2,
+        tasksConflicted: 0,
+        tasksErrors: 1,
+        tasksUpdated: 2,
+        tasksLeftUnclaimed: 0,
+        staleTasks: 0,
+      });
+    });
+
+    test('should skip tasks deleted before the bulk get without counting them as errors', async () => {
+      const store = taskStoreMock.create({ taskManagerId: 'test-test' });
+      store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
+
+      const fetchedTasks = [
+        mockInstance({ id: `id-1`, taskType: 'report' }),
+        mockInstance({ id: `id-2`, taskType: 'report' }),
+        mockInstance({ id: `id-3`, taskType: 'yawn' }),
+      ];
+
+      const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
+      store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap });
+      store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
+      store.bulkPartialUpdate.mockResolvedValueOnce(fetchedTasks.map(getPartialUpdateResult));
+      store.bulkGet.mockResolvedValueOnce([
+        asOk(fetchedTasks[0]),
+        asErr({
+          type: 'task',
+          id: fetchedTasks[1].id,
+          error: {
+            error: 'Not Found',
+            message: 'Saved object [task/id-2] not found',
+            statusCode: 404,
+          },
+        }),
+        asOk(fetchedTasks[2]),
+      ]);
+
+      const taskClaiming = new TaskClaiming({
+        logger: taskManagerLogger,
+        strategy: CLAIM_STRATEGY_MGET,
+        definitions: taskDefinitions,
+        taskStore: store,
+        excludedTaskTypes: [],
+        maxAttempts: 2,
+        getAvailableCapacity: () => 10,
+        taskPartitioner,
+      });
+
+      const resultOrErr = await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
+        claimOwnershipUntil: new Date(),
+      });
+
+      if (!isOk<ClaimOwnershipResult, FillPoolResult>(resultOrErr)) {
+        expect(resultOrErr).toBe(undefined);
+      }
+
+      const result = unwrap(resultOrErr) as ClaimOwnershipResult;
+
+      expect(taskManagerLogger.debug).toHaveBeenCalledWith(
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
+      );
+      expect(taskManagerLogger.error).not.toHaveBeenCalled();
+      // the deleted task must not be marked as failed like an unreadable task
+      expect(store.bulkPartialUpdate).toHaveBeenCalledTimes(1);
+      expect(result.stats).toEqual({
+        tasksClaimed: 2,
+        tasksConflicted: 0,
+        tasksErrors: 0,
+        tasksUpdated: 2,
+        tasksLeftUnclaimed: 0,
+        staleTasks: 0,
+      });
+      expect(result.docs.map(({ id }) => id)).toEqual(['id-1', 'id-3']);
     });
 
     test('should handle conflict errors when bulk updating the task doc', async () => {
@@ -2090,6 +2447,36 @@ describe('TaskClaiming', () => {
         Object {
           "bool": Object {
             "filter": Array [
+              Object {
+                "bool": Object {
+                  "must_not": Array [
+                    Object {
+                      "bool": Object {
+                        "minimum_should_match": 1,
+                        "must": Object {
+                          "range": Object {
+                            "task.retryAt": Object {
+                              "gt": "now",
+                            },
+                          },
+                        },
+                        "should": Array [
+                          Object {
+                            "term": Object {
+                              "task.status": "running",
+                            },
+                          },
+                          Object {
+                            "term": Object {
+                              "task.status": "claiming",
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
               Object {
                 "bool": Object {
                   "should": Array [

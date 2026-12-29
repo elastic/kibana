@@ -5,11 +5,16 @@
  * 2.0.
  */
 
-import type { ActionCatalogEntry, ActionSubjectKind } from '@kbn/alertzero-common';
+import type {
+  ActionCatalogEntry,
+  ActionSubjectKind,
+  HuntUnlinkedMatchValidation,
+} from '@kbn/alertzero-common';
 import type {
   PackageReportBehavior,
+  PackageReportCoverageGap,
   PackageReportMintPayload,
-} from '../../../../../common/step_types/package_report';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import type { CapabilitiesSource } from '../../../fleet/resolve_host_enrollment';
 
 /** One host observed on the current-run SSE, with enrollment resolution applied. */
@@ -25,6 +30,11 @@ export interface CurrentRunHost {
    * `capabilities` means nothing is known rather than that the endpoint reports none.
    */
   capabilitiesSource?: CapabilitiesSource;
+  /**
+   * The remote cluster aliases (never empty), set when the hunt saw this host only on remote
+   * clusters. Such a host is never resolved against local Fleet.
+   */
+  remoteClusters?: string[];
 }
 
 /** Process selector fillable into kill/suspend `parameters`. */
@@ -44,6 +54,8 @@ export interface ProcessSelector {
   /** Full executable path (`process.executable`) when the source document carried one. */
   processExecutable?: string;
   observedAt?: string;
+  /** When the process exited; absent if it is live or unknown. */
+  exitedAt?: string;
   /**
    * ATT&CK technique this specific process was matched against (from the source event's
    * `matched.technique_id`), when the event that produced this selector carried one. Lets the
@@ -119,6 +131,32 @@ export interface CoordinatorInputs {
   /** The coordinator's report-intent datasets: where a rule for this report would query. */
   reportIntentTargets?: string[];
   behaviors?: PackageReportBehavior[];
+  /** What a `retired_incomplete` run could not search; absent on an older Worker. */
+  coverageGaps?: PackageReportCoverageGap[];
+}
+
+/** What packaging reads from one unconfirmed finding. Never the model's reason. */
+export interface UnconfirmedFinding {
+  hosts: string[];
+  /** The model's severity, set only on a Suspected hit. */
+  suspectedSeverity?: HuntUnlinkedMatchValidation['severity'];
+  /** Set only when the model check of the match returned no answer in time. */
+  checkFailed?: true;
+}
+
+/** A Behavior Hunt query whose rows nothing ties to the report, which the review recommendation lists. */
+export interface UnconfirmedMatch {
+  techniqueId: string;
+  techniqueName?: string;
+  rowCount: number;
+  /** The query stopped at its row limit, so `rowCount` is a floor. */
+  rowLimitReached: boolean;
+  /** Hosts its unconfirmed finding names; absent when that finding was not read. */
+  hosts?: string[];
+  /** Set when its finding is a Suspected hit; absent when it needs review or was not read. */
+  suspectedSeverity?: HuntUnlinkedMatchValidation['severity'];
+  /** Set only when the model check of the match returned no answer in time. */
+  checkFailed?: true;
 }
 
 /** What one current-run SSE contributes to a coverage subject. */
@@ -140,13 +178,12 @@ export interface CurrentRunFinding {
 }
 
 /**
- * Staged current-run Investigation state packaging reads. Scoped by `runId`;
- * never accumulated attachments from prior runs.
+ * Current-run Investigation state packaging reads from confirmed findings only, scoped by `runId`.
  */
 export interface CurrentRunState {
   runId: string;
   reportId: string;
-  /** Count of current-run SSE attachments matched (scoped by runId/reportId). */
+  /** Count of confirmed current-run SSE attachments matched (scoped by runId/reportId). */
   sseCount: number;
   /** True when at least one current-run SSE has `hunt_result.has_confirmed_hit`. */
   hasConfirmedHit: boolean;

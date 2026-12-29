@@ -15,6 +15,8 @@ export { createAttachmentsService } from './attachments';
 export { createSkillsService } from './skills';
 export { createFilesystemServices } from './filesystem';
 export { createToolManager } from './tool_manager';
+export { createSkillLoadLog } from './skill_load_log';
+export { createToolScope } from './tool_scope';
 export { createToolProvider } from './tools';
 export { createPromptManager } from './prompts';
 export { createConversationStateManager } from './state_manager';

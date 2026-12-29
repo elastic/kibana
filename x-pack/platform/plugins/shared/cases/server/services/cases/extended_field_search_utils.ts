@@ -15,6 +15,7 @@ import type { Template } from '../../../common/types/domain/template/v1';
 import type { InlineField } from '../../../common/types/domain/template/fields';
 import { FieldType } from '../../../common/types/domain/template/fields';
 import { getFieldSnakeKey, isSafeExtendedFieldKey } from '../../../common/utils/template_fields';
+import { escapeWildcard } from '../../common/escape_wildcard';
 
 export interface ExtendedFieldFilter {
   label: string;
@@ -286,8 +287,6 @@ const buildTemplateVersionFilter = (
 
 const isFreeTextControl = (control: string): boolean =>
   control === INPUT_TEXT || control === TEXTAREA;
-
-const escapeWildcard = (s: string): string => s.replace(/[\\*?]/g, (c) => `\\${c}`);
 
 const buildFlattenedFilterClause = ({
   storageKey,

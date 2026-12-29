@@ -10,10 +10,15 @@ import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_KI_BY_ID_PATH,
   AI_INDEX_KI_LIST_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
 } from '../../../common/constants';
-import { KI_LIFECYCLE_STATUSES } from '../../../common/step_types/ki';
-import type { GetKiResponse, ListKisResponse } from '../../../common/http_api/knowledge_indicators';
-import { getKi, listKis } from './knowledge_indicators';
+import { KI_STATUSES } from '../../../common/ki_lifecycle_status';
+import type {
+  GetKiResponse,
+  ListKiConnectionsResponse,
+  ListKisResponse,
+} from '../../../common/http_api/knowledge_indicators';
+import { getKi, getKiConnections, listKiTypeCounts, listKis } from './knowledge_indicators';
 
 const emptyListKisResponse: ListKisResponse = {
   kis: [],
@@ -53,7 +58,7 @@ describe('listKis', () => {
     });
   });
 
-  it('passes size, type, and lifecycle_status when provided', async () => {
+  it('passes size, type, status, and sort when provided', async () => {
     const http = createHttp();
     http.get.mockResolvedValue(emptyListKisResponse);
 
@@ -61,7 +66,8 @@ describe('listKis', () => {
       aiIndexId: 'support',
       size: 50,
       type: 'playbook',
-      lifecycleStatus: [...KI_LIFECYCLE_STATUSES],
+      status: [...KI_STATUSES],
+      sort: 'title',
     });
 
     expect(http.get).toHaveBeenCalledWith('/internal/context_engine/ai_index/support/kis', {
@@ -69,7 +75,8 @@ describe('listKis', () => {
       query: {
         size: 50,
         type: 'playbook',
-        lifecycle_status: ['active', 'deleted', 'verification_failed'],
+        status: ['active', 'deleted', 'verification_failed', 'expired'],
+        sort: 'title',
       },
     });
   });
@@ -114,26 +121,76 @@ describe('listKis', () => {
   });
 });
 
+describe('listKiTypeCounts', () => {
+  it('sends types when given', async () => {
+    const http = coreMock.createStart().http;
+    http.get.mockResolvedValue({ types: [], truncated: false });
+
+    await listKiTypeCounts(http, {
+      aiIndexId: 'support',
+      types: ['fact.*', 'entity.*'],
+    });
+
+    expect(http.get).toHaveBeenCalledWith(
+      AI_INDEX_KI_TYPE_COUNTS_PATH.replace('{aiIndexId}', 'support'),
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        query: { types: ['fact.*', 'entity.*'] },
+      }
+    );
+  });
+
+  it('leaves types out when it is empty', async () => {
+    const http = coreMock.createStart().http;
+    http.get.mockResolvedValue({ types: [], truncated: false });
+
+    await listKiTypeCounts(http, { aiIndexId: 'support', types: [] });
+
+    expect(http.get).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        query: expect.not.objectContaining({ types: expect.anything() }),
+      })
+    );
+  });
+
+  it('sends the status and search filters when given', async () => {
+    const http = coreMock.createStart().http;
+    http.get.mockResolvedValue({ types: [], truncated: false });
+
+    await listKiTypeCounts(http, {
+      aiIndexId: 'support',
+      status: ['active', 'expired'],
+      query: 'cluster',
+    });
+
+    expect(http.get).toHaveBeenCalledWith(
+      AI_INDEX_KI_TYPE_COUNTS_PATH.replace('{aiIndexId}', 'support'),
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        query: { status: ['active', 'expired'], query: 'cluster' },
+      }
+    );
+  });
+});
+
 describe('getKi', () => {
   const createHttp = () => coreMock.createStart().http;
 
-  it('requests the versioned item endpoint with the backing index', async () => {
+  it('requests the versioned item endpoint', async () => {
     const http = createHttp();
     const response: GetKiResponse = {
       id: 'ki-1',
       document: { type: 'playbook', title: 'Example' },
+      resolved_references: [],
     };
     http.get.mockResolvedValue(response);
 
-    const result = await getKi(http, {
-      aiIndexId: 'support',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-support',
-    });
+    const result = await getKi(http, { aiIndexId: 'support', kiId: 'ki-1' });
 
     expect(http.get).toHaveBeenCalledWith('/internal/context_engine/ai_index/support/kis/ki-1', {
       version: AI_INDEX_INTERNAL_API_VERSION,
-      query: { index: 'ai-index-idx-support' },
+      query: {},
     });
     expect(result).toBe(response);
   });
@@ -142,19 +199,11 @@ describe('getKi', () => {
     const http = createHttp();
     http.get.mockResolvedValue({ id: 'ki-1', document: {} });
 
-    await getKi(http, {
-      aiIndexId: 'support',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-support',
-      lifecycleStatus: ['active'],
-    });
+    await getKi(http, { aiIndexId: 'support', kiId: 'ki-1', lifecycleStatus: ['active'] });
 
     expect(http.get).toHaveBeenCalledWith('/internal/context_engine/ai_index/support/kis/ki-1', {
       version: AI_INDEX_INTERNAL_API_VERSION,
-      query: {
-        index: 'ai-index-idx-support',
-        lifecycle_status: ['active'],
-      },
+      query: { lifecycle_status: ['active'] },
     });
   });
 
@@ -163,16 +212,11 @@ describe('getKi', () => {
     http.get.mockResolvedValue({ id: 'ki-1', document: {} });
     const signal = new AbortController().signal;
 
-    await getKi(http, {
-      aiIndexId: 'support',
-      kiId: 'ki-1',
-      index: 'ai-index-idx-support',
-      signal,
-    });
+    await getKi(http, { aiIndexId: 'support', kiId: 'ki-1', signal });
 
     expect(http.get).toHaveBeenCalledWith('/internal/context_engine/ai_index/support/kis/ki-1', {
       version: AI_INDEX_INTERNAL_API_VERSION,
-      query: { index: 'ai-index-idx-support' },
+      query: {},
       signal,
     });
   });
@@ -181,16 +225,46 @@ describe('getKi', () => {
     const http = createHttp();
     http.get.mockResolvedValue({ id: 'ki-2', document: {} });
 
-    await getKi(http, {
-      aiIndexId: 'support',
-      kiId: 'ki-2',
-      index: 'ai-index-idx-support',
-    });
+    await getKi(http, { aiIndexId: 'support', kiId: 'ki-2' });
 
     expect(AI_INDEX_KI_BY_ID_PATH).toContain('{kiId}');
     expect(http.get).toHaveBeenCalledWith(
       '/internal/context_engine/ai_index/support/kis/ki-2',
       expect.any(Object)
+    );
+  });
+});
+
+describe('getKiConnections', () => {
+  const createHttp = () => coreMock.createStart().http;
+  const response: ListKiConnectionsResponse = { connections: [], truncated: false };
+
+  it('requests the versioned connections endpoint', async () => {
+    const http = createHttp();
+    http.get.mockResolvedValue(response);
+
+    const result = await getKiConnections(http, {
+      aiIndexId: 'support',
+      kiId: 'ki-1',
+    });
+
+    expect(http.get).toHaveBeenCalledWith(
+      '/internal/context_engine/ai_index/support/kis/ki-1/_connections',
+      { version: AI_INDEX_INTERNAL_API_VERSION }
+    );
+    expect(result).toBe(response);
+  });
+
+  it('forwards the abort signal when provided', async () => {
+    const http = createHttp();
+    http.get.mockResolvedValue(response);
+    const signal = new AbortController().signal;
+
+    await getKiConnections(http, { aiIndexId: 'support', kiId: 'ki-1', signal });
+
+    expect(http.get).toHaveBeenCalledWith(
+      '/internal/context_engine/ai_index/support/kis/ki-1/_connections',
+      { version: AI_INDEX_INTERNAL_API_VERSION, signal }
     );
   });
 });

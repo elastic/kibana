@@ -9,9 +9,11 @@ import React, { useMemo } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiPanel, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { ComponentCatalogue } from '@kbn/streams-schema';
-import { getDefinition } from '../../services/component_catalogue';
+import { getDefinition, type ComponentChecker } from '../../services/component_catalogue';
 import { SLOT_POSITION } from '../../services/unit_graph';
 import type { UnitSignal } from '../../services/unit_pipeline';
+import type { StepSummary } from '../../services/unit_preview/simulate_results';
+import { EDITOR_DRAFT_KEY } from '../../services/unit_preview/simulate_target';
 import type { DraftProcessor } from '../../services/unit_processing';
 import type { ComponentReferenceOption } from '../component_definition_form';
 import {
@@ -30,11 +32,14 @@ import type {
 
 function ProcessorBlock({
   isUnderEdit,
+  isSelected = false,
   isCovered,
   dataTestSubj,
   children,
 }: {
   isUnderEdit: boolean;
+  /** The preview shows the output of the processor in the block. */
+  isSelected?: boolean;
   isCovered: boolean;
   dataTestSubj: string;
   children: React.ReactNode;
@@ -55,11 +60,13 @@ function ProcessorBlock({
           : css`
               position: relative;
               border: ${euiTheme.border.thin};
+              ${isSelected ? `border-color: ${euiTheme.colors.borderStrongPrimary};` : ''}
               border-radius: ${euiTheme.size.s};
               padding: ${euiTheme.size.m};
             `
       }
       data-test-subj={dataTestSubj}
+      data-selected={isSelected || undefined}
     >
       {isCovered ? <BlockDisableOverlay /> : null}
       {children}
@@ -77,16 +84,29 @@ interface ProcessorListProps {
   editable: boolean;
   telemetry: readonly UnitSignal[];
   diagnostics: readonly ProcessingDiagnostic[];
+  /** What the preview says each processor did with the sampled records, by step key. */
+  results?: Readonly<Record<string, StepSummary>>;
+  /** Key of the step whose output the preview shows. */
+  selectedKey?: string;
   /** Ids of processors that other processing slots also apply. */
   sharedProcessorIds: ReadonlySet<string>;
   componentRefs: readonly ComponentReferenceOption[];
+  /** Checks a processor the editor submits before it commits. */
+  checkComponent: ComponentChecker;
+  /** Ids used in the unit, for checking a new processor under the id it would get. */
+  componentIds: ReadonlySet<string>;
   onCreate: () => void;
   onEdit: (key: string) => void;
   onDelete: (key: string) => void;
   onDuplicate: (key: string) => void;
   onMove: (from: number, to: number) => void;
-  onCommit: (processor: DraftProcessor) => void;
+  onCommit: (processor: DraftProcessor, options?: { unchecked?: boolean }) => void;
   onCancel: () => void;
+  onChange: () => void;
+  /** Called with the processor as the editor has it, for the preview. */
+  onDraftChange?: (draft: DraftProcessor | undefined) => void;
+  /** Selects the step whose output the preview shows. Without it the cards offer no selection. */
+  onSelect?: (key: string) => void;
 }
 
 /** The processing steps in order, reordered by dragging like the processing tab's steps. */
@@ -99,8 +119,12 @@ export function ProcessorList({
   editable,
   telemetry,
   diagnostics,
+  results,
+  selectedKey,
   sharedProcessorIds,
   componentRefs,
+  checkComponent,
+  componentIds,
   onCreate,
   onEdit,
   onDelete,
@@ -108,6 +132,9 @@ export function ProcessorList({
   onMove,
   onCommit,
   onCancel,
+  onChange,
+  onDraftChange,
+  onSelect,
 }: ProcessorListProps) {
   const keys = useMemo(() => steps.map(({ key }) => key), [steps]);
   useListReorderMonitor(keys, onMove);
@@ -121,8 +148,13 @@ export function ProcessorList({
           catalogue={catalogue}
           telemetry={telemetry}
           componentRefs={componentRefs}
+          checkComponent={checkComponent}
+          componentIds={componentIds}
           onCommit={onCommit}
           onCancel={onCancel}
+          onChange={onChange}
+          onDraftChange={onDraftChange}
+          result={results?.[EDITOR_DRAFT_KEY]}
         />
       </ProcessorBlock>
     </EuiFlexItem>
@@ -133,9 +165,8 @@ export function ProcessorList({
       {newStepPosition === SLOT_POSITION.start ? newStepEditor : null}
       {steps.map((step, index) => {
         const isUnderEdit = isEditing && step.key === editingKey;
-        const displayName =
-          getDefinition(catalogue, 'processor', step.processor.type)?.display_name ??
-          step.processor.type;
+        const definition = getDefinition(catalogue, 'processor', step.processor.type);
+        const displayName = definition?.display_name ?? step.processor.type;
         return (
           <EuiFlexItem key={step.key} grow={false}>
             <DraggableStepWrapper
@@ -147,6 +178,7 @@ export function ProcessorList({
             >
               <ProcessorBlock
                 isUnderEdit={isUnderEdit}
+                isSelected={step.key === selectedKey}
                 isCovered={isEditing && !isUnderEdit}
                 dataTestSubj={`streamsProcessingFlyoutStep-${index}`}
               >
@@ -159,18 +191,31 @@ export function ProcessorList({
                     }
                     telemetry={telemetry}
                     componentRefs={componentRefs}
+                    checkComponent={checkComponent}
+                    componentIds={componentIds}
                     onCommit={onCommit}
                     onCancel={onCancel}
+                    onChange={onChange}
+                    onDraftChange={onDraftChange}
+                    result={results?.[step.key]}
                     onDelete={() => onDelete(step.key)}
                   />
                 ) : (
                   <ProcessorCard
                     step={step}
                     displayName={displayName}
-                    diagnostics={diagnostics.filter(({ stepIndex }) => stepIndex === index)}
+                    diagnostics={
+                      step.status === 'saved'
+                        ? diagnostics.filter(({ processorId }) => step.processor.id === processorId)
+                        : []
+                    }
+                    result={results?.[step.key]}
                     editable={editable && !isEditing}
+                    hasEditableDefinition={definition !== undefined}
                     isFirst={index === 0}
                     isLast={index === steps.length - 1}
+                    isSelected={step.key === selectedKey}
+                    onSelect={onSelect ? () => onSelect(step.key) : undefined}
                     onEdit={() => onEdit(step.key)}
                     onDelete={() => onDelete(step.key)}
                     onDuplicate={() => onDuplicate(step.key)}

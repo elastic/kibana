@@ -12,6 +12,13 @@ import {
   ResourceManager,
   type ResourceManagerContract,
 } from '../../services/resource_service/resource_manager';
+import { ALERT_ACTIONS_RESOURCE_KEY } from '../../../resources/datastreams/alert_actions';
+import { ALERT_EVENTS_RESOURCE_KEY } from '../../../resources/datastreams/alert_events';
+
+export const RULE_EXECUTOR_RESOURCE_KEYS = [
+  ALERT_EVENTS_RESOURCE_KEY,
+  ALERT_ACTIONS_RESOURCE_KEY,
+] as const;
 
 @injectable()
 export class WaitForResourcesStep implements RuleExecutionStep {
@@ -24,10 +31,18 @@ export class WaitForResourcesStep implements RuleExecutionStep {
   public executeStream(streamState: PipelineStateStream): PipelineStateStream {
     return mapStep(streamState, async (state) => {
       const logger = state.logger.withLabels({ step: this.name });
+      const { executionContext } = state.input;
 
       logger.debug({ message: 'Waiting for resources' });
 
-      await this.resourcesService.waitUntilReady();
+      try {
+        await this.resourcesService.waitForResources(RULE_EXECUTOR_RESOURCE_KEYS, {
+          signal: executionContext.signal,
+        });
+      } catch (error) {
+        executionContext.throwIfAborted();
+        throw error;
+      }
 
       logger.debug({ message: 'Resources ready' });
 

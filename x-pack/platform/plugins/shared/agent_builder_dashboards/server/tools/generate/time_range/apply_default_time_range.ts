@@ -11,7 +11,7 @@ import type { DashboardAttachmentData } from '@kbn/agent-builder-dashboards-comm
 import { selectDefaultTimeRange } from '@kbn/agent-builder-visualizations-server';
 import { extractEsqlQueries } from './extract_esql_queries';
 
-export interface ApplyDefaultTimeRangeParams {
+interface ApplyDefaultTimeRangeParams {
   dashboardData: DashboardAttachmentData;
   esClient: IScopedClusterClient;
   logger: Logger;

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsqlQueryResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { EsqlQueryResponse, FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import type {
   Alert,
   AlertSuppressionRow,
@@ -30,6 +30,7 @@ export const createDispatchableAlertEventsResponse = (
       { name: 'alert_id', type: 'keyword' },
       { name: 'alert_status', type: 'keyword' },
       { name: 'severity', type: 'keyword' },
+      { name: 'routing.tags', type: 'keyword' },
     ],
     values: alerts.map((alert) => [
       alert.last_event_timestamp,
@@ -40,6 +41,8 @@ export const createDispatchableAlertEventsResponse = (
       alert.alert_id,
       alert.alert_status,
       alert.severity ?? null,
+      // A multi-value keyword comes back as an array, which `FieldValue` does not list.
+      (alert.routing?.tags ?? null) as FieldValue,
     ]),
   };
 };
@@ -54,7 +57,7 @@ export const createAlertSuppressionsResponse = (
       { name: 'alert_id', type: 'keyword' },
       { name: 'should_suppress', type: 'boolean' },
       { name: 'last_ack_action', type: 'keyword' },
-      { name: 'last_deactivate_action', type: 'keyword' },
+      { name: 'last_lifecycle_action', type: 'keyword' },
       { name: 'source', type: 'keyword' },
       { name: 'space_id', type: 'keyword' },
     ],
@@ -64,7 +67,7 @@ export const createAlertSuppressionsResponse = (
       suppression.alert_id,
       suppression.should_suppress,
       suppression.last_ack_action ?? null,
-      suppression.last_deactivate_action ?? null,
+      suppression.last_lifecycle_action ?? null,
       suppression.source,
       suppression.space_id,
     ]),

@@ -16,7 +16,7 @@ import { i18n } from '@kbn/i18n';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import { isAdvancedSyncRuleSnippetEmpty } from '../../../../utils/sync_rules_helpers';
 
 import { ConnectorFilteringLogic } from './connector_filtering_logic';
@@ -24,7 +24,7 @@ import { ConnectorFilteringLogic } from './connector_filtering_logic';
 export const AdvancedSyncRules: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const {
     hasJsonValidationError: hasError,
     localAdvancedSnippet,

@@ -21,6 +21,7 @@ import {
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import type { monaco } from '@kbn/code-editor';
+import type { CreateCommentsArray } from '@kbn/securitysolution-io-ts-list-types';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
 import { CUSTOM_YARA_SIGNATURE_FIELD_TYPE } from '../../../../../../common/endpoint/service/artifacts/constants';
 import { useCustomYaraSignatureEditorMarkers } from '../../hooks/use_custom_yara_signature_editor_markers';
@@ -30,12 +31,16 @@ import type { EffectedPolicySelectProps } from '../../../../components/effected_
 import { EffectedPolicySelect } from '../../../../components/effected_policy_select';
 import type { ArtifactFormComponentProps } from '../../../../components/artifact_list_page';
 import { FormattedError } from '../../../../components/formatted_error';
+import { ArtifactFormComments } from '../../../../components/artifact_form_comments';
 import { OS_TITLES } from '../../../../common/translations';
 import {
+  COMMENTS_DESCRIPTION,
+  COMMENTS_TITLE,
   DEFINITION_DESCRIPTION,
   DEFINITION_TITLE,
   DESCRIPTION_LABEL,
   DETAILS_DESCRIPTION,
+  DEFINITION_ERROR,
   FORM_TITLE,
   NAME_ERROR,
   NAME_LABEL,
@@ -45,6 +50,7 @@ import {
   OS_PLACEHOLDER,
   SIGNATURE_EDITOR_ARIA_LABEL,
 } from './translations';
+import { POLICY_ASSIGNMENT_INFO_TOOLTIP } from '../../translations';
 import { CustomYaraSignatureValidationMessages } from './custom_yara_signature_validation_messages';
 import { YaraCodeEditor } from './yara_code_editor';
 
@@ -107,9 +113,9 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const getTestId = useTestIdGenerator(testIdPrefix);
     const [hasBeenInputNameVisited, setHasBeenInputNameVisited] = useState(false);
     const [hasBeenOsVisited, setHasBeenOsVisited] = useState(false);
+    const [hasBeenDefinitionVisited, setHasBeenDefinitionVisited] = useState(false);
 
-    const [hasNameError, setHasNameError] = useState(!item.name?.trim());
-    const [hasOsError, setHasOsError] = useState(!(item.os_types?.length ?? 0));
+    const [hasCommentError, setHasCommentError] = useState(false);
     const [signatureEditorInstance, setSignatureEditorInstance] =
       useState<monaco.editor.IStandaloneCodeEditor | null>(null);
     const [signatureEditorHeight, setSignatureEditorHeight] = useState(
@@ -128,6 +134,13 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const yaraEntry = useMemo((): CustomYaraSignatureEntry => {
       return (item.entries[0] || EMPTY_YARA_ENTRY) as CustomYaraSignatureEntry;
     }, [item.entries]);
+
+    const hasNameError = useMemo(() => !item.name?.trim(), [item]);
+    const hasOsError = useMemo(() => !(item.os_types?.length ?? 0), [item]);
+    const hasDefinitionEmptyError = useMemo(
+      () => yaraEntry.value.trim().length === 0,
+      [yaraEntry.value]
+    );
 
     const {
       errors: validationErrors,
@@ -154,10 +167,10 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
 
         onChange({
           item: nextItem,
-          isValid: isItemValid(nextItem, yaraSyntaxValid),
+          isValid: !hasCommentError && isItemValid(nextItem, yaraSyntaxValid),
         });
       },
-      [isYaraSyntaxValid, item, onChange]
+      [hasCommentError, isYaraSyntaxValid, item, onChange]
     );
 
     const notifyOfChangeRef = useRef(notifyOfChange);
@@ -165,7 +178,7 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
 
     useEffect(() => {
       notifyOfChangeRef.current(undefined, isYaraSyntaxValid);
-    }, [isYaraSyntaxValid]);
+    }, [isYaraSyntaxValid, hasCommentError]);
 
     useCustomYaraSignatureEditorMarkers({
       editor: signatureEditorInstance,
@@ -193,7 +206,6 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const handleOnChangeName = useCallback(
       (event: React.ChangeEvent<HTMLInputElement>) => {
         const name = event.target.value;
-        setHasNameError(!name.trim());
         notifyOfChange({ name });
       },
       [notifyOfChange]
@@ -223,13 +235,18 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
       [notifyOfChange, yaraEntry]
     );
 
+    const handleOnSignatureBlur = useCallback(() => {
+      if (!hasBeenDefinitionVisited) {
+        setHasBeenDefinitionVisited(true);
+      }
+    }, [hasBeenDefinitionVisited]);
+
     const handleOnOsChange = useCallback(
       (selectedOptions: Array<EuiComboBoxOptionOption<OperatingSystem>>) => {
         const osTypes: OperatingSystem[] = selectedOptions
           .filter(({ value }) => value)
           .map(({ value }) => value as OperatingSystem);
 
-        setHasOsError(osTypes.length === 0);
         notifyOfChange({ os_types: osTypes }, false);
       },
       [notifyOfChange]
@@ -238,6 +255,13 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const handleEffectedPolicyOnChange: EffectedPolicySelectProps['onChange'] = useCallback(
       (updatedItem) => {
         notifyOfChange(updatedItem);
+      },
+      [notifyOfChange]
+    );
+
+    const handleOnCommentsChange = useCallback(
+      (comments: CreateCommentsArray) => {
+        notifyOfChange({ comments });
       },
       [notifyOfChange]
     );
@@ -361,6 +385,7 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
           fullWidth
           isDisabled={disabled}
           data-test-subj={getTestId('signature-input-formRow')}
+          onBlur={handleOnSignatureBlur}
         >
           <EuiResizeObserver onResize={handleSignatureEditorResize}>
             {(resizeRef) => (
@@ -386,6 +411,7 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
       [
         disabled,
         getTestId,
+        handleOnSignatureBlur,
         handleOnSignatureChange,
         handleSignatureEditorDidMount,
         handleSignatureEditorResize,
@@ -426,6 +452,9 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
         <EuiSpacer size="m" />
         {signatureEditor}
         <CustomYaraSignatureValidationMessages
+          emptyError={
+            hasDefinitionEmptyError && hasBeenDefinitionVisited ? DEFINITION_ERROR : undefined
+          }
           errors={validationErrors}
           warnings={validationWarnings}
           requestError={requestError}
@@ -440,11 +469,29 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
         >
           <EffectedPolicySelect
             item={item}
+            assignmentInfoTooltip={POLICY_ASSIGNMENT_INFO_TOOLTIP}
             onChange={handleEffectedPolicyOnChange}
             data-test-subj={getTestId('effectedPolicies')}
             disabled={disabled}
           />
         </EuiFormRow>
+        <EuiHorizontalRule />
+
+        <EuiTitle size="xs">
+          <h2>{COMMENTS_TITLE}</h2>
+        </EuiTitle>
+        <EuiSpacer size="xs" />
+        <EuiText size="s" data-test-subj={getTestId('commentsAbout')}>
+          <p>{COMMENTS_DESCRIPTION}</p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <ArtifactFormComments
+          item={item}
+          onChange={handleOnCommentsChange}
+          onErrorChange={setHasCommentError}
+          data-test-subj={getTestId('comments')}
+          isDisabled={disabled}
+        />
       </EuiForm>
     );
   }

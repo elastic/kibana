@@ -30,9 +30,12 @@ const root = (appearance: LayoutAppearance = 'plain'): EmotionFn => {
       height: calc(
         100% - ${layoutVar('application.marginTop')} - ${layoutVar('application.marginBottom')}
       );
-      width: calc(100% - ${layoutVar('application.marginRight')});
+      width: calc(
+        100% - ${layoutVar('application.marginLeft')} - ${layoutVar('application.marginRight')}
+      );
       margin-top: ${layoutVar('application.marginTop')};
       margin-bottom: ${layoutVar('application.marginBottom')};
+      margin-left: ${layoutVar('application.marginLeft')};
       margin-right: ${layoutVar('application.marginRight')};
       // Grid items default to min-width/min-height: auto; without 0 the wrapper would grow with
       // the content (e.g. push flyout padding) instead of constraining the scroll container.
@@ -43,26 +46,30 @@ const root = (appearance: LayoutAppearance = 'plain'): EmotionFn => {
       position: relative;
 
       // Only apply distinguished background styling for framed appearance
-      ${isFramedAppearance &&
-      css`
-        background-color: ${euiTheme.colors.backgroundBasePlain};
-        border-radius: ${euiTheme.border.radius.frame};
+      ${
+        isFramedAppearance &&
+        css`
+          background-color: ${euiTheme.colors.backgroundBasePlain};
+          border-radius: ${euiTheme.border.radius.frame};
 
-        ${euiShadow(useEuiTheme, 'xs', { border: 'none' })};
+          ${euiShadow(useEuiTheme, 'xs', { border: 'none' })};
 
-        // The frame is an outline on this non-scrolling wrapper: it doesn't affect layout, doesn't
-        // scroll away with the content, isn't touched by focus styles (the focusable element is
-        // the scroll container), and sits outside the box where sticky/fixed bars (e.g. console)
-        // can't cover it.
-        // borderBaseFloating is transparent in light mode and visible in dark mode.
-        outline: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseFloating};
-      `}
-      ${!isFramedAppearance &&
-      css`
-        background-color: transparent;
-        border-radius: 0;
-        border: none;
-      `}
+          // The frame is an outline on this non-scrolling wrapper: it doesn't affect layout, doesn't
+          // scroll away with the content, isn't touched by focus styles (the focusable element is
+          // the scroll container), and sits outside the box where sticky/fixed bars (e.g. console)
+          // can't cover it.
+          // borderBaseFloating is transparent in light mode and visible in dark mode.
+          outline: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseFloating};
+        `
+      }
+      ${
+        !isFramedAppearance &&
+        css`
+          background-color: transparent;
+          border-radius: 0;
+          border: none;
+        `
+      }
     `;
   };
 };

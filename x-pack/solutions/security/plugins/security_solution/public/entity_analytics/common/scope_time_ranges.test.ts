@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import { TIME_RANGE_OPTIONS } from '../components/home/entities_grid/common';
+import { TIME_RANGE_OPTIONS } from '../components/home/queries/time_range';
 import { ENTITY_ANALYTICS_TABLE_ID } from '../components/home/constants';
 import {
   getEntityAnalyticsNewHomeScopeId,
+  getEntityAnalyticsOverviewScopeId,
   getScopeFlyoutLookback,
   getScopeFlyoutTimeRange,
   getScopeFlyoutTimeRangeMs,
@@ -29,6 +30,16 @@ describe('getScopeFlyoutTimeRange', () => {
       to: 'now',
     });
   });
+
+  it.each(TIME_RANGE_OPTIONS)(
+    'pins the whole flyout to the last %s for the Overview scope',
+    (timeRange) => {
+      expect(getScopeFlyoutTimeRange(getEntityAnalyticsOverviewScopeId(timeRange))).toEqual({
+        from: `now-${timeRange}`,
+        to: 'now',
+      });
+    }
+  );
 
   it('is undefined for scopes that only pin alerts, unknown scopes and no scope', () => {
     expect(getScopeFlyoutTimeRange(ENTITY_ANALYTICS_TABLE_ID)).toBeUndefined();

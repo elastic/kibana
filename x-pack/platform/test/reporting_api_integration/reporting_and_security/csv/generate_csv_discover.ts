@@ -221,19 +221,11 @@ export default function ({ getService }: FtrProviderContext) {
       before(async () => {
         await esArchiver.load(archives.ecommerce.data);
         await kibanaServer.importExport.load(archives.ecommerce.savedObjects);
-        await kibanaServer.uiSettings.update({
-          'csv:quoteValues': false,
-          'dateFormat:tz': 'UTC',
-        });
       });
 
       after(async () => {
         await esArchiver.unload(archives.ecommerce.data);
         await kibanaServer.importExport.unload(archives.ecommerce.savedObjects);
-        await kibanaServer.uiSettings.update({
-          'csv:quoteValues': true,
-          'dateFormat:tz': 'UTC',
-        });
       });
 
       it('Exports CSV with almost all fields when using fieldsFromSource', async () => {

@@ -19,7 +19,19 @@ import {
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
 import { useBoolean, useDebounceFn } from '@kbn/react-hooks';
 import { useCanvasEvents } from '../state_management';
+import { usePendingConnectionContext } from '../canvas_connection_highlight';
+import { getFlowDimStyles, useFlowHighlightState } from '../canvas_flow_highlight';
+import { UNSAVED_EDGE_DASH, useIsUnsaved } from '../canvas_unsaved_marks';
+import { useCanvasReadOnly } from '../canvas_read_only_context';
 import type { ClassicCanvasEdge } from '../types';
+
+const addRoutingUnavailableLabel = i18n.translate(
+  'xpack.streams.animatedEdge.addRoutingUnavailableTooltip',
+  {
+    defaultMessage:
+      'Routing cannot be added to this line yet. Add it to a line that ends at a destination.',
+  }
+);
 
 const addProcessingUnavailableLabel = i18n.translate(
   'xpack.streams.animatedEdge.addProcessingUnavailableTooltip',
@@ -71,12 +83,17 @@ export function AnimatedEdge({
   data,
 }: EdgeProps<ClassicCanvasEdge>) {
   const { openRoutingFlyout, openProcessingFlyout, openLineProcessingFlyout } = useCanvasEvents();
+  const readOnly = useCanvasReadOnly();
   const edgeMenuId = useGeneratedHtmlId();
   const { euiTheme } = useEuiTheme();
   const [isHovered, hover] = useBoolean();
   const [showMenu, menu] = useBoolean();
-  const canUnhook = Boolean(data?.unitConnection);
+  const flowHighlightState = useFlowHighlightState(id, 'edge');
+  const isConnecting = usePendingConnectionContext() !== null;
+  const unsaved = useIsUnsaved(id, 'edge');
+  const canUnhook = Boolean(data?.editable) && !readOnly;
   const processingTarget = data?.processingTarget;
+  const routingLine = data?.routingLine;
 
   // The built-in unhook circles sit on the line just outside each handle and are
   // easy to miss. Pressing the line itself starts that same drag from the
@@ -156,11 +173,14 @@ export function AnimatedEdge({
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      openRoutingFlyout(id, 'routing');
+      if (!routingLine) {
+        return;
+      }
+      openRoutingFlyout({ kind: 'line', line: routingLine });
       menu.off();
       hover.off();
     },
-    [id, openRoutingFlyout, menu, hover]
+    [routingLine, openRoutingFlyout, menu, hover]
   );
 
   const openEdgeProcessingFlyout = useCallback(
@@ -193,16 +213,20 @@ export function AnimatedEdge({
     [closeAll]
   );
 
-  const isActive = isHovered || Boolean(selected);
-  const strokeColor = isActive ? 'transparent' : euiTheme.colors.borderBaseProminent;
+  // A line cannot take the dragged line, so it shows no menu or hover animation during the drag.
+  const isActive = !isConnecting && (isHovered || Boolean(selected));
+  // An edge in the hovered node's flow animates like a hovered edge, without its menu.
+  const isFlowing = isActive || flowHighlightState === 'highlighted';
+  const strokeColor = isFlowing ? 'transparent' : euiTheme.colors.borderBaseProminent;
 
   const edgeStyle = useMemo(
     () => ({
       ...style,
       stroke: strokeColor,
       strokeWidth: 1,
+      ...(unsaved ? { strokeDasharray: UNSAVED_EDGE_DASH } : {}),
     }),
-    [style, strokeColor]
+    [style, strokeColor, unsaved]
   );
 
   const MenuButton = (
@@ -232,6 +256,9 @@ export function AnimatedEdge({
       onMouseEnter={show}
       onMouseLeave={close}
       data-test-subj={`streamsCanvasEdge-${id}`}
+      data-flow-highlight={flowHighlightState}
+      data-unsaved={unsaved || undefined}
+      css={getFlowDimStyles(flowHighlightState)}
     >
       <BaseEdge
         id={id}
@@ -241,7 +268,7 @@ export function AnimatedEdge({
         style={edgeStyle}
         interactionWidth={24}
       />
-      {isActive ? (
+      {isFlowing ? (
         <path
           d={edgePath}
           css={flowStyles}
@@ -251,7 +278,7 @@ export function AnimatedEdge({
           style={PATH_OPACITY}
         />
       ) : null}
-      {isActive ? (
+      {isActive && !readOnly ? (
         <EdgeLabelRenderer>
           <div className="nopan nodrag" style={labelPositionStyle}>
             <EuiPopover
@@ -278,6 +305,8 @@ export function AnimatedEdge({
                 </EuiContextMenuItem>
                 <EuiContextMenuItem
                   data-test-subj="streamsCanvasEdgeMenu-addRouting"
+                  disabled={!routingLine}
+                  toolTipContent={routingLine ? undefined : addRoutingUnavailableLabel}
                   onClick={openEdgeRoutingFlyout}
                 >
                   {i18n.translate('xpack.streams.animatedEdge.addRoutingContextMenuItemLabel', {

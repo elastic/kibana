@@ -9,14 +9,23 @@ import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { createToolCallStep } from '@kbn/agent-builder-common/chat/conversation';
+import {
+  createToolCallStep,
+  createSubstitutionStep,
+} from '@kbn/agent-builder-common/chat/conversation';
 import { createExecutionTerminatedEvent } from './items/execution_terminated_event.factory';
 import { createExecutionPausedEvent } from './items/execution_paused_event.factory';
 import { createExecutionFailedEvent } from './items/execution_failed_event.factory';
 import { createExecutionAbortedEvent } from './items/execution_aborted_event.factory';
+import type { AgentDefinition } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { TimelineItem } from './types';
 import { Timeline } from './timeline';
+import { useHasOtherAuthors } from './use_has_other_authors';
+
+jest.mock('./use_has_other_authors', () => ({
+  useHasOtherAuthors: jest.fn(),
+}));
 
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
   useConversationId: () => 'conv-1',
@@ -29,7 +38,11 @@ jest.mock('./response/response_message', () => ({
     executionId: responseExecutionId,
     attachmentRefs,
     conversationAttachments,
+    isLatest,
+    isActive,
   }: {
+    isLatest?: boolean;
+    isActive?: boolean;
     isLoading: boolean;
     conversationId?: string;
     executionId?: string;
@@ -41,6 +54,8 @@ jest.mock('./response/response_message', () => ({
       <div
         data-test-subj="response"
         data-conversation-id={conversationId}
+        data-latest={String(isLatest)}
+        data-active={String(isActive)}
         data-refs={attachmentRefs?.map((ref) => ref.attachment_id).join(',')}
         data-attachments={conversationAttachments?.map((attachment) => attachment.id).join(',')}
       >
@@ -113,7 +128,32 @@ const renderTimeline = (item: TimelineItem, conversationAttachments?: VersionedA
 describe('AgentTurn', () => {
   beforeEach(() => {
     mockOnResponseRender.mockClear();
+    jest.mocked(useHasOtherAuthors).mockReturnValue(true);
   });
+
+  it.each([running, completedLive, failed, aborted])(
+    'does not leave an empty steps wrapper in a $status turn with only hidden steps',
+    (item) => {
+      renderTimeline({
+        ...item,
+        steps: [
+          createSubstitutionStep({
+            trigger: 'round_start',
+            threshold_tokens: 1000,
+            substituted_tool_calls: [{ round_id: 'round-1', tool_call_id: 'tc-1' }],
+          }),
+        ],
+      });
+      expect(screen.queryByTestId('agentBuilderThinkingPanel')).not.toBeInTheDocument();
+      const content =
+        item.status === 'failed'
+          ? screen.getByTestId('agentBuilderExecutionFailed')
+          : item.status === 'aborted'
+            ? screen.getByText('Response stopped by Jane Doe')
+            : screen.getByTestId('response');
+      expect(content.parentElement?.previousElementSibling).toBeNull();
+    }
+  );
 
   it('gives the response what it needs to render attachments', () => {
     const conversationAttachments = [{ id: 'att-1' } as VersionedAttachment];
@@ -260,6 +300,81 @@ describe('AgentTurn', () => {
       rerender(renderItems([{ ...oldTurn, steps: [...steps] }]));
 
       expect(renderCount('round-0::execution')).toBe(2);
+    });
+  });
+
+  describe('reply actions', () => {
+    const older: TimelineItem = { ...completedSaved, key: 'older', executionId: 'older' };
+    const newer: TimelineItem = { ...completedSaved, key: 'newer', executionId: 'newer' };
+
+    it('marks only the newest reply as the latest one', () => {
+      render(
+        <I18nProvider>
+          <EuiProvider>
+            <Timeline items={[older, newer]} />
+          </EuiProvider>
+        </I18nProvider>
+      );
+
+      const [first, second] = screen.getAllByTestId('response');
+      expect(first).toHaveAttribute('data-latest', 'false');
+      expect(second).toHaveAttribute('data-latest', 'true');
+    });
+
+    it('activates a reply while it is hovered or has focus', () => {
+      render(
+        <I18nProvider>
+          <EuiProvider>
+            <Timeline items={[older, newer]} />
+          </EuiProvider>
+        </I18nProvider>
+      );
+
+      const [first] = screen.getAllByTestId('response');
+      expect(first).toHaveAttribute('data-active', 'false');
+
+      fireEvent.mouseEnter(first);
+      expect(first).toHaveAttribute('data-active', 'true');
+
+      fireEvent.mouseLeave(first);
+      expect(first).toHaveAttribute('data-active', 'false');
+
+      fireEvent.focus(first);
+      expect(first).toHaveAttribute('data-active', 'true');
+    });
+  });
+
+  describe('in a conversation with a single person', () => {
+    const agent = { id: 'agent-1', name: 'Elastic AI Agent' } as AgentDefinition;
+    const older: TimelineItem = { ...completedSaved, key: 'older', executionId: 'older' };
+    const newer: TimelineItem = { ...completedSaved, key: 'newer', executionId: 'newer' };
+
+    const renderReplies = (hasOtherAuthors: boolean) => {
+      jest.mocked(useHasOtherAuthors).mockReturnValue(hasOtherAuthors);
+      return render(
+        <I18nProvider>
+          <EuiProvider>
+            <Timeline items={[older, newer]} agent={agent} />
+          </EuiProvider>
+        </I18nProvider>
+      );
+    };
+
+    it('has no agent name and puts the avatar on the newest reply only', () => {
+      renderReplies(false);
+
+      const [olderColumn, newerColumn] = screen.getAllByTestId('agentBuilderTimelineAvatar');
+      expect(screen.queryByText('Elastic AI Agent')).not.toBeInTheDocument();
+      expect(olderColumn).toBeEmptyDOMElement();
+      expect(newerColumn).not.toBeEmptyDOMElement();
+    });
+
+    it('shows the name and avatar on every reply when several people take part', () => {
+      renderReplies(true);
+
+      const columns = screen.getAllByTestId('agentBuilderTimelineAvatar');
+      expect(screen.getAllByText('Elastic AI Agent')).toHaveLength(2);
+      columns.forEach((column) => expect(column).not.toBeEmptyDOMElement());
     });
   });
 });

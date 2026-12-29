@@ -23,14 +23,25 @@ jest.mock('@kbn/alerting-v2-rule-form', () => ({
     capturedFlyoutProps = props;
     return <div data-test-subj="mockComposeDiscoverFlyout" />;
   },
-  RULE_BUILDER_REGISTRY: {
-    threshold: { parseState: (...args: unknown[]) => mockParseState(...args) },
+  RuleBuilderRegistry: class {
+    public register() {}
+    public has(type: string) {
+      return type === 'threshold';
+    }
+    public get(type: string) {
+      return type === 'threshold'
+        ? { parseState: (...args: unknown[]) => mockParseState(...args) }
+        : undefined;
+    }
+    public getCreateOptions() {
+      return [];
+    }
   },
 }));
 
 jest.mock('@kbn/alerting-v2-schemas', () => ({
   getBreachEsqlQuery: (query: { base?: string; breach?: { segment: string } } | null) =>
-    query?.breach ? `${query.base} | ${query.breach.segment}` : query?.base ?? '',
+    query?.breach ? `${query.base} | ${query.breach.segment}` : (query?.base ?? ''),
   getRecoverEsqlQuery: () => undefined,
 }));
 
@@ -49,9 +60,11 @@ const mockActionPolicyGetRedirectUrl = jest.fn(
   ({ actionPolicyId }: { actionPolicyId: string }) =>
     `/app/alerting_v2/action-policies/edit/${actionPolicyId}`
 );
+const mockRulesNavigateSync = jest.fn();
 jest.mock('../application/locator_context', () => ({
   useAlertingLocators: () => ({
     actionPolicyLocators: { getRedirectUrl: mockActionPolicyGetRedirectUrl },
+    rulesLocators: { navigateSync: mockRulesNavigateSync },
   }),
 }));
 
@@ -194,6 +207,24 @@ describe('useComposeDiscoverFlyout — create from template wiring', () => {
     capturedFlyoutProps = {};
     hookApi = undefined;
     mockCreateMutate.mockImplementation((_vars, opts) => opts?.onSuccess?.());
+  });
+
+  it('opens the flyout with the reason of the template', async () => {
+    const templateWithReason = {
+      ...template,
+      rule: { ...template.rule, kind: 'alert', reason: { template: 'CPU {{ data.cpu }}' } },
+    } as unknown as RuleTemplateResponse;
+    render(<Harness />);
+    act(() => {
+      hookApi!.openCreateFromTemplateFlyout(templateWithReason);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+    });
+
+    expect(capturedFlyoutProps.rule).toEqual(
+      expect.objectContaining({ reason: { template: 'CPU {{ data.cpu }}' } })
+    );
   });
 
   it('saves the edited rule through the install API for the opened template', async () => {
@@ -391,7 +422,8 @@ describe('useComposeDiscoverFlyout — builder-to-ES|QL confirmation', () => {
   });
 
   it('opens directly in builder mode when parse succeeds', async () => {
-    mockParseState.mockReturnValue({ stats: [{ fn: 'count', alias: 'count' }] });
+    const parsed = { stats: [{ fn: 'count', alias: 'count' }] };
+    mockParseState.mockReturnValue(parsed);
     render(<Harness />);
 
     act(() => {
@@ -403,7 +435,128 @@ describe('useComposeDiscoverFlyout — builder-to-ES|QL confirmation', () => {
     });
 
     expect(capturedFlyoutProps.builderType).toBe('threshold');
+    expect(capturedFlyoutProps.initialBuilderState).toBe(parsed);
     expect(screen.queryByTestId('alertingV2ConfirmBuilderToEsqlModal')).not.toBeInTheDocument();
+  });
+
+  it('passes the rule queries and time field to the builder parser', async () => {
+    mockParseState.mockReturnValue({});
+    render(<Harness />);
+
+    act(() => {
+      hookApi!.openEditFlyout({ ...builderRule, time_field: 'event.ingested' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+    });
+
+    expect(mockParseState).toHaveBeenCalledWith({
+      query: 'FROM logs-* | STATS count() | WHERE count > 5',
+      recoveryQuery: undefined,
+      timeField: 'event.ingested',
+    });
+  });
+
+  it('falls back to the default time field when the rule has none', async () => {
+    const { time_field: omitted, ...ruleWithoutTimeField } = builderRule as unknown as Record<
+      string,
+      unknown
+    >;
+    mockParseState.mockReturnValue({});
+    render(<Harness />);
+
+    act(() => {
+      hookApi!.openEditFlyout(ruleWithoutTimeField as unknown as RuleApiResponse);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+    });
+
+    expect(mockParseState).toHaveBeenCalledWith(
+      expect.objectContaining({ timeField: '@timestamp' })
+    );
+  });
+
+  it.each([
+    ['an array', [{ fn: 'count', alias: 'count' }]],
+    ['a falsy primitive', 0],
+  ])('forwards %s returned by the builder parser unchanged', async (_, parsed) => {
+    mockParseState.mockReturnValue(parsed);
+    render(<Harness />);
+
+    act(() => {
+      hookApi!.openEditFlyout(builderRule);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+    });
+
+    expect(capturedFlyoutProps.builderType).toBe('threshold');
+    expect(capturedFlyoutProps.initialBuilderState).toStrictEqual(parsed);
+  });
+});
+
+describe('useComposeDiscoverFlyout — page-based builders', () => {
+  const sequenceRule = {
+    id: 'seq-1',
+    metadata: { name: 'My sequence', builder: { type: 'sequence' } },
+  } as unknown as RuleApiResponse;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    capturedFlyoutProps = {};
+    hookApi = undefined;
+  });
+
+  it('navigates to the host-aware sequence edit page instead of opening the flyout', () => {
+    render(<Harness />);
+
+    act(() => {
+      hookApi!.openEditFlyout(sequenceRule);
+    });
+
+    expect(mockRulesNavigateSync).toHaveBeenCalledWith({
+      page: 'sequence_edit',
+      ruleId: 'seq-1',
+    });
+    expect(mockNavigateToUrl).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
+  });
+
+  it('navigates to the host-aware sequence clone page instead of opening the flyout', () => {
+    render(<Harness />);
+
+    act(() => {
+      hookApi!.openCloneFlyout(sequenceRule);
+    });
+
+    expect(mockRulesNavigateSync).toHaveBeenCalledWith({
+      page: 'sequence_clone',
+      ruleId: 'seq-1',
+    });
+    expect(mockNavigateToUrl).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
+  });
+
+  it('still opens the flyout for builders without a page', async () => {
+    mockParseState.mockReturnValue({ stats: [{ fn: 'count', alias: 'count' }] });
+    render(<Harness />);
+
+    act(() => {
+      hookApi!.openEditFlyout({
+        id: 'rule-threshold',
+        metadata: { name: 'Threshold rule', builder: { type: 'threshold' } },
+        query: { base: 'FROM logs-*' },
+      } as unknown as RuleApiResponse);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+    });
+    expect(mockRulesNavigateSync).not.toHaveBeenCalled();
   });
 });
 

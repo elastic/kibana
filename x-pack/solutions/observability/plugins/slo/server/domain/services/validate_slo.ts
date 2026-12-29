@@ -8,6 +8,7 @@
 import { Duration, DurationUnit } from '@kbn/slo-schema';
 import { IllegalArgumentError } from '../../errors';
 import type { SLODefinition } from '../models';
+import { ROLLING_TIME_WINDOW_DAYS } from '../models';
 
 /**
  * Asserts the SLO Definition is valid from a business invariants point of view.
@@ -18,7 +19,7 @@ import type { SLODefinition } from '../models';
  */
 export function validateSLO(slo: SLODefinition) {
   if (!isValidId(slo.id)) {
-    throw new IllegalArgumentError('Invalid id');
+    throw new IllegalArgumentError('Invalid ID');
   }
 
   if (!isValidObjectiveTarget(slo.objective.target)) {
@@ -83,8 +84,7 @@ function isValidTimesliceTarget(value: number): boolean {
 }
 
 function isValidRollingTimeWindowDuration(duration: Duration): boolean {
-  // 7, 30 or 90days accepted
-  return duration.unit === DurationUnit.Day && [7, 30, 90].includes(duration.value);
+  return duration.unit === DurationUnit.Day && ROLLING_TIME_WINDOW_DAYS.includes(duration.value);
 }
 
 function isValidCalendarAlignedTimeWindowDuration(duration: Duration): boolean {
