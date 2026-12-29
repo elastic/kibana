@@ -8,6 +8,7 @@
  */
 
 import type { ActionContext } from '@kbn/connector-specs';
+import { silentLogger } from '../shared/common/silent_logger';
 import { errorMessage } from '../emulator/schema/error_message';
 import { classifyReason } from './classify_reason';
 import { fail, NotPortable } from './not_portable';
@@ -30,17 +31,6 @@ export interface HandlerRunOptions {
 }
 
 export type ActionHandler = (ctx: ActionContext, input?: unknown) => Promise<unknown>;
-
-const quietLog = {
-  debug() {},
-  info() {},
-  warn() {},
-  error() {},
-  trace() {},
-  fatal() {},
-  get: () => quietLog,
-  isLevelEnabled: () => false,
-};
 
 const runHandlerOnce = async (
   handler: ActionHandler,
@@ -66,7 +56,7 @@ const runHandlerOnce = async (
     client: recordingClient(calls, reads, quiet),
     config,
     secrets,
-    log: quietLog,
+    log: silentLogger,
     getClient: async (id: string) => fail(`it uses the ${id} client`, 'database_client'),
     signJwt: async () => fail('it signs a JWT', 'custom_auth'),
   } as unknown as ActionContext;

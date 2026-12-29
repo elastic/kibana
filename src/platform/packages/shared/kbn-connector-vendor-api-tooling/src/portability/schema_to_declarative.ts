@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import type { z } from '@kbn/zod/v4';
 import { isRecord } from '../emulator/schema/schema_walk';
+import { resolveLocalObject } from '../emulator/schema/json_tree';
+import { zodInputJsonSchema } from '../shared/common/input_json_schema';
 
 /** The JSON Schema keywords the port reads. */
 export interface RawSchema {
@@ -66,23 +68,11 @@ const FORMATS = new Set(['uri', 'ipv4', 'date-time']);
 
 /** The JSON Schema of a Zod schema, as its input accepts it. */
 export const toJsonSchema = (schema: z.ZodType): RawSchema =>
-  z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as RawSchema;
+  zodInputJsonSchema(schema) as RawSchema;
 
 /** Follows `$ref`s from the root of a schema document. */
-export const resolveRef = (root: RawSchema, schema: RawSchema): RawSchema => {
-  let current: unknown = schema;
-  for (
-    let depth = 0;
-    isRecord(current) && typeof current.$ref === 'string' && depth < 20;
-    depth++
-  ) {
-    current = current.$ref
-      .replace(/^#\//, '')
-      .split('/')
-      .reduce<unknown>((node, key) => (isRecord(node) ? node[key] : undefined), root);
-  }
-  return isRecord(current) ? current : {};
-};
+export const resolveRef = (root: RawSchema, schema: RawSchema): RawSchema =>
+  resolveLocalObject(root, schema) as RawSchema;
 
 const nonNull = (alternatives: RawSchema[]): RawSchema[] =>
   alternatives.filter((alternative) => alternative.type !== 'null');

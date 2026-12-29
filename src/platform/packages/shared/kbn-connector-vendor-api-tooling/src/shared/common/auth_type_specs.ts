@@ -10,6 +10,10 @@
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import type { NormalizedAuthType } from '@kbn/connector-specs';
 
+/** The id of an auth type entry, which a connector spec writes as a string or an object. */
+export const authTypeIdOf = (entry: string | { readonly type: string }): string =>
+  typeof entry === 'string' ? entry : entry.type;
+
 /** Every auth type Kibana registers, with its server implementation. */
 export const allAuthTypeSpecs = (): NormalizedAuthType[] => [
   ...new Map(

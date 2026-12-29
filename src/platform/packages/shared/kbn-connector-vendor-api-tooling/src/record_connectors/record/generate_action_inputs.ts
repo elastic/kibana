@@ -9,6 +9,7 @@
 
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition } from '@kbn/connector-specs';
+import { zodInputJsonSchema } from '../../shared/common/input_json_schema';
 import { sampleJsonSchema } from '../../emulator/engine/sample_schema';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
@@ -135,7 +136,7 @@ const enumSamplingsOf = (schema: JsonSchema): Sampling[] =>
 
 /** An action's `input` as JSON Schema, the reading its generated inputs are sampled from. */
 export const toInputJsonSchema = ({ input }: Pick<ActionDefinition, 'input'>): JsonSchema =>
-  z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as JsonSchema;
+  zodInputJsonSchema(input) as JsonSchema;
 
 const samplingsOf = (schema: JsonSchema): Sampling[] => [
   { variant: 'required', schema, options: { optional: 'required' } },

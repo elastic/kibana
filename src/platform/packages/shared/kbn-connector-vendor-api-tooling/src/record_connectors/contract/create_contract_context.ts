@@ -10,7 +10,6 @@
 import { webcrypto } from 'crypto';
 import { Readable } from 'stream';
 import axios from 'axios';
-import type { Logger } from '@kbn/logging';
 import type {
   ActionContext,
   AuthContext,
@@ -18,6 +17,7 @@ import type {
   NormalizedAuthType,
 } from '@kbn/connector-specs';
 import { getSchemaForAuthType } from '@kbn/connector-specs';
+import { silentLogger } from '../../shared/common/silent_logger';
 import type { Emulator, EmulatorOptions } from '../../emulator/fetch/emulator_types';
 import type { NamedOperationRef } from '../../emulator/contract/types';
 import type { OperationRef } from '../../emulator/engine/stored_responses';
@@ -114,19 +114,6 @@ const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): 
     operationName: url.searchParams.get('operationName') ?? undefined,
     variables: variables === null ? undefined : parseJsonBody(variables),
   };
-};
-
-// Not a jest emulator, so the vendor API recorder can run outside jest.
-const silentLogger: Logger = {
-  trace: () => {},
-  debug: () => {},
-  info: () => {},
-  warn: () => {},
-  error: () => {},
-  fatal: () => {},
-  log: () => {},
-  isLevelEnabled: () => false,
-  get: () => silentLogger,
 };
 
 const AUTH_CONTEXT: AuthContext = {

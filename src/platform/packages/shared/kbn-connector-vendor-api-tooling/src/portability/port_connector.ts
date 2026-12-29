@@ -23,7 +23,8 @@ import type { DeclarativeSchema } from './schema_to_declarative';
 import type { AuthRewrite } from './secret_auth';
 import { withoutSecretAuth } from './secret_auth';
 import type { AuthEntry } from './usable_auth';
-import { authTypeOf, usableAuth } from './usable_auth';
+import { usableAuth } from './usable_auth';
+import { authTypeIdOf } from '../shared/common/auth_type_specs';
 import type { DeclarativeRequest } from './to_request';
 import { toRequest } from './to_request';
 
@@ -153,7 +154,7 @@ const buildTest = async (
   staticHeaders: Record<string, string>,
   actions: Record<string, PortedAction>
 ): Promise<DeclarativeTest | undefined> => {
-  if (!spec.test?.handler) {
+  if (!spec.test?.enabled || !spec.test.handler) {
     return fallbackTest(actions);
   }
   try {
@@ -257,7 +258,7 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
       skipped: { reason: `no auth type a declarative spec can use (${authTypesOf(spec)})` },
     };
   }
-  const authIds = auth.map(authTypeOf);
+  const authIds = auth.map(authTypeIdOf);
   const staticHeaders = Object.fromEntries(
     Object.entries(spec.auth?.headers ?? {}).map(([key, value]) => [key, String(value)])
   );
@@ -311,7 +312,7 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
   const ownAuthTypes = new Set(Object.values(actions).flatMap(({ ownAuth }) => ownAuth));
   const keptAuth: AuthEntry[] = rewrite
     ? [{ ...rewrite, defaults: { ...rewrite.defaults } }]
-    : auth.filter((entry) => !ownAuthTypes.has(authTypeOf(entry)));
+    : auth.filter((entry) => !ownAuthTypes.has(authTypeIdOf(entry)));
   if (keptAuth.length === 0 && Object.keys(actions).length > 0) {
     return {
       actions,

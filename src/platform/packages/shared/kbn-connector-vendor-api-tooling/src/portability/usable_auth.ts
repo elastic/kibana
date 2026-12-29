@@ -9,6 +9,7 @@
 
 import type { AuthTypeDef, ConnectorSpec } from '@kbn/connector-specs';
 import { authTypeUsesRelay, getAuthModeForAuthTypeId } from '@kbn/connector-specs';
+import { authTypeIdOf } from '../shared/common/auth_type_specs';
 
 /** An auth type of the declarative spec, with the defaults and flags the connector gives it. */
 export type AuthEntry =
@@ -19,9 +20,6 @@ export type AuthEntry =
       overrides?: { label?: string; meta?: Record<string, Record<string, unknown>> };
       [flag: string]: unknown;
     };
-
-export const authTypeOf = (entry: AuthEntry): string =>
-  typeof entry === 'string' ? entry : entry.type;
 
 const FLAGS = ['isRecommended', 'isLegacy', 'isExperimental', 'supportsSandbox'] as const;
 
@@ -49,7 +47,7 @@ const toEntry = (type: string | AuthTypeDef): AuthEntry => {
 export const usableAuth = (spec: ConnectorSpec): AuthEntry[] =>
   (spec.auth?.types ?? [])
     .filter((type) => {
-      const id = typeof type === 'string' ? type : type.type;
+      const id = authTypeIdOf(type);
       return getAuthModeForAuthTypeId(id) === 'shared' && !authTypeUsesRelay(id);
     })
     .map(toEntry);
