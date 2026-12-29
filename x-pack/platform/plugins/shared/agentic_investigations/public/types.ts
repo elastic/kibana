@@ -9,6 +9,7 @@ import type { RegisterFlyoutGroupedAttachment } from '@kbn/agentic-investigation
 import type { ImpactEntityTarget } from '@kbn/agentic-investigations-impact';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import type { SerializableRecord } from '@kbn/utility-types';
 import type { ComponentType } from 'react';
 import type { ProposalsPublicPluginStart } from '@kbn/proposals-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -56,6 +57,24 @@ export interface AgenticInvestigationsPublicPluginSetup {
    * Read when a subject is clicked, so the registration can be made, or finish, at any point.
    */
   registerAlertFlyout: (source: string, registration: AlertFlyoutRegistration) => void;
+  /**
+   * Registers the flyout that shows the page a locator opens (for example an automation), so
+   * "View automation" in an investigation stays on the investigation instead of navigating.
+   */
+  registerViaFlyout: (locatorId: string, registration: ViaFlyoutRegistration) => void;
+}
+
+/** A flyout a solution registers for the page one locator opens. */
+export interface ViaFlyoutRegistration {
+  Component: ComponentType<ViaFlyoutProps>;
+  canOpen?: () => boolean;
+}
+
+/** The props of a flyout a solution registers for one locator. */
+export interface ViaFlyoutProps {
+  /** The locator's params, as the subject recorded them. */
+  params: SerializableRecord;
+  onClose: () => void;
 }
 
 /** Opens the entity flyout for one impacted entity. Supplied by the solution that owns the flyout. */

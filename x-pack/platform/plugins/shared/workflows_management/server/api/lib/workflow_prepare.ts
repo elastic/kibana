@@ -6,17 +6,25 @@
  */
 
 import { randomUUID } from 'crypto';
+import { parseDocument } from 'yaml';
 import type { Logger } from '@kbn/logging';
 import {
   collectIgnoredKibanaFetcherOccurrences,
+  findRunAsMode,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
 import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
-import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
+import {
+  findSecretUses,
+  InvalidYamlSchemaError,
+  parseYamlToJSONWithoutValidation,
+} from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
+import { findSecretProblems } from '../../../common/lib/find_secret_problems';
 import { generateWorkflowId } from '../../../common/lib/import';
+import { getRunAsModeUnavailableMessage } from '../../../common/lib/validate_service_account_reference';
 import { validateWorkflowYaml } from '../../../common/lib/validate_workflow_yaml';
 import { getCalledWorkflowIds } from '../../../common/lib/workflow_dependents/find_call_sites';
 import { updateWorkflowYamlFields } from '../../../common/lib/yaml';
@@ -72,6 +80,29 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
   return Object.prototype.hasOwnProperty.call(parsed.json, 'enabled');
 };
 
+export { getRunAsModeUnavailableMessage };
+
+/**
+ * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
+ * as an invalid draft; this one must store nothing, because versions without Run as modes read any
+ * `settings.run_as` value as a service account id.
+ */
+export const assertRunAsModeAvailable = (yamlString: string): void => {
+  const parsed = parseYamlToJSONWithoutValidation(yamlString);
+  if (!parsed.success || parsed.json == null || typeof parsed.json !== 'object') {
+    return;
+  }
+  const { settings } = parsed.json as Record<string, unknown>;
+  if (settings == null || typeof settings !== 'object') {
+    return;
+  }
+  const { run_as: runAs } = settings as Record<string, unknown>;
+  const mode = typeof runAs === 'string' ? findRunAsMode(runAs) : undefined;
+  if (mode) {
+    throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
+  }
+};
+
 /**
  * Reads `name`/`description`/`tags` straight off the YAML without requiring it to pass
  * schema validation, so a workflow that fails strict validation still keeps its
@@ -113,6 +144,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   workflowUid?: string;
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  secretsEnabled: boolean;
 }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> => {
   const {
     id: providedId,
@@ -126,7 +159,10 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     logger,
     workflowUid,
     isManaged,
+    secretsEnabled,
   } = params;
+
+  assertRunAsModeAvailable(yaml);
 
   const looseMetadata = extractLooseMetadataFields(yaml);
   let workflowToCreate: EsWorkflowCreate = {
@@ -145,6 +181,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   const validation = await validateWorkflowYaml(yaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    secretsEnabled,
   });
   if (validation.valid && validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
@@ -205,15 +242,26 @@ export const applyYamlUpdate = async (params: {
   workflowId?: string;
   /** Whether the updated workflow is managed: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  secretsEnabled: boolean;
 }): Promise<{
   updatedDataPatch: Partial<WorkflowProperties>;
   validationErrors: string[];
   shouldUpdateScheduler: boolean;
 }> => {
-  const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId, isManaged } = params;
+  const {
+    workflowYaml,
+    zodSchema,
+    triggerDefinitions,
+    logger,
+    workflowId,
+    isManaged,
+    secretsEnabled,
+  } = params;
   const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    secretsEnabled,
   });
   logIgnoredKibanaFetcherOnPersist({
     logger,
@@ -284,13 +332,29 @@ export const keepEnabledUnlessDeclared = (
   return { ...updatedDataPatch, enabled, definition: { ...definition, enabled } };
 };
 
+const getSecretErrors = ({
+  yaml,
+  secretsEnabled,
+}: {
+  yaml: string | undefined;
+  secretsEnabled: boolean;
+}): string[] => {
+  if (!secretsEnabled || yaml === undefined) {
+    return [];
+  }
+  return findSecretProblems(findSecretUses(parseDocument(yaml))).map(({ message }) => message);
+};
+
 /**
  * Builds the storage patch for field-only (non-YAML) updates.
  * Used by updateWorkflow when workflow.yaml is not provided.
+ * With `secretsEnabled`, a rewritten YAML that breaks a secret rule makes the patch invalid, as a
+ * YAML save would.
  */
 export const applyFieldUpdates = (
   workflow: Partial<EsWorkflow>,
-  existingSource: WorkflowProperties
+  existingSource: WorkflowProperties,
+  { secretsEnabled }: { secretsEnabled: boolean }
 ): { patch: Partial<WorkflowProperties>; validationErrors: string[] } => {
   const patch: Partial<WorkflowProperties> = {};
   const validationErrors: string[] = [];
@@ -339,6 +403,14 @@ export const applyFieldUpdates = (
       ...existingSource.definition,
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+    };
+  }
+
+  const secretErrors = getSecretErrors({ yaml: patch.yaml, secretsEnabled });
+  if (secretErrors.length > 0) {
+    return {
+      patch: { ...patch, definition: null, enabled: false, valid: false, triggerTypes: [] },
+      validationErrors: [...validationErrors, ...secretErrors],
     };
   }
 

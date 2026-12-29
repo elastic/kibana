@@ -87,4 +87,24 @@ describe('resolveResourceForEsqlWithSamplingStats', () => {
     ).rejects.toThrow("No resource found for 'employees'");
     expect(esClient.transport.request).not.toHaveBeenCalled();
   });
+
+  it('samples the target in the routed projects', async () => {
+    esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
+
+    await resolveResourceForEsqlWithSamplingStats({
+      resourceName: 'metrics-a',
+      esClient,
+      projectRouting: '_alias:_origin',
+      resolve: async () => ({
+        name: 'metrics-a',
+        type: EsResourceType.indexPattern,
+        fields: [],
+        isTsdb: false,
+      }),
+    });
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'metrics-a', project_routing: '_alias:_origin' })
+    );
+  });
 });

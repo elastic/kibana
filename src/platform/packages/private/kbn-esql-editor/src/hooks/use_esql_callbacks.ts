@@ -33,11 +33,8 @@ import {
   getSourcesByNameCacheKey,
   type MemoizedCaches,
 } from './use_memoized_caches';
-import {
-  fetchSharedSources,
-  getLoadedSharedSources,
-  releaseSharedSources,
-} from './shared_sources_cache';
+import { getLoadedSharedSources } from './shared_sources_cache';
+import type { SharedSources } from './use_shared_sources';
 
 interface UseEsqlCallbacksParams {
   core: CoreStart;
@@ -50,6 +47,7 @@ interface UseEsqlCallbacksParams {
   minimalQueryRef: MutableRefObject<string>;
   caches: MemoizedCaches;
   favoritesClient: FavoritesClient<StarredQueryMetadata>;
+  sharedSources: SharedSources;
   getJoinIndicesCallback: Required<ESQLCallbacks>['getJoinIndices'];
   enableResourceBrowser: boolean;
   projectRouting?: string;
@@ -66,10 +64,12 @@ export const useEsqlCallbacks = ({
   minimalQueryRef,
   caches,
   favoritesClient,
+  sharedSources,
   getJoinIndicesCallback,
   enableResourceBrowser,
   projectRouting,
 }: UseEsqlCallbacksParams): ESQLCallbacks => {
+  const { getSources, hasPendingSources } = sharedSources;
   const {
     fields: memoizedFields,
     sourcesByName: memoizedSourcesByName,
@@ -79,19 +79,6 @@ export const useEsqlCallbacks = ({
   const columnsAbortControllerRef = useRef<AbortController | undefined>(undefined);
   const previousColumnsQueryRef = useRef<string | undefined>(undefined);
   const lifecycleAbortControllerRef = useRef(new AbortController());
-  const sourcesConsumerRef = useRef({});
-
-  const getSources = useCallback(
-    () =>
-      fetchSharedSources({
-        core,
-        getLicense: esqlService?.getLicense,
-        enrichSources: esqlService?.enrichSources,
-        projectRouting,
-        consumer: sourcesConsumerRef.current,
-      }),
-    [core, esqlService, projectRouting]
-  );
 
   // Validation only needs the sources a query names: it reuses the full list when autocomplete
   // has already loaded it and otherwise asks for those names alone.
@@ -175,10 +162,8 @@ export const useEsqlCallbacks = ({
   // Abort any in-flight requests when the editor unmounts.
   useEffect(() => {
     const lifecycleController = lifecycleAbortControllerRef.current;
-    const sourcesConsumer = sourcesConsumerRef.current;
     return () => {
       lifecycleController.abort();
-      releaseSharedSources(sourcesConsumer);
     };
   }, []);
 
@@ -342,6 +327,7 @@ export const useEsqlCallbacks = ({
   return useMemo<ESQLCallbacks>(
     () => ({
       getSources,
+      hasPendingSources,
       getSourcesByName,
       getColumnsFor,
       getPolicies,
@@ -366,6 +352,7 @@ export const useEsqlCallbacks = ({
     }),
     [
       getSources,
+      hasPendingSources,
       getSourcesByName,
       getColumnsFor,
       getPolicies,
