@@ -10,7 +10,7 @@
 import { isEqual } from 'lodash';
 import React, { useEffect, useRef } from 'react';
 import type { CoreStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { QueryStart, SavedQuery, DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { KqlPluginStart } from '@kbn/kql/public';
@@ -323,6 +323,7 @@ export function createSearchBar({
             useBackgroundSearchButton={props.useBackgroundSearchButton}
             cachedResultsLoadedAt={props.cachedResultsLoadedAt}
             esqlQueryStats={props.esqlQueryStats}
+            esqlCommandHeat={props.esqlCommandHeat}
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
             enableDateRangePicker={props.enableDateRangePicker}

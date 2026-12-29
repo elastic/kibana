@@ -13,11 +13,16 @@ import { registerUpdateSecretRoute } from './update_secret';
 import type { RouteDependencies } from '../types';
 
 /** Registers the routes that manage the secrets of a space, while secrets are enabled. */
-export const registerSecretsRoutes = ({ router, getSecretsClient }: RouteDependencies): void => {
+export const registerSecretsRoutes = ({
+  router,
+  workflowsService,
+  logger,
+  getSecretsClient,
+}: RouteDependencies): void => {
   if (!getSecretsClient) {
     return;
   }
-  const deps: SecretsRouteDependencies = { router, getSecretsClient };
+  const deps: SecretsRouteDependencies = { router, workflowsService, logger, getSecretsClient };
   registerListSecretsRoute(deps);
   registerCreateSecretRoute(deps);
   registerUpdateSecretRoute(deps);

@@ -14,13 +14,21 @@ export const NON_EXISTENT_INTEGRATION_ID = 'non_existent_scout_test_id';
 
 export const DATA_STREAMS_INTEGRATION_ID = 'scout_ds_test_integration';
 
-/** Dedicated integration for manager happy-path data stream flow (upload → patch → results → delete). */
-export const MANAGER_DS_FLOW_INTEGRATION_ID = 'scout_ds_manager_flow';
+/** Dedicated integration for manager happy-path data stream flow (upload → rejected edits → delete). */
+// Unique per run, so runs against a shared server don't overwrite or delete each other's fixtures.
+const RUN_ID = Math.random().toString(36).slice(2, 10);
+
+export const MANAGER_DS_FLOW_INTEGRATION_ID = `scout_ds_manager_flow_${RUN_ID}`;
 
 export const MANAGER_DS_FLOW_DATA_STREAM_ID = 'scout_ds_manager_flow_ds';
 
-/** Upper bound for Task Manager to claim and finish a data stream analysis task. */
-export const DATA_STREAM_TASK_SETTLE_TIMEOUT_MS = 30_000;
+/** Integration with a seeded, completed data stream for saving field type and pipeline edits. */
+export const EDITS_INTEGRATION_ID = `scout_ds_edits_${RUN_ID}`;
+
+export const EDITS_DATA_STREAM_ID = 'scout_ds_edits_ds';
+
+/** Integration that gets approved before a breaking pipeline edit is saved. */
+export const APPROVED_EDITS_INTEGRATION_ID = `scout_ds_approved_edits_${RUN_ID}`;
 
 export const dataStreamsApiBasePath = (integrationId: string): string =>
   `api/automatic_import/integrations/${integrationId}/data_streams`;

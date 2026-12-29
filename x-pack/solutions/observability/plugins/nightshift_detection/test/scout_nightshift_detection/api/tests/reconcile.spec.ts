@@ -8,9 +8,15 @@
 import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { apiTest, COMMON_HEADERS, RECONCILE_PATH, setNightshiftEnabled } from '../fixtures';
+import {
+  apiTest,
+  COMMON_HEADERS,
+  createRetiredStrategyRule,
+  RECONCILE_PATH,
+  RULES_PATH,
+  setNightshiftEnabled,
+} from '../fixtures';
 
-const RULES_PATH = 'api/alerting/v2/rules';
 const SOURCES_PATH = 'internal/nightshift/sources';
 /** Creating a source runs its query, so the index it reads must exist. */
 const SOURCE_INDEX = 'nightshift-detection-scout-reconcile';
@@ -26,36 +32,6 @@ interface ReconcileResponse {
   deleted?: number;
   failures?: unknown[];
 }
-
-/** A managed rule of a strategy that no longer exists, which any reconciliation deletes. */
-const createRetiredStrategyRule = async ({
-  apiClient,
-  headers,
-}: {
-  apiClient: ApiClientFixture;
-  headers: Record<string, string>;
-}): Promise<string> => {
-  const created = await apiClient.post(RULES_PATH, {
-    headers,
-    responseType: 'json',
-    body: {
-      kind: 'signal',
-      metadata: {
-        name: 'Retired strategy rule',
-        tags: [
-          'nightshift:detection_engine:managed',
-          'nightshift:detection_engine:strategy:retired',
-        ],
-      },
-      time_field: '@timestamp',
-      schedule: { every: '5m', lookback: '5m' },
-      query: { base: 'FROM logs-* | STATS count = COUNT(*)' },
-    },
-  });
-  expect(created).toHaveStatusCode(201);
-
-  return created.body.id;
-};
 
 /** Polls a rule until it is gone or the workflow had time to reconcile; returns the last status. */
 const waitForRuleDeleted = async ({

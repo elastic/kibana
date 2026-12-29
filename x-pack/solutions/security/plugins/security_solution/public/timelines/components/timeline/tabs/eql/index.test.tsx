@@ -29,8 +29,6 @@ import { defaultRowRenderers } from '../../body/renderers';
 import { useDispatch } from 'react-redux-v7';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { initialUserPrivilegesState } from '../../../../../common/components/user_privileges/user_privileges_context';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../../../common/mock/expandable_flyout';
 import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { createFlyoutApiMock } from '../../../../../flyout_v2/use_flyout_api.mock';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
@@ -60,7 +58,6 @@ jest.mock('../../../../../common/lib/kibana');
 
 jest.mock('../../../../../common/components/user_privileges');
 
-jest.mock('@kbn/expandable-flyout');
 jest.mock('../../../../../flyout_v2/use_flyout_api');
 
 jest.mock('../../body/unified_timeline_body', () => ({
@@ -160,7 +157,6 @@ describe('EQL partial results callout', () => {
       notesPrivileges: { read: true },
     });
 
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue(createExpandableFlyoutApiMock());
     jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
 
     HTMLElement.prototype.getBoundingClientRect = jest.fn(() => {
@@ -314,7 +310,6 @@ describe('EQL Tab', () => {
     });
 
     flyoutApi = createFlyoutApiMock();
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue(createExpandableFlyoutApiMock());
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
 
     HTMLElement.prototype.getBoundingClientRect = jest.fn(() => {

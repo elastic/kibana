@@ -85,12 +85,6 @@ export function apiHasAbortController(api: unknown): api is { abortController: A
   return isObject(api) && Object.hasOwn(api, 'abortController');
 }
 
-export function apiHasLastReloadRequestTime(
-  api: unknown
-): api is { lastReloadRequestTime: number } {
-  return isObject(api) && Object.hasOwn(api, 'lastReloadRequestTime');
-}
-
 export function apiPublishesInlineEditingCapabilities(
   api: unknown
 ): api is { canEditInline: boolean } {

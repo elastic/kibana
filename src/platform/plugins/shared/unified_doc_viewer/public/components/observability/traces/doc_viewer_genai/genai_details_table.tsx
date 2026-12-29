@@ -8,6 +8,10 @@
  */
 
 import {
+  ATTRIBUTE_GEN_AI_AGENT_DESCRIPTION,
+  ATTRIBUTE_GEN_AI_AGENT_ID,
+  ATTRIBUTE_GEN_AI_AGENT_NAME,
+  ATTRIBUTE_GEN_AI_AGENT_VERSION,
   ATTRIBUTE_GEN_AI_CONVERSATION_ID,
   ATTRIBUTE_GEN_AI_OPERATION_NAME,
   ATTRIBUTE_GEN_AI_PROVIDER_NAME,
@@ -60,6 +64,22 @@ const DETAIL_FIELD_TITLES: Record<string, string> = {
   [ATTRIBUTE_GEN_AI_OPERATION_NAME]: i18n.translate(
     'unifiedDocViewer.observability.traces.genAi.details.operationName',
     { defaultMessage: 'Operation' }
+  ),
+  [ATTRIBUTE_GEN_AI_AGENT_NAME]: i18n.translate(
+    'unifiedDocViewer.observability.traces.genAi.details.agentNameLabel',
+    { defaultMessage: 'Agent name' }
+  ),
+  [ATTRIBUTE_GEN_AI_AGENT_ID]: i18n.translate(
+    'unifiedDocViewer.observability.traces.genAi.details.agentIdLabel',
+    { defaultMessage: 'Agent ID' }
+  ),
+  [ATTRIBUTE_GEN_AI_AGENT_VERSION]: i18n.translate(
+    'unifiedDocViewer.observability.traces.genAi.details.agentVersionLabel',
+    { defaultMessage: 'Agent version' }
+  ),
+  [ATTRIBUTE_GEN_AI_AGENT_DESCRIPTION]: i18n.translate(
+    'unifiedDocViewer.observability.traces.genAi.details.agentDescriptionLabel',
+    { defaultMessage: 'Agent description' }
   ),
   [ATTRIBUTE_GEN_AI_REQUEST_MODEL]: i18n.translate(
     'unifiedDocViewer.observability.traces.genAi.details.requestModel',

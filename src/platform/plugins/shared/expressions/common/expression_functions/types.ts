@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PersistableStateDefinition } from '@kbn/kibana-utils-plugin/common';
+import type { PersistableStateDefinition } from '@kbn/kibana-utils-common';
 import type { ArgumentType } from './arguments';
 import type { TypeToString, TypeString, UnmappedTypeStrings } from '../types/common';
 import type { ExecutionContext } from '../execution/types';

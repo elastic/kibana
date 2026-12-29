@@ -156,12 +156,13 @@ export const ActionPoliciesTableContent = ({
         responsiveBreakpoint={false}
       >
         <Column.Name
+          field="name"
           showDescription
           onClick={(item) => setPolicyToViewId(toPolicy(item).id)}
           maxWidth="400px"
         />
         <DestinationsColumn />
-        <Column.UpdatedAt />
+        <Column.UpdatedAt field="updated_at" />
         <Column
           id="updatedBy"
           name={UPDATED_BY_COLUMN_NAME}

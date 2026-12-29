@@ -6,7 +6,7 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
-import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
+import { getRequestAbortedSignal } from '../../get_request_aborted_signal';
 import { APPLICATION_TYPE } from '../../../../common/application_source';
 import { APPLICATION_TYPES } from '../../../../common/types/applications';
 import type { ApplicationsIngestResponse } from '../../../../common/types/applications_ingest';

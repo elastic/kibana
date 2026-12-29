@@ -28,7 +28,6 @@ jest.mock('../entity_explore_navigation', () => {
 
 const experimentalFeatures = {
   entityAnalyticsWatchlistEnabled: false,
-  enableRiskScorePrivmonModifier: false,
 } as unknown as ExperimentalFeatures;
 
 const application = { navigateToApp: jest.fn() } as unknown as ApplicationStart;

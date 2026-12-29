@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import { KNOWN_FAILURES_SETTINGS, MAD_SCALE } from './constants';
+import { MINUTE_MS } from '../../../../common/time';
+import { getBandThreshold, getCountFloor } from '../../../utils/stats_utils';
+import { KNOWN_FAILURES_SETTINGS } from './constants';
 import {
   getRunWindow,
   type KnownFailureBaseline,
   type KnownFailureMeasurement,
 } from './known_failure_row';
-
-const MINUTE_MS = 60_000;
 
 /** A minute judged unusual, with the threshold it was judged against. */
 export interface UnusualMinute {
@@ -51,10 +51,13 @@ export function getBaselineThreshold(baseline: KnownFailureBaseline): number {
     count_noise_k: noiseK,
     max_dispersion: maxDispersion,
   } = KNOWN_FAILURES_SETTINGS.baseline;
-  const variance = stdDev ** 2;
-  const dispersion = mean > 0 ? Math.min(maxDispersion, Math.max(1, variance / mean)) : 1;
-  const countFloor = mean + noiseK * Math.sqrt(dispersion * mean + 1);
-  return Math.max(median + Math.max(madK * MAD_SCALE * mad, minDelta), countFloor);
+  const { floor: countFloor } = getCountFloor({
+    mean,
+    variance: stdDev ** 2,
+    noiseK,
+    maxDispersion,
+  });
+  return getBandThreshold({ median, mad, madK, minDelta, countFloor });
 }
 
 /**

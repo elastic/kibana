@@ -34,11 +34,6 @@ import { dashboardCopyToDashboardActionStrings } from './_dashboard_actions_stri
 import { CopyToDashboardModal } from './copy_to_dashboard_modal';
 import { ACTION_COPY_TO_DASHBOARD, DASHBOARD_ACTION_GROUP } from './constants';
 
-export interface DashboardCopyToCapabilities {
-  canCreateNew: boolean;
-  canEditExisting: boolean;
-}
-
 export type CopyToDashboardParentApi = {
   type: typeof DASHBOARD_API_TYPE;
 } & PublishesSavedObjectId &

@@ -274,7 +274,7 @@ describe('EnterRetryNodeImpl', () => {
   describe('catchError', () => {
     beforeEach(() => {
       (stepExecutionRuntime.getCurrentStepState as jest.Mock).mockReturnValue({ attempt: 2 });
-      (fakeFailedContext.getCurrentStepError as jest.Mock).mockResolvedValue(
+      (fakeFailedContext.getCurrentStepError as jest.Mock).mockReturnValue(
         new ExecutionError({
           type: 'NetworkError',
           message: 'Failed to connect to server',
@@ -384,7 +384,7 @@ describe('EnterRetryNodeImpl', () => {
 
     describe('when the error is not retryable', () => {
       beforeEach(() => {
-        (fakeFailedContext.getCurrentStepError as jest.Mock).mockResolvedValue(
+        (fakeFailedContext.getCurrentStepError as jest.Mock).mockReturnValue(
           new ExecutionError({
             type: 'StepSizeLimitExceeded',
             message: 'Too large',
@@ -450,7 +450,7 @@ describe('EnterRetryNodeImpl', () => {
 
     describe('when the error is explicitly retryable', () => {
       it('retries it', async () => {
-        (fakeFailedContext.getCurrentStepError as jest.Mock).mockResolvedValue(
+        (fakeFailedContext.getCurrentStepError as jest.Mock).mockReturnValue(
           new ExecutionError({ type: 'NetworkError', message: 'Reset', retryable: true })
         );
 

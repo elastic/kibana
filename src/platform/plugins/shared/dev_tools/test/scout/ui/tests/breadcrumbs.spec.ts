@@ -16,11 +16,11 @@ test.describe('Dev Tools breadcrumbs', { tag: tags.stateful.classic }, () => {
     await browserAuth.loginAsDevToolsRead();
   });
 
-  for (const { hash, label } of testData.DEV_TOOL_APPS) {
-    test(`sets the last breadcrumb for ${label}`, async ({ pageObjects }) => {
-      await pageObjects.devTools.goto(hash);
+  for (const app of testData.DEV_TOOL_APPS) {
+    test(`sets the last breadcrumb for ${app.label}`, async ({ pageObjects }) => {
+      await pageObjects.devTools.goto(app);
 
-      await expect(pageObjects.devTools.lastBreadcrumb).toHaveText(label);
+      await expect(pageObjects.devTools.lastBreadcrumb).toHaveText(app.label);
     });
   }
 });

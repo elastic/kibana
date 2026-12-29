@@ -32,6 +32,10 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
     browserAuth,
     syntheticsServices,
   }) => {
+    // 9 UI steps across Synthetics and Fleet plus package install take ~40s idle and can cross the
+    // default 60s timeout under shared-lane ES/Fleet load.
+    test.setTimeout(120_000);
+
     await test.step('login and navigate to settings', async () => {
       await browserAuth.loginAsAdmin();
       await pageObjects.syntheticsApp.navigateToSettings();
@@ -111,17 +115,17 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
       await pageObjects.syntheticsApp.deleteLocation();
       await expect(page.getByText('Create your first private location')).toBeVisible();
     });
+  });
 
-    await test.step('viewer cannot create locations', async () => {
-      await browserAuth.loginAsViewer();
-      await pageObjects.syntheticsApp.navigateToSettings();
-      await pageObjects.syntheticsApp.navigateToSettingsTab('Private Locations');
-      const createBtn = page.testSubj.locator('addPrivateLocationButton');
-      await expect(createBtn).toBeDisabled();
-      await createBtn.hover({ force: true });
-      await expect(
-        page.getByText('You do not have sufficient permissions to perform this action.')
-      ).toBeVisible();
-    });
+  test('viewer cannot create locations', async ({ pageObjects, page, browserAuth }) => {
+    await browserAuth.loginAsViewer();
+    await pageObjects.syntheticsApp.navigateToSettings();
+    await pageObjects.syntheticsApp.navigateToSettingsTab('Private Locations');
+    const createBtn = page.testSubj.locator('addPrivateLocationButton');
+    await expect(createBtn).toBeDisabled();
+    await createBtn.hover({ force: true });
+    await expect(
+      page.getByText('You do not have sufficient permissions to perform this action.')
+    ).toBeVisible();
   });
 });

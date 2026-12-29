@@ -305,7 +305,7 @@ describe('Update rule route', () => {
       });
       const result = await server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'command: Invalid input: expected "isolate", command: Invalid discriminator value. Expected \'kill-process\' | \'suspend-process\', command: Invalid input: expected "runscript"'
+        'response_actions.0.params.command: Invalid input: expected "isolate", response_actions.0.params.command: Invalid discriminator value. Expected \'kill-process\' | \'suspend-process\', response_actions.0.params.command: Invalid input: expected "runscript"'
       );
     });
     test('fails when provided with payload missing data', async () => {
@@ -321,7 +321,7 @@ describe('Update rule route', () => {
       });
       const result = await server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'command: Invalid input: expected "isolate", config.field: Invalid input: expected string, received undefined, command: Invalid input: expected "runscript"'
+        'response_actions.0.params.command: Invalid input: expected "isolate", response_actions.0.params.config.field: Invalid input: expected string, received undefined, response_actions.0.params.command: Invalid input: expected "runscript"'
       );
     });
   });

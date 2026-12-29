@@ -6,6 +6,7 @@
  */
 
 import { EngineHttpError } from './engine_http_error';
+import { getNotSetUpMessage, getNotSetUpServiceAccountsDisabledMessage } from '../error_messages';
 
 /**
  * The refusal for detection engine work in a space that is not set up. There is no fallback to the
@@ -15,11 +16,7 @@ export function createNotSetUpError({
   serviceAccountsEnabled = true,
 }: { serviceAccountsEnabled?: boolean } = {}): EngineHttpError {
   return new EngineHttpError(
-    serviceAccountsEnabled
-      ? 'Nightshift is not set up in this space. A user with the manage_security cluster privilege and the Nightshift manage privilege must ' +
-          'set it up: POST /internal/nightshift/detection/service_account/_enable in this space.'
-      : 'Nightshift is not set up in this space: service accounts are disabled in this deployment. ' +
-          'Set xpack.security.serviceAccounts.enabled: true, then set the space up.',
+    serviceAccountsEnabled ? getNotSetUpMessage() : getNotSetUpServiceAccountsDisabledMessage(),
     503
   );
 }

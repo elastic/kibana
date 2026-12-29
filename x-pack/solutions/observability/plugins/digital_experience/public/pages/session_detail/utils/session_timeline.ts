@@ -7,70 +7,10 @@
 
 import type {
   SessionPageVisit,
-  SessionRequest,
   SessionSummary,
   SessionTimelineEvent,
 } from '../../../../common/sessions';
 import { UNKNOWN_PAGE } from '../../../labels';
-
-export interface PageVisitEvents {
-  visit: SessionPageVisit;
-  events: SessionTimelineEvent[];
-  requests: SessionRequest[];
-}
-
-/**
- * The visit of a journey event, given the one open when it happened: that one, unless the event is
- * a web vital that names another page, which goes to the last visit before of that page, as the
- * API counts it. EDOT Browser settles LCP and INP when the page is left, so they arrive after the
- * next page view, with the URL they were measured on.
- */
-const ownVisitIndex = (
-  visits: SessionPageVisit[],
-  openIndex: number,
-  event: SessionTimelineEvent
-): number => {
-  if (event.kind !== 'web_vital' || !event.page || visits[openIndex].page === event.page) {
-    return openIndex;
-  }
-  const earlier = visits.slice(0, openIndex).findLastIndex(({ page }) => page === event.page);
-  return earlier >= 0 ? earlier : openIndex;
-};
-
-/**
- * Attributes each journey event to the page visit it happened in: the last one that started at or
- * before it, or for a late web vital the page it measured. Events before the first visit belong to
- * it, as the API starts a visit with its first event that has a page.
- */
-export const groupEventsByVisit = (
-  pageVisits: SessionPageVisit[],
-  timeline: SessionTimelineEvent[],
-  requests: SessionRequest[] = []
-): PageVisitEvents[] => {
-  if (pageVisits.length === 0) {
-    return [];
-  }
-  const startsMs = pageVisits.map(({ startTime }) => Date.parse(startTime));
-  const events = pageVisits.map((): SessionTimelineEvent[] => []);
-  for (const event of timeline) {
-    const eventMs = Date.parse(event.timestamp);
-    const openIndex = Math.max(
-      0,
-      startsMs.findLastIndex((startMs) => startMs <= eventMs)
-    );
-    events[ownVisitIndex(pageVisits, openIndex, event)].push(event);
-  }
-  // The API attributes requests to visits, as only it knows which page load each came from.
-  const visitRequests = pageVisits.map((): SessionRequest[] => []);
-  for (const request of requests) {
-    visitRequests[request.visitIndex]?.push(request);
-  }
-  return pageVisits.map((visit, index) => ({
-    visit,
-    events: events[index],
-    requests: visitRequests[index],
-  }));
-};
 
 export interface WaterfallSegment {
   /** Index in the page visits. */
@@ -114,7 +54,7 @@ const markersOf = (
 export const layoutWaterfall = (
   session: Pick<SessionSummary, 'startTime' | 'durationMs'>,
   pageVisits: SessionPageVisit[],
-  timeline: SessionTimelineEvent[]
+  markers: SessionTimelineEvent[]
 ): SessionWaterfallLayout => {
   const startMs = Date.parse(session.startTime);
   const visitEnds = pageVisits.map(({ endTime }) => Date.parse(endTime) - startMs);
@@ -122,7 +62,7 @@ export const layoutWaterfall = (
     1,
     session.durationMs,
     ...visitEnds.filter(Number.isFinite),
-    ...timeline.map(({ offsetMs }) => offsetMs)
+    ...markers.map(({ offsetMs }) => offsetMs)
   );
 
   return {
@@ -137,9 +77,25 @@ export const layoutWaterfall = (
         widthPercent: Math.min(100 - offsetPercent, percentOf(visit.durationMs, totalMs)),
       };
     }),
-    errorMarkers: markersOf(timeline, 'error', totalMs),
-    frustrationMarkers: markersOf(timeline, 'frustration', totalMs),
+    errorMarkers: markersOf(markers, 'error', totalMs),
+    frustrationMarkers: markersOf(markers, 'frustration', totalMs),
   };
+};
+
+/**
+ * The visit at a position on the waterfall, in percent of the session: the last one that started
+ * at or before it, so a click in a gap between visits, or past the last, lands on the visit
+ * before. Before the first visit it is the first. Null when there are no visits.
+ */
+export const visitIndexAtPercent = (
+  segments: Array<Pick<WaterfallSegment, 'index' | 'offsetPercent'>>,
+  percent: number
+): number | null => {
+  if (segments.length === 0 || !Number.isFinite(percent)) {
+    return null;
+  }
+  const position = segments.findLastIndex((segment) => segment.offsetPercent <= percent);
+  return segments[Math.max(0, position)].index;
 };
 
 /** An offset into the session as minutes and seconds, e.g. `2:05`. */

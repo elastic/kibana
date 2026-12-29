@@ -7,8 +7,44 @@
 
 import { kibanaRegistry } from '@elastic/schemas/kibana/tools/index.js';
 import { createNonInteractiveConfig } from '@kbn/agent-builder-common';
+import { createConnectorSpecProvider, type ConnectorSpecInfo } from '@kbn/agent-builder-server';
 import { getKibanaConnectors } from '@kbn/workflows';
 import { findUnsafeSteps, getStepRisk, getWorkflowSteps, KIBANA_STEP_APIS } from './step_risk';
+
+const buildSummary = (
+  id: string,
+  actions: Array<{ name: string; scope: 'read' | 'write' | 'destroy' }>
+): ConnectorSpecInfo => ({
+  id,
+  displayName: id,
+  description: `${id} connector`,
+  isTechnicalPreview: false,
+  authTypeIds: [],
+  isEarsExperimental: false,
+  actions: actions.map(({ name, scope }) => ({ name, scope, isTool: true })),
+});
+
+/** Connector specs as the actions plugin serves them, including a type outside the in-tree package. */
+const specProvider = createConnectorSpecProvider({
+  actionsStart: {
+    listTypes: () => [
+      {
+        id: '.slack2',
+        specSummary: buildSummary('.slack2', [
+          { name: 'listChannels', scope: 'read' },
+          { name: 'postMessage', scope: 'write' },
+        ]),
+      },
+      {
+        id: '.catalog-only',
+        specSummary: buildSummary('.catalog-only', [
+          { name: 'listThings', scope: 'read' },
+          { name: 'deleteThing', scope: 'destroy' },
+        ]),
+      },
+    ],
+  },
+});
 
 const normalizePath = (path: string): string => path.replace(/\{[^}]+\}/g, '{}');
 
@@ -33,11 +69,11 @@ describe('getStepRisk', () => {
     ['security.compareEndpointPolicies', { safe: true, destructive: false }],
     ['security.getEndpointPolicyRolloutStatus', { safe: true, destructive: false }],
     ['security.assessEndpointPolicyChange', { safe: true, destructive: false }],
-    ['security.applyEndpointPolicyChange', { safe: false, destructive: false }],
+    ['security.applyEndpointPolicyChange', { safe: false, destructive: true }],
     ['http', { safe: false, destructive: false }],
     ['elasticsearch.request', { safe: false, destructive: false }],
   ])('classifies %s', (stepType, expected) => {
-    expect(getStepRisk(stepType)).toEqual(expected);
+    expect(getStepRisk(stepType, specProvider)).toEqual(expected);
   });
 
   it.each([
@@ -46,7 +82,7 @@ describe('getStepRisk', () => {
     ['elasticsearch.indices.delete', false, true, 'indices.delete'],
     ['elasticsearch.index', false, true, 'index'],
   ])('uses the execute_api registry flag for %s', (stepType, safe, destructive, api) => {
-    expect(getStepRisk(stepType)).toEqual({
+    expect(getStepRisk(stepType, specProvider)).toEqual({
       safe,
       destructive,
       api: { target: 'elasticsearch', api },
@@ -59,7 +95,28 @@ describe('getStepRisk', () => {
     ['kibana.SetAlertsStatus', false, 'security-detections-api.set-alerts-status'],
     ['kibana.createCase', false, 'cases.create-case'],
   ])('matches %s to its Kibana registry entry by method and path', (stepType, safe, api) => {
-    expect(getStepRisk(stepType)).toMatchObject({ safe, api: { target: 'kibana', api } });
+    expect(getStepRisk(stepType, specProvider)).toMatchObject({
+      safe,
+      api: { target: 'kibana', api },
+    });
+  });
+
+  describe('connector steps from the actions plugin', () => {
+    it.each([
+      ['slack2.listChannels', { safe: true, destructive: false }],
+      ['slack2.postMessage', { safe: false, destructive: false }],
+      ['catalog-only.listThings', { safe: true, destructive: false }],
+      ['catalog-only.deleteThing', { safe: false, destructive: true }],
+    ])('classifies %s by its action scope', (stepType, expected) => {
+      expect(getStepRisk(stepType, specProvider)).toEqual(expected);
+    });
+
+    it.each(['catalog-only.unknownAction', 'unknown-connector.listThings'])(
+      'fails closed for %s',
+      (stepType) => {
+        expect(getStepRisk(stepType, specProvider)).toEqual({ safe: false, destructive: false });
+      }
+    );
   });
 
   describe('KIBANA_STEP_APIS', () => {
@@ -102,7 +159,7 @@ steps:
     const result = getWorkflowSteps(yaml);
     const steps = 'steps' in result ? result.steps : [];
     expect(
-      findUnsafeSteps(steps, createNonInteractiveConfig()).map(({ step, risk }) => [
+      findUnsafeSteps(steps, createNonInteractiveConfig(), specProvider).map(({ step, risk }) => [
         step.stepId,
         risk,
       ])

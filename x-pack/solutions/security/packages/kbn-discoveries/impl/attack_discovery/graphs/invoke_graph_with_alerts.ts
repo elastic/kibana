@@ -29,6 +29,7 @@ import {
   capAttackDiscoveryTemplateCount,
   takeAttackDiscoveryTemplateAlerts,
 } from './template_completion';
+import { aliasAlertIds, restoreAlertIds } from './alert_id_aliases';
 import { getLlmType } from '../../lib/helpers/get_llm_type';
 import { setGraphCounterAttributes } from '../../lib/langchain/tracing/with_graph_node_span';
 import { throwIfErrorCountsExceeded } from './throw_if_error_counts_exceeded';
@@ -186,6 +187,10 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
     }
   }
 
+  // Present the alerts to the model under short aliases and map them back after the graph, so a
+  // copy slip in a long alert id cannot make the hallucination filter drop a correct discovery.
+  const { alerts: aliasedAlerts, aliasToId, prefix: aliasPrefix } = aliasAlertIds(alertsForGraph);
+
   const graph = getDefaultAttackDiscoveryGraph({
     alertsIndexPattern,
     anonymizationFields,
@@ -223,7 +228,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
       async (span) => {
         const graphResult: AttackDiscoveryGraphState = await graph.invoke(
           {
-            anonymizedDocuments: alertsForGraph,
+            anonymizedDocuments: aliasedAlerts,
             ...(promptWithAdditionalContext != null ? { prompt: promptWithAdditionalContext } : {}),
             replacements,
           },
@@ -263,9 +268,22 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
           maxHallucinationFailures,
         });
 
+        const { discoveries, stats } = restoreAlertIds({
+          aliasToId,
+          discoveries: graphResult.insights,
+          prefix: aliasPrefix,
+        });
+
+        if (stats.unknown > 0 || stats.normalized > 0) {
+          logger.debug(
+            () =>
+              `Alert id aliases: ${stats.normalized} normalized, ${stats.unknown} unknown of ${aliasToId.size} aliases`
+          );
+        }
+
         return {
           alertsContextCount: graphResult.anonymizedDocuments.length,
-          discoveries: graphResult.insights,
+          discoveries,
           generationAttempts,
           hallucinationFailures,
           replacements: graphResult.replacements,

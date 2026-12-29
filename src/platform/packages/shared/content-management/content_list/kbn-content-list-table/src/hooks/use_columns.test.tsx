@@ -184,19 +184,30 @@ describe('useColumns', () => {
       expect(result.current[0].column).toMatchObject({
         field: 'title',
         name: 'Dashboard Name',
-        width: '32em',
+        width: 'var(--content-list-wide-name-width, 32em)',
         minWidth: '24em',
-        maxWidth: '64em',
+        maxWidth: 'var(--content-list-wide-name-width, 64em)',
         truncateText: { lines: 4 },
         sortable: true,
       });
     });
 
-    it('respects `sortable={false}` on the Name preset', () => {
-      const children = <NameColumn sortable={false} />;
+    it('keeps the Name header unsortable when only one direction is registered', () => {
+      const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <ContentListProvider
+          id="test-list"
+          labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+          dataSource={{ findItems: mockFindItems }}
+          features={{
+            sorting: { fields: [{ field: 'title', name: 'Name', allowedDirections: ['asc'] }] },
+          }}
+        >
+          {children}
+        </ContentListProvider>
+      );
 
-      const { result } = renderHook(() => useColumns(children), {
-        wrapper: createWrapper(),
+      const { result } = renderHook(() => useColumns(<NameColumn />), {
+        wrapper: Wrapper,
       });
 
       expect(result.current[0].column).toMatchObject({ sortable: false });
@@ -306,7 +317,7 @@ describe('useColumns', () => {
       const children = (
         <>
           <NameColumn />
-          <Column id="status" name="Status" sortable render={render} />
+          <Column id="status" name="Status" render={render} />
         </>
       );
 

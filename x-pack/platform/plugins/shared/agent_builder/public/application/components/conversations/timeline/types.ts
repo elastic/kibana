@@ -16,6 +16,8 @@ import type {
   AttachmentAddedEvent,
   AttachmentUpdatedEvent,
   AgentMessageEvent,
+  ThreadCreatedEvent,
+  ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents';
 import type {
@@ -99,11 +101,27 @@ export interface CustomEventItem extends UnresolvedCustomEventItem {
   definition: ConversationEventUIDefinition;
 }
 
+/** Where a thread's own history begins, after the events it copied from its parent. */
+export interface ThreadStartedItem {
+  kind: 'threadStarted';
+  key: string;
+  event: ThreadStartedEvent;
+}
+
+/** A thread started from this conversation, shown on the parent with a link to it. */
+export interface ThreadCreatedItem {
+  kind: 'threadCreated';
+  key: string;
+  event: ThreadCreatedEvent;
+}
+
 /** What the grouping emits. Attachment and custom event items still need resolving. */
 export type GroupedItem =
   | UserMessageItem
   | AgentMessageItem
   | AgentTurnItem
+  | ThreadStartedItem
+  | ThreadCreatedItem
   | UnresolvedAttachmentItem
   | UnresolvedCustomEventItem;
 
@@ -112,6 +130,8 @@ export type TimelineItem =
   | UserMessageItem
   | AgentMessageItem
   | AgentTurnItem
+  | ThreadStartedItem
+  | ThreadCreatedItem
   | AttachmentItem
   | CustomEventItem;
 

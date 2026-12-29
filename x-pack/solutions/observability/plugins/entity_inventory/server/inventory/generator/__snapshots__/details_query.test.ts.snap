@@ -1,0 +1,278 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`generateDetailsQueries builds the ranked identity with a null field as IS NULL, with no parameter for it 1`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+TS metrics-system.*
+| WHERE \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" OR TO_STRING(host.name) IS NOT NULL AND TO_STRING(host.name) != \\"\\")
+    AND \`system.cpu.total.norm.pct\` IS NOT NULL
+    AND ((\`host.id\` == ?id_0_0 AND \`host.name\` == ?id_0_1) OR (\`host.id\` IS NULL AND \`host.name\` == ?id_1_1))
+| STATS \`cpu\` = AVG(AVG_OVER_TIME(\`system.cpu.total.norm.pct\`))
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`host.id\`, \`host.name\`
+| EVAL host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
+ host_name_present = TO_STRING(host.name) IS NOT NULL AND TO_STRING(host.name) != \\"\\",
+ host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
+ host_name_present_or_null = CASE(host_name_present, TO_STRING(host.name)),
+ entity.id = CONCAT(\\"inventory_host:\\", COALESCE(host_id_present_or_null, host_name_present_or_null))
+| KEEP \`entity.id\`, \`host.id\`, \`host.name\`, \`cpu\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "abc-123",
+    },
+    Object {
+      "id_0_1": "web-1",
+    },
+    Object {
+      "id_1_1": "web-2",
+    },
+  ],
+}
+`;
+
+exports[`generateDetailsQueries builds the ranked identity with a null field as IS NULL, with no parameter for it 2`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+FROM metrics-system.* METADATA _index_mode
+| WHERE \`_index_mode\` != \\"time_series\\"
+    AND \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" OR TO_STRING(host.name) IS NOT NULL AND TO_STRING(host.name) != \\"\\")
+    AND \`system.cpu.total.norm.pct\` IS NOT NULL
+    AND ((\`host.id\` == ?id_0_0 AND \`host.name\` == ?id_0_1) OR (\`host.id\` IS NULL AND \`host.name\` == ?id_1_1))
+| STATS \`cpu\` = AVG(\`system.cpu.total.norm.pct\`)
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`host.id\`, \`host.name\`
+| EVAL host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
+ host_name_present = TO_STRING(host.name) IS NOT NULL AND TO_STRING(host.name) != \\"\\",
+ host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
+ host_name_present_or_null = CASE(host_name_present, TO_STRING(host.name)),
+ entity.id = CONCAT(\\"inventory_host:\\", COALESCE(host_id_present_or_null, host_name_present_or_null))
+| KEEP \`entity.id\`, \`host.id\`, \`host.name\`, \`cpu\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "abc-123",
+    },
+    Object {
+      "id_0_1": "web-1",
+    },
+    Object {
+      "id_1_1": "web-2",
+    },
+  ],
+}
+`;
+
+exports[`generateDetailsQueries composed identity, time-series and other indices builds query 0 (TS) 1`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+TS metrics-k8sclusterreceiver.otel-*
+| WHERE \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\")
+    AND (\`k8s.deployment.available\` IS NOT NULL OR \`k8s.deployment.network.io\` IS NOT NULL OR \`k8s.deployment.cpu.utilization\` IS NOT NULL)
+    AND ((\`kubernetes.namespace\` == ?id_0_0 AND \`kubernetes.deployment.name\` == ?id_0_1) OR (\`kubernetes.namespace\` == ?id_1_0 AND \`kubernetes.deployment.name\` == ?id_1_1))
+| STATS \`available\` = LAST(\`k8s.deployment.available\`, \`@timestamp\`) WHERE \`k8s.deployment.available\` IS NOT NULL,
+    \`network\` = SUM(RATE(\`k8s.deployment.network.io\`)),
+    \`cpu_pct\` = AVG(AVG_OVER_TIME(\`k8s.deployment.cpu.utilization\`))
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`kubernetes.namespace\`, \`kubernetes.deployment.name\`
+| EVAL \`network\` = \`network\` * 8, \`cpu_pct\` = \`cpu_pct\` * 100 + -1, kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_deployment_name_present = TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\",
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_deployment_name_present_or_null = CASE(kubernetes_deployment_name_present, TO_STRING(kubernetes.deployment.name)),
+ entity.id = CONCAT(\\"k8s.deployment:\\", CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_deployment_name_present_or_null))
+| KEEP \`entity.id\`, \`kubernetes.namespace\`, \`kubernetes.deployment.name\`, \`available\`, \`network\`, \`cpu_pct\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "default",
+    },
+    Object {
+      "id_0_1": "checkout",
+    },
+    Object {
+      "id_1_0": "shop",
+    },
+    Object {
+      "id_1_1": "cart",
+    },
+  ],
+}
+`;
+
+exports[`generateDetailsQueries composed identity, time-series and other indices builds query 1 (FROM, rate dropped) 1`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+FROM metrics-k8sclusterreceiver.otel-* METADATA _index_mode
+| WHERE \`_index_mode\` != \\"time_series\\"
+    AND \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\")
+    AND (\`k8s.deployment.available\` IS NOT NULL OR \`k8s.deployment.network.io\` IS NOT NULL OR \`k8s.deployment.cpu.utilization\` IS NOT NULL)
+    AND ((\`kubernetes.namespace\` == ?id_0_0 AND \`kubernetes.deployment.name\` == ?id_0_1) OR (\`kubernetes.namespace\` == ?id_1_0 AND \`kubernetes.deployment.name\` == ?id_1_1))
+| STATS \`available\` = LAST(\`k8s.deployment.available\`, \`@timestamp\`) WHERE \`k8s.deployment.available\` IS NOT NULL,
+    \`cpu_pct\` = AVG(\`k8s.deployment.cpu.utilization\`)
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`kubernetes.namespace\`, \`kubernetes.deployment.name\`
+| EVAL \`cpu_pct\` = \`cpu_pct\` * 100 + -1, kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_deployment_name_present = TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\",
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_deployment_name_present_or_null = CASE(kubernetes_deployment_name_present, TO_STRING(kubernetes.deployment.name)),
+ entity.id = CONCAT(\\"k8s.deployment:\\", CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_deployment_name_present_or_null))
+| KEEP \`entity.id\`, \`kubernetes.namespace\`, \`kubernetes.deployment.name\`, \`available\`, \`cpu_pct\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "default",
+    },
+    Object {
+      "id_0_1": "checkout",
+    },
+    Object {
+      "id_1_0": "shop",
+    },
+    Object {
+      "id_1_1": "cart",
+    },
+  ],
+}
+`;
+
+exports[`generateDetailsQueries composed identity, time-series and other indices builds query 2 (TS, metric filter) 1`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+TS metrics-k8sclusterreceiver.otel-*
+| WHERE \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (k8s.container.name IS NOT NULL)
+    AND (TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\")
+    AND \`k8s.container.restarts\` IS NOT NULL
+    AND ((\`kubernetes.namespace\` == ?id_0_0 AND \`kubernetes.deployment.name\` == ?id_0_1) OR (\`kubernetes.namespace\` == ?id_1_0 AND \`kubernetes.deployment.name\` == ?id_1_1))
+| STATS \`restarts\` = MAX(MAX_OVER_TIME(\`k8s.container.restarts\`))
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`kubernetes.namespace\`, \`kubernetes.deployment.name\`
+| EVAL kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_deployment_name_present = TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\",
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_deployment_name_present_or_null = CASE(kubernetes_deployment_name_present, TO_STRING(kubernetes.deployment.name)),
+ entity.id = CONCAT(\\"k8s.deployment:\\", CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_deployment_name_present_or_null))
+| KEEP \`entity.id\`, \`kubernetes.namespace\`, \`kubernetes.deployment.name\`, \`restarts\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "default",
+    },
+    Object {
+      "id_0_1": "checkout",
+    },
+    Object {
+      "id_1_0": "shop",
+    },
+    Object {
+      "id_1_1": "cart",
+    },
+  ],
+}
+`;
+
+exports[`generateDetailsQueries composed identity, time-series and other indices builds query 3 (FROM, metric filter) 1`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+FROM metrics-k8sclusterreceiver.otel-* METADATA _index_mode
+| WHERE \`_index_mode\` != \\"time_series\\"
+    AND \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND (k8s.container.name IS NOT NULL)
+    AND (TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\")
+    AND \`k8s.container.restarts\` IS NOT NULL
+    AND ((\`kubernetes.namespace\` == ?id_0_0 AND \`kubernetes.deployment.name\` == ?id_0_1) OR (\`kubernetes.namespace\` == ?id_1_0 AND \`kubernetes.deployment.name\` == ?id_1_1))
+| STATS \`restarts\` = MAX(\`k8s.container.restarts\`)
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`kubernetes.namespace\`, \`kubernetes.deployment.name\`
+| EVAL kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_deployment_name_present = TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\",
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_deployment_name_present_or_null = CASE(kubernetes_deployment_name_present, TO_STRING(kubernetes.deployment.name)),
+ entity.id = CONCAT(\\"k8s.deployment:\\", CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_deployment_name_present_or_null))
+| KEEP \`entity.id\`, \`kubernetes.namespace\`, \`kubernetes.deployment.name\`, \`restarts\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "default",
+    },
+    Object {
+      "id_0_1": "checkout",
+    },
+    Object {
+      "id_1_0": "shop",
+    },
+    Object {
+      "id_1_1": "cart",
+    },
+  ],
+}
+`;
+
+exports[`generateDetailsQueries keeps the raw column of an identity on entity.id 1`] = `
+Object {
+  "esql": "SET unmapped_fields=\\"nullify\\";
+FROM metrics-kubeletstatsreceiver.otel-default METADATA _index_mode
+| WHERE \`_index_mode\` != \\"time_series\\"
+    AND \`@timestamp\` >= ?from AND \`@timestamp\` < ?to
+    AND ((TO_STRING(entity.id) IS NOT NULL AND TO_STRING(entity.id) != \\"\\"))
+    AND \`k8s.node.cpu.usage\` IS NOT NULL
+    AND ((\`entity.id\` == ?id_0_0))
+| STATS \`cpu\` = AVG(\`k8s.node.cpu.usage\`)
+    BY \`tbucket\` = TBUCKET(100, ?from, ?to), \`entity.id\`
+| EVAL \`raw:entity.id\` = \`entity.id\`, entity.id = CONCAT(\\"inventory_generic:\\", TO_STRING(entity.id))
+| KEEP \`entity.id\`, \`cpu\`, \`raw:entity.id\`, \`tbucket\`
+| SORT \`entity.id\` ASC, \`tbucket\` ASC
+| LIMIT 10000",
+  "params": Array [
+    Object {
+      "from": "2026-12-03T08:00:00.000Z",
+    },
+    Object {
+      "to": "2026-12-03T10:00:00.000Z",
+    },
+    Object {
+      "id_0_0": "node-1",
+    },
+  ],
+}
+`;

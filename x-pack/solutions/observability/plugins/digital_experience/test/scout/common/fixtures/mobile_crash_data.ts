@@ -66,6 +66,8 @@ interface Crash {
   message?: string;
   stacktrace?: string;
   source?: string;
+  /** `elastic.error.kind`, which picks a freeze's frame rules. */
+  errorKind?: string;
   storedFingerprint?: string;
   /** Unset for a crash whose resource has no device model. */
   deviceModel?: string;
@@ -80,7 +82,7 @@ const android = {
 
 /** The release and OS the delayed iOS crash happened on, before the updates that sent it. */
 export const IOS_CRASHED_RELEASE = '8.4.0';
-export const IOS_CRASHED_OS_VERSION = '17.5';
+export const IOS_CRASHED_OS_VERSION = '16.7.8';
 /** The environment of the iOS crash sent after the range. */
 export const IOS_LATE_CRASH_ENVIRONMENT = 'production';
 
@@ -174,7 +176,7 @@ const CRASHES: Crash[] = [
       )
       .replace(
         `OS Version:      iPhone OS ${ios.osVersion} (21G93)`,
-        `OS Version:      iPhone OS ${IOS_CRASHED_OS_VERSION} (21F79)`
+        `OS Version:      iPhone OS ${IOS_CRASHED_OS_VERSION} (20H343)`
       ),
   },
   {
@@ -202,8 +204,9 @@ const CRASHES: Crash[] = [
     type: 'SIGABRT',
     message: 'abort',
   },
-  // The newest release's only crash, and an iOS report of 8.5.0 sent after the range by 9.0.0:
-  // 8.5.0 is still the newest release that ran in the range.
+  // The newest release's only crash, and iOS reports sent after the range: one of 8.5.0 by 9.0.0,
+  // and one by 9.1.0 without a `Version:` line, of no release. 8.5.0 is still the newest release
+  // that ran in the range.
   {
     ...ios,
     serviceName: CRASH_APPS.iosRelease,
@@ -220,6 +223,15 @@ const CRASHES: Crash[] = [
     timestamp: at('13:20:00'),
     observedTimestamp: at('12:50:00'),
     stacktrace: CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace,
+  },
+  {
+    ...ios,
+    serviceName: CRASH_APPS.iosRelease,
+    version: '9.1.0',
+    installationId: 'crash-release-device-3',
+    timestamp: at('13:25:00'),
+    observedTimestamp: at('12:52:00'),
+    stacktrace: CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace.replace(/^Version:.*\n/m, ''),
   },
   // A crash on the older release sent in the range two days after it happened, then on time on the
   // newest: counted once, but the group crashed on both releases, first two days earlier.
@@ -253,12 +265,13 @@ const CRASHES: Crash[] = [
     deviceModel,
     osVersion: '15',
   })),
-  // The fingerprint's golden cases, one device each.
+  // The fingerprint's golden cases, one device and session each.
   ...Object.entries(CRASH_FINGERPRINT_CASES).map(([name, crash], index) => ({
     serviceName: CRASH_APPS.fingerprints,
     osName: 'Android' as const,
     version: '1.0.0',
     installationId: `crash-case-${name}`,
+    sessionId: `crash-case-${name}`,
     timestamp: at(`12:${String(10 + index).padStart(2, '0')}:00`),
     deviceModel: 'Pixel 8',
     osVersion: '15',
@@ -383,6 +396,16 @@ const SESSION_EVENTS: Array<{
       attributes: { 'session.id': NPE_LATEST_SESSION, 'app.widget.name': 'Retry' },
     },
   },
+  // A crash-free session on a separate installation, so the crash-loop app's rates stay below 100%.
+  {
+    stream: 'logs',
+    resource: { ...npeSession, 'app.installation.id': 'crash-free-device' },
+    document: {
+      '@timestamp': at('12:25:00'),
+      event_name: 'app.widget.click',
+      attributes: { 'session.id': 'crash-free-session', 'app.widget.name': 'Explore' },
+    },
+  },
   {
     stream: 'traces',
     resource: { 'service.name': CRASH_APPS.ios, 'service.version': '8.5.0', 'os.name': 'iOS' },
@@ -484,6 +507,7 @@ const documents = [
         ...(crash.message ? { 'exception.message': crash.message } : {}),
         ...(crash.stacktrace ? { 'exception.stacktrace': crash.stacktrace } : {}),
         ...(crash.source ? { 'elastic.exception.source': crash.source } : {}),
+        ...(crash.errorKind ? { 'elastic.error.kind': crash.errorKind } : {}),
         ...(crash.storedFingerprint
           ? { 'elastic.error.grouping_key': crash.storedFingerprint }
           : {}),

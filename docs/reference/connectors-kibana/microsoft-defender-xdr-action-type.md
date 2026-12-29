@@ -11,7 +11,7 @@ applies_to:
 
 The Microsoft Defender XDR connector uses the [Microsoft Graph Security API](https://learn.microsoft.com/en-us/graph/api/resources/security-api-overview) so agents can manage incidents and alerts, run advanced hunting KQL queries, audit custom detection rules, enrich threat intelligence, and report on secure score against Microsoft Defender XDR threat data.
 
-This connector is currently available in **Agent Builder** only.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-microsoft-defender-xdr-ui]
 
@@ -38,7 +38,7 @@ To use this connector, register an application in Microsoft Entra ID and grant i
    | `SecurityAlert.ReadWrite.All` | Read, update, and comment on alerts |
    | `ThreatHunting.Read.All` | Run advanced hunting queries |
    | `CustomDetection.Read.All` | List and read custom detection rules |
-   | `CustomDetection.ReadWrite.All` _(optional)_ | Create, update, and delete custom detection rules — only needed for the API-only rule-management actions |
+   | `CustomDetection.ReadWrite.All` _(optional)_ | Create, update, and delete custom detection rules — only needed for the rule-management actions |
    | `ThreatIntelligence.Read.All` | Threat intelligence enrichment (host details, reputation, passive DNS, WHOIS) |
    | `SecurityEvents.Read.All` | Read Microsoft Secure Score |
 
@@ -98,7 +98,7 @@ As an alternative to a client secret, authenticate with an X.509 certificate. Up
 
 ## Connector actions [microsoft-defender-xdr-connector-actions]
 
-The following actions are available for the Microsoft Defender XDR connector. Actions marked _(API only)_ are not available as agent tools and must be invoked directly via the Kibana [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. For API-only actions, set `params.subAction` to the action name and place the action's input parameters under `params.subActionParams`. If the connector was saved with an action allowlist (`config.selectedActions`), each API-only action you want to call must be explicitly included in that list, otherwise `/_execute` returns HTTP 200 with `status: "error"` — check the `status` field and read `service_message` for the reason, rather than relying on the HTTP status code alone. For example, to call `updateIncident`:
+The following actions are available for the Microsoft Defender XDR connector. To call an action through the {{kib}} [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, set `params.subAction` to the action name and place the action's input parameters under `params.subActionParams`. If the connector was saved with an action allowlist (`config.selectedActions`), each action you want to call must be explicitly included in that list, otherwise `/_execute` returns HTTP 200 with `status: "error"` — check the `status` field and read `service_message` for the reason, rather than relying on the HTTP status code alone. For example, to call `updateIncident`:
 
 ```json
 {
@@ -120,19 +120,19 @@ The following actions are available for the Microsoft Defender XDR connector. Ac
 |---|---|---|---|---|
 | `listIncidents` | Incident management | — | `filter`, `top`, `skip`, `includeAlerts` | `SecurityIncident.ReadWrite.All` |
 | `getIncident` | Incident management | `incidentId` | `includeAlerts` | `SecurityIncident.ReadWrite.All` |
-| `updateIncident` _(API only)_ | Incident management | `incidentId` + at least one field | `status`, `assignedTo`, `classification`, `determination`, `severity`, `customTags` | `SecurityIncident.ReadWrite.All` |
+| `updateIncident` _(Not exposed to agents)_ | Incident management | `incidentId` + at least one field | `status`, `assignedTo`, `classification`, `determination`, `severity`, `customTags` | `SecurityIncident.ReadWrite.All` |
 | `addIncidentComment` | Incident management | `incidentId`, `comment` | — | `SecurityIncident.ReadWrite.All` |
-| `mergeIncidents` _(API only)_ | Incident management | `incidentIds` (≥ 2 IDs) | `comment` | `SecurityIncident.ReadWrite.All` |
+| `mergeIncidents` _(Not exposed to agents)_ | Incident management | `incidentIds` (≥ 2 IDs) | `comment` | `SecurityIncident.ReadWrite.All` |
 | `listAlerts` | Alert management | — | `filter`, `top`, `skip` | `SecurityAlert.ReadWrite.All` |
 | `getAlert` | Alert management | `alertId` | — | `SecurityAlert.ReadWrite.All` |
-| `updateAlert` _(API only)_ | Alert management | `alertId` + at least one field | `status`, `assignedTo`, `classification`, `determination` | `SecurityAlert.ReadWrite.All` |
+| `updateAlert` _(Not exposed to agents)_ | Alert management | `alertId` + at least one field | `status`, `assignedTo`, `classification`, `determination` | `SecurityAlert.ReadWrite.All` |
 | `addAlertComment` | Alert management | `alertId`, `comment` | — | `SecurityAlert.ReadWrite.All` |
 | `runHuntingQuery` | Advanced hunting | `query` | `timespan` | `ThreatHunting.Read.All` |
 | `listDetectionRules` | Custom detection rules | — | `top`, `skip` | `CustomDetection.Read.All` |
 | `getDetectionRule` | Custom detection rules | `ruleId` | — | `CustomDetection.Read.All` |
-| `createDetectionRule` _(API only)_ | Custom detection rules | `displayName`, `queryText`, `period`, `alertTemplate` | `status` | `CustomDetection.ReadWrite.All` |
-| `updateDetectionRule` _(API only)_ | Custom detection rules | `ruleId` + at least one field | `displayName`, `status`, `queryText`, `period`, `alertTemplate` | `CustomDetection.ReadWrite.All` |
-| `deleteDetectionRule` _(API only)_ | Custom detection rules | `ruleId` | — | `CustomDetection.ReadWrite.All` |
+| `createDetectionRule` _(Not exposed to agents)_ | Custom detection rules | `displayName`, `queryText`, `period`, `alertTemplate` | `status` | `CustomDetection.ReadWrite.All` |
+| `updateDetectionRule` _(Not exposed to agents)_ | Custom detection rules | `ruleId` + at least one field | `displayName`, `status`, `queryText`, `period`, `alertTemplate` | `CustomDetection.ReadWrite.All` |
+| `deleteDetectionRule` _(Not exposed to agents)_ | Custom detection rules | `ruleId` | — | `CustomDetection.ReadWrite.All` |
 | `getThreatIntelHost` | Threat intelligence | `host` | — | `ThreatIntelligence.Read.All` |
 | `getThreatIntelHostReputation` | Threat intelligence | `host` | — | `ThreatIntelligence.Read.All` |
 | `getPassiveDnsRecords` | Threat intelligence | `host` | — | `ThreatIntelligence.Read.All` |
@@ -147,13 +147,13 @@ The following actions are available for the Microsoft Defender XDR connector. Ac
 `getIncident`
 :   Retrieves details for a single incident by its numeric ID. Set `includeAlerts` to `true` to expand related alerts and evidence (device evidence items include `mdeDeviceId` and `deviceDnsName` for use with the Microsoft Defender for Endpoint connector). Omit `includeAlerts` when you only need the incident's status, assignee, or classification to avoid oversized responses.
 
-`updateIncident` _(API only)_
+`updateIncident` _(Not exposed to agents)_
 :   Updates an incident — change `status` (`active`, `resolved`, `inProgress`, `redirected`), assign to an analyst (`assignedTo`), set `classification` and `determination`, adjust `severity`, or replace `customTags`. Only the fields you provide are changed. To add a comment, use `addIncidentComment` instead.
 
 `addIncidentComment`
 :   Appends a comment to an incident's activity log. Use to record analyst notes, investigation findings, or escalation decisions for audit trail purposes.
 
-`mergeIncidents` _(API only)_
+`mergeIncidents` _(Not exposed to agents)_
 :   Merges two or more incidents into a single incident. The first incident ID in the `incidentIds` list becomes the primary (surviving) incident; all others are merged into it. Use to consolidate duplicate detections or combine related incidents from the same attack campaign. This action is irreversible — verify incident IDs with `listIncidents` or `getIncident` first.
 
 ### Alert management
@@ -164,7 +164,7 @@ The following actions are available for the Microsoft Defender XDR connector. Ac
 `getAlert`
 :   Retrieves full details for a single alert, including evidence (affected devices, users, files, processes, and network connections). Device evidence includes `mdeDeviceId` for use with the Microsoft Defender for Endpoint connector.
 
-`updateAlert` _(API only)_
+`updateAlert` _(Not exposed to agents)_
 :   Updates an alert independently of its parent incident — change `status` (`new`, `inProgress`, `resolved`), assign to an analyst (`assignedTo`), or set `classification` and `determination`. Alert severity cannot be changed via PATCH. Provide only the fields you want to change.
 
 `addAlertComment`
@@ -183,13 +183,13 @@ The following actions are available for the Microsoft Defender XDR connector. Ac
 `getDetectionRule`
 :   Retrieves full details for a single custom detection rule by its numeric ID, including its KQL query, schedule, alert template, and trigger settings.
 
-`createDetectionRule` _(API only)_
+`createDetectionRule` _(Not exposed to agents)_
 :   Creates a new custom detection rule that runs a KQL query on a schedule and generates alerts when the result count satisfies the trigger condition. The query must project at least one of: `DeviceId`, `AccountObjectId`, `AccountSid`, `AccountUpn`, `AccountName`, `MailboxAddress`, `FileName`, `SHA256`, `IPAddress`, `URL`. The `alertTemplate` object requires a `title` and `severity` and optionally accepts `description`, `recommendedActions`, and `tactics`. `tactics` is an array of tactic objects, each with a `tactic` string (e.g. `"Execution"`) and an optional `techniques` array; each technique has a `technique` string (e.g. `"T1059"`) and an optional `subTechniques` array of strings. The `period` must be one of `PT1H`, `PT3H`, `PT12H`, `P1D`, or `P7D`. The optional `status` field controls whether the rule runs immediately after creation; it defaults to `'enabled'` when omitted — pass `'disabled'` to create an inactive rule that you can enable later.
 
-`updateDetectionRule` _(API only)_
+`updateDetectionRule` _(Not exposed to agents)_
 :   Updates an existing custom detection rule — modify `displayName`, enable/disable via `status` (`enabled` or `disabled`), change the KQL `queryText`, adjust the `period`, or update the `alertTemplate`. Provide only the fields you want to change.
 
-`deleteDetectionRule` _(API only)_
+`deleteDetectionRule` _(Not exposed to agents)_
 :   Permanently deletes a custom detection rule by its numeric ID. Confirm the rule ID with `listDetectionRules` or `getDetectionRule` before deleting. This action is irreversible.
 
 ### Threat intelligence

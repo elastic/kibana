@@ -16,9 +16,9 @@ import {
   isGraphSupportedRuntimeMappingsIntegration,
 } from '@kbn/cloud-security-posture-common';
 import { ALL_ENTITY_TYPES, useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import { getField, getFieldArray } from '../../../../flyout/document_details/shared/utils';
+import { getField, getFieldArray } from '../../../shared/utils/document_utils';
 import { useHasGraphVisualizationLicense } from '../../../../common/hooks/use_has_graph_visualization_license';
-import { useIsEntityStoreV2Available } from '../../../../flyout/shared/hooks/use_is_entity_store_v2_available';
+import { useIsEntityStoreV2Available } from '../../../shared/hooks/use_is_entity_store_v2_available';
 import { useEntityStoreStatus } from '../../../../entity_analytics/components/entity_store/hooks/use_entity_store';
 
 export interface UseGraphPreviewParams {
@@ -69,8 +69,7 @@ const hasEuidIdentity = (
 
 /**
  * Derives graph preview parameters from a `DataTableRecord`. Used by the Flyout v2
- * graph preview and by legacy expandable-flyout graph surfaces (which build a `hit`
- * from their document context).
+ * graph preview and graph tool.
  */
 export const useGraphPreview = ({ hit }: UseGraphPreviewParams): UseGraphPreviewResult => {
   const getFieldsData = (field: string) => hit.flattened[field];

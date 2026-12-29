@@ -5,15 +5,27 @@
  * 2.0.
  */
 
+import expect from '@kbn/expect';
+import { OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import {
+  addObservable,
   createCase,
   deleteAllCaseItems,
   getAuthWithSuperUser,
+  seedObservables,
   updateCase,
+  updateObservable,
 } from '../../../../common/lib/api';
-import { resetV2, runReconcileSoon, waitForAnalyticsCase } from './helpers';
+import {
+  getAnalyticsCase,
+  resetV2,
+  runReconcileSoon,
+  waitForAnalyticsCase,
+  waitForAnalyticsCaseUpdate,
+} from './helpers';
 
 /**
  * Reconciliation tests cover the durability backstop: every case SO
@@ -30,6 +42,11 @@ export default ({ getService }: FtrProviderContext): void => {
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const es = getService('es');
   const auth = getAuthWithSuperUser();
+  const reconcileVisibleCases = async () => {
+    // The test forces a tick immediately; normal case writes don't wait for an ES refresh.
+    await es.indices.refresh({ index: ALERTING_CASES_SAVED_OBJECT_INDEX });
+    await runReconcileSoon(supertest);
+  };
 
   describe('reconciliation', () => {
     afterEach(async () => {
@@ -49,7 +66,7 @@ export default ({ getService }: FtrProviderContext): void => {
       await es.delete({ index: '.cases', id: created.id });
       await waitForAnalyticsCase(es, created.id, { expect: 'absent' });
 
-      await runReconcileSoon(supertest);
+      await reconcileVisibleCases();
       await waitForAnalyticsCase(es, created.id, { expect: 'present' });
     });
 
@@ -92,7 +109,7 @@ export default ({ getService }: FtrProviderContext): void => {
       await es.delete({ index: '.cases', id: newCase.id });
       await waitForAnalyticsCase(es, newCase.id, { expect: 'absent' });
       // (4) Reconcile. The OR-clause must surface the case.
-      await runReconcileSoon(supertest);
+      await reconcileVisibleCases();
       await waitForAnalyticsCase(es, newCase.id, { expect: 'present' });
     });
 
@@ -121,8 +138,52 @@ export default ({ getService }: FtrProviderContext): void => {
       await es.delete({ index: '.cases', id: created.id });
       await waitForAnalyticsCase(es, created.id, { expect: 'absent' });
 
-      await runReconcileSoon(supertest);
+      await reconcileVisibleCases();
       await waitForAnalyticsCase(es, created.id, { expect: 'present' });
+    });
+
+    it('mirrors the case response preview from both stores after a missed observable-only update', async () => {
+      const created = await createCase(supertestWithoutAuth, getPostCaseRequest(), 200, auth);
+      const caseId = created.id;
+      const typeKey = OBSERVABLE_TYPE_IPV4.key;
+      const args = { supertest: supertestWithoutAuth, caseId, auth };
+      await addObservable({
+        ...args,
+        params: { observable: { typeKey, value: '10.0.0.1', description: null } },
+      });
+      // Neither case activity nor the cursor overlap should recover the document on its own.
+      const oldActivity = '2024-01-01T00:00:00.000Z';
+      await es.update({
+        index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+        id: `cases:${caseId}`,
+        doc: {
+          cases: { created_at: oldActivity, updated_at: oldActivity },
+          updated_at: oldActivity,
+        },
+        refresh: true,
+      });
+      await seedObservables({
+        es,
+        caseId,
+        owner: created.owner,
+        space: 'space1',
+        observables: [{ id: 'to-edit', typeKey, value: '10.0.0.2', createdAt: created.created_at }],
+      });
+      await runReconcileSoon(supertest);
+
+      const edited = await updateObservable({
+        ...args,
+        observableId: 'to-edit',
+        params: { observable: { value: '10.0.0.3', description: null } },
+      });
+      expect(edited.updated_at).to.be(oldActivity);
+      await waitForAnalyticsCaseUpdate(es, caseId, (doc) => doc.case.total_observables === 2);
+      await es.delete({ index: '.cases', id: caseId });
+      await reconcileVisibleCases();
+      await waitForAnalyticsCase(es, caseId);
+      const repaired = await getAnalyticsCase(es, caseId);
+      expect(repaired.case.observables).to.eql({ [typeKey]: ['10.0.0.1', '10.0.0.3'] });
+      expect(repaired.case.total_observables).to.be(2);
     });
   });
 };

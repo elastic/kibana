@@ -10,9 +10,11 @@
 import type { DagPositionedNode } from '@kbn/dag-layout';
 import { dagLayout } from '@kbn/dag-layout';
 import type { LayoutDirection, TransformResult } from '@kbn/workflows';
+import { edgeLabelMainSpan } from './edge_label_metrics';
 import { packCrossAxis } from './pack_workflow_structure';
 import {
   FORK_HEAD_MIN_GAP,
+  forkHeadMinGap,
   WORKFLOW_COMPOUND_PADDING,
   WORKFLOW_NODE_SEP,
   WORKFLOW_RANK_SEP,
@@ -47,15 +49,30 @@ export const computeWorkflowLayout = (
 ): LayoutSnapshot => {
   const { nodes, edges, foreachGroups, bypassLaneNodes } = transformed;
 
-  // Extra main-axis space added symmetrically to each fork node so the fork-head +
-  // button fits between the chip and the branch card without overlapping. Undone
-  // right after dagLayout. Zero when WORKFLOW_RANK_SEP already provides enough room.
-  const forkHeadReserve = Math.max(0, FORK_HEAD_MIN_GAP - WORKFLOW_RANK_SEP);
   const forkNodeIds = new Set(transformed.forkNodeToJoinId.keys());
   const isTB = direction === 'TB';
 
+  // Extra main-axis space added symmetrically to each fork node so the fork-head +
+  // button fits between the chip and the branch card without overlapping. Undone
+  // right after dagLayout. Zero when WORKFLOW_RANK_SEP already provides enough room.
+  // The chip is one fixed height tall in TB, but as wide as its label in LR, so there a fork
+  // reserves what its widest branch label needs.
+  const reserveFor = (minGap: number) => Math.max(0, minGap - WORKFLOW_RANK_SEP);
+  const forkHeadReserves = new Map<string, number>(
+    [...forkNodeIds].map((id) => [id, reserveFor(FORK_HEAD_MIN_GAP)])
+  );
+  if (!isTB) {
+    const allEdges = [...edges, ...foreachGroups.flatMap((g) => g.innerEdges)];
+    for (const { source, label, isFailure } of allEdges) {
+      if (!isFailure && forkNodeIds.has(source)) {
+        const reserve = reserveFor(forkHeadMinGap(edgeLabelMainSpan(label ?? '', direction) / 2));
+        forkHeadReserves.set(source, Math.max(forkHeadReserves.get(source) ?? 0, reserve));
+      }
+    }
+  }
+
   const inflatedSize = (n: { id: string; style: { width: number; height: number } }) => {
-    const grow = forkNodeIds.has(n.id) ? forkHeadReserve * 2 : 0;
+    const grow = (forkHeadReserves.get(n.id) ?? 0) * 2;
     return {
       id: n.id,
       width: isTB ? n.style.width : n.style.width + grow,
@@ -128,15 +145,13 @@ export const computeWorkflowLayout = (
 
   // Give fork nodes back their real card size. The inflation was symmetric, so shifting
   // by the reserve and shrinking by twice that keeps the card centre fixed.
-  const deflatedNodes =
-    forkHeadReserve > 0
-      ? laid.nodes.map((n) => {
-          if (!forkNodeIds.has(n.id)) return n;
-          return isTB
-            ? { ...n, y: n.y + forkHeadReserve, height: n.height - forkHeadReserve * 2 }
-            : { ...n, x: n.x + forkHeadReserve, width: n.width - forkHeadReserve * 2 };
-        })
-      : laid.nodes;
+  const deflatedNodes = laid.nodes.map((n) => {
+    const reserve = forkHeadReserves.get(n.id) ?? 0;
+    if (reserve === 0) return n;
+    return isTB
+      ? { ...n, y: n.y + reserve, height: n.height - reserve * 2 }
+      : { ...n, x: n.x + reserve, width: n.width - reserve * 2 };
+  });
 
   return {
     nodes: packCrossAxis({

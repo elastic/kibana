@@ -14,7 +14,7 @@ import type { LicenseService } from '../../../../../../services';
 import type { PackagePolicy } from '../../../../../../../../../common/types';
 import type { RegistryVarGroup } from '../../../../../../types';
 
-import { useOutputs, useVarGroupSelections } from './hooks';
+import { useOutputs, usePackagePolicyVarGroups, useVarGroupSelections } from './hooks';
 
 jest.mock('../../../../../../../../hooks/use_license');
 
@@ -1014,5 +1014,43 @@ describe('useVarGroupSelections', () => {
 
       expect(result.current.selections).toEqual({ auth_method: 'oauth' });
     });
+  });
+});
+
+describe('usePackagePolicyVarGroups', () => {
+  it('returns the same result while its inputs do not change', () => {
+    const testRenderer = createFleetTestRendererMock();
+    const varGroups: RegistryVarGroup[] = [
+      {
+        name: 'credential_type',
+        title: 'Setup Access',
+        selector_title: 'Preferred method',
+        options: [
+          { name: 'identity_federation', title: 'Identity Federation', vars: [] },
+          { name: 'direct_access_key', title: 'Direct Access Keys', vars: [] },
+        ],
+      },
+    ];
+    const params = {
+      varGroups,
+      isAgentlessEnabled: true,
+      onSelectionsChange: jest.fn(),
+      packagePolicy: {
+        name: 'aws-1',
+        namespace: 'default',
+        enabled: true,
+        policy_ids: [],
+        inputs: [],
+        var_group_selections: { credential_type: 'identity_federation' },
+      },
+    };
+
+    const { result, rerender } = testRenderer.renderHook(() => usePackagePolicyVarGroups(params));
+    const first = result.current;
+    rerender();
+
+    // The create page passes this object to a memoized step and a memo; a new object on every
+    // render would rebuild both.
+    expect(result.current).toBe(first);
   });
 });

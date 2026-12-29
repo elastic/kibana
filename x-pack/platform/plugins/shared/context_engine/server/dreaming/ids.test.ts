@@ -10,10 +10,10 @@ import {
   entityId,
   factId,
   isMemoryKiId,
+  runFactId,
   memoryIdFromUri,
   memoryUri,
   relationshipId,
-  relationshipKey,
   slugify,
 } from './ids';
 
@@ -74,15 +74,22 @@ describe('dreaming ids', () => {
     );
   });
 
-  it('gives a relationship one id per from, type and to', () => {
-    const key = relationshipKey('entity-person--priya', 'manages', 'entity-person--alex');
+  it('gives a new fact one id per run, audience, type and title, however the title is spelled', () => {
+    const id = runFactId('exec-1', 'note', 'Refund  Policy');
 
-    expect(key).toBe('entity-person--priya|manages|entity-person--alex');
-    expect(relationshipId(key)).toMatch(/^relationship-/);
-    expect(relationshipId(key)).toBe(relationshipId(key));
-    expect(relationshipId(key)).not.toBe(
-      relationshipId(relationshipKey('entity-person--alex', 'manages', 'entity-person--priya'))
-    );
+    expect(id).toBe(runFactId('exec-1', 'note', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-2', 'note', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-1', 'rule', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-1', 'note', 'refund policy', 'team-a'));
+  });
+
+  it('gives a relationship one id per from, type and to', () => {
+    const id = relationshipId('entity-person--priya', 'manages', 'entity-person--alex');
+
+    expect(id).toMatch(/^relationship-/);
+    expect(id).toBe(relationshipId('entity-person--priya', 'manages', 'entity-person--alex'));
+    expect(id).not.toBe(relationshipId('entity-person--alex', 'manages', 'entity-person--priya'));
+    expect(id).not.toBe(relationshipId('entity-person--priya', 'mentors', 'entity-person--alex'));
   });
 
   it('cites each source of memories by a scheme of its own, and reads the citation back', () => {

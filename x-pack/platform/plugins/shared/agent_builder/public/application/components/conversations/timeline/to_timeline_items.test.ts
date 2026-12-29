@@ -26,6 +26,7 @@ import { createPromptResponseEvent } from './items/prompt_response_event.factory
 import { createAttachmentAddedEvent } from './items/attachment_added_event.factory';
 import { createAttachmentUpdatedEvent } from './items/attachment_updated_event.factory';
 import { createCustomEvent } from './items/custom_event.factory';
+import { createThreadCreatedEvent } from './items/thread_created_event.factory';
 import type { ConversationEvent } from '@kbn/agent-builder-common';
 import type { ExecutionStreamingEvent, TimelineDisplayEvent } from '../../../../services/events';
 import { EXECUTION_STREAMING_EVENT_TYPE } from '../../../../services/events';
@@ -38,6 +39,54 @@ const makeEventsById = (events: TimelineDisplayEvent[]) => new Map(events.map((e
 describe('groupTimelineEvents', () => {
   it('returns empty array for empty input', () => {
     expect(groupTimelineEvents([], new Map())).toEqual([]);
+  });
+
+  describe('thread events', () => {
+    const threadStarted: ConversationEvent = {
+      id: 'thread-started-1',
+      type: TimelineEventType.threadStarted,
+      created_at: '2026-11-26T10:00:00.000Z',
+      actor: { type: EventActorType.user, id: 'user-1' },
+      data: {},
+    };
+    const userMsg = createUserMessageEvent({ id: 'user-1' });
+    const events = [threadStarted, userMsg];
+
+    it('emits the marker first when threads are shown', () => {
+      const items = buildItems(events, { showThreadEvents: true });
+
+      expect(items.map((item) => item.kind)).toEqual(['threadStarted', 'userMessage']);
+      expect(items[0]).toEqual({
+        kind: 'threadStarted',
+        key: 'thread-started-1',
+        event: threadStarted,
+      });
+    });
+
+    it('emits nothing for it when threads are not shown', () => {
+      expect(buildItems(events).map((item) => item.kind)).toEqual(['userMessage']);
+    });
+
+    describe('thread_created on the parent', () => {
+      const threadCreated = createThreadCreatedEvent();
+
+      it('emits a card in place when threads are shown', () => {
+        const items = buildItems([userMsg, threadCreated], { showThreadEvents: true });
+
+        expect(items.map((item) => item.kind)).toEqual(['userMessage', 'threadCreated']);
+        expect(items[1]).toEqual({
+          kind: 'threadCreated',
+          key: 'thread-created-1',
+          event: threadCreated,
+        });
+      });
+
+      it('emits nothing for it when threads are not shown', () => {
+        expect(buildItems([userMsg, threadCreated]).map((item) => item.kind)).toEqual([
+          'userMessage',
+        ]);
+      });
+    });
   });
 
   it('keeps an agent message as its own item', () => {
@@ -942,7 +991,7 @@ describe('groupTimelineEvents with events outside the built-in set', () => {
   it('still marks the pending user message when a custom event follows it', () => {
     const custom = createCustomEvent({ id: 'note-1' });
 
-    const items = buildItems([user, custom], 'user-1');
+    const items = buildItems([user, custom], { pendingUserMessageId: 'user-1' });
 
     expect(items[0]).toEqual({ kind: 'userMessage', key: 'user-1', event: user, isPending: true });
     expect(items[1].kind).toBe('customEvent');

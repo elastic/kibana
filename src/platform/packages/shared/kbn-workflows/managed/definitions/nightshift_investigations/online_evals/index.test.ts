@@ -22,14 +22,15 @@ describe('nightshift online evals workflow', () => {
     expect(NIGHTSHIFT_ONLINE_EVALS_WORKFLOW.billable).toBe(false);
   });
 
-  const [scoreReferenceFree, scoreAlertOutcome, scoreRecoveryDueDiligence] = workflow.steps;
+  const [scoreReferenceFree, scoreKnowledgeUse, scoreAlertOutcome, scoreRecoveryDueDiligence] =
+    workflow.steps;
   const runsFor = (step: (typeof workflow.steps)[number], roundKind: string) =>
     createWorkflowLiquidEngine().evalValueSync((step.if ?? '').slice(3, -2), {
       inputs: { round_kind: roundKind },
     });
 
   it.each([
-    ['initial', 'score_reference_free'],
+    ['initial', ['score_reference_free', 'score_knowledge_use']],
     ['follow_up', undefined],
     ['alert_recovery', ['score_alert_outcome', 'score_recovery_due_diligence']],
   ])('scores a %s round with %s', (roundKind, expected) => {
@@ -53,6 +54,24 @@ describe('nightshift online evals workflow', () => {
             { name: 'nightshift_tool_call_health' },
           ],
           entry_point: '${{ inputs.entry_point }}',
+        }),
+      })
+    );
+  });
+
+  it('says how the Wiki pages, memories and decision trees the agent opened shaped the first round', () => {
+    expect(scoreKnowledgeUse).toEqual(
+      expect.objectContaining({
+        type: 'nightshift.onlineEvals.score',
+        with: expect.objectContaining({
+          graded_report: 'first_round',
+          evaluator_set: 'knowledge_use',
+          evaluators: [
+            { name: 'nightshift_wiki_pages_read' },
+            { name: 'nightshift_wiki_page_influence' },
+            { name: 'nightshift_memory_influence' },
+            { name: 'nightshift_decision_tree_influence' },
+          ],
         }),
       })
     );

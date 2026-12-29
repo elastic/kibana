@@ -61,7 +61,6 @@ const configSchema = schema.object({
   serverlessOnboarding: offeringBasedSchema({
     serverless: schema.boolean({ defaultValue: false }),
   }),
-  managedRumEnabled: schema.boolean({ defaultValue: false }),
   managedServiceUrl: offeringBasedSchema({
     serverless: schema.string({ defaultValue: '' }),
   }),
@@ -107,6 +106,10 @@ export const config: PluginConfigDescriptor<APMConfig> = {
       level: 'warning',
     }),
     unused('forceSyntheticSource', {
+      level: 'warning',
+    }),
+    // Replaced by the apm.managedRumEnabled feature flag
+    unused('managedRumEnabled', {
       level: 'warning',
     }),
   ],

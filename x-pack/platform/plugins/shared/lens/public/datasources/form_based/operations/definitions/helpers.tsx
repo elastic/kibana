@@ -238,10 +238,6 @@ export function getFilter(
   return filter;
 }
 
-export function isMetricCounterField(field?: IndexPatternField) {
-  return field?.timeSeriesMetric === 'counter';
-}
-
 export function cleanupFormulaColumns(state: FormBasedPersistedState): FormBasedPersistedState {
   // check whether it makes sense to perform all the work for formula
   if (hasStateFormulaColumn(state)) {

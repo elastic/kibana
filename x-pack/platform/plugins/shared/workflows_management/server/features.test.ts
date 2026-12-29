@@ -7,10 +7,10 @@
 
 import { WORKFLOW_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 
-import { WorkflowsManagementApiActions } from '@kbn/workflows';
+import { WorkflowsManagementApiActions, WorkflowsManagementUiActions } from '@kbn/workflows';
 import type { GatedFeature } from './features';
 import { getWorkflowsManagementFeatureConfig, WorkflowsManagementFeatureConfig } from './features';
-import { WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './pages/page_saved_object';
+import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './forms/form_saved_object';
 
 const getSubFeaturePrivilege = (id: string) =>
   WorkflowsManagementFeatureConfig.subFeatures!.flatMap((subFeature) =>
@@ -45,35 +45,35 @@ describe('WorkflowsManagementFeatureConfig', () => {
     expect(subPrivilege.aiIndex).toBeUndefined();
   });
 
-  describe('workflow pages', () => {
-    it('has no page privilege while pages are off', () => {
-      expect(getWorkflowsManagementFeatureConfig({ pages: false, secrets: false })).toBe(
+  describe('workflow forms', () => {
+    it('has no form privilege while forms are off', () => {
+      expect(getWorkflowsManagementFeatureConfig({ forms: false, secrets: false })).toBe(
         WorkflowsManagementFeatureConfig
       );
-      expect(getPrivileges({ pages: false, secrets: true }).map(({ id }) => id)).not.toContain(
-        'workflow_page_manage'
+      expect(getPrivileges({ forms: false, secrets: true }).map(({ id }) => id)).not.toContain(
+        'workflow_form_manage'
       );
     });
 
-    it('lets page managers write pages without workflow update', () => {
-      const pagePrivilege = getPrivileges({ pages: true, secrets: false }).find(
-        ({ id }) => id === 'workflow_page_manage'
+    it('lets form managers write forms without workflow update', () => {
+      const formPrivilege = getPrivileges({ forms: true, secrets: false }).find(
+        ({ id }) => id === 'workflow_form_manage'
       )!;
 
-      expect(pagePrivilege.api).toEqual([WorkflowsManagementApiActions.managePages]);
-      expect(pagePrivilege.savedObject).toEqual({
-        all: [WORKFLOW_PAGE_SAVED_OBJECT_TYPE],
+      expect(formPrivilege.api).toEqual([WorkflowsManagementApiActions.manageForms]);
+      expect(formPrivilege.savedObject).toEqual({
+        all: [WORKFLOW_FORM_SAVED_OBJECT_TYPE],
         read: [],
       });
-      expect(pagePrivilege.includeIn).toBe('all');
+      expect(formPrivilege.includeIn).toBe('all');
     });
 
-    it('gives no other privilege access to pages', () => {
-      getPrivileges({ pages: true, secrets: true })
-        .filter(({ id }) => id !== 'workflow_page_manage')
+    it('gives no other privilege access to forms', () => {
+      getPrivileges({ forms: true, secrets: true })
+        .filter(({ id }) => id !== 'workflow_form_manage')
         .forEach(({ savedObject }) => {
           expect([...savedObject.all, ...savedObject.read]).not.toContain(
-            WORKFLOW_PAGE_SAVED_OBJECT_TYPE
+            WORKFLOW_FORM_SAVED_OBJECT_TYPE
           );
         });
     });
@@ -81,17 +81,18 @@ describe('WorkflowsManagementFeatureConfig', () => {
 
   describe('workflow secrets', () => {
     it('has no secret privilege while the secrets plugin is disabled', () => {
-      expect(getPrivileges({ pages: true, secrets: false }).map(({ id }) => id)).not.toContain(
+      expect(getPrivileges({ forms: true, secrets: false }).map(({ id }) => id)).not.toContain(
         'workflow_secret_manage'
       );
     });
 
     it('lets users with All, and not Read, manage secrets', () => {
-      const secretPrivilege = getPrivileges({ pages: false, secrets: true }).find(
+      const secretPrivilege = getPrivileges({ forms: false, secrets: true }).find(
         ({ id }) => id === 'workflow_secret_manage'
       )!;
 
       expect(secretPrivilege.api).toEqual([WorkflowsManagementApiActions.manageSecrets]);
+      expect(secretPrivilege.ui).toEqual([WorkflowsManagementUiActions.manageSecrets]);
       expect(secretPrivilege.includeIn).toBe('all');
     });
   });

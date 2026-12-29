@@ -6,7 +6,7 @@
  */
 import type { SavedObjectsClientContract, ElasticsearchClient } from '@kbn/core/server';
 
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 
 import type { Agent } from '../../types';
 import { agentPolicyService } from '../agent_policy';

@@ -9,6 +9,7 @@ import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
+import { getFlyoutManagerStore } from '@elastic/eui';
 import { DOC_VIEWER_FLYOUT_HISTORY_KEY } from '@kbn/unified-doc-viewer';
 import { useFlyoutV2UrlWriter } from './flyout_v2_url_writer';
 import { FLYOUT_V2_URL_PARAM } from './flyout_v2_url_param';
@@ -330,6 +331,160 @@ describe('useFlyoutV2UrlWriter', () => {
 
       expect(history.location.search).toContain('doc-2');
       expect(history.location.search).not.toContain('analyzer');
+    });
+  });
+
+  describe('buildOnClose — Back to a previous session of the history group', () => {
+    // EUI's flyout manager keeps the history group's sessions: Back removes only the current one,
+    // while the close button and Escape remove the whole group before calling `onClose`.
+    const flyoutManager = getFlyoutManagerStore();
+    let flyoutCount = 0;
+    const registerSession = () => {
+      flyoutCount += 1;
+      flyoutManager.addFlyout(
+        `flyout-${flyoutCount}`,
+        `Flyout ${flyoutCount}`,
+        'main',
+        'm',
+        documentFlyoutHistoryKey
+      );
+    };
+
+    afterEach(() => {
+      while (flyoutManager.getState().sessions.length > 0) {
+        flyoutManager.closeAllFlyouts();
+      }
+    });
+
+    const openDocumentThenTool = (result: ReturnType<typeof renderWriter>['result']) => {
+      let documentOnClose!: () => void;
+      let toolOnClose!: () => void;
+      act(() => {
+        result.current.writeOnOpen(docDescriptor('doc-1'));
+        documentOnClose = result.current.buildOnClose(null);
+        registerSession();
+      });
+      act(() => {
+        result.current.writeOnOpen(analyzerDescriptor('doc-1'));
+        toolOnClose = result.current.buildOnClose(null);
+        registerSession();
+      });
+      return { documentOnClose, toolOnClose };
+    };
+
+    it('writes the previous session back when Back closes the tool', () => {
+      const { result, history } = renderWriter();
+      const { toolOnClose } = openDocumentThenTool(result);
+      expect(history.location.search).toContain('analyzer');
+
+      act(() => {
+        flyoutManager.goBack();
+        toolOnClose();
+      });
+
+      expect(history.location.search).toContain('document');
+      expect(history.location.search).not.toContain('analyzer');
+      expect(result.current.readRootDescriptor()).toEqual(docDescriptor('doc-1'));
+    });
+
+    it('clears the param when the restored session is closed afterwards', () => {
+      const { result, history } = renderWriter();
+      const { documentOnClose, toolOnClose } = openDocumentThenTool(result);
+
+      act(() => {
+        flyoutManager.goBack();
+        toolOnClose();
+      });
+      act(() => {
+        flyoutManager.closeAllFlyouts();
+        documentOnClose();
+      });
+
+      expect(getParam(history)).toBeNull();
+    });
+
+    it('writes back the previous session with its child', () => {
+      const { result, history } = renderWriter();
+      let toolOnClose!: () => void;
+      act(() => {
+        result.current.writeOnOpen(docDescriptor('doc-1'));
+        result.current.buildOnClose(null);
+        registerSession();
+      });
+      act(() => {
+        result.current.writeOnOpen(docDescriptor('child-1'), 'inherit');
+        result.current.buildOnClose(docDescriptor('doc-1'));
+      });
+      act(() => {
+        result.current.writeOnOpen(analyzerDescriptor('doc-1'));
+        toolOnClose = result.current.buildOnClose(null);
+        registerSession();
+      });
+
+      act(() => {
+        flyoutManager.goBack();
+        toolOnClose();
+      });
+
+      expect(history.location.search).toContain('doc-1');
+      expect(history.location.search).toContain('child-1');
+      expect(history.location.search).not.toContain('analyzer');
+    });
+
+    it('clears the param when the tool is closed with its whole history group (close button, Escape)', () => {
+      const { result, history } = renderWriter();
+      const { documentOnClose, toolOnClose } = openDocumentThenTool(result);
+
+      act(() => {
+        flyoutManager.closeAllFlyouts();
+        toolOnClose();
+      });
+      expect(getParam(history)).toBeNull();
+
+      // The backgrounded document is then closed as a cascade of the same close.
+      act(() => {
+        documentOnClose();
+      });
+      expect(getParam(history)).toBeNull();
+    });
+
+    it('clears the param when the backgrounded session closes before the tool', () => {
+      const { result, history } = renderWriter();
+      const { documentOnClose, toolOnClose } = openDocumentThenTool(result);
+
+      act(() => {
+        flyoutManager.closeAllFlyouts();
+        documentOnClose();
+      });
+      expect(history.location.search).toContain('analyzer');
+
+      act(() => {
+        toolOnClose();
+      });
+      expect(getParam(history)).toBeNull();
+    });
+
+    it('does not write back a session EUI no longer holds when the tool opened', () => {
+      // e.g. the previous flyout went away without its onClose: nothing is left to go back to.
+      const { result, history } = renderWriter();
+      let toolOnClose!: () => void;
+      act(() => {
+        result.current.writeOnOpen(docDescriptor('doc-1'));
+        result.current.buildOnClose(null);
+      });
+      act(() => {
+        result.current.writeOnOpen(analyzerDescriptor('doc-1'));
+        toolOnClose = result.current.buildOnClose(null);
+        registerSession();
+        registerSession();
+      });
+
+      act(() => {
+        flyoutManager.goBack();
+        toolOnClose();
+      });
+
+      expect(getParam(history)).toBeNull();
     });
   });
 

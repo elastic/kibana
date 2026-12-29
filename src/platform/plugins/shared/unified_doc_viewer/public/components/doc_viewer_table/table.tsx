@@ -21,7 +21,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import {
   SHOW_MULTIFIELDS,
   DOC_HIDE_TIME_COLUMN_SETTING,
@@ -47,6 +47,7 @@ import {
 } from './table_filters';
 import { FieldRow } from './field_row';
 import { TableGrid } from './table_grid';
+import type { TableGridScrollAnchor } from './table_grid/model';
 
 export interface DocViewerTableRestorableState {
   // Main search input value
@@ -61,6 +62,8 @@ export interface DocViewerTableRestorableState {
   pinnedFields: string[];
   // Current vertical scroll position
   scrollTop: number;
+  // The row at the top of the new grid's view, and the offset into it
+  scrollAnchor: TableGridScrollAnchor | undefined;
 }
 
 export const {

@@ -102,7 +102,6 @@ const renderCard = (props: Partial<React.ComponentProps<typeof EntityCard>> = {}
   const defaults: React.ComponentProps<typeof EntityCard> = {
     identifier: { identifierType: 'user', identifier: 'bob' },
     watchlistsEnabled: true,
-    privmonModifierEnabled: true,
   };
   return render(
     <I18nProvider>

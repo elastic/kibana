@@ -94,6 +94,14 @@ triggers:
       additionalProperties: false
 
 steps:
+  - name: skip_onboarding
+    type: if
+    condition: 'inputs.conversation_id: nightshift-onboarding-*'
+    steps:
+      - name: finish_onboarding
+        type: workflow.output
+        with: {}
+
   - name: obtain_sandbox
     type: nightshift.obtainSandbox
     if: '${{ inputs.conversation_id != null }}'
@@ -150,6 +158,15 @@ steps:
               # ${{ }} keeps the array. Liquid `{{ }}` stringifies it as "[object Object]…".
               tool_calls: '${{ inputs.tool_calls }}'
               tool_results: '${{ inputs.tool_results }}'
+      - name: alert_outcomes
+        steps:
+          - name: track_alert_outcome
+            type: kibana.request
+            with:
+              method: POST
+              path: '/s/{{ workflow.spaceId }}/internal/nightshift/alert_outcomes/_track'
+              body:
+                execution_id: '{{ execution.id }}'
 
   # Decision-tree reinforcement is a sequential phase, not a third branch: it runs an agent
   # for up to 900s, and a parallel branch has no per-branch timeout of its own — it inherits

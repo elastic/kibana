@@ -67,4 +67,18 @@ describe('createRunSummary', () => {
 
     expect(summary).toMatchObject({ status: 'failed', error: 'availability check failed' });
   });
+
+  it.each([
+    [20, 0],
+    [25, 5],
+  ])('with %i notes, counts the %i earliest and keeps the newest 20', (count, counted) => {
+    const notes = Array.from({ length: count }, (_, index) => `note ${index}`);
+
+    const [{ notes: stored }] = summarize([{ ...createStrategyResult('a'), notes }]).strategies;
+
+    expect(stored).toEqual([
+      ...(counted > 0 ? [`${counted} earlier notes not stored`] : []),
+      ...notes.slice(counted),
+    ]);
+  });
 });

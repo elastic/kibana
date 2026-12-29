@@ -89,6 +89,39 @@ packageInfoCache.set('test_package-0.0.0', {
     },
   ],
 });
+// OTel integration fixture. Its manifest data streams carry the dynamic flags that Fleet
+// copies onto the stored stream when it compiles the package policy.
+const otelDataStream = (
+  type: string,
+  dataset: string,
+  elasticsearch?: { dynamic_dataset?: boolean; dynamic_namespace?: boolean }
+) => ({
+  type,
+  dataset,
+  title: '',
+  release: '',
+  package: 'otel_package',
+  path: dataset,
+  ingest_pipeline: '',
+  streams: [{ input: 'otelcol', title: '', template_path: '' }],
+  ...(elasticsearch ? { elasticsearch } : {}),
+});
+packageInfoCache.set('otel_package-0.0.0', {
+  ...packageInfoCache.get('test_package-0.0.0'),
+  name: 'otel_package',
+  title: 'OTel Package',
+  data_streams: [
+    otelDataStream('traces', 'otel-traces', { dynamic_dataset: true, dynamic_namespace: true }),
+    otelDataStream('traces', 'otel-traces-ns-only', { dynamic_namespace: true }),
+    otelDataStream('traces', 'zipkinreceiver', { dynamic_dataset: true, dynamic_namespace: true }),
+    otelDataStream('traces', 'generic', { dynamic_dataset: true, dynamic_namespace: true }),
+    otelDataStream('logs', 'myintegration-dynamic', {
+      dynamic_dataset: true,
+      dynamic_namespace: true,
+    }),
+    otelDataStream('profiles', 'profilingreceiver'),
+  ],
+});
 packageInfoCache.set('osquery_manager-0.3.0', {
   format_version: '1.0.0',
   name: 'osquery_manager',
@@ -632,6 +665,443 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
           },
         ],
       },
+    });
+  });
+
+  describe('derives index privileges, type and dynamic flags from the manifest', () => {
+    const buildPolicy = (dataStreamOverride: any, vars?: any): PackagePolicy[] => [
+      {
+        id: 'package-policy-uuid-test-123',
+        name: 'test-policy',
+        namespace: 'test',
+        enabled: true,
+        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        inputs: [
+          {
+            type: 'test-logs',
+            enabled: true,
+            streams: [
+              {
+                id: 'test-logs',
+                enabled: true,
+                data_stream: dataStreamOverride,
+                ...(vars ? { vars } : {}),
+              },
+            ],
+          },
+        ],
+        created_at: '',
+        updated_at: '',
+        created_by: '',
+        updated_by: '',
+        revision: 1,
+        policy_id: '',
+        policy_ids: [''],
+      } as PackagePolicy,
+    ];
+
+    it('uses the manifest over stream-supplied privileges, wildcard type and dynamic flags', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy({
+          type: '*',
+          dataset: 'some-logs',
+          elasticsearch: {
+            dynamic_dataset: true,
+            dynamic_namespace: true,
+            privileges: { indices: ['all'] },
+          },
+        })
+      );
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [
+            {
+              names: ['logs-some-logs-test'],
+              privileges: ['auto_configure', 'create_doc'],
+            },
+          ],
+        },
+      });
+    });
+
+    it('ignores client dynamic flags when the manifest does not set them', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy({
+          type: 'logs',
+          dataset: 'some-logs',
+          elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
+        })
+      );
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [
+            {
+              names: ['logs-some-logs-test'],
+              privileges: ['auto_configure', 'create_doc'],
+            },
+          ],
+        },
+      });
+    });
+
+    it('skips a wildcard-type stream that has no manifest data stream', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy({
+          type: '*',
+          dataset: 'not-in-manifest',
+          elasticsearch: { privileges: { indices: ['all'] } },
+        })
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+
+    // sql_input is an input package: its normalized data stream declares the
+    // data_stream.type var and is dynamic (metrics-*-* by default).
+    const buildInputPackagePolicy = (typeVarValue: string): PackagePolicy[] => [
+      {
+        ...buildPolicy({ type: 'metrics', dataset: 'sql_input.mysql' })[0],
+        package: { name: 'sql_input', version: '1.0.0', title: 'SQL Input' },
+        inputs: [
+          {
+            type: 'sql/metrics',
+            enabled: true,
+            streams: [
+              {
+                id: 'stream-1',
+                enabled: true,
+                data_stream: { type: 'metrics', dataset: 'sql_input.mysql' },
+                vars: { [DATA_STREAM_TYPE_VAR_NAME]: { value: typeVarValue } },
+              },
+            ],
+          },
+        ],
+      } as PackagePolicy,
+    ];
+
+    it.each(['*', 'not-a-type', 'profiles'])(
+      'skips an input package stream whose data_stream.type var is %s',
+      async (typeVarValue) => {
+        const permissions = (await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildInputPackagePolicy(typeVarValue)
+        )) as Record<string, { indices?: unknown[] }>;
+        expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+      }
+    );
+
+    it('ignores the data_stream.type var when the manifest data stream does not declare it', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'test',
+        buildPolicy(
+          { type: 'logs', dataset: 'some-logs' },
+          { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'metrics' } }
+        )
+      );
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [
+            {
+              names: ['logs-some-logs-test'],
+              privileges: ['auto_configure', 'create_doc'],
+            },
+          ],
+        },
+      });
+    });
+
+    describe('stored type differs from the permission type', () => {
+      let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
+      beforeEach(() => {
+        mockLogger = loggingSystemMock.createLogger();
+        jest.spyOn(appContextService, 'getLogger').mockReturnValue(mockLogger);
+      });
+      afterEach(() => {
+        jest.mocked(appContextService.getLogger).mockReset();
+      });
+
+      it('logs a warning when the stored type differs from the manifest type', async () => {
+        await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildPolicy({ type: 'metrics', dataset: 'some-logs' })
+        );
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'has data_stream.type "metrics", but its agent output permissions are built for "logs"'
+          )
+        );
+      });
+
+      it('does not log a warning when the stored type matches', async () => {
+        await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildPolicy({ type: 'logs', dataset: 'some-logs' })
+        );
+        expect(mockLogger.warn).not.toHaveBeenCalled();
+      });
+
+      it('does not log a warning when a declared type var differs from the stored type', async () => {
+        // The stored type is only synced from the var on create, so it can be stale after an
+        // update; the agent config and the permissions both follow the declared var.
+        await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+          {
+            ...buildPolicy({ type: 'metrics', dataset: 'sql_input.mysql' })[0],
+            package: { name: 'sql_input', version: '1.0.0', title: 'SQL Input' },
+            inputs: [
+              {
+                type: 'sql/metrics',
+                enabled: true,
+                streams: [
+                  {
+                    id: 'stream-1',
+                    enabled: true,
+                    data_stream: { type: 'metrics', dataset: 'sql_input.mysql' },
+                    vars: { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'logs' } },
+                  },
+                ],
+              },
+            ],
+          } as PackagePolicy,
+        ]);
+        expect(mockLogger.warn).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each(['*', 'foo*', 'fo?', '.hidden', '/regex/'])(
+      'skips a stream whose stored dataset is %s',
+      async (dataset) => {
+        const permissions = (await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          [
+            {
+              ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+              inputs: [
+                {
+                  type: 'test-logs',
+                  enabled: true,
+                  streams: [
+                    {
+                      id: 'test-logs',
+                      enabled: true,
+                      data_stream: { type: 'logs', dataset: 'some-logs' },
+                      compiled_stream: { data_stream: { dataset } },
+                    },
+                  ],
+                },
+              ],
+            } as PackagePolicy,
+          ]
+        )) as Record<string, { indices?: unknown[] }>;
+        expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+      }
+    );
+
+    it('keeps an agent variable dataset', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        {
+          ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+          inputs: [
+            {
+              type: 'test-logs',
+              enabled: true,
+              streams: [
+                {
+                  id: 'test-logs',
+                  enabled: true,
+                  data_stream: { type: 'logs', dataset: 'some-logs' },
+                  compiled_stream: { data_stream: { dataset: '${env.DATASET}' } },
+                },
+              ],
+            },
+          ],
+        } as PackagePolicy,
+      ]);
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [{ names: ['logs-${env.DATASET}-test'] }],
+        },
+      });
+    });
+
+    it('keeps a non-string compiled dataset', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        {
+          ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+          inputs: [
+            {
+              type: 'test-logs',
+              enabled: true,
+              streams: [
+                {
+                  id: 'test-logs',
+                  enabled: true,
+                  data_stream: { type: 'logs', dataset: 'some-logs' },
+                  compiled_stream: { data_stream: { dataset: 2024 } },
+                },
+              ],
+            },
+          ],
+        } as PackagePolicy,
+      ]);
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [{ names: ['logs-2024-test'] }],
+        },
+      });
+    });
+
+    it('keeps a namespace with a leading dot', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        { ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0], namespace: '.prod' },
+      ]);
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [{ names: ['logs-some-logs-.prod'] }],
+        },
+      });
+    });
+
+    it.each(['*', 'fo?'])('skips data streams that use a namespace of %s', async (namespace) => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'default',
+        [
+          {
+            ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+            namespace,
+          } as PackagePolicy,
+        ]
+      )) as Record<string, { indices?: unknown[] }>;
+      expect(permissions['package-policy-uuid-test-123'].indices).toEqual([]);
+    });
+
+    describe('manifest index privileges', () => {
+      beforeAll(() => {
+        packageInfoCache.set('privileged_package-1.0.0', {
+          ...packageInfoCache.get('test_package-0.0.0'),
+          name: 'privileged_package',
+          version: '1.0.0',
+          data_streams: [
+            {
+              type: 'logs',
+              dataset: 'privileged_package.logs',
+              title: '',
+              release: '',
+              package: 'privileged_package',
+              path: 'logs',
+              ingest_pipeline: '',
+              streams: [{ input: 'test-logs', title: '', template_path: '' }],
+              elasticsearch: {
+                privileges: { indices: ['read', 'all', 'write', 'read_cross_cluster'] },
+              },
+            },
+          ],
+        });
+      });
+      afterEach(() => {
+        jest.mocked(appContextService.getCloud).mockReset();
+      });
+
+      const buildPrivilegedPolicy = (): PackagePolicy[] => [
+        {
+          ...buildPolicy({ type: 'logs', dataset: 'privileged_package.logs' })[0],
+          package: { name: 'privileged_package', version: '1.0.0', title: 'Privileged' },
+        } as PackagePolicy,
+      ];
+
+      it('drops manifest privileges outside the allow list and keeps read_cross_cluster on stateful', async () => {
+        jest.mocked(appContextService.getCloud).mockReturnValue({
+          isServerlessEnabled: false,
+        } as any);
+        const permissions = await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildPrivilegedPolicy()
+        );
+        expect(permissions).toMatchObject({
+          'package-policy-uuid-test-123': {
+            indices: [
+              {
+                names: ['logs-privileged_package.logs-test'],
+                privileges: ['read', 'read_cross_cluster'],
+              },
+            ],
+          },
+        });
+      });
+
+      it('drops read_cross_cluster on serverless', async () => {
+        jest.mocked(appContextService.getCloud).mockReturnValue({
+          isServerlessEnabled: true,
+        } as any);
+        const permissions = await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildPrivilegedPolicy()
+        );
+        expect(permissions).toMatchObject({
+          'package-policy-uuid-test-123': {
+            indices: [
+              {
+                names: ['logs-privileged_package.logs-test'],
+                privileges: ['read'],
+              },
+            ],
+          },
+        });
+      });
+    });
+
+    it('keeps dynamic_namespace data streams when the namespace is not concrete', async () => {
+      const permissions = await storedPackagePoliciesToAgentPermissions(
+        packageInfoCache,
+        'default',
+        [{ ...buildInputPackagePolicy('logs')[0], namespace: '*' } as PackagePolicy]
+      );
+      expect(permissions).toMatchObject({
+        'package-policy-uuid-test-123': {
+          indices: [{ names: ['logs-*-*'], privileges: ['auto_configure', 'create_doc'] }],
+        },
+      });
+    });
+
+    it('does not use stream dynamic flags for an otelcol stream when the manifest does not set them', async () => {
+      const permissions = (await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+        {
+          ...buildPolicy({ type: 'logs', dataset: 'some-logs' })[0],
+          inputs: [
+            {
+              type: 'otelcol',
+              enabled: true,
+              streams: [
+                {
+                  id: 'otel-logs',
+                  enabled: true,
+                  data_stream: {
+                    type: 'logs',
+                    dataset: 'some-logs',
+                    elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ])) as Record<string, { indices: Array<{ names: string[]; privileges: string[] }> }>;
+      const indices = permissions['package-policy-uuid-test-123'].indices;
+      expect(indices).toHaveLength(1);
+      expect(indices[0].names.some((name) => name.includes('*'))).toBe(false);
+      expect(indices[0].privileges).toEqual(['auto_configure', 'create_doc']);
     });
   });
 
@@ -1359,7 +1829,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'profiling-otel-policy',
         namespace: 'test',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1749,7 +2219,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-traces-dynamic-ds-ns',
         namespace: 'test',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1805,7 +2275,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-traces-ns-only',
         namespace: 'test',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1816,7 +2286,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
                 enabled: true,
                 data_stream: {
                   type: 'traces',
-                  dataset: 'otel-traces',
+                  dataset: 'otel-traces-ns-only',
                   elasticsearch: { dynamic_namespace: true },
                 },
               },
@@ -1842,11 +2312,11 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
       'package-policy-otel-span-ns-only': {
         indices: [
           {
-            names: ['traces-otel-traces.otel-*'],
+            names: ['traces-otel-traces-ns-only.otel-*'],
             privileges: ['auto_configure', 'create_doc'],
           },
           {
-            names: ['logs-otel-traces.otel-*'],
+            names: ['logs-otel-traces-ns-only.otel-*'],
             privileges: ['auto_configure', 'create_doc'],
           },
         ],
@@ -1864,7 +2334,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-traces-dynamic-ds',
         namespace: 'ep',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -1923,7 +2393,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         name: 'otel-zipkin-var',
         namespace: 'ep',
         enabled: true,
-        package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+        package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
         inputs: [
           {
             type: 'otelcol',
@@ -2061,7 +2531,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
 
     expect(permissions).toMatchObject({
       'package-policy-uuid-test-123': {
-        cluster: ['cluster:monitor/main'],
+        cluster: ['monitor'],
         indices: [
           {
             names: ['traces-*', 'logs-*', 'metrics-*'],
@@ -2481,7 +2951,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
           name: 'otel-dynamic-dataset',
           namespace: 'default',
           enabled: true,
-          package: { name: 'test_package', version: '0.0.0', title: 'Test Package' },
+          package: { name: 'otel_package', version: '0.0.0', title: 'OTel Package' },
           inputs: [
             {
               type: 'otelcol',
@@ -2492,7 +2962,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
                   enabled: true,
                   data_stream: {
                     type: 'logs',
-                    dataset: 'myintegration',
+                    dataset: 'myintegration-dynamic',
                     elasticsearch: { dynamic_dataset: true, dynamic_namespace: true },
                   },
                 },

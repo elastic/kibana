@@ -29,7 +29,6 @@
     "requiredBundles": [
       "esUiShared",
       "kibanaReact",
-      "kibanaUtils"
     ]
   }
 }

@@ -404,6 +404,8 @@ export async function rollbackInstallation(options: {
       pkgkey: `${pkgName}-${previousVersion}`,
       spaceId,
       force: true,
+      // Restoring the previous version must not fail on asset verification.
+      skipAssetVerification: true,
     });
     if (res.error) {
       await packagePolicyService.restoreRollback(savedObjectsClient, rollbackResult);
@@ -419,13 +421,7 @@ export async function rollbackInstallation(options: {
       savedObjectsClient,
       rollbackResult
     );
-    if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-      await cleanupVersionSpecificPoliciesAfterRollback(
-        savedObjectsClient,
-        esClient,
-        rollbackResult
-      );
-    }
+    await cleanupVersionSpecificPoliciesAfterRollback(savedObjectsClient, esClient, rollbackResult);
 
     // Clear the snapshot so a subsequent rollback attempt does not act on stale data.
     if (
@@ -516,6 +512,8 @@ async function _rollbackDependencies({
             pkgkey: `${depName}-${previousVersion}`,
             spaceId,
             force: true,
+            // Restoring the previous version must not fail on asset verification.
+            skipAssetVerification: true,
           });
           logger.info(
             `_rollbackDependencies: rolled back dependency ${depName} to ${previousVersion}`

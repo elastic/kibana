@@ -92,7 +92,6 @@ export class AgentBuilderSmlPlugin implements Plugin<
 
     setupDeps.contextEngine?.registerAiIndex(agentBuilderDefaultAiIndexId, {
       description: smlAiIndexDescription,
-      memory_enabled: false,
       dest: { type: 'index', value: smlIndexName },
       automations: [],
       sources: [],

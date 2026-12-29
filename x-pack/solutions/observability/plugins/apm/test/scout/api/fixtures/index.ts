@@ -23,6 +23,8 @@ export {
   SERVICE_MAP_GROUPING_ENVIRONMENTS,
   SERVICE_MAP_GROUPING_GATEWAY,
   SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE,
+  SERVICE_MAP_GROUPING_IDLE,
+  SERVICE_MAP_GROUPING_ISOLATED,
   SERVICE_MAP_GROUPING_NOT_CONNECTED,
   SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
   SERVICE_MAP_GROUPING_PLATFORM,
@@ -42,6 +44,6 @@ export {
   SERVICE_MAP_STATS_START_DATE,
   SERVICE_MAP_STATS_WORKER,
 } from './constants';
-export { getServiceMap, toSourceQuery } from './helpers';
+export { createServiceGroup, getServiceMap, toSourceQuery } from './helpers';
 export { serviceMapGrouping } from './synthtrace/service_map_grouping';
 export { serviceMapStats } from './synthtrace/service_map_stats';

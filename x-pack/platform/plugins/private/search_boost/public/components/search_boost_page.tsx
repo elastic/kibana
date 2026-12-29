@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import type { HttpStart } from '@kbn/core/public';
 import { AppHeader } from '@kbn/app-header';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import type { BoostLists } from '../api';
@@ -14,6 +13,7 @@ import { useBoostLists } from '../api';
 import { SEARCH_BOOST_APP_TITLE } from '../app_title';
 import { PROFILES_PATH, RULES_PATH, decodeName } from '../links';
 import type { IndexManagementServices } from '../types';
+import { useSearchBoostServices } from '../services_context';
 import { SEARCH_BOOST_PAGE_DESCRIPTION } from '../translations';
 import { ProfileDetailsRoute } from './details/profile/profile_details_route';
 import { RuleDetailsRoute } from './details/rule/rule_details_route';
@@ -22,7 +22,6 @@ import { LoadErrorState, LoadingState } from './page_states';
 import { SearchBoostLists } from './search_boost_lists';
 
 interface SearchBoostPageProps {
-  http: HttpStart;
   /** Whether the user can create, edit, and delete profiles and rules. */
   canEdit: boolean;
   indexManagement?: IndexManagementServices;
@@ -50,7 +49,8 @@ const ListsPage = ({ lists, canEdit }: ListsPageProps) => (
   </>
 );
 
-export const SearchBoostPage = ({ http, canEdit, indexManagement }: SearchBoostPageProps) => {
+export const SearchBoostPage = ({ canEdit, indexManagement }: SearchBoostPageProps) => {
+  const { http } = useSearchBoostServices();
   const { data, error, isFetching, refetch } = useBoostLists(http);
   const lists = error ? undefined : data;
 
@@ -71,6 +71,7 @@ export const SearchBoostPage = ({ http, canEdit, indexManagement }: SearchBoostP
             ruleName={decodeName(match.params.ruleName)}
             lists={lists}
             onReload={() => refetch()}
+            canEdit={canEdit}
             indexManagement={indexManagement}
           />
         )}
@@ -80,6 +81,7 @@ export const SearchBoostPage = ({ http, canEdit, indexManagement }: SearchBoostP
         path={`${PROFILES_PATH}/:profileName`}
         render={({ match }) => (
           <ProfileDetailsRoute
+            key={match.params.profileName}
             profileName={decodeName(match.params.profileName)}
             lists={lists}
             canEdit={canEdit}

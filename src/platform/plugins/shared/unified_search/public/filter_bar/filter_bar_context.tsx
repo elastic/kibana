@@ -9,7 +9,7 @@
 
 import { useGeneratedHtmlId } from '@elastic/eui';
 import type { Filter } from '@kbn/es-query';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 const FILTER_BAR_COLLAPSED_SETTING = 'kibana.unifiedSearch.filterBarCollapsed';

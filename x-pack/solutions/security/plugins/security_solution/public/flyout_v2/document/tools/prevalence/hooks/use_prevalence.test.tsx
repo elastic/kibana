@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import { buildDataTableRecord, type EsHitRecord } from '@kbn/discover-utils';
 import { usePrevalence } from './use_prevalence';
-import { mockSearchHit } from '../../../../../flyout/document_details/shared/mocks/mock_search_hit';
+import { mockSearchHit } from '../../../../shared/mocks/mock_search_hit';
 import { useHighlightedFields } from '../../../main/hooks/use_highlighted_fields';
 import {
   FIELD_NAMES_AGG_KEY,
@@ -45,6 +45,32 @@ describe('usePrevalence', () => {
     expect(hookResult.result.current.loading).toEqual(true);
     expect(hookResult.result.current.error).toEqual(false);
     expect(hookResult.result.current.data).toEqual([]);
+  });
+
+  it('should fetch the prevalence data by default', () => {
+    (useHighlightedFields as jest.Mock).mockReturnValue({});
+    (useFetchPrevalence as jest.Mock).mockReturnValue({
+      loading: true,
+      error: false,
+      data: undefined,
+    });
+
+    renderHook(() => usePrevalence({ interval, hit, investigationFields }));
+
+    expect(useFetchPrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: true }));
+  });
+
+  it('should not fetch the prevalence data when disabled, to wait for the investigation fields', () => {
+    (useHighlightedFields as jest.Mock).mockReturnValue({});
+    (useFetchPrevalence as jest.Mock).mockReturnValue({
+      loading: true,
+      error: false,
+      data: undefined,
+    });
+
+    renderHook(() => usePrevalence({ interval, hit, investigationFields, enabled: false }));
+
+    expect(useFetchPrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
   });
 
   it('should return error true', () => {

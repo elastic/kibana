@@ -31,10 +31,7 @@ export async function getElserModelId({
     // Wait for the ML plugin's dependency on the internal saved objects client to be ready
     const { ml } = await core.plugins.onSetup<{
       ml: {
-        trainedModelsProvider: (
-          request: {},
-          soClient: SavedObjectsClientContract
-        ) => { getELSER: () => Promise<{ model_id: string }> };
+        getElserModel: (soClient: SavedObjectsClientContract) => Promise<{ model_id: string }>;
       };
     }>('ml');
 
@@ -42,10 +39,10 @@ export async function getElserModelId({
       throw new Error('Could not find ML plugin');
     }
 
-    // fake request => internal user; ML scopes a ui settings client to the saved objects client
-    const elserModelDefinition = await ml.contract
-      .trainedModelsProvider({}, coreStart.savedObjects.createInternalRepository())
-      .getELSER();
+    // ML scopes a UI settings client to this repository and runs the lookup as the internal user.
+    const elserModelDefinition = await ml.contract.getElserModel(
+      coreStart.savedObjects.createInternalRepository()
+    );
 
     return elserModelDefinition.model_id;
   } catch (error) {

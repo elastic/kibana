@@ -9,7 +9,7 @@ import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { TestProviders } from '../../../../common/mock';
-import type { EntityDetailsPath } from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import type { EntityDetailsPath } from '../../../shared/components/left_panel_header';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { createFlyoutApiMock } from '../../../use_flyout_api.mock';
 import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../shared/components/test_ids';
@@ -87,7 +87,7 @@ const mockContentProps = jest.fn();
 jest.mock('./content', () => {
   const actual = jest.requireActual('./content');
   const { CspInsightLeftPanelSubTab, EntityDetailsLeftPanelTab } = jest.requireActual(
-    '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header'
+    '../../../shared/components/left_panel_header'
   );
   const Content = (props: { openDetailsPanel: (path: EntityDetailsPath) => void }) => {
     mockContentProps(props);
@@ -149,10 +149,8 @@ jest.mock('./hooks/use_observed_service', () => ({
 }));
 
 const mockedUseEntityFromStore = jest.fn();
-jest.mock('../../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => {
-  const actual = jest.requireActual(
-    '../../../../flyout/entity_details/shared/hooks/use_entity_from_store'
-  );
+jest.mock('../../../shared/hooks/use_entity_from_store', () => {
+  const actual = jest.requireActual('../../../shared/hooks/use_entity_from_store');
   return {
     ...actual,
     useEntityFromStore: (...args: unknown[]) => mockedUseEntityFromStore(...args),
@@ -742,6 +740,59 @@ describe('<Service />', () => {
             scopeId: mockProps.scopeId,
             entryPoint: 'entity_flyout',
           })
+        );
+      });
+
+      it('passes the resolved panel mode to the graph view', () => {
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+          expect.objectContaining({ mode: 'resolved' })
+        );
+      });
+
+      it('opens the graph origin entity details in the flyout mode when the graph reports one', () => {
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        const [{ onShowEntity }] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+
+        onShowEntity({
+          engineType: 'service',
+          entityId: 'origin-entity-id',
+          entityName: 'origin',
+          mode: 'resolved',
+        });
+
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith({
+          engineType: 'service',
+          entityId: 'origin-entity-id',
+          entityName: 'origin',
+          scopeId: mockProps.scopeId,
+          origin: 'graph_node',
+          mode: 'resolved',
+        });
+      });
+
+      it('opens a related entity from the graph without a mode', () => {
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        const [{ onShowEntity }] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+
+        onShowEntity({ engineType: 'user', entityId: 'related-id', entityName: 'related' });
+
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledTimes(1);
+        expect(mockFlyoutApi.openEntityDetailsAsChild.mock.calls[0][0].mode).toBeUndefined();
+      });
+
+      it('downgrades the graph view mode to single when the new entity analytics page is off', () => {
+        mockedUseNewEntityAnalyticsPage.mockReturnValue(false);
+        withStoreRecords(targetRecord);
+        const { getByTestId } = render(
+          <TestProviders>
+            <Service {...mockProps} mode="resolved" />
+          </TestProviders>
+        );
+
+        fireEvent.click(getByTestId('openGraphView'));
+        expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+          expect.objectContaining({ mode: 'single' })
         );
       });
 

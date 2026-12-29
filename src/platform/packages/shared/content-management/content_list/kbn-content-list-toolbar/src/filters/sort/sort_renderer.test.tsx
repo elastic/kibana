@@ -179,8 +179,8 @@ describe('SortRenderer', () => {
 
       fireEvent.click(screen.getByTestId('contentListSortRenderer'));
 
-      expect(screen.getByText('Draft → Active')).toBeInTheDocument();
-      expect(screen.getByText('Active → Draft')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Draft → Active' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Active → Draft' })).toBeInTheDocument();
     });
 
     it('uses date labels for date-like fields when labels are not provided', () => {
@@ -336,8 +336,8 @@ describe('SortRenderer', () => {
 
       fireEvent.click(screen.getByTestId('contentListSortRenderer'));
 
-      expect(screen.getByText('Newest first')).toBeInTheDocument();
-      expect(screen.getByText('Oldest first')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Newest first' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Oldest first' })).toBeInTheDocument();
     });
   });
 

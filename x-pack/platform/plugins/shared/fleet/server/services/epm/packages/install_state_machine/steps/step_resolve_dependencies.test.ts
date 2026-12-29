@@ -215,6 +215,36 @@ describe('stepResolveDependencies', () => {
     expect(appContextService.getLockManagerService).toHaveBeenCalled();
   });
 
+  it('passes skipAssetVerification to dependency installs', async () => {
+    mockedGetInstalledPackageSavedObjects.mockResolvedValue({
+      saved_objects: [],
+      total: 0,
+      per_page: 0,
+      page: 1,
+    });
+    mockedGetInstallation.mockResolvedValue(undefined);
+    mockedFetchList.mockResolvedValue([{ name: 'dep-a', version: '1.2.0' } as any]);
+
+    await stepResolveDependencies(
+      createContext({
+        skipAssetVerification: true,
+        packageInstallContext: {
+          packageInfo: {
+            name: 'parent',
+            version: '1.0.0',
+            requires: {
+              content: [{ package: 'dep-a', version: '^1.0.0' }],
+            },
+          },
+        },
+      } as Partial<InstallContext>)
+    );
+
+    expect(mockedInstallPackage).toHaveBeenCalledWith(
+      expect.objectContaining({ pkgkey: 'dep-a-1.2.0', skipAssetVerification: true })
+    );
+  });
+
   it('does not use lock manager when package has no requires.content', async () => {
     await stepResolveDependencies(
       createContext({
@@ -588,6 +618,7 @@ describe('stepResolveDependencies', () => {
         expect.objectContaining({
           pkgkey: 'dep-a-1.0.0',
           force: true,
+          skipAssetVerification: true,
         })
       );
       expect(mockedRemoveInstallation).not.toHaveBeenCalled();

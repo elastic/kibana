@@ -38,6 +38,7 @@ export class OAuthPasswordStrategy implements AxiosAuthStrategy {
       usernameField: opts.usernameField,
       requestBodyFormat: opts.requestBodyFormat,
       tokenType: opts.tokenType,
+      sslOverrides: opts.sslOverrides,
       connectorId,
       connectorTokenClient,
       logger,

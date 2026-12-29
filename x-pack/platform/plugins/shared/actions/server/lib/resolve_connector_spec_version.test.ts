@@ -12,7 +12,13 @@ import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../common';
 import { actionsConfigMock } from '../actions_config.mock';
 import { getConnectorType } from '../fixtures';
 import type { ActionType } from '../types';
-import { parseSpecVersion, resolveConnectorSpecVersion } from './resolve_connector_spec_version';
+import { parseDeclarativeConnectorSpec } from './declarative_connectors';
+import { loadFixture } from './declarative_connectors/__fixtures__/load_fixture';
+import {
+  isExactSpecVersion,
+  parseSpecVersion,
+  resolveConnectorSpecVersion,
+} from './resolve_connector_spec_version';
 import { validateConfig, validateSecrets } from './validate_with_schema';
 
 describe('parseSpecVersion', () => {
@@ -62,6 +68,16 @@ describe('parseSpecVersion', () => {
     `1.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 1)}`,
   ])('rejects %j', (value) => {
     expect(parseSpecVersion(value)).toBeUndefined();
+  });
+});
+
+describe('isExactSpecVersion', () => {
+  test.each(['1.0', '1.1', '2.10'])('accepts %j', (value) => {
+    expect(isExactSpecVersion(value)).toBe(true);
+  });
+
+  test.each(['1', '1.1.0', '0.1', '01.1', '1.01', '1.x', ''])('rejects %j', (value) => {
+    expect(isExactSpecVersion(value)).toBe(false);
   });
 });
 
@@ -129,6 +145,24 @@ describe('resolveConnectorSpecVersion', () => {
 
     expect(resolvedSpecVersion).toBe(expectedVersion);
   });
+
+  test.each(['1.1', '1'])(
+    'matches pin %s to the version a parsed catalog spec declares, without mapping',
+    (specVersion) => {
+      const { version } = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
+      actionType.specs = new Map([[version, firstSpec]]);
+
+      const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
+        actionType,
+        specVersion,
+        configurationUtilities,
+      });
+
+      expect(version).toBe('1.1');
+      expect(resolvedSpecVersion).toBe(version);
+      expect(selectedSpec).toBe(firstSpec);
+    }
+  );
 
   test('compares minors beyond the safe integer range without losing precision', () => {
     actionType.specs = new Map([

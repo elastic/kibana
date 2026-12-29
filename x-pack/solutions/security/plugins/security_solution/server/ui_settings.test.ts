@@ -17,6 +17,7 @@ import { initUiSettings } from './ui_settings';
 import type { ExperimentalFeatures } from '../common/experimental_features';
 import {
   DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING,
+  DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING,
   ENABLE_ATTACK_DISCOVERY_WORKFLOWS_SETTING,
   ENABLE_ASSET_INVENTORY_SETTING,
 } from '../common/constants';
@@ -121,6 +122,35 @@ describe('initUiSettings', () => {
         readonlyMode: 'ui',
       })
     );
+  });
+
+  it('registers the universal policy management skill setting as readonly in the UI when enabled', () => {
+    initUiSettings(
+      mockUiSettings,
+      { ...mockExperimentalFeatures, elasticDefendPolicyManagementUniversalSkill: true },
+      false
+    );
+
+    const registeredSettings = (mockUiSettings.register as jest.Mock).mock.calls[0][0];
+    expect(registeredSettings[DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING]).toEqual(
+      expect.objectContaining({
+        value: true,
+        type: 'boolean',
+        readonly: true,
+        readonlyMode: 'ui',
+      })
+    );
+  });
+
+  it('does not register the universal policy management skill setting when disabled', () => {
+    initUiSettings(
+      mockUiSettings,
+      { ...mockExperimentalFeatures, elasticDefendPolicyManagementUniversalSkill: false },
+      false
+    );
+
+    const registeredSettings = (mockUiSettings.register as jest.Mock).mock.calls[0][0];
+    expect(registeredSettings).not.toHaveProperty(DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING);
   });
 
   it('does not register the universal troubleshooting skill setting when disabled', () => {

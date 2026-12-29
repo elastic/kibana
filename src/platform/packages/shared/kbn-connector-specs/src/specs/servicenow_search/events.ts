@@ -43,6 +43,7 @@ import {
   SERVICENOW_OCCURRENCE_WORK_NOTE_ADDED,
   SERVICENOW_WORK_NOTE_ADDED_EVENT_KEY,
 } from './constants';
+import { isRecord } from '../../lib/is_record';
 
 const SERVICENOW_OCCURRENCE_MAX = 64;
 
@@ -62,9 +63,6 @@ interface InboundParseNotes {
   truncatedFields: string[];
   rejectedFields: string[];
 }
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const readBoundedString = (value: unknown, maxLength: number): string | undefined => {
   if (typeof value !== 'string' || value.length === 0 || value.length > maxLength) {
@@ -194,7 +192,7 @@ const readChangedFields = (
     return undefined;
   }
   const fields = value
-    .filter(isPlainObject)
+    .filter(isRecord)
     .flatMap((entry) => {
       const field = readId(entry.field);
       if (field === undefined) {
@@ -372,7 +370,7 @@ const parseServicenowOccurrence = (
 const handleServicenowEvents = async (
   ctx: ConnectorIngressContext
 ): Promise<HandleEventsResult> => {
-  if (!isPlainObject(ctx.rawBody)) {
+  if (!isRecord(ctx.rawBody)) {
     return { type: 'emit', events: [] };
   }
   const notes: InboundParseNotes = { truncatedFields: [], rejectedFields: [] };

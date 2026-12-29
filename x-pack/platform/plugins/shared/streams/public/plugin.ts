@@ -136,8 +136,9 @@ const createStreamsNavigationStatusObservable = once(
       application.capabilities?.[STREAMS_FEATURE_ID]?.[STREAMS_UI_PRIVILEGES.show] ||
       (application.capabilities?.[STREAMS_V2_FEATURE_ID]?.[STREAMS_V2_UI_PRIVILEGES.show] &&
         uiSettings.get<boolean>(OBSERVABILITY_STREAMS_ENABLE_CANVAS, false));
-    const isServerlessObservability = deps.cloud?.serverless.projectType === 'observability';
-    const isServerlessSecurity = deps.cloud?.serverless.projectType === 'security';
+    const projectType = deps.cloud?.serverless.projectType;
+    const isAllowedServerlessProjectType =
+      projectType === 'observability' || projectType === 'security' || projectType === 'search';
 
     if (!hasCapabilities) {
       return of({ status: 'disabled' });
@@ -146,7 +147,7 @@ const createStreamsNavigationStatusObservable = once(
     if (isServerless) {
       // For serverless, only check cloud project type
       return of({
-        status: isServerlessObservability || isServerlessSecurity ? 'enabled' : 'disabled',
+        status: isAllowedServerlessProjectType ? 'enabled' : 'disabled',
       });
     }
 

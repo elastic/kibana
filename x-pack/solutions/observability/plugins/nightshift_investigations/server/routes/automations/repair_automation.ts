@@ -8,6 +8,7 @@
 import { badRequest, serverUnavailable } from '@hapi/boom';
 import { savedObjectId, z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_yaml';
@@ -42,7 +43,7 @@ export const repairAutomationRoute = createNightshiftInvestigationsServerRoute({
     logger,
   }) => {
     const workflows = getWorkflowsManagement();
-    if (!workflows) throw serverUnavailable('Workflows management is not available');
+    if (!workflows) throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     const spaceId =
       (await context.core).savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
     const soClient = getAutomationsSoClient(request, spaceId);

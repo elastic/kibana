@@ -310,6 +310,7 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       strategy: config.claim_strategy,
       maxAttempts: config.max_attempts,
       excludedTaskTypes: config.unsafe.exclude_task_types,
+      excludedTaskIds: config.execution_control.paused_task_ids,
       definitions,
       logger: this.logger,
       getAvailableCapacity: (taskType?: string) => this.pool.availableCapacity(taskType),

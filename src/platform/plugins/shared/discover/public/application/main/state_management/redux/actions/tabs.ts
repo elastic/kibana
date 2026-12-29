@@ -10,7 +10,7 @@
 import { cloneDeep, differenceBy, omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { DataViewSpec, QueryState } from '@kbn/data-plugin/common';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { isEmptyEsqlQuery, isOfAggregateQueryType } from '@kbn/es-query';
 import type { TabItem } from '@kbn/unified-tabs';
 import type { DiscoverSession } from '@kbn/saved-search-plugin/common';
@@ -40,12 +40,13 @@ import {
   NEW_TAB_ID,
   PROFILE_STATE_URL_KEY,
 } from '../../../../../../common/constants';
-import { createInternalStateAsyncThunk, createTabItem } from '../utils';
+import { createInternalStateAsyncThunk } from '../utils';
 import {
   forgetDiscoverSession,
   rememberDiscoverSession,
 } from '../../../../../services/discover_recently_accessed_service';
 import { setBreadcrumbs } from '../../../../../utils/breadcrumbs';
+import { createTabItem } from '../../../../../utils/create_tab_item';
 import { DEFAULT_TAB_STATE } from '../constants';
 import type { DiscoverAppLocatorParams } from '../../../../../../common';
 import { parseAppLocatorParams } from '../../../../../../common/app_locator_get_location';

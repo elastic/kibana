@@ -10,6 +10,7 @@ import { render } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type {
   AreaSeriesProps,
+  AxisProps,
   LineAnnotationProps,
   LineSeriesProps,
   SettingsProps,
@@ -17,10 +18,15 @@ import type {
 import type { MobileReleaseRow, MobileReleaseSeries } from '../../../../../common/types/mobile';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
-import { ReleaseAdoptionChart, ReleaseErrorRateChart } from './release_charts';
+import {
+  ReleaseAdoptionChart,
+  ReleaseCrashRateChart,
+  ReleaseErrorRateChart,
+} from './release_charts';
 import { getReleaseColors } from './release_colors';
 import { TEST_VIS_COLORS } from './release_colors.test_helpers';
 
+const mockAxes: AxisProps[] = [];
 const mockLines: LineSeriesProps[] = [];
 const mockAreas: AreaSeriesProps[] = [];
 const mockAnnotations: LineAnnotationProps[] = [];
@@ -32,6 +38,10 @@ jest.mock('@elastic/charts', () => {
   const { createElement } = jest.requireActual('react');
   return {
     ...actual,
+    Axis: (props: AxisProps) => {
+      mockAxes.push(props);
+      return null;
+    },
     LineSeries: (props: LineSeriesProps) => {
       mockLines.push(props);
       return null;
@@ -59,7 +69,10 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: false,
     sessions: 300,
     users: 10,
+    crashRate: 0.005,
     errorRate: 0.1,
+    freezesReported: false,
+    freezeRate: null,
     coldStart: null,
     coldStarts: 0,
   },
@@ -68,7 +81,10 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: false,
     sessions: 50,
     users: 5,
+    crashRate: null,
     errorRate: null,
+    freezesReported: false,
+    freezeRate: null,
     coldStart: null,
     coldStarts: 0,
   },
@@ -77,13 +93,21 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: true,
     sessions: 200,
     users: 8,
+    crashRate: 0.009,
     errorRate: 0.2,
+    freezesReported: false,
+    freezeRate: null,
     coldStart: null,
     coldStarts: 0,
   },
 ];
 
-const point = (timestamp: number) => ({ timestamp, sessions: 10, errorRate: 0.1 });
+const point = (timestamp: number) => ({
+  timestamp,
+  sessions: 10,
+  crashRate: 0.005,
+  errorRate: 0.1,
+});
 
 const SERIES: MobileReleaseSeries[] = RELEASES.map(({ release, isOther }) => ({
   release,
@@ -105,6 +129,7 @@ const at = (time: string) => `Jan 1, 1970 @ ${time}`;
 const renderWithTheme = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
 
 beforeEach(() => {
+  mockAxes.length = 0;
   mockLines.length = 0;
   mockAreas.length = 0;
   mockAnnotations.length = 0;
@@ -116,6 +141,31 @@ beforeEach(() => {
 });
 
 describe('release charts', () => {
+  it('draws the crash rate on a zoomed two-decimal percent y-axis per release with enough sessions', () => {
+    renderWithTheme(<ReleaseCrashRateChart releases={RELEASES} {...props} />);
+
+    expect(mockLines.map(({ id }) => id)).toEqual(['crashRate-2.0.0', 'crashRate-']);
+    expect(mockLines.map(({ name }) => name)).toEqual(['2.0.0', 'Other']);
+    const yAxis = mockAxes.find(({ id }) => id === 'releaseCrashRateAxis');
+    expect(yAxis?.tickFormat?.(0.005)).toBe('0.50%');
+    expect(yAxis?.domain).toEqual({ min: 0, max: expect.closeTo(0.0055) });
+  });
+
+  it('says so when no release has enough sessions for a crash rate', () => {
+    const { getByText } = renderWithTheme(
+      <ReleaseCrashRateChart
+        releases={RELEASES.map((release) => ({ ...release, crashRate: null }))}
+        {...props}
+      />
+    );
+
+    expect(
+      getByText(
+        'No release has enough sessions to show a crash rate over time: it takes 100 sessions in the time range, and 10 in a time bucket.'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('draws the error rate as a line per release with enough sessions, none for the others', () => {
     renderWithTheme(<ReleaseErrorRateChart releases={RELEASES} {...props} />);
 

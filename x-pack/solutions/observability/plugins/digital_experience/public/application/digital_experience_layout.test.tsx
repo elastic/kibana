@@ -12,7 +12,7 @@ import { useKibanaServices } from '../hooks/use_kibana_services';
 import { useListQuery } from '../hooks/use_list_query';
 import { useDigitalExperienceRouter } from '../hooks/use_digital_experience_router';
 import { useSyncTimeRange } from '../hooks/use_time_range';
-import { digitalExperienceRouter } from '../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 import { SessionsStatusProvider } from './sessions_status_provider';
 
 jest.mock('@kbn/typed-react-router-config', () => ({

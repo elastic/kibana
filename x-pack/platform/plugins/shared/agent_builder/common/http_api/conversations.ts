@@ -14,6 +14,8 @@ import type {
   ConversationEvent,
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
+  Thread,
+  ThreadEntryPoint,
 } from '@kbn/agent-builder-common';
 
 export type {
@@ -84,4 +86,18 @@ export interface AddConversationEventsRequestBody {
 
 export interface AddConversationEventsResponse {
   events: ConversationEvent[];
+}
+
+export interface CreateThreadRequest {
+  conversation_id?: string;
+  cut_event_id?: string;
+  title?: string;
+  /** The UI control the thread was started from, reported to telemetry. */
+  entry_point?: Exclude<ThreadEntryPoint, 'api'>;
+}
+
+export type CreateThreadResponse = ConversationWithPermissions;
+
+export interface ListThreadsResponse {
+  results: Thread[];
 }

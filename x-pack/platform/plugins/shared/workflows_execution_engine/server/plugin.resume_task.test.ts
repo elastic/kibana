@@ -57,16 +57,14 @@ jest.mock('./execution_functions/handle_post_execution_loop', () => ({
   handlePostExecutionLoop: (...args: unknown[]) => mockHandlePostExecutionLoop(...args),
 }));
 
-const mockFinalizeWorkflowIdentityFailure = jest.fn();
-jest.mock('./execution_functions/finalize_workflow_identity_failure', () => ({
-  finalizeWorkflowIdentityFailure: (...args: unknown[]) =>
-    mockFinalizeWorkflowIdentityFailure(...args),
+const mockFinalizeWorkflowStartFailure = jest.fn();
+jest.mock('./execution_functions/finalize_workflow_start_failure', () => ({
+  finalizeWorkflowStartFailure: (...args: unknown[]) => mockFinalizeWorkflowStartFailure(...args),
 }));
 
-const mockCompleteIdentityFailureCleanup = jest.fn().mockResolvedValue(undefined);
-jest.mock('./execution_functions/complete_identity_failure_cleanup', () => ({
-  completeIdentityFailureCleanup: (...args: unknown[]) =>
-    mockCompleteIdentityFailureCleanup(...args),
+const mockCompleteStartFailureCleanup = jest.fn().mockResolvedValue(undefined);
+jest.mock('./execution_functions/complete_start_failure_cleanup', () => ({
+  completeStartFailureCleanup: (...args: unknown[]) => mockCompleteStartFailureCleanup(...args),
 }));
 
 const mockResumeWorkflow = jest.fn();
@@ -96,6 +94,7 @@ import {
   getWorkflowWakeTaskId,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
 } from './workflow_task_manager/workflow_task_manager';
+import { WorkflowTaskManagerAbortError } from './workflow_task_shutdown';
 
 describe('workflow:resume task runner event fields', () => {
   let taskDefinitions: Record<string, TaskRegisterDefinition>;
@@ -252,10 +251,40 @@ describe('workflow:resume task runner event fields', () => {
     const result = await runner.run();
 
     expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(result).toEqual({
+      runAt: expect.any(Date),
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect((result as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(
       before + WORKFLOW_PARKED_RUNNER_DELAY_MS
     );
+  });
+
+  it('parks the immediate runner at Standard priority during a fast resume', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-parked-fast';
+    mockResumeWorkflow.mockResolvedValue({});
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-parked',
+      spaceId: 'default',
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
   });
 
   it('deletes the immediate runner when the resumed execution is terminal', async () => {
@@ -313,6 +342,50 @@ describe('workflow:resume task runner event fields', () => {
     expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
   });
 
+  it('keeps the execution tasks when the retained wake read fails', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockRejectedValue(new Error('Incomplete Elasticsearch read'));
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('unreadable'),
+          params: { workflowRunId: 'unreadable', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow('Incomplete Elasticsearch read');
+    expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
+  });
+
+  it('removes the execution tasks when the retained wake confirms the execution is gone', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue(null);
+    const idleTask = {
+      ...taskManagerMock.createTask(),
+      id: getWorkflowGlobalTimeoutResumeTaskId('gone'),
+      status: TaskStatus.Idle,
+      attempts: 0,
+    };
+    taskManagerStart.fetch.mockResolvedValue({ docs: [idleTask], versionMap: new Map() });
+    taskManagerStart.bulkGet.mockResolvedValue([{ tag: 'ok', value: idleTask }]);
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('gone'),
+          params: { workflowRunId: 'gone', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toBeUndefined();
+    expect(taskManagerStart.bulkRemove).toHaveBeenCalledWith([idleTask.id]);
+  });
+
   it('retains interactive priority through a busy handoff and resets it after consumption', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({
@@ -345,6 +418,54 @@ describe('workflow:resume task runner event fields', () => {
     expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
     expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
       getWorkflowImmediateResumeTaskId('interactive')
+    );
+  });
+
+  it('requests an interactive immediate claim when a fast-resume parent is woken after its child', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_child',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('fast-parent'),
+          params: { workflowRunId: 'fast-parent', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.UserInteractive });
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('fast-parent'),
+      { priority: TaskPriority.UserInteractive, requestImmediateClaim: true }
+    );
+  });
+
+  it('stops requesting immediate claims on wake polls once the fast-resume deadline has passed', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() - 1 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('reparked-gate'),
+          params: { workflowRunId: 'reparked-gate', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('reparked-gate')
     );
   });
 
@@ -444,7 +565,11 @@ describe('workflow:resume task runner event fields', () => {
 
     const result = await runner.run();
 
-    expect(result).toEqual({ runAt: idleTimeoutResumeAt, state: {} });
+    expect(result).toEqual({
+      runAt: idleTimeoutResumeAt,
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
   });
 
@@ -872,7 +997,7 @@ describe('workflow:resume task runner event fields', () => {
     beforeEach(() => {
       setupPlugin();
       mockGetWorkflowExecutionById.mockResolvedValue(execution);
-      mockFinalizeWorkflowIdentityFailure.mockResolvedValue(failedExecution);
+      mockFinalizeWorkflowStartFailure.mockResolvedValue(failedExecution);
     });
 
     it('fails the execution when the binding is gone', async () => {
@@ -882,14 +1007,14 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalledWith(
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
         expect.objectContaining({
           workflowRunId,
           spaceId: 'default',
           error: { type: 'ServiceAccountExecutionError', message: 'binding removed' },
         })
       );
-      expect(mockCompleteIdentityFailureCleanup).toHaveBeenCalledWith(
+      expect(mockCompleteStartFailureCleanup).toHaveBeenCalledWith(
         failedExecution,
         expect.objectContaining({ workflowRunId, spaceId: 'default' })
       );
@@ -921,7 +1046,7 @@ describe('workflow:resume task runner event fields', () => {
       expect(delayMs).toBeGreaterThanOrEqual(before);
       expect(delayMs).toBeLessThanOrEqual(after);
 
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
       expect(mockResumeWorkflow).not.toHaveBeenCalled();
       expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
         expect.objectContaining({ outcome: expect.anything() })
@@ -941,7 +1066,7 @@ describe('workflow:resume task runner event fields', () => {
           state: { workflowMintRetries: 1, workflowMintDeferredAttempts: 0 },
         })
       );
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
     });
 
     it('still recovers an interrupted run after a deferred retry resets the attempts', async () => {
@@ -992,7 +1117,7 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalled();
     });
   });
 
@@ -1067,7 +1192,7 @@ describe('workflow:resume task runner event fields', () => {
     );
 
     await expect(runner.run()).rejects.toThrow('run failed');
-    expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+    expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
   });
 
   it('fails a runAs task whose execution is not bound to a service account', async () => {
@@ -1099,6 +1224,48 @@ describe('workflow:resume task runner event fields', () => {
       expect.objectContaining({ workflowRunId })
     );
   });
+
+  it.each(['owner', 'initiator'] as const)(
+    'fails a runAs task for an unsupported stored %s user identity before minting',
+    async (mode) => {
+      setupPlugin();
+      const workflowRunId = `exec-user-mode-${mode}`;
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: workflowRunId,
+        workflowId: 'wf-user-mode',
+        spaceId: 'default',
+        status: 'waiting',
+        workflowDefinition: { settings: { run_as: mode } },
+        effectiveIdentity: { type: 'user', mode, username: 'alice', realm: 'native' },
+      });
+      const withScopedRequest = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            ...taskManagerMock.createTask(),
+            params: { workflowRunId, spaceId: 'default' },
+          },
+          fakeRequest: undefined,
+          runAs: { withScopedRequest },
+        })
+      );
+
+      await runner.run();
+
+      expect(withScopedRequest).not.toHaveBeenCalled();
+      expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workflowRunId,
+          spaceId: 'default',
+          error: {
+            type: 'UnsupportedRunAsModeError',
+            message: `Run as ${mode} isn't supported on this path yet.`,
+          },
+        })
+      );
+    }
+  );
 
   it('fails the execution when claimed without a Task Manager identity', async () => {
     setupPlugin();
@@ -1148,5 +1315,284 @@ describe('workflow:resume task runner event fields', () => {
       space_id: spaceId,
       outcome: 'failed',
     });
+  });
+
+  it('runs start-failure cleanup and stamps cancelled outcome when missing-identity recovery finalizes a cancellation', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-cancelled';
+    const workflowId = 'wf-missing-id-cancelled';
+    const spaceId = 'default';
+    const cancelledExecution = {
+      id: workflowRunId,
+      workflowId,
+      spaceId,
+      status: 'cancelled',
+      context: { serviceAccountFailureCleanupPending: true },
+    };
+    mockFailExecutionMissingIdentity.mockResolvedValueOnce(cancelledExecution);
+    const setCustomTaskRunEventFields = jest.fn();
+
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: `workflow-resume-${workflowRunId}`,
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          scope: ['kibana'],
+          runAt: new Date('2024-01-01T10:00:00Z'),
+          scheduledAt: new Date('2024-01-01T09:55:00Z'),
+          startedAt: new Date('2024-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCompleteStartFailureCleanup).toHaveBeenCalledWith(
+      cancelledExecution,
+      expect.objectContaining({ workflowRunId, spaceId })
+    );
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('enables bestEffortStepCleanup only on the final attempt for missing-identity tasks', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-attempts';
+    const spaceId = 'default';
+
+    for (const taskType of [WORKFLOW_RUN_TASK_TYPE, WORKFLOW_RESUME_TASK_TYPE]) {
+      const maxAttempts = taskDefinitions[taskType].maxAttempts ?? 3;
+      mockFailExecutionMissingIdentity.mockClear();
+
+      for (const attempts of [1, maxAttempts]) {
+        const runner = taskDefinitions[taskType].createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: {
+              id: `${taskType}-${workflowRunId}-${attempts}`,
+              taskType,
+              params: { workflowRunId, spaceId },
+              state: {},
+              attempts,
+              scope: ['kibana'],
+              runAt: new Date('2024-01-01T10:00:00Z'),
+              scheduledAt: new Date('2024-01-01T09:55:00Z'),
+              startedAt: new Date('2024-01-01T10:00:00Z'),
+              retryAt: null,
+              status: TaskStatus.Running,
+              ownerId: 'kibana-instance-id',
+            } as ConcreteTaskInstance,
+            fakeRequest: undefined,
+            setCustomTaskRunEventFields: jest.fn(),
+          })
+        );
+        await runner.run();
+      }
+
+      expect(mockFailExecutionMissingIdentity).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          workflowRunId,
+          spaceId,
+          bestEffortStepCleanup: false,
+        })
+      );
+      expect(mockFailExecutionMissingIdentity).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          workflowRunId,
+          spaceId,
+          bestEffortStepCleanup: true,
+        })
+      );
+    }
+  });
+
+  it('throws an abort error so Task Manager retries pending cleanup when cancel() fires during missing-identity recovery', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-cancelled';
+    const spaceId = 'default';
+    const setCustomTaskRunEventFields = jest.fn();
+
+    let resolveFail!: (value: unknown) => void;
+    let capturedSignal: AbortSignal | undefined;
+    mockFailExecutionMissingIdentity.mockImplementationOnce((params: { signal?: AbortSignal }) => {
+      capturedSignal = params.signal;
+      return new Promise((resolve) => {
+        resolveFail = resolve;
+      });
+    });
+
+    const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: `workflow-run-${workflowRunId}`,
+          taskType: WORKFLOW_RUN_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          scope: ['kibana'],
+          runAt: new Date('2024-01-01T10:00:00Z'),
+          scheduledAt: new Date('2024-01-01T09:55:00Z'),
+          startedAt: new Date('2024-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    const runPromise = runner.run();
+    await runner.cancel?.();
+    expect(capturedSignal?.aborted).toBe(true);
+    resolveFail({
+      id: workflowRunId,
+      workflowId: 'wf-1',
+      spaceId,
+      status: 'failed',
+      context: { serviceAccountFailureCleanupPending: true },
+    });
+    await expect(runPromise).rejects.toThrow(WorkflowTaskManagerAbortError);
+
+    expect(mockCompleteStartFailureCleanup).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenLastCalledWith({
+      workflow_execution_id: workflowRunId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('throws an abort error and stamps cancelled when shutdown aborts signal during missing-identity cleanup', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-missing-id-shutdown';
+    const spaceId = 'default';
+    const setCustomTaskRunEventFields = jest.fn();
+    const abortController = new AbortController();
+
+    const failedExecution = {
+      id: workflowRunId,
+      workflowId: 'wf-1',
+      spaceId,
+      status: 'failed',
+      context: { serviceAccountFailureCleanupPending: true },
+    };
+    mockFailExecutionMissingIdentity.mockResolvedValueOnce(failedExecution);
+    mockCompleteStartFailureCleanup.mockImplementationOnce(
+      async (_execution: unknown, params: { signal?: AbortSignal }) => {
+        abortController.abort();
+        expect(params.signal?.aborted).toBe(true);
+        throw new WorkflowTaskManagerAbortError();
+      }
+    );
+
+    const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: `workflow-run-${workflowRunId}`,
+          taskType: WORKFLOW_RUN_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          scope: ['kibana'],
+          runAt: new Date('2024-01-01T10:00:00Z'),
+          scheduledAt: new Date('2024-01-01T09:55:00Z'),
+          startedAt: new Date('2024-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        signal: abortController.signal,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow(WorkflowTaskManagerAbortError);
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('fails runAs tasks with unsupported user mode via getUnsupportedRunAsError', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-run-as-unsupported';
+    const workflowId = 'wf-run-as-unsupported';
+    const spaceId = 'default';
+    const setCustomTaskRunEventFields = jest.fn();
+
+    for (const storedExecution of [
+      {
+        id: workflowRunId,
+        workflowId,
+        spaceId,
+        status: 'pending',
+        effectiveIdentity: { type: 'user', mode: 'owner', profileUid: 'u_owner' },
+      },
+      {
+        id: workflowRunId,
+        workflowId,
+        spaceId,
+        status: 'pending',
+        workflowDefinition: { settings: { run_as: 'owner' } },
+      },
+    ]) {
+      mockGetWorkflowExecutionById.mockResolvedValueOnce(storedExecution);
+      mockFinalizeWorkflowStartFailure.mockResolvedValueOnce({
+        ...storedExecution,
+        status: 'failed',
+        context: { serviceAccountFailureCleanupPending: true },
+      });
+
+      const runner = taskDefinitions[WORKFLOW_RUN_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            id: `workflow-run-${workflowRunId}`,
+            taskType: WORKFLOW_RUN_TASK_TYPE,
+            params: { workflowRunId, spaceId },
+            state: {},
+            attempts: 1,
+            scope: ['kibana'],
+            runAt: new Date('2024-01-01T10:00:00Z'),
+            scheduledAt: new Date('2024-01-01T09:55:00Z'),
+            startedAt: new Date('2024-01-01T10:00:00Z'),
+            retryAt: null,
+            status: TaskStatus.Running,
+            ownerId: 'kibana-instance-id',
+          } as ConcreteTaskInstance,
+          fakeRequest: undefined,
+          runAs: { withScopedRequest: jest.fn() } as never,
+          setCustomTaskRunEventFields,
+        })
+      );
+
+      await runner.run();
+
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          workflowRunId,
+          spaceId,
+          error: {
+            type: 'UnsupportedRunAsModeError',
+            message: "Run as owner isn't supported on this path yet.",
+          },
+        })
+      );
+      expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+    }
   });
 });

@@ -12,7 +12,7 @@ import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spe
 import { TemplateRenderError } from './render_template';
 
 describe('executeDeclarativeRequest', () => {
-  const connector = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
+  const connector = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
   const config = { baseUrl: 'https://api.abuseipdb.com' };
 
   it('sends checkIp as a GET with templated base URL, path, and query', async () => {

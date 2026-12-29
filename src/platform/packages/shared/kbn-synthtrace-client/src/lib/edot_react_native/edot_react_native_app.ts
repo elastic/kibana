@@ -121,7 +121,12 @@ export class EdotReactNativeApp {
       ...this.resourceAttributesByPlatform[profile.platform],
       ...profile.resourceAttributes,
     };
-    const clientOptions = { ...options, slowdown: options.slowdown ?? profile.slowdown };
+    const clientOptions = {
+      ...options,
+      slowdown: options.slowdown ?? profile.slowdown,
+      freezeFactor: options.freezeFactor ?? profile.freezeFactor,
+      reportsFrames: options.reportsFrames ?? profile.reportsFrames,
+    };
     return new CLIENT_CLASSES[profile.platform](
       resourceAttributes,
       clientOptions,

@@ -6,12 +6,12 @@
  */
 
 import React, { useState } from 'react';
-import { EuiButton, EuiSpacer } from '@elastic/eui';
+import { EuiButton, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import {
-  ManageConnectorsLink,
+  ManageConnectorsMenu,
   SandboxConnectorsTable,
 } from '../../../components/entities/sandbox_connector/sandbox_connectors';
 import { useAgentConnectors } from '../../../data/sandbox_connectors/use_agent_connectors';
@@ -21,36 +21,42 @@ import { SettingsSection } from './settings_section';
 export function ConnectorsSection(): React.ReactElement {
   const { hasConnectorsAllPrivileges, canEditAgent } = useAgentConnectors();
   const [isAdding, setIsAdding] = useState(false);
+  const canAdd = hasConnectorsAllPrivileges && canEditAgent;
 
   return (
     <SettingsSection
       title={i18n.translate('xpack.nightshift.settings.connectors.sectionTitle', {
         defaultMessage: 'Connectors',
       })}
-      headerAction={<ManageConnectorsLink />}
+      headerAction={
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          {canAdd && (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
+                iconType="plus"
+                onClick={() => setIsAdding(true)}
+                data-test-subj="nightshiftAddConnectorButton"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.OPEN_ADD_CONNECTOR,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                })}
+              >
+                {i18n.translate('xpack.nightshift.settings.connectors.addButton', {
+                  defaultMessage: 'Add connector',
+                })}
+              </EuiButton>
+            </EuiFlexItem>
+          )}
+          <EuiFlexItem grow={false}>
+            <ManageConnectorsMenu />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      }
       data-test-subj="nightshiftConnectorsSection"
     >
       <SandboxConnectorsTable />
-      {hasConnectorsAllPrivileges && canEditAgent && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiButton
-            size="s"
-            iconType="plus"
-            onClick={() => setIsAdding(true)}
-            data-test-subj="nightshiftAddConnectorButton"
-            {...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_ADD_CONNECTOR,
-              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-            })}
-          >
-            {i18n.translate('xpack.nightshift.settings.connectors.addButton', {
-              defaultMessage: 'Add connector',
-            })}
-          </EuiButton>
-          {isAdding && <AddConnectorFlyout onClose={() => setIsAdding(false)} />}
-        </>
-      )}
+      {canAdd && isAdding && <AddConnectorFlyout onClose={() => setIsAdding(false)} />}
     </SettingsSection>
   );
 }

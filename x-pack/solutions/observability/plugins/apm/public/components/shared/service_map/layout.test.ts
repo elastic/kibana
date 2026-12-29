@@ -869,6 +869,107 @@ describe('applyServiceMapLayout with open groups', () => {
       }
     );
 
+    describe('with a service that calls several others', () => {
+      const callsOf = (count: number, callees: (index: number) => string) =>
+        memberIds(count)
+          .slice(1)
+          .map((id, i) => createEdge(callees(i), id));
+      const star = (count: number) => callsOf(count, () => 'm0');
+      const tree = (count: number) => callsOf(count, (i) => `m${Math.floor(i / 3)}`);
+      const callerOf = (members: Node[]) => members.find(({ id }) => id === 'm0') as Node;
+
+      describe.each(['LR', 'TB'] as const)('in a %s layout', (rankdir) => {
+        const alongOf = ({ x, y }: { x: number; y: number }) => (rankdir === 'LR' ? x : y);
+        const acrossOf = ({ x, y }: { x: number; y: number }) => (rankdir === 'LR' ? y : x);
+
+        it.each([10, 30])('keeps the box of %i members from being long', (count) => {
+          const { width, height } = openGroup(count, star(count), rankdir);
+
+          expect(longToShort(width, height)).toBeLessThanOrEqual(FOLD_RATIO);
+        });
+
+        it.each([
+          ['calls all the others', star],
+          ['starts a tree of calls', tree],
+        ])('puts the service that %s before the rest', (_, calls) => {
+          const { members } = openGroup(30, calls(30), rankdir);
+          const caller = callerOf(members);
+
+          members
+            .filter(({ id }) => id !== 'm0')
+            .forEach(({ position }) => {
+              expect(alongOf(caller.position)).toBeLessThan(alongOf(position));
+            });
+        });
+
+        it.each([10, 11, 30, 31])(
+          'does not put a member in line with the service that calls the others, so its calls do not run through them (%i members)',
+          (count) => {
+            const { members } = openGroup(count, star(count), rankdir);
+            const caller = callerOf(members);
+
+            members
+              .filter(({ id }) => id !== 'm0')
+              .forEach(({ position }) => {
+                expect(acrossOf(position)).not.toBe(acrossOf(caller.position));
+              });
+          }
+        );
+
+        it('keeps a service that calls only some of the second rank in the grid', () => {
+          // m0 calls m1, which calls m2, that the other members call too.
+          const calls = [
+            createEdge('m0', 'm1'),
+            createEdge('m1', 'm2'),
+            ...memberIds(20)
+              .slice(3)
+              .map((id) => createEdge(id, 'm2')),
+          ];
+
+          const { members } = openGroup(20, calls, rankdir);
+          const caller = callerOf(members);
+
+          expect(
+            members.filter(
+              ({ id, position }) => id !== 'm0' && alongOf(position) === alongOf(caller.position)
+            ).length
+          ).toBeGreaterThan(0);
+        });
+
+        it('keeps the box of a small fork that joins again from being long', () => {
+          const calls = [
+            createEdge('m0', 'm1'),
+            createEdge('m0', 'm2'),
+            createEdge('m1', 'm3'),
+            createEdge('m2', 'm3'),
+            createEdge('m3', 'm4'),
+            createEdge('m4', 'm5'),
+          ];
+
+          const { width, height } = openGroup(6, calls, rankdir);
+
+          expect(longToShort(width, height)).toBeLessThanOrEqual(FOLD_RATIO);
+        });
+
+        it('keeps every member inside the box and apart from the others', () => {
+          const { members, width, height } = openGroup(30, star(30), rankdir);
+          const rects = members.map(({ position }) => ({
+            ...position,
+            width: NODE_WIDTH,
+            height: NODE_HEIGHT,
+          }));
+
+          rects.forEach((a, i) => {
+            expect(a.x).toBeGreaterThanOrEqual(GROUP_BOX_PADDING);
+            expect(a.y).toBeGreaterThanOrEqual(GROUP_BOX_PADDING + GROUP_BOX_HEADER_HEIGHT);
+            expect(a.x + NODE_WIDTH).toBeLessThanOrEqual(width - GROUP_BOX_PADDING);
+            expect(a.y + NODE_HEIGHT).toBeLessThanOrEqual(height - GROUP_BOX_PADDING);
+            rects.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false));
+          });
+        });
+      });
+    });
+
     it('packs a long chain of members into a grid', () => {
       const chain = memberIds(10)
         .slice(1)

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest, serverUnavailable } from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { isSlackChannelId } from '../../../common';
@@ -32,19 +33,37 @@ export const validateSlackChannelsBound = async ({
     if (isSlackChannelId(channel)) {
       channels.add(channel);
     } else if (!storedDestinations.has(channel)) {
-      throw badRequest('Slack destinations must be a channel ID, not a channel name.');
+      throw badRequest(
+        i18n.translate('xpack.nightshiftInvestigations.automations.slackDestinationNotId', {
+          defaultMessage: 'Slack destinations must be a channel ID, not a channel name.',
+        })
+      );
     }
   }
   if (channels.size === 0) return;
   if (!checker) {
-    throw badRequest('The Elastic Slack App is not available on this deployment.');
+    throw badRequest(
+      i18n.translate('xpack.nightshiftInvestigations.automations.slackAppUnavailable', {
+        defaultMessage: 'The Elastic Slack App is not available on this deployment.',
+      })
+    );
   }
   for (const channel of channels) {
     const isBound = await checker(request, channel).catch(() => {
-      throw serverUnavailable(`Could not check that Slack channel ${channel} is connected.`);
+      throw serverUnavailable(
+        i18n.translate('xpack.nightshiftInvestigations.automations.slackChannelCheckFailed', {
+          defaultMessage: 'Could not check that Slack channel {channel} is connected.',
+          values: { channel },
+        })
+      );
     });
     if (!isBound) {
-      throw badRequest(`Slack channel ${channel} is not connected to Nightshift.`);
+      throw badRequest(
+        i18n.translate('xpack.nightshiftInvestigations.automations.slackChannelNotConnected', {
+          defaultMessage: 'Slack channel {channel} is not connected to Nightshift.',
+          values: { channel },
+        })
+      );
     }
   }
 };

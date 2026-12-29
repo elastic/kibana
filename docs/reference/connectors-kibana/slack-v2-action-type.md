@@ -3,13 +3,13 @@ navigation_title: "Slack (v2)"
 type: reference
 description: "Use the Slack (v2) connector to search messages, list channels, fetch channel history, look up channel and user metadata, list and look up files, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Slack (v2) connector [slack-v2-action-type]
 
-The Slack (v2) connector enables workflow-driven Slack automation: search Slack messages, list conversations the token can access, resolve channel IDs from names, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API. It supports three authentication methods: Quick Connect OAuth 2.0 (recommended), OAuth Authorization Code (Slack OAuth v2), and Bot Token.
+The Slack (v2) connector enables workflow-driven Slack automation: search Slack messages, list conversations the token can access, resolve channel IDs from names, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API.
 
 ## Create connectors in {{kib}} [define-slack-v2-ui]
 
@@ -17,19 +17,56 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [slack-v2-connector-configuration]
 
-Slack (v2) connectors support three authentication methods:
+::::{applies-switch}
+:::{applies-item} serverless: preview
 
-Quick Connect OAuth 2.0 (recommended) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6`
-:   Elastic's managed OAuth flow. Select this option and authorize access to your Slack workspace through Elastic. No app setup is required. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
 
-OAuth Authorization Code
-:   Slack's OAuth v2 flow using your own Slack app. You will be redirected to Slack to authorize access to your workspace. Requires a Slack app with a Client ID, Client Secret, and the appropriate user token scopes. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth) for setup steps.
+**OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
-Bot Token
-:   A long-lived Slack bot token (format: `xoxb-...`) from a Slack app. Paste the token directly — no OAuth redirect is required. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token) for setup steps.
+The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
-::::{note}
-The **Search messages** action requires a user token and is not available when using Bot Token authentication. Use **Get conversation history** to read messages from a specific channel instead.
+A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
+
+:::
+:::{applies-item} stack: preview 9.7+
+
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+
+**OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
+
+A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
+
+:::
+:::{applies-item} stack: preview =9.6
+
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+
+**OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
+
+A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, and **Resolve channel ID**. The other actions, including **Search messages**, are not available with it.
+
+:::
+:::{applies-item} stack: preview =9.5
+
+You can select **OAuth 2.0 Authorization Code**. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth).
+
+{applies_to}`stack: preview 9.5.4` You can also select **Bot Token**. Enter a long-lived Slack bot token (`xoxb-...`) in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token).
+
+You can also select **Quick Connect OAuth 2.0**. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
+
+:::
+:::{applies-item} stack: preview =9.4
+
+Slack (v2) connectors use **OAuth 2.0 Authorization Code**. Slack's OAuth v2 flow uses your own Slack app. You are redirected to Slack to authorize access to your workspace. You need a Slack app with a **Client ID**, a **Client secret**, and the appropriate user token scopes. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth).
+
+:::
 ::::
 
 ## Receive Slack events [slack-v2-inbound-events]
@@ -131,7 +168,7 @@ List channels
     - `types` (optional): Conversation types to include: `public_channel`, `private_channel`, `im`, `mpim`. Defaults to `public_channel` only. If you pass an empty array, it defaults to `public_channel`.
     - `excludeArchived` (optional): Exclude archived conversations. Defaults to `true`.
     - `cursor` (optional): Pagination cursor from a previous **List channels** response (`nextCursor`). Omit for the first page.
-    - `limit` (optional): Conversations per page (1 to 1000). Defaults to `1000`.
+    - `limit` (optional): Conversations per page (1 to 999). Defaults to `999`.
     - `raw` (optional): If `true`, returns the full raw Slack API response instead of a compact result. Defaults to `false`.
 
 Resolve channel ID
@@ -141,7 +178,7 @@ Resolve channel ID
     - `match` (optional): `exact` (default) or `contains`.
     - `excludeArchived` (optional): Exclude archived channels. Defaults to `true`.
     - `cursor` (optional): Pagination cursor to resume a previous scan.
-    - `limit` (optional): Channels per page (1 to 1000). Defaults to `1000`.
+    - `limit` (optional): Channels per page (1 to 999). Defaults to `999`.
     - `maxPages` (optional): Maximum pages to scan before giving up. Defaults to `10`.
 
 Get conversation history
@@ -150,7 +187,7 @@ Get conversation history
     - `oldest` (optional): Only messages after this Unix timestamp (string form, for example `1234567890.123456`).
     - `latest` (optional): Only messages before this Unix timestamp (string form).
     - `inclusive` (optional): Include messages with the `oldest` or `latest` timestamps in results.
-    - `limit` (optional): Messages per page (1 to 1000). Defaults to `100`.
+    - `limit` (optional): Messages per page (1 to 999). Defaults to `100`.
     - `cursor` (optional): Pagination cursor from a previous response (`nextCursor`). Omit for the first page.
     - `raw` (optional): If `true`, returns the full raw Slack response. Defaults to `false`.
 
@@ -168,7 +205,7 @@ Look up user by email
 
 List users
 :   List Slack workspace users (one page per call) using Slack `users.list`. When the response includes `hasMore: true`, call **List users** again with `nextCursor` from the previous response.
-    - `limit` (optional): Users per page (1 to 1000). Defaults to `200`.
+    - `limit` (optional): Users per page (1 to 999). Defaults to `200`.
     - `cursor` (optional): Pagination cursor from a previous response.
     - `includeLocale` (optional): Set to `true` to include the user locale.
     - `raw` (optional): If `true`, returns the full raw Slack response.
@@ -198,7 +235,7 @@ List user conversations
     - `user` (optional): User ID (for example, `U...`) whose conversations to list.
     - `types` (optional): Conversation types to list (`public_channel`, `private_channel`, `im`, `mpim`). Defaults to all four — DMs and private channels are usually the more interesting answer for a per-user query.
     - `excludeArchived` (optional): Exclude archived channels. Defaults to `true`.
-    - `limit` (optional): Channels per page (1 to 1000). Defaults to `1000`.
+    - `limit` (optional): Channels per page (1 to 999). Defaults to `999`.
     - `cursor` (optional): Pagination cursor from a previous response.
     - `raw` (optional): If `true`, returns the full raw Slack response.
 
@@ -273,12 +310,16 @@ Ask question {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), include `slack.com` in the list. To use **Upload file**, also include `files.slack.com`, which receives the file contents.
 
 ## Get API credentials (Quick Connect OAuth 2.0) [slack-v2-api-credentials-quick-connect]
+```{applies_to}
+serverless: preview
+stack: preview 9.5+
+```
 
 No setup required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Slack workspace. Your Slack workspace administrator might need to approve the app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 ## Get API credentials (OAuth) [slack-v2-api-credentials-oauth]
 
-To use OAuth Authorization Code authentication, you need a Slack app configured for OAuth.
+To use **OAuth 2.0 Authorization Code**, you need a Slack app configured for OAuth.
 
 1. Go to [Slack API: Your Apps](https://api.slack.com/apps) and select **Create New App**.
 2. Choose **From scratch**, give it a name (for example, "Kibana Slack Connector"), and select your workspace.
@@ -304,13 +345,17 @@ To use OAuth Authorization Code authentication, you need a Slack app configured 
    - `users:read.email` — look up users by email (for **Look up user by email**)
 4. Set the **Redirect URL** to your Kibana OAuth redirect URI.
 5. Under **Basic Information**, copy the **Client ID** and **Client Secret**.
-6. In {{kib}}, enter the Client ID and Client Secret when creating the Slack (v2) connector. You will be redirected to Slack to authorize access to your workspace.
+6. In {{kib}}, enter the **Client ID** and **Client secret** when creating the Slack (v2) connector. You will be redirected to Slack to authorize access to your workspace.
 
 ::::{note}
 Additional scopes may be required for certain actions. For example, `channels:write` is needed to create public channels or invite users, and `groups:write` is needed to create private channels or invite users. Add scopes as needed under **User Token Scopes** in your Slack app configuration.
 ::::
 
 ## Get API credentials (Bot Token) [slack-v2-api-credentials-bot-token]
+```{applies_to}
+serverless: preview
+stack: preview 9.5.4+
+```
 
 To use Bot Token authentication, you need a Slack app with a bot token.
 

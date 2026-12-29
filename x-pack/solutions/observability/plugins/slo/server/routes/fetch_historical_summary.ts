@@ -8,7 +8,6 @@
 import { fetchHistoricalSummaryParamsSchema } from '@kbn/slo-schema';
 import { HistoricalSummaryClient } from '../services/historical_summary_client';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const fetchHistoricalSummary = createSloServerRoute({
   endpoint: 'POST /internal/observability/slos/_historical_summary',
@@ -19,8 +18,7 @@ export const fetchHistoricalSummary = createSloServerRoute({
     },
   },
   params: fetchHistoricalSummaryParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, spaceId } = await getScopedClients({ request, logger });
     const historicalSummaryClient = new HistoricalSummaryClient(
       scopedClusterClient.asCurrentUser,

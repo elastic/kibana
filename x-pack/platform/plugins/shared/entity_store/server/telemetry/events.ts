@@ -123,6 +123,26 @@ export interface EntitySourceStateEventPayload {
 
 export type CollectionOutcomePayload = 'complete' | 'timed_out' | 'failed' | 'skipped';
 
+export interface LogCoverageEventPayload {
+  namespace: string;
+  outcome: 'complete' | 'partial' | 'timed_out' | 'failed' | 'skipped';
+  windowHours: number;
+  durationMs: number;
+  totalDocs?: number;
+  sampleRate?: number;
+  sampledDocs?: number;
+  sources?: Array<{
+    source: string;
+    sampledDocs: number;
+    withUserName: number;
+    withUserEmail: number;
+    withUserId: number;
+    withHostId: number;
+    withHostName: number;
+    matchesCreationRule: number;
+  }>;
+}
+
 export interface EntityMetadataEventPayload {
   namespace: string;
   entityType: string;
@@ -145,7 +165,13 @@ export interface EntityMetadataEventPayload {
     }>;
   };
   resolution: { groupSizes: Array<{ size: number; groups: number }> };
-  activity: { seenLast24h: number; seenLast7d: number; seenLast30d: number; notSeenIn30d: number };
+  activity: {
+    seenLast24h: number;
+    seenLast7d: number;
+    seenLast30d: number;
+    notSeenIn30d: number;
+    firstSeenLast7d: number;
+  };
   securityContext: {
     onAnyWatchlist: number;
     criticality: {
@@ -157,7 +183,17 @@ export interface EntityMetadataEventPayload {
   };
   enrichment: {
     attributes: Array<{ attribute: string; setTrue: number; setFalse: number }>;
-    relationships: Array<{ type: string; entities: number }>;
+    relationships: Array<{
+      type: string;
+      entities: number;
+      links?: {
+        total: number;
+        p50: number;
+        p95: number;
+        p99: number;
+        max: number;
+      };
+    }>;
   };
   collection: Array<{ part: string; outcome: CollectionOutcomePayload; durationMs: number }>;
 }
@@ -956,6 +992,8 @@ const countField = (description: string) => ({ type: 'long', _meta: { descriptio
 const keywordField = (description: string) =>
   ({ type: 'keyword', _meta: { description } }) as const;
 
+const floatField = (description: string) => ({ type: 'float', _meta: { description } }) as const;
+
 export const ENTITY_STORE_SOURCE_STATE_EVENT = {
   eventType: 'entity_store_source_state',
   schema: {
@@ -1113,6 +1151,9 @@ export const ENTITY_STORE_ENTITY_METADATA_EVENT = {
         seenLast7d: countField('Entities last seen in the last 7 days'),
         seenLast30d: countField('Entities last seen in the last 30 days'),
         notSeenIn30d: countField('Entities not seen in the last 30 days'),
+        firstSeenLast7d: countField(
+          'Entities first seen in the last 7 days, by the time of their oldest log. Entities without a first seen date are not counted'
+        ),
       },
     },
     securityContext: {
@@ -1147,9 +1188,23 @@ export const ENTITY_STORE_ENTITY_METADATA_EVENT = {
             properties: {
               type: keywordField('Relationship type (e.g. "owns", "communicates_with")'),
               entities: countField('Entities with at least one relationship of this type'),
+              links: {
+                properties: {
+                  total: countField('Relationship ids of this type summed over all entities'),
+                  p50: floatField('Median ids per entity. Approximate'),
+                  p95: floatField('95th percentile of ids per entity. Approximate'),
+                  p99: floatField('99th percentile of ids per entity. Approximate'),
+                  max: countField('Most ids of this type on one entity'),
+                },
+                _meta: {
+                  optional: true,
+                  description:
+                    'How many ids of this type an entity holds, among the entities that have at least one. All 0 when there are none. Omitted if not collected',
+                },
+              },
             },
           },
-          _meta: { description: 'Entities per relationship type' },
+          _meta: { description: 'Entities and relationship ids per relationship type' },
         },
       },
     },
@@ -1169,6 +1224,56 @@ export const ENTITY_STORE_ENTITY_METADATA_EVENT = {
     },
   },
 } as const satisfies EventTypeOpts<EntityMetadataEventPayload>;
+
+export const ENTITY_STORE_LOG_COVERAGE_EVENT = {
+  eventType: 'entity_store_log_coverage',
+  schema: {
+    namespace: keywordField('Kibana space the entity store belongs to (e.g. "default")'),
+    outcome: keywordField(
+      '"complete", "partial", "timed_out", "failed" or "skipped". Fields below are omitted when the probe did not get that far'
+    ),
+    windowHours: countField('Hours of logs the probe looked at'),
+    durationMs: countField('How long the probe took in milliseconds'),
+    totalDocs: {
+      type: 'long',
+      _meta: { optional: true, description: 'Log documents in the window, from an exact count' },
+    },
+    sampleRate: {
+      type: 'float',
+      _meta: {
+        optional: true,
+        description: 'Fraction of the window logs that was sampled (0 to 1)',
+      },
+    },
+    sampledDocs: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description: 'Sampled documents in the sources below (the top 30 sources only)',
+      },
+    },
+    sources: {
+      type: 'array',
+      items: {
+        properties: {
+          source: keywordField(
+            'Value of entity.source (event.module, event.dataset or data_stream.dataset), "unknown" when none is set'
+          ),
+          sampledDocs: countField('Sampled documents from this source'),
+          withUserName: countField('Sampled documents with a non-empty user.name'),
+          withUserEmail: countField('Sampled documents with a non-empty user.email'),
+          withUserId: countField('Sampled documents with a non-empty user.id'),
+          withHostId: countField('Sampled documents with a non-empty host.id'),
+          withHostName: countField('Sampled documents with a non-empty host.name'),
+          matchesCreationRule: countField(
+            'Sampled documents that could create a user entity: they pass the identity filter and are local-user or asset events'
+          ),
+        },
+      },
+      _meta: { optional: true, description: 'Top 30 sources by sampled documents' },
+    },
+  },
+} as const satisfies EventTypeOpts<LogCoverageEventPayload>;
 
 export const ENTITY_STORE_HEALTH_REPORT_EVENT = {
   eventType: 'entity_store_health_report',
@@ -1255,6 +1360,7 @@ const events = [
   ENTITY_STORE_RESOLUTION_RULES_STATE_EVENT,
   ENTITY_STORE_SOURCE_STATE_EVENT,
   ENTITY_STORE_ENTITY_METADATA_EVENT,
+  ENTITY_STORE_LOG_COVERAGE_EVENT,
 ] as const;
 
 export const registerTelemetry = (analytics: AnalyticsServiceSetup) =>
@@ -1281,6 +1387,7 @@ interface TelemetryEventMap {
   [ENTITY_STORE_RESOLUTION_RULES_STATE_EVENT.eventType]: ResolutionRulesStateEvent;
   [ENTITY_STORE_SOURCE_STATE_EVENT.eventType]: EntitySourceStateEventPayload;
   [ENTITY_STORE_ENTITY_METADATA_EVENT.eventType]: EntityMetadataEventPayload;
+  [ENTITY_STORE_LOG_COVERAGE_EVENT.eventType]: LogCoverageEventPayload;
 }
 
 export type TelemetryReporter = ReturnType<typeof createReportEvent>;

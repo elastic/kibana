@@ -88,8 +88,25 @@ export const OptionsListPopoverSuggestions = ({
   );
 
   const suggestions = useMemo<OptionsListSuggestions | OptionsListSelection[]>(() => {
-    return (showOnlySelected ? selectedOptions : availableOptions) ?? [];
-  }, [availableOptions, selectedOptions, showOnlySelected]);
+    if (showOnlySelected) return selectedOptions ?? [];
+
+    const options = availableOptions ?? [];
+    if (!displaySettings.hide_action_bar) return options;
+
+    // Without the action bar, a selection that is not listed could not be unselected
+    const unlistedSelections = (selectedOptions ?? []).filter(
+      (selection) =>
+        !invalidSelections?.has(selection as string) &&
+        !options.some(({ value }) => value === selection)
+    );
+    return [...options, ...unlistedSelections.map((value) => ({ value }))];
+  }, [
+    availableOptions,
+    selectedOptions,
+    showOnlySelected,
+    invalidSelections,
+    displaySettings.hide_action_bar,
+  ]);
 
   const existsSelectableOption = useMemo<EuiSelectableOption | undefined>(() => {
     if (

@@ -18,7 +18,7 @@ import { z } from '@kbn/zod/v4';
 import { BaseAlertingRoute, type AlertingRouteSchemas } from './base_alerting_route';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../lib/errors/error_codes';
 import type { MockUiSettingsClient } from '../lib/services/settings_service/settings_service.mock';
-import { deriveErrorCodeFromStatus } from './derive_error_code';
+import { deriveErrorCodeFromStatus } from '../lib/errors/derive_error_code';
 import { createRouteDependencies } from './test_utils';
 import type { computeRouteValidate } from './compute_route_validate';
 import { ZodRequestValidationError } from './zod_request_validation';

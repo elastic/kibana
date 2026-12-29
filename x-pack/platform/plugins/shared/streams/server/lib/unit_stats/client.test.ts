@@ -14,6 +14,11 @@ import {
   type StreamsUnit,
 } from '@kbn/streams-schema';
 import { UnitStatsClient } from './client';
+import {
+  NEW_UNIT_COME_UP_PERIOD_MS,
+  UNIT_HEARTBEAT_DOWN_THRESHOLD_MS,
+  UNIT_HEARTBEAT_LOOKBACK_MS,
+} from './constants';
 
 const unit: StreamsUnit.Configuration = {
   sources: [{ id: 'otlp-input', type: 'otlp', supported_telemetry: ['logs'] }],
@@ -27,6 +32,23 @@ const unit: StreamsUnit.Configuration = {
 };
 
 const now = new Date('2026-10-19T12:00:00.000Z');
+
+const sourceRequestRate = (value: number | null) => ({ value, unit: '{request}', time_unit: 's' });
+const sourcePercent = (value: number | null) => ({ value, unit: '%' });
+const noRequestFailure = { rate: sourceRequestRate(null), percentage: sourcePercent(null) };
+const NO_SOURCE_REQUESTS = {
+  rate: sourceRequestRate(null),
+  failed: {
+    ...noRequestFailure,
+    authentication: noRequestFailure,
+    authorization: noRequestFailure,
+    throttled: noRequestFailure,
+  },
+};
+const twoSources: StreamsUnit.Configuration = {
+  ...unit,
+  sources: [...unit.sources, { id: 'otlp-second', type: 'otlp', supported_telemetry: ['logs'] }],
+};
 
 interface EsqlResponse {
   columns: Array<{ name: string; type: string }>;
@@ -126,6 +148,36 @@ const responses = {
     ],
     values: [['otlp-input', 1.2]],
   },
+  sourceRequests: {
+    columns: [
+      { name: 'requests', type: 'double' },
+      { name: 'covered_from', type: 'date' },
+      { name: 'id', type: 'keyword' },
+      { name: 'status_code', type: 'integer' },
+      { name: 'outcome', type: 'keyword' },
+    ],
+    values: [
+      [90, '2026-10-19T11:45:00.000Z', 'otlp-input', 200, 'success'],
+      [6, '2026-10-19T11:46:00.000Z', 'otlp-input', 401, 'failure'],
+      [3, '2026-10-19T11:47:00.000Z', 'otlp-input', 429, 'failure'],
+      [1, '2026-10-19T11:48:00.000Z', 'otlp-input', 400, 'failure'],
+    ],
+  },
+  sourceRequestSeries: {
+    columns: [
+      { name: 'total_requests', type: 'double' },
+      { name: 'failed_requests', type: 'double' },
+      { name: 'authentication_requests', type: 'double' },
+      { name: 'authorization_requests', type: 'double' },
+      { name: 'throttled_requests', type: 'double' },
+      { name: 'id', type: 'keyword' },
+      { name: 'bucket', type: 'date' },
+    ],
+    values: [
+      [50, null, null, null, null, 'otlp-input', '2026-10-19T11:45:00.000Z'],
+      [50, 10, 6, null, 3, 'otlp-input', '2026-10-19T11:50:00.000Z'],
+    ],
+  },
 };
 
 type QueryName = keyof typeof responses;
@@ -140,6 +192,10 @@ const isDestinationSumsQuery = (query: string) =>
   query.includes('BUCKET(') && query.includes('scope.attributes.streams.destination.id');
 
 const queryName = (query: string): QueryName => {
+  if (query.includes('metrics.streams.source.requests')) {
+    // The series query is the only source query that buckets by time.
+    return query.includes('BUCKET(') ? 'sourceRequestSeries' : 'sourceRequests';
+  }
   if (query.includes('metrics.streams.source.items')) return 'sourceRate';
   if (!query.includes('scope.attributes.streams.destination.id')) return 'processor';
   // The delivery series query is the only one with the total, and it buckets like the sums query.
@@ -336,26 +392,31 @@ describe('UnitStatsClient.getStats', () => {
 
       expect(response.components.destinations).toEqual({});
       expect(response.components.processors).toEqual({});
-      expect(response.components.sources).toEqual({
-        'otlp-input': {
-          events: { accepted: { rate: { value: 1.2, unit: '{item}', time_unit: 's' } } },
-        },
+      expect(response.components.sources['otlp-input'].events).toEqual({
+        accepted: { rate: { value: 1.2, unit: '{item}', time_unit: 's' } },
       });
-      statsQueries(esql).forEach((query) =>
-        expect(query).toContain('metrics.streams.source.items')
+      expect(response.components.sources['otlp-input'].requests?.rate).toEqual(
+        sourceRequestRate(100 / 900)
       );
+      statsQueries(esql).forEach((query) => expect(query).toContain('attributes.source.id'));
+      statsQueries(esql).forEach((query) => expect(query).not.toContain('BUCKET('));
       expect(streamsUnitStatsResponseSchema.parse(response)).toEqual(response);
     });
 
     it('answers a source with no row as no data', async () => {
-      const noRows = () => ({ ...responses.sourceRate, values: [] });
-
-      const response = await run(makeEsql({ sourceRate: noRows }), {
-        components: [{ kind: 'source', id: 'otlp-input' }],
+      const noRows = (name: 'sourceRate' | 'sourceRequests') => () => ({
+        ...responses[name],
+        values: [],
       });
+
+      const response = await run(
+        makeEsql({ sourceRate: noRows('sourceRate'), sourceRequests: noRows('sourceRequests') }),
+        { components: [{ kind: 'source', id: 'otlp-input' }] }
+      );
 
       expect(response.components.sources['otlp-input']).toEqual({
         events: { accepted: { rate: { value: null, unit: '{item}', time_unit: 's' } } },
+        requests: NO_SOURCE_REQUESTS,
       });
     });
 
@@ -405,10 +466,10 @@ describe('UnitStatsClient.getStats', () => {
 
       const unpinnedQueries = statsQueries(unpinned);
       const pinnedQueries = statsQueries(pinned);
-      const isSourceQuery = (query: string) => query.includes('metrics.streams.source.items');
+      const isSourceQuery = (query: string) => query.includes('attributes.source.id');
       // Rates, sums, the auth failure rates and the collections of the destinations that have
-      // failures, then processors and sources.
-      expect(unpinnedQueries).toHaveLength(6);
+      // failures, then processors, then the accepted rate and the requests of the sources.
+      expect(unpinnedQueries).toHaveLength(7);
       unpinnedQueries.forEach((query) => {
         expect(query).toContain('resource.attributes.unit.id == "default"');
         expect(query).toContain(`@timestamp >= "${timeRange.start}"`);
@@ -1109,6 +1170,90 @@ describe('UnitStatsClient.getStats', () => {
       expect(response.components.processors['uppercase-message'].error).toBeUndefined();
     });
 
+    it('adds the requests series only to a source that asks for it, and queries only that one', async () => {
+      const esql = makeEsql();
+
+      const response = await run(
+        esql,
+        {
+          components: [
+            { kind: 'source', id: 'otlp-input', include: { requests_series: true } },
+            { kind: 'source', id: 'otlp-second' },
+          ],
+        },
+        twoSources
+      );
+
+      expect(response.components.sources['otlp-input'].requests?.series).toEqual({
+        bucket_ms: 30_000,
+        unit: '{request}',
+        points: [
+          {
+            start: '2026-10-19T11:45:00.000Z',
+            total: 50,
+            failed: 0,
+            authentication: 0,
+            authorization: 0,
+            throttled: 0,
+          },
+          {
+            start: '2026-10-19T11:50:00.000Z',
+            total: 50,
+            failed: 10,
+            authentication: 6,
+            authorization: 0,
+            throttled: 3,
+          },
+        ],
+      });
+      expect(response.components.sources['otlp-second'].requests?.series).toBeUndefined();
+      const seriesQueries = statsQueries(esql).filter((query) => query.includes('BUCKET('));
+      expect(seriesQueries).toHaveLength(1);
+      expect(seriesQueries[0]).toContain('attributes.source.id IN ("otlp-input")');
+    });
+
+    it('keeps the accepted rate when the requests query fails, with the error beside it', async () => {
+      const response = await run(makeEsql({ sourceRequests: failWith(responseError(500)) }), {
+        components: [{ kind: 'source', id: 'otlp-input' }],
+      });
+      const result = response.components.sources['otlp-input'];
+
+      expect(result.error?.code).toBe('error');
+      expect(result.events.accepted.rate.value).toBe(1.2);
+      expect(result.requests).toEqual(NO_SOURCE_REQUESTS);
+    });
+
+    it('keeps the rates when the series query fails, and puts the error only on the source that asked', async () => {
+      const response = await run(
+        makeEsql({ sourceRequestSeries: failWith(responseError(500)) }),
+        {
+          components: [
+            { kind: 'source', id: 'otlp-input', include: { requests_series: true } },
+            { kind: 'source', id: 'otlp-second' },
+          ],
+        },
+        twoSources
+      );
+      const asked = response.components.sources['otlp-input'];
+
+      expect(asked.error?.code).toBe('error');
+      expect(asked.requests?.rate).toEqual(sourceRequestRate(100 / 900));
+      expect(asked.requests?.series).toBeUndefined();
+      expect(response.components.sources['otlp-second'].error).toBeUndefined();
+    });
+
+    it('fails the request when both rate queries of the only kind that ran fail', async () => {
+      await expect(
+        run(
+          makeEsql({
+            sourceRate: failWith(responseError(429)),
+            sourceRequests: failWith(responseError(403)),
+          }),
+          { components: [{ kind: 'source', id: 'otlp-input' }] }
+        )
+      ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
+    });
+
     it('logs a query that fails or times out at warn, and an expected cluster state at debug', async () => {
       const logsFor = async (error: Error) => {
         const logger = loggingSystemMock.createLogger();
@@ -1142,6 +1287,7 @@ describe('UnitStatsClient.getStats', () => {
             destinationSums: failWith(responseError(429)),
             processor: failWith(responseError(429)),
             sourceRate: failWith(responseError(429)),
+            sourceRequests: failWith(responseError(429)),
           })
         )
       ).rejects.toMatchObject({ code: 'unavailable', statusCode: 503 });
@@ -1167,6 +1313,7 @@ describe('UnitStatsClient.getStats', () => {
             destinationRate: failWith(responseError(429)),
             processor: failWith(responseError(403)),
             sourceRate: failWith(responseError(429)),
+            sourceRequests: failWith(responseError(429)),
           })
         )
       ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
@@ -1176,6 +1323,7 @@ describe('UnitStatsClient.getStats', () => {
             destinationRate: failWith(responseError(429)),
             processor: failWith(new errors.TimeoutError('timeout', {} as never)),
             sourceRate: failWith(responseError(429)),
+            sourceRequests: failWith(responseError(429)),
           })
         )
       ).rejects.toMatchObject({ code: 'timeout', statusCode: 503 });
@@ -1188,9 +1336,15 @@ describe('UnitStatsClient.getStats', () => {
         })
       ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
       await expect(
-        run(makeEsql({ sourceRate: failWith(responseError(403)) }), {
-          components: [{ kind: 'source', id: 'otlp-input' }],
-        })
+        run(
+          makeEsql({
+            sourceRate: failWith(responseError(403)),
+            sourceRequests: failWith(responseError(403)),
+          }),
+          {
+            components: [{ kind: 'source', id: 'otlp-input' }],
+          }
+        )
       ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
     });
 
@@ -1201,6 +1355,7 @@ describe('UnitStatsClient.getStats', () => {
             destinationRate: failWith(responseError(500)),
             processor: failWith(responseError(500)),
             sourceRate: failWith(responseError(500)),
+            sourceRequests: failWith(responseError(500)),
           })
         )
       ).rejects.toMatchObject({ code: 'error', statusCode: 500 });
@@ -1293,5 +1448,140 @@ describe('UnitStatsClient.getDestinationCollections', () => {
     await expect(
       getCollections(collectionsEsql(failWith(responseError(403))))
     ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
+  });
+});
+
+describe('UnitStatsClient.getUnitLiveness', () => {
+  /** The row of the heartbeat query for a heartbeat this long before now, or none when null. */
+  const heartbeatAgo = (ms: number | null): EsqlResponse => ({
+    columns: [{ name: 'last_seen', type: 'date' }],
+    values: [[ms === null ? null : new Date(now.getTime() - ms).toISOString()]],
+  });
+
+  const heartbeatEsql = (respond: () => EsqlResponse = () => heartbeatAgo(30_000)) =>
+    jest.fn(async ({ query }: { query: string }) => (isProbe(query) ? responses.probe : respond()));
+
+  const oldFirstPublishedAt = new Date(
+    now.getTime() - UNIT_HEARTBEAT_LOOKBACK_MS * 2
+  ).toISOString();
+
+  const getLiveness = (
+    esql: jest.Mock,
+    logger = loggingSystemMock.createLogger(),
+    { firstPublishedAt = oldFirstPublishedAt } = {}
+  ) =>
+    new UnitStatsClient({
+      esClient: {
+        esql: { query: esql },
+        security: { hasPrivileges },
+      } as unknown as ElasticsearchClient,
+      logger,
+    }).getUnitLiveness({ unitId: 'default', firstPublishedAt, now });
+
+  beforeEach(() => {
+    hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
+  });
+
+  it('is up, with the time it was last seen, for a recent heartbeat', async () => {
+    await expect(getLiveness(heartbeatEsql())).resolves.toEqual({
+      state: 'up',
+      last_seen: new Date(now.getTime() - 30_000).toISOString(),
+    });
+  });
+
+  it('is down for a heartbeat older than the down threshold', async () => {
+    const esql = heartbeatEsql(() => heartbeatAgo(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1));
+
+    await expect(getLiveness(esql)).resolves.toMatchObject({ state: 'down' });
+  });
+
+  it('is no heartbeat when the unit has none in the lookback', async () => {
+    await expect(getLiveness(heartbeatEsql(() => heartbeatAgo(null)))).resolves.toEqual({
+      state: 'no_heartbeat',
+      last_seen: null,
+    });
+  });
+
+  it('asks for the heartbeat of the unit up to the time it is read', async () => {
+    const esql = heartbeatEsql();
+    await getLiveness(esql);
+
+    const [query] = statsQueries(esql);
+    expect(statsQueries(esql)).toHaveLength(1);
+    expect(query).toContain('resource.attributes.unit.id == "default"');
+    expect(query).toContain('metrics.streams.unit.uptime IS NOT NULL');
+    expect(query).toContain(`@timestamp < "${now.toISOString()}"`);
+  });
+
+  it('is no heartbeat, keeping the heartbeat time, for a stale unit first published within the come-up period', async () => {
+    const stale = UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1;
+    const firstPublishedAt = new Date(now.getTime() - 1_000).toISOString();
+
+    await expect(
+      getLiveness(
+        heartbeatEsql(() => heartbeatAgo(stale)),
+        undefined,
+        { firstPublishedAt }
+      )
+    ).resolves.toEqual({
+      state: 'no_heartbeat',
+      last_seen: new Date(now.getTime() - stale).toISOString(),
+    });
+  });
+
+  it('is down, with no last seen, for a unit with no heartbeat that was first published after the come-up period', async () => {
+    const firstPublishedAt = new Date(
+      now.getTime() - (NEW_UNIT_COME_UP_PERIOD_MS + 1_000)
+    ).toISOString();
+
+    await expect(
+      getLiveness(
+        heartbeatEsql(() => heartbeatAgo(null)),
+        undefined,
+        { firstPublishedAt }
+      )
+    ).resolves.toEqual({ state: 'down', last_seen: null });
+  });
+
+  it('is no heartbeat, with no heartbeat query, while the stats stream does not exist', async () => {
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+
+    await expect(getLiveness(esql)).resolves.toEqual({ state: 'no_heartbeat', last_seen: null });
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('is down, with no heartbeat query, while the stats stream does not exist for a unit that never came up', async () => {
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+    const firstPublishedAt = new Date(
+      now.getTime() - (NEW_UNIT_COME_UP_PERIOD_MS + 1_000)
+    ).toISOString();
+
+    await expect(getLiveness(esql, undefined, { firstPublishedAt })).resolves.toEqual({
+      state: 'down',
+      last_seen: null,
+    });
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws forbidden when the stream does not exist and the user cannot read it', async () => {
+    hasPrivileges.mockResolvedValue({ has_all_requested: false });
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+
+    await expect(getLiveness(esql)).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
+  });
+
+  it('throws the mapped error, and logs it once at warn, when the heartbeat query fails', async () => {
+    const logger = loggingSystemMock.createLogger();
+
+    await expect(
+      getLiveness(heartbeatEsql(failWith(responseError(500))), logger)
+    ).rejects.toMatchObject({ code: 'error', statusCode: 500 });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 });

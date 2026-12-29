@@ -15,7 +15,7 @@ describe('buildDatasetRequestBody', () => {
       data_source: 'source-1',
       resource: 'bucket/*',
       description: 'a description',
-      settings: { format: 'csv', delimiter: '   ', error_mode: undefined },
+      settings: { format: 'csv', delimiter: '', error_mode: undefined },
     };
 
     expect(buildDatasetRequestBody(dataSet)).toEqual({
@@ -24,6 +24,20 @@ describe('buildDatasetRequestBody', () => {
       description: 'a description',
       settings: { format: 'csv' },
     });
+  });
+
+  it.each([
+    ['tab', '\t'],
+    ['space', ' '],
+  ])('keeps a %s delimiter', (_label, delimiter) => {
+    const dataSet: DataSetWithName = {
+      name: 'logs',
+      data_source: 'source-1',
+      resource: 'bucket/*',
+      settings: { format: 'csv', delimiter },
+    };
+
+    expect(buildDatasetRequestBody(dataSet).settings).toEqual({ format: 'csv', delimiter });
   });
 
   it('keeps an empty description but omits an absent one', () => {

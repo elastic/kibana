@@ -30,4 +30,30 @@ export class InMemorySignalStore implements DetectionSignalStore {
   public async readHistory(): Promise<Map<string, DetectionSignalReading[]>> {
     return new Map();
   }
+
+  public async readNewest({
+    spaceId,
+    limit,
+  }: {
+    spaceId: string;
+    limit: number;
+  }): Promise<DetectionSignal[]> {
+    const seenSeries = new Set<string>();
+    return this.written
+      .filter((signal) => signal.space_id === spaceId)
+      .sort(
+        (a, b) =>
+          (b.scheduled_timestamp ?? '').localeCompare(a.scheduled_timestamp ?? '') ||
+          b.data.bucket_start - a.data.bucket_start ||
+          a.group_hash.localeCompare(b.group_hash)
+      )
+      .filter(({ group_hash: groupHash }) => {
+        if (seenSeries.has(groupHash)) {
+          return false;
+        }
+        seenSeries.add(groupHash);
+        return true;
+      })
+      .slice(0, limit);
+  }
 }

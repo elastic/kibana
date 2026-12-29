@@ -12,7 +12,7 @@ The CrowdStrike Falcon connector connects {{kib}} to the CrowdStrike Falcon API.
 
 It also manages custom indicators of compromise (IOCs), custom indicator of attack (IOA) rules, and quarantined files, searches IOA exclusions and Spotlight vulnerabilities, checks file and URL reputation with Falcon Intelligence, detonates files and URLs in Falcon Sandbox, and runs Falcon Next-Gen SIEM searches.
 
-You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Workflows only)_ aren't available to agents. Use them in workflows, or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Workflows only)_ aren't available to agents. Use them in workflows, or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-crowdstrike2-ui]
 

@@ -24,6 +24,7 @@ import {
 } from '../../../../common/lib/api';
 
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
+import { noKibanaPrivileges } from '../../../../common/lib/authentication/users';
 
 export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
@@ -278,11 +279,14 @@ export default ({ getService }: FtrProviderContext): void => {
       const supertestWithoutAuth = getService('supertestWithoutAuth');
 
       it('should not getting similar cases without permissions', async () => {
+        const theCase = await createCase(supertest, getPostCaseRequest());
+
         await similarCases({
           supertest: supertestWithoutAuth,
           body: { perPage: 10, page: 1 },
-          caseId: 'mock-case-id',
+          caseId: theCase.id,
           expectedHttpCode: 403,
+          auth: { user: noKibanaPrivileges, space: null },
         });
       });
     });

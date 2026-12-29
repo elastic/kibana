@@ -11,6 +11,7 @@ import { renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useSpaceId } from '../../../../../common/hooks/use_space_id';
 import { useResolvedLatestEntitiesIndexName } from '../../../../../common/hooks/use_resolved_latest_entities_index_name';
+import { useInstalledSecurityJobsIds } from '../../../../../common/components/ml/hooks/use_installed_security_jobs';
 import { getReadyContext, useGridContext } from './use_entity_grid_context';
 import type { GridContext } from './use_entity_grid_context';
 
@@ -20,7 +21,7 @@ jest.mock('../../../../../common/lib/kibana', () => ({
 jest.mock('../../../../../common/hooks/use_space_id');
 jest.mock('../../../../../common/hooks/use_resolved_latest_entities_index_name');
 jest.mock('../../../../../common/components/ml/hooks/use_installed_security_jobs', () => ({
-  useInstalledSecurityJobsIds: () => ({ jobIds: [], loading: false }),
+  useInstalledSecurityJobsIds: jest.fn(() => ({ jobIds: [], loading: false })),
 }));
 
 const mockResolver = (result: Record<string, unknown>) =>
@@ -31,8 +32,8 @@ const mockResolver = (result: Record<string, unknown>) =>
     ...result,
   } as unknown as ReturnType<typeof useResolvedLatestEntitiesIndexName>);
 
-const renderContext = () =>
-  renderHook(() => useGridContext(), {
+const renderContext = (options?: Parameters<typeof useGridContext>[0]) =>
+  renderHook(() => useGridContext(options), {
     wrapper: ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     ),
@@ -70,6 +71,16 @@ describe('useGridContext', () => {
       isEntitiesIndexLoading: true,
     });
     expect(useResolvedLatestEntitiesIndexName).toHaveBeenCalledWith(undefined);
+  });
+
+  it('asks for the anomaly jobs by default, and not when the view has no anomaly columns', () => {
+    mockResolver({ data: { indexName: 'entities-index' } });
+
+    renderContext();
+    expect(useInstalledSecurityJobsIds).toHaveBeenLastCalledWith({ enabled: true });
+
+    renderContext({ includeAnomalyJobs: false });
+    expect(useInstalledSecurityJobsIds).toHaveBeenLastCalledWith({ enabled: false });
   });
 
   it('reports the error of the index resolver', () => {

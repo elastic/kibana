@@ -11,6 +11,7 @@ import type { ScoutPage } from '..';
 import type { ScoutLogger } from '../../common';
 import type { ScoutTestConfig } from '../../types';
 import { AppMenu } from './app_menu';
+import { CasesComponent } from './cases';
 import { Chrome } from './chrome';
 import { CollapsibleNav } from './collapsible_nav';
 import { Controls } from './controls';
@@ -22,6 +23,7 @@ import { DiscoverApp } from './discover';
 import { FilterBar } from './filter_bar';
 import { InspectorPage } from './inspector';
 import { MapsPage } from './maps_page';
+import { PanelActions } from './panel_actions';
 import { QueryBar } from './query_bar';
 import { Toasts } from './toasts';
 import { createLazyPageObject } from './utils';
@@ -39,6 +41,7 @@ import type { KibanaUrl } from '../../common/services/kibana_url';
 
 export {
   AppMenu,
+  CasesComponent,
   ContentListWrapper,
   Controls,
   DiscoverApp,
@@ -51,7 +54,9 @@ export {
   UnifiedTabs,
   ListingTable,
   EmbeddableAlertsTablePage,
+  PanelActions,
 };
+export type { CasesComponentOptions } from './cases';
 
 export interface PageObjectsFixtures {
   page: ScoutPage;
@@ -61,6 +66,7 @@ export interface PageObjectsFixtures {
 }
 
 export interface PageObjects {
+  cases: CasesComponent;
   controls: Controls;
   datePicker: DatePicker;
   dataGrid: DataGrid;
@@ -94,6 +100,7 @@ export interface PageObjects {
  */
 export function createCorePageObjects(fixtures: PageObjectsFixtures): PageObjects {
   return {
+    cases: createLazyPageObject(CasesComponent, fixtures.page),
     controls: createLazyPageObject(Controls, fixtures.page),
     datePicker: createLazyPageObject(DatePicker, fixtures.page),
     dataGrid: createLazyPageObject(DataGrid, fixtures.page),

@@ -16,6 +16,7 @@ import type { ManagementSettingsTabs } from '@kbn/elastic-assistant/impl/assista
 import { AssistantSpaceIdProvider } from '@kbn/elastic-assistant/impl/assistant/use_space_aware_context';
 import { useKibana } from '../../common/lib/kibana';
 import { useSpaceId } from '../../common/hooks/use_space_id';
+import { useAddIntegrationsMenuItem } from '../../common/components/app_header/use_add_integrations_menu_item';
 
 export const ManagementSettings = React.memo(() => {
   const {
@@ -30,6 +31,11 @@ export const ManagementSettings = React.memo(() => {
     serverless,
   } = useKibana().services;
   const spaceId = useSpaceId();
+  const addIntegrationsMenuItem = useAddIntegrationsMenuItem();
+  const menu = useMemo(
+    () => (addIntegrationsMenuItem ? { items: [addIntegrationsMenuItem] } : undefined),
+    [addIntegrationsMenuItem]
+  );
 
   docTitle.change(SECURITY_AI_SETTINGS);
 
@@ -102,6 +108,7 @@ export const ManagementSettings = React.memo(() => {
         dataViews={dataViews}
         onTabChange={handleTabChange}
         currentTab={currentTab}
+        menu={menu}
       />
     </AssistantSpaceIdProvider>
   ) : null;

@@ -160,6 +160,68 @@ export const Badges: Story = {
   },
 };
 
+const MenuActionsExample = () => {
+  const [isEnabled, setIsEnabled] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const runAsync = (outcome: 'succeeds' | 'fails') => {
+    setIsLoading(true);
+    setTimeout(() => {
+      action(`async-${outcome}`)();
+      if (outcome === 'succeeds') {
+        setIsEnabled((prev) => !prev);
+      }
+      setIsLoading(false);
+    }, 2000);
+  };
+
+  return (
+    <HeaderWithBadges
+      title="Detection rule"
+      badges={[
+        {
+          label: isEnabled ? 'Enabled' : 'Disabled',
+          color: isEnabled ? 'primary' : 'hollow',
+          isLoading,
+          items: [
+            { name: 'Sync action (closes now)', icon: 'bolt', onClick: action('sync-clicked') },
+            {
+              name: isEnabled ? 'Disable (succeeds in 2s)' : 'Enable (succeeds in 2s)',
+              icon: isEnabled ? 'pause' : 'play',
+              onClick: () => runAsync('succeeds'),
+            },
+            {
+              name: 'Async action (fails in 2s)',
+              icon: 'error',
+              onClick: () => runAsync('fails'),
+            },
+            {
+              name: 'Sub-menu (stays open)',
+              icon: 'list',
+              items: [{ name: 'Nested sync action', onClick: action('nested-clicked') }],
+            },
+            { name: 'Disabled action', icon: 'lock', disabled: true, onClick: action('never') },
+          ],
+        },
+      ]}
+    />
+  );
+};
+
+export const MenuActions: Story = {
+  name: 'Menu actions',
+  render: () => <MenuActionsExample />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Leaf items close the menu immediately on click. Setting `isLoading` on the badge ' +
+          'shows a spinner on the badge and disables interaction while the action runs.',
+      },
+    },
+  },
+};
+
 export const ThreeBadges: Story = {
   name: 'Three badges',
   args: {

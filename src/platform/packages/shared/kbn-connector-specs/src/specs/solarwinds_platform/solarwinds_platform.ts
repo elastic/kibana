@@ -99,7 +99,7 @@ export const SolarWindsPlatform: ConnectorSpec = {
                 'connectorSpecs.solarwindsPlatform.auth.verificationMode.helpText',
                 {
                   defaultMessage:
-                    'How to verify the SWIS TLS certificate. SolarWinds uses a self-signed certificate by default: paste its CA certificate above, or use "none" to turn off verification.',
+                    'How to verify the SWIS TLS certificate. SolarWinds uses a self-signed certificate by default: upload its CA certificate above, or use "none" to turn off verification.',
                 }
               ),
             },

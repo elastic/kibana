@@ -20,13 +20,11 @@ import {
   type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { i18n } from '@kbn/i18n';
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import { getConnectorsUrl, hasTransformationalCommand } from '@kbn/esql-utils';
+import { hasTransformationalCommand } from '@kbn/esql-utils';
 import { useDragDropContext } from '@kbn/dom-drag-drop';
 import { type DataView, type DataViewField } from '@kbn/data-views-plugin/public';
 import { SHOW_FIELD_STATISTICS, SORT_DEFAULT_ORDER_SETTING } from '@kbn/discover-utils';
-import { ErrorCallout } from '@kbn/discover-utils/components';
 import type { UseColumnsProps } from '@kbn/unified-data-table';
 import { SOURCE_COLUMN, useColumns } from '@kbn/unified-data-table';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
@@ -47,6 +45,7 @@ import { LoadingSpinner } from '../loading_spinner/loading_spinner';
 import { DiscoverSidebarResponsive } from '../sidebar';
 import type { DiscoverTopNavProps } from '../top_nav/discover_topnav';
 import { DiscoverTopNav } from '../top_nav/discover_topnav';
+import { DiscoverChangeHistoryProvider } from '../../../../change_history/discover_change_history_provider';
 import { getResultState } from '../../utils/get_result_state';
 import { DiscoverUninitialized } from '../uninitialized/uninitialized';
 import type { DataMainMsg } from '../../state_management/discover_data_state_container';
@@ -57,8 +56,6 @@ import { SavedSearchURLConflictCallout } from '../../../../components/saved_sear
 import { addLog } from '../../../../utils/add_log';
 import { DiscoverResizableLayout } from './discover_resizable_layout';
 import { PanelsToggle } from '../../../../components/panels_toggle';
-import { EsqlErrorHelp } from '../../../../components/common/esql_error_help';
-import { useHasEnterpriseLicense } from '../../../../components/common/use_has_enterprise_license';
 import { useIsEsqlMode } from '../../hooks/use_is_esql_mode';
 import { useRegisterDiscoverEsqlFeedback } from '../../hooks/use_register_discover_esql_feedback';
 import {
@@ -73,6 +70,7 @@ import {
   useInternalStateSelector,
 } from '../../state_management/redux';
 import { DiscoverHistogramLayout } from './discover_histogram_layout';
+import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import { DiscoverDocumentFlyout } from '../document_flyout';
 import type { DiscoverLayoutRestorableState } from './discover_layout_restorable_state';
 import { useScopedServices } from '../../../../components/scoped_services_provider';
@@ -84,14 +82,17 @@ const SidebarMemoized = React.memo(DiscoverSidebarResponsive);
 const TopNavMemoized = React.memo((props: DiscoverTopNavProps) => (
   // QueryClientProvider is used to allow querying the authorized rules api hook
   <QueryClientProvider client={queryClient}>
-    <DiscoverTopNav {...props} />
+    {/* The History app menu item (in the top nav) opens the change history modal through
+        useChangeHistoryModal, which needs this provider as an ancestor. The provider also renders
+        the modal itself. */}
+    <DiscoverChangeHistoryProvider>
+      <DiscoverTopNav {...props} />
+    </DiscoverChangeHistoryProvider>
   </QueryClientProvider>
 ));
 
 export function DiscoverLayout() {
   const {
-    core,
-    docLinks,
     trackUiMetric,
     capabilities,
     dataViews,
@@ -103,13 +104,11 @@ export function DiscoverLayout() {
     observabilityAIAssistant,
     dataVisualizer: dataVisualizerService,
     fieldsMetadata,
-    licensing,
   } = useDiscoverServices();
   const customizationContext = useDiscoverCustomizationContext();
   const { scopedEBTManager } = useScopedServices();
   const dispatch = useInternalStateDispatch();
   const updateAppState = useCurrentTabAction(internalStateActions.updateAppState);
-  const updateESQLQuery = useCurrentTabAction(internalStateActions.updateESQLQuery);
   const styles = useMemoCss(componentStyles);
   const { euiTheme } = useEuiTheme();
   const globalQueryState = data.query.getState();
@@ -322,9 +321,9 @@ export function DiscoverLayout() {
 
   const esqlModeErrors = useMemo(() => {
     if (isEsqlMode) {
-      return dataState.error;
+      return dataState.error ?? documentState.error;
     }
-  }, [dataState.error, isEsqlMode]);
+  }, [dataState.error, documentState.error, isEsqlMode]);
 
   const [{ dragging }] = useDragDropContext();
   const draggingFieldName = dragging?.id;
@@ -453,29 +452,8 @@ export function DiscoverLayout() {
     return `${TABS_BAR_HEIGHT + 1}px`;
   }, [customizationContext.displayMode, euiTheme.size.xxl, isProjectChromeStyle]);
 
-  const hasEnterpriseLicense = useHasEnterpriseLicense(licensing);
-  const connectorsUrl = getConnectorsUrl(core.application);
-  const errorAiHelp =
-    dataState.error && isEsqlMode && isOfAggregateQueryType(query) && hasEnterpriseLicense ? (
-      <EsqlErrorHelp
-        http={core.http}
-        query={query.esql}
-        errorMessage={dataState.error.message}
-        connectorsUrl={connectorsUrl}
-        onApplyQuery={(esql) => dispatch(updateESQLQuery({ queryOrUpdater: esql }))}
-      />
-    ) : undefined;
   const errorCallout = dataState.error ? (
-    <ErrorCallout
-      title={i18n.translate('discover.noResults.searchExamples.noResultsErrorTitle', {
-        defaultMessage: 'Unable to retrieve search results',
-      })}
-      error={dataState.error}
-      isEsqlMode={isEsqlMode}
-      showErrorDialog={({ title, error }) => core.notifications.showErrorDialog({ title, error })}
-      esqlReferenceHref={docLinks.links.query.queryESQL}
-      aiHelp={errorAiHelp}
-    />
+    <DiscoverSearchErrorCallout error={dataState.error} />
   ) : undefined;
 
   return (
@@ -543,11 +521,7 @@ export function DiscoverLayout() {
                       <PanelsToggle omitChartButton omitTableButton dataTestSubjSuffix="InPage" />
                     </div>
                     {dataState.error ? (
-                      errorAiHelp ? (
-                        <div css={styles.errorContainer}>{errorCallout}</div>
-                      ) : (
-                        errorCallout
-                      )
+                      errorCallout
                     ) : (
                       <DiscoverNoResults
                         isTimeBased={isTimeBased}
@@ -614,11 +588,6 @@ const componentStyles = {
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
-  }),
-  errorContainer: css({
-    overflowY: 'auto',
-    flex: '1 1 auto',
-    minHeight: 0,
   }),
   dscPageContent: css({
     position: 'relative',

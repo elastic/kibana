@@ -15,3 +15,10 @@ import { createToken } from '@kbn/core-di';
 export const DetectionRulesClient = createToken<RulesClientApi>(
   'nightshiftDetection.DetectionRulesClient'
 );
+
+/**
+ * The runs per minute the engine's rules may add up to in one space, from the plugin config. A
+ * count of runs rather than of rules, since a rule that runs every 30 seconds costs as much as six
+ * that run every 3 minutes.
+ */
+export const MaxRunsPerMinute = createToken<number>('nightshiftDetection.MaxRunsPerMinute');

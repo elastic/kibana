@@ -58,12 +58,12 @@ export class AnalyticsFTRHelpers implements Plugin {
         validate: {
           query: schema.object({
             takeNumberOfEvents: schema.number({ min: 1 }),
-            eventTypes: schema.arrayOf(schema.string()),
+            eventTypes: schema.arrayOf(schema.boundedString({ maxLength: 256 }), { maxSize: 100 }),
             withTimeoutMs: schema.maybe(schema.number()),
-            fromTimestamp: schema.maybe(schema.string()),
+            fromTimestamp: schema.maybe(schema.boundedString({ maxLength: 64 })),
             filters: schema.maybe(
               schema.recordOf(
-                schema.string(),
+                schema.boundedString({ maxLength: 256 }),
                 schema.recordOf(
                   schema.oneOf([
                     schema.literal('eq'),
@@ -97,12 +97,12 @@ export class AnalyticsFTRHelpers implements Plugin {
         },
         validate: {
           query: schema.object({
-            eventTypes: schema.arrayOf(schema.string()),
+            eventTypes: schema.arrayOf(schema.boundedString({ maxLength: 256 }), { maxSize: 100 }),
             withTimeoutMs: schema.number(),
-            fromTimestamp: schema.maybe(schema.string()),
+            fromTimestamp: schema.maybe(schema.boundedString({ maxLength: 64 })),
             filters: schema.maybe(
               schema.recordOf(
-                schema.string(),
+                schema.boundedString({ maxLength: 256 }),
                 schema.recordOf(
                   schema.oneOf([
                     schema.literal('eq'),

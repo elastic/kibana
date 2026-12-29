@@ -87,23 +87,27 @@ const namesIn = (response: { statusCode: number; body: { secrets: Array<{ name: 
   return response.body.secrets.map(({ name }) => name);
 };
 
-/** The user profile id of the user signed in with this cookie. */
-const profileIdOf = async ({
+/** The user profile id, the username and the full name of the user signed in with this cookie. */
+const currentUserOf = async ({
   apiClient,
   cookieHeader,
 }: {
   apiClient: ApiClientFixture;
   cookieHeader: Record<string, string>;
-}): Promise<string> => {
+}): Promise<{ profileId: string; username: string; fullName: string }> => {
   const me = await apiClient.get('internal/security/me', {
     headers: { ...INTERNAL_HEADERS, ...cookieHeader },
     responseType: 'json',
   });
   expect(me).toHaveStatusCode(200);
-  const { profile_uid: profileId } = me.body;
+  const { profile_uid: profileId, username, full_name: fullName } = me.body;
   expect(typeof profileId).toBe('string');
-  return profileId;
+  return { profileId, username, fullName };
 };
+
+/** The keys of an object that are not among the allowed ones. */
+const keysOutside = (object: object, allowed: readonly string[]) =>
+  Object.keys(object).filter((key) => !allowed.includes(key));
 
 /** The names of the secrets a list response shows, none when the list was refused. */
 const visibleNamesIn = (response: {
@@ -195,6 +199,10 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
       expect(
         await secretsRoutes(apiClient, admin).create({ name: existing, value: VALUE })
       ).toHaveStatusCode(201);
+      const { profileId: adminId } = await currentUserOf({
+        apiClient,
+        cookieHeader: admin.cookieHeader,
+      });
       // A worker has one custom role, so each test signs in with its own right before using it.
       const { cookieHeader } = await samlAuth.asInteractiveUser(workflowsRole(privileges));
       const secrets = secretsRoutes(apiClient, { cookieHeader });
@@ -203,6 +211,12 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
       expect(listed).toHaveStatusCode(statuses.list);
       // A role that may list must also see the secret seeded above.
       expect(visibleNamesIn(listed).includes(existing)).toBe(statuses.list === 200);
+      // Only a role that may manage secrets sees who changed them, among them the admin who seeded one.
+      const authorIds =
+        listed.statusCode === 200 ? listed.body.authors.map(({ uid }: { uid: string }) => uid) : [];
+      expect(authorIds).toStrictEqual(
+        statuses.create === 201 ? expect.arrayContaining([adminId]) : []
+      );
       expect(
         await secrets.create({ name: unique(`user_${index}_new`), value: VALUE })
       ).toHaveStatusCode(statuses.create);
@@ -288,8 +302,10 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
       // A worker has one custom role, so the second user has a built-in one.
       const creator = await samlAuth.asInteractiveUser(workflowsRole(['all']));
       const updater = await samlAuth.asInteractiveUser('admin');
-      const creatorId = await profileIdOf({ apiClient, cookieHeader: creator.cookieHeader });
-      const updaterId = await profileIdOf({ apiClient, cookieHeader: updater.cookieHeader });
+      const creatorUser = await currentUserOf({ apiClient, cookieHeader: creator.cookieHeader });
+      const updaterUser = await currentUserOf({ apiClient, cookieHeader: updater.cookieHeader });
+      const { profileId: creatorId } = creatorUser;
+      const { profileId: updaterId } = updaterUser;
       expect(creatorId).not.toBe(updaterId);
       const secrets = secretsRoutes(apiClient, creator);
       const name = unique('lifecycle_secret');
@@ -323,6 +339,17 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
           createdBy: creatorId,
           updatedBy: updaterId,
         });
+      }
+      // The creator cannot look up profiles, so the list resolves the authors on the server, with
+      // only what the table shows of them (the name and the avatar) and no contact details. Scout
+      // users may not set an avatar, so resolve_secret_authors.test.ts covers the avatar instead.
+      expect(typeof creatorUser.fullName).toBe('string');
+      for (const { profileId, username, fullName } of [creatorUser, updaterUser]) {
+        const author = listed.body.authors.find(({ uid }: { uid: string }) => uid === profileId);
+        expect(author).toMatchObject({ user: { username, full_name: fullName }, data: {} });
+        expect(keysOutside(author, ['uid', 'user', 'data'])).toStrictEqual([]);
+        expect(keysOutside(author.user, ['username', 'full_name'])).toStrictEqual([]);
+        expect(keysOutside(author.data, ['avatar'])).toStrictEqual([]);
       }
       // No response has a value field, nor contains a value anywhere else in its body.
       for (const secret of [created.body, updated.body, listedSecret]) {

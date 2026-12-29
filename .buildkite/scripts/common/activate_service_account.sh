@@ -163,6 +163,9 @@ resolve_service_account() {
     "kibana-performance")
       echo "kibana-ci-access-perf-stats@$GCLOUD_EMAIL_POSTFIX"
       ;;
+    "kibana-ci-scout-metadata")
+      echo "kibana-ci-access-scout-meta@$GCLOUD_EMAIL_POSTFIX"
+      ;;
     "ci-artifacts.kibana.dev")
       case "${BUILDKITE_PIPELINE_SLUG:-}" in
         "kibana-pull-request" | "kibana-storybooks-from-pr")

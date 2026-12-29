@@ -124,7 +124,7 @@ describe('Export rules request schema', () => {
       const result = ExportRulesRequestQuery.safeParse(payload);
       expectParseError(result);
       expect(stringifyZodError(result.error)).toEqual(
-        'Invalid option: expected one of "true"|"false", Invalid input: expected boolean, received string'
+        'exclude_export_details: Invalid option: expected one of "true"|"false", exclude_export_details: Invalid input: expected boolean, received string'
       );
     });
   });

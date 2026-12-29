@@ -78,6 +78,11 @@ import {
 import { useServiceMapFilterState } from './use_service_map_filter_state';
 import { focusServiceMapFindInput } from './service_map_find_in_page';
 import { ServiceMapHighlightProvider } from '../../shared/service_map/service_map_search_context';
+import {
+  ServiceMapHoverProvider,
+  useClearHoverOfGoneNode,
+  useServiceMapHoverStore,
+} from '../../shared/service_map/service_map_hover_context';
 import { ServiceMapInteractivityProvider } from '../../shared/service_map/service_map_interactivity_context';
 import { ServiceMapAlertsNavigateProvider } from '../../shared/service_map/service_map_alerts_navigate_context';
 import { useServiceMapAlertsNavigateFactory } from './use_service_map_alerts_tab_href';
@@ -245,7 +250,8 @@ function GraphInner({
   const [selectedEdgeForFlyout, setSelectedEdgeForFlyout] = useState<ServiceMapEdgeType | null>(
     null
   );
-  const edgeFlyoutConnection = useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
+  const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
+    useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
   const serviceMapId = useGeneratedHtmlId({ prefix: 'serviceMap' });
   const mapRegionRef = useRef<HTMLDivElement | null>(null);
 
@@ -563,6 +569,23 @@ function GraphInner({
     },
     [selectedEdgeForFlyout, setEdges, applyEdgeHighlighting]
   );
+
+  // The calls between the services of an open group are faint until the pointer is on one of them.
+  const { setHoveredNodeId } = useServiceMapHoverStore();
+  const handleNodeMouseEnter: NodeMouseHandler<ServiceMapNode> = useCallback(
+    (_, node) => setHoveredNodeId(node.id),
+    [setHoveredNodeId]
+  );
+  const handleNodeMouseLeave = useCallback(() => setHoveredNodeId(null), [setHoveredNodeId]);
+
+  useClearHoverOfGoneNode(nodes);
+
+  // A map that stops being interactive loses its mouse leave handler, so the hover would stay.
+  useEffect(() => {
+    if (!isInteractive) {
+      setHoveredNodeId(null);
+    }
+  }, [isInteractive, setHoveredNodeId]);
 
   const handlePaneClick = useCallback(() => {
     // Pane clicks don't close the service flyout or the edge flyout: both survive map interaction.
@@ -937,6 +960,8 @@ function GraphInner({
                 onNodesChange,
                 onEdgesChange,
                 onNodeClick: handleNodeClick,
+                onNodeMouseEnter: handleNodeMouseEnter,
+                onNodeMouseLeave: handleNodeMouseLeave,
                 onEdgeClick: handleEdgeClick,
                 onPaneClick: handlePaneClick,
                 onMoveStart: handleDragStart,
@@ -1173,6 +1198,7 @@ function GraphInner({
                 key={selectedEdgeForFlyout?.id}
                 deps={requestFlyoutDeps}
                 connection={edgeFlyoutConnection}
+                reverseConnection={edgeFlyoutReverseConnection}
                 environment={environment}
                 rangeFrom={rangeFrom ?? start}
                 rangeTo={rangeTo ?? end}
@@ -1189,9 +1215,11 @@ function GraphInner({
 export function ServiceMapGraph(props: GraphProps) {
   return (
     <ReactFlowProvider>
-      <ServiceMapGroupActionsProvider closeGroup={props.onCloseGroup}>
-        <GraphInner {...props} />
-      </ServiceMapGroupActionsProvider>
+      <ServiceMapHoverProvider>
+        <ServiceMapGroupActionsProvider closeGroup={props.onCloseGroup}>
+          <GraphInner {...props} />
+        </ServiceMapGroupActionsProvider>
+      </ServiceMapHoverProvider>
     </ReactFlowProvider>
   );
 }

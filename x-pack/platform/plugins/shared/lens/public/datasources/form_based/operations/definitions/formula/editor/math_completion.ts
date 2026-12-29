@@ -377,7 +377,7 @@ function computeAbsSuggestion(dateRange: DateRange, prefix: string, value: strin
   return moment(refDate).subtract(parseTimeShift(value), 'ms').toISOString();
 }
 
-export async function getNamedArgumentSuggestions({
+async function getNamedArgumentSuggestions({
   ast,
   kql,
   dataViews,

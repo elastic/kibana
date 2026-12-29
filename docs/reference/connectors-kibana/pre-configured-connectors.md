@@ -100,7 +100,7 @@ Documents are indexed using a preconfigured schema that captures the [action var
 
 ::::{important}
 * To write documents to the preconfigured index, you must have `all` or `write` privileges to the `kibana-alert-history-*` indices.
-* The `kibana-alert-history-*` indices are not configured to use ILM so they must be maintained manually. If the index size grows large, consider using the [delete by query](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-delete-by-query) API to clean up older documents in the index.
+* The `kibana-alert-history-*` indices are not configured to use ILM so they must be maintained manually. If the index size grows large, consider using the [delete by query](https://www.elastic.co/docs/api/elasticsearch/operation/operation-delete-by-query) API to clean up older documents in the index.
 
 ::::
 

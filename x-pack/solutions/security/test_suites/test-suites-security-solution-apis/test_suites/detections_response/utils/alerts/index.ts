@@ -15,5 +15,5 @@ export * from './get_alert_status_empty_response';
 export * from './set_alert_tags';
 export * from './get_preview_alerts';
 export * from './get_alert_status';
-export * from './alert_assignees';
+export * from './set_alert_assignees';
 export * from './migrations';

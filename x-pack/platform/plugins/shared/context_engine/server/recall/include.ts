@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import { MAX_AI_INDEX_ID_LENGTH, RECALL_AI_INDEX_PREFIX } from '../../common/constants';
+import { RECALL_AI_INDEX_PREFIX, type RecallSessionStore } from '@kbn/context-engine-common';
+import { MAX_AI_INDEX_ID_LENGTH } from '../../common/constants';
 import { AI_INDEX_ID_PATTERN } from '../../common/validation';
+
+const RECALL_SESSION_STORES: readonly RecallSessionStore[] = ['session_events', 'session_memory'];
+
+export type NonEmptyRecallSessionStores = readonly [RecallSessionStore, ...RecallSessionStore[]];
 
 export type RecallAiIndexSelector =
   | { readonly kind: 'none' }
@@ -99,5 +104,14 @@ export const validateRecallIncludeEntry = (entry: string): string | undefined =>
   return parsed.ok ? undefined : parsed.error;
 };
 
+/** Extracts the short-term memory stores named in `entries`, deduplicated in canonical order. */
+export const extractRecallSessionStores = (entries: readonly string[]): RecallSessionStore[] =>
+  RECALL_SESSION_STORES.filter((store) => entries.includes(store));
+
+/** Narrows a session-store list to a non-empty tuple. */
+export const hasRecallSessionStores = (
+  stores: readonly RecallSessionStore[]
+): stores is NonEmptyRecallSessionStores => stores.length > 0;
+
 export const needsMemoryEnabled = (entries: readonly string[]): boolean =>
-  entries.some((entry) => entry === 'session_events' || entry === 'session_memory');
+  extractRecallSessionStores(entries).length > 0;

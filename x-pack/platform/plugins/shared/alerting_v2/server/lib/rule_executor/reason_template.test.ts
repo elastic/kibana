@@ -14,6 +14,7 @@ import {
   createReasonRenderer,
   type ReasonRenderer,
   type ReasonTemplateRule,
+  validateReasonTemplate,
 } from './reason_template';
 
 jest.mock('@kbn/workflows/server', () => ({
@@ -218,6 +219,29 @@ describe('createReasonRenderer', () => {
       expect(renderer.render({})).toBeUndefined();
       expect(onError).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('validateReasonTemplate', () => {
+  it.each([
+    ['a plain text', 'CPU is high'],
+    ['a template with variables', 'CPU on {{ data.host.name }} was {{ data.cpu | round }}%'],
+    ['a variable the query does not return', 'CPU on {{ data.missing }}'],
+    ['an allowed tag', '{% if data.cpu > 90 %}critical{% else %}ok{% endif %}'],
+  ])('accepts %s', (_name, template) => {
+    expect(validateReasonTemplate(template)).toEqual({ valid: true });
+  });
+
+  it.each([
+    ['an unclosed output', 'CPU {{ data.a ', /output.*not closed/i],
+    ['an unknown tag', '{% bogus %}', /tag "bogus" not found/i],
+    ['an unknown filter', '{{ data.a | nope }}', /undefined filter: nope, line:1, col:1/],
+    ['a tag the executor engine does not allow', "{% include 'x' %}", /tag "include" not found/i],
+  ])('rejects %s, reporting the engine message and position', (_name, template, message) => {
+    const result = validateReasonTemplate(template);
+
+    expect(result).toEqual({ valid: false, message: expect.stringMatching(message) });
+    expect(result).toEqual({ valid: false, message: expect.stringMatching(/line:?\s?\d+/i) });
   });
 });
 

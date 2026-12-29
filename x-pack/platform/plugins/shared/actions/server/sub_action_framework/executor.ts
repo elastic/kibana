@@ -38,6 +38,7 @@ export const buildExecutor = <
     secrets,
     services,
     request,
+    source,
     connectorUsageCollector,
     connectorVersion,
   }) => {
@@ -52,6 +53,7 @@ export const buildExecutor = <
       logger,
       services,
       request,
+      source,
       connectorVersion,
     });
 

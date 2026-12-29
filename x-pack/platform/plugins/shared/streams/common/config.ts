@@ -33,6 +33,18 @@ export const configSchema = schema.object({
     },
     { defaultValue: { ssl: {} } }
   ),
+  /**
+   * Outbound client for streams-pipeline-preview (`POST /v1/units/<unit-id>/preview/sample` and
+   * `POST /v1/units/<unit-id>/preview/simulate`). It presents the client certificate of
+   * `distributor.ssl`, so it has no `ssl` of its own. When `url` is unset, the preview routes
+   * answer 503.
+   */
+  preview: schema.object(
+    {
+      url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
+    },
+    { defaultValue: {} }
+  ),
   /** Mount directory of the project-controller `streams-encryption-key` Secret. */
   encryptionKey: schema.object(
     {

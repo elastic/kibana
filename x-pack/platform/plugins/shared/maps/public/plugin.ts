@@ -36,10 +36,6 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { CloudSetup } from '@kbn/cloud-plugin/public';
 import type { LensPublicSetup } from '@kbn/lens-plugin/public';
 import type { ScreenshotModePluginSetup } from '@kbn/screenshot-mode-plugin/public';
-import type {
-  ContentManagementPublicSetup,
-  ContentManagementPublicStart,
-} from '@kbn/content-management-plugin/public';
 import type { ServerlessPluginStart } from '@kbn/serverless/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 
@@ -67,7 +63,6 @@ import { MapInspectorView } from './inspector/map_adapter/map_inspector_view';
 import { VectorTileInspectorView } from './inspector/vector_tile_adapter/vector_tile_inspector_view';
 
 import { PassiveMapLazy, setupLensChoroplethChart } from './lens';
-import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 import { setupMapEmbeddable } from './react_embeddable/setup_map_embeddable';
 import { MapRendererLazy } from './react_embeddable/map_renderer/map_renderer_lazy';
 import { registerUiActions } from './trigger_actions/register_ui_actions';
@@ -87,7 +82,6 @@ export interface MapsPluginSetupDependencies {
   licensing: LicensingPluginSetup;
   usageCollection?: UsageCollectionSetup;
   screenshotMode?: ScreenshotModePluginSetup;
-  contentManagement: ContentManagementPublicSetup;
 }
 
 export interface MapsPluginStartDependencies {
@@ -108,7 +102,6 @@ export interface MapsPluginStartDependencies {
   savedObjectsTagging?: SavedObjectTaggingPluginStart;
   spaces?: SpacesPluginStart;
   mapsEms: MapsEmsPluginPublicStart;
-  contentManagement: ContentManagementPublicStart;
   screenshotMode?: ScreenshotModePluginSetup;
   usageCollection?: UsageCollectionSetup;
   serverless?: ServerlessPluginStart;
@@ -200,14 +193,6 @@ export class MapsPlugin implements Plugin<
       },
     });
 
-    plugins.contentManagement.registry.register({
-      id: CONTENT_ID,
-      version: {
-        latest: LATEST_VERSION,
-      },
-      name: APP_NAME,
-    });
-
     setupMapEmbeddable(plugins.embeddable);
 
     setupLensChoroplethChart(core, plugins.expressions, plugins.lens);
@@ -262,6 +247,13 @@ export class MapsPlugin implements Plugin<
     return {
       createLayerDescriptors,
       suggestEMSTermJoinConfig,
+      getMap: async (id: string) => {
+        const { mapsLibraryClient } = await import('./library');
+        const {
+          data: { tags, ...attributes },
+        } = await mapsLibraryClient.get(id);
+        return attributes;
+      },
       Map: MapRendererLazy,
       PassiveMap: PassiveMapLazy,
     };

@@ -3,7 +3,7 @@
   "compilerOptions": {
     "outDir": "target/types"
   },
-  "include": ["common/**/*", "public/**/*", "server/**/*"],
+  "include": ["common/**/*", "integration_tests/**/*", "public/**/*", "server/**/*"],
   "exclude": ["target/**/*"],
   "kbn_references": [
     "@kbn/securitysolution-alerts-page-url",
@@ -48,6 +48,7 @@
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-server",
     "@kbn/agent-builder-plugin",
+    "@kbn/agent-builder-platform-plugin",
     "@kbn/agent-builder-genai-utils",
     "@kbn/core-spaces-common",
     "@kbn/logging-mocks",
@@ -87,9 +88,9 @@
     "@kbn/core-elasticsearch-server",
     "@kbn/core-elasticsearch-server-mocks",
     "@kbn/core-test-helpers-kbn-server",
-    "@kbn/kibana-utils-plugin",
     "@kbn/discover-plugin",
     "@kbn/workflows-execution-engine",
-    "@kbn/user-profile-components"
+    "@kbn/user-profile-components",
+    "@kbn/kibana-utils-browser"
   ]
 }

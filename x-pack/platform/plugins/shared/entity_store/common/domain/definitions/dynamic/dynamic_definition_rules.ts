@@ -34,6 +34,9 @@ export const METRIC_CONSISTENCY_RULE = 'metric consistency across sources';
 export const DISPLAY_LABEL_RULE = 'display labels are identity fields or attributes';
 /** Name of the rule that a suggested filter is an attribute of a source or an identity field. */
 export const SUGGESTED_FILTER_RULE = 'suggested filters are attributes or identity fields';
+/** Name of the rule that a default column is an attribute, a metric, an identity field or `last_seen`. */
+export const DEFAULT_COLUMN_RULE =
+  'default columns are attributes, metrics, identity fields or last_seen';
 /** Name of the rule restricting `identityField` to what the inventory can group by. */
 export const SERVABLE_IDENTITY_RULE = 'servable identity';
 
@@ -244,8 +247,8 @@ const checkMetricNamesAndFields = (
  * ES|QL `BY` keys, no attribute or metric may read an identity field, metric names stay off
  * attributes and reserved columns, the same metric name keeps the same agg and unit
  * across sources, every display label is for an attribute or an identity field, and every
- * suggested filter is an attribute or an identity field. A definition without `dynamic` is never
- * checked.
+ * column a list names (suggested filters, default columns) is one the output carries. A
+ * definition without `dynamic` is never checked.
  */
 export const assertDynamicDefinitionRules = (
   definition: DefinitionWithDynamic,
@@ -300,17 +303,35 @@ export const assertDynamicDefinitionRules = (
       );
     }
   });
-  (dynamic.suggestedFilters ?? []).forEach((name, index) => {
-    if (name === ENTITY_ID_FIELD) {
-      addIssue(
-        ['dynamic', 'suggestedFilters', index],
-        `${SUGGESTED_FILTER_RULE}: "${name}" is the entity id column and cannot be a suggested filter`
-      );
-    } else if (!attributeNames.has(name) && !identityFields.has(name)) {
-      addIssue(
-        ['dynamic', 'suggestedFilters', index],
-        `${SUGGESTED_FILTER_RULE}: "${name}" is neither an attribute of a source nor an identity field`
-      );
-    }
-  });
+
+  const metricNames = new Set(
+    dynamic.sources.flatMap(({ metrics = [] }) => metrics.map(({ name }) => name))
+  );
+  // A default column may also be a metric or the generated last-seen column; a filter may not.
+  const checkColumnList = (
+    key: 'suggestedFilters' | 'defaultColumns',
+    rule: string,
+    noun: string,
+    allowsMetricsAndLastSeen: boolean
+  ): void => {
+    (dynamic[key] ?? []).forEach((name, index) => {
+      const path = ['dynamic', key, index];
+      if (name === ENTITY_ID_FIELD) {
+        addIssue(path, `${rule}: "${name}" is the entity id column and cannot be a ${noun}`);
+      } else if (
+        !attributeNames.has(name) &&
+        !identityFields.has(name) &&
+        !(allowsMetricsAndLastSeen && (metricNames.has(name) || name === RESERVED_LAST_SEEN_FIELD))
+      ) {
+        addIssue(
+          path,
+          `${rule}: "${name}" is neither an attribute of a source nor an identity field${
+            allowsMetricsAndLastSeen ? `, a metric nor "${RESERVED_LAST_SEEN_FIELD}"` : ''
+          }`
+        );
+      }
+    });
+  };
+  checkColumnList('suggestedFilters', SUGGESTED_FILTER_RULE, 'suggested filter', false);
+  checkColumnList('defaultColumns', DEFAULT_COLUMN_RULE, 'default column', true);
 };

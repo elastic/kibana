@@ -10,7 +10,9 @@
       "end": "",
       "step": "",
       "limit": "",
-      "timeout": ""
+      "timeout": [
+        "2m"
+      ]
     },
     "methods": [
       "GET",

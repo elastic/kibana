@@ -339,6 +339,9 @@
         "name": "iam.googleapis.com"
       },
       "source": {
+        "geo": {
+          "country_iso_code": "US"
+        },
         "ip": "10.0.0.1"
       },
       "tags": [
@@ -1078,6 +1081,9 @@
         "name": "iam.googleapis.com"
       },
       "source": {
+        "geo": {
+          "country_iso_code": "US"
+        },
         "ip": "10.0.0.1"
       },
       "tags": [

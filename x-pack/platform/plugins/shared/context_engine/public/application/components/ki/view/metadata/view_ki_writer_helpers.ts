@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
-import type { KiJsonValue } from '../../../../../../common/http_api/knowledge_indicators';
 import { formatKiJsonValueAsString } from './view_ki_document_helpers';
 import type { KiGetUrlForApp } from './view_ki_uri_helpers';
 

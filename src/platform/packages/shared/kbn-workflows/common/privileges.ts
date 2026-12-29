@@ -23,7 +23,7 @@ export enum WorkflowsManagementApiActions {
   readExecution = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:readExecution`,
   readManagedExecution = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:managed:readExecution`,
   cancelExecution = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:cancelExecution`,
-  managePages = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:pages:manage`,
+  manageForms = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:forms:manage`,
   manageSecrets = `${WORKFLOWS_MANAGEMENT_FEATURE_ID}:secrets:manage`,
 }
 
@@ -66,11 +66,11 @@ export const WorkflowsManagementOperationPrivileges = {
     WorkflowsManagementApiActions.readManagedExecution,
   ],
   cancelExecution: [WorkflowsManagementApiActions.cancelExecution],
-  // Anyone who can run the workflow can copy its page link and see the page status.
-  readPage: [WorkflowsManagementApiActions.execute],
-  // Changing a page needs `execute` too, so a page manager never gets a link to a workflow that
+  // Anyone who can run the workflow can copy its form link and see the form status.
+  readForm: [WorkflowsManagementApiActions.execute],
+  // Changing a form needs `execute` too, so a form manager never gets a link to a workflow that
   // they cannot run. It does not edit the workflow, so it needs no `update`.
-  managePage: [WorkflowsManagementApiActions.execute, WorkflowsManagementApiActions.managePages],
+  manageForm: [WorkflowsManagementApiActions.execute, WorkflowsManagementApiActions.manageForms],
   manageSecrets: [WorkflowsManagementApiActions.manageSecrets],
 } as const satisfies Record<string, readonly WorkflowsManagementApiActions[]>;
 
@@ -87,5 +87,6 @@ export enum WorkflowsManagementUiActions {
   readExecution = 'readWorkflowExecution',
   readManagedExecution = 'readManagedWorkflowExecution',
   cancelExecution = 'cancelWorkflowExecution',
-  managePages = 'manageWorkflowPages',
+  manageForms = 'manageWorkflowForms',
+  manageSecrets = 'manageWorkflowSecrets',
 }

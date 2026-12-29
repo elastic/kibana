@@ -30,10 +30,10 @@ pnpm start
 **Run Synthtrace**
 
 ```
-node scripts/synthtrace simple_trace.ts --local
+node scripts/synthtrace simple_trace
 ```
 
-The `--local` flag is a shortcut to specifying `--target` and `--kibana`. It autodiscovers the current kibana basepath and installs the appropiate APM package.
+When you don't pass `--target` and `--kibana`, the CLI autodiscovers the local Elasticsearch and Kibana URLs and credentials, and installs the APM package so that the mappings and rollups exist. Scenario names are passed without the `.ts` extension.
 
 **Connect Kibana to ES**
 Update `config/kibana.dev.yml` with:
@@ -52,10 +52,10 @@ Use the [oblt-cli](https://github.com/elastic/observability-test-environments/bl
 
 **Run Synthtrace**
 
-If you want to bootstrap some data on a cloud instance you can also use the following
+If you want to bootstrap some data on a cloud instance you can also use the following, passing the Elasticsearch and Kibana URLs with credentials (or `--apiKey`):
 
 ```
-node scripts/synthtrace simple_trace.ts --cloudId "myname:<base64string>" --maxDocs 100000
+node scripts/synthtrace simple_trace --target=https://<user>:<password>@<deployment>.es.<region>.gcp.elastic-cloud.com --kibana=https://<user>:<password>@<deployment>.kb.<region>.gcp.elastic-cloud.com
 ```
 
 ## 3. Local ES Cluster
@@ -103,10 +103,11 @@ Example:
 
 # Testing managed RUM policy recovery
 
-Start the Agentless API with its v2 RUM endpoints, the `RUMConfig` CRD, and mTLS. Point Kibana at that API using the Fleet Agentless settings and enable the APM preview locally:
+Start the Agentless API with its `/api/extensions/v1/rum-config` RUM endpoints (including `/_validate`), the `RUMConfig` CRD, and mTLS. Point Kibana at that API using the Fleet Agentless settings and enable the `apm.managedRumEnabled` feature flag locally:
 
 ```yaml
-xpack.apm.managedRumEnabled: true
+feature_flags.overrides:
+  apm.managedRumEnabled: true
 xpack.fleet.agentless.api.url: https://localhost:8443
 xpack.fleet.agentless.api.tls.certificate: /path/to/kibana-client.crt
 xpack.fleet.agentless.api.tls.key: /path/to/kibana-client.key
@@ -119,7 +120,7 @@ For ECH deployments pinned to a different Agentless host, set `xpack.fleet.agent
 
 Use the default space and a user with APM settings write access in all spaces. Send requests through Kibana’s internal HTTP client, which sets the required headers.
 
-1. Send `PUT /internal/apm/rum` with `{"enabled":true,"allowed_origins":["https://example.org"]}`. Confirm the response contains `"published":true`.
+1. Send `PUT /internal/apm/rum` with `{"enabled":true,"allowed_origins":["https://example.org"]}`. Confirm the response contains `"published":true`. Kibana asks Agentless API to validate the policy before saving it, so an invalid origin such as `"https://example.org/path"` returns 400 and nothing is saved.
 2. Send `POST /internal/apm/rum/client_tokens`. Copy the token from the response. Kibana stores only the digest and token metadata. A response with `"published":false` means the change was saved and Task Manager will retry publication.
-3. Delete the target's Kubernetes `RUMConfig` in the local test cluster. Within the next Task Manager interval (one minute), check that Agentless API again returns the same active token ID from `GET /api/v2/rum/client_tokens`.
+3. Delete the target's Kubernetes `RUMConfig` in the local test cluster. Within the next Task Manager interval (one minute), check that Agentless API again returns the same active token ID from `GET /api/extensions/v1/rum-config/client-tokens`.
 4. Send `DELETE /internal/apm/rum/client_tokens/{id}` to revoke the token and verify it stays absent after another publish. Send `DELETE /internal/apm/rum` to publish a deletion revision.

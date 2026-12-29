@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { typesFixture as types } from '../../__fixtures__/types';
 import { EMPTY_SELECTION, isSelectionEmpty, normalizeSelection } from './selection';
 
@@ -54,6 +55,45 @@ describe('normalizeSelection', () => {
         },
       }).attributes
     ).toEqual({ 'k8s.namespace.name': ['checkout'], 'k8s.pod.phase': ['running'] });
+  });
+
+  describe('with more values than a filter can hold', () => {
+    const valuesOf = (count: number) => Array.from({ length: count }, (_, index) => `v${index}`);
+    const normalize = (values: string[]) =>
+      normalizeSelection({
+        types,
+        selection: {
+          category: 'kubernetes',
+          type: 'k8s.deployment',
+          attributes: { 'k8s.cluster.name': values },
+        },
+      }).attributes['k8s.cluster.name'];
+
+    it('keeps a selection that has exactly as many values as it can hold', () => {
+      expect(normalize(valuesOf(MAX_FILTER_VALUES))).toEqual(valuesOf(MAX_FILTER_VALUES));
+    });
+
+    it('keeps the first values and drops the rest', () => {
+      expect(normalize(valuesOf(MAX_FILTER_VALUES + 20))).toEqual(valuesOf(MAX_FILTER_VALUES));
+    });
+
+    it('leaves the other attributes as they are', () => {
+      expect(
+        normalizeSelection({
+          types,
+          selection: {
+            category: 'kubernetes',
+            attributes: {
+              'k8s.pod.phase': valuesOf(MAX_FILTER_VALUES + 20),
+              'k8s.namespace.name': ['checkout'],
+            },
+          },
+        }).attributes
+      ).toEqual({
+        'k8s.pod.phase': valuesOf(MAX_FILTER_VALUES),
+        'k8s.namespace.name': ['checkout'],
+      });
+    });
   });
 
   it('drops a category that does not exist', () => {

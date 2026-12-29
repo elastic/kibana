@@ -14,7 +14,7 @@ import type {
   WebVitals,
 } from '../../../common/types/applications';
 import type { PercentilesAggregation } from './aggregations';
-import { getPercentile, p75Of } from './aggregations';
+import { getPercentile, p75Of, sumOf } from './aggregations';
 
 // Elasticsearch parses the bound as the field's type, so a float 0.1 is still up to 0.1.
 const upTo = (field: string, threshold: number) => ({
@@ -66,6 +66,40 @@ export const toScoreVital = (aggregation: VitalAggregation): ScoreVital => ({
   p75: getPercentile(aggregation.p75),
   sampleCount: aggregation.doc_count,
   ratings: toRatings(aggregation),
+});
+
+/**
+ * One vital's samples in the session summaries and how many are good or need improvement (the rest
+ * are poor), which add up across sessions; `aggs` adds more of the same summaries.
+ */
+export const summedVitalAggs = (vital: CoreWebVital, aggs: Record<string, object> = {}) => ({
+  filter: { match_all: {} },
+  aggs: {
+    samples: sumOf(`web_vital_samples.${vital}.count`),
+    good: sumOf(`web_vital_samples.${vital}.good`),
+    needsImprovement: sumOf(`web_vital_samples.${vital}.needs_improvement`),
+    ...aggs,
+  },
+});
+
+/** The sums of `summedVitalAggs`. */
+export interface SummedVitalBucket {
+  samples: { value: number };
+  good: { value: number };
+  needsImprovement: { value: number };
+}
+
+const NO_P75: PercentilesAggregation = { values: [] };
+
+/** The summed vital as `toWebVitals` reads it: the samples, and those up to each rating threshold. */
+export const toSummedVitalAggregation = (
+  { samples, good, needsImprovement }: SummedVitalBucket,
+  p75: PercentilesAggregation = NO_P75
+): VitalAggregation => ({
+  doc_count: samples.value,
+  p75,
+  upToGood: { doc_count: good.value },
+  upToNeedsImprovement: { doc_count: good.value + needsImprovement.value },
 });
 
 /** The vital aggregations of a bucket, one per Core Web Vital. */

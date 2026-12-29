@@ -3,6 +3,7 @@
 ## Setup
 - Use the Node version pinned in `.nvmrc` (matches `engines.node` in `package.json`).
 - Run `node scripts/kbn bootstrap` for initial setup, after switching branches, or when encountering dependency errors
+- In a River session, the serverless stack images are pre-pulled and the session has no registry login: start the stack with `pnpm es serverless --projectType <type>` and Kibana with `pnpm serverless-<type>` as usual (the stateful `elasticsearch` and `kibana` services use the same ports, so stop them first). With UIAM, mock IdP logins need a numeric username.
 
 ## Overview
 - Kibana is organized into modules, each defined by a `kibana.jsonc`: core, packages, and plugin packages. Aside from tooling and testing, most code lives in these modules.
@@ -88,7 +89,7 @@ Follow existing patterns in the target area first; below are common defaults.
 - Style with Emotion (`@emotion/react`) and EUI design tokens; reserve inline styles for runtime-computed values.
 
 ### Schema validation
-- When adding `schema.string()` / `schema.arrayOf()` (`@kbn/config-schema`) or `z.string()` / `z.array()` (`zod`) for HTTP request input, always bound them (`maxLength` / `maxSize` / `.max()`) to prevent unbounded-input DoS.
+- When adding `schema.string()` / `schema.arrayOf()` / `schema.recordOf()` / `schema.mapOf()` (`@kbn/config-schema`) or `z.string()` / `z.array()` (`zod`) for HTTP request input, always bound them (`maxLength` / `maxSize` / `.max()`) to prevent unbounded-input DoS.
 - For semantic string fields, prefer the built-in helpers from `@kbn/config-schema` / `@kbn/zod` (`savedObjectId`, `savedObjectType`, `savedObjectVersion`, `spaceId`, `displayName`, `description`, `searchFilter`, `aggregation`, `querySortField`, `urlString`, `pemCertificate`, `version`) over ad-hoc limits; override with `{ maxLength }` only to keep an existing stricter contract. When no semantic helper fits the field, use `boundedString({ maxLength })`. On existing routes with unknown real-world lengths, use `.warn({ label })` (static label only) to report instead of reject. If a field truly can't be bounded, use `unboundedString({ reason })` instead of a CodeQL suppression. See `docs/extend/key-concepts/security/bounded-string-schemas.md`.
 
 ## Internationalization (i18n)
@@ -105,3 +106,4 @@ Follow existing patterns in the target area first; below are common defaults.
 - Update docs and tests when behavior or usage changes.
 - Never remove, skip, or comment out tests to make them pass; fix the underlying code.
 - Only comment exported functions with one concise sentence and non-trivial code paths.
+- Use the `gh` CLI when interacting with GitHub. Only make a change there (PRs, issues, comments, reviews, labels, merging) that the user asked for or approved; if no one can approve, skip it and report it.

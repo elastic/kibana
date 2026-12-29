@@ -42,7 +42,7 @@ export interface ReferenceLineBase {
  * * what groups are current defined in data layers
  * * what existing reference line are currently defined in reference layers
  */
-export function getGroupsToShow<T extends ReferenceLineBase & { config?: YConfig[] }>(
+function getGroupsToShow<T extends ReferenceLineBase & { config?: YConfig[] }>(
   referenceLayers: T[],
   state: XYVisualizationState | undefined,
   datasourceLayers: DatasourceLayers,
@@ -62,7 +62,7 @@ export function getGroupsToShow<T extends ReferenceLineBase & { config?: YConfig
 /**
  * Returns the reference layers groups to show based on what groups are current defined in data layers.
  */
-export function getGroupsRelatedToData<T extends ReferenceLineBase>(
+function getGroupsRelatedToData<T extends ReferenceLineBase>(
   referenceLayers: T[],
   state: XYVisualizationState | undefined,
   datasourceLayers: DatasourceLayers,

@@ -371,11 +371,15 @@ describe('runReinforcementExample', () => {
         tree_id: seededId,
         prior_mermaid: negativeRound.input.prior_tree.markdown,
         submitted_mermaid: negativeRound.input.prior_tree.markdown,
+        written: false,
+        reinforced: false,
       },
       {
         tree_id: 'symptom:checkout-high-latency',
         prior_mermaid: 'checkout tree',
         submitted_mermaid: editedCheckout,
+        written: true,
+        reinforced: false,
       },
     ]);
     expect(docs.get(OTHER_HEAD_ID)).toEqual(otherTree);
@@ -563,6 +567,7 @@ describe('runReinforcementExample', () => {
 
 describe('treesAfterRun', () => {
   const RUN = 'investigation-conversation';
+  const START = Date.parse('2026-12-01T00:00:00.000Z');
   const OTHER = 'earlier-conversation';
   const treeDoc = (content: string, treeVersion: number, conversationId?: string): Source => ({
     content,
@@ -589,7 +594,7 @@ describe('treesAfterRun', () => {
       .mockRejectedValueOnce(Object.assign(new Error('unavailable'), { statusCode: 503 }));
 
     await expect(
-      treesAfterRun(esClient, [naming('symptom:gateway'), naming('symptom:proxy')], RUN)
+      treesAfterRun(esClient, [naming('symptom:gateway'), naming('symptom:proxy')], RUN, START)
     ).rejects.toThrow('unavailable');
   });
 
@@ -600,9 +605,15 @@ describe('treesAfterRun', () => {
       .mockRejectedValueOnce(Object.assign(new Error('not found'), { statusCode: 404 }));
 
     await expect(
-      treesAfterRun(esClient, [naming('symptom:gateway'), naming('symptom:proxy')], RUN)
+      treesAfterRun(esClient, [naming('symptom:gateway'), naming('symptom:proxy')], RUN, START)
     ).resolves.toEqual([
-      { tree_id: 'symptom:proxy', prior_mermaid: undefined, submitted_mermaid: undefined },
+      {
+        tree_id: 'symptom:proxy',
+        prior_mermaid: undefined,
+        submitted_mermaid: undefined,
+        written: false,
+        reinforced: false,
+      },
     ]);
   });
 
@@ -612,9 +623,17 @@ describe('treesAfterRun', () => {
       'default:dtree_gateway_v2': treeDoc('v2', 2, RUN),
       'default:dtree_gateway_v1': treeDoc('v1', 1, OTHER),
     });
-    await expect(treesAfterRun(esClient, [naming('symptom:gateway')], RUN)).resolves.toEqual([
-      { tree_id: 'symptom:gateway', prior_mermaid: 'v1', submitted_mermaid: 'v3' },
-    ]);
+    await expect(treesAfterRun(esClient, [naming('symptom:gateway')], RUN, START)).resolves.toEqual(
+      [
+        {
+          tree_id: 'symptom:gateway',
+          prior_mermaid: 'v1',
+          submitted_mermaid: 'v3',
+          written: true,
+          reinforced: false,
+        },
+      ]
+    );
   });
 
   it('keeps a predecessor another conversation committed just before the run as the baseline', async () => {
@@ -625,7 +644,7 @@ describe('treesAfterRun', () => {
         '@timestamp': new Date().toISOString(),
       },
     });
-    const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN);
+    const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN, START);
     expect(tree.prior_mermaid).toBe('v1');
   });
 
@@ -634,7 +653,7 @@ describe('treesAfterRun', () => {
       'default:dtree_gateway': treeDoc('v2', 2, RUN),
       'default:dtree_gateway_v1': treeDoc('v1', 1, RUN),
     });
-    const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN);
+    const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN, START);
     expect(tree.prior_mermaid).toBeUndefined();
   });
 
@@ -646,7 +665,8 @@ describe('treesAfterRun', () => {
     const trees = await treesAfterRun(
       esClient,
       [naming('symptom:gatewy'), naming('symptom:gateway')],
-      RUN
+      RUN,
+      START
     );
     expect(trees.map(({ tree_id: treeId }) => treeId)).toEqual(['symptom:gateway']);
   });
@@ -664,12 +684,69 @@ describe('treesAfterRun', () => {
     const trees = await treesAfterRun(
       esClient,
       [naming('symptom:proxy', 'symptom:slo'), naming('symptom:gateway')],
-      RUN
+      RUN,
+      START
     );
     expect(trees).toEqual([
-      { tree_id: 'symptom:proxy', prior_mermaid: 'proxy v1', submitted_mermaid: 'proxy v2' },
-      { tree_id: 'symptom:slo', prior_mermaid: 'slo v1', submitted_mermaid: 'slo v1' },
-      { tree_id: 'symptom:gateway', prior_mermaid: 'gateway v1', submitted_mermaid: 'gateway v1' },
+      {
+        tree_id: 'symptom:proxy',
+        prior_mermaid: 'proxy v1',
+        submitted_mermaid: 'proxy v2',
+        written: true,
+        reinforced: false,
+      },
+      {
+        tree_id: 'symptom:slo',
+        prior_mermaid: 'slo v1',
+        submitted_mermaid: 'slo v1',
+        written: true,
+        reinforced: false,
+      },
+      {
+        tree_id: 'symptom:gateway',
+        prior_mermaid: 'gateway v1',
+        submitted_mermaid: 'gateway v1',
+        written: false,
+        reinforced: false,
+      },
     ]);
+  });
+
+  describe('reinforced', () => {
+    const reinforcedAt = (at: string) => ({ edges: [{ last_reinforced_at: at }] });
+
+    it('is true when the run wrote the tree and reinforced an edge after it started', async () => {
+      const { esClient } = fakeEsClient([], {
+        'default:dtree_gateway': {
+          ...treeDoc('v1', 1, OTHER),
+          attributes: { version: 1, conversation_id: OTHER, counts_conversation_id: RUN },
+          counts: reinforcedAt(new Date(START + 1000).toISOString()),
+        },
+      });
+      const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN, START);
+      expect(tree.reinforced).toBe(true);
+    });
+
+    it('is false when the edge was reinforced before the run started', async () => {
+      const { esClient } = fakeEsClient([], {
+        'default:dtree_gateway': {
+          ...treeDoc('v1', 1, RUN),
+          counts: reinforcedAt(new Date(START - 1000).toISOString()),
+        },
+      });
+      const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN, START);
+      expect(tree.reinforced).toBe(false);
+    });
+
+    it('is false when another conversation wrote the tree last', async () => {
+      const { esClient } = fakeEsClient([], {
+        'default:dtree_gateway': {
+          ...treeDoc('v1', 1, OTHER),
+          counts: reinforcedAt(new Date(START + 1000).toISOString()),
+        },
+      });
+      const [tree] = await treesAfterRun(esClient, [naming('symptom:gateway')], RUN, START);
+      expect(tree.reinforced).toBe(false);
+    });
   });
 });

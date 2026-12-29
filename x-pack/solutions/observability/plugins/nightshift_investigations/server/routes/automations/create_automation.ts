@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest, serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
+import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import {
@@ -19,6 +21,7 @@ import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_ya
 import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
 import { validateSlackChannelsBound } from '../../lib/automations/validate_slack_channels_bound';
 import { validateThreadCompletion } from '../../lib/automations/validate_thread_completion';
+import { validateSlackMessageFilters } from '../../lib/automations/slack_message_filter';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
 import { assertValidWorkflowYaml, invalidWorkflowMessage } from './assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
@@ -40,6 +43,12 @@ const runtimeSchema = z.object({
   dedupeWindowSeconds: z.number().int().min(0).optional(),
   overlapPolicy: z.enum(['drop', 'cancel_in_progress', 'queue']).optional(),
 });
+
+const getCreateWorkflowFailedMessage = (message: string) =>
+  i18n.translate('xpack.nightshiftInvestigations.automations.createWorkflowFailed', {
+    defaultMessage: 'Failed to create backing workflow: {message}',
+    values: { message },
+  });
 
 export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/automations',
@@ -74,12 +83,13 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
     isUniversalAlertingAvailable,
     getSlackChannelBindingChecker,
     getInvestigatorServiceAccountService,
+    notifyAutomationListening,
     context,
     logger,
   }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
-      throw serverUnavailable('Workflows management is not available');
+      throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     }
 
     const coreContext = await context.core;
@@ -110,6 +120,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
 
     validateScheduledAutomation(attributes);
     validateThreadCompletion(attributes);
+    validateSlackMessageFilters(attributes);
     await validateSlackChannelsBound({
       automation: attributes,
       request,
@@ -138,7 +149,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       });
     } catch (err) {
       await removeAutomation();
-      throw badRequest(`Failed to create backing workflow: ${err.message}`);
+      throw badRequest(getCreateWorkflowFailedMessage(err.message));
     }
 
     try {
@@ -158,7 +169,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       workflow = await workflowsManagement.management.createWorkflow({ yaml }, spaceId, request);
     } catch (err) {
       await removeAutomation();
-      throw badRequest(`Failed to create backing workflow: ${err.message}`);
+      throw badRequest(getCreateWorkflowFailedMessage(err.message));
     }
     const workflowId = workflow.id;
 
@@ -190,8 +201,20 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
         // Best-effort cleanup; the SO will have no workflowId so the automation is inert.
       }
       await soClient.delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id);
-      throw badRequest(`Failed to link workflow to automation: ${err.message}`);
+      throw badRequest(
+        i18n.translate('xpack.nightshiftInvestigations.automations.linkWorkflowFailed', {
+          defaultMessage: 'Failed to link workflow to automation: {message}',
+          values: { message: err.message },
+        })
+      );
     }
+
+    void notifyAutomationListening({
+      request,
+      spaceId,
+      automationId: created.id,
+      after: attributes,
+    });
 
     return { id: created.id, ...attributes, workflowId };
   },

@@ -9,14 +9,16 @@ import { injectable } from 'inversify';
 import type { IKibanaResponse, KibanaRequest } from '@kbn/core/server';
 import type { HttpResponsePayload } from '@kbn/core-http-server';
 import type { RouteHandler } from '@kbn/core-di-server';
+import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
 import { EngineHttpError } from '../lib/errors/engine_http_error';
 import { getStatusCode } from '../lib/errors/get_status_code';
+import { getDetectionUnavailableMessage } from '../lib/error_messages';
 import type { DetectionAccountService } from '../lib/service_account/detection_account';
 import type { EngineRouteContext } from './engine_route_context';
 
 /**
- * Shared edge of the engine's routes: a 404 when Nightshift is not available, and failures turned
- * into responses. A failure that carries an HTTP status (engine errors, Boom errors from Core and
+ * Shared edge of the engine's routes: a 404 when Nightshift is not available, a 400 for a write in
+ * a space Nightshift does not run in, and failures turned into responses. A failure that carries an HTTP status (engine errors, Boom errors from Core and
  * other plugins, Elasticsearch errors) keeps its status and message, so a caller sees the cause.
  * Anything else is rethrown for Core to answer with a 500.
  */
@@ -34,7 +36,11 @@ export abstract class BaseEngineRoute<TBody = unknown> implements RouteHandler {
   public async handle(): Promise<IKibanaResponse> {
     try {
       if (!(await this.ctx.availability.isAvailable())) {
-        throw new EngineHttpError('Nightshift detection is not available.', 404);
+        throw new EngineHttpError(getDetectionUnavailableMessage(), 404);
+      }
+
+      if (this.isSpaceGated() && !(await this.ctx.isSupportedSpace(this.getSpaceId()))) {
+        throw new EngineHttpError(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE, 400);
       }
 
       return await this.execute();
@@ -47,6 +53,14 @@ export abstract class BaseEngineRoute<TBody = unknown> implements RouteHandler {
 
       throw error;
     }
+  }
+
+  /**
+   * Whether the route is refused outside the spaces Nightshift runs in. Writes are, reads are not,
+   * like the routes of the other Nightshift plugins. A route that only reads overrides this.
+   */
+  protected isSpaceGated(): boolean {
+    return this.request.route.method !== 'get';
   }
 
   /** The space the request is made in. */

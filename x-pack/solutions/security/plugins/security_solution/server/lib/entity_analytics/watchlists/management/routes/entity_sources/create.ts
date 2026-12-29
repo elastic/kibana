@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse, Logger, KibanaRequest } from '@kbn/core/server';
@@ -128,11 +129,7 @@ const createSourceForType = async (
     return createIntegrationSource(client, source.integrationName, namespace);
   }
 
-  if (source.type === 'store' && !source.queryRule) {
-    throw new Error('queryRule is required for store-type sources');
-  }
-
-  return client.create(source, request);
+  return client.create(uuidv4(), source, request);
 };
 
 const buildIntegrationSourceAttributes = (
@@ -162,7 +159,7 @@ const createIntegrationSource = async (
 
   return (
     sources[0] ??
-    client.create({
+    client.create(uuidv4(), {
       ...sourceAttrs,
       integrations: {
         syncMarkerIndex: getLastFullSyncMarkersIndex(namespace, integrationName),

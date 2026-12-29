@@ -29,7 +29,7 @@ import {
 } from '@kbn/rule-data-utils';
 import useObservable from 'react-use/lib/useObservable';
 import { MANAGEMENT_APP_ID } from '@kbn/deeplinks-management/constants';
-import { APP_ID as CASE_APP_ID, FEATURE_ID as CASE_GENERAL_ID } from '@kbn/cases-plugin/common';
+import { APP_ID as CASE_APP_ID } from '@kbn/cases-plugin/common';
 import type { SortOrder } from '@elastic/elasticsearch/lib/api/types';
 import { AlertsTable } from '@kbn/response-ops-alerts-table';
 import type { AlertsTableSortCombinations } from '@kbn/response-ops-alerts-table/types';
@@ -217,7 +217,6 @@ export const AlertsPanel: FC = () => {
             renderActionsCell={AlertActions}
             casesConfiguration={{
               appId: MANAGEMENT_APP_ID,
-              featureId: CASE_GENERAL_ID,
               owner: [CASE_APP_ID],
             }}
             showAlertStatusWithFlapping

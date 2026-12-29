@@ -54,6 +54,44 @@ describe('SecretsPlugin without an encryption key', () => {
     );
   });
 
+  it('fails to resolve a secret the same way, and records the attempt with its workload', async () => {
+    const plugin = new SecretsPlugin(coreMock.createPluginInitializerContext());
+    plugin.setup(coreMock.createSetup(), {
+      encryptedSavedObjects: encryptedSavedObjectsMock.createSetup({ canEncrypt: false }),
+    });
+    const coreStart = coreMock.createStart();
+    const log = jest.fn<void, Parameters<AuditLogger['log']>>();
+    jest
+      .spyOn(coreStart.security.audit, 'asScoped')
+      .mockReturnValue({ log, enabled: true, includeSavedObjectNames: true });
+    const { getResolver } = plugin.start(coreStart, {
+      encryptedSavedObjects: encryptedSavedObjectsMock.createStart(),
+    });
+    const workload = {
+      plugin_id: 'plugin',
+      type: 'workflow',
+      id: 'workflow-1',
+      execution_id: 'run-1',
+    };
+
+    const attempt = getResolver({
+      request: httpServerMock.createKibanaRequest(),
+      workload,
+    }).resolve({
+      names: ['token'],
+    });
+
+    await expect(attempt).rejects.toThrow(SecretsUnavailableError);
+    await expect(attempt).rejects.toThrow('xpack.encryptedSavedObjects.encryptionKey');
+    expect(log.mock.calls.map(([auditEvent]) => auditEvent)).toMatchObject([
+      {
+        event: { action: 'secret_resolve', outcome: 'failure' },
+        kibana: { workload },
+        error: { code: 'SecretsUnavailableError' },
+      },
+    ]);
+  });
+
   it.each(operations)(
     'fails %s, says how to fix it and records the attempt in the audit log',
     async (_, action, operation) => {

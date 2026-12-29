@@ -18,10 +18,10 @@ import type {
   TimeRangeIndexPatternColumn,
   LensConstantContextValues as ContextValues,
   FormBasedLayer,
-  GenericIndexPatternColumn,
   DateHistogramIndexPatternColumn,
   IndexPattern,
 } from '@kbn/lens-common';
+import { isColumnOfType } from '@kbn/lens-common';
 import type {
   ExpressionFunctionFormulaInterval,
   ExpressionFunctionFormulaNow,
@@ -42,7 +42,7 @@ import {
 
 // copied over from layer_helpers
 // TODO: split layer_helpers util into pure/non-pure functions to avoid issues with tests
-export function getColumnOrder(layer: FormBasedLayer): string[] {
+function getColumnOrder(layer: FormBasedLayer): string[] {
   const entries = Object.entries(layer.columns);
   entries.sort(([idA], [idB]) => {
     const indexA = layer.columnOrder.indexOf(idA);
@@ -59,14 +59,6 @@ export function getColumnOrder(layer: FormBasedLayer): string[] {
   const [aggregations, metrics] = partition(entries, ([, col]) => col.isBucketed);
 
   return aggregations.map(([id]) => id).concat(metrics.map(([id]) => id));
-}
-
-// Copied over from helpers
-export function isColumnOfType<C extends GenericIndexPatternColumn>(
-  type: C['operationType'],
-  column: GenericIndexPatternColumn
-): column is C {
-  return column.operationType === type;
 }
 
 function getTimeRangeErrorMessages(

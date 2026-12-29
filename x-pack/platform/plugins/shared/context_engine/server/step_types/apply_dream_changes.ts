@@ -18,6 +18,7 @@ import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { createVerifyEsql, keepVerifiedPatterns } from '../dreaming/access_patterns';
 import { applyOperations, type PlannedWrite } from '../dreaming/apply';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { memoryLabelsOf } from '../dreaming/labels';
 import { isVisibleInSpace } from '../dreaming/permissions';
 import { referencedIds, resolveChangeSet, vocabularyOf } from '../dreaming/resolve_change_set';
 import { findEntitiesCiting, redirectSupersededEntities } from '../dreaming/superseded_by';
@@ -50,7 +51,12 @@ export const getApplyDreamChangesStepDefinition = ({
       await assertDreamingAvailable(isDreamingAvailable, spaceId);
       await assertKiWritePrivilege(checkWritePrivilege, request, spaceId);
 
-      const { ai_index_id: aiIndexId, memories, dry_run: dryRun = false } = context.input;
+      const {
+        ai_index_id: aiIndexId,
+        memories,
+        run_id: runId,
+        dry_run: dryRun = false,
+      } = context.input;
       const parsed = dreamChangeSetSchema.safeParse(context.input.changes);
       if (!parsed.success) {
         throw new ExecutionError({
@@ -105,7 +111,7 @@ export const getApplyDreamChangesStepDefinition = ({
 
       const memoryPermissions = new Map(memories.map(({ id, permissions }) => [id, permissions]));
       const resolved = resolveChangeSet(changeSet, {
-        executionId: stepContext.execution.id,
+        executionId: runId ?? stepContext.execution.id,
         vocabulary: vocabularyOf(aiIndex.dreaming),
         memories: new Map(
           memories
@@ -150,6 +156,7 @@ export const getApplyDreamChangesStepDefinition = ({
           writer: kiWriterFromContext(stepContext),
           spaceId,
           memoryPermissions,
+          memoryLabels: memoryLabelsOf(memories),
           abortSignal: context.abortSignal,
           dryRun: planned,
           written,

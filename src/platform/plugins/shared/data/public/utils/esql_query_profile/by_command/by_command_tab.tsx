@@ -9,12 +9,23 @@
 
 import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiProgress, EuiSpacer, EuiText, useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiProgress,
+  EuiSpacer,
+  EuiText,
+  useEuiFontSize,
+  useEuiTheme,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { QueryProfileView } from '../profile/types';
 import { mapOperatorsToCommands } from './map_operators_to_commands';
 import type { CommandHeat, QueryHeat } from './map_operators_to_commands';
+import { buildQueryProfileHeat } from './query_profile_heat';
+import { setQueryProfileHeat, useQueryProfileHeat } from './query_profile_heat_store';
 import { splitQueryCommands } from './query_commands';
 import { formatShare } from '../shared/profile_format';
 import { heatLevel } from '../shared/profile_heat';
@@ -132,17 +143,67 @@ const GroupHeading = ({ subquery, isFirst }: { subquery?: number; isFirst: boole
   </>
 );
 
+/** Shows the share of each command next to the commands in the query editor, or hides it again. */
+/** The editor the shares of the commands can be shown on, and the query that is on it. */
+export interface EditorTarget {
+  id: string;
+  query: string;
+}
+
+const ShowOnQueryButton = ({ heat, editor }: { heat: QueryHeat; editor: EditorTarget }) => {
+  const shownHeat = useQueryProfileHeat(editor.id);
+  const isShown = shownHeat?.query === editor.query;
+
+  return (
+    <EuiButtonEmpty
+      size="xs"
+      iconType={isShown ? 'eyeSlash' : 'eye'}
+      onClick={() =>
+        setQueryProfileHeat(
+          editor.id,
+          isShown ? undefined : buildQueryProfileHeat(heat, editor.query)
+        )
+      }
+      data-test-subj="esqlQueryProfileShowOnQuery"
+    >
+      {isShown
+        ? i18n.translate('data.inspector.queryProfile.hideOnQueryButtonLabel', {
+            defaultMessage: 'Hide on query',
+          })
+        : i18n.translate('data.inspector.queryProfile.showOnQueryButtonLabel', {
+            defaultMessage: 'Show on query',
+          })}
+    </EuiButtonEmpty>
+  );
+};
+
 /** The query, one command per row, with the share of the operator time that belongs to it. */
-export const ByCommandTab = ({ heat }: { heat: QueryHeat }) => (
+export const ByCommandTab = ({
+  heat,
+  editor,
+}: {
+  heat: QueryHeat;
+  /** The editor, when it has this query, so that the shares can be shown on it. */
+  editor?: EditorTarget;
+}) => (
   <div data-test-subj="esqlQueryProfileByCommand">
-    <EuiText size="xs" color="subdued">
-      <p>
-        <FormattedMessage
-          id="data.inspector.queryProfile.byCommandDescription"
-          defaultMessage="Time of the operators that Elasticsearch built for each command. The planner can merge a command into another step, such as a filter into the search, so a command can show little time."
-        />
-      </p>
-    </EuiText>
+    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+      <EuiFlexItem>
+        <EuiText size="xs" color="subdued">
+          <p>
+            <FormattedMessage
+              id="data.inspector.queryProfile.byCommandDescription"
+              defaultMessage="Time of the operators that Elasticsearch built for each command. The planner can merge a command into another step, such as a filter into the search, so a command can show little time."
+            />
+          </p>
+        </EuiText>
+      </EuiFlexItem>
+      {editor === undefined ? null : (
+        <EuiFlexItem grow={false}>
+          <ShowOnQueryButton heat={heat} editor={editor} />
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
     <EuiSpacer size="s" />
     {heat.commands.map((entry, index) => (
       <React.Fragment key={`${entry.command.name}-${index}`}>

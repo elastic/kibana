@@ -13,7 +13,7 @@ import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import { gatherMaintenance } from '../maintenance/gather';
 import { createMaintenanceReader } from '../maintenance/reader';
-import type { DreamingKiStepDependencies } from './helpers';
+import type { DreamingKiStepDependencies, DreamingStepDependencies } from './helpers';
 import { assertDreamingAvailable, assertKiWritePrivilege, kiWriterFromContext } from './helpers';
 
 /** Resolves an AI index with a dreaming config, failing the step when there is none. */
@@ -48,8 +48,9 @@ export const getGatherMaintenanceStepDefinition = ({
   getAiIndexService,
   isDreamingAvailable,
   checkWritePrivilege,
+  getSessionMemoryService,
   logger,
-}: DreamingKiStepDependencies) =>
+}: DreamingKiStepDependencies & Pick<DreamingStepDependencies, 'getSessionMemoryService'>) =>
   createServerStepDefinition({
     ...gatherMaintenanceStepCommonDefinition,
     handler: async (context) => {
@@ -64,17 +65,23 @@ export const getGatherMaintenanceStepDefinition = ({
         since,
         after_id: afterId,
         sweep_after_id: sweepAfterId,
+        retry_ids: retryIds,
       } = context.input;
       const aiIndex = await resolveDreamingAiIndex(getAiIndexService, aiIndexId, spaceId);
-      const { neighbors, sweep_size: sweepSize } = maintenanceConfigOf(
-        aiIndex.dreaming.maintenance
-      );
+      const {
+        neighbors,
+        sweep_size: sweepSize,
+        max_stale_removals_percent: maxStaleRemovalsPercent,
+        max_model_removals_percent: maxModelRemovalsPercent,
+      } = maintenanceConfigOf(aiIndex.dreaming.maintenance);
 
       const output = await gatherMaintenance(
         createMaintenanceReader({
           esClient: context.contextManager.getScopedEsClient(),
           dest: aiIndex.dest,
           spaceId,
+          aiIndexId,
+          sessionMemoryService: await getSessionMemoryService(),
           abortSignal: context.abortSignal,
         }),
         {
@@ -82,14 +89,21 @@ export const getGatherMaintenanceStepDefinition = ({
           writerUri: kiWriterFromContext(stepContext).uri,
           neighbors,
           sweepSize,
+          maxStaleRemovalsPercent,
+          maxModelRemovalsPercent,
           since,
           ...(afterId && { afterId }),
           ...(sweepAfterId && { sweepAfterId }),
+          ...(retryIds && { retryIds }),
         }
       );
 
       logger.debug(
-        `Maintenance of AI index '${aiIndexId}' gathered ${output.reviewed} items in ${output.batches.length} batches, ${output.fixes.length} fixes and ${output.needs_review.length} items for review`
+        `Maintenance of AI index '${aiIndexId}' gathered ${output.reviewed} items in ${
+          output.batches.length
+        } batches, ${output.fixes.length} fixes and ${
+          output.needs_review.length
+        } items for review; held back ${output.held_back[0]?.changes.length ?? 0} fixes`
       );
       return { output };
     },

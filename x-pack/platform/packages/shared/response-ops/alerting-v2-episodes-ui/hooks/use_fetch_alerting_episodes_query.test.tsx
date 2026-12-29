@@ -416,4 +416,60 @@ describe('useFetchAlertingEpisodesQuery', () => {
     expect(fetchAlertingEpisodesMock).toHaveBeenCalled();
     expect(fetchEpisodes).not.toHaveBeenCalled();
   });
+
+  it('forwards normalized extraSourceFields to additional episode sources', async () => {
+    fetchAlertingEpisodesMock.mockResolvedValue(mockEpisodesData);
+    const fetchEpisodes = jest.fn().mockResolvedValue([]);
+    const dataSource = sourceWithEpisodes(fetchEpisodes);
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <EpisodeDataSourceProvider dataSource={dataSource}>
+        {wrapper({ children })}
+      </EpisodeDataSourceProvider>
+    );
+
+    const { result } = renderHook(
+      () =>
+        useFetchAlertingEpisodesQuery({
+          pageSize: 10,
+          extraSourceFields: ['service.name', 'host.name', 'service.name'],
+          services: { dataViews, http, expressions: mockExpressions, spaces: mockSpaces },
+        }),
+      { wrapper: Wrapper }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(fetchEpisodes).toHaveBeenCalledWith(
+      expect.objectContaining({
+        extraSourceFields: ['host.name', 'service.name'],
+      })
+    );
+  });
+
+  it('returns empty without querying when ruleIds is an empty array', async () => {
+    fetchAlertingEpisodesMock.mockResolvedValue(mockEpisodesData);
+    const fetchEpisodes = jest.fn().mockResolvedValue([]);
+    const dataSource = sourceWithEpisodes(fetchEpisodes);
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <EpisodeDataSourceProvider dataSource={dataSource}>
+        {wrapper({ children })}
+      </EpisodeDataSourceProvider>
+    );
+
+    const { result } = renderHook(
+      () =>
+        useFetchAlertingEpisodesQuery({
+          pageSize: 10,
+          filterState: { ruleIds: [] },
+          services: { dataViews, http, expressions: mockExpressions, spaces: mockSpaces },
+        }),
+      { wrapper: Wrapper }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toEqual([]);
+    expect(fetchAlertingEpisodesMock).not.toHaveBeenCalled();
+    expect(fetchEpisodes).not.toHaveBeenCalled();
+  });
 });

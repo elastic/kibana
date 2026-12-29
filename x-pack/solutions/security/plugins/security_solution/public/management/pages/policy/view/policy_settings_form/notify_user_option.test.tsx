@@ -17,6 +17,7 @@ import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/d
 import { ProtectionModes } from '../../../../../../common/endpoint/types';
 import type { PolicyConfig } from '../../../../../../common/endpoint/types';
 import { createLicenseServiceMock } from '../../../../../../common/license/mocks';
+import type { MalwareProtectionOSes } from '../../types';
 import { expectIsViewOnly } from './mocks';
 import { createMalwarePolicyAccessor } from './policy_accessor';
 import type { NotifyUserOptionProps } from './notify_user_option';
@@ -35,13 +36,17 @@ describe('NotifyUserOption', () => {
   let mockedContext: AppContextTestRender;
   let hasRendered: boolean;
 
-  const render = (mode: 'edit' | 'view' = 'edit', policyToRender: PolicyConfig = policy) => {
+  const render = (
+    mode: 'edit' | 'view' = 'edit',
+    policyToRender: PolicyConfig = policy,
+    os: MalwareProtectionOSes = 'mac'
+  ) => {
     const props: NotifyUserOptionProps = {
-      accessor: createMalwarePolicyAccessor(policyToRender, 'mac'),
+      accessor: createMalwarePolicyAccessor(policyToRender, os),
       onChange,
       mode,
       protection: 'malware',
-      os: 'mac',
+      os,
       'data-test-subj': 'test',
     };
     const component = <NotifyUserOption {...props} />;
@@ -79,6 +84,43 @@ describe('NotifyUserOption', () => {
     expect(renderResult.getByTestId('test-checkbox')).toBeEnabled();
     expect(renderResult.getByTestId('test-customMessage')).toHaveValue('mac message');
     expect(renderResult.getByRole('textbox', { name: 'Customize message' })).toBeInTheDocument();
+  });
+
+  it.each(['windows', 'mac'] as const)(
+    'shows an enabled custom message field on the %s row when no custom notification upsell is registered',
+    (os) => {
+      policy[os].malware.mode = ProtectionModes.prevent;
+      policy[os].popup.malware.enabled = true;
+      render('edit', policy, os);
+
+      const customMessage = renderResult.getByTestId('test-customMessage');
+      expect(customMessage).toBeVisible();
+      expect(customMessage).toBeEnabled();
+      expect(customMessage).toHaveValue(`${os} message`);
+    }
+  );
+
+  describe('when the custom notification upsell is registered', () => {
+    beforeEach(() => {
+      mockedContext.startServices.upselling.setSections({
+        endpoint_custom_notification: () => <div data-test-subj="customNotificationUpsell" />,
+      });
+    });
+
+    it('shows the upsell instead of the custom message field when notify is checked', () => {
+      render();
+
+      expect(renderResult.getByTestId('customNotificationUpsell')).toBeInTheDocument();
+      expect(renderResult.queryByTestId('test-customMessage')).not.toBeInTheDocument();
+    });
+
+    it('shows neither the upsell nor the custom message field when notify is unchecked', () => {
+      policy.mac.popup.malware.enabled = false;
+      render();
+
+      expect(renderResult.queryByTestId('customNotificationUpsell')).not.toBeInTheDocument();
+      expect(renderResult.queryByTestId('test-customMessage')).not.toBeInTheDocument();
+    });
   });
 
   it('shows the { action } and { filename } tokens in the notify tooltip for malware', async () => {

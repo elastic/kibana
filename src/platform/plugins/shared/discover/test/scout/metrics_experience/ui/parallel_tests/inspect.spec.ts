@@ -11,7 +11,7 @@ import { expect } from '@kbn/scout/ui';
 import { spaceTest, testData } from '../fixtures';
 
 // Narrow range covering the test documents (00:30-00:39) instead of the
-// full-year DEFAULT_TIME_RANGE, so the inspector's request/response views
+// one-day DEFAULT_TIME_RANGE, so the inspector's request/response views
 // only ever reflect the small dataset we actually indexed.
 const INSPECT_TIME_RANGE = {
   from: '2025-01-01T00:00:00.000Z',

@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v1/me",
+        "source": "rest"
+      }
+    ],
     "getFile": [
       {
         "method": "get",

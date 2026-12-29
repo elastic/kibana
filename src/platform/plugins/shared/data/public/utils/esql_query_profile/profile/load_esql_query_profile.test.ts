@@ -28,6 +28,14 @@ describe('loadEsqlQueryProfile results', () => {
       keepResults,
     });
 
+  it('keeps the profile as Elasticsearch sent it, and not the rows of the result', async () => {
+    const view = await load(() => false);
+
+    // The same object as the profile of the response, which is where the rows are not.
+    expect(view.rawProfile).toBe(rawResponse.profile);
+    expect(view.rawProfile).not.toBe(rawResponse);
+  });
+
   it('does not keep the results when they are not asked for', async () => {
     expect((await load(() => false)).readResults).toBeUndefined();
   });
