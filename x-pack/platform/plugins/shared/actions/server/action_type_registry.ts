@@ -26,10 +26,12 @@ import type {
   InMemoryConnector,
 } from './types';
 import {
+  compareDefinitionVersions,
   DEFAULT_CONNECTOR_SPEC_VERSION,
   findSpecVersion,
   isExactSpecVersion,
   parseSpecVersion,
+  toSpecVersionPin,
 } from './lib/resolve_connector_spec_version';
 import { SpecVersionUnavailableError } from './lib/errors';
 import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
@@ -258,8 +260,9 @@ export class ActionTypeRegistry {
   }
 
   /**
-   * Registers an exact `major.minor` spec version for a connector type.
-   * Adding an already registered version is a no-op.
+   * Registers a `major.minor.patch` definition version for a connector type.
+   * The registry keeps 1 entry per `major.minor` pin: the highest registered patch.
+   * Adding a patch that is not higher than the registered one is a no-op.
    */
   public registerNewVersion<
     Config extends ActionTypeConfig = ActionTypeConfig,
@@ -271,8 +274,11 @@ export class ActionTypeRegistry {
     if (!actionType.spec) {
       throw new Error(`Spec version "${version}" of connector type "${id}" has no spec.`);
     }
-    if (!isExactSpecVersion(version)) {
-      throw new Error(`Spec version "${version}" of connector type "${id}" is not "major.minor".`);
+    const pin = toSpecVersionPin(version);
+    if (!pin) {
+      throw new Error(
+        `Spec version "${version}" of connector type "${id}" is not "major.minor.patch".`
+      );
     }
 
     const existingVersions = this.actionTypeVersions.get(id);
@@ -288,7 +294,8 @@ export class ActionTypeRegistry {
       );
     }
 
-    if (existingVersions?.has(version)) {
+    const registeredPatch = existingVersions?.get(pin)?.spec?.metadata.specVersion;
+    if (registeredPatch && compareDefinitionVersions(version, registeredPatch) <= 0) {
       return;
     }
 
@@ -310,7 +317,7 @@ export class ActionTypeRegistry {
       }
     }
 
-    // Stamp the exact version so the executor can record which spec version ran.
+    // Stamp the definition version so the executor can record which spec version ran.
     const stampedSpec: ConnectorSpec = {
       ...actionType.spec,
       metadata: { ...actionType.spec.metadata, specVersion: version },
@@ -327,9 +334,9 @@ export class ActionTypeRegistry {
       // Runs before any state change, so a throw here leaves the type unregistered.
       this.registerLicenseUsage(typedActionType);
 
-      const specs = new Map<string, ConnectorSpec>([[version, stampedSpec]]);
+      const specs = new Map<string, ConnectorSpec>([[pin, stampedSpec]]);
       const versionEntry = { ...typedActionType, specs };
-      this.actionTypeVersions.set(id, new Map([[version, versionEntry]]));
+      this.actionTypeVersions.set(id, new Map([[pin, versionEntry]]));
       this.actionTypes.set(id, versionEntry);
       this.registerTaskDefinition(typedActionType, maxAttempts);
       return;
@@ -337,10 +344,10 @@ export class ActionTypeRegistry {
 
     const existingSummary = this.actionTypes.get(id)!;
     const specs = existingSummary.specs!;
-    specs.set(version, stampedSpec);
-    existingVersions.set(version, { ...typedActionType, specs });
+    specs.set(pin, stampedSpec);
+    existingVersions.set(pin, { ...typedActionType, specs });
 
-    const defaultVersion = findDefaultSpecVersion(specs) ?? version;
+    const defaultVersion = findDefaultSpecVersion(specs) ?? pin;
     const defaultType = existingVersions.get(defaultVersion)!;
     this.actionTypes.set(id, {
       ...defaultType,
@@ -362,14 +369,20 @@ export class ActionTypeRegistry {
   }
 
   /**
-   * Returns true when the given spec version of a versioned type is loaded.
+   * Returns true when the given definition version, or a higher patch of its pin, is loaded.
    */
   public hasVersion(id: string, version: string): boolean {
-    return this.actionTypeVersions.get(id)?.has(version) ?? false;
+    const pin = toSpecVersionPin(version);
+    if (!pin) return false;
+
+    const registeredPatch = this.actionTypeVersions.get(id)?.get(pin)?.spec?.metadata.specVersion;
+    return (
+      registeredPatch !== undefined && compareDefinitionVersions(registeredPatch, version) >= 0
+    );
   }
 
   /**
-   * Records a stored spec version that this node could not build.
+   * Records a stored definition version that this node could not build.
    * A built version registered via `registerNewVersion` always wins over a mark.
    */
   public markUnbuildableVersion(id: string, version: string): void {
@@ -382,7 +395,7 @@ export class ActionTypeRegistry {
   }
 
   /**
-   * Returns an action type (or the requested spec version for a versioned type), throws if unavailable.
+   * Returns an action type (or the requested `major.minor` pin for a versioned type), throws if unavailable.
    * When `version` is omitted, returns the registered entry (newest 1.y if loaded), unless
    * `requireMajorOne` is set, which throws `not_loaded` when no 1.y version is loaded.
    */
@@ -397,11 +410,13 @@ export class ActionTypeRegistry {
     options?: { requireMajorOne?: boolean }
   ): ActionType<Config, Secrets, Params, ExecutorResultData> {
     if (!this.has(id)) {
-      if (version !== undefined && this.unbuildableSpecVersions.get(id)?.has(version)) {
+      const unbuildableVersion =
+        version !== undefined ? this.findHighestUnbuildableVersion(id, version) : undefined;
+      if (unbuildableVersion) {
         throw new SpecVersionUnavailableError({
           reason: 'cannot_build',
           actionTypeId: id,
-          specVersion: version,
+          specVersion: unbuildableVersion,
         });
       }
       throw Boom.badRequest(
@@ -430,11 +445,11 @@ export class ActionTypeRegistry {
       if (matched) {
         return matched as ActionType<Config, Secrets, Params, ExecutorResultData>;
       }
-      const isUnbuildable = this.unbuildableSpecVersions.get(id)?.has(version) ?? false;
+      const unbuildableVersion = this.findHighestUnbuildableVersion(id, version);
       throw new SpecVersionUnavailableError({
-        reason: isUnbuildable ? 'cannot_build' : 'not_loaded',
+        reason: unbuildableVersion ? 'cannot_build' : 'not_loaded',
         actionTypeId: id,
-        specVersion: version,
+        specVersion: unbuildableVersion ?? version,
       });
     }
 
@@ -451,6 +466,20 @@ export class ActionTypeRegistry {
     }
 
     return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
+  }
+
+  /**
+   * The highest definition version of the pin that this node could not build, if any.
+   */
+  private findHighestUnbuildableVersion(id: string, pin: string): string | undefined {
+    let highest: string | undefined;
+    for (const marked of this.unbuildableSpecVersions.get(id) ?? []) {
+      if (toSpecVersionPin(marked) !== pin) continue;
+      if (highest === undefined || compareDefinitionVersions(marked, highest) > 0) {
+        highest = marked;
+      }
+    }
+    return highest;
   }
 
   private registerLicenseUsage(actionType: ActionType): void {

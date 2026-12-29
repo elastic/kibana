@@ -9,7 +9,7 @@ import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import type { CatalogIconStore } from './catalog_icon_store';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
-import { isExactSpecVersion } from '../resolve_connector_spec_version';
+import { isDefinitionVersion } from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
 import { parseSha256 } from './parse_catalog_manifest';
 import type {
@@ -26,7 +26,7 @@ export type CatalogActionTypeRegistry = Pick<
 >;
 
 const INVALID_VERSION_REASON =
-  'version is not a valid "major.minor" version with a major of 1 or higher';
+  'version is not a valid "major.minor.patch" version with a major of 1 or higher';
 
 interface ParsedManifest {
   rows: CatalogDefinitionRef[];
@@ -74,7 +74,7 @@ const parseManifest = (raw: string, logger: Logger): ParsedManifest => {
     if (typeof id !== 'string' || id === '') {
       return [];
     }
-    if (typeof version !== 'string' || !isExactSpecVersion(version)) {
+    if (typeof version !== 'string' || !isDefinitionVersion(version)) {
       logger.warn(`Skipping catalog connector "${id}": ${INVALID_VERSION_REASON}.`);
       return [];
     }
@@ -177,7 +177,7 @@ export const loadCatalogConnectorTypes = async ({
     const skip = (reason: string) =>
       logger.warn(`Skipping catalog connector "${connectorId}" version ${version}: ${reason}`);
 
-    if (!isExactSpecVersion(version)) {
+    if (!isDefinitionVersion(version)) {
       skip(`${INVALID_VERSION_REASON}.`);
       continue;
     }

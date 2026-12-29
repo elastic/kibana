@@ -22,6 +22,7 @@ export type CatalogActionType = ActionType<
 
 export interface CatalogDefinitionRef {
   id: string;
+  /** A `major.minor.patch` definition version. */
   version: string;
 }
 
@@ -101,6 +102,7 @@ export interface StoredCatalogManifest {
 
 export interface StoredCatalogDefinition {
   connectorId: string;
+  /** A `major.minor.patch` definition version. */
   version: string;
   yaml: string;
   contentHash: string;

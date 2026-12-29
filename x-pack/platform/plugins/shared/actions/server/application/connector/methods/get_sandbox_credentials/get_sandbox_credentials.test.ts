@@ -397,9 +397,9 @@ describe('getSandboxCredentials()', () => {
         },
         executor: undefined,
       }),
-      '1.0'
+      '1.0.0'
     );
-    actionTypeRegistry.markUnbuildableVersion(versionedId, '1.5');
+    actionTypeRegistry.markUnbuildableVersion(versionedId, '1.5.0');
 
     const savedWithPin = (specVersion: string): SavedObject<RawAction> => ({
       id: defaultConnectorId,
@@ -454,7 +454,7 @@ describe('getSandboxCredentials()', () => {
         },
         executor: undefined,
       }),
-      '1.0'
+      '1.0.0'
     );
     actionTypeRegistry.registerNewVersion(
       getConnectorType({
@@ -468,7 +468,7 @@ describe('getSandboxCredentials()', () => {
         },
         executor: undefined,
       }),
-      '1.1'
+      '1.1.0'
     );
 
     unsecuredSavedObjectsClient.get.mockResolvedValueOnce({

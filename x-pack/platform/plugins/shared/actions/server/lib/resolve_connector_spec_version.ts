@@ -75,6 +75,47 @@ export const findSpecVersion = (
 export const isExactSpecVersion = (value: string): boolean =>
   parseSpecVersion(value)?.minor !== undefined;
 
+export interface DefinitionVersion {
+  major: number;
+  minor: number;
+  patch: number;
+}
+
+/** Parses a catalog definition version such as "1.5.1". Undefined for anything else, including "1.5". */
+export const parseDefinitionVersion = (value: string): DefinitionVersion | undefined => {
+  if (value.length > CONNECTOR_SPEC_VERSION_MAX_LENGTH) return undefined;
+
+  const parts = value.split('.');
+  if (parts.length !== 3 || !parts.every(isValidVersionSegment)) return undefined;
+
+  const [major, minor, patch] = parts.map(Number);
+  if (major < 1) return undefined;
+
+  return { major, minor, patch };
+};
+
+export const isDefinitionVersion = (value: string): boolean =>
+  parseDefinitionVersion(value) !== undefined;
+
+/** The pin of a definition version: "1.5.1" gives "1.5". */
+export const toSpecVersionPin = (definitionVersion: string): string | undefined => {
+  const parsed = parseDefinitionVersion(definitionVersion);
+  return parsed ? `${parsed.major}.${parsed.minor}` : undefined;
+};
+
+/** Orders 2 definition versions by major, minor, then patch. */
+export const compareDefinitionVersions = (left: string, right: string): number => {
+  const leftVersion = parseDefinitionVersion(left);
+  const rightVersion = parseDefinitionVersion(right);
+  if (!leftVersion || !rightVersion) return left.localeCompare(right);
+
+  return (
+    leftVersion.major - rightVersion.major ||
+    leftVersion.minor - rightVersion.minor ||
+    leftVersion.patch - rightVersion.patch
+  );
+};
+
 export const resolveConnectorSpecVersion = ({
   actionType,
   specVersion,

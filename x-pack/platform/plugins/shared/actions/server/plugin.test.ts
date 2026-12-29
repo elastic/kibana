@@ -794,15 +794,15 @@ describe('Actions Plugin', () => {
       const icon = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
       const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-      const specYaml = loadFixture('abuseipdb-1.1.yaml');
+      const specYaml = loadFixture('abuseipdb-1.1.0.yaml');
       const contentHash = `sha256:${createHash('sha256').update(specYaml).digest('hex')}`;
       const manifestRaw = JSON.stringify({
         catalogVersion: '2026.11.1',
         connectors: [
           {
             id: SPEC_TYPE_ID,
-            version: '1.1',
-            definitionUrl: 'definitions/abuseipdb/1.1.yaml',
+            version: '1.1.0',
+            definitionUrl: 'definitions/abuseipdb/1.1.0.yaml',
             contentHash,
           },
         ],
@@ -832,14 +832,14 @@ describe('Actions Plugin', () => {
             docs: [
               {
                 _index: CONNECTOR_TYPE_CATALOG_INDEX,
-                _id: `definition:${SPEC_TYPE_ID}@1.1`,
+                _id: `definition:${SPEC_TYPE_ID}@1.1.0`,
                 found: true,
                 _source: {
                   type: 'definition',
                   connectorId: SPEC_TYPE_ID,
-                  version: '1.1',
-                  yaml: loadFixture('abuseipdb-1.1.yaml'),
-                  contentHash: 'sha256:abuseipdb',
+                  version: '1.1.0',
+                  yaml: specYaml,
+                  contentHash,
                   catalogVersion: '2026.11.1',
                 },
               },

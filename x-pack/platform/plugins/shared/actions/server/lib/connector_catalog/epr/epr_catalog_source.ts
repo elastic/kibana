@@ -13,11 +13,12 @@ import type {
   PackageRegistryClient,
   RegistryPackageVersion,
 } from '@kbn/package-registry-plugin/server';
+import { compareDefinitionVersions } from '../../resolve_connector_spec_version';
 import type { CatalogSource } from '../types';
 
-// Definitions sit in this folder of the package: <id without the leading dot>/<MAJOR.MINOR>.yaml.
+// Definitions sit in this folder of the package: <id without the leading dot>/<MAJOR.MINOR.PATCH>.yaml.
 export const CATALOG_ROOT = 'kibana/connector_type/';
-const DEFINITION_PATH_PATTERN = /^([a-z0-9_]+)\/([1-9]\d*\.(?:0|[1-9]\d*))\.yaml$/;
+const DEFINITION_PATH_PATTERN = /^([a-z0-9_]+)\/([1-9]\d*\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\.yaml$/;
 
 export interface EprCatalogSourceOptions {
   /** From the package registry plugin, which reads with its own network settings. */
@@ -43,12 +44,6 @@ const sha256 = (content: Buffer | string): string =>
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const compareVersions = (left: string, right: string): number => {
-  const [leftMajor, leftMinor] = left.split('.').map(Number);
-  const [rightMajor, rightMinor] = right.split('.').map(Number);
-  return leftMajor - rightMajor || leftMinor - rightMinor;
-};
 
 interface DefinitionFile {
   folder: string;
@@ -86,7 +81,7 @@ const buildManifest = (catalogVersion: string, files: DefinitionFile[]): string 
   const latestById = new Map<string, DefinitionFile>();
   for (const file of sorted) {
     const latest = latestById.get(file.id);
-    if (!latest || compareVersions(file.version, latest.version) > 0) {
+    if (!latest || compareDefinitionVersions(file.version, latest.version) > 0) {
       latestById.set(file.id, file);
     }
   }
@@ -198,7 +193,7 @@ export const createEprCatalogSource = ({
         const [, folder, version] = DEFINITION_PATH_PATTERN.exec(path) ?? [];
         if (folder === undefined || version === undefined) {
           throw new Error(
-            `The connector type definition "${CATALOG_ROOT}${path}" must be named <id without the leading dot, using a-z, 0-9 and _>/<MAJOR.MINOR>.yaml`
+            `The connector type definition "${CATALOG_ROOT}${path}" must be named <id without the leading dot, using a-z, 0-9 and _>/<MAJOR.MINOR.PATCH>.yaml`
           );
         }
         const content = await readFile(path);

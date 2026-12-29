@@ -3331,17 +3331,17 @@ describe('execute() - spec version dispatch', () => {
         ),
       }));
 
-    test('records the pinned version on execute-start and execute', async () => {
+    test('records the executed definition version of the pin on execute-start and execute', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin('1.0')
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0.0'));
 
       await actionExecutor.execute(executeParams);
 
       expect(loggedActions()).toEqual([
-        { action: 'execute-start', specVersion: '1.0', hasSpecVersion: true },
-        { action: 'execute', specVersion: '1.0', hasSpecVersion: true },
+        { action: 'execute-start', specVersion: '1.0.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.0.0', hasSpecVersion: true },
       ]);
     });
 
@@ -3349,13 +3349,13 @@ describe('execute() - spec version dispatch', () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin()
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3'));
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3.0'));
 
       await actionExecutor.execute(executeParams);
 
       expect(loggedActions()).toEqual([
-        { action: 'execute-start', specVersion: '1.3', hasSpecVersion: true },
-        { action: 'execute', specVersion: '1.3', hasSpecVersion: true },
+        { action: 'execute-start', specVersion: '1.3.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.3.0', hasSpecVersion: true },
       ]);
     });
 

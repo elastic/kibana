@@ -22,7 +22,7 @@ import { buildCatalogPackage } from './build_catalog_package';
 
 const SPEC_FIXTURE = join(
   REPO_ROOT,
-  'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.yaml'
+  'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.0.yaml'
 );
 const PACKAGE_NAME = 'kibana_connector_type_catalog';
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg"/>';
@@ -53,7 +53,7 @@ describe('buildCatalogPackage', () => {
     outDir = join(root, 'packages');
     keyDir = join(root, 'key');
     await mkdir(join(specsDir, 'abuseipdb', 'vendor_api'), { recursive: true });
-    await writeFile(join(specsDir, 'abuseipdb', '1.1.yaml'), await readFile(SPEC_FIXTURE));
+    await writeFile(join(specsDir, 'abuseipdb', '1.1.0.yaml'), await readFile(SPEC_FIXTURE));
     // The spec's metadata.icon.path, next to it.
     await writeFile(join(specsDir, 'abuseipdb', '1.1.svg'), ICON);
     // YAML that is not a spec is skipped.
@@ -67,7 +67,7 @@ describe('buildCatalogPackage', () => {
   it('builds a signed package that the catalog source reads', async () => {
     const { zipPath, publicKeyPath, connectors } = await build('1.0.0-dev.1');
 
-    expect(connectors).toEqual(['.abuseipdb@1.1']);
+    expect(connectors).toEqual(['.abuseipdb@1.1.0']);
     const zip = await readFile(zipPath);
     const signature = (await readFile(`${zipPath}.sig`)).toString('utf8');
     const source = createEprCatalogSource({
@@ -87,7 +87,7 @@ describe('buildCatalogPackage', () => {
     const manifest = JSON.parse(await source.getManifest());
     expect(manifest.catalogVersion).toBe('1.0.0-dev.1');
     const [{ id, version, definitionUrl, contentHash }] = manifest.connectors;
-    expect(definitionUrl).toBe('abuseipdb/1.1.yaml');
+    expect(definitionUrl).toBe('abuseipdb/1.1.0.yaml');
     // The package keeps the icon next to the definition.
     const definition = await source.getDefinition({
       id,
@@ -129,10 +129,10 @@ describe('buildCatalogPackage', () => {
 
   it('packages the icon of the newest version, comparing versions as numbers', async () => {
     const fixture = (await readFile(SPEC_FIXTURE, 'utf8')).replace(
-      /^version: 1\.1$/m,
+      /^version: 1\.1\.0$/m,
       'version: "{v}"'
     );
-    for (const version of ['1.9', '1.10']) {
+    for (const version of ['1.1.9', '1.1.10']) {
       const yaml = fixture.replace('{v}', version).replace('path: 1.1.svg', `path: ${version}.svg`);
       await writeFile(join(specsDir, 'abuseipdb', `${version}.yaml`), yaml);
       await writeFile(join(specsDir, 'abuseipdb', `${version}.svg`), `<svg id="${version}"/>`);
@@ -159,7 +159,19 @@ describe('buildCatalogPackage', () => {
     });
     await source.getManifest();
     await expect(source.getAsset({ path: 'abuseipdb/icon.svg', sha256: '' })).resolves.toEqual(
-      Buffer.from('<svg id="1.10"/>')
+      Buffer.from('<svg id="1.1.10"/>')
+    );
+  });
+
+  it('fails on a spec with a 2-part version, naming the file and the format', async () => {
+    const path = join(specsDir, 'abuseipdb', 'two_part.yaml');
+    await writeFile(
+      path,
+      (await readFile(SPEC_FIXTURE, 'utf8')).replace('version: 1.1.0', 'version: "1.2"')
+    );
+
+    await expect(build('1.0.0-dev.1')).rejects.toThrow(
+      new RegExp(`${path}.*Expected a "major.minor.patch" version`)
     );
   });
 
@@ -174,7 +186,7 @@ describe('buildCatalogPackage', () => {
   });
 
   it('fails when the folder has no spec', async () => {
-    await rm(join(specsDir, 'abuseipdb', '1.1.yaml'));
+    await rm(join(specsDir, 'abuseipdb', '1.1.0.yaml'));
 
     await expect(build('1.0.0-dev.1')).rejects.toThrow('has no declarative connector spec');
   });
