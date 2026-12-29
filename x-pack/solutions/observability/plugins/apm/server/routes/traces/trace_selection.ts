@@ -113,21 +113,35 @@ export const estimateMeanDuration = (
   return sumBy(stepsInside, ({ share, middle }) => share * middle) / totalShare;
 };
 
+/** How many of a group's durations are inside a selection, and how many it has in all. */
+export interface SelectionPopulation {
+  selected: number;
+  total: number;
+}
+
 /**
  * The mean of the durations of a group known to have some inside a selection, which the
  * ranks alone may not show. A selection holds the durations from its lower bound up to its
  * upper one, `[from, to)`, while the ranks tell the share in `(from, to]`: durations exactly
- * on the lower bound have no share. When the ranks are all known and yet tell of none inside,
- * the durations that are inside are on the bound, the first point.
+ * on the lower bound have no share. With the population, the ones inside the selection that
+ * the ranks do not account for are those on the bound, the first point, and weigh in at it.
  */
 export const estimateSelectedMeanDuration = (
   points: number[],
-  ranks: Array<number | null>
+  ranks: Array<number | null>,
+  population?: SelectionPopulation
 ): number | undefined => {
-  const mean = estimateMeanDuration(points, ranks);
-  if (mean !== undefined) {
-    return mean;
-  }
+  const innerMean = estimateMeanDuration(points, ranks);
   const areRanksKnown = ranks.length > 0 && ranks.every((rank) => rank !== null);
-  return areRanksKnown ? points[0] : undefined;
+  if (!areRanksKnown) {
+    return innerMean;
+  }
+  if (!population || population.selected <= 0 || innerMean === undefined) {
+    return innerMean ?? points[0];
+  }
+
+  const innerShare = Math.max(0, ((ranks[ranks.length - 1] ?? 0) - (ranks[0] ?? 0)) / 100);
+  const innerCount = Math.min(population.selected, innerShare * population.total);
+  const boundCount = population.selected - innerCount;
+  return (boundCount * points[0] + innerCount * innerMean) / population.selected;
 };
