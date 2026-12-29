@@ -49,10 +49,10 @@ const PageSizeSchema = lazySchema(() =>
     .number()
     .int()
     .min(1)
-    .max(500)
+    .max(100)
     .default(10)
     .describe(
-      'Results per page, 1-500 (default 10). For more results, read the next page with position or raise pageSize.'
+      'Results per page, 1-100 (default 10). For more results, read the next page with position or raise pageSize.'
     )
 );
 
@@ -174,9 +174,9 @@ export const GetReverseWhoisInputSchema = lazySchema(() =>
       .describe('current (default) searches current records; historic also searches past ones.'),
     mode: z
       .enum(['purchase', 'quote'])
-      .default('purchase')
+      .default('quote')
       .describe(
-        'purchase (default) returns the domain names; quote returns only the match counts and price.'
+        'quote (default) returns only the match counts and price; purchase returns the domain names.'
       ),
   })
 );
@@ -362,6 +362,16 @@ export const IrisDetectBlocklistDomainsInputSchema = lazySchema(() =>
 export type IrisDetectBlocklistDomainsInput = z.infer<typeof IrisDetectBlocklistDomainsInputSchema>;
 
 export const IrisDetectIgnoreDomainsInputSchema = lazySchema(() =>
-  z.object({ watchlistDomainIds: watchlistDomainIds(100) }).strict()
+  z
+    .object({
+      watchlistDomainIds: watchlistDomainIds(100),
+      state: z
+        .enum(['ignored', 'watched'])
+        .default('ignored')
+        .describe(
+          'ignored (default) dismisses the domains; watched moves them to Watched and restores an ignored domain.'
+        ),
+    })
+    .strict()
 );
 export type IrisDetectIgnoreDomainsInput = z.infer<typeof IrisDetectIgnoreDomainsInputSchema>;

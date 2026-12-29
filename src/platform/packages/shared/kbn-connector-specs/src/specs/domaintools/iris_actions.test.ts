@@ -34,13 +34,13 @@ describe('irisInvestigate', () => {
 
     await run('irisInvestigate', {
       email: 'admin@example.com',
-      pageSize: 500,
+      pageSize: 100,
       position: 'pos-2',
       parsedWhois: true,
     });
 
     expect(sentGetUrl()).toBe(
-      `${API}/v1/iris-investigate/?email=admin%40example.com&page_size=500&position=pos-2&parsed_whois=true`
+      `${API}/v1/iris-investigate/?email=admin%40example.com&page_size=100&position=pos-2&parsed_whois=true`
     );
   });
 
@@ -59,15 +59,28 @@ describe('irisInvestigate', () => {
     expect(mockClient.get).toHaveBeenCalledTimes(1);
   });
 
+  it('names the action, the status and the DomainTools message in the thrown error', async () => {
+    const message = 'The authenticated account does not have permission to access this resource.';
+    mockClient.get.mockRejectedValue(httpError(403, { error: { code: 403, message } }));
+
+    await expect(run('irisInvestigate', { domain: 'example.com' })).rejects.toMatchObject({
+      message: `irisInvestigate failed (HTTP 403): ${message}`,
+      response: { status: 403 },
+    });
+  });
+
   it('accepts an email of 254 characters and rejects 255', () => {
     const email = (length: number) => `${'a'.repeat(64)}@${'b'.repeat(length - 69)}.com`;
     expect(parse('irisInvestigate', { email: email(254) }).success).toBe(true);
     expect(parse('irisInvestigate', { email: email(255) }).success).toBe(false);
   });
 
-  it('accepts a page size of 1 to 500 and a position of up to 1024 characters', () => {
-    expect(parse('irisInvestigate', { domain: 'example.com', pageSize: 500 }).success).toBe(true);
-    expect(parse('irisInvestigate', { domain: 'example.com', pageSize: 501 }).success).toBe(false);
+  it('accepts a page size of 1 to 100 and a position of up to 1024 characters', () => {
+    expect(parse('irisInvestigate', { domain: 'example.com', pageSize: 100 }).success).toBe(true);
+    expect(parse('irisInvestigate', { domain: 'example.com', pageSize: 101 }).success).toBe(false);
+    expect(
+      parse('irisPivot', { pivotType: 'ip', value: '192.0.2.10', pageSize: 101 }).success
+    ).toBe(false);
     expect(parse('irisInvestigate', { domain: 'example.com', pageSize: 0 }).success).toBe(false);
     const position = (length: number) => ({ domain: 'example.com', position: 'p'.repeat(length) });
     expect(parse('irisInvestigate', position(1024)).success).toBe(true);

@@ -8,6 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
+import { domaintoolsRequest } from './client';
 import { API_ORIGIN } from './constants';
 import type {
   GetDomainReputationInput,
@@ -39,9 +40,11 @@ export const lookupActions: ConnectorSpec['actions'] = {
       '(proximity, threat_profile, threat_profile_malware, threat_profile_phishing, threat_profile_spam, zerolist). Use it for a quick verdict on a domain.',
     input: GetDomainReputationInputSchema,
     handler: async (ctx, input: GetDomainReputationInput) => {
-      const { data } = await ctx.client.get(`${API_ORIGIN}/v1/risk/`, {
-        params: { domain: input.domain },
-      });
+      const { data } = await domaintoolsRequest('getDomainReputation', () =>
+        ctx.client.get(`${API_ORIGIN}/v1/risk/`, {
+          params: { domain: input.domain },
+        })
+      );
       return data;
     },
   },
@@ -54,7 +57,9 @@ export const lookupActions: ConnectorSpec['actions'] = {
       'When DomainTools cannot parse the record, the result holds the raw record in response.whois.record and response.error.code 206.',
     input: LookupWhoisInputSchema,
     handler: async (ctx, input: LookupWhoisInput) => {
-      const { data } = await ctx.client.get(pathUrl(input.query, 'whois/parsed'));
+      const { data } = await domaintoolsRequest('lookupWhois', () =>
+        ctx.client.get(pathUrl(input.query, 'whois/parsed'))
+      );
       return data;
     },
   },
@@ -64,13 +69,15 @@ export const lookupActions: ConnectorSpec['actions'] = {
     scope: 'read',
     description:
       'Reverse WHOIS: domains whose current or historic WHOIS records contain the given terms, such as a registrant email or organization. ' +
-      'mode purchase (default) returns response.domains[]; mode quote returns only response.domain_count and response.report_price. A purchase may use the Reverse WHOIS allowance.',
+      'Quote first: mode quote (default) returns only response.domain_count and response.report_price. Then mode purchase returns response.domains[] and may use the Reverse WHOIS allowance.',
     input: GetReverseWhoisInputSchema,
     handler: async (ctx, input: GetReverseWhoisInput) => {
       const { terms, exclude, scope, mode } = input;
-      const { data } = await ctx.client.get(`${API_ORIGIN}/v1/reverse-whois/`, {
-        params: { terms, exclude, scope, mode },
-      });
+      const { data } = await domaintoolsRequest('getReverseWhois', () =>
+        ctx.client.get(`${API_ORIGIN}/v1/reverse-whois/`, {
+          params: { terms, exclude, scope, mode },
+        })
+      );
       return data;
     },
   },
@@ -84,9 +91,11 @@ export const lookupActions: ConnectorSpec['actions'] = {
     input: LookupWhoisHistoryInputSchema,
     handler: async (ctx, input: LookupWhoisHistoryInput) => {
       const { domain, limit, offset, sort, mode } = input;
-      const { data } = await ctx.client.get(pathUrl(domain, 'whois/history'), {
-        params: { limit, offset, sort, mode },
-      });
+      const { data } = await domaintoolsRequest('lookupWhoisHistory', () =>
+        ctx.client.get(pathUrl(domain, 'whois/history'), {
+          params: { limit, offset, sort, mode },
+        })
+      );
       return data;
     },
   },
@@ -99,7 +108,9 @@ export const lookupActions: ConnectorSpec['actions'] = {
       'response.registrar_history is deprecated by DomainTools and comes back empty.',
     input: GetHostingHistoryInputSchema,
     handler: async (ctx, input: GetHostingHistoryInput) => {
-      const { data } = await ctx.client.get(pathUrl(input.domain, 'hosting-history'));
+      const { data } = await domaintoolsRequest('getHostingHistory', () =>
+        ctx.client.get(pathUrl(input.domain, 'hosting-history'))
+      );
       return data;
     },
   },
@@ -114,7 +125,9 @@ export const lookupActions: ConnectorSpec['actions'] = {
     handler: async (ctx, input: ReverseIpInput) => {
       const { ip, domain, limit } = input;
       const url = ip ? pathUrl(ip, 'host-domains') : pathUrl(domain ?? '', 'reverse-ip');
-      const { data } = await ctx.client.get(url, { params: { limit } });
+      const { data } = await domaintoolsRequest('reverseIp', () =>
+        ctx.client.get(url, { params: { limit } })
+      );
       return data;
     },
   },
@@ -127,7 +140,9 @@ export const lookupActions: ConnectorSpec['actions'] = {
       '(id, per_month_limit, per_minute_limit, usage, expiration_date). Use it to check which products and how much quota remain; it spends no product quota.',
     input: GetAccountInformationInputSchema,
     handler: async (ctx) => {
-      const { data } = await ctx.client.get(`${API_ORIGIN}/v1/account/`);
+      const { data } = await domaintoolsRequest('getAccountInformation', () =>
+        ctx.client.get(`${API_ORIGIN}/v1/account/`)
+      );
       return data;
     },
   },

@@ -132,6 +132,19 @@ describe('Iris Detect triage', () => {
     expect(result).toEqual(answer);
   });
 
+  it('irisDetectIgnoreDomains with state watched moves the ids back to Watched', async () => {
+    mockClient.patch.mockResolvedValue(
+      ok({ watchlist_domains: [{ id: 'wd-1', state: 'watched' }] })
+    );
+
+    await run('irisDetectIgnoreDomains', { watchlistDomainIds: ['wd-1'], state: 'watched' });
+
+    expect(mockClient.patch).toHaveBeenCalledWith(`${DETECT}/domains/`, {
+      watchlist_domain_ids: ['wd-1'],
+      state: 'watched',
+    });
+  });
+
   it('throws the validation error for an unknown id once, without retrying', async () => {
     mockClient.post.mockRejectedValue(httpError(422, { error: { summary: 'Invalid id' } }));
 
@@ -149,9 +162,11 @@ describe('Iris Detect triage', () => {
     expect(accepts('irisDetectBlocklistDomains', 100)).toBe(true);
     expect(accepts('irisDetectBlocklistDomains', 101)).toBe(false);
     expect(accepts('irisDetectIgnoreDomains', 101)).toBe(false);
-    expect(
-      parse('irisDetectIgnoreDomains', { watchlistDomainIds: ['x'], state: 'watched' }).success
-    ).toBe(false);
+    const ignore = (extra: Record<string, unknown>) =>
+      parse('irisDetectIgnoreDomains', { watchlistDomainIds: ['x'], ...extra }).success;
+    expect(ignore({ state: 'watched' })).toBe(true);
+    expect(ignore({ state: 'new' })).toBe(false);
+    expect(ignore({ status: 'watched' })).toBe(false);
   });
 
   it('keeps the triage actions away from agents', () => {
@@ -169,13 +184,13 @@ describe('Iris Detect triage', () => {
 });
 
 describe('Iris Detect lists', () => {
-  it('offers the monitor and domain lists to agents as read tools', () => {
-    for (const action of [
-      'irisDetectListMonitors',
-      'irisDetectGetNewDomains',
-      'irisDetectGetBlocklistDomains',
-    ]) {
-      expect(DomainToolsConnector.actions[action]).toMatchObject({ isTool: true, scope: 'read' });
+  it('offers the monitor list to agents and keeps the hourly domain lists for workflows', () => {
+    expect(DomainToolsConnector.actions.irisDetectListMonitors).toMatchObject({
+      isTool: true,
+      scope: 'read',
+    });
+    for (const action of ['irisDetectGetNewDomains', 'irisDetectGetBlocklistDomains']) {
+      expect(DomainToolsConnector.actions[action]).toMatchObject({ isTool: false, scope: 'read' });
     }
   });
 

@@ -8,6 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
+import { domaintoolsRequest } from './client';
 import { API_ORIGIN } from './constants';
 import type { EnrichDomainInput, IrisInvestigateInput, IrisPivotInput } from './types';
 import { EnrichDomainInputSchema, IrisInvestigateInputSchema, IrisPivotInputSchema } from './types';
@@ -28,9 +29,11 @@ export const irisActions: ConnectorSpec['actions'] = {
     input: IrisInvestigateInputSchema,
     handler: async (ctx, input: IrisInvestigateInput) => {
       const { domain, ip, email, pageSize, position, parsedWhois } = input;
-      const { data } = await ctx.client.get(INVESTIGATE_URL, {
-        params: { domain, ip, email, page_size: pageSize, position, parsed_whois: parsedWhois },
-      });
+      const { data } = await domaintoolsRequest('irisInvestigate', () =>
+        ctx.client.get(INVESTIGATE_URL, {
+          params: { domain, ip, email, page_size: pageSize, position, parsed_whois: parsedWhois },
+        })
+      );
       return data;
     },
   },
@@ -46,9 +49,11 @@ export const irisActions: ConnectorSpec['actions'] = {
     input: IrisPivotInputSchema,
     handler: async (ctx, input: IrisPivotInput) => {
       const { pivotType, value, pageSize, position } = input;
-      const { data } = await ctx.client.get(INVESTIGATE_URL, {
-        params: { [pivotType]: value, page_size: pageSize, position },
-      });
+      const { data } = await domaintoolsRequest('irisPivot', () =>
+        ctx.client.get(INVESTIGATE_URL, {
+          params: { [pivotType]: value, page_size: pageSize, position },
+        })
+      );
       return data;
     },
   },
@@ -62,9 +67,11 @@ export const irisActions: ConnectorSpec['actions'] = {
     input: EnrichDomainInputSchema,
     handler: async (ctx, input: EnrichDomainInput) => {
       const { domains, parsedWhois } = input;
-      const { data } = await ctx.client.get(`${API_ORIGIN}/v1/iris-enrich/`, {
-        params: { domain: domains.join(','), parsed_whois: parsedWhois },
-      });
+      const { data } = await domaintoolsRequest('enrichDomain', () =>
+        ctx.client.get(`${API_ORIGIN}/v1/iris-enrich/`, {
+          params: { domain: domains.join(','), parsed_whois: parsedWhois },
+        })
+      );
       return data;
     },
   },

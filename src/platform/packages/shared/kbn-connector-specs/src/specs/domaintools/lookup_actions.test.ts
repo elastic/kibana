@@ -68,29 +68,29 @@ describe('lookupWhois', () => {
 });
 
 describe('getReverseWhois', () => {
-  it('always sends the mode, purchase by default', async () => {
-    mockClient.get.mockResolvedValue(ok({ response: { domains: ['example.com'] } }));
+  it('always sends the mode, quote by default', async () => {
+    mockClient.get.mockResolvedValue(ok({ response: { domain_count: { current: 3 } } }));
 
     await run('getReverseWhois', { terms: 'admin@example.com|Example Org' });
 
     expect(sentGetUrl()).toBe(
-      `${API}/v1/reverse-whois/?terms=admin%40example.com%7CExample+Org&mode=purchase`
+      `${API}/v1/reverse-whois/?terms=admin%40example.com%7CExample+Org&mode=quote`
     );
   });
 
-  it('asks only for a quote with the filters', async () => {
-    const answer = { response: { domain_count: { current: 3, historic: 9 }, report_price: {} } };
+  it('buys the domain list with mode purchase and the filters', async () => {
+    const answer = { response: { domains: ['example.com'] } };
     mockClient.get.mockResolvedValue(ok(answer));
 
     const result = await run('getReverseWhois', {
       terms: 'Example Org',
       exclude: 'Other',
       scope: 'historic',
-      mode: 'quote',
+      mode: 'purchase',
     });
 
     expect(sentGetUrl()).toBe(
-      `${API}/v1/reverse-whois/?terms=Example+Org&exclude=Other&scope=historic&mode=quote`
+      `${API}/v1/reverse-whois/?terms=Example+Org&exclude=Other&scope=historic&mode=purchase`
     );
     expect(result).toEqual(answer);
   });
