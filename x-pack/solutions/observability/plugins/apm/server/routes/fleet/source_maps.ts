@@ -4,10 +4,9 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import Boom from '@hapi/boom';
 import type { ApmSourceMapArtifactBody, ListSourceMapArtifactsResponse } from '@kbn/apm-api-shared';
 import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { Artifact } from '@kbn/fleet-plugin/server';
 import { promisify } from 'util';
 import { constants, unzip } from 'zlib';
@@ -28,15 +27,10 @@ export const ALL_SOURCE_MAPS_KUERY = `type: ${SOURCE_MAP_TYPE}*`;
 // Fleet artifacts have no space field: the space is kept in the indexed `type`.
 const getSpaceSourceMapType = (spaceId: string) => `${SOURCE_MAP_TYPE}:${spaceId}`;
 
-// Source maps uploaded before the space was stored have no space in `type`: they belong to the default space.
-const getSourceMapTypes = (spaceId: string) =>
-  spaceId === DEFAULT_SPACE_ID
-    ? [SOURCE_MAP_TYPE, getSpaceSourceMapType(spaceId)]
-    : [getSpaceSourceMapType(spaceId)];
-
+// Source maps uploaded before the space was stored have no space in `type`: they belong to all spaces.
 const getSourceMapSpaceId = (type = ''): string | undefined => {
   if (type === SOURCE_MAP_TYPE) {
-    return DEFAULT_SPACE_ID;
+    return ALL_SPACES_ID;
   }
   return type.startsWith(`${SOURCE_MAP_TYPE}:`)
     ? type.slice(SOURCE_MAP_TYPE.length + 1)
@@ -152,19 +146,23 @@ export async function listSourceMapArtifactsMetadata({
 export async function listSourceMapArtifacts({
   fleetPluginStart,
   spaceId,
+  includeAllSpacesSourceMaps,
   perPage = 20,
   page = 1,
 }: {
   fleetPluginStart: FleetPluginStart;
   spaceId: string;
+  includeAllSpacesSourceMaps: boolean;
   perPage?: number;
   page?: number;
 }): Promise<ListSourceMapArtifactsResponse> {
+  const types = [
+    ...(includeAllSpacesSourceMaps ? [SOURCE_MAP_TYPE] : []),
+    getSpaceSourceMapType(spaceId),
+  ];
   const artifactsResponse = await listNewestSourceMapArtifacts({
     fleetPluginStart,
-    kuery: `type: (${getSourceMapTypes(spaceId)
-      .map((type) => `"${type}"`)
-      .join(' OR ')})`,
+    kuery: `type: (${types.map((type) => `"${type}"`).join(' OR ')})`,
     perPage,
     page,
   });
@@ -216,19 +214,11 @@ export async function getSourceMapArtifactSpaceId({
 export async function deleteFleetSourcemapArtifact({
   id,
   fleetPluginStart,
-  spaceId,
 }: {
   id: string;
   fleetPluginStart: FleetPluginStart;
-  spaceId: string;
-}): Promise<void> {
+}) {
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
-  const artifact = await apmArtifactClient.getArtifact(id);
-
-  if (getSourceMapSpaceId(artifact?.type) !== spaceId) {
-    throw Boom.notFound('Source map not found');
-  }
-
   return apmArtifactClient.deleteArtifact(id);
 }
 

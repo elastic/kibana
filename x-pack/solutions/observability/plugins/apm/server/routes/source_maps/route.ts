@@ -11,6 +11,7 @@ import {
   type ListSourceMapArtifactsResponse,
 } from '@kbn/apm-api-shared';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { Artifact } from '@kbn/fleet-plugin/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ApmFeatureFlags } from '../../../common/apm_feature_flags';
@@ -24,10 +25,14 @@ import {
   listSourceMapArtifacts,
   updateSourceMapsOnFleetPolicies,
 } from '../fleet/source_maps';
-import { canUploadSourceMapsInSpace } from './can_upload_source_maps_in_space';
 import { createApmSourceMap, getApmSourceMapFleetId } from './create_apm_source_map';
 import { deleteApmSourceMap } from './delete_apm_sourcemap';
 import { throwMappedSourceMapRouteError } from './map_source_map_route_error';
+import {
+  canDeleteSourceMap,
+  canListAllSpacesSourceMaps,
+  canReplaceSourceMap,
+} from './source_map_privileges';
 import { runFleetSourcemapArtifactsMigration } from './schedule_source_map_migration';
 
 function throwNotImplementedIfSourceMapNotAvailable(featureFlags: ApmFeatureFlags): void {
@@ -38,7 +43,7 @@ function throwNotImplementedIfSourceMapNotAvailable(featureFlags: ApmFeatureFlag
 
 const listSourceMapRoute = createApmServerRoute({
   endpoint: routeDefinitions.sourceMaps.list.endpoint,
-  options: { spaceIsolated: true },
+  options: { spaceIsolated: false },
   params: routeDefinitions.sourceMaps.list.params,
   security: { authz: { requiredPrivileges: ['apm'] } },
   async handler({
@@ -57,6 +62,10 @@ const listSourceMapRoute = createApmServerRoute({
         const { artifacts, total } = await listSourceMapArtifacts({
           fleetPluginStart,
           spaceId: request.spaceId,
+          includeAllSpacesSourceMaps: await canListAllSpacesSourceMaps({
+            authz: (await plugins.security?.start())?.authz,
+            request,
+          }),
           page,
           perPage,
         });
@@ -142,17 +151,16 @@ const uploadSourceMapRoute = createApmServerRoute({
         const existingSpaceId = existingFleetId
           ? await getSourceMapArtifactSpaceId({ id: existingFleetId, fleetPluginStart })
           : undefined;
-        if (
-          existingSpaceId &&
-          existingSpaceId !== spaceId &&
-          !(await canUploadSourceMapsInSpace({
-            authz: (await plugins.security?.start())?.authz,
-            request,
-            spaceId: existingSpaceId,
-          }))
-        ) {
+        const canReplace = await canReplaceSourceMap({
+          authz: (await plugins.security?.start())?.authz,
+          request,
+          sourceMapSpaceId: existingSpaceId,
+        });
+        if (!canReplace) {
           throw Boom.conflict(
-            'A source map for this service name, service version and bundle filepath exists in another space. Delete it in that space, or upload with a user who can upload source maps in that space.'
+            existingSpaceId === ALL_SPACES_ID
+              ? 'A source map for this service name, service version and bundle filepath was uploaded before source maps were scoped to a space. Delete or upload it with a user who can upload source maps in all spaces.'
+              : 'A source map for this service name, service version and bundle filepath exists in another space. Delete it in that space, or upload with a user who can upload source maps in that space.'
           );
         }
 
@@ -201,7 +209,7 @@ const uploadSourceMapRoute = createApmServerRoute({
 
 const deleteSourceMapRoute = createApmServerRoute({
   endpoint: routeDefinitions.sourceMaps.delete.endpoint,
-  options: { spaceIsolated: true },
+  options: { spaceIsolated: false },
   params: routeDefinitions.sourceMaps.delete.params,
   security: {
     authz: {
@@ -218,7 +226,15 @@ const deleteSourceMapRoute = createApmServerRoute({
     const savedObjectsClient = await getInternalSavedObjectsClient(coreStart);
     try {
       if (fleetPluginStart) {
-        await deleteFleetSourcemapArtifact({ id, fleetPluginStart, spaceId: request.spaceId });
+        const canDelete = await canDeleteSourceMap({
+          authz: (await plugins.security?.start())?.authz,
+          request,
+          sourceMapSpaceId: await getSourceMapArtifactSpaceId({ id, fleetPluginStart }),
+        });
+        if (!canDelete) {
+          throw Boom.notFound('Source map not found');
+        }
+        await deleteFleetSourcemapArtifact({ id, fleetPluginStart });
         await deleteApmSourceMap({ internalESClient, fleetId: id });
         await updateSourceMapsOnFleetPolicies({
           coreStart,

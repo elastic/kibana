@@ -11,7 +11,6 @@ import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
   createFleetSourceMapArtifact,
-  deleteFleetSourcemapArtifact,
   getArtifactMetadata,
   getCleanedBundleFilePath,
   getSourceMapArtifactSpaceId,
@@ -306,6 +305,7 @@ describe('Source maps', () => {
       const result = await listSourceMapArtifacts({
         fleetPluginStart: getFleetPluginStart({ listArtifacts }),
         spaceId: 'space-a',
+        includeAllSpacesSourceMaps: false,
       });
 
       expect(listArtifacts).toHaveBeenCalledWith(
@@ -314,16 +314,17 @@ describe('Source maps', () => {
       expect(result).toEqual({ artifacts: [{ ...artifacts[0], body }], total: 1 });
     });
 
-    it('lists the source maps without a space in the default space', async () => {
+    it('also lists the source maps without a space when asked to', async () => {
       const listArtifacts = jest.fn().mockResolvedValue({ items: [], total: 0 });
 
       await listSourceMapArtifacts({
         fleetPluginStart: getFleetPluginStart({ listArtifacts }),
-        spaceId: 'default',
+        spaceId: 'space-a',
+        includeAllSpacesSourceMaps: true,
       });
 
       expect(listArtifacts).toHaveBeenCalledWith(
-        expect.objectContaining({ kuery: 'type: ("sourcemap" OR "sourcemap:default")' })
+        expect.objectContaining({ kuery: 'type: ("sourcemap" OR "sourcemap:space-a")' })
       );
     });
 
@@ -345,7 +346,7 @@ describe('Source maps', () => {
 
     it.each([
       ['a space', { type: 'sourcemap:space-a' }, 'space-a'],
-      ['no space', { type: 'sourcemap' }, 'default'],
+      ['no space', { type: 'sourcemap' }, '*'],
       ['another type', { type: 'other' }, undefined],
       ['no artifact', undefined, undefined],
     ])('gets the space of a source map with %s', async (_, artifact, expected) => {
@@ -357,41 +358,6 @@ describe('Source maps', () => {
           fleetPluginStart: getFleetPluginStart({ getArtifact }),
         })
       ).toBe(expected);
-    });
-
-    it.each([
-      ['the given space', { type: 'sourcemap:space-a' }, 'space-a'],
-      ['no space, in the default space', { type: 'sourcemap' }, 'default'],
-    ])('deletes a source map with %s', async (_, artifact, spaceId) => {
-      const getArtifact = jest.fn().mockResolvedValue(artifact);
-      const deleteArtifact = jest.fn();
-
-      await deleteFleetSourcemapArtifact({
-        id: 'artifact-id',
-        fleetPluginStart: getFleetPluginStart({ getArtifact, deleteArtifact }),
-        spaceId,
-      });
-
-      expect(deleteArtifact).toHaveBeenCalledWith('artifact-id');
-    });
-
-    it.each([
-      ['another space', { type: 'sourcemap:space-b' }],
-      ['no space, outside the default space', { type: 'sourcemap' }],
-      ['no artifact', undefined],
-    ])('does not delete a source map with %s', async (_, artifact) => {
-      const getArtifact = jest.fn().mockResolvedValue(artifact);
-      const deleteArtifact = jest.fn();
-
-      await expect(
-        deleteFleetSourcemapArtifact({
-          id: 'artifact-id',
-          fleetPluginStart: getFleetPluginStart({ getArtifact, deleteArtifact }),
-          spaceId: 'space-a',
-        })
-      ).rejects.toMatchObject({ output: { statusCode: 404 } });
-
-      expect(deleteArtifact).not.toHaveBeenCalled();
     });
   });
 });
