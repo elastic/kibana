@@ -17,6 +17,9 @@ import {
  * matching is already whole-string, and `^` / `$` are literal characters, not
  * anchors. A prefix therefore needs an explicit `.*`.
  * https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax
+ *
+ * Built-in rules lowercase the match value before the gates run, so gate
+ * patterns must be lowercase too.
  */
 
 /**
@@ -24,10 +27,10 @@ import {
  * LocalSystem / LocalService / NetworkService plus built-in aliases S-1-5-32-544..554.
  */
 export const WINDOWS_NON_PERSON_SID_EXCLUSION =
-  '(S-1-5-18|S-1-5-19|S-1-5-20|S-1-5-32-54[4-9]|S-1-5-32-55[0-4])';
+  '(s-1-5-18|s-1-5-19|s-1-5-20|s-1-5-32-54[4-9]|s-1-5-32-55[0-4])';
 
 /** Entra ObjectId / AccountObjectId GUID shape. */
-export const ENTRA_GUID_INCLUSION = '[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}';
+export const ENTRA_GUID_INCLUSION = '[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}';
 
 /**
  * Account-domain / machine SID (`S-1-5-21-…`). Well-known authorities
@@ -35,7 +38,7 @@ export const ENTRA_GUID_INCLUSION = '[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA
  * and are not one account. Residual: non-sysprepped clones share a machine
  * SID, so local Administrator (`S-1-5-21-<machine>-500`) can still merge.
  */
-export const ACCOUNT_DOMAIN_SID_INCLUSION = 'S-1-5-21-.*';
+export const ACCOUNT_DOMAIN_SID_INCLUSION = 's-1-5-21-.*';
 
 /**
  * Cheap UPN shape: at least one character, `@`, at least one character.
@@ -109,12 +112,12 @@ export const RESOLUTION_RULE_CONFIGS: ResolutionRuleConfig[] = [
     id: RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE,
     kind: RESOLUTION_RULE_KINDS.SAME_FIELD,
     description:
-      'Links user entities that share the same SID (`user.id`), including several `local` Windows or CrowdStrike endpoint users on different hosts. Windows domain accounts seen on several hosts are linked even before the Active Directory user is ingested; Active Directory entity analytics is needed only to link or retarget to that AD user once it arrives. A SID names one account, so duplicates in any namespace are the same account (identifier drift), not a collision. Excludes well-known SIDs such as LocalSystem and Linux numeric UIDs. Needs Windows or CrowdStrike endpoint events (which create `local` user entities). Disable if well-known SID exclusions are not enough for your environment.',
+      'Links user entities that share the same SID (`user.id`), compared case-insensitively, including several `local` Windows or CrowdStrike endpoint users on different hosts. Windows domain accounts seen on several hosts are linked even before the Active Directory user is ingested; Active Directory entity analytics is needed only to link or retarget to that AD user once it arrives. A SID names one account, so duplicates in any namespace are the same account (identifier drift), not a collision. Excludes well-known SIDs such as LocalSystem and Linux numeric UIDs. Needs Windows or CrowdStrike endpoint events (which create `local` user entities). Disable if well-known SID exclusions are not enough for your environment.',
     defaultEnabled: true,
     matcher: {
       field: 'user.id',
       namespaces: ['local', 'system', 'windows', 'active_directory'],
-      lowercase: false,
+      lowercase: true,
       inclusionPattern: ACCOUNT_DOMAIN_SID_INCLUSION,
       exclusionPattern: WINDOWS_NON_PERSON_SID_EXCLUSION,
       declineSameNamespaceDuplicates: false,
@@ -124,12 +127,12 @@ export const RESOLUTION_RULE_CONFIGS: ResolutionRuleConfig[] = [
     id: RESOLUTION_RULE_IDS.ENTRA_GUID_BRIDGE,
     kind: RESOLUTION_RULE_KINDS.SAME_FIELD,
     description:
-      'Links Microsoft Defender (`m365_defender`) identities to Entra ID by GUID-shaped `user.id`. Needs Defender identity events and Entra entity analytics. Disable if Defender SID IAM events leak through the GUID gate.',
+      'Links Microsoft Defender (`m365_defender`) identities to Entra ID by GUID-shaped `user.id`, compared case-insensitively. Needs Defender identity events and Entra entity analytics. Disable if Defender SID IAM events leak through the GUID gate.',
     defaultEnabled: true,
     matcher: {
       field: 'user.id',
       namespaces: ['m365_defender', 'entra_id'],
-      lowercase: false,
+      lowercase: true,
       inclusionPattern: ENTRA_GUID_INCLUSION,
     },
   },
@@ -137,12 +140,12 @@ export const RESOLUTION_RULE_CONFIGS: ResolutionRuleConfig[] = [
     id: RESOLUTION_RULE_IDS.CROWDSTRIKE_SID_BRIDGE,
     kind: RESOLUTION_RULE_KINDS.SAME_FIELD,
     description:
-      'Links leftover CrowdStrike-namespace user entities to Active Directory by SID (`user.id`). A SID names one account, so duplicates in any namespace are the same account (identifier drift), not a collision. Excludes well-known SIDs such as LocalSystem and Linux numeric UIDs. CrowdStrike FDR events now create `local` entities, which the Windows SID bridge covers. Disabled by default because the crowdstrike namespace no longer receives entities; enable if leftover CrowdStrike-namespace users should still link.',
+      'Links leftover CrowdStrike-namespace user entities to Active Directory by SID (`user.id`), compared case-insensitively. A SID names one account, so duplicates in any namespace are the same account (identifier drift), not a collision. Excludes well-known SIDs such as LocalSystem and Linux numeric UIDs. CrowdStrike FDR events now create `local` entities, which the Windows SID bridge covers. Disabled by default because the crowdstrike namespace no longer receives entities; enable if leftover CrowdStrike-namespace users should still link.',
     defaultEnabled: false,
     matcher: {
       field: 'user.id',
       namespaces: ['crowdstrike', 'active_directory'],
-      lowercase: false,
+      lowercase: true,
       inclusionPattern: ACCOUNT_DOMAIN_SID_INCLUSION,
       exclusionPattern: WINDOWS_NON_PERSON_SID_EXCLUSION,
       declineSameNamespaceDuplicates: false,
