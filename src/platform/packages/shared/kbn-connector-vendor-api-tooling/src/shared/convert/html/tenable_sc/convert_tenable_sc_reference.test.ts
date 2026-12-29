@@ -198,6 +198,15 @@ describe('convertTenableScReference', () => {
     ).toMatchObject({ properties: { error_code: { type: 'integer' }, error_msg: {} } });
   });
 
+  it('gives each response its own envelope, so changing one leaves the others', () => {
+    const schemaOf = (status: '200' | 'default') =>
+      operationOf(document, '/scan', 'get').responses[status].content['application/json'].schema;
+
+    expect(schemaOf('200')).not.toBe(schemaOf('default'));
+    expect(schemaOf('200').properties).not.toBe(schemaOf('default').properties);
+    expect(schemaOf('200').properties.response).not.toBe(schemaOf('default').properties.response);
+  });
+
   it('fails for a path the page has no section for', () => {
     expect(() => convert({ 'Scan.htm': '<div id="main-content"><h3>/other</h3></div>' })).toThrow(
       'has no section for GET /scan'

@@ -56,16 +56,18 @@ const SERVERS = [
 const NUMBER_OR_TEXT: JsonSchema = { oneOf: [{ type: 'number' }, { type: 'string' }] };
 
 // Every answer, a failure or not, is this envelope; `response` holds what the operation returns.
-const ENVELOPE_PROPERTIES: Record<string, JsonSchema> = {
+// Built per response: a schema shared by two responses would be one object, so an overlay on one
+// would change the other, as a snapshot (JSON) no longer has the alias.
+const envelopeProperties = (): Record<string, JsonSchema> => ({
   type: { type: 'string' },
   response: {},
   error_code: { type: 'integer' },
   error_msg: { type: 'string' },
   warnings: { type: 'array', items: {} },
   timestamp: { type: 'integer' },
-};
+});
 
-const ENVELOPE: JsonSchema = { type: 'object', properties: ENVELOPE_PROPERTIES };
+const envelope = (): JsonSchema => ({ type: 'object', properties: envelopeProperties() });
 
 const headingOf = ($: CheerioAPI, element: Parameters<CheerioAPI>[0]): string =>
   $(element).clone().find('style,script').remove().end().text().replace(/\s+/g, ' ').trim();
@@ -376,10 +378,10 @@ const jsonObjectsIn = (text: string): unknown[] => {
 
 // A success has `error_code` 0: the pages' examples all show it, and a connector reads anything
 // else as a failure, which the 200 schema must not allow.
-const SUCCESS_PROPERTIES: Record<string, JsonSchema> = {
-  ...ENVELOPE_PROPERTIES,
+const successProperties = (): Record<string, JsonSchema> => ({
+  ...envelopeProperties(),
   error_code: { type: 'integer', enum: [0] },
-};
+});
 
 const responseSchemaOf = (block: Block): JsonSchema => {
   const first = block.subsections.findIndex(({ title }) => /^example.*response/i.test(title));
@@ -394,16 +396,17 @@ const responseSchemaOf = (block: Block): JsonSchema => {
     (example) => isRecord(example) && ('response' in example || 'error_code' in example)
   );
   if (examples.length === 0) {
-    return { type: 'object', properties: SUCCESS_PROPERTIES };
+    return { type: 'object', properties: successProperties() };
   }
   // An example cut short by a mistake still answers with the envelope's other properties.
   const inferred = inferSchema(...examples);
+  const success = successProperties();
   return {
     ...inferred,
     properties: {
-      ...SUCCESS_PROPERTIES,
+      ...success,
       ...(inferred.properties as Record<string, JsonSchema>),
-      error_code: SUCCESS_PROPERTIES.error_code,
+      error_code: success.error_code,
     },
   };
 };
@@ -453,7 +456,7 @@ const toOperation = (operation: TenableScOperation, block: Block) => {
       },
       default: {
         description: 'Tenable Security Center error',
-        content: { 'application/json': { schema: ENVELOPE } },
+        content: { 'application/json': { schema: envelope() } },
       },
     },
   };

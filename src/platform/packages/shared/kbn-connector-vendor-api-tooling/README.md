@@ -390,7 +390,6 @@ Duo writes its references by hand in one layout, which `convertDuoReference({ fo
 The successful response is inferred from the examples, with the envelope the page describes (`stat` of `"OK"` and a `response`), and every other status gets the failure envelope (`stat` of `"FAIL"`, an integer `code`, a `message` and an optional `message_detail`). The format (`DUO_REFERENCE_FORMATS`) is:
 
 - `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
-- `tenable-sc-html` ([docs.tenable.com/security-center/api](https://docs.tenable.com/security-center/api/)): the pages in that folder, such as `Scan.htm`.
 
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
 

@@ -12,7 +12,9 @@ actions:
         type: object
         properties:
           id:
-            type: string
+            oneOf:
+              - type: string
+              - type: integer
 
   - target: $.paths['/scanResult'].get.responses['200'].content['application/json'].schema.properties.response.properties.manageable.items.properties
     description: As for the usable list.
@@ -21,7 +23,9 @@ actions:
         type: object
         properties:
           id:
-            type: string
+            oneOf:
+              - type: string
+              - type: integer
 
   - target: $.paths['/acceptRiskRule'].get.responses['200'].content['application/json'].schema.properties.response
     description: >-
@@ -36,7 +40,7 @@ actions:
         type: object
         properties:
           totalRecords: { type: string }
-          returnedRecords: { type: string }
+          returnedRecords: { type: integer }
           startOffset: { type: string }
           endOffset: { type: string }
           results:
@@ -51,7 +55,7 @@ actions:
       type: object
       properties:
         totalRecords: { type: string }
-        returnedRecords: { type: string }
+        returnedRecords: { type: integer }
         startOffset: { type: string }
         endOffset: { type: string }
         results:
