@@ -549,13 +549,6 @@ function getKibanaAssetsArchiveIterator(packageInstallContext: PackageInstallCon
         return;
       }
 
-      if (
-        soType === KibanaSavedObjectType.alertingRuleTemplate &&
-        !appContextService.getExperimentalFeatures().enableAgentStatusAlerting
-      ) {
-        return;
-      }
-
       if (asset.type === soType) {
         await onEntry({ path: entry.path, assetType, asset });
       }
