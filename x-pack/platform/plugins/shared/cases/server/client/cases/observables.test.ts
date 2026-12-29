@@ -1646,6 +1646,10 @@ describe('observable write responses', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps unused `...Once` results, which would leak into the next test.
+    mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
+      .mockReset()
+      .mockResolvedValue(new Map());
     mockLicensingService.isAtLeastPlatinum.mockResolvedValue(true);
     mockClientArgs.authorization.ensureAuthorized.mockResolvedValue(undefined);
     mockCaseService.patchCase.mockImplementation(async ({ originalCase, updatedAttributes }) => ({
@@ -1852,12 +1856,8 @@ describe('observable write responses', () => {
       throw SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id);
     });
 
-    try {
-      expect(await write()).toMatchObject({ totalAlerts: 4 });
-      expect(mockCaseService.patchCase).toHaveBeenCalledTimes(2);
-    } finally {
-      getter.getCaseAttatchmentStats.mockResolvedValue(new Map());
-    }
+    expect(await write()).toMatchObject({ totalAlerts: 4 });
+    expect(mockCaseService.patchCase).toHaveBeenCalledTimes(2);
   });
 
   it('addObservable writes nothing when the totals cannot be read', async () => {
@@ -1877,24 +1877,71 @@ describe('observable write responses', () => {
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
   });
 
-  it('bulkDeleteObservables keeps the earlier totals when they cannot be read after objects are deleted', async () => {
-    mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
-    mockObservableService.getter.getForCase.mockResolvedValueOnce({
-      found: [{ id: typeObservable.id } as never],
-      missingIds: [],
+  describe.each([
+    [
+      'updateObservable of the type',
+      () =>
+        updateObservable(
+          caseSO.id,
+          typeObservable.id,
+          { observable: { value: 'host-2', description: null } },
+          mockClientArgs,
+          mockCasesClient
+        ),
+      mockObservableService.update,
+    ],
+    [
+      'bulkDeleteObservables of the type',
+      () =>
+        bulkDeleteObservables(
+          { caseId: caseSO.id, observableIds: [typeObservable.id] },
+          mockClientArgs
+        ),
+      mockObservableService.bulkDelete,
+    ],
+  ])('%s', (_, write, objectWrite) => {
+    const { getter } = mockClientArgs.services.attachmentService;
+
+    beforeEach(() => {
+      mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
+      mockObservableService.getter.getForCase.mockResolvedValue({
+        found: [
+          {
+            id: typeObservable.id,
+            type: 'cases-observables',
+            references: [],
+            version: 'v1',
+            attributes: {
+              type_key: typeObservable.typeKey,
+              value: typeObservable.value,
+              description: null,
+              created_at: typeObservable.createdAt,
+              updated_at: null,
+            },
+          } as never,
+        ],
+        missingIds: [],
+      });
+      mockObservableService.bulkDelete.mockResolvedValue(1);
     });
-    mockObservableService.bulkDelete.mockResolvedValueOnce(1);
-    mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
-      .mockResolvedValueOnce(new Map([[caseSO.id, { userComments: 2, alerts: 3, events: 1 }]]))
-      .mockRejectedValueOnce(new Error('stats unavailable'));
 
-    const result = await bulkDeleteObservables(
-      { caseId: caseSO.id, observableIds: [typeObservable.id] },
-      mockClientArgs
-    );
+    it('writes nothing when the first totals read fails', async () => {
+      getter.getCaseAttatchmentStats.mockRejectedValueOnce(new Error('stats unavailable'));
 
-    expect(result).toMatchObject({ totalComment: 2, totalAlerts: 3, totalEvents: 1 });
-    expect(mockCaseService.patchCase).toHaveBeenCalledTimes(1);
+      await expect(write()).rejects.toThrow('stats unavailable');
+      expect(objectWrite).not.toHaveBeenCalled();
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+    });
+
+    it('keeps the earlier totals when the second read fails', async () => {
+      getter.getCaseAttatchmentStats
+        .mockResolvedValueOnce(new Map([[caseSO.id, { userComments: 2, alerts: 3, events: 1 }]]))
+        .mockRejectedValueOnce(new Error('stats unavailable'));
+
+      expect(await write()).toMatchObject({ totalComment: 2, totalAlerts: 3, totalEvents: 1 });
+      expect(getter.getCaseAttatchmentStats).toHaveBeenCalledTimes(2);
+      expect(objectWrite).toHaveBeenCalledTimes(1);
+    });
   });
 
   /*
