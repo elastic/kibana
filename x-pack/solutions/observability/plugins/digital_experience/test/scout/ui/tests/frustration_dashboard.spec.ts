@@ -62,7 +62,7 @@ test.describe('Digital Experience frustration dashboard', { tag: DIGITAL_EXPERIE
       source: 'otel',
     });
 
-    await digitalExperience.frustrationDashboardLink.click();
+    await digitalExperience.openFrustrationDashboard();
 
     await expect(page).toHaveURL(new RegExp(`/${testData.OTEL_APPS.shop}/frustration`));
     await expect(page).toHaveURL(/rangeFrom=2021-01-18/);
@@ -114,7 +114,7 @@ test.describe('Digital Experience frustration dashboard', { tag: DIGITAL_EXPERIE
       ...testData.TIME_RANGE,
       source: 'otel',
     });
-    await digitalExperience.frustrationDashboardLink.click();
+    await digitalExperience.openFrustrationDashboard();
     await expect(digitalExperience.frustrationPanelHeading(DASHBOARD_PANELS[0])).toBeVisible();
 
     await digitalExperience.appMenu.clickItem(digitalExperience.frustrationSaveAsDashboard);
