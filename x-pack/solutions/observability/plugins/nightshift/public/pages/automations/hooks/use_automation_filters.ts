@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import type { Automation } from '../../../data/automations/use_automations';
-import { TRIGGER_LABEL_ORDER } from '../utils/trigger_display';
+import { TRIGGER_LABEL_ORDER } from '../../../components/entities/automation/trigger_display';
 import {
   countFilterValues,
   EMPTY_FILTERS,

@@ -7,13 +7,17 @@
 
 import {
   parsePresetSchedule,
+  DEFAULT_AUTOMATION_DAILY_LIMIT,
   type AlertSourceMode,
   type PresetSchedule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import type { AlertSeverity } from '@kbn/rule-data-utils';
 import type { Severity } from '@kbn/significant-events-schema';
-import type { Automation } from '../../../../data/automations/use_automations';
-import { UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
+import type {
+  Automation,
+  CreateAutomationBody,
+} from '../../../../data/automations/use_automations';
+import { UNLIMITED_DAILY_LIMIT } from '../daily_usage';
 
 export type ScheduleUnit = 'hour' | 'day' | 'week';
 export type SlackTarget = 'channel' | 'self' | 'thread';
@@ -132,7 +136,7 @@ export const createAutomationFormValues = (): AutomationFormValues => ({
   tags: [],
   description: '',
   trigger: undefined,
-  dailyDispatchLimit: '20',
+  dailyDispatchLimit: String(DEFAULT_AUTOMATION_DAILY_LIMIT),
   instructions: '',
   slackAction: undefined,
   isEnabled: false,
@@ -217,7 +221,9 @@ const toTriggerFormValues = (
   };
 };
 
-export const toAutomationFormValues = (automation: Automation): AutomationFormValues => {
+export const toAutomationFormValues = (
+  automation: Automation | CreateAutomationBody
+): AutomationFormValues => {
   const [row] = automation.trigger.rows;
   const [completion] = automation.completions;
 
@@ -238,6 +244,6 @@ export const toAutomationFormValues = (automation: Automation): AutomationFormVa
             destination: completion.destination ?? '',
           }
         : undefined,
-    isEnabled: automation.isEnabled,
+    isEnabled: automation.isEnabled ?? false,
   };
 };

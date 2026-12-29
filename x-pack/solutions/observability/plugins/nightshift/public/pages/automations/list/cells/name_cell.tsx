@@ -10,7 +10,7 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiLink } from '@elastic/eui';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import type { Automation } from '../../../../data/automations/use_automations';
-import { getUnconnectedSlackChannelsMessage } from '../../utils/unconnected_slack_channels';
+import { getUnconnectedSlackChannelsMessage } from '../../../../components/entities/automation/unconnected_slack_channels';
 import { AutomationTags } from './tags_badge';
 
 export const AutomationNameCell = ({

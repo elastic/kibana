@@ -43,6 +43,7 @@ export const AutomationFormBody = ({
   tagSuggestions,
   isNameInvalid,
   showValidationErrors = false,
+  detectionSetup = false,
   readOnly = false,
   showIdentityFields = true,
   usedToday,
@@ -54,6 +55,7 @@ export const AutomationFormBody = ({
   tagSuggestions: string[];
   isNameInvalid: boolean;
   showValidationErrors?: boolean;
+  detectionSetup?: boolean;
   readOnly?: boolean;
   showIdentityFields?: boolean;
   usedToday?: number;
@@ -136,6 +138,7 @@ export const AutomationFormBody = ({
       {showIdentityFields && <EuiSpacer size="s" />}
       <FormSection>
         <AutomationTriggerSection
+          lockTrigger={detectionSetup}
           trigger={values.trigger}
           instructions={values.instructions}
           showValidationErrors={showValidationErrors}
@@ -149,13 +152,15 @@ export const AutomationFormBody = ({
           readOnly={readOnly}
         />
       </FormSection>
-      <FormSection>
-        <AutomationActionsSection
-          slackAction={values.slackAction}
-          onSlackActionChange={(slackAction) => onChange({ slackAction })}
-          readOnly={readOnly}
-        />
-      </FormSection>
+      {!detectionSetup && (
+        <FormSection>
+          <AutomationActionsSection
+            slackAction={values.slackAction}
+            onSlackActionChange={(slackAction) => onChange({ slackAction })}
+            readOnly={readOnly}
+          />
+        </FormSection>
+      )}
     </>
   );
 };

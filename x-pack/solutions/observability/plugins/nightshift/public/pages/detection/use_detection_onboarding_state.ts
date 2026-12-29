@@ -32,7 +32,9 @@ type DetectionOnboardingView =
       showNoSourcesCallout: boolean;
     };
 
-export const useDetectionOnboardingState = (): {
+export const useDetectionOnboardingState = (
+  retainSetup: boolean
+): {
   view: DetectionOnboardingView;
   onCreationStateChange: (state: RecommendedSourcesCreationState) => void;
   retryHistoryLookup: () => void;
@@ -113,7 +115,7 @@ export const useDetectionOnboardingState = (): {
     void historyOverview.refetch();
   };
 
-  if (isLoading) {
+  if (!retainSetup && isLoading) {
     return {
       view: { type: 'loading' },
       onCreationStateChange: setSourceCreationState,
@@ -125,7 +127,7 @@ export const useDetectionOnboardingState = (): {
   const showInitialOnboarding =
     hasNoSources && noSourcesHistoryState === 'empty' && !isDetectionEnabled;
 
-  if (showInitialOnboarding) {
+  if (retainSetup || showInitialOnboarding) {
     return {
       view: {
         type: 'onboarding',

@@ -15,9 +15,9 @@ import {
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
-import { getDailyUsageTone } from '../../utils/daily_usage';
+import { getDailyUsageTone } from '../../../../components/entities/automation/daily_usage';
 import { getAutomationUsageTooltip } from '../../utils/usage_tooltip';
-import { triggerLabels } from '../../flyouts/form/triggers/translations';
+import { triggerLabels } from '../../../../components/entities/automation/form/triggers/translations';
 import { listLabels } from '../translations';
 
 export const AutomationUsageCell = ({

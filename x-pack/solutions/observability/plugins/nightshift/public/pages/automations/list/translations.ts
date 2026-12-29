@@ -153,38 +153,6 @@ export const getRateLimitTitle = (count: number) =>
     values: { count },
   });
 
-export const globalLimitLabels = {
-  getTitle: (limit: number) =>
-    i18n.translate('xpack.nightshift.automations.globalLimitBannerTitle', {
-      defaultMessage: 'Automations reached a daily run limit of {limit} for this deployment',
-      values: { limit },
-    }),
-  body: i18n.translate('xpack.nightshift.automations.globalLimitBannerBody', {
-    defaultMessage:
-      'Further triggers will be skipped until the limit resets at midnight (UTC). Already started investigations will continue.',
-  }),
-  zeroBody: i18n.translate('xpack.nightshift.automations.globalLimitBannerZeroBody', {
-    defaultMessage:
-      'Further triggers will be skipped until the limit is changed or enforcement is turned off. Already started investigations will continue.',
-  }),
-  zeroTotalBody: i18n.translate('xpack.nightshift.automations.totalLimitBannerZeroBody', {
-    defaultMessage:
-      'The limit covers automatic and manual investigations together. Further triggers will be skipped until the limit is changed or enforcement is turned off. Already started investigations will continue.',
-  }),
-  getTotalTitle: (limit: number) =>
-    i18n.translate('xpack.nightshift.automations.totalLimitBannerTitle', {
-      defaultMessage: 'Investigations reached a daily limit of {limit} for this deployment',
-      values: { limit },
-    }),
-  totalBody: i18n.translate('xpack.nightshift.automations.totalLimitBannerBody', {
-    defaultMessage:
-      'The limit covers automatic and manual investigations together. Further triggers will be skipped until it resets at midnight (UTC). Already started investigations will continue.',
-  }),
-  goToSettings: i18n.translate('xpack.nightshift.automations.globalLimitBannerGoToSettings', {
-    defaultMessage: 'Open settings',
-  }),
-};
-
 export const runCountColumns = [
   {
     status: 'succeeded',

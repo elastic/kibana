@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { NIGHTSHIFT_EBT_ACTIONS } from '../../../../../common/ebt_constants';
-import { slackTriggerLabels } from '../../../utils/trigger_display';
+import { slackTriggerLabels } from '../../trigger_display';
 import { TriggerPicker } from './trigger_picker';
 
 describe('TriggerPicker', () => {

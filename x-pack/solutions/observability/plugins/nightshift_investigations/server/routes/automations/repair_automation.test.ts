@@ -77,6 +77,20 @@ it.each([true, false])(
   }
 );
 
+it('links a paused replacement for a draft that never received a workflow id', async () => {
+  soClient.get.mockResolvedValue({
+    id: 'automation',
+    attributes: { ...attributes, isEnabled: false, workflowId: undefined },
+    version: 'v1',
+  });
+
+  expect(await callDetail()).toMatchObject({ isWorkflowMissing: true });
+  const result = await callRepair();
+  expect(assertWorkflowAccess).not.toHaveBeenCalled();
+  expect(createWorkflow).toHaveBeenCalledTimes(1);
+  expect(result).toMatchObject({ id: 'automation', isEnabled: false, workflowId: 'new' });
+});
+
 it('recreates a deleted workflow disabled and links it with the saved version', async () => {
   const result = await callRepair();
   const generated = parse(createWorkflow.mock.calls[0][0].yaml);

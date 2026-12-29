@@ -40,6 +40,7 @@ export const AutomationTriggerSection = ({
   savedLimit,
   onRaiseLimit,
   showValidationErrors = false,
+  lockTrigger = false,
   readOnly = false,
 }: {
   trigger?: TriggerFormValues;
@@ -52,6 +53,7 @@ export const AutomationTriggerSection = ({
   savedLimit?: number;
   onRaiseLimit?: (limit: number) => void;
   showValidationErrors?: boolean;
+  lockTrigger?: boolean;
   readOnly?: boolean;
 }) => {
   const [stashedTriggers, setStashedTriggers] = useState<
@@ -106,7 +108,7 @@ export const AutomationTriggerSection = ({
             trigger={trigger}
             onSelect={selectTrigger}
             onRemove={() => onTriggerChange(undefined)}
-            readOnly={readOnly}
+            readOnly={readOnly || lockTrigger}
           >
             {trigger.kind === 'alert' && (
               <AlertTriggerEditor

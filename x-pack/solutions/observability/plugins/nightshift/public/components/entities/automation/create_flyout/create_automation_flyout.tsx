@@ -18,10 +18,11 @@ import {
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
-import { useCreateAutomation } from '../../../../data/automations/use_automations';
+import type { CreateAutomationBody } from '../../../../data/automations/use_automations';
 import { useRuleCatalog } from '../../../../data/rules/use_rule_catalog';
 import {
   createAutomationFormValues,
+  toAutomationFormValues,
   type AutomationFormValues,
 } from '../form/automation_form_values';
 import { AutomationFormBody } from '../form/automation_form_body';
@@ -75,22 +76,31 @@ const getDiscardBody = (name: string) =>
 
 export const CreateAutomationFlyout = ({
   onClose,
-  onCreated,
+  onSave,
+  initialConfiguration,
+  detectionSetup = false,
+  isSaving = false,
   tagSuggestions = [],
 }: {
   onClose: () => void;
-  onCreated: (id: string) => void;
+  onSave: (configuration: CreateAutomationBody) => void;
+  initialConfiguration?: CreateAutomationBody;
+  detectionSetup?: boolean;
+  isSaving?: boolean;
   tagSuggestions?: string[];
 }): React.ReactElement => {
-  const [initialValues] = useState(createAutomationFormValues);
+  const [initialValues] = useState(() =>
+    initialConfiguration
+      ? toAutomationFormValues(initialConfiguration)
+      : createAutomationFormValues()
+  );
   const [values, setValues] = useState(initialValues);
   const [isNameInvalid, setIsNameInvalid] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const titleId = useGeneratedHtmlId();
   const { euiTheme } = useEuiTheme();
-  const createAutomation = useCreateAutomation();
-  const { data: catalog, isComplete } = useRuleCatalog();
+  const { data: catalog, isComplete } = useRuleCatalog(!detectionSetup);
   const completeCatalog = isComplete ? catalog : undefined;
   const update = (changes: Partial<AutomationFormValues>) =>
     setValues((current) => ({ ...current, ...changes }));
@@ -98,7 +108,19 @@ export const CreateAutomationFlyout = ({
   const saveBlocker = getSaveBlocker(values, completeCatalog);
   const canSave = isDirty && canSaveAutomation(values, completeCatalog);
 
-  const requestClose = () => (isDirty ? setIsDiscardOpen(true) : onClose());
+  const discardTitle = detectionSetup
+    ? i18n.translate('xpack.nightshift.detectionSetup.discardChangesTitle', {
+        defaultMessage: 'Discard changes?',
+      })
+    : labels.discardTitle;
+  const element = detectionSetup
+    ? NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP
+    : NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT;
+  const requestClose = () => {
+    if (isSaving) return;
+    if (isDirty) setIsDiscardOpen(true);
+    else onClose();
+  };
 
   const save = (isEnabled: boolean) => {
     const { trigger } = values;
@@ -107,9 +129,7 @@ export const CreateAutomationFlyout = ({
     const isNameMissing = !values.name.trim();
     setIsNameInvalid(isNameMissing);
     if (isNameMissing || getInstructionsError(values.instructions, trigger)) return;
-    createAutomation.mutate(toAutomationRequestBody({ ...values, isEnabled, trigger }), {
-      onSuccess: ({ id }) => onCreated(id),
-    });
+    onSave(toAutomationRequestBody({ ...values, isEnabled, trigger }));
   };
 
   return (
@@ -123,11 +143,18 @@ export const CreateAutomationFlyout = ({
     >
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="s" css={{ paddingBlock: euiTheme.size.s }}>
-          <h2 id={titleId}>{labels.createTitle}</h2>
+          <h2 id={titleId}>
+            {detectionSetup
+              ? i18n.translate('xpack.nightshift.detectionSetup.editAutomation', {
+                  defaultMessage: 'Edit automation',
+                })
+              : labels.createTitle}
+          </h2>
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         <AutomationFormBody
+          detectionSetup={detectionSetup}
           values={values}
           tagSuggestions={tagSuggestions}
           isNameInvalid={isNameInvalid}
@@ -143,14 +170,15 @@ export const CreateAutomationFlyout = ({
       </EuiFlyoutBody>
       <AutomationFlyoutFooter
         canSave={canSave}
-        isSaving={createAutomation.isLoading}
+        isSaving={isSaving}
+        configurationOnly={detectionSetup}
         saveBlocker={saveBlocker}
         onSave={save}
       />
       {isDiscardOpen && (
         <EuiConfirmModal
-          aria-label={labels.discardTitle}
-          title={labels.discardTitle}
+          aria-label={discardTitle}
+          title={discardTitle}
           onCancel={() => setIsDiscardOpen(false)}
           onConfirm={onClose}
           cancelButtonText={labels.keepEditing}
@@ -159,14 +187,20 @@ export const CreateAutomationFlyout = ({
           data-test-subj="automationDiscardModal"
           cancelButtonProps={getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
-            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+            element,
           })}
           confirmButtonProps={getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
-            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+            element,
           })}
         >
-          <p>{getDiscardBody(values.name || labels.untitled)}</p>
+          <p>
+            {detectionSetup
+              ? i18n.translate('xpack.nightshift.detectionSetup.discardChangesBody', {
+                  defaultMessage: 'Your previous settings will stay in setup.',
+                })
+              : getDiscardBody(values.name || labels.untitled)}
+          </p>
         </EuiConfirmModal>
       )}
     </EuiFlyoutResizable>

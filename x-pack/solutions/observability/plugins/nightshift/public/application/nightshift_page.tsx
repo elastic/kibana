@@ -147,7 +147,9 @@ const DetectionPage = dynamic(
 
 export const DetectionRoute = ({
   headerProps,
+  automationsHref,
 }: {
+  automationsHref?: string;
   headerProps: React.ComponentProps<typeof DetectionPage>['headerProps'];
 }) => {
   const { tab } = useParams<{ tab?: string }>();
@@ -158,7 +160,7 @@ export const DetectionRoute = ({
     return <Redirect to={{ pathname: '/detections/events', search }} />;
   }
 
-  return <DetectionPage headerProps={headerProps} tab={tab} />;
+  return <DetectionPage automationsHref={automationsHref} headerProps={headerProps} tab={tab} />;
 };
 
 export function NightshiftPage(): React.ReactElement | null {
@@ -448,6 +450,7 @@ export function NightshiftPage(): React.ReactElement | null {
         <Routes>
           <Route path="/detections/:tab?">
             <DetectionRoute
+              automationsHref={canUseAutomations ? automationsHref : undefined}
               headerProps={{
                 onSourcesClick: navigateToSources,
                 sourcesHref,

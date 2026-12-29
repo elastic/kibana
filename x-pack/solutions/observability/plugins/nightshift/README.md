@@ -64,3 +64,12 @@ is re-asserted, and activity stays stopped until a user resumes it. While the fl
 `POST /internal/significant_events/maintenance/_pause` and
 `GET /internal/significant_events/maintenance/_status` stay available (Resume does not), so
 activity can still be stopped by hand.
+
+### Set up automatic investigations
+
+During first-time Detections setup on Serverless, review a recommended source or create a
+custom ES|QL source. The **Auto-investigate** section on the same page shows which
+significant events will trigger investigations. The default severities are Critical and
+High. Choose **Edit** to change the configuration. **Enable detections** adds the selected
+sources, then creates the enabled automation if the switch is on. Turning the switch
+off or leaving setup before finishing creates no automation.

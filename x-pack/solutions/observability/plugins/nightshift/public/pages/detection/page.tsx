@@ -93,13 +93,16 @@ export type DetectionPageHeaderProps = Pick<
 
 export const DetectionPage = ({
   headerProps,
+  automationsHref,
   tab,
 }: {
+  automationsHref?: string;
   headerProps: DetectionPageHeaderProps;
   tab: DetectionTabId;
 }): React.ReactElement => {
   const { knowledgeHref, onKnowledgeClick, ...appHeaderProps } = headerProps;
-  const { application } = useKibana().services;
+  const { application, isServerless } = useKibana().services;
+  const [retainSetup, setRetainSetup] = useState(false);
   const history = useHistory();
   const location = useLocation();
   const { euiTheme } = useEuiTheme();
@@ -111,7 +114,8 @@ export const DetectionPage = ({
   // The tile counts the same statuses the events list shows, so the two never disagree.
   const status = useMemo(() => getStatusFromSearch(location.search), [location.search]);
   const overview = useDetectionOverview({ ...timeRange, status });
-  const { view, onCreationStateChange, retryHistoryLookup } = useDetectionOnboardingState();
+  const { view, onCreationStateChange, retryHistoryLookup } =
+    useDetectionOnboardingState(retainSetup);
   const { canManageAndConfigure } = getNightshiftCapabilities(application.capabilities.nightshift);
   const selection = useEntitySelection();
   const [isOverviewScrolledCompact, setIsOverviewCompact] = useState(false);
@@ -255,6 +259,8 @@ export const DetectionPage = ({
                 `}
               >
                 <DetectionOnboarding
+                  automationsHref={isServerless ? automationsHref : undefined}
+                  onRetainSetup={setRetainSetup}
                   canManage={canManageAndConfigure}
                   isDetectionEnabled={view.sourceCreation === 'enabled'}
                   onCreationStateChange={onCreationStateChange}

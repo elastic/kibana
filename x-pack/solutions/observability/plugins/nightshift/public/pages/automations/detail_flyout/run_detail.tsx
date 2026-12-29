@@ -29,7 +29,7 @@ import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common
 import { getNightshiftInvestigationPath } from '../../../common/url_params';
 import { useKibana } from '../../../hooks/use_kibana';
 import { SlackDeliveryStatus } from '../../../components/entities/investigation/slack_delivery_status';
-import { SectionHeader } from '../flyouts/form/section_header';
+import { SectionHeader } from '../../../components/entities/automation/form/section_header';
 import { getRunSourceLabel, RunStatusIndicator, type Run } from './run_history';
 
 const getSkipReasonDescription = ({ skipReason, dailyLimit }: Run) => {

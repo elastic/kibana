@@ -38,7 +38,7 @@ jest.mock('../../../data/run_quotas/use_investigation_quotas', () => ({
   useInvestigationQuotas: jest.fn(),
 }));
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
-jest.mock('../hooks/use_global_limit', () => ({
+jest.mock('../../../data/run_quotas/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
 jest.mock('../../../data/rules/use_rule_catalog', () => ({ useRuleCatalog: () => ({ data: [] }) }));

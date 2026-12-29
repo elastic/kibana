@@ -185,3 +185,9 @@ export const getAlertSourceFiltersTooLongMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.alertSourceFiltersTooLong', {
     defaultMessage: 'The alert source filters are too long. Remove some sources.',
   });
+
+export const getPendingAutomationCreationMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.automations.creationPending', {
+    defaultMessage:
+      'The automation is waiting for its workflow. Try again, or repair it in Automations if the problem persists.',
+  });
