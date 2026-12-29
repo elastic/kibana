@@ -34,6 +34,8 @@ import type { RepositoryEsClient } from '../../repository_es_client';
 import {
   findSharedOriginObjects,
   getSavedObjectFromSource,
+  isFoundGetResponse,
+  isMgetDoc,
   rawDocExistsInNamespace,
 } from '../utils';
 
@@ -326,7 +328,7 @@ async function getObjectsAndReferences({
         `Exceeded maximum reference graph depth of ${MAX_REFERENCE_GRAPH_DEPTH} objects!`
       );
     }
-    const bulkGetResponse = await client.mget(
+    const bulkGetResponse = await client.mget<SavedObjectsRawDocSource>(
       { docs: makeBulkGetDocs(bulkGetObjects) },
       { ignore: [404], meta: true }
     );
@@ -345,16 +347,17 @@ async function getObjectsAndReferences({
       const { type, id } = bulkGetObjects[i];
       const objectKey = getObjectKey({ type, id });
       const doc = bulkGetResponse.body.docs[i];
-      // @ts-expect-error MultiGetHit._source is optional
-      if (!doc.found || !rawDocExistsInNamespace(registry, doc, namespace)) {
+      if (
+        !isMgetDoc(doc) ||
+        !isFoundGetResponse(doc) ||
+        !rawDocExistsInNamespace(registry, doc, namespace)
+      ) {
         objectMap.set(objectKey, null);
         continue;
       }
-      // @ts-expect-error MultiGetHit._source is optional
       const object = getSavedObjectFromSource(registry, type, id, doc);
       objectMap.set(objectKey, object);
       if (olsHelper.isEnforced(type)) {
-        // @ts-expect-error MultiGetHit._source is optional
         olsSources.set(objectKey, doc._source);
       }
       for (const reference of object.references) {

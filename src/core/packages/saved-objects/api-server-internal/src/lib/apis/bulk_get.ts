@@ -35,7 +35,12 @@ import {
 } from '@kbn/core-saved-objects-api-server';
 import type { AclObjectDecision } from '@kbn/ols';
 import { includedFields } from '../utils';
-import { getSavedObjectFromSource, rawDocExistsInNamespaces } from './utils';
+import {
+  getSavedObjectFromSource,
+  isFoundGetResponse,
+  isMgetDoc,
+  rawDocExistsInNamespaces,
+} from './utils';
 import type { ApiExecutionContext } from './types';
 import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
 
@@ -193,8 +198,10 @@ export const performBulkGet = async <T>(
 
     const doc = bulkGetResponse?.body.docs[esRequestIndex];
 
-    // @ts-expect-error MultiGetHit._source is optional
-    const docNotFound = !doc?.found || !rawDocExistsInNamespaces(registry, doc, namespaces);
+    const docNotFound =
+      !isMgetDoc(doc) ||
+      !isFoundGetResponse(doc) ||
+      !rawDocExistsInNamespaces(registry, doc, namespaces);
 
     const savedObject: SavedObjectBulkResult<T> = docNotFound
       ? {
@@ -202,8 +209,7 @@ export const performBulkGet = async <T>(
           type,
           error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
         }
-      : // @ts-expect-error MultiGetHit._source is optional
-        getSavedObjectFromSource(registry, type, id, doc, {
+      : getSavedObjectFromSource(registry, type, id, doc, {
           migrationVersionCompatibility,
         });
 
@@ -212,17 +218,17 @@ export const performBulkGet = async <T>(
       // `multiple-isolated`, so it names at most one space, and never `*`.
       const space = SavedObjectsUtils.namespaceStringToId(namespaces[0]);
       const olsObjects = olsObjectsBySpace.get(space) ?? [];
-      // @ts-expect-error MultiGetHit._source is optional
       olsObjects.push({ type, id, source: doc._source });
       olsObjectsBySpace.set(space, olsObjects);
     }
+
+    const existingDoc = isMgetDoc(doc) ? doc : undefined;
 
     authObjects.push({
       type,
       id,
       objectNamespaces: namespaces,
-      // @ts-expect-error MultiGetHit._source is optional
-      existingNamespaces: doc?._source?.namespaces ?? [],
+      existingNamespaces: existingDoc?._source?.namespaces ?? [],
       error: docNotFound,
       name: isSavedObjectErrorResult(savedObject)
         ? undefined
