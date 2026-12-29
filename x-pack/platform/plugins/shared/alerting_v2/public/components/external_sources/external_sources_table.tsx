@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useMemo, useState } from 'react';
 import {
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiInMemoryTable,
   EuiSpacer,
   EuiText,
@@ -17,17 +18,32 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
+import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { CoreStart, useService } from '@kbn/core-di-browser';
+import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
 import { useDeleteExternalSource } from '../../hooks/use_delete_external_source';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import { getExternalSourceWebhookUrl } from '../../lib/external_sources/get_external_source_webhook_url';
 import { UserCapabilities } from '../../services/user_capabilities';
 import { ExternalSourceFlyout } from '../external_source_form/external_source_flyout';
-import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
 import { EXTERNAL_SOURCE_TYPE_LABELS } from '../external_source_form/types';
+import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
 import { ExternalSourceActionsMenu } from './external_source_actions_menu';
-import { ExternalSourceTypeIcon } from './external_source_type';
 import { ExternalSourceTypeFilter } from './external_source_type_filter';
+
+/** The icon of the connector type behind an external source type; a generic plug when it has none. */
+const TypeIcon = ({ type }: { type: ExternalSourceType }) => {
+  const icon = ConnectorIconsMap.get(EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS[type]);
+  if (!icon) {
+    return <EuiIcon type="plugs" size="m" aria-hidden="true" />;
+  }
+
+  return (
+    <Suspense fallback={<EuiIcon type="empty" size="m" aria-hidden="true" />}>
+      <EuiIcon type={icon} size="m" aria-hidden="true" />
+    </Suspense>
+  );
+};
 
 const getColumns = ({
   getWebhookUrl,
@@ -49,7 +65,7 @@ const getColumns = ({
     render: (name: ExternalSourceListItem['name'], { id, type }: ExternalSourceListItem) => (
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
         <EuiFlexItem grow={false}>
-          <ExternalSourceTypeIcon type={type} />
+          <TypeIcon type={type} />
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiText size="s">{name}</EuiText>

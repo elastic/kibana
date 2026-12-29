@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { EuiFilterButton, EuiFilterGroup, EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EXTERNAL_SOURCE_TYPES } from '@kbn/alerting-v2-schemas';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
 import { InlineFilterPopover } from '@kbn/alerting-v2-episodes-ui/components/filters/inline_filter_popover';
 import { EXTERNAL_SOURCE_TYPE_LABELS } from '../external_source_form/types';
-import { ExternalSourceTypeIcon } from './external_source_type';
 
 const TYPE_FILTER_LABEL = i18n.translate('xpack.alertingV2.externalSources.list.typeFilter.label', {
   defaultMessage: 'Source type',
@@ -31,21 +30,19 @@ const TYPE_FILTER_NO_OPTIONS = i18n.translate(
 const TYPE_FILTER_OPTIONS = EXTERNAL_SOURCE_TYPES.map((type) => ({
   label: EXTERNAL_SOURCE_TYPE_LABELS[type],
   value: type,
-  prepend: <ExternalSourceTypeIcon type={type} />,
 }));
 
 interface ExternalSourceTypeFilterProps {
-  selectedTypes: readonly ExternalSourceType[];
+  selectedTypes: ExternalSourceType[];
   onChange: (types: ExternalSourceType[]) => void;
 }
 
-/** A multi-select filter button that offers every external source type, with its icon and label. */
+/** A multi-select filter button that offers every external source type. */
 export const ExternalSourceTypeFilter = ({
   selectedTypes,
   onChange,
 }: ExternalSourceTypeFilterProps) => {
   const [isOpen, setIsOpen] = useState(false);
-  const selectedValues = useMemo(() => [...selectedTypes], [selectedTypes]);
   const activeCount = selectedTypes.length;
 
   const toggle = useCallback(() => setIsOpen((open) => !open), []);
@@ -82,7 +79,7 @@ export const ExternalSourceTypeFilter = ({
       >
         <InlineFilterPopover
           options={TYPE_FILTER_OPTIONS}
-          selectedValues={selectedValues}
+          selectedValues={selectedTypes}
           singleSelect={false}
           onSelectionChange={handleSelectionChange}
           emptyMessage={TYPE_FILTER_NO_OPTIONS}
