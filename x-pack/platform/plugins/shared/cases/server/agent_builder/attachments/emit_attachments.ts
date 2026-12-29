@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getLatestVersion, type VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools';
 import type { Case } from '../../../common/types/domain';
 import {
@@ -37,6 +38,15 @@ export const toCaseAttachmentData = (theCase: Case, url?: string | null): CaseAt
   total_observables: theCase.total_observables ?? null,
   url: url ?? null,
   connector_name: theCase.connector?.name ?? null,
+  // Same count the UI sets on "Add to chat". `flattenCaseSavedObject` defaults `comments` to []
+  // for cases loaded without them, so only a non-empty list (attachment write steps) is a real
+  // count; otherwise `emitCaseAttachment` keeps the stored value. The write response carries at
+  // most one comments page, so the count caps at MAX_DOCS_PER_PAGE (the ES result window), the
+  // same ceiling as the UI's own fetch.
+  ...(theCase.comments &&
+    theCase.comments.length > 0 && {
+      totalAttachments: theCase.comments.length,
+    }),
 });
 
 /**
@@ -69,17 +79,116 @@ export const injectAttachmentIds = <T extends { results: Array<{ data?: unknown 
   };
 };
 
+const findCaseAttachments = (
+  attachments: ToolHandlerContext['attachments'],
+  caseId: string
+): VersionedAttachment[] =>
+  attachments.getActive().filter((attachment) => {
+    if (attachment.type !== CASE_ATTACHMENT_TYPE) {
+      return false;
+    }
+    const latestData = getLatestVersion(attachment)?.data as
+      | Partial<CaseAttachmentData>
+      | undefined;
+    return latestData?.id === caseId;
+  });
+
+// Tool calls from one model message run in parallel and all share the conversation's attachment
+// state manager, while `add` and `update` await validation before they store: concurrent emits for
+// one case could each miss the lookup and add a duplicate, or carry forward the same stale
+// `previous` and drop a fresh `totalAttachments`. Serialize lookup-and-write per case within a
+// conversation (keyed by its manager); the entry is deleted once its tail settles.
+const caseEmitQueues = new WeakMap<
+  ToolHandlerContext['attachments'],
+  Map<string, Promise<unknown>>
+>();
+let heldCaseEmitLocks = 0;
+
+/** Test-only: number of held per-case emit locks. Do not use in production code. */
+export const pendingCaseEmitLocks = (): number => heldCaseEmitLocks;
+
+const withCaseEmitLock = async <T>(
+  attachments: ToolHandlerContext['attachments'],
+  caseId: string,
+  run: () => Promise<T>
+): Promise<T> => {
+  let queues = caseEmitQueues.get(attachments);
+  if (!queues) {
+    queues = new Map();
+    caseEmitQueues.set(attachments, queues);
+  }
+  const previous = queues.get(caseId);
+  if (!previous) {
+    heldCaseEmitLocks++;
+  }
+  const current = (previous ?? Promise.resolve()).then(run);
+  const tail = current.then(
+    () => undefined,
+    () => undefined
+  );
+  queues.set(caseId, tail);
+  try {
+    return await current;
+  } finally {
+    if (queues.get(caseId) === tail) {
+      queues.delete(caseId);
+      heldCaseEmitLocks--;
+    }
+  }
+};
+
+// `updated_at` is null until the case's first update, so a null snapshot predates any dated one.
+const isOlderCaseSnapshot = (
+  next: CaseAttachmentData,
+  previous: Partial<CaseAttachmentData> | undefined
+): boolean => {
+  if (!previous?.updated_at) {
+    return false;
+  }
+  if (!next.updated_at) {
+    return true;
+  }
+  return Date.parse(next.updated_at) < Date.parse(previous.updated_at);
+};
+
 export const emitCaseAttachment = async (
   attachments: ToolHandlerContext['attachments'],
   data: CaseAttachmentData,
   description?: string
 ): Promise<string> => {
-  const added = await attachments.add({
-    type: CASE_ATTACHMENT_TYPE,
-    data,
-    description: description ?? `Case: ${data.title}`,
+  const resolvedDescription = description ?? `Case: ${data.title}`;
+  return withCaseEmitLock(attachments, data.id, async () => {
+    const [existing] = findCaseAttachments(attachments, data.id);
+    if (!existing) {
+      const added = await attachments.add({
+        type: CASE_ATTACHMENT_TYPE,
+        data,
+        description: resolvedDescription,
+      });
+      return added.id;
+    }
+
+    const previous = getLatestVersion(existing)?.data as Partial<CaseAttachmentData> | undefined;
+    // A parallel read can finish after a write to the same case: keep the newer snapshot.
+    if (isOlderCaseSnapshot(data, previous)) {
+      return existing.id;
+    }
+    // `update` replaces the whole version's data, so carry forward the UI-supplied `url` and
+    // `totalAttachments` (read inside the lock). The count only holds while `updated_at` is
+    // unchanged: deleting an attachment bumps it, and a stale number is worse than none.
+    const totalAttachments =
+      data.totalAttachments ??
+      (data.updated_at === previous?.updated_at ? previous?.totalAttachments : undefined);
+    await attachments.update(existing.id, {
+      data: {
+        ...data,
+        url: data.url ?? previous?.url ?? null,
+        ...(totalAttachments !== undefined && { totalAttachments }),
+      },
+      description: resolvedDescription,
+    });
+    return existing.id;
   });
-  return added.id;
 };
 
 export const emitCasesAttachment = async (
