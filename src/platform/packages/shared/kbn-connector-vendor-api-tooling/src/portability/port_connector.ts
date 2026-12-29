@@ -11,8 +11,9 @@ import { stringify } from 'yaml';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { errorMessage } from '../emulator/schema/error_message';
 import { checkDeclarativeSpec } from './check_declarative_spec';
-import { classifyReason } from './classify_reason';
 import type { PortConfig } from './connector_config';
+import type { DeclarativeTest } from './drop_refused';
+import { dropRefused, fallbackTest } from './drop_refused';
 import { fail } from './not_portable';
 import type { PortedAction } from './port_action';
 import { Placeholders } from './placeholders';
@@ -26,7 +27,6 @@ import { withStaticHeaders } from './static_headers';
 import type { AuthEntry } from './usable_auth';
 import { usableAuth } from './usable_auth';
 import { authTypeIdOf } from '../shared/common/auth_type_specs';
-import type { DeclarativeRequest } from './to_request';
 import { toRequest } from './to_request';
 
 /** What the port found out about one connector. */
@@ -39,16 +39,7 @@ export interface ConnectorPort {
   readonly skipped?: Skipped;
 }
 
-interface DeclarativeTest {
-  description?: string;
-  request: DeclarativeRequest;
-}
-
 type Config = Record<string, DeclarativeSchema | Record<string, unknown>>;
-
-const refused = (message: string): Skipped => ({
-  reason: `Kibana's parser refuses it: ${message.replace(/^Declarative connector definition is invalid: /, '')}`,
-});
 
 const connectorUrlOf = (
   config: PortConfig,
@@ -118,20 +109,6 @@ const buildConfig = (
     properties,
     ...(required.length > 0 && { required }),
   };
-};
-
-/** A test that calls the first read action that needs no input. */
-const fallbackTest = (actions: Record<string, PortedAction>): DeclarativeTest | undefined => {
-  const fallback = Object.entries(actions).find(
-    ([, { declarative }]) =>
-      declarative.scope === 'read' && !JSON.stringify(declarative.request).includes('input.')
-  );
-  if (!fallback) {
-    return undefined;
-  }
-  const request = structuredClone(fallback[1].declarative.request);
-  delete request.response;
-  return { description: `Calls ${fallback[0]}.`, request };
 };
 
 /** The spec's test request: the connector's own test handler, or the first read action that needs no input. */
@@ -305,7 +282,10 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
     return {
       actions,
       skippedActions,
-      skipped: { reason: 'every auth type is one its handlers apply themselves' },
+      skipped: {
+        reason: 'every auth type is one its handlers apply themselves',
+        code: 'custom_auth',
+      },
     };
   }
   // One base URL: the config URL most actions start from; the others' actions are left out.
@@ -326,7 +306,7 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
     }
   }
 
-  let test = await buildTest(
+  const test = await buildTest(
     spec,
     config,
     authIds[0],
@@ -336,41 +316,15 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
     actions
   );
 
-  // Kibana's parser has the last word: an action it refuses is left out, with its reason.
-  for (;;) {
-    if (Object.keys(actions).length === 0) {
-      return { actions, skippedActions, skipped: { reason: 'no action is portable' } };
-    }
-    if (!test) {
-      return {
-        actions,
-        skippedActions,
-        skipped: {
-          reason:
-            "no test request: the test handler isn't portable, and every read action needs an input",
-          code: 'no_test_request',
-        },
-      };
-    }
-    const check = checkDeclarativeSpec(
-      specYaml(documentOf(spec, config, baseUrlField, keptAuth, test, actions))
-    );
-    if (check.valid) {
-      return { actions, skippedActions };
-    }
-    const { error } = check;
-    const name = /Action "([^"]+)"/.exec(error)?.[1] ?? /actions\.([^.\s:]+)\./.exec(error)?.[1];
-    if (name === 'test' || /(^|, )test\./.test(error)) {
-      test = fallbackTest(actions);
-      continue;
-    }
-    if (!name || !actions[name]) {
-      throw new Error(error);
-    }
-    const skip = refused(error);
-    skippedActions[name] = { ...skip, code: classifyReason(skip.reason) };
-    delete actions[name];
-  }
+  return dropRefused({
+    actions,
+    skippedActions,
+    test,
+    check: (usedTest, usedActions) =>
+      checkDeclarativeSpec(
+        specYaml(documentOf(spec, config, baseUrlField, keptAuth, usedTest, usedActions))
+      ),
+  });
 };
 
 /** Throws away what a failed port left, as a connector that couldn't be ported at all. */
