@@ -56,9 +56,10 @@ export const ESQL_QUERY_ROW_LIMIT = 10_000;
  * does not change `last_fired`: a row stamped before `gte` records a
  * `last_series_event_timestamp` earlier than every event row in the window.
  *
- * Only the action types that feed `last_fired` are read. The others (`notified`, episode
- * actions) carry an `alert_id` and are never window-capped, so each one would add a
- * `BY subject, group_hash, alert_id` bucket that grows with the whole `.alert-actions` history.
+ * Only the action types that feed `last_fired` are read. The others (`notified` and alert
+ * actions such as ack or snooze) carry an `alert_id` and are never window-capped, so each one
+ * would add a `BY subject, group_hash, alert_id` bucket that grows with the whole
+ * `.alert-actions` history.
  *
  * `limit` is `xpack.alerting_v2.dispatcher.run.alerts.max` (at most `ESQL_QUERY_ROW_LIMIT`),
  * inlined as a literal like every other dispatcher `LIMIT`.

@@ -58,7 +58,7 @@ windowStart = eventWatermark − OVERLAP_WINDOW_MINUTES
 windowEnd   = min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)
 ```
 
-The window caps **event** rows on both sides. Action rows are bounded below by `windowStart`, through the `@timestamp` filter `FetchAlertsStep` sends with the scan query: an older record refers to an event before the window, so it cannot change `last_fired` for any event in it. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and episode action rows carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
+The window caps **event** rows on both sides. Action rows are bounded below by `windowStart`, through the `@timestamp` filter `FetchAlertsStep` sends with the scan query: an older record refers to an event before the window, so it cannot change `last_fired` for any event in it. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and alert action rows (ack, snooze, and the like) carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
 
 `eventWatermark` is a **content-addressed** progress marker — it advances only after alerts in the window have received `.alert-actions` records, never based on wall-clock alone:
 
@@ -105,7 +105,7 @@ By the end of a dispatcher run, every alert that reached the later pipeline stag
 | `suppressed` | The alert was explicitly filtered out by suppression logic such as ack, snooze, or deactivate semantics.   | `suppress` with the suppression reason               |
 | `unmatched`  | The alert remained dispatchable but matched no enabled action policy.                                      | `unmatched`                                          |
 
-`fire`, `suppress` and `unmatched` carry no `alert_id`, and the scan dedups them per series (`subject`, `group_hash`): one record hides every policy and every episode of its series. `DispatchStep` therefore writes them per series, through `SeriesLedger` (`steps/utils/series_ledger.ts`), only once every (dispatched group, alert) pair of that series has concluded. A group concludes when its chunk returns or when it fails before scheduling. Series with no group to dispatch are written in a first commit, before any scheduling. `notified` is keyed by (`action_group_id`, `alert_id`), so it is written right after each chunk; `ApplyAlreadyNotifiedStep` reads it back on later ticks.
+`fire`, `suppress` and `unmatched` carry no `alert_id`, and the scan dedups them per series (`subject`, `group_hash`): one record hides every policy and every alert of its series. `DispatchStep` therefore writes them per series, through `SeriesLedger` (`steps/utils/series_ledger.ts`), only once every (dispatched group, alert) pair of that series has concluded. A group concludes when its chunk returns or when it fails before scheduling. Series with no group to dispatch are written in a first commit, before any scheduling. `notified` is keyed by (`action_group_id`, `alert_id`), so it is written right after each chunk; `ApplyAlreadyNotifiedStep` reads it back on later ticks.
 
 `notified` means the group concluded, not that a workflow ran: a group whose scheduling failed (license, API key, workflow lookup, schedule error) gets `notified` too, and its failure is reported as a `dispatch_failed` event. A failed attempt is therefore not retried, on an aborted tick as on a completed one, and it starts the group's throttle interval like a successful dispatch.
 
@@ -257,7 +257,7 @@ When both an alert-level and a series-level record suppress an alert, `Suppressi
 | Aggregated policy with an interval, or `per_status_interval`                   | Records with `@timestamp ≥ startedAt − interval`: an older record cannot change the decision.       |
 | `on_status_change`, or an interval that does not parse                         | Every record of the group.                                                                          |
 
-An aggregated group keeps the same id from tick to tick and gets one `notified` record per alert it dispatches, so an unbounded lookup would grow with everything the policy ever sent. A `per_alert` group belongs to one alert episode, so its full history stays small.
+An aggregated group keeps the same id from tick to tick and gets one `notified` record per alert it dispatches, so an unbounded lookup would grow with everything the policy ever sent. A `per_alert` group belongs to one alert, so its full history stays small.
 
 ## Halt reasons
 

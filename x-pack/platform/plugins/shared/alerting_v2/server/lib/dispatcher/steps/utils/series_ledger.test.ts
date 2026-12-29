@@ -136,11 +136,11 @@ describe('SeriesLedger', () => {
     expect(ledger.releasedAlerts([alertA])).toEqual([alertA]);
   });
 
-  it('holds two episodes of one series until both of their groups concluded', () => {
-    const olderEpisode = createAlert({ alert_id: 'episode-1', alert_status: 'inactive' });
-    const newerEpisode = createAlert({ alert_id: 'episode-2', alert_status: 'active' });
-    const g1 = createActionGroup({ id: 'g1', alerts: [newerEpisode] });
-    const g2 = createActionGroup({ id: 'g2', alerts: [olderEpisode] });
+  it('holds two alerts of one series until both of their groups concluded', () => {
+    const olderAlert = createAlert({ alert_id: 'alert-older', alert_status: 'inactive' });
+    const newerAlert = createAlert({ alert_id: 'alert-newer', alert_status: 'active' });
+    const g1 = createActionGroup({ id: 'g1', alerts: [newerAlert] });
+    const g2 = createActionGroup({ id: 'g2', alerts: [olderAlert] });
     const ledger = buildLedger({ toDispatch: [g1, g2] });
 
     expect(ledger.conclude([g1])).toEqual([]);

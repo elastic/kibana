@@ -71,7 +71,7 @@ describe('getDispatchableAlertEventsQuery', () => {
   it('reads only the action rows that feed last_fired', () => {
     const query = queryOf();
 
-    // `notified` and episode action rows carry an alert_id and are not window-capped; reading
+    // `notified` and alert action rows carry an alert_id and are not window-capped; reading
     // them would add one STATS bucket per historical record.
     expect(query).toContain(
       'WHERE type == "alert" OR (action_type IN ("fire", "suppress", "unmatched"))'
