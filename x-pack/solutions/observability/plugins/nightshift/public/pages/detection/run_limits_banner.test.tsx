@@ -92,7 +92,7 @@ describe('RunLimitsBanner', () => {
     expect(callout).not.toHaveTextContent('Knowledge indicators extraction');
     expect(screen.getByTestId('nightshiftRunQuotaReachedSettingsLink-detection')).toHaveAttribute(
       'href',
-      '/app/nightshift/settings/detections?origin=detections'
+      '/app/nightshift/settings/detections'
     );
   });
 

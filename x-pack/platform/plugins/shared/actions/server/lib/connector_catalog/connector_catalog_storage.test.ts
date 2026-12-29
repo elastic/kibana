@@ -140,6 +140,56 @@ describe('createConnectorCatalogStorage', () => {
     });
   });
 
+  describe('getAssets', () => {
+    it('does not call Elasticsearch for an empty list', async () => {
+      await expect(storage.getAssets([])).resolves.toEqual([]);
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('reads all assets with 1 mget and drops missing documents', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [
+          {
+            _index: CONNECTOR_TYPE_CATALOG_INDEX,
+            _id: 'asset:aaa',
+            found: true,
+            _source: { type: 'asset', sha256: 'aaa', content: 'PHN2Zy8+' },
+          },
+          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: 'asset:bbb', found: false },
+        ],
+      });
+
+      await expect(storage.getAssets(['aaa', 'bbb'])).resolves.toEqual([
+        { sha256: 'aaa', content: 'PHN2Zy8+' },
+      ]);
+      expect(esClient.mget).toHaveBeenCalledTimes(1);
+      expect(esClient.mget).toHaveBeenCalledWith(
+        { index: CONNECTOR_TYPE_CATALOG_INDEX, ids: ['asset:aaa', 'asset:bbb'] },
+        { signal: undefined }
+      );
+    });
+
+    it('returns an empty list when the index does not exist', async () => {
+      esClient.mget.mockRejectedValue(createResponseError(404, 'index_not_found_exception'));
+
+      await expect(storage.getAssets(['aaa'])).resolves.toEqual([]);
+    });
+
+    it('throws on a per-document error other than index-not-found', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [
+          {
+            _index: CONNECTOR_TYPE_CATALOG_INDEX,
+            _id: 'asset:aaa',
+            error: { type: 'some_exception', reason: 'nope' },
+          },
+        ],
+      });
+
+      await expect(storage.getAssets(['aaa'])).rejects.toThrow(/asset:aaa/);
+    });
+  });
+
   describe('getDefinitions', () => {
     it('does not call Elasticsearch for an empty list', async () => {
       await expect(storage.getDefinitions([])).resolves.toEqual([]);
