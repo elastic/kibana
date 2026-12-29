@@ -9,7 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { DETECTION_SIGNAL_SOURCE } from '../../../common/constants';
 import type { DetectionSignal } from '../../../common/detection_signal';
-import { ReadingStateStore } from './reading_state_store';
+import { TriageQueueStore } from './triage_queue_store';
 
 const signal: DetectionSignal = {
   space_id: 'default',
@@ -45,7 +45,7 @@ const responseError = (statusCode: number) =>
 function setup() {
   const client = elasticsearchServiceMock.createElasticsearchClient();
   const documents = new Map<string, { source: object; seqNo: number }>();
-  const store = new ReadingStateStore<typeof decision>(client, 'default');
+  const store = new TriageQueueStore<typeof decision>(client, 'default');
   const getDocument = async (id: string) => {
     const index = 'state';
     const stored = documents.get(id);
@@ -115,7 +115,7 @@ function setup() {
   return { client, store, read, page, cursor, documents };
 }
 
-describe(ReadingStateStore, () => {
+describe(TriageQueueStore, () => {
   it('distinguishes buckets and recovers a decision after replay', async () => {
     const { store, read } = setup();
     const id = await store.enqueue(signal);
@@ -164,7 +164,7 @@ describe(ReadingStateStore, () => {
 
   it('isolates identical readings across spaces', async () => {
     const { client, store, read, page } = setup();
-    const other = new ReadingStateStore<typeof decision>(client, 'other');
+    const other = new TriageQueueStore<typeof decision>(client, 'other');
     await expect(other.enqueue(signal)).rejects.toThrow('another space');
     const id = await store.enqueue(signal);
     const otherId = await other.enqueue({ ...signal, space_id: 'other' });

@@ -49,8 +49,8 @@ const readingDocumentId = ({
 const isConflict = (error: Error): boolean =>
   error instanceof errors.ResponseError && error.statusCode === 409;
 
-/** Persists one versioned reading per space, series and bucket. */
-export class ReadingStateStore<Decision extends object> {
+/** Queues signals for triage and saves decisions for recovery until publication. */
+export class TriageQueueStore<Decision extends object> {
   private initialization?: Promise<void>;
 
   constructor(
