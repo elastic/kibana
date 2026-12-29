@@ -96,7 +96,8 @@ export class KnowledgeIndicatorClient {
       this.reader,
       deps.space,
       deps.isRuleCreationEnabled,
-      deps.isDiscoveryActive
+      deps.isDiscoveryActive,
+      deps.getDiscoveryHandoverState
     );
   }
 
