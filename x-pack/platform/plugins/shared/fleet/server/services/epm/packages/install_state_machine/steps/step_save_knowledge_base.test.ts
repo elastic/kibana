@@ -727,7 +727,7 @@ describe('stepSaveKnowledgeBase', () => {
       expect(optimisticallyAddEsAssetReferences).toHaveBeenCalled();
     });
 
-    it('should skip knowledge base processing when installIntegrationsKnowledge feature flag is disabled', async () => {
+    it('should skip knowledge base processing when integration knowledge setting is disabled', async () => {
       (getIntegrationKnowledgeSetting as jest.Mock).mockResolvedValueOnce(false);
 
       const entries: ArchiveEntry[] = [
@@ -742,7 +742,7 @@ describe('stepSaveKnowledgeBase', () => {
 
       await stepSaveKnowledgeBase(context);
 
-      // Verify that saveKnowledgeBaseContentToIndex was NOT called due to feature flag being disabled
+      // Verify that saveKnowledgeBaseContentToIndex was NOT called due to integration knowledge setting being disabled
       expect(saveKnowledgeBaseContentToIndex).not.toHaveBeenCalled();
 
       // Verify that optimisticallyAddEsAssetReferences was NOT called
@@ -750,7 +750,7 @@ describe('stepSaveKnowledgeBase', () => {
       expect(optimisticallyAddEsAssetReferences).not.toHaveBeenCalled();
     });
 
-    it('should process knowledge base when installIntegrationsKnowledge feature flag is enabled', async () => {
+    it('should process knowledge base when integration knowledge setting is enabled', async () => {
       const entries: ArchiveEntry[] = [
         {
           path: 'test-package-1.0.0/docs/knowledge_base/guide.md',
@@ -763,7 +763,7 @@ describe('stepSaveKnowledgeBase', () => {
 
       await stepSaveKnowledgeBase(context);
 
-      // Verify that saveKnowledgeBaseContentToIndex WAS called with feature flag enabled
+      // Verify that saveKnowledgeBaseContentToIndex WAS called with integration knowledge setting enabled
       expect(saveKnowledgeBaseContentToIndex).toHaveBeenCalledWith({
         esClient,
         pkgName: 'test-package',

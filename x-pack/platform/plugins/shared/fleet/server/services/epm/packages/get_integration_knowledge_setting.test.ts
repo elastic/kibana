@@ -19,6 +19,11 @@ jest.mock('../../app_context');
 describe('getIntegrationKnowledgeSetting', () => {
   const mockSoClient = {} as jest.Mocked<SavedObjectsClientContract>;
 
+  beforeEach(() => {
+    jest.resetAllMocks();
+    (appContextService.getConfig as jest.Mock).mockReturnValue({});
+  });
+
   it('should return true if no config is set and no user setting', async () => {
     (getSettings as jest.Mock).mockResolvedValue({});
 
@@ -38,7 +43,7 @@ describe('getIntegrationKnowledgeSetting', () => {
     expect(result).toBe(false);
   });
 
-  it('should return false if feature flag is enabled and user setting is disabled', async () => {
+  it('should return false if config is not set and user setting is disabled', async () => {
     (getSettings as jest.Mock).mockResolvedValue({
       integration_knowledge_enabled: false,
     });
