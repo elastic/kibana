@@ -9,7 +9,7 @@ applies_to:
 
 # Matrix connector [matrix-action-type]
 
-The Matrix connector sends messages, creates rooms, and invites and removes people on a Matrix homeserver. It also reads rooms, their messages, and their members, and finds people. Matrix is the protocol that Element and Tchap use, so people read the messages in the application they already have. The connector uses the [Matrix client-server API](https://spec.matrix.org/v1.20/client-server-api/).
+The Matrix connector sends messages, creates rooms, and invites and removes people on a Matrix homeserver, which is the server that hosts Matrix accounts and rooms. It also reads rooms, their messages, and their members, and finds people. Because Element and Tchap use the Matrix protocol, people read the messages in the application they already have. The connector uses the [Matrix client-server API](https://spec.matrix.org/v1.20/client-server-api/).
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data.
 
@@ -36,7 +36,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Required permissions [matrix-required-permissions]
 
-The rights depend on the account of the connector and on its power level in each room. The account that creates a room is its administrator.
+What the connector can do depends on its account and on the power level of that account in each room. A power level is the rank of a member in a room. The account that creates a room is its administrator.
 
 | Actions | What the account needs |
 | --- | --- |
@@ -51,7 +51,7 @@ These are the default levels. A server or a room administrator can set other one
 
 ### Get API credentials [matrix-api-credentials]
 
-The connector needs an access token that lasts. Don't copy the token that Element shows in its settings: on a server that uses Matrix Authentication Service (MAS), it expires after 5 minutes by default.
+The connector needs an access token that lasts. Don't copy the token that Element shows in its settings. On a server that uses Matrix Authentication Service (MAS), this token expires after 5 minutes by default.
 
 To get a token with the password of the account:
 
@@ -88,7 +88,9 @@ When the token is renewed, keep the same device ID. Synapse uses it to recognize
 Matrix connectors have the following configuration properties:
 
 Homeserver URL
-:   The `https` address of the Matrix homeserver, for example `https://matrix.example.com`. This isn't the address of the Element or Tchap web application. In Element, open **Settings** → **Help & About**, which shows the address as the account provider. If the homeserver is served from a folder, include the folder. Leave out `/_matrix`, because the connector adds it. Enter the final address: behind a `301` or `302` redirect, the actions that send a `POST`, such as `createRoom`, fail with status code 405.
+:   The `https` address of the Matrix homeserver, for example `https://matrix.example.com`. This isn't the address of the Element or Tchap web application. In Element, open **Settings** → **Help & About**, which shows the address as the account provider. If the homeserver is served from a folder, include the folder. Leave out `/_matrix`, because the connector adds it.
+
+    Enter the final address. Behind a `301` or `302` redirect, the actions that send a `POST`, such as `createRoom`, fail with status code 405.
 
 Access token
 :   The access token of the account. Paste it without a `Bearer` prefix.
@@ -158,7 +160,7 @@ A room has an ID, which starts with `!`, and can have an alias, which starts wit
 `inviteUser`
 :   Invite one person to a room. Required inputs: `roomId` and `userId`. Optional input: `reason`, up to 1,000 characters. Returns an empty object.
 
-    Find the person with `searchUsers` first, because the server doesn't report a user ID that doesn't exist on it. The action fails with HTTP 403 when the person is already in the room.
+    Find the person with `searchUsers` first, because the server doesn't return an error when you invite a user ID that doesn't exist on it. The action fails with HTTP 403 when the person is already in the room.
 
     To check the invitation, use `listMembers` with `membership` set to `invite`.
 
@@ -183,7 +185,7 @@ A room has an ID, which starts with `!`, and can have an alias, which starts wit
 
     - `html`: The same message as HTML. Applications that support HTML show it instead of `message`.
     - `mentionUserIds`: The full Matrix IDs of up to 50 people to notify. By default, the message mentions nobody, even when the text contains a name or `@room`.
-    - `mentionRoom`: Set it to `true` to notify everyone in the room. The account needs the power level 50. Without it, the server accepts the message but doesn't notify the room.
+    - `mentionRoom`: Set it to `true` to notify everyone in the room. The account needs the power level 50. With a lower level, the server accepts the message but doesn't notify the room.
     - `threadId`: The `event_id` of the first message of a thread, to answer in this thread.
     - `transactionId`: Your own ID for the message, up to 255 characters. Refer to [Avoid duplicates](#matrix-duplicates).
 
@@ -242,13 +244,13 @@ steps:
           message: "The room is encrypted, or the account has not joined it. No message was sent."
 ```
 
-Keep `alertId` in the required inputs. Without a value, every alert would have the same `transactionId`, and the server would drop every message after the first one.
+Keep `alertId` in the required inputs. Without a value, every alert would have the same `transactionId`, and Synapse would drop the next alerts that you send to the same room within 24 hours.
 
 When a number such as `limit` or a value such as `mentionRoom` comes from a template, write it with `${{ }}` to keep its type. With `{{ }}`, it becomes text and the action fails. For a text input such as `roomId`, use `{{ }}`.
 
 ## Use the connector with Tchap [matrix-tchap]
 
-Tchap, the messaging service of the French public sector, uses Matrix. The connector hasn't been tried on Tchap. The following points come from the public documentation and source code of Tchap:
+Tchap, the messaging service of the French public sector, uses Matrix. Before you rely on the connector with Tchap, test it with the account that you create for it, and keep the following points in mind:
 
 * Ask the Tchap team before you use the connector. Tchap [doesn't recommend or support third-party software](https://aide.tchap.numerique.gouv.fr/fr/article/puis-je-utiliser-le-logiciel-element-ou-dautres-clients-pour-me-connecter-a-tchap-1ye7wj/).
 * Tchap has no service accounts. Create an ordinary account by hand, with an email address that Tchap accepts and that your team reads. Tchap [advises an address that starts with `bot-`](https://aide.tchap.numerique.gouv.fr/fr/article/documentation-technique-bot-et-integrations-tchap-1z3dfx/).
@@ -257,7 +259,7 @@ Tchap, the messaging service of the French public sector, uses Matrix. The conne
 * Send at most about one request per second.
 * [Renew the account](https://aide.tchap.numerique.gouv.fr/fr/article/renouvellement-de-votre-compte-tchap-expiration-1g4e6xh/) when Tchap asks for it by email. An account is valid for 13 months, and the connector stops working when it expires.
 * A room without encryption [must not contain personal data](https://aide.tchap.numerique.gouv.fr/fr/article/les-differents-types-de-conversations-sur-tchap-1axf7sn/). Send a link to the alert in {{kib}}, not names, addresses, or accounts.
-* Tchap encrypts new private rooms by default. `createRoom` always asks for a room without encryption, with a setting that only Tchap servers read. Check the room with `getRoom` before you send a message.
+* Tchap encrypts new private rooms by default. `createRoom` asks for a room without encryption. Check the room with `getRoom` before you send a message.
 * In a private room, only a moderator can invite people. `inviteUser` works in the rooms that the account created, or where it's a moderator.
 * An external account can't create rooms or search the directory.
 * The older mobile application, **Tchap Classique**, doesn't show private rooms without encryption.
@@ -265,9 +267,9 @@ Tchap, the messaging service of the French public sector, uses Matrix. The conne
 ## Usage notes [matrix-usage-notes]
 
 * The homeserver limits the number of requests and returns HTTP 429 with `M_LIMIT_EXCEEDED` above the limit. By default, Synapse accepts 10 messages in a row, then one every 5 seconds. It lets an account create 10 rooms in a row, then about one per minute.
-* `inviteUser` has stricter limits. By default, Synapse accepts 10 invitations in a row for a room and for an account, but only 5 for the same invited person, then one every 5 to 6 minutes. To invite the same people to each incident room, use `inviteUserIds` in `createRoom`, which doesn't count in these limits.
+* `inviteUser` has stricter limits. By default, Synapse accepts 10 invitations in a row for each room and for each sending account. For the same invited person, it accepts only 5 in a row, then one every 5 to 6 minutes. To invite the same people to each incident room, use `inviteUserIds` in `createRoom`, which doesn't count in these limits.
 * The server refuses a message over 65,536 bytes with `M_TOO_LARGE`. The limit covers `message`, `html`, and the other fields together.
-* The text of the messages is written by other people. An agent that reads them can meet instructions that aren't yours. Review the workflows that you give to this agent.
+* Other people write the messages that an agent reads, and a message can contain instructions meant to steer the agent. Review the workflows that you give to such an agent.
 * {{kib}} refuses a response over 1 MB by default. `listRooms` can go over this limit when the account is in more than about 1,000 rooms, and `listMembers` in a room with several thousand people. The action then fails with `maxContentLength size of 1048576 exceeded`. In a workflow, raise the limit of the step with `max-step-size`, for example `10mb`.
 
   {applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
