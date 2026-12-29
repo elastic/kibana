@@ -12,6 +12,8 @@ import { load } from 'cheerio';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { inferSchema, parseJson, textOf } from '../infer_schema';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
+import { addOperation, assertHasOperations, formSchemaOf } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
 
 interface SlateFormat {
   readonly title: string;
@@ -274,20 +276,16 @@ const toOperation = ({
       schema,
     }));
   const bodyFields = fields.filter(isBody);
-  const requiredFields = bodyFields.filter(({ required }) => required).map(({ name }) => name);
   const mediaTypes = contentTypes ?? [
     curl?.multipart ? 'multipart/form-data' : 'application/x-www-form-urlencoded',
   ];
-  const bodySchema = {
-    type: 'object',
-    properties: Object.fromEntries(
-      bodyFields.map(({ name, schema, description }) => [
-        name,
-        { ...schema, ...(description ? { description } : {}) },
-      ])
-    ),
-    ...(requiredFields.length > 0 ? { required: requiredFields } : {}),
-  };
+  const bodySchema = formSchemaOf(
+    bodyFields.map(({ name, required, schema, description }) => ({
+      name,
+      required,
+      schema: { ...schema, ...(description ? { description } : {}) },
+    }))
+  );
   const requestBody =
     bodyFields.length === 0
       ? undefined
@@ -331,7 +329,7 @@ export const convertSlateReference = ({
 }: SlateReferenceOptions): OpenApiDocument => {
   const { title, server, endpointSection, securitySchemes } = FORMATS[format];
   const $ = load(html);
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
 
   const sections: EndpointParts[] = [
     ...$('h1[id]')
@@ -353,17 +351,10 @@ export const convertSlateReference = ({
       return;
     }
     const path = curl.url.slice(server.length).replace(/[?#].*$/, '');
-    const item = paths[path] ?? {};
-    if (!(curl.method in item)) {
-      paths[path] = { ...item, [curl.method]: toOperation(parts) };
-    }
+    addOperation(paths, path, curl.method, () => toOperation(parts));
   });
 
-  // A landing page served with a 200, or a layout change that breaks the selectors above, would
-  // otherwise load as an API with no endpoints, and drift would report them all missing.
-  if (Object.keys(paths).length === 0) {
-    throw new Error('No endpoints found in the Slate API reference; is the URL its page?');
-  }
+  assertHasOperations(Object.keys(paths).length, 'Slate');
 
   return {
     openapi: '3.0.3',
