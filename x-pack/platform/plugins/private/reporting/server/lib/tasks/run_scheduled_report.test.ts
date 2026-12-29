@@ -996,10 +996,10 @@ describe('Run Scheduled Report Task', () => {
       );
     });
 
-    it('fails an occurrence that is an hour old and leaves the schedule to its next one', async () => {
+    it('fails an occurrence that is 55 minutes old and does not skip the next one of an hourly schedule', async () => {
       runTask = jest.fn();
       await registerExportType();
-      jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 61 * 60_000);
+      jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 55 * 60_000);
 
       const result = await (await createRunner({ state: pendingState() })).run();
 
@@ -1013,15 +1013,15 @@ describe('Run Scheduled Report Task', () => {
       expect(runTask).not.toHaveBeenCalled();
       expect(result).toEqual({
         state: {},
-        runAt: new Date(occurrence.getTime() + 2 * 3_600_000),
+        runAt: new Date(occurrence.getTime() + 3_600_000),
         taskRunError: expect.any(QueueTimeoutError),
       });
     });
 
-    it('resumes an occurrence that is less than an hour old, however long since its last run', async () => {
+    it('resumes an occurrence that is less than 55 minutes old, however long since its last run', async () => {
       runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
       await registerExportType();
-      jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 59 * 60_000);
+      jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 54 * 60_000);
 
       await (await createRunner({ state: pendingState() })).run();
 
@@ -1358,9 +1358,9 @@ describe('Run Scheduled Report Task', () => {
         expect(runTask.mock.calls[0][0].taskInstanceFields.report.firstRunAt).toEqual(startedAt);
       });
 
-      it('fails it when the occurrence is an hour old', async () => {
+      it('fails it when the occurrence is 55 minutes old', async () => {
         store.findInterruptedScheduledReport = jest.fn().mockResolvedValue(thisSavedReport);
-        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 61 * 60_000);
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 55 * 60_000);
 
         await (await createRunner({ state: {} })).run();
 

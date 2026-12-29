@@ -109,8 +109,11 @@ export enum JOB_STATUS {
   WARNINGS = 'completed_with_warnings',
 }
 
-/** How long after its creation a report may still wait for page-render-service, queuing included. */
-export const MAX_REPORT_AGE_MS = 60 * 60_000;
+/**
+ * How long after its creation a report may still wait for page-render-service, queuing included.
+ * Schedules run at most hourly, so a report that gives up is saved before the next one is due.
+ */
+export const MAX_REPORT_AGE_MS = 55 * 60_000;
 
 /*
  * Test Subjects

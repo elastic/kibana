@@ -423,13 +423,13 @@ describe('renderPage', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('gives up an hour after the report was created, however recently it first ran', async () => {
+    it('gives up 55 minutes after the report was created, however recently it first ran', async () => {
       fetchMock.mockImplementation(async () => saturated());
 
-      const error = await start(firstRan(MINUTE, 60 * MINUTE - 1_000));
+      const error = await start(firstRan(MINUTE, 55 * MINUTE - 1_000));
 
       expect(error).toBeInstanceOf(RenderCapacityTimeoutError);
-      expect((error as Error).message).toContain('within 60 minutes of when it was requested');
+      expect((error as Error).message).toContain('within 55 minutes of when it was requested');
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
