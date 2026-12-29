@@ -52,6 +52,69 @@ describe('ExceptionsConditions', () => {
       );
     });
 
+    it('it displays EQL warning callout if rule is ES|QL and runs an EQL sequence with the EQL source command', () => {
+      const wrapper = mountWithIntl(
+        <TestProviders>
+          <ExceptionsConditions
+            exceptionItemName={'Item name'}
+            allowLargeValueLists={false}
+            exceptionListItems={[]}
+            indexPatterns={mockIndexPattern}
+            rules={[
+              {
+                ...getRulesEqlSchemaMock(),
+                type: 'esql',
+                language: 'esql',
+                query:
+                  'EQL logs-* "sequence by host.name [process where true] [network where true]" METADATA _id',
+              } as Rule,
+            ]}
+            showOsTypeOptions={false}
+            isEdit={false}
+            selectedOs={undefined}
+            exceptionListType={ExceptionListTypeEnum.DETECTION}
+            onOsChange={jest.fn()}
+            onExceptionItemAdd={jest.fn()}
+            onSetErrorExists={jest.fn()}
+          />
+        </TestProviders>
+      );
+
+      expect(wrapper.find('[data-test-subj="eqlSequenceCallout"]').at(0).text()).toEqual(
+        i18n.ADD_EXCEPTION_SEQUENCE_WARNING
+      );
+    });
+
+    it('it does not display EQL warning callout if rule is ES|QL and runs an EQL event query', () => {
+      const wrapper = mountWithIntl(
+        <TestProviders>
+          <ExceptionsConditions
+            exceptionItemName={'Item name'}
+            allowLargeValueLists={false}
+            exceptionListItems={[]}
+            indexPatterns={mockIndexPattern}
+            rules={[
+              {
+                ...getRulesEqlSchemaMock(),
+                type: 'esql',
+                language: 'esql',
+                query: 'EQL logs-* "process where true" METADATA _id',
+              } as Rule,
+            ]}
+            showOsTypeOptions={false}
+            isEdit={false}
+            selectedOs={undefined}
+            exceptionListType={ExceptionListTypeEnum.DETECTION}
+            onOsChange={jest.fn()}
+            onExceptionItemAdd={jest.fn()}
+            onSetErrorExists={jest.fn()}
+          />
+        </TestProviders>
+      );
+
+      expect(wrapper.find('[data-test-subj="eqlSequenceCallout"]').exists()).toBeFalsy();
+    });
+
     it('it displays EQL editing warning callout if rule is EQL sequence and "isEdit" is "true"', () => {
       const wrapper = mountWithIntl(
         <TestProviders>
