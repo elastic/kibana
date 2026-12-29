@@ -83,11 +83,13 @@ export interface InstructionsVersion {
   shipped: string;
 }
 
+export type GroundingFailure = 'plan_mismatch' | 'unavailable';
+
 /** What one agent run returned, with the failure kinds the runner turns into reasons. */
 export type AgentRunOutput = (
   | { status: 'completed'; answers: unknown; toolSteps: ToolStepSummary[] }
   | { status: 'timeout' }
-  | { status: 'error'; message: string; groundingFailure?: 'plan_mismatch' | 'unavailable' }
+  | { status: 'error'; message: string; groundingFailure?: GroundingFailure }
 ) & { instructionsVersion?: InstructionsVersion; usage?: TriagerUsage; tools?: TriagerToolUsage };
 
 /** Runs the triager agent on a batch; the one place that calls Agent Builder. */

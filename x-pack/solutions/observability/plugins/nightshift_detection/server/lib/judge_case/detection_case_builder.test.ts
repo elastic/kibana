@@ -184,7 +184,15 @@ const setup = ({
     loggingSystemMock.createLogger(),
     elasticsearch
   );
-  return { builder, request, elasticsearch, asDetectionEngineAccount, dependencyMap, readHistory };
+  return {
+    builder,
+    request,
+    elasticsearch,
+    asDetectionEngineAccount,
+    dependencyMap,
+    readHistory,
+    knowledge,
+  };
 };
 
 describe('DetectionCaseBuilder', () => {
@@ -307,6 +315,18 @@ describe('DetectionCaseBuilder', () => {
     );
     expect(summaries.get(original)).toEqual({ status: 'empty' });
     expect(summaries.has(shared)).toBe(false);
+  });
+
+  it('treats a rule removed after planning as an evidence plan mismatch', async () => {
+    const { builder, request, knowledge } = setup();
+    const params = { request, spaceId: 'default', detections: [detection()] };
+    const batch = await builder.buildBatch(params);
+    knowledge.listQueries.mockResolvedValue([]);
+
+    await expect(builder.groundBatch({ ...params, ...batch })).rejects.toThrow(
+      EvidencePlanMismatchError
+    );
+    await expect(builder.buildBatch(params)).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it('checks read privileges again and refuses altered side queries before reading logs', async () => {

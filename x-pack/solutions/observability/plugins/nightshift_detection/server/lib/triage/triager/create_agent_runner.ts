@@ -30,6 +30,7 @@ import { getErrorMessage } from '../../errors/get_error_message';
 import type { DetectionBatchData } from '../../judge_case/detection_case_builder';
 import type {
   AgentRunOutput,
+  GroundingFailure,
   InstructionsVersion,
   ToolStepSummary,
   TriageCase,
@@ -207,7 +208,7 @@ export const createTriagerAgentRunner = ({
         shorterHistoryAttempts: 0,
       };
       const toolSteps: ToolStepSummary[] = [];
-      let groundingFailure: 'plan_mismatch' | 'unavailable' | undefined;
+      let groundingFailure: GroundingFailure | undefined;
       for (const { tool_id: toolId, params, results } of calls) {
         // Attachment reads wrap a withheld batch in an ordinary text result.
         let withheld = false;

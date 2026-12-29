@@ -506,7 +506,7 @@ export class DetectionCaseBuilder {
 
   /**
    * The detections that map to a signal, in the detections' order, and those that do not, with
-   * why. Rejects when none maps, with the reason of the first.
+   * why.
    */
   private async mapDetections({
     scope,
@@ -542,16 +542,6 @@ export class DetectionCaseBuilder {
       detection_id: detectionId,
       reason: (note ?? reason ?? 'unmapped').slice(0, UNMAPPED_REASON_MAX_LENGTH),
     }));
-    const [firstSkipped] = skipped;
-    if (firstSkipped && signals.length === 0) {
-      throw new EngineHttpError(
-        getDetectionNotMappedMessage({
-          detectionId: firstSkipped.detection_id,
-          reason: firstSkipped.reason,
-        }),
-        400
-      );
-    }
     // The signals keep the order of the detections that mapped, ids being unique in a batch.
     const skippedIds = new Set(skipped.map(({ detection_id: id }) => id));
     const mappedDetections = detections.filter(({ detection_id: id }) => !skippedIds.has(id));
@@ -577,6 +567,16 @@ export class DetectionCaseBuilder {
     asOf: number;
   }): Promise<{ planned: PlannedCase[]; unmapped: UnmappedCase[] }> {
     const { mapped, unmapped } = await this.mapDetections({ scope, spaceId, detections, asOf });
+    const [firstSkipped] = unmapped;
+    if (firstSkipped && mapped.length === 0) {
+      throw new EngineHttpError(
+        getDetectionNotMappedMessage({
+          detectionId: firstSkipped.detection_id,
+          reason: firstSkipped.reason,
+        }),
+        400
+      );
+    }
     const ordered = [...mapped].sort(
       (a, b) =>
         a.signal.data.bucket_end - b.signal.data.bucket_end ||
