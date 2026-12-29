@@ -7,16 +7,12 @@
 
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import type { ContentListItem } from '@kbn/content-list-provider';
-import { defineContentListFilter } from '@kbn/content-list-provider-client';
 import type { TableListViewFindItemsFn } from '@kbn/content-list-provider-client';
 import { i18n } from '@kbn/i18n';
 import type { AiIndexHttpItem } from '../../../common/http_api/ai_indices';
-import { AI_INDEX_OWNER_LABEL } from '../components/ai_index_list/labels';
 
 /** Fills four rows of the three-column card grid. */
 export const AI_INDICES_PER_PAGE = 12;
-
-export const AI_INDEX_OWNER_FILTER_ID = 'aiIndexOwner';
 
 export interface AiIndexUserContent extends UserContentCommonSchema {
   aiIndex: AiIndexHttpItem;
@@ -82,25 +78,24 @@ export const filterAiIndicesBySearch = (
   return aiIndices.filter((aiIndex) => matchesQuery(aiIndex, normalizedQuery));
 };
 
+export interface AiIndexOwnerOptions {
+  includeManaged: boolean;
+}
+
+export const filterAiIndicesByOwner = (
+  aiIndices: AiIndexHttpItem[],
+  { includeManaged }: AiIndexOwnerOptions
+): AiIndexHttpItem[] =>
+  includeManaged ? aiIndices : aiIndices.filter((aiIndex) => !aiIndex.managed);
+
 export const createFindAiIndices =
-  (aiIndices: AiIndexHttpItem[]): TableListViewFindItemsFn =>
+  (aiIndices: AiIndexHttpItem[], options: AiIndexOwnerOptions): TableListViewFindItemsFn =>
   async (searchQuery) => {
-    const hits = filterAiIndicesBySearch(aiIndices, searchQuery).map(toAiIndexUserContent);
+    const owned = filterAiIndicesByOwner(aiIndices, options);
+    const hits = filterAiIndicesBySearch(owned, searchQuery).map(toAiIndexUserContent);
 
     return {
       total: hits.length,
       hits,
     };
   };
-
-export const aiIndexOwnerFilter = defineContentListFilter({
-  id: AI_INDEX_OWNER_FILTER_ID,
-  title: i18n.translate('xpack.contextEngine.landing.ownerFilterLabel', {
-    defaultMessage: 'Owner',
-  }),
-  getItemValue: (item) => (item.managed ? 'managed' : 'user'),
-  options: [
-    { value: 'managed', label: AI_INDEX_OWNER_LABEL.managed },
-    { value: 'user', label: AI_INDEX_OWNER_LABEL.user },
-  ],
-});

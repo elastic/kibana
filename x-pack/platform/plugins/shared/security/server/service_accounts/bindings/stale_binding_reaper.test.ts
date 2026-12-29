@@ -172,6 +172,15 @@ const createMeterMock = () => {
 
 const EMPTY_STATE: StaleBindingReaperState = {};
 const WORKFLOW_TYPE_KEY = JSON.stringify(['workflows', 'workflow']);
+const WORKLOAD_ATTRIBUTES = {
+  'kibana.plugin.id': 'workflows',
+  'kibana.service_account.workload.type': 'workflow',
+};
+// A workload type this node has not registered, which only an unverified search hit can name.
+const OTHER_WORKLOAD_ATTRIBUTES = {
+  'kibana.plugin.id': '_OTHER',
+  'kibana.service_account.workload.type': '_OTHER',
+};
 
 describe('StaleBindingReaper', () => {
   let store: InMemoryStore;
@@ -264,6 +273,7 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'service_account_missing',
             'kibana.service_account.binding_cleanup.dry_run': false,
           },
@@ -378,6 +388,7 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...OTHER_WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'service_account_missing',
             'kibana.service_account.binding_cleanup.dry_run': false,
           },
@@ -398,6 +409,7 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...OTHER_WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'service_account_missing',
             'kibana.service_account.binding_cleanup.dry_run': true,
           },
@@ -905,6 +917,7 @@ describe('StaleBindingReaper', () => {
           [
             1,
             {
+              ...WORKLOAD_ATTRIBUTES,
               'kibana.service_account.binding_cleanup.reason': 'workload_missing',
               'kibana.service_account.binding_cleanup.retained_cause': 'unverified',
             },
@@ -1108,6 +1121,7 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'workload_missing',
             'kibana.service_account.binding_cleanup.dry_run': true,
           },
@@ -1142,7 +1156,50 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'workload_missing',
+            'kibana.service_account.binding_cleanup.retained_cause': 'integrity_failed',
+          },
+        ],
+      ]);
+    });
+
+    it('checks a binding again as the reaper, and counts a bad one again on every pass', async () => {
+      store.add({ ...binding('w-1'), integrityFailed: true });
+      const reaper = createReaper();
+
+      await reaper.run(EMPTY_STATE, new AbortController().signal);
+      await reaper.run(EMPTY_STATE, new AbortController().signal);
+
+      expect(store.verifyUnchanged).toHaveBeenCalledTimes(2);
+      expect(store.verifyUnchanged).toHaveBeenCalledWith(
+        { pluginId: 'workflows', workloadType: 'workflow', workloadId: 'w-1', spaceId: 'default' },
+        expect.objectContaining({ serviceAccountId: 'sa-1', boundAt: OLD }),
+        'reaper'
+      );
+      expect(meterMock.added('retained').map(([, attributes]) => attributes)).toEqual([
+        expect.objectContaining({
+          'kibana.service_account.binding_cleanup.retained_cause': 'integrity_failed',
+        }),
+        expect.objectContaining({
+          'kibana.service_account.binding_cleanup.retained_cause': 'integrity_failed',
+        }),
+      ]);
+    });
+
+    it('counts a kept binding of a workload type this node has not registered as other', async () => {
+      registeredTypes.clear();
+      store.add({ ...binding('w-1', { serviceAccountId: 'gone' }), integrityFailed: true });
+      accounts.set('gone', { status: 'missing' });
+
+      await run();
+
+      expect(meterMock.added('retained')).toEqual([
+        [
+          1,
+          {
+            ...OTHER_WORKLOAD_ATTRIBUTES,
+            'kibana.service_account.binding_cleanup.reason': 'service_account_missing',
             'kibana.service_account.binding_cleanup.retained_cause': 'integrity_failed',
           },
         ],
@@ -1178,6 +1235,7 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'workload_missing',
             'kibana.service_account.binding_cleanup.retained_cause': 'changed',
           },
@@ -1278,6 +1336,7 @@ describe('StaleBindingReaper', () => {
         [
           1,
           {
+            ...WORKLOAD_ATTRIBUTES,
             'kibana.service_account.binding_cleanup.reason': 'workload_missing',
             'kibana.service_account.binding_cleanup.retained_cause': 'unverified',
           },

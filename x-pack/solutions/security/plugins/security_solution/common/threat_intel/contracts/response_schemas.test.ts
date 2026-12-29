@@ -112,6 +112,7 @@ const enrichReportCorePayload = {
   artifacts: [{ type: 'malware_family', value: 'ExampleRAT', context: 'Payload family' }],
   context: { mode: 'full', original_chars: 1_000, selected_chars: 1_000, coverage: 1 },
   model_id: 'test-connector',
+  technologies: null,
 };
 
 const classifySeverityPayload = {
@@ -206,6 +207,77 @@ describe('threat intel response schemas', () => {
     expect(enrichReportCoreResponseSchema.validate(enrichReportCorePayload)).toEqual(
       enrichReportCorePayload
     );
+  });
+
+  describe('enrich_report_core technologies', () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC WinCC',
+      kind: 'host_software',
+      platforms: ['windows'],
+      evidence_quote: 'Graphics Designer of SIMATIC WinCC before V8.2',
+    };
+
+    it('accepts the model label kept as demoted_from, and rejects an unknown one', () => {
+      const demoted = { ...technology, demoted_from: 'ot_ics_device' };
+      const payload = { ...enrichReportCorePayload, technologies: [demoted] };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([demoted]);
+      expect(() =>
+        enrichReportCoreResponseSchema.validate({
+          ...payload,
+          technologies: [{ ...demoted, demoted_from: 'firmware' }],
+        })
+      ).toThrow();
+    });
+
+    it('accepts null, which means not assessed', () => {
+      const payload = { ...enrichReportCorePayload, technologies: null };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toBeNull();
+    });
+
+    it('accepts a payload that carries technologies', () => {
+      const payload = { ...enrichReportCorePayload, technologies: [technology] };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([technology]);
+    });
+
+    it('accepts an empty array, which means assessed and none named', () => {
+      const payload = { ...enrichReportCorePayload, technologies: [] };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([]);
+    });
+
+    it('reads a payload that leaves out technologies as null, so the persisted write is never absent', () => {
+      const { technologies: _omitted, ...payload } = enrichReportCorePayload;
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toBeNull();
+    });
+
+    it.each([
+      'os',
+      'host_software',
+      'network_appliance',
+      'ot_ics_device',
+      'cloud_service',
+      'saas',
+      'library',
+    ])('accepts kind %s', (kind) => {
+      const payload = { ...enrichReportCorePayload, technologies: [{ ...technology, kind }] };
+      expect(() => enrichReportCoreResponseSchema.validate(payload)).not.toThrow();
+    });
+
+    it('rejects a kind outside the closed set', () => {
+      const payload = {
+        ...enrichReportCorePayload,
+        technologies: [{ ...technology, kind: 'firmware' }],
+      };
+      expect(() => enrichReportCoreResponseSchema.validate(payload)).toThrow();
+    });
+
+    it('rejects more entries than the cap', () => {
+      const payload = {
+        ...enrichReportCorePayload,
+        technologies: Array.from({ length: 21 }, () => technology),
+      };
+      expect(() => enrichReportCoreResponseSchema.validate(payload)).toThrow();
+    });
   });
 
   it('accepts an empty optional URL from workflow interpolation', () => {

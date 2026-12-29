@@ -20,6 +20,11 @@ import {
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
+import {
+  EVENT_FEATURE_FLAG_EVALUATION,
+  featureFlagAttributes,
+  type FeatureFlagEvaluation,
+} from '../edot_shared/feature_flags';
 import { geoAttributes, type GeoFieldNames } from '../edot_shared/geo_attributes';
 import type { EdotBackendSpan, EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
@@ -29,6 +34,8 @@ import { getWebVitalRating, type WebVitalName } from './health_profiles';
 const SCOPE_PREFIX = '@opentelemetry/browser-instrumentation';
 const DISTRO_SCOPE_NAME = '@elastic/opentelemetry-browser';
 const REPLAY_SCOPE_NAME = `${DISTRO_SCOPE_NAME}/replay`;
+// The OpenFeature web SDK hook that reports flag evaluations through the app's OTel logger
+const FEATURE_FLAG_SCOPE: OtelScope = { name: '@openfeature/open-telemetry-hooks' };
 // Version of the instrumentations, which EDOT Browser's `^0.8.0` range resolves to
 const SCOPE_VERSION = '0.8.2';
 
@@ -49,6 +56,11 @@ export interface EdotBrowserUser {
 export interface EdotBrowserClientOptions {
   /** Written as `attributes.session.id` on every log and span when set. */
   sessionId?: string;
+  /**
+   * Written as `attributes.session.sampling_rate` when below 1: the share of sessions the SDK keeps,
+   * which tells the backend how many sessions each one stands for. Needs `sessionId`.
+   */
+  sessionSamplingRate?: number;
   /** Written as `attributes.session.previous_id` when the session follows another one. Needs `sessionId`. */
   previousSessionId?: string;
   /**
@@ -76,6 +88,11 @@ export interface EdotBrowserClientOptions {
    * experimental `includeRawAttribution` option of the web-vitals instrumentation. Off by default.
    */
   includeRawAttribution?: boolean;
+  /**
+   * Records an `action.<name>` event, as EDOT Browser's `addAction` does, after a click on an
+   * element with a `data-otel-action` attribute works, named after the attribute. Off by default.
+   */
+  customActions?: boolean;
 }
 
 /**
@@ -150,6 +167,11 @@ export class EdotBrowserClient {
     return this.resourceAttributes['browser.mobile'] === true;
   }
 
+  /** Whether the app records custom actions with `addAction` (see `customActions`). */
+  public get recordsActions(): boolean {
+    return this.options.customActions === true;
+  }
+
   /** Only Chromium-based browsers implement `navigator.userAgentData`, and with it brands. */
   private get isChromium(): boolean {
     return 'browser.brands' in this.resourceAttributes;
@@ -189,9 +211,13 @@ export class EdotBrowserClient {
    * the location that the GeoIP processor adds on ingest.
    */
   private get processorAttributes(): Record<string, unknown> {
-    const { sessionId, previousSessionId, tabId, user, geo, geoFieldNames } = this.options;
+    const { sessionId, sessionSamplingRate, previousSessionId, tabId, user, geo, geoFieldNames } =
+      this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
+      ...(sessionId && sessionSamplingRate !== undefined && sessionSamplingRate < 1
+        ? { 'session.sampling_rate': sessionSamplingRate }
+        : {}),
       ...(sessionId && previousSessionId ? { 'session.previous_id': previousSessionId } : {}),
       ...(tabId ? { 'browser.tab.id': tabId } : {}),
       ...(user
@@ -458,6 +484,32 @@ export class EdotBrowserClient {
   }
 
   /**
+   * An app-defined event of EDOT Browser's `addAction`, a log of the distro's logger named
+   * `action.<name>`, with the attributes the app passes and the page URL.
+   */
+  action({
+    name,
+    url,
+    attributes = {},
+  }: {
+    name: string;
+    /** The page URL when the app recorded it. */
+    url: string;
+    attributes?: Record<string, string | number | boolean>;
+  }) {
+    const distroVersion = this.resourceAttributes['telemetry.distro.version'];
+    return new EdotLog({ _index: BROWSER_LOGS_INDEX })
+      .eventName(`action.${name}`)
+      .severity(SEVERITY_INFO)
+      .scope({
+        name: DISTRO_SCOPE_NAME,
+        ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
+      })
+      .addResourceAttributes(this.resourceWithGeo)
+      .addAttributes({ ...attributes, 'url.full': url, ...this.processorAttributes });
+  }
+
+  /**
    * A rage, dead or error click, which EDOT Browser's frustration detection reports with the
    * distro's logger, without a severity. Its timestamp is the one of the first click.
    */
@@ -502,6 +554,18 @@ export class EdotBrowserClient {
         ...(exception ? { 'exception.message': exception.message } : {}),
         ...this.processorAttributes,
       });
+  }
+
+  /**
+   * A `feature_flag.evaluation` event of the OpenFeature OTel hook. It goes through EDOT Browser's
+   * log processors, so it carries the session and the user like every record of the page.
+   */
+  featureFlagEvaluation(evaluation: FeatureFlagEvaluation) {
+    return this.logWithScope(
+      EVENT_FEATURE_FLAG_EVALUATION,
+      FEATURE_FLAG_SCOPE,
+      featureFlagAttributes(evaluation)
+    );
   }
 
   /**

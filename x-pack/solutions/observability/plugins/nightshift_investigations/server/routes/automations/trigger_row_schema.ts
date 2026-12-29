@@ -7,6 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { ALERT_SEVERITY_VALUES } from '@kbn/rule-data-utils';
+import { SEVERITY_OPTIONS, severitySchema } from '@kbn/significant-events-schema';
 import { presetScheduleSchema } from '../../../common/automation_schedule';
 import {
   MAX_ALERT_SOURCES,
@@ -33,6 +34,10 @@ export const triggerRowSchema = lazySchema(() =>
         .optional(),
       alertSourceMode: z.enum(['include', 'exclude']).optional(),
     }),
+    z.object({
+      kind: z.literal('significant_event'),
+      severities: z.array(severitySchema).max(SEVERITY_OPTIONS.length).optional(),
+    }),
     presetScheduleSchema.and(
       z.object({
         kind: z.literal('schedule'),
@@ -46,12 +51,17 @@ export const triggerRowSchema = lazySchema(() =>
         users: z.array(z.string().max(500)).max(100).optional(),
         bots: z.array(z.string().max(500)).max(100).optional(),
         messageFilter: z.string().max(1000).optional(),
+        messageFilterMatchMode: z.enum(['substring', 'regex']).optional(),
       })
       .refine(
-        ({ channels, users, bots, messageFilter }) =>
-          [...(channels ?? []), ...(users ?? []), ...(bots ?? []), messageFilter ?? ''].some(
-            (value) => value.trim() !== ''
-          ),
+        ({ channels, users, bots, messageFilter, messageFilterMatchMode }) =>
+          [
+            ...(channels ?? []),
+            ...(users ?? []),
+            ...(bots ?? []),
+            // A regex filter is checked after the run starts, so it cannot narrow the trigger.
+            ...(messageFilterMatchMode === 'regex' ? [] : [messageFilter ?? '']),
+          ].some((value) => value.trim() !== ''),
         { message: 'A Slack trigger needs at least one of channels, users, bots or messageFilter' }
       ),
   ])

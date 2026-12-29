@@ -20,8 +20,10 @@ jest.mock('./resume_sync_parent_if_needed', () => ({
 }));
 
 const mockDrainConcurrencyQueueSlots = jest.fn();
+const mockRequestConcurrencyQueueDrain = jest.fn();
 jest.mock('../concurrency/concurrency_queue_drainer', () => ({
   drainConcurrencyQueueSlots: (...args: unknown[]) => mockDrainConcurrencyQueueSlots(...args),
+  requestConcurrencyQueueDrain: (...args: unknown[]) => mockRequestConcurrencyQueueDrain(...args),
 }));
 
 describe('handlePostExecutionLoop', () => {
@@ -31,7 +33,9 @@ describe('handlePostExecutionLoop', () => {
   let workflowExecutionRepository: jest.Mocked<
     Pick<WorkflowExecutionRepository, 'getWorkflowExecutionById' | 'updateWorkflowExecution'>
   >;
-  let workflowTaskManager: jest.Mocked<Pick<WorkflowTaskManager, 'removeTasksForExecution'>>;
+  let workflowTaskManager: jest.Mocked<
+    Pick<WorkflowTaskManager, 'removeTasksForExecution' | 'runExistingResumeTask'>
+  >;
 
   const mockExecution = (overrides: Partial<EsWorkflowExecution>) =>
     workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue({
@@ -55,11 +59,15 @@ describe('handlePostExecutionLoop', () => {
     jest.clearAllMocks();
     mockResumeSyncParentIfNeeded.mockResolvedValue(undefined);
     mockDrainConcurrencyQueueSlots.mockResolvedValue(undefined);
+    mockRequestConcurrencyQueueDrain.mockResolvedValue(undefined);
     workflowExecutionRepository = {
       getWorkflowExecutionById: jest.fn(),
       updateWorkflowExecution: jest.fn().mockResolvedValue(undefined),
     };
-    workflowTaskManager = { removeTasksForExecution: jest.fn().mockResolvedValue(undefined) };
+    workflowTaskManager = {
+      removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+      runExistingResumeTask: jest.fn().mockResolvedValue(undefined),
+    };
   });
 
   it.each([ExecutionStatus.COMPLETED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED])(
@@ -78,16 +86,39 @@ describe('handlePostExecutionLoop', () => {
     }
   );
 
-  it.each([ExecutionStatus.WAITING, ExecutionStatus.WAITING_FOR_INPUT, ExecutionStatus.RUNNING])(
-    'keeps the tasks of a %s execution',
+  it.each([
+    ExecutionStatus.WAITING,
+    ExecutionStatus.WAITING_FOR_INPUT,
+    ExecutionStatus.WAITING_FOR_CHILD,
+    ExecutionStatus.RUNNING,
+  ])('keeps the tasks of a %s execution', async (status) => {
+    mockExecution({ status });
+
+    await run();
+
+    expect(workflowTaskManager.removeTasksForExecution).not.toHaveBeenCalled();
+    expect(workflowTaskManager.runExistingResumeTask).not.toHaveBeenCalled();
+  });
+
+  it.each([ExecutionStatus.WAITING_FOR_INPUT, ExecutionStatus.WAITING_FOR_CHILD])(
+    'wakes a run if cancellation arrived as it entered %s',
     async (status) => {
-      mockExecution({ status });
+      mockExecution({ status, cancelRequested: true });
 
       await run();
 
-      expect(workflowTaskManager.removeTasksForExecution).not.toHaveBeenCalled();
+      expect(workflowTaskManager.runExistingResumeTask).toHaveBeenCalledWith(workflowRunId);
     }
   );
+
+  it('logs a warning if waking the cancelled run fails', async () => {
+    mockExecution({ status: ExecutionStatus.WAITING_FOR_INPUT, cancelRequested: true });
+    workflowTaskManager.runExistingResumeTask.mockRejectedValue(new Error('TM unavailable'));
+
+    await expect(run()).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('TM unavailable'));
+  });
 
   it('removes tasks once pending identity-failure cleanup is cleared', async () => {
     mockExecution({
@@ -122,5 +153,33 @@ describe('handlePostExecutionLoop', () => {
     await expect(run()).resolves.toBeUndefined();
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('TM unavailable'));
+  });
+
+  describe('with queue concurrency', () => {
+    const mockQueueExecution = (context: Record<string, unknown> = {}) =>
+      mockExecution({
+        status: ExecutionStatus.COMPLETED,
+        concurrencyGroupKey: 'g1',
+        workflowDefinition: {
+          name: 'wf',
+          enabled: true,
+          version: '1',
+          triggers: [],
+          steps: [],
+          settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+        },
+        context,
+      });
+
+    it('waits for the queue drain while identity-failure cleanup is pending', async () => {
+      mockQueueExecution({ serviceAccountFailureCleanupPending: true });
+      mockDrainConcurrencyQueueSlots.mockRejectedValue(new Error('Lock not acquired'));
+
+      await expect(run()).rejects.toThrow(
+        `Concurrency queue cleanup is still pending for workflow execution ${workflowRunId}.`
+      );
+
+      expect(mockRequestConcurrencyQueueDrain).not.toHaveBeenCalled();
+    });
   });
 });

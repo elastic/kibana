@@ -1,0 +1,36 @@
+{
+  "sha1": "e3c16469c51f81d10a7b64192fc1aa716e411ec7",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "08614f2ab5cab3c-9a6b0c553b1e537",
+      "title": "Threat intelligence indicators added to cases adds the indicator to a new and to an existing case from the indicators table",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/threat_intelligence/ui/parallel_tests/cases.spec.ts",
+        "line": 81,
+        "column": 68
+      }
+    },
+    {
+      "id": "08614f2ab5cab3c-fd2dca1a8c0bfeb",
+      "title": "Threat intelligence indicators added to cases adds the indicator to a new and to an existing case from the indicator flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/threat_intelligence/ui/parallel_tests/cases.spec.ts",
+        "line": 115,
+        "column": 32
+      }
+    }
+  ]
+}

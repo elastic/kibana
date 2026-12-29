@@ -53,10 +53,9 @@ wrong: `NESTED_STEP_KEYS` answers *three different questions* at three call site
 `build_workflow_lookup.ts`:
 
 1. **Is this key a step body rather than a property?** Used at the `propInfos` exclusion site
-   (`:161`). Must remain the original 5 keys — widening it breaks `validate_parallel_mode` and
-   `validate_parallel_fan_out`, which detect static branches via
-   `Object.values(step.propInfos).some(p => p.key === 'branches')`. Both validators carry a comment
-   from having hit this trap once for `steps`.
+   (`:161`). Must remain the original 5 keys — widening it breaks `validate_parallel_fan_out`, which
+   detects static branches via `Object.values(step.propInfos).some(p => p.key === 'branches')`.
+   The `STEP_BODY_KEYS` comment documents this constraint.
 2. **Does this key name a branch identity?** Used at the branch-key site (`:143`). Must be widened
    to include `branches`/`cases`/`default`.
 3. **Descend looking for nested steps?** The catch-all site (`:128`) uses the complement of the
@@ -154,9 +153,8 @@ the two enumerations diverge.
 ## Alternatives considered
 
 **Delete `NESTED_STEP_KEYS` and use a single wider set everywhere.** Rejected: silently breaks
-`validate_parallel_mode` and `validate_parallel_fan_out`, which detect static branches via
-`propInfos`. The existing comment at `validate_parallel_mode.ts:45` records a prior incident where
-widening this set caused exactly that failure.
+`validate_parallel_fan_out`, which detects static branches via `propInfos`. The `STEP_BODY_KEYS`
+comment documents this constraint.
 
 **Keep `then` as a slot kind.** Rejected: the YAML has no `then` key. Using a key that doesn't
 exist in the schema means every YAML-AST caller must translate; it's a permanent impedance mismatch.

@@ -90,10 +90,10 @@ Follow the [guide on writing tests with custom roles](../../../platform/test/ser
 
 ```bash
 # Start test server for API integration tests
-node scripts/functional_tests_server.js --config x-pack/solutions/observability/test/api_integration/apis/cases/config.ts
+node scripts/functional_tests_server.js --config x-pack/solutions/observability/test/api_integration/apis/logs_ui/config.ts
 
 # Run API integration tests
-node scripts/functional_test_runner.js --config x-pack/solutions/observability/test/api_integration/apis/cases/config.ts
+node scripts/functional_test_runner.js --config x-pack/solutions/observability/test/api_integration/apis/logs_ui/config.ts
 
 # Start test server for functional tests
 node scripts/functional_tests_server.js --config x-pack/solutions/observability/test/functional/apps/infra/config.ts

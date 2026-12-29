@@ -13,7 +13,6 @@ import {
 
 const getAgentRegistry = jest.fn().mockResolvedValue({ get: jest.fn() });
 const getExecutionService = jest.fn();
-const isThreadsEnabled = jest.fn();
 
 describe('updateConversationMetadataStepDefinition', () => {
   const baseInput = {
@@ -27,7 +26,6 @@ describe('updateConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
-      isThreadsEnabled,
     });
 
     expect(definition.id).toBe('ai.conversation.metadata.patch');
@@ -50,7 +48,6 @@ describe('updateConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
-      isThreadsEnabled,
     });
     const result = await definition.handler(
       createStepHandlerContext({
@@ -85,7 +82,6 @@ describe('updateConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
-      isThreadsEnabled,
     });
     const result = await definition.handler(
       createStepHandlerContext({
@@ -111,7 +107,6 @@ describe('updateConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
-      isThreadsEnabled,
     });
     const result = await definition.handler(createStepHandlerContext({ input: baseInput }));
 
@@ -126,7 +121,6 @@ describe('updateConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
-      isThreadsEnabled,
     });
 
     expect(
@@ -140,7 +134,6 @@ describe('updateConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
-      isThreadsEnabled,
     });
 
     expect(definition.inputSchema.safeParse({ updates: { status: 'open' } }).success).toBe(false);

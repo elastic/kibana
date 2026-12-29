@@ -12,8 +12,10 @@ import {
   MAX_DREAMING_ACCESS_PATTERNS,
   MIN_MAINTENANCE_BATCH_REMOVALS,
   MIN_MAINTENANCE_STALE_REMOVALS,
-  RELATIONSHIP_KEY_ATTRIBUTE,
+  RELATIONSHIP_FROM_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_RELATION_ATTRIBUTE,
+  RELATIONSHIP_TO_ATTRIBUTE,
 } from '../../common/dreaming';
 import {
   MAINTENANCE_BATCH_SIZE,
@@ -34,7 +36,6 @@ import {
   type MaintenanceReviewReason,
 } from '../../common/step_types/gather_maintenance';
 import { accessPatternsSchema } from '../../common/step_types/apply_dream_changes';
-import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
 import { accessPatternsOf, withoutPatternsSection } from '../dreaming/access_patterns';
@@ -71,12 +72,17 @@ interface ParsedRelationship extends MaintenanceRelationship {
 }
 
 export const parseRelationship = (ki: DreamedKi): ParsedRelationship | undefined => {
-  const key = ki.attributes?.[RELATIONSHIP_KEY_ATTRIBUTE];
-  const parts = typeof key === 'string' ? key.split('|') : [];
-  if (ki.type !== RELATIONSHIP_KI_TYPE || parts.length !== 3) {
+  const from = ki.attributes?.[RELATIONSHIP_FROM_ATTRIBUTE];
+  const relation = ki.attributes?.[RELATIONSHIP_RELATION_ATTRIBUTE];
+  const to = ki.attributes?.[RELATIONSHIP_TO_ATTRIBUTE];
+  if (
+    ki.type !== RELATIONSHIP_KI_TYPE ||
+    typeof from !== 'string' ||
+    typeof relation !== 'string' ||
+    typeof to !== 'string'
+  ) {
     return undefined;
   }
-  const [from, relation, to] = parts;
   return {
     ki,
     id: ki.id,
@@ -185,7 +191,7 @@ export const gatherMaintenance = async (
     ...forgotten.memoryIds,
   ];
   const citingDeleted = deletedMemoryIds.length
-    ? await reader.citing(deletedMemoryIds.map(memoryUri), 'items')
+    ? await reader.citing(deletedMemoryIds.map(memoryUri))
     : [];
   for (const ki of citingDeleted.filter(isReviewable)) {
     const cited = new Set(citedReadableMemoryIds(ki));
@@ -200,9 +206,7 @@ export const gatherMaintenance = async (
       .filter((ki) => kindOf(ki) === 'fact')
       .map((ki) => [ki.id, ki])
   );
-  const factLinks = changedFacts.size
-    ? await reader.citing([...changedFacts.keys()].map(kiUri), 'relationships')
-    : [];
+  const factLinks = changedFacts.size ? await reader.linking([...changedFacts.keys()]) : [];
   const aboutLinks = (kis: readonly DreamedKi[]) =>
     kis
       .map(parseRelationship)
@@ -389,7 +393,7 @@ export const gatherMaintenance = async (
     known.set(ki.id, ki);
   }
   const links = known.size
-    ? (await reader.citing([...known.keys()].map(kiUri), 'relationships'))
+    ? (await reader.linking([...known.keys()]))
         .filter(
           (ki) => !isKiDeleted(ki) && !isUserScoped(ki) && isVisibleInSpace(ki.permissions, spaceId)
         )

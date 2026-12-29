@@ -97,6 +97,10 @@ export class RequestContextFactory implements IRequestContextFactory {
 
     const getSpaceId = (): string => request.spaceId;
 
+    const getInternalSoClient = memoize(() =>
+      coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(getSpaceId())
+    );
+
     appClientFactory.setup({
       config,
       kibanaVersion: options.kibanaVersion,
@@ -176,17 +180,17 @@ export class RequestContextFactory implements IRequestContextFactory {
       getDataViewsService: () => dataViewsService,
 
       getInternalDataViewsService: memoize(async () => {
-        const spaceId = getSpaceId();
-        const internalSoClient = coreStart.savedObjects
-          .getUnsafeInternalClient()
-          .asScopedToNamespace(spaceId);
         return startPlugins.dataViews.dataViewsServiceFactory(
-          internalSoClient,
+          getInternalSoClient(),
           coreContext.elasticsearch.client.asInternalUser,
           undefined,
           true
         );
       }),
+
+      getInternalUiSettingsClient: memoize(() =>
+        coreStart.uiSettings.asScopedToClient(getInternalSoClient())
+      ),
 
       getPrivilegedUserMonitoringApiKeyManager,
 
@@ -233,10 +237,13 @@ export class RequestContextFactory implements IRequestContextFactory {
           packageService: startPlugins.fleet?.packageService,
           telemetry: core.analytics,
           experimentalFeatures: options.config.experimentalFeatures,
+          workflowsManagement: plugins.workflowsManagement?.management,
         },
       }),
 
       getInferenceClient: memoize(() => startPlugins.inference.getClient({ request })),
+
+      getDashboardClient: () => startPlugins.dashboard.client,
 
       getExceptionListClient: () => {
         if (!lists) {

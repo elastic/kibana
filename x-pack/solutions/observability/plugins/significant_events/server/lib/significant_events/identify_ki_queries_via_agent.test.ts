@@ -25,7 +25,6 @@ describe('executeKIQueryGenerationAgent', () => {
 
   it('returns finalized queries from the latest validation result', async () => {
     const validatedQuery = {
-      type: 'match' as const,
       title: 'Validated query',
       description: 'Detects validated failures',
       esql: { query: 'FROM logs.test | WHERE message:"failure"' },
@@ -113,7 +112,6 @@ describe('executeKIQueryGenerationAgent', () => {
           {
             id: 'existing-1',
             title: 'Existing query',
-            type: 'match',
             description: 'Existing',
             esql: 'FROM logs.test | WHERE message:"existing"',
           },
@@ -125,7 +123,6 @@ describe('executeKIQueryGenerationAgent', () => {
     ).resolves.toEqual({
       queries: [
         {
-          type: 'match',
           title: 'Validated query',
           description: 'Detects validated failures',
           esql: { query: 'FROM logs.test | WHERE message:"failure"' },
