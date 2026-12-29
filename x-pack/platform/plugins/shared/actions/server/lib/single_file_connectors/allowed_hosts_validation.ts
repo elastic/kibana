@@ -10,33 +10,36 @@ import { getMeta } from '@kbn/connector-specs/src/lib';
 
 import type { ActionsConfigurationUtilities } from '../../actions_config';
 
-interface AllowedHostsField {
-  key: string;
-  sensitive: boolean;
-}
-
-export const getAllowedHostsFieldsFromShape = (shape: z.ZodRawShape): AllowedHostsField[] => {
-  const fields: AllowedHostsField[] = [];
+export const getAllowedHostsKeysFromShape = (shape: z.ZodRawShape): string[] => {
+  const keys: string[] = [];
   for (const [key, fieldSchema] of Object.entries(shape)) {
     const meta = getMeta(fieldSchema as ZodType);
     if (meta?.validate?.allowedHosts === true) {
-      fields.push({ key, sensitive: meta.sensitive === true });
+      keys.push(key);
     }
   }
-  return fields;
+  return keys;
 };
 
-export const validateAllowedHostsFields = (
+// The error contains the URL that is checked. Only the host matters for the check, so credentials, the
+// path and the query, which can be secrets, are left out. `URL.origin` is "null" for non-HTTP schemes.
+const withoutSecrets = (value: string): string => {
+  if (!URL.canParse(value)) {
+    return value;
+  }
+  const { protocol, host } = new URL(value);
+  return `${protocol}//${host}`;
+};
+
+export const validateAllowedHostsKeys = (
   record: Record<string, unknown>,
-  fields: readonly AllowedHostsField[],
+  keys: readonly string[],
   configurationUtilities: ActionsConfigurationUtilities
 ): void => {
-  for (const { key, sensitive } of fields) {
+  for (const key of keys) {
     const value = record[key];
     if (typeof value === 'string') {
-      // The error contains the URL that is checked. Only the host matters for the check, so the
-      // path of a sensitive URL, which can be a secret, is left out.
-      configurationUtilities.ensureUriAllowed(sensitive ? new URL(value).origin : value);
+      configurationUtilities.ensureUriAllowed(withoutSecrets(value));
     }
   }
 };
