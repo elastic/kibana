@@ -9,6 +9,12 @@ import { expectParseError, expectParseSuccess } from '@kbn/zod-helpers/v4';
 import { rootTransactionByTraceIdRoute } from './root_transaction_by_trace_id';
 import { spanFromTraceByIdRoute } from './span_from_trace_by_id';
 import { tracesRoute } from './traces';
+import {
+  TRACES_LATENCY_MAP_MAX_COLUMNS,
+  TRACES_LATENCY_MAP_MAX_ROWS,
+  tracesLatencyMapCellsRoute,
+  tracesLatencyMapStatsRoute,
+} from './traces_latency_map';
 import { transactionByIdRoute } from './transaction_by_id';
 import { transactionByNameRoute } from './transaction_by_name';
 import { transactionFromTraceByIdRoute } from './transaction_from_trace_by_id';
@@ -97,6 +103,146 @@ describe('tracesRoute params', () => {
         },
       })
     );
+  });
+
+  describe('with a selection of the latency map', () => {
+    const query = {
+      environment: 'production',
+      kuery: '',
+      start: '2021-01-01T00:00:00.000Z',
+      end: '2021-01-02T00:00:00.000Z',
+      probability: '1',
+    };
+
+    it('has no selection when none is given', () => {
+      const result = tracesRoute.params!.safeParse({ query });
+      expectParseSuccess(result);
+      expect(result.data?.query).toEqual({
+        environment: 'production',
+        kuery: '',
+        start: Date.parse(query.start),
+        end: Date.parse(query.end),
+        probability: 1,
+      });
+    });
+
+    it('reads the window as epoch milliseconds, the durations as numbers and the outcome as a boolean', () => {
+      const result = tracesRoute.params!.safeParse({
+        query: {
+          ...query,
+          selectionStart: '2021-01-01T10:00:00.000Z',
+          selectionEnd: '2021-01-01T10:05:00.000Z',
+          selectionMinDuration: '1500.5',
+          selectionMaxDuration: '90000',
+          selectionFailedOnly: 'true',
+        },
+      });
+      expectParseSuccess(result);
+      expect(result.data?.query).toMatchObject({
+        selectionStart: Date.parse('2021-01-01T10:00:00.000Z'),
+        selectionEnd: Date.parse('2021-01-01T10:05:00.000Z'),
+        selectionMinDuration: 1500.5,
+        selectionMaxDuration: 90000,
+        selectionFailedOnly: true,
+      });
+    });
+
+    it('accepts a part of a selection', () => {
+      expectParseSuccess(
+        tracesRoute.params!.safeParse({ query: { ...query, selectionMinDuration: '0' } })
+      );
+    });
+
+    it('rejects a duration that is not one', () => {
+      expectParseError(
+        tracesRoute.params!.safeParse({ query: { ...query, selectionMinDuration: 'fast' } })
+      );
+      expectParseError(
+        tracesRoute.params!.safeParse({ query: { ...query, selectionMaxDuration: '-1' } })
+      );
+    });
+  });
+});
+
+describe('tracesLatencyMapStatsRoute params', () => {
+  it('accepts environment/kuery/range query', () => {
+    expectParseSuccess(
+      tracesLatencyMapStatsRoute.params!.safeParse({
+        query: {
+          environment: 'production',
+          kuery: 'service.name: cart',
+          start: '2021-01-01T00:00:00.000Z',
+          end: '2021-01-02T00:00:00.000Z',
+        },
+      })
+    );
+  });
+
+  it('rejects a missing range', () => {
+    expectParseError(
+      tracesLatencyMapStatsRoute.params!.safeParse({
+        query: { environment: 'production', kuery: '' },
+      })
+    );
+  });
+});
+
+describe('tracesLatencyMapCellsRoute params', () => {
+  const MINUTE = 60_000;
+  const start = Date.parse('2021-01-01T00:00:00.000Z');
+  const body = {
+    environment: 'production',
+    kuery: '',
+    start: '2021-01-01T00:00:00.000Z',
+    end: '2021-01-01T01:00:00.000Z',
+    fromMs: start,
+    binMs: MINUTE,
+    bins: 60,
+    rowEdges: [100, 300.5, 1000],
+  };
+  const parse = (overrides: Partial<typeof body> = {}) =>
+    tracesLatencyMapCellsRoute.params!.safeParse({ body: { ...body, ...overrides } });
+
+  it('accepts the columns and the rows of a map', () => {
+    const result = parse();
+    expectParseSuccess(result);
+    expect(result.data?.body).toMatchObject({ start, fromMs: start, bins: 60 });
+  });
+
+  it('accepts a first column that starts before the range, as alignment puts it', () => {
+    expectParseSuccess(
+      parse({ start: '2021-01-01T00:00:12.552Z', end: '2021-01-01T00:59:40.000Z' })
+    );
+  });
+
+  it('rejects rows that are not ascending, and no rows', () => {
+    expectParseError(parse({ rowEdges: [300, 100] }));
+    expectParseError(parse({ rowEdges: [100, 100] }));
+    expectParseError(parse({ rowEdges: [] }));
+  });
+
+  it('rejects more rows or columns than a map has', () => {
+    expectParseError(
+      parse({ rowEdges: Array.from({ length: TRACES_LATENCY_MAP_MAX_ROWS + 1 }, (_, i) => i) })
+    );
+    expectParseError(
+      parse({
+        binMs: 1000,
+        bins: TRACES_LATENCY_MAP_MAX_COLUMNS + 1,
+        end: '2021-01-01T00:05:00.000Z',
+      })
+    );
+  });
+
+  it('rejects columns that are not aligned to their width', () => {
+    expectParseError(parse({ fromMs: start + 1 }));
+  });
+
+  it('rejects columns that do not cover the range, which would count outside the map', () => {
+    expectParseError(parse({ bins: 30 }));
+    expectParseError(parse({ fromMs: start + MINUTE }));
+    // A second a column over a day would be 86,400 buckets for 60 columns.
+    expectParseError(parse({ binMs: 1000, end: '2021-01-02T00:00:00.000Z' }));
   });
 });
 
