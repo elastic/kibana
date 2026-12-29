@@ -1266,7 +1266,6 @@
     "node-diff3": "3.1.2",
     "node-fetch": "2.7.0",
     "node-forge": "1.5.0",
-    "node-forge": "1.4.4",
     "nodemailer": "11.4.1",
     "normalize-path": "3.0.0",
     "nunjucks": "3.2.4",
