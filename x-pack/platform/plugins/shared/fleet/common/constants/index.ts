@@ -16,7 +16,10 @@ export {
   PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
   CLOUD_ONBOARDING_INTEGRATION_NAME_MAX_LENGTH,
 } from './saved_objects';
-export { AWS_ONBOARDING_PACKAGE_NAMES } from './aws_onboarding';
+export {
+  AWS_ONBOARDING_PACKAGE_NAMES,
+  LEGACY_AWS_ONBOARDING_PACKAGE_NAMES,
+} from './aws_onboarding';
 export * from './routes';
 export * from './agent';
 export * from './agent_policy';
