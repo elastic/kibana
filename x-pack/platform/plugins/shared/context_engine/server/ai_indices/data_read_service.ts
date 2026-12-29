@@ -69,7 +69,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listByIds'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listByIds' | 'listSearchTargets'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
@@ -78,7 +78,9 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   async query(request: QueryAiIndicesRequest): Promise<QueryAiIndicesResponse> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const aiIndices = await aiIndexService.list(spaceId, { size: MAX_SEARCHABLE_AI_INDICES });
+      const aiIndices = await aiIndexService.listSearchTargets(spaceId, {
+        size: MAX_SEARCHABLE_AI_INDICES,
+      });
       if (aiIndices.length >= MAX_SEARCHABLE_AI_INDICES) {
         logger.warn(
           `Space '${spaceId}' reached the limit of ${MAX_SEARCHABLE_AI_INDICES} searchable AI indices. Queries on any beyond the limit can return inactive, expired or superseded Knowledge Indicators.`

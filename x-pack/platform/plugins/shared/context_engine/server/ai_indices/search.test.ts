@@ -84,7 +84,7 @@ const STREAM_BACKING = backing('ai-index-ds-foo');
 
 describe('searchAiIndices', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
-  const aiIndexService = { list: jest.fn(), listByIds: jest.fn() };
+  const aiIndexService = { listSearchTargets: jest.fn(), listByIds: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const baseParams: SearchAiIndicesParams = {
     esClient,
@@ -105,9 +105,9 @@ describe('searchAiIndices', () => {
   };
 
   const givenAiIndices = (...aiIndices: AiIndexItem[]): void => {
-    aiIndexService.list.mockImplementation(
-      async (_spaceId: string, { size = MAX_AI_INDICES }: { size?: number } = {}) =>
-        aiIndices.slice(0, size)
+    aiIndexService.listSearchTargets.mockImplementation(
+      async (_spaceId: string, { size }: { size: number }) =>
+        aiIndices.slice(0, size).map(({ id, dest }) => ({ id, dest }))
     );
     aiIndexService.listByIds.mockImplementation(async (ids: readonly string[]) =>
       aiIndices.filter(({ id }) => ids.includes(id))
@@ -146,14 +146,14 @@ describe('searchAiIndices', () => {
   describe('early exits', () => {
     it('returns nothing without listing AI indices when aiIndexIds is empty', async () => {
       await expect(searchAiIndices({ ...baseParams, aiIndexIds: [] })).resolves.toEqual([]);
-      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(aiIndexService.listSearchTargets).not.toHaveBeenCalled();
       expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
 
     it.each([0, -1])('returns nothing without listing AI indices when size is %d', async (size) => {
       await expect(searchAiIndices({ ...baseParams, size })).resolves.toEqual([]);
-      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(aiIndexService.listSearchTargets).not.toHaveBeenCalled();
       expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
@@ -170,7 +170,7 @@ describe('searchAiIndices', () => {
       await expect(searchAiIndices({ ...baseParams, ...invalid, size: 0 })).rejects.toThrow(
         pattern
       );
-      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(aiIndexService.listSearchTargets).not.toHaveBeenCalled();
       expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
@@ -186,7 +186,7 @@ describe('searchAiIndices', () => {
       await expect(searchAiIndices({ ...baseParams, size, aiIndexIds: [] })).rejects.toThrow(
         /size/
       );
-      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(aiIndexService.listSearchTargets).not.toHaveBeenCalled();
       expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
@@ -202,7 +202,7 @@ describe('searchAiIndices', () => {
 
       await searchAiIndices(baseParams);
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('default', {
+      expect(aiIndexService.listSearchTargets).toHaveBeenCalledWith('default', {
         size: MAX_SEARCHABLE_AI_INDICES,
       });
       expect(aiIndexService.listByIds).not.toHaveBeenCalled();
@@ -221,15 +221,18 @@ describe('searchAiIndices', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it('warns when the space reaches the limit of searchable AI indices', async () => {
+    it('warns at the registry limit before skipping patterns or deduplicating destinations', async () => {
       givenAiIndices(
-        ...Array.from({ length: MAX_SEARCHABLE_AI_INDICES + 1 }, (_, index) =>
-          aiIndex(`idx-${index}`, 'index', `ai-index-idx-${index}`)
-        )
+        aiIndex('legacy', 'index', 'ai-index-idx-*'),
+        ...Array.from({ length: MAX_SEARCHABLE_AI_INDICES - 1 }, (_, index) =>
+          aiIndex(`idx-${index}`, 'index', 'ai-index-idx-shared')
+        ),
+        OTHER_PLAIN
       );
 
       await searchAiIndices(baseParams);
 
+      expect(esqlRequest().query).toMatch(/^FROM "ai-index-idx-shared" METADATA/);
       expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining(
@@ -244,7 +247,7 @@ describe('searchAiIndices', () => {
       await searchAiIndices({ ...baseParams, aiIndexIds: ['other', 'unknown'] });
 
       expect(aiIndexService.listByIds).toHaveBeenCalledWith(['other', 'unknown'], 'default');
-      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(aiIndexService.listSearchTargets).not.toHaveBeenCalled();
       expect(probeAiIndicesMock).toHaveBeenCalledWith({
         esClient,
         aiIndices: [OTHER_PLAIN],
@@ -346,6 +349,22 @@ describe('searchAiIndices', () => {
       expect(esqlRequest().query).toMatch(/^FROM "ai-index-idx-plain" METADATA/);
     });
 
+    it('attributes a shared destination to the first projected target whose probe succeeded', async () => {
+      const { dest } = PLAIN;
+      const targets = ['a', 'b', 'c'].map((id) => ({ id, dest }));
+      aiIndexService.listSearchTargets.mockResolvedValue(targets);
+      givenProbes(
+        { aiIndex: targets[0], failure: { reason: 'timed out', privilege: false } },
+        { aiIndex: targets[1] },
+        { aiIndex: targets[2] }
+      );
+      mockRows(row(dest.value, 'ki-1'));
+
+      await expect(resultSources()).resolves.toEqual([['ki-1', 'b']]);
+      expect(probeAiIndicesMock).toHaveBeenCalledWith({ esClient, aiIndices: targets, logger });
+      expect(esqlRequest().query).toMatch(/^FROM "ai-index-idx-plain" METADATA/);
+    });
+
     it('skips legacy index-pattern destinations before probing', async () => {
       givenAiIndices(
         PLAIN,
@@ -357,7 +376,7 @@ describe('searchAiIndices', () => {
 
       expect(probeAiIndicesMock).toHaveBeenCalledWith({
         esClient,
-        aiIndices: [PLAIN],
+        aiIndices: [{ id: PLAIN.id, dest: PLAIN.dest }],
         logger,
       });
       expect(esqlRequest().query).toMatch(/^FROM "ai-index-idx-plain" METADATA/);

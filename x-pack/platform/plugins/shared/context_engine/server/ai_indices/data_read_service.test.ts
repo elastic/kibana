@@ -17,6 +17,7 @@ import { AiIndexNotFoundError, AiIndexNotReadableError } from './errors';
 import { exportAiIndex, type AiIndexExport } from './export';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 import { searchAiIndices } from './search';
+import type { AiIndexSearchTarget } from './service';
 
 jest.mock('./describe');
 jest.mock('./export');
@@ -40,9 +41,9 @@ const aiIndex: AiIndexItem = {
   date_modified: '2026-01-01T00:00:00.000Z',
 };
 
-const manyAiIndices = (count: number): AiIndexItem[] =>
+const searchTarget = { id: aiIndex.id, dest: aiIndex.dest };
+const manySearchTargets = (count: number): AiIndexSearchTarget[] =>
   Array.from({ length: count }, (_, n) => ({
-    ...aiIndex,
     id: `idx-${n}`,
     dest: { type: 'index', value: `ai-index-idx-${n}` },
   }));
@@ -53,7 +54,12 @@ describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
-  const aiIndexService = { get: jest.fn(), list: jest.fn(), listByIds: jest.fn() };
+  const aiIndexService = {
+    get: jest.fn(),
+    list: jest.fn(),
+    listByIds: jest.fn(),
+    listSearchTargets: jest.fn(),
+  };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
@@ -71,6 +77,7 @@ describe('AiIndexDataReadService', () => {
     aiIndexService.get.mockReset();
     aiIndexService.listByIds.mockReset();
     aiIndexService.list.mockReset();
+    aiIndexService.listSearchTargets.mockReset();
     logger.warn.mockClear();
     isMemoryEnabled.mockClear();
     describeAiIndexMock.mockReset();
@@ -82,7 +89,7 @@ describe('AiIndexDataReadService', () => {
 
   describe('query', () => {
     beforeEach(() => {
-      aiIndexService.list.mockResolvedValue([]);
+      aiIndexService.listSearchTargets.mockResolvedValue([]);
     });
 
     it('runs the query in the service space and audit-logs success', async () => {
@@ -108,7 +115,7 @@ describe('AiIndexDataReadService', () => {
 
     it('applies the lifecycle pipeline to a registered dest', async () => {
       esqlQuery.mockResolvedValue({ columns: [], values: [] });
-      aiIndexService.list.mockResolvedValue([aiIndex]);
+      aiIndexService.listSearchTargets.mockResolvedValue([searchTarget]);
 
       await service.query({ query: 'FROM ai-index-idx-support | KEEP title', limit: 10 });
 
@@ -119,25 +126,27 @@ describe('AiIndexDataReadService', () => {
 
     it('applies the lifecycle pipeline to a dest beyond the first page of the registry', async () => {
       esqlQuery.mockResolvedValue({ columns: [], values: [] });
-      const registry = [...manyAiIndices(MAX_AI_INDICES), aiIndex];
-      aiIndexService.list.mockImplementation(
-        async (_spaceId: string, { size = MAX_AI_INDICES }: { size?: number } = {}) =>
-          registry.slice(0, size)
+      const registry = [...manySearchTargets(MAX_AI_INDICES), searchTarget];
+      aiIndexService.listSearchTargets.mockImplementation(
+        async (_spaceId: string, { size }: { size: number }) => registry.slice(0, size)
       );
 
       await service.query({ query: 'FROM ai-index-idx-support | KEEP title', limit: 10 });
 
+      expect(aiIndexService.list).not.toHaveBeenCalled();
       expect(esqlQuery.mock.calls[0][0].query).toContain('governance.lifecycle.status');
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('warns when the space reaches the limit of searchable AI indices', async () => {
       esqlQuery.mockResolvedValue({ columns: [], values: [] });
-      aiIndexService.list.mockResolvedValue(manyAiIndices(MAX_SEARCHABLE_AI_INDICES));
+      aiIndexService.listSearchTargets.mockResolvedValue(
+        manySearchTargets(MAX_SEARCHABLE_AI_INDICES)
+      );
 
       await service.query({ query: 'FROM ai-index-idx-support', limit: 10 });
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('marketing', {
+      expect(aiIndexService.listSearchTargets).toHaveBeenCalledWith('marketing', {
         size: MAX_SEARCHABLE_AI_INDICES,
       });
       expect(logger.warn).toHaveBeenCalledWith(
@@ -397,6 +406,7 @@ describe('AiIndexDataReadService', () => {
       const result = await service.list();
 
       expect(aiIndexService.list).toHaveBeenCalledWith('marketing');
+      expect(aiIndexService.listSearchTargets).not.toHaveBeenCalled();
       expect(filterReadableAiIndicesMock).toHaveBeenCalledWith({
         esClient,
         aiIndices: registry,
