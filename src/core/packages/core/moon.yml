@@ -184,6 +184,7 @@ dependsOn:
   - '@kbn/core-user-storage-server-internal'
   - '@kbn/core-user-storage-common'
   - '@kbn/core-http-server-utils'
+  - '@kbn/ci-stats-reporter'
 tags:
   - core
   - package

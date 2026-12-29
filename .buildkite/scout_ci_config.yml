@@ -45,6 +45,7 @@ plugins:
     - esql_views
     - event_annotation_listing
     - exploratory_view
+    - features
     - files_management
     - fleet
     - flyoutSystemExamples
@@ -73,6 +74,7 @@ plugins:
     - maps
     - ml
     - monitoring
+    - monitoring_collection
     - navigation
     - nightshift
     - nightshift_investigations

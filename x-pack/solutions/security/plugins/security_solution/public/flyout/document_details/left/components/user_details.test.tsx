@@ -40,6 +40,8 @@ import { NetworkPreviewPanelKey, NETWORK_PREVIEW_BANNER } from '../../../network
 import { useAlertsByStatus } from '../../../../overview/components/detection_response/alerts_by_status/use_alerts_by_status';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 import { getMockDataViewWithMatchedIndices } from '../../../../data_view_manager/mocks/mock_data_view';
+import type { EntityFromStoreResult } from '../../../entity_details/shared/hooks/use_entity_from_store';
+import type { UserItem } from '../../../../../common/search_strategy';
 
 jest.mock('@kbn/expandable-flyout');
 jest.mock('@kbn/cloud-security-posture/src/hooks/use_misconfiguration_preview');
@@ -115,8 +117,15 @@ const mockAlertData = {
 
 const timestamp = '2022-07-25T08:20:18.966Z';
 
+const defaultEntityFromStoreResult = {
+  entityRecord: null,
+  entity: undefined,
+  inspect: undefined,
+} as unknown as EntityFromStoreResult<UserItem>;
+
 const defaultProps = {
   userName: 'test user',
+  userEntityFromStoreResult: defaultEntityFromStoreResult,
   timestamp,
   scopeId: 'scopeId',
 };
@@ -203,7 +212,7 @@ describe('<UserDetails />', () => {
       expect(mockUseObservedUser).toHaveBeenCalledWith(
         'test user',
         'scopeId',
-        expect.objectContaining({ entityRecord: null })
+        defaultEntityFromStoreResult
       );
       expect(getByTestId(USER_DETAILS_INFO_TEST_ID)).toBeInTheDocument();
     });
@@ -221,6 +230,24 @@ describe('<UserDetails />', () => {
       mockUseRiskScore.mockReturnValue({ data: [], isAuthorized: false });
       const { queryByText } = renderUserDetails(mockContextValue);
       expect(queryByText('User risk score')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('entity store lookup', () => {
+    it('uses the lookup resolved by the parent from the alert identity, not a name-only lookup that could match another host', () => {
+      const parentLookup = {
+        entityRecord: null,
+        entity: undefined,
+        inspect: { dsl: ['scoped query'], response: [] },
+      } as unknown as EntityFromStoreResult<UserItem>;
+      render(
+        <TestProviders>
+          <DocumentDetailsContext.Provider value={mockContextValue}>
+            <UserDetails {...defaultProps} userEntityFromStoreResult={parentLookup} />
+          </DocumentDetailsContext.Provider>
+        </TestProviders>
+      );
+      expect(mockUseObservedUser).toHaveBeenCalledWith('test user', 'scopeId', parentLookup);
     });
   });
 

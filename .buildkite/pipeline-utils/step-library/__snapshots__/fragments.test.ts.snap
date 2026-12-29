@@ -2252,34 +2252,6 @@ exports[`pull_request fragments pull_request/security_solution/scout_edr_real_fl
       },
       "timeout_in_minutes": 120,
     },
-    {
-      "agents": {
-        "diskType": "pd-balanced",
-        "enableNestedVirtualization": true,
-        "machineType": "n2-highmem-4",
-        "preemptible": true,
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
-      },
-      "command": ".buildkite/scripts/steps/test/scout_edr_real_fleet.sh serverless",
-      "depends_on": [
-        "build",
-      ],
-      "key": "scout-edr-real-fleet-serverless",
-      "label": "Scout EDR Real Fleet - Serverless",
-      "retry": {
-        "automatic": [
-          {
-            "exit_status": -1,
-            "limit": 3,
-          },
-          {
-            "exit_status": "*",
-            "limit": 1,
-          },
-        ],
-      },
-      "timeout_in_minutes": 120,
-    },
   ],
 }
 `;

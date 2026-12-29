@@ -95,6 +95,12 @@ describe('Alert Triage batch workflow', () => {
       expect(names.indexOf('load_alerts')).toBeLessThan(names.indexOf('classify_alerts'));
     });
 
+    it('pins the output limit of the load to the response cap the ES|QL reload watches', () => {
+      expect(stepByName('load_alerts')).toEqual(
+        expect.objectContaining({ 'max-step-size': '10mb' })
+      );
+    });
+
     it('does not retry a size error, and marks the alerts failed only for it', () => {
       const { 'on-failure': onFailure } = stepByName('load_alerts') as YamlStep & {
         'on-failure': { retry: { condition: string } };
@@ -157,6 +163,7 @@ describe('Alert Triage batch workflow', () => {
           'workflow-id': 'system-security-alert-analysis',
           inputs: expect.objectContaining({
             alerts: '${{ steps.load_alerts.output.alerts }}',
+            esqlOmitted: '${{ steps.load_alerts.output.esql_omitted }}',
             autoCloseEnabled: false,
             calledByWorker: true,
             autoCloseConfidenceScoreMinThreshold: '${{ inputs.confidence_floor }}',

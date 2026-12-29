@@ -54,6 +54,12 @@ const APIS_TO_REDACT_IN_LOGS: ElasticsearchApiToRedactInLogs[] = [
   { method: 'PUT', path: '/_logstash/pipeline/' },
   { method: 'POST', path: '/_nodes/reload_secure_settings' },
   { method: 'POST', path: /\/_nodes\/.+\/reload_secure_settings/ },
+  // Fleet stores secret values (package policy, output and agent action secrets) through this API
+  { method: 'POST', path: '/_fleet/secret' },
+  // Fleet agent actions can carry credentials in plain text, e.g. an enrollment token when action
+  // secret storage is off, or the upload SAS of an Elastic Defend export. `_bulk` writes name the
+  // index in the body, so they aren't matched.
+  { path: '/.fleet-actions/_create/' },
 ];
 
 function shouldRedactBodyInLogs(

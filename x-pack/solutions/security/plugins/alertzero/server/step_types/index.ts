@@ -23,6 +23,7 @@ import { getPackageReportStepDefinition } from './package_report';
 import type { DefaultIndexRead } from './read_default_index';
 import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
+import { getResolveWorkerRunVerdictStepDefinition } from './resolve_worker_run_verdict';
 import {
   getSummarizeInvestigationStepDefinition,
   type SummarizeInvestigationStepDependencies,
@@ -124,6 +125,7 @@ export const registerStepDefinitions = ({
     })
   );
   workflowsExtensions.registerStepDefinition(getTriageRevokeFpDecisionStepDefinition());
+  workflowsExtensions.registerStepDefinition(getResolveWorkerRunVerdictStepDefinition());
 };
 
 export { getPackageReportStepDefinition } from './package_report';

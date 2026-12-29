@@ -23,7 +23,7 @@ const stringContainsBadge = (html: string): boolean => html.includes(COMMAND_BAD
  * Removes all pasted markup except the elements and attributes used by command badges.
  */
 const sanitizePastedHtml = (html: string): DocumentFragment => {
-  return DOMPurify.sanitize(html, {
+  const sanitizedHtml = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: ['span', 'br'],
     ALLOWED_ATTR: [
@@ -38,6 +38,7 @@ const sanitizePastedHtml = (html: string): DocumentFragment => {
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
   });
+  return sanitizedHtml ?? document.createDocumentFragment();
 };
 
 const createTextAndBadgeFragment = (sanitizedHtml: DocumentFragment): DocumentFragment => {

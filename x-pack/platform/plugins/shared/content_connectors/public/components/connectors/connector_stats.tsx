@@ -23,7 +23,7 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { FetchSyncJobsStatsApiLogic } from '../../api/stats/fetch_sync_jobs_stats_api_logic';
 
 import {
@@ -50,7 +50,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({ isCrawler }) => 
   const { euiTheme } = useEuiTheme();
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   const tooltipAncherProps = {
     css: css`
