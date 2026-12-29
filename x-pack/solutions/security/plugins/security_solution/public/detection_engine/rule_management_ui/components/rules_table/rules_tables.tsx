@@ -28,8 +28,10 @@ import { useBulkActionsConfirmation } from './bulk_actions/use_bulk_actions_conf
 import { useBulkActionsDryRun } from './bulk_actions/use_bulk_actions_dry_run';
 import { useBulkEditFormFlyout } from './bulk_actions/use_bulk_edit_form_flyout';
 import { useRulesTableContext } from './rules_table/rules_table_context';
+import { getFilterOptionsForTab } from './rules_table/rules_table_defaults';
 import { useAsyncConfirmation } from './rules_table/use_async_confirmation';
 import { RulesTableFilters } from './rules_table_filters/rules_table_filters';
+import { InstalledRulesFiltersLayout } from './rules_table_filters/installed_rules_filters_layout';
 import { AllRulesTabs, RULES_TABLE_PAGE_SIZE_OPTIONS } from './constants';
 import { RulesTableUtilityBar } from '../rules_table_utility_bar/rules_table_utility_bar';
 import { useMonitoringColumns, useRulesColumns } from './use_columns';
@@ -171,7 +173,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   const { isBulkActionsDryRunLoading, executeBulkActionsDryRun } = useBulkActionsDryRun();
 
   const getBulkItemsPopoverContent = useBulkActions({
-    filterOptions,
+    filterOptions: getFilterOptionsForTab(filterOptions, selectedTab),
     confirmDeletion,
     showBulkActionConfirmation,
     showBulkDuplicateConfirmation,
@@ -236,7 +238,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
         setSelectedRuleIds(selected.map(({ id }) => id));
         setIsAllSelected(false);
       },
-      selected: selectedRuleIds.map((id) => ({ id }) as Rule), // EuiBasicTable only needs the itemId
+      selected: selectedRuleIds.map((id) => ({ id } as Rule)), // EuiBasicTable only needs the itemId
     }),
     [loadingRuleIds, setIsAllSelected, setSelectedRuleIds, selectedRuleIds]
   );
@@ -283,7 +285,39 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   const shouldShowLinearProgress =
     (isFetched && isRefetching) || isInitializingPrebuiltRulesPackage;
   const shouldShowLoadingOverlay = (!isFetched && isRefetching) || isPreflightInProgress;
-  const rulesCount = Math.max(isAllSelected ? pagination.total : (selectedRuleIds?.length ?? 0), 1);
+  const rulesCount = Math.max(isAllSelected ? pagination.total : selectedRuleIds?.length ?? 0, 1);
+
+  const rulesTable = (
+    <>
+      <RulesTableWarnings warnings={warnings} />
+      <RulesTableUtilityBar
+        canBulkEdit={canReadRules}
+        onGetBulkItemsPopoverContent={getBulkItemsPopoverContent}
+        onToggleSelectAll={toggleSelectAll}
+        isBulkActionInProgress={isBulkActionsDryRunLoading || loadingRulesAction != null}
+      />
+      <EuiBasicTable
+        itemId="id"
+        items={rules}
+        tableCaption={i18n.RULES_TABLE_CAPTION}
+        noItemsMessage={NO_ITEMS_MESSAGE}
+        onChange={tableOnChangeCallback}
+        pagination={paginationMemo}
+        selection={isTableSelectable ? euiBasicTableSelectionProps : undefined}
+        sorting={{
+          sort: {
+            // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
+            field: sortingOptions.field as keyof Rule,
+            direction: sortingOptions.order,
+          },
+        }}
+        {...tableProps}
+        tableLayout="auto"
+        scrollableInline
+        responsiveBreakpoint={false}
+      />
+    </>
+  );
 
   return (
     <>
@@ -382,34 +416,14 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
               <EuiSpacer />
             </>
           )}
-          <RulesTableFilters selectedTab={selectedTab} />
-          <RulesTableWarnings warnings={warnings} />
-          <RulesTableUtilityBar
-            canBulkEdit={canReadRules}
-            onGetBulkItemsPopoverContent={getBulkItemsPopoverContent}
-            onToggleSelectAll={toggleSelectAll}
-            isBulkActionInProgress={isBulkActionsDryRunLoading || loadingRulesAction != null}
-          />
-          <EuiBasicTable
-            itemId="id"
-            items={rules}
-            tableCaption={i18n.RULES_TABLE_CAPTION}
-            noItemsMessage={NO_ITEMS_MESSAGE}
-            onChange={tableOnChangeCallback}
-            pagination={paginationMemo}
-            selection={isTableSelectable ? euiBasicTableSelectionProps : undefined}
-            sorting={{
-              sort: {
-                // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
-                field: sortingOptions.field as keyof Rule,
-                direction: sortingOptions.order,
-              },
-            }}
-            {...tableProps}
-            tableLayout="auto"
-            scrollableInline
-            responsiveBreakpoint={false}
-          />
+          {selectedTab === AllRulesTabs.monitoring ? (
+            <>
+              <RulesTableFilters selectedTab={selectedTab} />
+              {rulesTable}
+            </>
+          ) : (
+            <InstalledRulesFiltersLayout>{rulesTable}</InstalledRulesFiltersLayout>
+          )}
         </>
       )}
     </>

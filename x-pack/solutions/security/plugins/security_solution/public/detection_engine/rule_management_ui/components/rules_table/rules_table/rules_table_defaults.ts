@@ -7,6 +7,16 @@
 
 import type { FilterOptions, SortingOptions } from '../../../../rule_management/logic/types';
 
+import { AllRulesTabs } from '../constants';
+
+export const getFilterOptionsForTab = (
+  filterOptions: FilterOptions,
+  tabName?: string
+): FilterOptions =>
+  tabName === AllRulesTabs.monitoring
+    ? { ...filterOptions, severities: undefined, ruleTypes: undefined }
+    : filterOptions;
+
 export const DEFAULT_FILTER_OPTIONS: FilterOptions = {
   filter: '',
   tags: [],
@@ -14,6 +24,8 @@ export const DEFAULT_FILTER_OPTIONS: FilterOptions = {
   showElasticRules: false,
   enabled: undefined,
   ruleExecutionStatus: undefined,
+  ruleTypes: undefined,
+  severities: undefined,
   gapFillStatuses: undefined,
 };
 export const DEFAULT_SORTING_OPTIONS: SortingOptions = {
