@@ -937,18 +937,16 @@ describe('rollbackInstallation - feature flag disabled with existing snapshot', 
   });
 });
 
-describe('rollbackInstallation - version-specific policy cleanup ', () => {
+describe('rollbackInstallation - version-specific policy cleanup', () => {
   const mockEsClient = {
     deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
   } as any;
 
   beforeEach(() => {
     (installPackage as jest.Mock).mockResolvedValue({ pkgName });
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
   });
 
   afterEach(() => {
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
     jest.clearAllMocks();
   });
 

@@ -70,9 +70,6 @@ const mockAgentVersions = (versionsByPolicy: Record<string, Record<string, numbe
 describe('agent_version_guard', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue(
-      {} as ReturnType<typeof appContextService.getExperimentalFeatures>
-    );
     mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
     jest.mocked(getVariantPolicyIdsForParents).mockResolvedValue(new Map());
     mockedGetByIds.mockImplementation(

@@ -62,7 +62,6 @@ import { scheduleDeployAgentPoliciesTask } from './agent_policies/deploy_agent_p
 import { scheduleBumpAgentPoliciesByIdTask } from './agent_policies/bump_agent_policies_by_id_task';
 import { createAgentPolicyWithPackages } from './agent_policy_create';
 import { reassignAgentsFromVersionSpecificPolicies } from './utils/version_specific_policies';
-import type { ExperimentalFeatures } from '../../common/experimental_features';
 import { agentlessAgentService } from './agents/agentless_agent';
 import { unenrollForAgentPolicyId } from './agents';
 import { getPackageInfo } from './epm/packages';
@@ -1729,7 +1728,6 @@ describe('Agent policy', () => {
     );
 
     it('should recompute unchanged version conditions when they list an updated package', async () => {
-      mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as ExperimentalFeatures);
       // An update cleared apache's condition and saved, but the bump that should have recomputed
       // failed. The retry keeps the conditions, since the package policy no longer changes them.
       const soClient = getSavedObjectMock({
@@ -2920,7 +2918,6 @@ describe('Agent policy', () => {
 
     it('reassigns agents back to the base policy when version conditions are removed', async () => {
       jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);
-      mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
       const soClient = getAgentPolicyCreateMock();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
 
@@ -2950,7 +2947,6 @@ describe('Agent policy', () => {
 
     it('does not fail the update when reassigning agents from version-specific policies throws', async () => {
       jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);
-      mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
       (reassignAgentsFromVersionSpecificPolicies as jest.Mock).mockRejectedValueOnce(
         new Error('transient ES failure')
       );
@@ -2980,7 +2976,6 @@ describe('Agent policy', () => {
 
     it('does not reassign agents when version conditions were never present', async () => {
       jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);
-      mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
       const soClient = getAgentPolicyCreateMock();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
 
@@ -3907,7 +3902,6 @@ describe('Agent policy', () => {
         mockedAppContextService.getTaskManagerStart.mockReturnValue({ ensureScheduled } as any);
         esClient.search.mockResolvedValue({ hits: { hits: [] }, aggregations: {} } as any);
         mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
-        mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
         mockedAppContextService.getFeatureFlags.mockReturnValue({
           getBooleanValue$: jest.fn().mockReturnValue(of(sentinelVersionFlag)),
         } as any);

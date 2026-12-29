@@ -159,9 +159,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
   beforeEach(() => {
     mockContract = createAppContextStartContractMock();
-    mockContract.experimentalFeatures = {
-      ...mockContract.experimentalFeatures,
-    };
     appContextService.start(mockContract);
     mockCore = coreSetupMock();
     mockTaskManagerSetup = tmSetupMock();
@@ -282,7 +279,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
   describe('Task execution', () => {
     beforeEach(async () => {
       await mockCandidateAgentPolicies();
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
@@ -1216,7 +1212,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
   describe('Version extraction', () => {
     beforeEach(async () => {
       await mockCandidateAgentPolicies();
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
@@ -1277,7 +1272,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
   describe('Orphaned version-specific policy sweep', () => {
     beforeEach(() => {
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
@@ -1750,7 +1744,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
     beforeEach(async () => {
       await mockCandidateAgentPolicies();
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);

@@ -487,7 +487,6 @@ describe('Package policy service', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     clearStaleInputsSpy = jest
       .spyOn(packagePolicyService as any, 'clearStaleInputsForVersions')
       .mockResolvedValue(false);
@@ -17003,7 +17002,6 @@ describe('compilePackagePolicyForVersions()', () => {
 
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
     mockRecompileInputsWithAgentVersion.mockResolvedValue([]);
   });
@@ -17210,7 +17208,6 @@ describe('clearStaleInputsForVersions()', () => {
 
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
   });
 
@@ -17337,7 +17334,6 @@ describe('clearStaleInputsForVersions()', () => {
 describe('getCompiledVersionsForAgentPolicy()', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
     jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
   });
 

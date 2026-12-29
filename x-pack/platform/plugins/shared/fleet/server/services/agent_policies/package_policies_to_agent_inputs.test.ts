@@ -1540,7 +1540,6 @@ describe('Fleet - storedPackagePoliciesToAgentInputs - version specific inputs b
   beforeEach(() => {
     logger = loggingSystemMock.createLogger();
     jest.mocked(appContextService.getLogger).mockReturnValue(logger);
-    jest.mocked(appContextService.getExperimentalFeatures).mockReturnValue({} as any);
     jest
       .mocked(getPackagePolicySavedObjectType)
       .mockResolvedValue(LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE);
