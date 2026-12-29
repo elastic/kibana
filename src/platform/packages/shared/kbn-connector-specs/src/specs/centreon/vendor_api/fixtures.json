@@ -1,0 +1,47 @@
+{
+  "acknowledge": {
+    "input": [{ "serviceId": null }, { "serviceId": 12, "withServices": false }]
+  },
+  "addComment": {
+    "input": [{ "serviceId": null }, { "serviceId": 12 }]
+  },
+  "getResource": {
+    "input": [{ "serviceId": null }, { "serviceId": 12 }]
+  },
+  "getTimeline": {
+    "input": [{ "serviceId": null }, { "serviceId": 12 }]
+  },
+  "listResources": {
+    "looseInputs": {
+      "reason": "Each input is a list, which the connector writes as the JSON text that the pattern of the spec describes.",
+      "inputs": ["hostGroupNames", "states", "statuses", "types"]
+    }
+  },
+  "removeAcknowledgement": {
+    "input": [{ "serviceId": null }, { "serviceId": 12 }]
+  },
+  "runCheck": {
+    "input": [{ "serviceId": null }, { "serviceId": 12 }]
+  },
+  "scheduleDowntime": {
+    "input": [
+      {
+        "serviceId": null,
+        "startTime": "2027-01-15T22:00:00Z",
+        "endTime": "2027-01-15T23:00:00Z"
+      },
+      {
+        "serviceId": 12,
+        "startTime": "2027-01-15T22:00:00Z",
+        "endTime": "2027-01-15T23:00:00Z",
+        "withServices": false
+      }
+    ]
+  },
+  "submitResult": {
+    "input": [
+      { "serviceId": null, "status": "DOWN" },
+      { "serviceId": 12, "status": "CRITICAL" }
+    ]
+  }
+}
