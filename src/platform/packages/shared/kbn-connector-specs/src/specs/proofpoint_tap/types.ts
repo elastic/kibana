@@ -154,7 +154,13 @@ export const GetCampaignInputSchema = lazySchema(() =>
 export type GetCampaignInput = z.infer<typeof GetCampaignInputSchema>;
 
 const peopleWindow = () =>
-  z.literal(PEOPLE_WINDOWS).describe('Look-back window in days: 14, 30 or 90.');
+  z
+    .number()
+    .int()
+    .refine((v) => (PEOPLE_WINDOWS as readonly number[]).includes(v), {
+      message: 'window must be 14, 30 or 90',
+    })
+    .describe('Look-back window in days: 14, 30 or 90.');
 
 export const VeryAttackedPeopleInputSchema = lazySchema(() =>
   z.object({

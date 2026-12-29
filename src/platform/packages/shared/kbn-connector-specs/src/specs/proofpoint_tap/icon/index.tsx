@@ -11,10 +11,12 @@ import React from 'react';
 import { createBrandIcon } from '../../../brand_icon';
 
 // Proofpoint logo from the Elastic Proofpoint TAP integration package
-// (packages/proofpoint_tap/img/proofpoint_tap-logo.svg). The paths are unchanged.
+// (packages/proofpoint_tap/img/proofpoint_tap-logo.svg). The shapes are unchanged.
 const ProofpointTapIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 652 652" {...props}>
     <g>
+      <rect x="466.5" y="266.1" width="18" height="15.4" />
+      <rect x="466.5" y="288.5" width="18" height="63.5" />
       <path d="M597.7,352.5v-12.8h-4.4c-4.8,0-5.9-0.7-5.9-4.1v-35.2h10.4v-11.9h-10.4v-17.3h-17.8v17.3h-8.9v11.9h8.9v34.3 c0,13.3,3.2,18.1,18,18.1C589.4,352.9,592.8,352.6,597.7,352.5" />
       <path d="M495.5,352.1h18v-37.7c0-8.4,5.4-13.4,13.8-13.4c7.7,0,10.4,4.1,10.4,12.7v38.4h18v-43.3 c0-14.6-7.3-21.9-22.1-21.9c-8.5,0-15.3,3.1-20.4,9.2v-7.5h-17.6V352.1z" />
       <path d="M409.7,320.2c0-12.7,5.8-19.6,15.8-19.6c10,0,15.7,6.9,15.7,19.6c0,12.7-5.7,19.7-15.7,19.7 S409.7,332.9,409.7,320.2 M391.5,320.2c0,21.2,12.9,34,34,34s34-12.8,34-34c0-21.2-12.9-34-34-34S391.5,299,391.5,320.2" />
