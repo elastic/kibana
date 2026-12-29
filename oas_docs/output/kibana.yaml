@@ -24929,7 +24929,7 @@ paths:
                         type: string
                       - type: number
                       - type: boolean
-                  description: Values for `?name` placeholders in the query.
+                  description: Values for `?name` placeholders in the query. At most 100 entries, with keys of up to 256 characters and string values of up to 4096 characters.
                   type: object
                 query:
                   description: The ES|QL query to run. Its FROM decides which Elasticsearch indices are read (normally `ai-index-*`); the server adds the space filter and a row limit.
@@ -26100,7 +26100,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to 500 fields exposed by the backing indices, identifies which fields are semantic, provides knowledge item type and tag counts for the current space, and includes example ES|QL queries.
+        Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to 500 fields exposed by the backing indices, identifies which fields are semantic, provides counts for the top 20 knowledge item types and top 20 tags in the current space, and includes example ES|QL queries. The counts include only active, unexpired knowledge items. A field with different types across the backing indices has the type `conflict`.
 
         The API reads data as the current user. Elasticsearch index privileges limit which indices the current user can access. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the counts are limited to documents with that `user_id` or no `user_id`.
 
@@ -154343,6 +154343,35 @@ paths:
               type: string
             maxItems: 2
             type: array
+        - description: Profile UID of the user whose permissions the execution used.
+          in: query
+          name: ranAsProfileUid
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Technical Preview; added in 9.7.0
+        - description: Filter by the ID of the service account the execution ran as, as set in `settings.run_as`. Includes accounts inherited from a parent workflow. For the ID format, refer to [Run a workflow as a service account](https://www.elastic.co/docs/explore-analyze/workflows/authoring-techniques/run-workflow-as-service-account#assign-workflow-service-account).
+          in: query
+          name: ranAsServiceAccountId
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Generally available; added in 9.7.0
+        - description: "Filter by whose permissions the execution used: `owner` for the workflow owner, `initiator` for the user who started the execution, or `service_account`. Executions that used neither their own nor an inherited `settings.run_as` don't match any value."
+          in: query
+          name: runAsMode
+          required: false
+          schema:
+            enum:
+              - owner
+              - initiator
+              - service_account
+            type: string
+            x-state: Technical Preview; added in 9.7.0
         - description: Filter by the user who triggered the execution.
           in: query
           name: executedBy
@@ -154732,6 +154761,35 @@ paths:
               type: string
             maxItems: 2
             type: array
+        - description: Profile UID of the user whose permissions the execution used.
+          in: query
+          name: ranAsProfileUid
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Technical Preview; added in 9.7.0
+        - description: Filter by the ID of the service account the execution ran as, as set in `settings.run_as`. Includes accounts inherited from a parent workflow. For the ID format, refer to [Run a workflow as a service account](https://www.elastic.co/docs/explore-analyze/workflows/authoring-techniques/run-workflow-as-service-account#assign-workflow-service-account).
+          in: query
+          name: ranAsServiceAccountId
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Generally available; added in 9.7.0
+        - description: "Filter by whose permissions the execution used: `owner` for the workflow owner, `initiator` for the user who started the execution, or `service_account`. Executions that used neither their own nor an inherited `settings.run_as` don't match any value."
+          in: query
+          name: runAsMode
+          required: false
+          schema:
+            enum:
+              - owner
+              - initiator
+              - service_account
+            type: string
+            x-state: Technical Preview; added in 9.7.0
         - description: Filter by the user who triggered the execution.
           in: query
           name: executedBy
@@ -154878,7 +154936,7 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/workflows/workflow/executions?from=0&size=25&trackTotalHits=true&kql=startedAt >= "now-15m"&sortField=startedAt&sortOrder=desc
-      x-state: Generally available; added in 9.4.0
+      x-state: Generally available; added in 9.6.0
 components:
   examples:
     Alerting_401_health_response:
