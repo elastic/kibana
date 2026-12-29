@@ -29,7 +29,7 @@ import {
 
 import type { Agent, AgentPolicy } from '../../../types';
 import { useAuthz, useLicense, useRestartAgentAction } from '../../../hooks';
-import { ExperimentalFeaturesService, isAgentUpgradeable } from '../../../services';
+import { isAgentUpgradeable } from '../../../services';
 
 import type { MenuItem } from '../components/hierarchical_actions_menu';
 
@@ -77,7 +77,6 @@ export function useSingleAgentMenuItems({
   const isAgentless = agentPolicy?.supports_agentless === true;
   const isAgentUpdating = isStuckInUpdating(agent);
   const hasFleetAllPrivileges = authz.fleet.allAgents;
-  const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   const agentHasValidRollback = useMemo(() => {
     const rollbacks = agent.upgrade?.rollbacks;
@@ -267,28 +266,24 @@ export function useSingleAgentMenuItems({
             },
             'data-test-subj': 'restartUpgradeBtn',
           },
-          ...(agentRollbackEnabled
-            ? [
-                {
-                  id: 'rollback',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentList.rollbackOneButton"
-                      defaultMessage="Roll back"
-                    />
-                  ),
-                  icon: 'clockCounter',
-                  disabled:
-                    !agentHasValidRollback ||
-                    isAgentUpgradeBlockingRollback(agent) ||
-                    !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
-                  onClick: () => {
-                    callbacks.onRollbackClick();
-                  },
-                  'data-test-subj': 'rollbackBtn',
-                },
-              ]
-            : []),
+          {
+            id: 'rollback',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentList.rollbackOneButton"
+                defaultMessage="Roll back"
+              />
+            ),
+            icon: 'clockCounter',
+            disabled:
+              !agentHasValidRollback ||
+              isAgentUpgradeBlockingRollback(agent) ||
+              !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
+            onClick: () => {
+              callbacks.onRollbackClick();
+            },
+            'data-test-subj': 'rollbackBtn',
+          },
         ],
       });
     }
@@ -499,7 +494,6 @@ export function useSingleAgentMenuItems({
     authz.fleet.allAgents,
     authz.fleet.readAgents,
     isAgentUpdating,
-    agentRollbackEnabled,
     agentHasValidRollback,
     licenseService,
     authz.integrations.readIntegrationPolicies,

@@ -8,7 +8,6 @@
 import React from 'react';
 
 import type { Agent, AgentPolicy } from '../../../types';
-import { ExperimentalFeaturesService } from '../../../services';
 import type { LicenseService } from '../../../../../../common/services';
 import { useAuthz } from '../../../../../hooks/use_authz';
 import { useLicense } from '../../../../../hooks/use_license';
@@ -17,11 +16,9 @@ import { createFleetTestRendererMock } from '../../../../../mock';
 import { useSingleAgentMenuItems } from './use_single_agent_menu_items';
 import type { SingleAgentMenuCallbacks } from './use_single_agent_menu_items';
 
-jest.mock('../../../../../services/experimental_features');
 jest.mock('../../../../../hooks/use_authz');
 jest.mock('../../../../../hooks/use_license');
 
-const mockedExperimentalFeaturesService = jest.mocked(ExperimentalFeaturesService);
 const mockedUseAuthz = jest.mocked(useAuthz);
 const mockedUseLicense = useLicense as jest.MockedFunction<typeof useLicense>;
 
@@ -65,7 +62,6 @@ describe('useSingleAgentMenuItems', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
     mockedUseLicense.mockReturnValue({
       hasAtLeast: () => true,
     } as unknown as LicenseService);
@@ -239,10 +235,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should disable rollback when agent is upgrading', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -269,10 +261,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should enable rollback when agent is in upgrade watching state', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -299,10 +287,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should enable rollback when agent is not upgrading and has valid rollback', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
