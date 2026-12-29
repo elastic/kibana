@@ -17,7 +17,7 @@ export type { ConnectionTransactionGroup };
 export function useRequestFlyoutTransactions() {
   const {
     connection: { sourceServiceName, targetServiceName, dependencies },
-    filters: { environment, start, end },
+    filters: { environment, start, end, kuery },
   } = useRequestFlyoutContext();
 
   // A connection is scoped by its target service or by its resources.
@@ -30,11 +30,28 @@ export function useRequestFlyoutTransactions() {
       }
       return callApmApi('GET /internal/apm/service-map/connection/transactions', {
         params: {
-          query: { sourceServiceName, targetServiceName, dependencies, environment, start, end },
+          query: {
+            sourceServiceName,
+            targetServiceName,
+            dependencies,
+            environment,
+            start,
+            end,
+            ...(kuery ? { kuery } : {}),
+          },
         },
       });
     },
-    [isApplicable, sourceServiceName, targetServiceName, dependencies, environment, start, end]
+    [
+      isApplicable,
+      sourceServiceName,
+      targetServiceName,
+      dependencies,
+      environment,
+      start,
+      end,
+      kuery,
+    ]
   );
 
   const items = useMemo(() => data?.transactionGroups ?? [], [data]);

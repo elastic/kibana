@@ -18,7 +18,7 @@ import { useRequestFlyoutContext } from '../request_flyout_context';
 export function useRequestFlyoutFailedCalls() {
   const {
     connection: { sourceServiceName, targetServiceName, dependencyName, dependencies },
-    filters: { environment, start, end },
+    filters: { environment, start, end, kuery },
   } = useRequestFlyoutContext();
 
   // A service → service edge may reach the target through several resources.
@@ -42,11 +42,12 @@ export function useRequestFlyoutFailedCalls() {
             environment,
             start,
             end,
+            ...(kuery ? { kuery } : {}),
           },
         },
       });
     },
-    [isApplicable, sourceServiceName, targetServiceName, resources, environment, start, end]
+    [isApplicable, sourceServiceName, targetServiceName, resources, environment, start, end, kuery]
   );
 
   const buckets = useMemo(() => data?.buckets ?? [], [data]);

@@ -18,7 +18,11 @@ import type { RequestFlyoutChildSession } from './types';
 export function renderRequestFlyoutChild({
   child,
   close,
-  context: { deps, connection, filters },
+  context: {
+    deps,
+    connection,
+    filters: { kuery: _selectionKuery, ...filters },
+  },
   childSession,
   historyKey,
 }: {

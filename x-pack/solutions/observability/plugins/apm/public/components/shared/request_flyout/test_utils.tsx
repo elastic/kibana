@@ -15,7 +15,12 @@ import type { RequestFlyoutContextValue } from './request_flyout_context';
 import type { RequestFlyoutChild } from './request_flyout_child';
 
 export const TEST_CONTEXT: RequestFlyoutContextValue = {
-  deps: { core: {} as unknown as CoreStart, share: {} as unknown as SharePublicStart },
+  deps: {
+    core: {
+      featureFlags: { useBooleanValue: () => false },
+    } as unknown as CoreStart,
+    share: {} as unknown as SharePublicStart,
+  },
   connection: {
     sourceServiceName: 'frontend',
     sourceLabel: 'frontend',

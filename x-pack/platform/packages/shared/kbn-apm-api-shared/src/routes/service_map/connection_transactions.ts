@@ -51,6 +51,8 @@ export const serviceMapConnectionTransactionsRoute = defineRoute<ConnectionTrans
           dependencies: connectionDependenciesSchema.default([]),
           /** Set for service→service edges. */
           targetServiceName: z.string().optional(),
+          /** A latency map selection, as KQL. Absent when the map narrows nothing. */
+          kuery: z.string().max(10_000).optional(),
         })
         .merge(environmentSchema)
         .merge(rangeSchema)
