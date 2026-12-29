@@ -40,7 +40,7 @@ spaceTest.describe(
       async ({ pageObjects }) => {
         await pageObjects.documentFlyout.openForRule(ruleName);
 
-        await expect(pageObjects.documentFlyout.insightsSection).toBeVisible();
+        await pageObjects.documentFlyout.expandInsightsSection();
 
         await pageObjects.correlationsTool.titleLink.waitFor({ state: 'visible' });
         await pageObjects.correlationsTool.titleLink.click();

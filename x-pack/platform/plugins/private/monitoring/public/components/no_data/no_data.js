@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Fragment, useState } from 'react';
+import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import {
   EuiIcon,
@@ -69,7 +69,7 @@ export function NoData(props) {
   };
   const hasCloudConnectPermission = Boolean(
     services.application.capabilities.cloudConnect?.show ||
-      services.application.capabilities.cloudConnect?.configure
+    services.application.capabilities.cloudConnect?.configure
   );
 
   async function startSetup() {

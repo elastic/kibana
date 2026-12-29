@@ -6,7 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { actionsAuthorizationMock } from '@kbn/actions-plugin/server/mocks';
+import { actionsAuthorizationMock, actionsClientMock } from '@kbn/actions-plugin/server/mocks';
 import {
   coreFeatureFlagsMock,
   loggingSystemMock,
@@ -434,6 +434,7 @@ describe('bulkEditRules', () => {
     expect(updateFn).toHaveBeenCalledTimes(2);
     expect(updateFn).toHaveBeenNthCalledWith(1, {
       apiKeysMap: expect.any(Map),
+      connectors: expect.any(Map),
       errors: [],
       hasMigratedLegacyActions: false,
       rule: decryptedRule1,
@@ -443,6 +444,7 @@ describe('bulkEditRules', () => {
     });
     expect(updateFn).toHaveBeenNthCalledWith(2, {
       apiKeysMap: expect.any(Map),
+      connectors: expect.any(Map),
       errors: [],
       hasMigratedLegacyActions: false,
       rule: decryptedRule2,
@@ -451,6 +453,121 @@ describe('bulkEditRules', () => {
       username: undefined,
     });
     expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
+  });
+
+  describe('connector prefetch', () => {
+    const withConnector = (id: string, connectorId: string): SavedObject<RawRule> => ({
+      ...existingDecryptedRule,
+      id,
+      attributes: {
+        ...existingDecryptedRule.attributes,
+        actions: [
+          {
+            actionRef: 'action_0',
+            group: 'default',
+            actionTypeId: '.email',
+            params: {},
+            uuid: `uuid-${id}`,
+          },
+        ],
+      },
+      references: [{ id: connectorId, name: 'action_0', type: 'action' }],
+    });
+    const actionsClient = actionsClientMock.create();
+
+    beforeEach(() => {
+      (rulesClientContext.getActionsClient as jest.Mock).mockResolvedValue(actionsClient);
+      actionsClient.getBulk.mockReset();
+    });
+
+    afterEach(() => {
+      (rulesClientContext.getActionsClient as jest.Mock).mockReset();
+    });
+
+    const run = (options: { updateFn?: jest.Mock; connectorIds?: string[] } = {}) =>
+      bulkEditRules(rulesClientContext, {
+        name: `rulesClient.bulkEdit`,
+        updateFn: options.updateFn ?? jest.fn(),
+        connectorIds: options.connectorIds,
+        shouldInvalidateApiKeys: false,
+        requiredAuthOperation: ReadOperations.BulkEditParams,
+        auditAction: RuleAuditAction.BULK_EDIT,
+      });
+
+    test('fetches the connectors of a page once and passes them to updateFn', async () => {
+      mockCreatePointInTimeFinderAsInternalUser({
+        saved_objects: [
+          withConnector('1', 'c1'),
+          withConnector('2', 'c1'),
+          withConnector('3', 'c2'),
+        ],
+      });
+      actionsClient.getBulk.mockResolvedValue([
+        { id: 'c1', actionTypeId: '.email' },
+        { id: 'c2', actionTypeId: '.email' },
+      ] as Awaited<ReturnType<typeof actionsClient.getBulk>>);
+      const updateFn = jest.fn();
+
+      await run({ updateFn });
+
+      expect(actionsClient.getBulk).toHaveBeenCalledTimes(1);
+      expect(actionsClient.getBulk).toHaveBeenCalledWith({
+        ids: ['c1', 'c2'],
+        throwIfSystemAction: false,
+      });
+      expect(updateFn).toHaveBeenCalledTimes(3);
+      for (const [{ connectors }] of updateFn.mock.calls) {
+        expect([...connectors.keys()]).toEqual(['c1', 'c2']);
+      }
+    });
+
+    test('fetches the connectors the operations add along with the ones in use', async () => {
+      mockCreatePointInTimeFinderAsInternalUser({ saved_objects: [withConnector('1', 'c1')] });
+      actionsClient.getBulk.mockResolvedValue([]);
+
+      await run({ connectorIds: ['c1', 'c3'] });
+
+      expect(actionsClient.getBulk).toHaveBeenCalledTimes(1);
+      expect(actionsClient.getBulk).toHaveBeenCalledWith({
+        ids: ['c1', 'c3'],
+        throwIfSystemAction: false,
+      });
+    });
+
+    test('leaves connectors undefined when the fetch fails so each rule falls back', async () => {
+      mockCreatePointInTimeFinderAsInternalUser({
+        saved_objects: [withConnector('1', 'c1'), withConnector('2', 'c1')],
+      });
+      actionsClient.getBulk.mockRejectedValue(new Error('boom'));
+      const updateFn = jest.fn();
+
+      await run({ updateFn });
+
+      expect(updateFn).toHaveBeenCalledTimes(2);
+      for (const [{ connectors }] of updateFn.mock.calls) {
+        expect(connectors).toBeUndefined();
+      }
+    });
+
+    test('skips a rule with a dangling reference without failing the page', async () => {
+      const dangling = withConnector('2', 'c1');
+      dangling.references = [];
+      mockCreatePointInTimeFinderAsInternalUser({
+        saved_objects: [withConnector('1', 'c1'), dangling],
+      });
+      actionsClient.getBulk.mockResolvedValue([{ id: 'c1', actionTypeId: '.email' }] as Awaited<
+        ReturnType<typeof actionsClient.getBulk>
+      >);
+      const updateFn = jest.fn();
+
+      await run({ updateFn });
+
+      expect(actionsClient.getBulk).toHaveBeenCalledWith({
+        ids: ['c1'],
+        throwIfSystemAction: false,
+      });
+      expect(updateFn).toHaveBeenCalledTimes(2);
+    });
   });
 
   test('should call bulkMarkApiKeysForInvalidation if there are apiKeysToInvalidate', async () => {

@@ -31,12 +31,18 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/upgrade-assistant-pkg-common'
   - '@kbn/std'
+  - '@kbn/scout'
+  - '@kbn/es'
+  - '@kbn/test-es-server'
+  - '@kbn/core-test-helpers-kbn-server'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - __jest__/**/*
@@ -45,5 +51,6 @@ fileGroups:
     - server/**/*
     - public/**/*.json
     - server/**/*.json
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}

@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import DiskStore from 'cache-manager-fs-hash';
-import { KeyvAdapter } from 'cache-manager';
 import Os from 'os';
 import Path from 'path';
-import { Keyv } from 'keyv';
+import type { Keyv } from 'keyv';
+import { createDiskCacheStore } from './create_disk_cache_store';
 
 export interface TmpDirDiskCacheOptions {
   dir: string;
@@ -19,12 +18,5 @@ export interface TmpDirDiskCacheOptions {
 }
 
 export function createTmpDirDiskCacheStore(opts: TmpDirDiskCacheOptions): Keyv {
-  const adapter = new KeyvAdapter(
-    DiskStore.create({
-      store: DiskStore,
-      options: { path: Path.join(Os.tmpdir(), opts.dir), ttl: opts.ttl },
-    })
-  );
-
-  return new Keyv(adapter);
+  return createDiskCacheStore({ path: Path.join(Os.tmpdir(), opts.dir), ttl: opts.ttl });
 }

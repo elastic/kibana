@@ -56,6 +56,12 @@ interface ScopeEntry {
 type ContextPathSegment = string | number;
 type ContextPath = ContextPathSegment[];
 
+// Same reserved keys `pickObjectFields` skips: a path through them must not reach a prototype.
+const RESERVED_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
+
+const hasReservedSegment = (path: ContextPath): boolean =>
+  path.some((segment) => RESERVED_PATH_SEGMENTS.has(String(segment)));
+
 export class WorkflowContextManager {
   private workflowExecutionGraph: WorkflowGraph;
   private workflowExecutionState: WorkflowExecutionState;
@@ -368,7 +374,7 @@ export class WorkflowContextManager {
 
   private getContextForVariableSegments(referencedVariableSegments: ContextPath[]): StepContext {
     const hasUnsupportedStepPath = referencedVariableSegments.some(
-      (path) => path[0] === 'steps' && typeof path[1] !== 'string'
+      (path) => path[0] === 'steps' && (typeof path[1] !== 'string' || hasReservedSegment(path))
     );
     if (hasUnsupportedStepPath) {
       return this.getContext();
@@ -422,7 +428,10 @@ export class WorkflowContextManager {
           ...stepData.runStepResult,
           ...(stepData.stepState ?? {}),
         };
-        stepContext.steps[stepId] ??= {};
+        // Own keys only: a step id like `toString` must not resolve to an inherited member.
+        if (!Object.hasOwn(stepContext.steps, stepId)) {
+          stepContext.steps[stepId] = {};
+        }
         const partialStepData = stepContext.steps[stepId];
         for (const requestedPath of requestedPaths) {
           if (requestedPath.length === 0) {
@@ -442,6 +451,10 @@ export class WorkflowContextManager {
     value: unknown,
     propertyPath: ContextPath
   ): { pathExists: boolean; value: unknown } {
+    if (hasReservedSegment(propertyPath)) {
+      return { pathExists: false, value: undefined };
+    }
+
     let result = value;
 
     for (const segment of propertyPath) {
@@ -450,7 +463,8 @@ export class WorkflowContextManager {
       }
 
       const resultAsRecord = result as Record<string | number, unknown>;
-      if (!(segment in resultAsRecord)) {
+      // Own keys only, like Liquid's `ownPropertyOnly` on the full context.
+      if (!Object.hasOwn(resultAsRecord, segment)) {
         return { pathExists: false, value: undefined };
       }
 
@@ -465,6 +479,10 @@ export class WorkflowContextManager {
     propertyPath: ContextPath,
     value: unknown
   ): void {
+    if (hasReservedSegment(propertyPath)) {
+      return;
+    }
+
     let currentTarget: Record<string, unknown> = target;
 
     for (const [index, segment] of propertyPath.entries()) {

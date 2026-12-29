@@ -18,6 +18,7 @@ import {
   DocumentationProduct,
   type ProductName,
   ResourceTypes,
+  validateInferenceId,
 } from '@kbn/product-doc-common';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import { cloneDeep } from 'lodash';
@@ -43,9 +44,11 @@ import { majorMinor, latestVersion } from './utils/semver';
 import {
   validateArtifactArchive,
   fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
   fetchSecurityLabsVersions,
   createIndex,
   populateIndex,
+  type SecurityLabsArtifact,
 } from './steps';
 
 import { overrideInferenceSettings } from './steps/create_index';
@@ -402,6 +405,10 @@ export class PackageInstaller {
 
   async uninstallAll(params: { inferenceId?: string; resourceType?: ResourceType } = {}) {
     const { inferenceId, resourceType } = params;
+    const error = inferenceId !== undefined ? validateInferenceId(inferenceId) : undefined;
+    if (error) {
+      throw new Error(error);
+    }
     const allProducts = Object.values(DocumentationProduct);
     for (const productName of allProducts) {
       await this.productDocClient.setUninstallationStarted(productName, inferenceId);
@@ -420,9 +427,12 @@ export class PackageInstaller {
   async installSecurityLabs({
     version,
     inferenceId,
+    availableArtifacts: knownArtifacts,
   }: {
     version?: string;
     inferenceId?: string;
+    /** Artifacts the caller already listed, to avoid listing them again */
+    availableArtifacts?: SecurityLabsArtifact[];
   }): Promise<void> {
     const effectiveInferenceId = inferenceId || this.elserInferenceId;
 
@@ -449,18 +459,25 @@ export class PackageInstaller {
         await ensureInferenceDeployed({ client: this.esClient, inferenceId: effectiveInferenceId });
       }
 
+      const availableArtifacts =
+        knownArtifacts ?? (await fetchSecurityLabsArtifacts(this.getArtifactRepositoryOptions()));
+
       // Determine version to install
       selectedVersion = version;
       if (!selectedVersion) {
-        const availableVersions = await fetchSecurityLabsVersions(
-          this.getArtifactRepositoryOptions()
-        );
-        if (availableVersions.length === 0) {
+        if (availableArtifacts.length === 0) {
           throw new Error('No Security Labs versions available');
         }
         // Select the latest version
-        selectedVersion = availableVersions.sort().reverse()[0];
+        selectedVersion = availableArtifacts
+          .map((artifact) => artifact.version)
+          .sort()
+          .reverse()[0];
       }
+      // Prefer the encrypted artifact of the selected version, which antivirus software does not flag
+      const encrypted = availableArtifacts.some(
+        (artifact) => artifact.version === selectedVersion && artifact.encrypted
+      );
 
       await this.productDocClient.setSecurityLabsInstallationStarted({
         version: selectedVersion,
@@ -470,6 +487,7 @@ export class PackageInstaller {
       const artifactFileName = getSecurityLabsArtifactName({
         version: selectedVersion,
         inferenceId: effectiveInferenceId,
+        encrypted,
       });
       const artifactUrl = `${this.artifactRepositoryUrl}/${artifactFileName}`;
       const artifactPath = `${this.artifactsFolder}/${artifactFileName}`;
@@ -626,18 +644,23 @@ export class PackageInstaller {
       return;
     }
 
-    const availableVersions = await fetchSecurityLabsVersions(this.getArtifactRepositoryOptions());
-    if (availableVersions.length === 0) {
+    const availableArtifacts = await fetchSecurityLabsArtifacts(
+      this.getArtifactRepositoryOptions()
+    );
+    if (availableArtifacts.length === 0) {
       return;
     }
-    const latest = availableVersions.sort().reverse()[0];
+    const latest = availableArtifacts
+      .map((artifact) => artifact.version)
+      .sort()
+      .reverse()[0];
     const installedVersion = status.version;
 
     if (!forceUpdate && installedVersion && installedVersion === latest) {
       return;
     }
 
-    await this.installSecurityLabs({ version: latest, inferenceId });
+    await this.installSecurityLabs({ version: latest, inferenceId, availableArtifacts });
   }
 
   // OpenAPI Spec methods

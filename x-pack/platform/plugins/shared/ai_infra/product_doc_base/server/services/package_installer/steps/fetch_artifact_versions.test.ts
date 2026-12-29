@@ -7,7 +7,11 @@
 
 import * as fs from 'fs';
 import { ProxyAgent } from 'undici';
-import { fetchArtifactVersions } from './fetch_artifact_versions';
+import {
+  fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
+  fetchSecurityLabsVersions,
+} from './fetch_artifact_versions';
 import type { ProductName } from '@kbn/product-doc-common';
 import { getArtifactName, DocumentationProduct } from '@kbn/product-doc-common';
 
@@ -202,5 +206,42 @@ describe('fetchArtifactVersions', () => {
     mockResponse('some plain text');
 
     await expect(fetchArtifactVersions({ artifactRepositoryUrl })).rejects.toThrowError();
+  });
+});
+
+describe('fetchSecurityLabsArtifacts', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+  });
+
+  const publishedNames = [
+    'kb-product-doc-kibana-9.5.zip',
+    'security-labs-2026.12.04-161524.zip',
+    'security-labs-2026.12.04-161524--.jina-embeddings-v5-text-small.zip',
+    'security-labs-2026.12.04.zip',
+    'security-labs-encrypted-2026.12.04-161524.zip',
+    'security-labs-encrypted-2026.12.04-161524--.jina-embeddings-v5-text-small.zip',
+    'security-labs-encrypted-2026.12.04.zip',
+  ];
+
+  it('lists the plaintext and encrypted date-only artifacts', async () => {
+    fetchMock.mockResolvedValue({
+      text: () => Promise.resolve(createResponse({ artifactNames: publishedNames })),
+    } as unknown as Response);
+
+    await expect(fetchSecurityLabsArtifacts({ artifactRepositoryUrl })).resolves.toEqual([
+      { version: '2026.12.04', encrypted: false },
+      { version: '2026.12.04', encrypted: true },
+    ]);
+  });
+
+  it('lists each version once', async () => {
+    fetchMock.mockResolvedValue({
+      text: () => Promise.resolve(createResponse({ artifactNames: publishedNames })),
+    } as unknown as Response);
+
+    await expect(fetchSecurityLabsVersions({ artifactRepositoryUrl })).resolves.toEqual([
+      '2026.12.04',
+    ]);
   });
 });

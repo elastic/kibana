@@ -10,6 +10,14 @@ import type { KibanaRole } from '@kbn/scout';
 
 export const UPGRADE_ASSISTANT_TAGS = tags.stateful.classic;
 
+// Only for suites that need a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so they don't run in CI.
+// See https://github.com/elastic/kibana/issues/266002.
+export const UPGRADE_ENVIRONMENT_ONLY_TAGS = [
+  ...UPGRADE_ASSISTANT_TAGS,
+  tags.limit.only.upgradeAssistant,
+];
+
 export const UPGRADE_ASSISTANT_PATHS = {
   overview: 'management/stack/upgrade_assistant/overview',
   esDeprecations: 'management/stack/upgrade_assistant/es_deprecations',

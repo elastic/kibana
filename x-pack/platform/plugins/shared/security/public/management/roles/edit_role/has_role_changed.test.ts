@@ -56,7 +56,7 @@ describe('hasRoleChanged', () => {
   it('reports no changes when the form fills in blank values', () => {
     const withBlanks = clone(role);
     withBlanks.elasticsearch.indices[0].query = '';
-    withBlanks.elasticsearch.indices[0].field_security = { grant: [], except: [] };
+    withBlanks.elasticsearch.indices[0].field_security = { except: [] };
     withBlanks.kibana[0].base = [];
 
     expect(hasRoleChanged(role, withBlanks)).toBe(false);
@@ -91,4 +91,77 @@ describe('hasRoleChanged', () => {
     removed.kibana = [];
     expect(hasRoleChanged(role, removed)).toBe(true);
   });
+});
+
+describe('field security equality', () => {
+  const withIndexPrivilege = (
+    indexType: 'indices' | 'remote_indices',
+    fieldSecurity?: NonNullable<Role['elasticsearch']['indices'][number]['field_security']>
+  ): Role => {
+    const updated = clone(role);
+    updated.elasticsearch[indexType] = [
+      {
+        names: ['foo'],
+        privileges: ['read'],
+        clusters: ['remote'],
+        ...(fieldSecurity ? { field_security: fieldSecurity } : {}),
+      },
+    ];
+    return updated;
+  };
+
+  it.each(['indices', 'remote_indices'] as const)(
+    'treats a `*` grant with no exceptions as no field security in %s',
+    (indexType) => {
+      const unrestricted = withIndexPrivilege(indexType);
+      const withoutExcept = withIndexPrivilege(indexType, { grant: ['*'] });
+      const withEmptyExcept = withIndexPrivilege(indexType, { grant: ['*'], except: [] });
+
+      expect(hasRoleChanged(unrestricted, withoutExcept)).toBe(false);
+      expect(hasRoleChanged(unrestricted, withEmptyExcept)).toBe(false);
+      expect(hasRoleChanged(withEmptyExcept, unrestricted)).toBe(false);
+    }
+  );
+
+  it.each(['indices', 'remote_indices'] as const)(
+    'reports changes when a `*` grant has exceptions or other patterns in %s',
+    (indexType) => {
+      const unrestricted = withIndexPrivilege(indexType);
+      const withExcept = withIndexPrivilege(indexType, { grant: ['*'], except: ['secret'] });
+      const withOtherGrant = withIndexPrivilege(indexType, { grant: ['*', 'foo'] });
+
+      expect(hasRoleChanged(unrestricted, withExcept)).toBe(true);
+      expect(hasRoleChanged(unrestricted, withOtherGrant)).toBe(true);
+    }
+  );
+
+  it.each(['indices', 'remote_indices'] as const)(
+    'reports changes when an empty grant replaces a `*` grant in %s',
+    (indexType) => {
+      const wildcard = withIndexPrivilege(indexType, { grant: ['*'] });
+      const empty = withIndexPrivilege(indexType, { grant: [] });
+
+      expect(hasRoleChanged(wildcard, empty)).toBe(true);
+      expect(hasRoleChanged(withIndexPrivilege(indexType), empty)).toBe(true);
+    }
+  );
+
+  it.each(['indices', 'remote_indices'] as const)(
+    'preserves an explicitly empty grant in %s',
+    (indexType) => {
+      const unrestricted = clone(role);
+      unrestricted.elasticsearch[indexType] = [
+        { names: ['foo'], privileges: ['read'], clusters: ['remote'] },
+      ];
+      const restricted = clone(unrestricted);
+      const entries = restricted.elasticsearch[indexType];
+      if (!entries) {
+        throw new Error('Expected index privileges');
+      }
+      entries[0].field_security = { grant: [], except: [] };
+      expect(hasRoleChanged(unrestricted, restricted)).toBe(true);
+      expect(hasRoleChanged(restricted, unrestricted)).toBe(true);
+      expect(hasRoleChanged(restricted, clone(restricted))).toBe(false);
+    }
+  );
 });

@@ -124,7 +124,10 @@ export const putOutputHandler: RequestHandler<
     await validateOutputServerless(updateBody, soClient, request.params.outputId);
     validateOutputSslPaths(updateBody);
     ensureNoDuplicateSecrets(updateBody);
-    await outputService.update(soClient, esClient, request.params.outputId, updateBody);
+    await outputService.update(soClient, esClient, request.params.outputId, updateBody, {
+      fromPreconfiguration: false,
+      request,
+    });
     const output = await outputService.get(request.params.outputId);
     await agentPolicyService.bumpAllAgentPoliciesForOutput(esClient, output.id, {
       isDefault: output.is_default,
@@ -159,7 +162,7 @@ export const postOutputHandler: RequestHandler<
   await validateOutputServerless(newOutput, soClient);
   validateOutputSslPaths(newOutput);
   ensureNoDuplicateSecrets(newOutput);
-  const output = await outputService.create(soClient, esClient, newOutput, { id });
+  const output = await outputService.create(soClient, esClient, newOutput, { id, request });
   await agentPolicyService.bumpAllAgentPoliciesForOutput(esClient, output.id, {
     isDefault: output.is_default,
     isDefaultMonitoring: output.is_default_monitoring,

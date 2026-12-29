@@ -68,15 +68,16 @@ describe('helpers', () => {
       runWithIdentityHelper('{{{{identity}}}}{{{{/identity}}}}', '');
     });
 
-    it.skip('helper for nested raw block works if nested raw blocks are broken', () => {
-      // This test was introduced in 4.4.4, but it was not the actual problem that lead to the patch release
-      // The test is deactivated, because in 3.x this template cases an exception and it also does not work in 4.4.3
-      // If anyone can make this template work without breaking everything else, then go for it,
-      // but for now, this is just a known bug, that will be documented.
-      runWithIdentityHelper(
-        '{{{{identity}}}} {{{{a}}}} {{{{ {{{{/ }}}} }}}} {{{{/identity}}}}',
-        ' {{{{a}}}} {{{{ {{{{/ }}}} }}}} '
-      );
+    it('helper for nested raw block throws a parse error if nested raw blocks are broken', () => {
+      // Upstream Handlebars has this test as `it.skip`, expecting the output
+      // ' {{{{a}}}} {{{{ {{{{/ }}}} }}}} '. That is a known parser bug since 4.4.4: the template
+      // fails to parse in every version. We assert the current behavior instead, so that both
+      // implementations stay in sync and this test fails if upstream fixes the grammar.
+      expectTemplate('{{{{identity}}}} {{{{a}}}} {{{{ {{{{/ }}}} }}}} {{{{/identity}}}}')
+        .withHelper('identity', function (options: HelperOptions) {
+          return options.fn();
+        })
+        .toThrow(/Parse error on line 1/);
     });
 
     it('helper for nested raw block closes after first matching close', () => {

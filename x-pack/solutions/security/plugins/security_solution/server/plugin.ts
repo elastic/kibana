@@ -58,6 +58,7 @@ import { createConfig } from './config';
 import { initUiSettings } from './ui_settings';
 import { registerDeprecations } from './deprecations';
 import {
+  ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
   APP_ID,
   APP_UI_ID,
   DEFAULT_ALERTS_INDEX,
@@ -108,6 +109,7 @@ import {
   securityRuleTypeFieldMap,
 } from './lib/detection_engine/rule_types/create_security_rule_type_wrapper';
 import type { CreateSecurityRuleTypeWrapperProps } from './lib/detection_engine/rule_types/types';
+import { calculateRulesAuthz } from './lib/detection_engine/rule_management/authz';
 
 import { RequestContextFactory } from './request_context_factory';
 
@@ -442,6 +444,15 @@ export class Plugin implements ISecuritySolutionPlugin {
 
       plugins.searchInferenceEndpoints.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
+        featureId: ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
+        featureName: 'Alert AI Summary',
+        featureDescription: 'Alert AI Summary inference endpoint configuration',
+        taskType: 'chat_completion',
+        recommendedEndpoints: [],
+      });
+
+      plugins.searchInferenceEndpoints.features.register({
+        parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         featureId: 'defend_insights',
         featureName: 'Automatic Troubleshooting',
         featureDescription: 'Automatic Troubleshooting inference endpoint configuration',
@@ -576,6 +587,12 @@ export class Plugin implements ISecuritySolutionPlugin {
             osquery?.checkResponseActionAuthz(request, actionParams) ?? Promise.resolve()
         : undefined;
 
+    // Resolves the acting user's detection-rules authorization for a request.
+    const getRulesAuthz: CreateSecurityRuleTypeWrapperProps['getRulesAuthz'] = async (request) => {
+      const [coreStart] = await core.getStartServices();
+      return calculateRulesAuthz({ coreStart, request });
+    };
+
     const securityRuleTypeOptions = {
       lists: plugins.lists,
       docLinks: core.docLinks,
@@ -602,6 +619,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         const [, startPlugins] = await core.getStartServices();
         return startPlugins.entityStore;
       },
+      getRulesAuthz,
       getOsqueryResponseActionsAuthzChecker,
     };
 

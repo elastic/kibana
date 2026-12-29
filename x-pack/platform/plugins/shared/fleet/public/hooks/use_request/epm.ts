@@ -595,7 +595,7 @@ export const sendInstallKibanaAssetsForRq = ({
   pkgVersion,
   spaceIds,
 }: InstallKibanaAssetsArgs) =>
-  sendRequestForRq({
+  sendRequestForRq<{ success: boolean; installed_space_ids?: string[] }>({
     path: epmRouteService.getInstallKibanaAssetsPath(pkgName, pkgVersion),
     method: 'post',
     version: API_VERSIONS.public.v1,

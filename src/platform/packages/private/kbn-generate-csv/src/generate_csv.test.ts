@@ -32,7 +32,12 @@ import {
 } from '@kbn/data-plugin/server';
 import { dataPluginMock } from '@kbn/data-plugin/server/mocks';
 import type { FieldFormatsRegistry } from '@kbn/field-formats-plugin/common';
-import { CancellationToken } from '@kbn/reporting-common';
+import {
+  CancellationToken,
+  CsvMissingIndexPatternError,
+  ReportingSavedObjectNotFoundError,
+} from '@kbn/reporting-common';
+import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 import type { JobParamsCSV } from '@kbn/reporting-export-types-csv-common';
 import type { ReportingConfigType } from '@kbn/reporting-server';
 import {
@@ -59,7 +64,7 @@ const getMockConfig = (opts: Partial<CsvConfigType> = {}): CsvConfigType => ({
 const createMockJob = (baseObj: Partial<JobParamsCSV> = {}): JobParamsCSV =>
   ({
     ...baseObj,
-  } as JobParamsCSV);
+  }) as JobParamsCSV;
 const mockTaskInstanceFields = { startedAt: null, retryAt: null };
 
 const jobId = 'mock-job-id';
@@ -101,12 +106,13 @@ describe('CsvGenerator', () => {
     hits: { hits, total, max_score: 0 },
   });
 
-  const mockDataClientSearchDefault = jest.fn().mockImplementation(
-    (): Rx.Observable<{ rawResponse: SearchResponse<unknown> }> =>
+  const mockDataClientSearchDefault = jest
+    .fn()
+    .mockImplementation((): Rx.Observable<{ rawResponse: SearchResponse<unknown> }> =>
       Rx.of({
         rawResponse: getMockRawResponse(),
       })
-  );
+    );
 
   const mockFieldFormatsRegistry = {
     deserialize: jest.fn().mockImplementation(() => ({
@@ -249,7 +255,7 @@ describe('CsvGenerator', () => {
                 fields: {
                   message: ['this is a great message'],
                 },
-              } as unknown as estypes.SearchHit)
+              }) as unknown as estypes.SearchHit
           )
         ),
       })
@@ -302,7 +308,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['super cali fragile istic XPLA docious'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             )
           ),
         })
@@ -346,7 +352,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from the initial search'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               ),
               HITS_TOTAL
             ),
@@ -363,7 +369,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from a subsequent scroll'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               )
             ),
           })
@@ -914,7 +920,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from the initial search'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               ),
               HITS_TOTAL
             ),
@@ -931,7 +937,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from a subsequent scroll'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               )
             ),
           })
@@ -1620,7 +1626,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from the initial search'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             ),
             HITS_TOTAL
           ),
@@ -1637,7 +1643,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from a subsequent scroll'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             )
           ),
         })
@@ -1705,7 +1711,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from the initial search'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             ),
             HITS_TOTAL
           ),
@@ -1722,7 +1728,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from a subsequent scroll'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             )
           ),
         })
@@ -1952,6 +1958,56 @@ describe('CsvGenerator', () => {
           ],
         ]
       `);
+    });
+
+    const createGenerator = () =>
+      new CsvGenerator(
+        createMockJob({ columns: ['date', 'ip', 'message'] }),
+        mockConfig,
+        mockTaskInstanceFields,
+        {
+          es: mockEsClient,
+          data: mockDataClient,
+          uiSettings: uiSettingsClient,
+        },
+        {
+          searchSourceStart: mockSearchSourceService,
+          fieldFormatsRegistry: mockFieldFormatsRegistry,
+        },
+        new CancellationToken(),
+        mockLogger,
+        stream,
+        false, // isServerless
+        jobId
+      );
+
+    it('throws a user error when the search source has no index pattern', async () => {
+      searchSourceMock.getField = jest.fn((key: string) =>
+        key === 'pit' ? { id: mockCursorId } : undefined
+      );
+      mockDataClient.search = jest.fn();
+
+      const error = await createGenerator()
+        .generateData()
+        .catch((err) => err);
+
+      expect(error).toBeInstanceOf(CsvMissingIndexPatternError);
+      expect(error.code).toBe('csv_missing_index_pattern_error');
+      expect(error.message).toContain('The search must have a reference to an index pattern!');
+      expect(getErrorSource(error)).toBe(TaskErrorSource.USER);
+      expect(mockDataClient.search).not.toHaveBeenCalled();
+    });
+
+    it('throws a user error when the saved object for the search source is not found', async () => {
+      mockSearchSourceService.create.mockRejectedValueOnce({ output: { statusCode: 404 } });
+
+      const error = await createGenerator()
+        .generateData()
+        .catch((err) => err);
+
+      expect(error).toBeInstanceOf(ReportingSavedObjectNotFoundError);
+      expect(error.code).toBe('reporting_saved_object_not_found_error');
+      expect(getErrorSource(error)).toBe(TaskErrorSource.USER);
     });
   });
 });

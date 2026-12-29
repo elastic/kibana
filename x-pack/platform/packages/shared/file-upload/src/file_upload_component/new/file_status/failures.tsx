@@ -80,7 +80,7 @@ export const Failures: FC<Props> = ({ failedDocs, docCount }) => {
               compressed
             />
           )}
-          {failedDocs.slice(startIndex, endIndex).map(({ item, reason, doc }) => (
+          {failedDocs.slice(startIndex, endIndex).map(({ item, reason, caused_by: cause, doc }) => (
             <div key={item}>
               <div
                 css={{
@@ -88,6 +88,9 @@ export const Failures: FC<Props> = ({ failedDocs, docCount }) => {
                 }}
               >
                 {item}: {reason}
+                {cause?.reason ? (
+                  <div data-test-subj="fileUploadFailureCause">{cause.reason}</div>
+                ) : null}
               </div>
               <div>{JSON.stringify(doc)}</div>
             </div>

@@ -7,7 +7,7 @@
 
 import { unset } from 'lodash';
 
-import { fromKueryExpression } from '@kbn/es-query';
+import { fromKueryExpression, toKqlExpression } from '@kbn/es-query';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { SavedObjectsBulkResponse, SavedObjectsFindResponse } from '@kbn/core/server';
@@ -18,11 +18,13 @@ import { mockPointInTimeFinder, createSOFindResponse, createErrorSO } from '../.
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
 } from '../../../../common/constants';
 import {
   OBSERVABILITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
   STACK_ALERT_ATTACHMENT_TYPE,
 } from '../../../../common/constants/attachments';
 import { AttachmentType } from '../../../../common/types/domain';
@@ -742,6 +744,106 @@ describe('AttachmentService getter', () => {
 
       const res = await attachmentGetter.getAllAlertIds({ caseId });
       expect(Array.from(res.values())).toEqual(['alert-id-1']);
+    });
+  });
+
+  describe('getAttachedUnifiedOnlyIds', () => {
+    const caseId = 'test-case';
+
+    it('only asks for the requested ids and sizes the aggregation to them', async () => {
+      unsecuredSavedObjectsClient.find.mockResolvedValue({
+        aggregations: { attachmentIds: { buckets: [{ key: 'timeline-id-2' }] } },
+        saved_objects: [],
+        page: 1,
+        per_page: 0,
+        total: 0,
+      });
+
+      const res = await attachmentGetter.getAttachedUnifiedOnlyIds({
+        caseId,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1', 'timeline-id-2', 'timeline-id-1'],
+      });
+
+      expect(Array.from(res.values())).toEqual(['timeline-id-2']);
+      expect(unsecuredSavedObjectsClient.find).toHaveBeenCalledTimes(1);
+
+      const findArgs = unsecuredSavedObjectsClient.find.mock.calls[0][0];
+      expect(findArgs).toEqual(
+        expect.objectContaining({
+          type: CASE_ATTACHMENT_SAVED_OBJECT,
+          hasReference: { type: CASE_SAVED_OBJECT, id: caseId },
+          perPage: 0,
+          aggs: {
+            attachmentIds: {
+              terms: { field: `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId`, size: 2 },
+            },
+          },
+        })
+      );
+      expect(toKqlExpression(findArgs.filter)).toBe(
+        `(${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.type: ${SECURITY_TIMELINE_ATTACHMENT_TYPE} AND ` +
+          `(${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId: timeline-id-1 OR ` +
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId: timeline-id-2))`
+      );
+    });
+
+    it('returns an empty set without querying when no ids are requested', async () => {
+      const res = await attachmentGetter.getAttachedUnifiedOnlyIds({
+        caseId,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: [],
+      });
+
+      expect(res.size).toBe(0);
+      expect(unsecuredSavedObjectsClient.find).not.toHaveBeenCalled();
+    });
+
+    it('adds the given filter to the type and id filters', async () => {
+      unsecuredSavedObjectsClient.find.mockResolvedValue({
+        aggregations: { attachmentIds: { buckets: [] } },
+        saved_objects: [],
+        page: 1,
+        per_page: 0,
+        total: 0,
+      });
+
+      await attachmentGetter.getAttachedUnifiedOnlyIds({
+        caseId,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1'],
+        filter: fromKueryExpression(
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.owner: securitySolution`
+        ),
+      });
+
+      expect(toKqlExpression(unsecuredSavedObjectsClient.find.mock.calls[0][0].filter)).toBe(
+        `(${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.type: ${SECURITY_TIMELINE_ATTACHMENT_TYPE} AND ` +
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId: timeline-id-1 AND ` +
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.owner: securitySolution)`
+      );
+    });
+
+    it('filters on the given type and the requested ids', async () => {
+      unsecuredSavedObjectsClient.find.mockResolvedValue({
+        aggregations: { attachmentIds: { buckets: [{ key: 'timeline-id-1' }] } },
+        saved_objects: [],
+        page: 1,
+        per_page: 0,
+        total: 0,
+      });
+
+      const res = await attachmentGetter.getAttachedUnifiedOnlyIds({
+        caseId,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1'],
+      });
+
+      expect(Array.from(res.values())).toEqual(['timeline-id-1']);
+      expect(toKqlExpression(unsecuredSavedObjectsClient.find.mock.calls[0][0].filter)).toBe(
+        `(${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.type: security.timeline AND ` +
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId: timeline-id-1)`
+      );
     });
   });
 

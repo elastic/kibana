@@ -107,13 +107,22 @@ interface ListBucketResponse {
 /**
  * Fetches available Security Labs artifact versions from the repository.
  */
-export const fetchSecurityLabsVersions = async ({
+export interface SecurityLabsArtifact {
+  version: string;
+  encrypted: boolean;
+}
+
+/**
+ * Fetches the available Security Labs artifacts. A version can be listed twice: once as a
+ * plaintext artifact and once as an encrypted one.
+ */
+export const fetchSecurityLabsArtifacts = async ({
   artifactRepositoryUrl,
   artifactRepositoryProxyUrl,
 }: {
   artifactRepositoryUrl: string;
   artifactRepositoryProxyUrl?: string;
-}): Promise<string[]> => {
+}): Promise<SecurityLabsArtifact[]> => {
   const parsedUrl = new URL(artifactRepositoryUrl);
 
   let xml: string;
@@ -138,17 +147,29 @@ export const fetchSecurityLabsVersions = async ({
         throw new Error('bucket content is truncated, cannot retrieve all versions');
       }
 
-      const versions: string[] = [];
+      const artifacts: SecurityLabsArtifact[] = [];
 
       result.ListBucketResult.Contents?.forEach((contentEntry) => {
         const artifactName = contentEntry.Key[0];
         const parsed = parseSecurityLabsArtifactName(artifactName);
         if (parsed) {
-          versions.push(parsed.version);
+          artifacts.push({ version: parsed.version, encrypted: parsed.encrypted });
         }
       });
 
-      resolve(versions);
+      resolve(artifacts);
     });
   });
+};
+
+/**
+ * Fetches available Security Labs versions, whether they are published as plaintext artifacts,
+ * encrypted ones, or both.
+ */
+export const fetchSecurityLabsVersions = async (options: {
+  artifactRepositoryUrl: string;
+  artifactRepositoryProxyUrl?: string;
+}): Promise<string[]> => {
+  const artifacts = await fetchSecurityLabsArtifacts(options);
+  return [...new Set(artifacts.map(({ version }) => version))];
 };
