@@ -110,7 +110,6 @@ const mockDeletePackageKnowledgeBase = deletePackageKnowledgeBase as jest.Mocked
   typeof deletePackageKnowledgeBase
 >;
 const mockGetInstallation = getInstallation as jest.MockedFunction<typeof getInstallation>;
-const mockGetExperimentalFeatures = appContextService.getExperimentalFeatures as jest.Mock;
 
 describe('assertUninstallAuthorizedForAffectedSpaces', () => {
   const mockRequest = {} as KibanaRequest;
@@ -252,12 +251,7 @@ describe('cleanupDependenciesStep', () => {
       find: jest.fn().mockResolvedValue({ saved_objects: [] }),
       bulkResolve: jest.fn().mockResolvedValue({ resolved_objects: [] }),
     } as any;
-    mockGetExperimentalFeatures.mockReturnValue({});
     mockGetInstallation.mockReset();
-  });
-
-  afterEach(() => {
-    mockGetExperimentalFeatures.mockReturnValue({});
   });
 
   it('returns early when installation has no dependencies', async () => {

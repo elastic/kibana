@@ -659,17 +659,15 @@ describe('rollbackInstallation', () => {
   });
 });
 
-describe('rollbackInstallation - dependency rollback ', () => {
+describe('rollbackInstallation - dependency rollback', () => {
   const depName = 'dep-pkg';
   const depPreviousVersion = '1.0.0';
 
   beforeEach(() => {
     (installPackage as jest.Mock).mockResolvedValue({ pkgName });
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
   });
 
   afterEach(() => {
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
     jest.clearAllMocks();
   });
 
@@ -1354,13 +1352,8 @@ describe('rollbackAvailableCheck', () => {
     });
   });
 
-  describe('dependency rollback availability ', () => {
-    beforeEach(() => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
-    });
-
+  describe('dependency rollback availability', () => {
     afterEach(() => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
       jest.clearAllMocks();
     });
 

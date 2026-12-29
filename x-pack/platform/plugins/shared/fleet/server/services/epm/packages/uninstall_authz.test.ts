@@ -41,7 +41,6 @@ jest.mock('.', () => ({
 }));
 
 const mockGetSecurity = appContextService.getSecurity as jest.Mock;
-const mockGetExperimentalFeatures = appContextService.getExperimentalFeatures as jest.Mock;
 const mockGetInstallationObject = getInstallationObject as jest.MockedFunction<
   typeof getInstallationObject
 >;
@@ -89,8 +88,6 @@ beforeEach(() => {
   mockFns.useRbacForRequest.mockReturnValue(true);
   mockFns.atSpaces.mockResolvedValue({ hasAllRequested: true });
   mockGetSecurity.mockReturnValue(makeSecurityStub());
-  // Dependency resolution disabled by default — walker exits early, tests are root-only.
-  mockGetExperimentalFeatures.mockReturnValue({});
   // getInstallationObject returns undefined — no dep installations to traverse.
   mockGetInstallationObject.mockResolvedValue(undefined);
   // Return empty policy list so the dependency walker finds nothing to traverse.
@@ -334,7 +331,6 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
 
   describe('dependency closure', () => {
     it('includes dependency spaces when dep would be removed', async () => {
-      mockGetExperimentalFeatures.mockReturnValue({});
 
       const depInstallation = makeInstallation({
         name: 'dep-pkg',
@@ -366,7 +362,6 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
       // Root -> A -> C (shared), Root -> B -> C (shared).
       // C.is_dependency_of = [A, B]. Pre-auth must include C's space because both A
       // and B are being removed, making C eventually orphaned at runtime.
-      mockGetExperimentalFeatures.mockReturnValue({});
 
       const depC = makeInstallation({
         name: 'dep-c',
@@ -421,7 +416,6 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
     });
 
     it('throws FleetUnauthorizedError when dep is in an inaccessible space and would be removed', async () => {
-      mockGetExperimentalFeatures.mockReturnValue({});
       mockFns.atSpaces.mockResolvedValue({ hasAllRequested: false });
 
       const depInstallation = makeInstallation({
