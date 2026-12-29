@@ -9,7 +9,6 @@ const _allowedExperimentalValues = {
   showExperimentalShipperOptions: false,
   useSpaceAwareness: true,
   enablePackageRollback: true,
-  enableAutoInstallContentPackages: true,
   enableOtelIntegrations: true,
   enableAgentPrivilegeLevelChange: true,
   installIntegrationsKnowledge: true,
