@@ -167,24 +167,6 @@ export const loadCatalogConnectorTypes = async ({
 
   const definitions = await storage.getDefinitions(rows, { signal });
 
-  // Icons are optional: a failed read must not stop the types from loading.
-  try {
-    const icons = await readIcons({
-      storage,
-      iconHashes,
-      connectorIds: new Set(rows.map(({ id }) => id)),
-      logger,
-      signal,
-    });
-    if (!signal.aborted) {
-      iconStore.replaceAll(icons);
-    }
-  } catch (error) {
-    if (!signal.aborted) {
-      logger.warn(`Failed to load connector catalog icons: ${getErrorMessage(error)}`);
-    }
-  }
-
   let registered = 0;
   for (const definition of definitions) {
     // A result that arrives after the timeout must not register anything.
