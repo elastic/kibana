@@ -239,6 +239,12 @@ export type ConnectionNodeLegacy =
   | Omit<ServiceConnectionNode, 'id'>
   | Omit<ExternalConnectionNode, 'id'>;
 
+/** The other direction of a bidirectional edge, kept so the flyout can show it. */
+export type ServiceMapEdgeDirection = Pick<
+  ConnectionEdge,
+  'sourceLabel' | 'targetLabel' | 'sourceData' | 'targetData' | 'resources'
+>;
+
 export interface ConnectionEdge {
   id: string;
   source: ConnectionNode['id'];
@@ -251,6 +257,8 @@ export interface ConnectionEdge {
   targetData?: ConnectionNode;
   sourceLabel?: string;
   targetLabel?: string;
+  /** Set on the edge that stays when the opposite edge is dropped. */
+  reverse?: ServiceMapEdgeDirection;
 }
 
 export type NodeItem = {
@@ -388,6 +396,11 @@ export interface ServiceGroupNodeData extends BaseNodeData {
   isService: false;
   isServiceGroup: true;
   groupKind: ServiceMapGroup['kind'];
+  /**
+   * The strategy the group comes from. Group ids only name one group within a strategy: the
+   * `noValue` catch-all, for one, is in every attribute strategy.
+   */
+  groupingSource: ServiceGroupingSource;
   memberServiceIds: string[];
   memberCount: number;
   /** True when a selected / highlighted service is a member of this closed group */
@@ -410,6 +423,8 @@ export interface ServiceGroupBoxNodeData extends BaseNodeData {
   isService: false;
   isServiceGroupBox: true;
   groupKind: ServiceMapGroup['kind'];
+  /** The strategy the group comes from, as in `ServiceGroupNodeData`. */
+  groupingSource: ServiceGroupingSource;
   memberServiceIds: string[];
   memberCount: number;
 }
@@ -441,6 +456,8 @@ export interface ServiceMapEdgeData extends Record<string, unknown> {
   sourceLabel?: string;
   targetLabel?: string;
   resources?: string[];
+  /** The other direction, present when `isBidirectional` and that direction was kept. */
+  reverse?: ServiceMapEdgeDirection;
   /** The resources behind a grouped edge (edge to a "N resources" node). */
   groupedConnections?: GroupedConnectionInfo[];
 }

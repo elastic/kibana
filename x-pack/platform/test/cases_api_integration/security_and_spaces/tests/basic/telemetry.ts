@@ -160,9 +160,11 @@ export default ({ getService }: FtrProviderContext): void => {
         const securityCasesTelemetry = casesTelemetry.cases.sec;
 
         for (const telemetry of [allCasesTelemetry, securityCasesTelemetry]) {
-          expect(telemetry.observables.manual.default).toBe(0);
-          expect(telemetry.observables.auto.default).toBe(0);
-          expect(telemetry.observables.total).toBe(0);
+          expect(telemetry.observables).toEqual({
+            manual: { default: 0, custom: 0 },
+            auto: { default: 0, custom: 0 },
+            total: 0,
+          });
           expect(telemetry.totalWithMaxObservables).toBe(0);
         }
       });

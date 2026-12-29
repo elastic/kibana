@@ -14,12 +14,12 @@ import {
   FindObservablesResponseSchema,
 } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+import { buildIncludesIgnoringCase } from '../../../common/observables/includes_ignoring_case';
 import { Operations } from '../../authorization';
 import { createCaseError } from '../../common/error';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import type { ObservableSortField, ObservableSortValues } from '../../services/observables';
 import {
-  buildIncludesIgnoringCase,
   compareSortValues,
   compareIds,
   getSortValues,

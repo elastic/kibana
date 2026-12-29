@@ -22,6 +22,8 @@ import {
 } from './data_grid_visible_rows';
 
 const HEADER_HEIGHT = 30;
+// As in the grid, the top scroll padding also leaves room for a cell's actions tab.
+const CELL_ACTIONS_TAB_OVERHANG = 21;
 const ROW_HEIGHT = 34;
 
 const createRowVirtualizer = (scrollOffset: number, viewportHeight = 400): RowVirtualizer => {
@@ -33,7 +35,7 @@ const createRowVirtualizer = (scrollOffset: number, viewportHeight = 400): RowVi
     observeElementRect,
     observeElementOffset,
     scrollMargin: HEADER_HEIGHT,
-    scrollPaddingStart: HEADER_HEIGHT,
+    scrollPaddingStart: HEADER_HEIGHT + CELL_ACTIONS_TAB_OVERHANG,
     initialOffset: scrollOffset,
     initialRect: { width: 0, height: viewportHeight },
   });

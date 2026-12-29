@@ -25,6 +25,11 @@ jest.mock('../../../../hooks/use_conversation_link', () => ({ useConversationLin
 jest.mock('../../../../hooks/use_user_message_author', () => ({
   useUserMessageAuthor: jest.fn(),
 }));
+jest.mock('../../../../hooks/use_report_ui_click', () => ({
+  useReportUiClick: () => mockReportUiClick,
+}));
+
+const mockReportUiClick = jest.fn();
 
 const wrapper = ({ children }: PropsWithChildren) => (
   <EuiProvider>
@@ -213,6 +218,21 @@ describe('ThreadCreatedEvent', () => {
 
     fireEvent.click(screen.getByTestId('agentBuilderThreadCreatedLink'));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the click on the thread link', () => {
+    render(
+      <ThreadCreatedEvent event={createThreadCreatedEvent()} summary={createThreadSummary()} />,
+      { wrapper }
+    );
+
+    fireEvent.click(screen.getByTestId('agentBuilderThreadCreatedLink'));
+
+    expect(mockReportUiClick).toHaveBeenCalledWith({
+      ebt_element: 'agentBuilder.pageContent',
+      ebt_action: 'thread_go_to_thread',
+      element_kind: 'link',
+    });
   });
 
   describe('relative last update time', () => {

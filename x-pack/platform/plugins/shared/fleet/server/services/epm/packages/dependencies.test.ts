@@ -7,40 +7,14 @@
 
 import type { InstallablePackage } from '../../../../common/types';
 
-import { appContextService } from '../../app_context';
-
 import { getPackageDependencies, mergeIsDependencyOf } from './dependencies';
 
-jest.mock('../../app_context');
-
 describe('getPackageDependencies', () => {
-  const mockGetExperimentalFeatures = jest.mocked(appContextService.getExperimentalFeatures);
-
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('returns null when enableResolveDependencies is false', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: false,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
-    const packageInfo: InstallablePackage = {
-      name: 'test-package',
-      version: '1.0.0',
-      requires: {
-        content: [{ package: 'dep-package', version: '1.0.0' }],
-      },
-    } as InstallablePackage;
-
-    expect(getPackageDependencies(packageInfo)).toBeNull();
-  });
-
   it('returns null when package has no requires', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -50,10 +24,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns null when requires.content is undefined', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -64,10 +34,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns empty array when requires.content is empty', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -77,11 +43,7 @@ describe('getPackageDependencies', () => {
     expect(getPackageDependencies(packageInfo)).toEqual([]);
   });
 
-  it('returns mapped dependencies when enableResolveDependencies is true and package has requires.content', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
+  it('returns mapped dependencies when package has requires.content', () => {
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -100,10 +62,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('maps package and version from each content item to name and version', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
     const packageInfo: InstallablePackage = {
       name: 'parent-package',
       version: '2.0.0',
@@ -119,10 +77,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns null when package has only requires.input (required input packages are not installed)', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
     const packageInfo = {
       name: 'test-package',
       version: '1.0.0',
@@ -135,10 +89,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns only requires.content dependencies and ignores requires.input', () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
     const packageInfo = {
       name: 'test-package',
       version: '1.0.0',

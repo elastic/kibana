@@ -15,6 +15,7 @@ import {
   EuiFlyoutHeader,
   EuiTitle,
   EuiSpacer,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import {
   DocumentationMainContent,
@@ -38,6 +39,8 @@ interface DocumentationFlyoutProps {
    * when this flyout is opened as a child of another flyout.
    */
   size?: EuiFlyoutProps['size'];
+  className?: string;
+  'data-test-subj'?: string;
 }
 
 function DocumentationFlyout({
@@ -49,9 +52,12 @@ function DocumentationFlyout({
   isHelpMenuOpen,
   onHelpMenuVisibilityChange,
   size,
+  className,
+  'data-test-subj': dataTestSubj = 'language-documentation-flyout',
 }: DocumentationFlyoutProps) {
   const { euiTheme } = useEuiTheme();
   const DEFAULT_WIDTH = euiTheme.base * 34;
+  const titleId = useGeneratedHtmlId();
 
   const {
     initialSection,
@@ -70,17 +76,17 @@ function DocumentationFlyout({
         <EuiFlyout
           ownFocus
           onClose={() => onHelpMenuVisibilityChange(false)}
-          aria-labelledby="esqlInlineDocumentationFlyout"
-          data-test-subj="esqlInlineDocumentationFlyout"
+          aria-labelledby={titleId}
+          data-test-subj={dataTestSubj}
           css={{ zIndex: 1 }}
           type="push"
           size={size ?? DEFAULT_WIDTH}
           paddingSize="m"
-          className="esqlInlineDocumentationFlyout"
+          className={className}
         >
           <EuiFlyoutHeader hasBorder>
             <EuiTitle size="s">
-              <h3 id="esqlInlineDocumentationFlyout">{title}</h3>
+              <h3 id={titleId}>{title}</h3>
             </EuiTitle>
             <EuiSpacer size="m" />
             <DocumentationNavigation
