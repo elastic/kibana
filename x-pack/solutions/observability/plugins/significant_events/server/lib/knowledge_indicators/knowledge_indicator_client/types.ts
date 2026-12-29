@@ -11,6 +11,7 @@ import type { FeatureUpsert, StreamQuery } from '@kbn/significant-events-schema'
 import type { knowledgeIndicatorsMappings } from '../data_stream';
 import type { StoredKnowledgeIndicator } from '../data_stream';
 import type { KnowledgeIndicatorType } from '../fields';
+import type { DiscoveryHandoverState } from '../../maintenance/discovery_handover_types';
 import type { SearchEmbeddingModelResolver } from './search_embedding_model';
 
 export type RuleUnbackedFilter = 'exclude' | 'include' | 'only';
@@ -70,6 +71,11 @@ export interface KnowledgeIndicatorClientDeps {
    * creates no rule. Temporary.
    */
   isDiscoveryActive?: () => Promise<boolean>;
+  /**
+   * Where the space stands in the handover from Discovery to the detection engine, so the KI sync
+   * can turn off rules a retire or purge missed. Defaults to `active`. Temporary.
+   */
+  getDiscoveryHandoverState?: () => Promise<DiscoveryHandoverState>;
   /** Test seam for the `search_embedding` model lookup. */
   searchEmbeddingModelResolver?: SearchEmbeddingModelResolver;
   /**
