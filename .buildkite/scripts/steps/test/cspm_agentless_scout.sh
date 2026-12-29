@@ -12,8 +12,10 @@ CONFIG_PATH="x-pack/solutions/security/plugins/cloud_security_posture/test/scout
 # Run modes for CSPM Agentless tests (each element: --arch X --domain Y)
 RUN_MODES=(
   '--arch stateful --domain classic'
-  '--arch serverless --domain security_complete'
 )
+if [[ "${BUILDKITE_BRANCH:-}" == "main" || "${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-}" == "main" ]]; then
+  RUN_MODES+=('--arch serverless --domain security_complete')
+fi
 
 results=()
 failedConfigs=()

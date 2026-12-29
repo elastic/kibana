@@ -25,6 +25,7 @@ import { logger } from '../../services/logger';
 import { getDashboardUserActivityService } from '../../services/user_activity_service';
 import { parseChangeSources } from '../../../common/change_sources';
 import { getDashboardApi } from '../get_dashboard_api';
+import { haveSearchOverridesChanged } from '../search_sessions/have_search_overrides_changed';
 import { DASHBOARD_DURATION_START_MARK } from '../telemetry/dashboard_duration_start_mark';
 import { startTrackingDashboardLoadTelemetry } from '../telemetry/dashboard_load_telemetry';
 import type { DashboardCreationOptions } from '../types';
@@ -82,9 +83,13 @@ export async function loadDashboardApi({
     getDashboardBackupService().storeViewMode(viewMode);
   }
 
-  const initialState = {
+  const baseState = {
     ...getLastSavedState(readResult),
     ...unsavedChanges,
+  };
+
+  const initialState = {
+    ...baseState,
     ...overrideState,
   };
 
@@ -109,6 +114,7 @@ export async function loadDashboardApi({
 
   const { api, cleanup, internalApi } = getDashboardApi({
     creationOptions,
+    skipReplay: haveSearchOverridesChanged(baseState, overrideState),
     panelFlyoutType,
     incomingEmbeddables,
     initialState,
@@ -122,7 +128,7 @@ export async function loadDashboardApi({
   });
   const userActivityService = getDashboardUserActivityService(api);
 
-  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, {
+  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, internalApi, {
     firstLoad: true,
     creationStartTime: performance.getEntriesByName(DASHBOARD_DURATION_START_MARK, 'mark')[0]
       ?.startTime,

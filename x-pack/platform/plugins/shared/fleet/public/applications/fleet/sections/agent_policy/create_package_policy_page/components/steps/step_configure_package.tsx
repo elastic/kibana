@@ -101,13 +101,16 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
               size="s"
               title={i18n.translate(
                 'xpack.fleet.createPackagePolicy.stepConfigure.inputToggleLockedTitle',
-                { defaultMessage: 'Inputs are locked while the CloudFormation stack is created' }
+                {
+                  defaultMessage:
+                    'Inputs are locked while the CloudFormation stack is created or updated',
+                }
               )}
               text={i18n.translate(
                 'xpack.fleet.createPackagePolicy.stepConfigure.inputToggleLockedText',
                 {
                   defaultMessage:
-                    'The stack grants permissions for the inputs enabled when you launched it. To change inputs, wait for the stack to finish or cancel the wait on the New Identity tab.',
+                    'The stack grants permissions for the inputs enabled when you launched it. To change inputs, wait for the stack to finish, or stop waiting in the identity setup.',
                 }
               )}
             />

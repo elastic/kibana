@@ -22,6 +22,7 @@ import {
   noConnectorResponse,
   toUsableQuery,
 } from './ai_route_utils';
+import { routeSecurity } from './route_security';
 
 const OptimizeQuerySchema = lazySchema(() =>
   z
@@ -113,12 +114,7 @@ export const registerOptimizeQueryRoute = (
           profileContext: schema.string({ maxLength: 60000 }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (_requestHandlerContext, request, response) => {
       const logger = context.logger.get();

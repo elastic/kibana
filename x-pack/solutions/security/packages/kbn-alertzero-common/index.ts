@@ -33,6 +33,7 @@ export {
   ALERTZERO_THREAT_INTEL_EXTRACT_DIAMOND_TELEMETRY_PLUGIN_ID,
   ALERTZERO_INTERNAL_URL,
   ALERTZERO_PLUGIN_NAME,
+  MATCH_REVIEW_TITLE,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
   ALERTZERO_ACTIONS_URL,
@@ -178,6 +179,8 @@ export {
   HuntIncompleteReason,
   HuntIoc,
   HuntIocType,
+  HuntUnlinkedMatch,
+  HuntUnlinkedMatchValidation,
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
@@ -286,7 +289,7 @@ export {
   getReportEmbeddingEndpointIds,
   getSemanticTextInferenceId,
   isReportsIndexManaged,
-} from './threat_intel_mapping';
+} from './impl/hunt/threat_intel_mapping';
 export {
   HUNT_USABLE_FILTER,
   INDICATOR_ELIGIBLE_FILTER,
@@ -299,4 +302,12 @@ export {
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
 export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
+export { parseUnlinkedMatch } from './impl/hunt/parse_unlinked_match';
+export {
+  findingMatchStatus,
+  findingMatchValidation,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+  type FindingMatchStatus,
+} from './impl/hunt/match_status';
 export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';

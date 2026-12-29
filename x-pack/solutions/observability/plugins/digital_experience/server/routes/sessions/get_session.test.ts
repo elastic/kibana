@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { REPLAY_INDEX } from '../../../common/otel_data';
@@ -479,6 +480,48 @@ describe('buildPageVisits', () => {
       ]);
     });
 
+    it('keeps the page load pending across an in-app navigation a router makes before DOMContentLoaded', () => {
+      const routed = {
+        '@timestamp': [at(5_300)],
+        event_name: ['browser.navigation'],
+        'attributes.url.full': ['https://shop.example.com/cart'],
+        'attributes.browser.navigation.same_document': [true],
+      };
+      const visits = buildPageVisits(
+        [products, cartLoad, cartError, routed, cart],
+        startMs,
+        at(10_000)
+      );
+
+      expect(
+        visits.map(({ page, startTime, errorCount }) => [page, startTime, errorCount])
+      ).toEqual([
+        ['/products', at(0), 0],
+        ['/cart', at(5_000), 1],
+        ['/cart', at(5_300), 0],
+      ]);
+    });
+
+    it('holds the page load navigation on the visit its span started, not on the in-app one after it', () => {
+      const routed = {
+        '@timestamp': [at(5_300)],
+        event_name: ['browser.navigation'],
+        'attributes.url.full': ['https://shop.example.com/cart'],
+        'attributes.browser.navigation.same_document': [true],
+      };
+      const { events: held } = buildPageVisitsWithEvents(
+        [products, cartLoad, cartError, routed, cart],
+        startMs,
+        at(10_000)
+      );
+
+      expect(held.map((visitEvents) => visitEvents.map(({ timestamp }) => timestamp))).toEqual([
+        [at(0)],
+        [at(5_500)],
+        [at(5_300)],
+      ]);
+    });
+
     it('starts no visit for a span without its page view, which the summary does not count', () => {
       const visits = buildPageVisits([products, cartLoad, cartError], startMs, at(10_000));
 
@@ -670,7 +713,7 @@ describe('getSession and getSessionVisits', () => {
     });
 
   const skeletonEvents = [events[0], events[1], events[2], events[4]];
-  const params = { serviceName: 'web', sessionId: 'abc' };
+  const params = { serviceName: 'web', sessionId: 'abc', indices: LOCAL_INDICES };
 
   describe('getSession', () => {
     it('returns null when the session is not in the sessions index', async () => {
@@ -689,6 +732,49 @@ describe('getSession and getSessionVisits', () => {
             filter: [{ term: { 'service.name': 'web' } }, { term: { 'session.id': 'abc' } }],
           },
         },
+      });
+    });
+
+    it('fails, rather than reports the session missing, when a cluster the search skipped may have it', async () => {
+      const remote = resolveIndices(['eu-west']);
+      const summary = summaryResponse();
+      summary._clusters = {
+        total: 2,
+        successful: 1,
+        skipped: 1,
+        running: 0,
+        partial: 0,
+        failed: 0,
+        details: {
+          '(local)': { status: 'successful', indices: '', timed_out: false },
+          'eu-west': { status: 'skipped', indices: '', timed_out: false },
+        },
+      };
+      client.search.mockResolvedValueOnce(summary);
+
+      await expect(getSession(client, { ...params, indices: remote })).rejects.toThrow(
+        'skipped or failed on the clusters: eu-west'
+      );
+    });
+
+    it('reads the events from the cluster its summary was found on', async () => {
+      const remote = resolveIndices(['eu-west']);
+      const summary = summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }));
+      summary.hits.hits[0]._index = 'eu-west:digital-experience-sessions-browser-1';
+      client.search.mockImplementation(async (request?: SearchRequest) =>
+        request?.index === remote.browserSessions ? summary : eventsResponse([])
+      );
+
+      await getSession(client, { ...params, indices: remote });
+
+      const [lookup, ...reads] = client.search.mock.calls.map(([request]) => request?.index);
+      // The summary is looked up on every cluster searched, the events on its own alone.
+      expect(lookup).toBe(
+        'digital-experience-sessions-browser-*,eu-west:digital-experience-sessions-browser-*'
+      );
+      expect(reads.length).toBeGreaterThan(0);
+      reads.forEach((index) => {
+        expect(index).toEqual(['eu-west:traces-*.otel-*', 'eu-west:logs-*.otel-*']);
       });
     });
 

@@ -99,6 +99,7 @@ import { getAgentCountForAgentPolicies } from './agent_policies/agent_policy_age
 import { buildAgentStatusRuntimeField } from './agents/build_status_runtime_field';
 import { packagePolicyService } from './package_policy';
 import { appContextService } from './app_context';
+import { getSpaceForAgentPolicy } from './spaces/helpers';
 import { escapeSearchQueryPhrase } from './saved_object';
 import { auditLoggingService } from './audit_logging';
 import {
@@ -137,6 +138,7 @@ import {
   validateOutputSslPaths,
   ensureNoDuplicateSecrets,
   validateKafkaAuthMethods,
+  validateOtlpExporterDoesNotUseManagedEndpoint,
   validateOtlpTlsCertificatesHaveNoPrivateKey,
   validateOutputServerless,
 } from './outputs/validators';
@@ -530,8 +532,6 @@ async function validateTypeChanges(
   defaultDataOutputId: string | null,
   fromPreconfiguration: boolean
 ) {
-  const internalSoClientWithoutSpaceExtension =
-    appContextService.getInternalUserSOClientWithoutSpaceExtension();
   const mergedIsDefault = data.is_default ?? originalOutput.is_default;
   const mergedType = data.type ?? originalOutput.type;
   const { policiesWithFleetServer, policiesWithSynthetics } =
@@ -559,7 +559,6 @@ async function validateTypeChanges(
   }
 
   await updateAgentPoliciesDataOutputId(
-    internalSoClientWithoutSpaceExtension,
     esClient,
     data,
     mergedIsDefault,
@@ -570,7 +569,6 @@ async function validateTypeChanges(
 }
 
 async function updateAgentPoliciesDataOutputId(
-  soClient: SavedObjectsClientContract,
   esClient: ElasticsearchClient,
   data: Nullable<Partial<OutputSOAttributes>>,
   isDefault: boolean,
@@ -584,6 +582,12 @@ async function updateAgentPoliciesDataOutputId(
   if (data?.type !== outputType.Elasticsearch && isDefault) {
     for (const policy of agentPolicies) {
       if (!policy.data_output_id) {
+        // Reassigning a referencing policy is a Fleet internal side effect, so it runs on the
+        // internal client (the caller may hold only output write, not agent-policy write). Scope
+        // that client to the policy's own space, or a policy in a non-default space is not found.
+        const soClient = appContextService.getInternalUserSOClientForSpaceId(
+          getSpaceForAgentPolicy(policy)
+        );
         await agentPolicyService.update(
           soClient,
           esClient,
@@ -906,6 +910,10 @@ class OutputService {
     validateOtlpTlsCertificatesHaveNoPrivateKey(output);
 
     if (isOtlpOutput(output)) {
+      // only Fleet's own preconfiguration is exempt: `is_preconfigured` can be set by the request
+      if (!options?.fromPreconfiguration) {
+        validateOtlpExporterDoesNotUseManagedEndpoint(output.otlp_exporter);
+      }
       validateOtlpAuth({
         auth: output.auth,
         hasCredential: !!output.secrets?.auth?.credential,
@@ -948,8 +956,10 @@ class OutputService {
     const { policiesWithFleetServer, policiesWithSynthetics } =
       await findPoliciesWithFleetServerOrSynthetics();
     const agentlessPolicies = await findAgentlessPolicies();
+    // Reassigning the data output of Fleet Server, Synthetics and agentless policies is a Fleet
+    // internal side effect, so it must use the internal client: the caller only holds the privilege
+    // to write the output, not the agent policies. Mirrors the update path in `validateTypeChanges`.
     await updateAgentPoliciesDataOutputId(
-      soClient,
       esClient,
       data,
       data.is_default,
@@ -1525,6 +1535,16 @@ class OutputService {
     validateOtlpTlsCertificatesHaveNoPrivateKey(validatedData);
 
     if (mergedType === outputType.Otlp) {
+      // only Fleet's own preconfiguration is exempt: `is_preconfigured` can be set by a request
+      if (!fromPreconfiguration) {
+        // the exporter the output has once the update is saved
+        validateOtlpExporterDoesNotUseManagedEndpoint(
+          getMergedOtlpExporter(
+            (data as Partial<NewOtlpOutput>).otlp_exporter,
+            isOtlpOutput(originalOutput) ? originalOutput.otlp_exporter : undefined
+          )
+        );
+      }
       this._validateOtlpAuthUpdate(data as Partial<NewOtlpOutput>, originalOutput, {
         secretStorageEnabled,
       });

@@ -37,6 +37,7 @@ export const ALERT_TRIAGE_CLOSURE_OUTCOMES = [
   'approved',
   'dismissed',
   'expired',
+  'aborted',
   'unknown',
 ] as const;
 

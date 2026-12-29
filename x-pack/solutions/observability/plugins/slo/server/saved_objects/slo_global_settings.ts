@@ -7,6 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
+import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../common/constants';
 import { validateInteger } from '../../common/validate_integer';
 
 export const SO_SLO_GLOBAL_SETTINGS_TYPE = 'slo-global-settings';
@@ -25,6 +26,36 @@ const sloGlobalSettingsAttributesSchema = {
   ),
 };
 
+const internalRoundings = [schema.literal('M'), schema.literal('w'), schema.literal('d')] as const;
+
+const sloGlobalSettingsAttributesSchemaV2 = {
+  ...sloGlobalSettingsAttributesSchema,
+  sliIndexRounding: schema.maybe(
+    schema.object({
+      rounding: schema.oneOf([
+        schema.literal('monthly'),
+        schema.literal('weekly'),
+        schema.literal('daily'),
+      ]),
+      updatedAt: schema.string({ maxLength: 64 }),
+    })
+  ),
+  internal: schema.maybe(
+    schema.object({
+      defaultRounding: schema.maybe(schema.oneOf([...internalRoundings])),
+      roundingSchedule: schema.maybe(
+        schema.arrayOf(
+          schema.object({
+            from: schema.nullable(schema.string({ maxLength: 64 })),
+            rounding: schema.oneOf([schema.literal('legacy'), ...internalRoundings]),
+          }),
+          { minSize: 1, maxSize: MAX_ROUNDING_SCHEDULE_SEGMENTS }
+        )
+      ),
+    })
+  ),
+};
+
 export const sloGlobalSettings: SavedObjectsType = {
   name: SO_SLO_GLOBAL_SETTINGS_TYPE,
   hidden: true,
@@ -36,6 +67,16 @@ export const sloGlobalSettings: SavedObjectsType = {
         create: schema.object(sloGlobalSettingsAttributesSchema),
         update: schema.object(sloGlobalSettingsAttributesSchema),
         forwardCompatibility: schema.object(sloGlobalSettingsAttributesSchema, {
+          unknowns: 'ignore',
+        }),
+      },
+    },
+    2: {
+      changes: [],
+      schemas: {
+        create: schema.object(sloGlobalSettingsAttributesSchemaV2),
+        update: schema.object(sloGlobalSettingsAttributesSchemaV2),
+        forwardCompatibility: schema.object(sloGlobalSettingsAttributesSchemaV2, {
           unknowns: 'ignore',
         }),
       },

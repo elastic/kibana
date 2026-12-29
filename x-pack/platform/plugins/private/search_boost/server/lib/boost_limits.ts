@@ -12,7 +12,7 @@ import type { BoostLimitsByType, BoostProfileType } from '../../common/types';
 /** What Elasticsearch applies when the operator sets no limit. */
 const DEFAULT_LIMITS: BoostLimits = { minBoost: 0, maxBoost: 5000 };
 
-type RangeLimitKey = 'min' | 'max' | 'max_multiple';
+type RangeLimitKey = 'min' | 'max' | 'max_multiple' | 'integers_only';
 
 /** `serverless.search.boost_profile.boost_range_limits.{indices,data_streams}.*`, as strings. */
 type RangeLimitSettings = Partial<Record<BoostProfileType, Partial<Record<RangeLimitKey, string>>>>;
@@ -44,6 +44,11 @@ export const toBoostLimits = ({
       .filter((value): value is string => value !== undefined)
       .map(Number)
       .find(Number.isFinite);
+  // Elasticsearch returns settings as strings, so a flag is the text "true".
+  const readFlag = (type: BoostProfileType, key: RangeLimitKey): boolean =>
+    settingsGroups
+      .map((settings) => settings?.[type]?.[key])
+      .find((value) => value !== undefined) === 'true';
   const getLimits = (type: BoostProfileType): BoostLimits => {
     const maxRatio = readLimit(type, 'max_multiple');
     return {
@@ -51,6 +56,7 @@ export const toBoostLimits = ({
       maxBoost: readLimit(type, 'max') ?? DEFAULT_LIMITS.maxBoost,
       // A max multiple of 0 means there's no limit on the ratio.
       ...(maxRatio ? { maxRatio } : {}),
+      ...(readFlag(type, 'integers_only') ? { integersOnly: true } : {}),
     };
   };
   return { indices: getLimits('indices'), data_streams: getLimits('data_streams') };

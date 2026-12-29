@@ -11,12 +11,17 @@ import { createMemoryHistory } from 'history';
 import type { ChromeBreadcrumb } from '@kbn/core/public';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { Router } from '@kbn/shared-ux-router';
+import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { HOME_PATHS } from '../common/constants';
 import { HomeRoutes } from './home_routes';
 import { renderWithHomeContext } from './test_utils';
 
 jest.mock('./integrated_home_page', () => ({
   IntegratedHomePage: () => <div data-test-subj="integratedHomePage" />,
+}));
+
+jest.mock('@kbn/file-upload', () => ({
+  FileUploadLiteEmbedded: () => <div data-test-subj="fileUploadLiteEmbedded" />,
 }));
 
 const setBreadcrumbs = jest.fn((_breadcrumbs: ChromeBreadcrumb[]) => {});
@@ -27,8 +32,12 @@ const renderRoutes = (path: string, withBreadcrumbs = true) => {
     <Router history={history}>
       <HomeRoutes setBreadcrumbs={withBreadcrumbs ? setBreadcrumbs : undefined} />
     </Router>,
-    // Wizard pages set the document title from chrome when the route mounts.
-    { services: { chrome: chromeServiceMock.createStartContract() } }
+    {
+      services: {
+        chrome: chromeServiceMock.createStartContract(),
+        share: sharePluginMock.createStartContract(),
+      },
+    }
   );
   return history;
 };

@@ -142,4 +142,5 @@ export const hostDynamicBlock: DynamicBlock = {
     'system.network.io.transmit',
     'last_seen',
   ],
+  category: 'hosts',
 };

@@ -46,6 +46,7 @@ export {
 } from './interfaces/fetch/time_range_manager';
 export { transformTimeRangeOut } from './interfaces/fetch/bwc/time_range_transforms';
 export { apiPublishesReload, type PublishesReload } from './interfaces/fetch/publishes_reload';
+export { apiCanForceRefresh, type CanForceRefresh } from './interfaces/fetch/can_force_refresh';
 export {
   apiAppliesFilters,
   type AppliesFilters,
@@ -57,11 +58,13 @@ export {
 export {
   apiPublishesFilters,
   apiPublishesPartialUnifiedSearch,
+  apiPublishesResolvedTimeRange,
   apiPublishesTimeRange,
   apiPublishesTimeslice,
   apiPublishesUnifiedSearch,
   useSearchApi,
   type PublishesFilters,
+  type PublishesResolvedTimeRange,
   type PublishesTimeRange,
   type PublishesTimeslice,
   type PublishesUnifiedSearch,

@@ -68,6 +68,7 @@ tags:
   - prod
   - group-security
   - private
+  - actions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:

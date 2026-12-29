@@ -13,6 +13,8 @@ import type { notificationPhaseSchema } from '../../../common';
 import { investigationNotificationDestinationSchema } from '../../../common';
 
 export const NOTIFICATION_ROUTING_ATTACHMENT_TYPE = 'nightshift.notification_routing';
+export const MISSING_NOTIFICATION_THREAD = 'No confirmed notification thread is available';
+
 const identifier = z.string().min(1).max(500);
 const messageId = z.string().min(1).max(100);
 const timestamp = z.string().min(1).max(64);

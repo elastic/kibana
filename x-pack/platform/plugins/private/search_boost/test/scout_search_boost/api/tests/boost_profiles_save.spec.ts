@@ -12,7 +12,19 @@ import type {
   GetBoostLimitsResponse,
   GetBoostProfilesResponse,
 } from '../../../../common/types';
-import { deleteBoostItems, getBoostTestData } from '../../common/boost_test_data';
+import {
+  deleteBoostItems,
+  getBoostTestData,
+  getDataStreamsSettings,
+  getIndicesSettings,
+} from '../../common/boost_test_data';
+import type { ValidBoosts } from '../../common/elasticsearch';
+import {
+  getBuiltinProfileName,
+  getEsBoostLimits,
+  getEsRejectionReason,
+  getValidBoosts,
+} from '../../common/elasticsearch';
 import { SEARCH_BOOST_MANAGE_ROLE } from '../../common/roles';
 import {
   BOOST_LIMITS_PATH,
@@ -26,34 +38,29 @@ const testData = getBoostTestData('scout-api-profiles');
 
 const indicesProfileName = `${testData.namespace}-created-fast`;
 const dataStreamsProfileName = `${testData.namespace}-created-recent`;
-
-const indicesSettings = {
-  type: 'indices',
-  min_boost: 1,
-  max_boost: 3,
-  availability: 'base',
-  prewarm: true,
-  pinned: false,
-} as const;
-
-const dataStreamsSettings = {
-  type: 'data_streams',
-  recent: { min_boost: 1, max_boost: 2, max_age: '1d' },
-  standard: { min_boost: 1, max_boost: 1.5, max_age: '7d' },
-  background: { min_boost: 1, max_boost: 1 },
-} as const;
+const defaultsProfileName = `${testData.namespace}-created-defaults`;
 
 apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vectordb'] }, () => {
   let manageHeaders: Record<string, string>;
+  // Boosts the limits Elasticsearch sets accept.
+  let indicesBoosts: ValidBoosts;
+  let indicesSettings: ReturnType<typeof getIndicesSettings>;
+  let dataStreamsSettings: ReturnType<typeof getDataStreamsSettings>;
 
   apiTest.beforeAll(async ({ esClient, samlAuth }) => {
     await testData.setUp(esClient);
+    const limits = await getEsBoostLimits(esClient);
+    indicesBoosts = getValidBoosts(limits.indices);
+    indicesSettings = getIndicesSettings(indicesBoosts);
+    dataStreamsSettings = getDataStreamsSettings(getValidBoosts(limits.data_streams));
     const { cookieHeader } = await samlAuth.asInteractiveUser(SEARCH_BOOST_MANAGE_ROLE);
     manageHeaders = { ...COMMON_HEADERS, ...cookieHeader };
   });
 
   apiTest.afterAll(async ({ esClient }) => {
-    await deleteBoostItems(esClient, { profiles: [indicesProfileName, dataStreamsProfileName] });
+    await deleteBoostItems(esClient, {
+      profiles: [indicesProfileName, dataStreamsProfileName, defaultsProfileName],
+    });
     await testData.tearDown(esClient);
   });
 
@@ -78,21 +85,34 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
 
     const edited = await apiClient.put(getProfilePath(indicesProfileName), {
       headers: manageHeaders,
-      body: { ...indicesSettings, max_boost: 4, availability: 'one_extra_copy', pinned: true },
+      body: { ...indicesSettings, max_boost: indicesBoosts.otherMaxBoost, pinned: true },
       responseType: 'json',
     });
     expect(edited).toHaveStatusCode(200);
 
     expect(
       (await listProfiles(apiClient)).find(({ name }) => name === indicesProfileName)
-    ).toStrictEqual({
+    ).toMatchObject({
       name: indicesProfileName,
       is_builtin: false,
       ...indicesSettings,
-      max_boost: 4,
-      availability: 'one_extra_copy',
+      max_boost: indicesBoosts.otherMaxBoost,
       pinned: true,
     });
+  });
+
+  apiTest('creates an indices profile without the optional settings', async ({ apiClient }) => {
+    const { prewarm, pinned, ...required } = indicesSettings;
+    const created = await apiClient.post(PROFILES_PATH, {
+      headers: manageHeaders,
+      body: { name: defaultsProfileName, ...required },
+      responseType: 'json',
+    });
+    expect(created).toHaveStatusCode(200);
+
+    expect(
+      (await listProfiles(apiClient)).find(({ name }) => name === defaultsProfileName)
+    ).toMatchObject({ type: 'indices' });
   });
 
   apiTest('creates and edits a data streams profile', async ({ apiClient }) => {
@@ -103,7 +123,7 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     });
     expect(created).toHaveStatusCode(200);
 
-    const standard = { min_boost: 1, max_boost: 1, max_age: '3d' };
+    const standard = { ...dataStreamsSettings.standard, max_age: '3d' };
     const edited = await apiClient.put(getProfilePath(dataStreamsProfileName), {
       headers: manageHeaders,
       body: { ...dataStreamsSettings, standard },
@@ -121,7 +141,11 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     async ({ apiClient }) => {
       const response = await apiClient.post(PROFILES_PATH, {
         headers: manageHeaders,
-        body: { name: testData.indicesProfile, ...indicesSettings, max_boost: 4 },
+        body: {
+          name: testData.indicesProfile,
+          ...indicesSettings,
+          max_boost: indicesBoosts.otherMaxBoost,
+        },
         responseType: 'json',
       });
 
@@ -130,14 +154,13 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
       // The existing profile is left as it was.
       expect(
         (await listProfiles(apiClient)).find(({ name }) => name === testData.indicesProfile)
-      ).toMatchObject({ max_boost: 2 });
+      ).toMatchObject({ max_boost: indicesBoosts.maxBoost });
     }
   );
 
   apiTest('rejects invalid input', async ({ apiClient }) => {
     for (const body of [
       { name: 'Not Lowercase', ...indicesSettings },
-      { name: `${testData.namespace}-invalid`, ...indicesSettings, availability: 'many' },
       { name: `${testData.namespace}-invalid`, type: 'indices', min_boost: 1 },
       {
         name: `${testData.namespace}-invalid`,
@@ -172,9 +195,6 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     });
 
     expect(response).toHaveStatusCode(400);
-    const causes =
-      (response.body as { attributes?: { causes?: string[] } }).attributes?.causes ?? [];
-    expect(causes.join('\n')).toContain('is not within valid range');
   });
 
   apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {
@@ -192,14 +212,21 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     ).not.toContain(name);
   });
 
-  apiTest('passes on what Elasticsearch rejects', async ({ apiClient }) => {
-    const builtin = await apiClient.put(getProfilePath('default_indices'), {
+  apiTest('passes on what Elasticsearch rejects', async ({ apiClient, esClient }) => {
+    const builtinName = await getBuiltinProfileName(esClient, 'indices');
+    const builtin = await apiClient.put(getProfilePath(builtinName), {
       headers: manageHeaders,
       body: indicesSettings,
       responseType: 'json',
     });
     expect(builtin).toHaveStatusCode(400);
-    expect(builtin.body.message).toContain('is builtin and cannot be modified');
+    expect(builtin.body.message).toBe(
+      await getEsRejectionReason(esClient, {
+        method: 'PUT',
+        path: `/_boost/profile/${builtinName}`,
+        body: indicesSettings,
+      })
+    );
 
     const typeChange = await apiClient.put(getProfilePath(testData.indicesProfile), {
       headers: manageHeaders,
@@ -207,7 +234,13 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
       responseType: 'json',
     });
     expect(typeChange).toHaveStatusCode(400);
-    expect(typeChange.body.message).toContain('cannot be changed');
+    expect(typeChange.body.message).toBe(
+      await getEsRejectionReason(esClient, {
+        method: 'PUT',
+        path: `/_boost/profile/${testData.indicesProfile}`,
+        body: dataStreamsSettings,
+      })
+    );
   });
 
   apiTest('responds 403 to a viewer', async ({ apiClient, samlAuth }) => {

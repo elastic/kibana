@@ -30,7 +30,6 @@ import {
 import { useGetOnePackagePolicyQuery } from '../../../../integrations/hooks';
 
 import { ExperimentalFeaturesService } from '../../../services';
-import { allowedExperimentalValues } from '../../../../../../common/experimental_features';
 
 import { UpgradePackagePolicyPage } from '../upgrade_package_policy_page';
 import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
@@ -465,6 +464,43 @@ describe('edit package policy page', () => {
     });
   });
 
+  it("returns to the policy's own agent policy when the route has none", async () => {
+    (useLink as MockFn).mockReturnValue({
+      getHref: jest.fn((page: string, values?: { policyId?: string }) =>
+        values?.policyId ? `/${page}/${values.policyId}` : `/${page}`
+      ),
+    });
+    renderResult = testRenderer.render(
+      <EditPackagePolicyForm packagePolicyId="nginx-1" returnTarget="agent-policy" />,
+      { legacyRoot: true }
+    );
+
+    await waitFor(() => {
+      renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
+        expect(link).toHaveAttribute('href', `/policy_details/${mockPackagePolicy.policy_ids[0]}`);
+      });
+    });
+  });
+
+  it('returns to the integration policies when upgrading from there', async () => {
+    (useLink as MockFn).mockReturnValue({
+      getHref: jest.fn((page: string) => `/${page}`),
+    });
+    (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
+      data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
+    });
+    testRenderer.history.push('?from=integrations-policy-list');
+    renderResult = testRenderer.render(<UpgradePackagePolicyPage />, { legacyRoot: true });
+
+    await waitFor(() => {
+      expect(renderResult.getByText('Upgrade integration').closest('button')!).not.toBeDisabled();
+    });
+
+    renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
+      expect(link).toHaveAttribute('href', '/integration_details_policies');
+    });
+  });
+
   it('shows upgrade copy and returns to Installed integrations when upgrading from there', async () => {
     (useLink as MockFn).mockReturnValue({
       getHref: jest.fn((page: string) => `/${page}`),
@@ -488,13 +524,13 @@ describe('edit package policy page', () => {
     });
 
     renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
-      expect(link).toHaveAttribute('href', '/integrations_installed');
+      expect(link).toHaveAttribute('href', '/integrations_installed?viewPolicies=nginx');
     });
     fireEvent.click(renderResult.getByText('Upgrade integration').closest('button')!);
 
     await waitFor(() => {
       expect(useStartServices().application.navigateToUrl).toHaveBeenCalledWith(
-        '/integrations_installed'
+        '/integrations_installed?viewPolicies=nginx'
       );
     });
   });
@@ -707,7 +743,12 @@ describe('edit package policy page', () => {
     // The upgrade page renders this form with forceUpgrade, so upgrades follow the edit rules.
     it('hosts the save gate as the edit page on an upgrade', async () => {
       renderResult = testRenderer.render(
-        <EditPackagePolicyForm packagePolicyId="nginx-1" policyId="agent-policy-1" forceUpgrade />,
+        <EditPackagePolicyForm
+          packagePolicyId="nginx-1"
+          policyId="agent-policy-1"
+          returnTarget="agent-policy"
+          forceUpgrade
+        />,
         { legacyRoot: true }
       );
 
@@ -738,6 +779,19 @@ describe('edit package policy page', () => {
       });
 
       expect(renderResult.getByText('Save integration').closest('button')).toBeEnabled();
+    });
+
+    it('locks the inputs while the setup waits on a launched stack', async () => {
+      mockSaveGate.mockImplementation(() => gateResult({ isInputToggleLocked: true }));
+
+      render();
+
+      expect(
+        await renderResult.findByText(
+          'Inputs are locked while the CloudFormation stack is created or updated'
+        )
+      ).toBeInTheDocument();
+      expect(lastStepConfigureProps?.isInputToggleLocked).toBe(true);
     });
 
     it('keeps Save disabled with no change and no launched update', async () => {
@@ -1022,48 +1076,6 @@ describe('edit package policy page', () => {
           expect.anything()
         );
       });
-    });
-
-    it('does not require an acknowledgement without version-specific policies', async () => {
-      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-        ...allowedExperimentalValues,
-        enableVersionSpecificPolicies: false,
-      });
-      (useUIExtension as MockFn)
-        .mockReturnValueOnce({
-          view: 'package-policy-edit',
-          useLatestPackageVersion: true,
-          Component: TestComponent,
-        })
-        .mockReturnValueOnce(undefined)
-        .mockReturnValueOnce({
-          view: 'package-policy-edit-tabs',
-          useLatestPackageVersion: true,
-          Component: TestComponent,
-        });
-      (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
-        data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
-      });
-
-      try {
-        render();
-
-        await waitFor(() => {
-          expect(renderResult.getByTestId('incompatibleAgentVersionCallout')).toBeInTheDocument();
-          expect(
-            renderResult.getByText(/Upgrade integration/).closest('button')!
-          ).not.toBeDisabled();
-        });
-        const callout = renderResult.getByTestId('incompatibleAgentVersionCallout');
-        // The agents keep the integration's inputs: there is no data loss to acknowledge
-        expect(callout).not.toHaveTextContent('would stop collecting');
-        expect(
-          renderResult.queryByTestId('acknowledgeAgentVersionIncompatibilityCheckbox')
-        ).toBeNull();
-        expect(renderResult.getByText('Ready to upgrade')).toBeInTheDocument();
-      } finally {
-        jest.mocked(ExperimentalFeaturesService.get).mockRestore();
-      }
     });
 
     it('does not require an acknowledgement for other edits', async () => {

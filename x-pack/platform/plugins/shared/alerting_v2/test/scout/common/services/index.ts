@@ -28,6 +28,8 @@ export { getExternalSourceSavedObjectService } from './external_source_saved_obj
 
 export type { RuleTemplatesApiService, SeedRuleTemplateParams } from './rule_templates_api_service';
 export { getRuleTemplatesApiService } from './rule_templates_api_service';
+export type { ExternalSourcesApiService } from './external_sources_api_service';
+export { getExternalSourcesApiService } from './external_sources_api_service';
 
 export type { RuleEventsApiService } from './rule_events_api_service';
 export { getRuleEventsApiService } from './rule_events_api_service';
@@ -44,6 +46,12 @@ export { getRuleRunnerApiService } from './rule_runner_api_service';
 
 export type { AlertActionsEventsService, AlertActionsFilter } from './alert_actions_events_service';
 export { getAlertActionsEventsService } from './alert_actions_events_service';
+
+export type {
+  ExecutionHistoryEventsService,
+  SeedExecutionHistoryEventParams,
+} from './execution_history_events_service';
+export { getExecutionHistoryEventsService } from './execution_history_events_service';
 
 export type {
   AlertActionsApiService,

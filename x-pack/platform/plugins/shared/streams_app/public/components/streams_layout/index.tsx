@@ -94,14 +94,11 @@ export function StreamsLayout() {
   const title = i18n.translate('xpack.streams.streamsLayout.pageHeaderTitle', {
     defaultMessage: 'Streams',
   });
-  const description = i18n.translate('xpack.streams.streamsLayout.pageHeaderDescription', {
-    defaultMessage: 'Route, process, and manage your data streams from source to destination.',
-  });
 
   if (unitCheck !== 'ready') {
     return (
       <>
-        <StreamsAppHeader title={title} description={description} />
+        <StreamsAppHeader title={title} />
         {unitCheck === 'checking' ? (
           <StreamsAppPageTemplate.EmptyPrompt
             data-test-subj="streamsUnitCheckLoading"
@@ -123,7 +120,7 @@ export function StreamsLayout() {
 
   return (
     <>
-      <StreamsAppHeader title={title} description={description} tabs={appHeaderTabs} />
+      <StreamsAppHeader title={title} tabs={appHeaderTabs} />
       {body}
     </>
   );

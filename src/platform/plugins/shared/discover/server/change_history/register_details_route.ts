@@ -13,10 +13,10 @@ import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import { writeErrorHandler } from '@kbn/as-code-utils';
 import {
   DISCOVER_SESSION_HISTORY_API_PATH,
+  DISCOVER_SESSION_HISTORY_OBJECT_TYPE,
   DISCOVER_SESSION_INTERNAL_API_VERSION,
 } from '../../common/constants';
 import { discoverSessionInternalDataSchema } from '../api/internal_schema';
-import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
 import { getActor } from './get_actor';
 import { CHANGE_HISTORY_ROUTE_CONFIG, getChangeHistoryContext } from './route_context';
 import { changeParamsSchema } from './schemas';

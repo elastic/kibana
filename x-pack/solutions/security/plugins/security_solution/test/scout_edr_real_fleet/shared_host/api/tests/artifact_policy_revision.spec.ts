@@ -13,17 +13,13 @@ import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { GLOBAL_ARTIFACT_TAG } from '../../../../../common/endpoint/service/artifacts';
 import { waitForAppliedEndpointPolicy } from '../../../fixtures/applied_endpoint_policy';
+import {
+  PACKAGER_INTERVAL_MS,
+  waitForStablePackagePolicyRevision,
+} from '../../../fixtures/package_policy_revision';
 import { apiTest } from '../fixtures';
 
 const TRUSTED_APPS_LIST_ID = ENDPOINT_ARTIFACT_LISTS.trustedApps.id;
-/**
- * `edr_real_fleet` sets `packagerTaskInterval` to 5s. The host then has to
- * check in and report the applied revision.
- */
-const PACKAGER_INTERVAL_MS = 5_000;
-/** Three packager ticks with no change, so a bump already queued by enrollment is not the write. */
-const STABLE_REVISION_MS = 15_000;
-const SETTLE_TIMEOUT_MS = 60_000;
 const PACKAGE_POLICY_REVISION_TIMEOUT_MS = 60_000;
 const TEST_TIMEOUT_MS = 12 * 60 * 1000;
 
@@ -47,27 +43,6 @@ const TRUSTED_APP_ENTRIES = [
     type: 'nested',
   },
 ];
-
-const waitForStablePackagePolicyRevision = async (read: () => Promise<number>): Promise<number> => {
-  let current = await read();
-  let stableSince = Date.now();
-  const deadline = Date.now() + SETTLE_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, PACKAGER_INTERVAL_MS);
-    });
-    const next = await read();
-    if (next !== current) {
-      current = next;
-      stableSince = Date.now();
-    } else if (Date.now() - stableSince >= STABLE_REVISION_MS) {
-      return current;
-    }
-  }
-
-  throw new Error(`endpoint package policy revision did not settle at ${current}`);
-};
 
 const waitForPackagePolicyRevisionAbove = async (
   read: () => Promise<number>,

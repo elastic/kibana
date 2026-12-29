@@ -561,14 +561,33 @@ describe('Agent actions', () => {
       mockedAgentPolicyService.update = jest.fn().mockResolvedValue({});
 
       const soClient = savedObjectsClientMock.create();
+      // Run the cancel in a non-default space. Clearing unenroll_timeout is a Fleet internal side
+      // effect, so it must run on an internal client (a caller with only Agents: All cannot write
+      // agent policies) scoped to that space — otherwise the update looks in the default space, the
+      // policy is not found, the error is only logged, and the cancel silently leaves the agents
+      // scheduled for unenroll. Regression guard for the privilege narrowing and its space scoping.
+      soClient.getCurrentNamespace.mockReturnValue('space-a');
+      const getSpaceClientSpy = jest.spyOn(appContextService, 'getInternalUserSOClientForSpaceId');
+
       await cancelAgentAction(esClient, soClient, scheduledActionId);
 
+      // The space-scoped internal client is requested for the caller's space...
+      expect(getSpaceClientSpy).toHaveBeenCalledWith('space-a');
+      // ...and the policy write goes through it, never the caller client.
       expect(mockedAgentPolicyService.update).toHaveBeenCalledWith(
-        soClient,
+        getSpaceClientSpy.mock.results[0].value,
         expect.anything(),
         'policy-abc',
         { unenroll_timeout: 0 }
       );
+      expect(mockedAgentPolicyService.update).not.toHaveBeenCalledWith(
+        soClient,
+        expect.anything(),
+        expect.anything(),
+        expect.anything()
+      );
+
+      getSpaceClientSpy.mockRestore();
     });
 
     it('should cancel other pending scheduled UNENROLL batches for the same policy', async () => {

@@ -8,11 +8,11 @@
  */
 
 import { createChildVirtualizerController } from './child_virtualizer_controller';
-import type { CascadeVirtualizerReturnValue, ChildMeasurements } from '../types';
+import type { ChildMeasurements, VirtualizerInstanceType } from '../types';
 
 const createMockRootVirtualizer = (
-  overrides: Partial<CascadeVirtualizerReturnValue> = {}
-): CascadeVirtualizerReturnValue => {
+  overrides: Partial<Record<keyof VirtualizerInstanceType, unknown>> = {}
+): VirtualizerInstanceType => {
   const scrollElement = document.createElement('div');
   Object.defineProperty(scrollElement, 'clientHeight', { value: 600 });
   scrollElement.scrollTop = 500;
@@ -21,6 +21,13 @@ const createMockRootVirtualizer = (
     cancelScroll: jest.fn(),
     scrollOffset: 500,
     scrollElement,
+    elementsCache: new Map<number, Element>(),
+    options: {
+      count: 7,
+      getItemKey: (index: number) => index,
+      measureElement: jest.fn(() => 240),
+    },
+    resizeItem: jest.fn(),
     measurementsCache: [
       { start: 0, end: 40, size: 40, index: 0, key: 0, lane: 0 },
       { start: 40, end: 80, size: 40, index: 1, key: 1, lane: 0 },
@@ -31,14 +38,14 @@ const createMockRootVirtualizer = (
       { start: 1040, end: 1280, size: 240, index: 6, key: 6, lane: 0 },
     ],
     ...overrides,
-  } as unknown as CascadeVirtualizerReturnValue;
+  } as unknown as VirtualizerInstanceType;
 };
 
 const flushRaf = () => jest.advanceTimersByTime(16);
 
 describe('ChildVirtualizerController', () => {
   let controller: ReturnType<typeof createChildVirtualizerController>;
-  let mockRoot: CascadeVirtualizerReturnValue;
+  let mockRoot: VirtualizerInstanceType;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -674,16 +681,16 @@ describe('ChildVirtualizerController', () => {
     it('isReturningCell returns true for cells with persisted anchors', () => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': 5 },
+        initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
       });
       expect(returningController.isReturningCell('cell-a')).toBe(true);
       returningController.destroy();
     });
 
-    it('isReturningCell returns false when persisted anchor is null', () => {
+    it('isReturningCell returns false when no view of the cell has a persisted anchor', () => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': null },
+        initialPersistedAnchors: { 'cell-a': {} },
       });
       expect(returningController.isReturningCell('cell-a')).toBe(false);
       returningController.destroy();
@@ -692,7 +699,7 @@ describe('ChildVirtualizerController', () => {
     it.each([0, 5])('enqueue immediately activates a cell with persisted anchor %s', (anchor) => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': anchor },
+        initialPersistedAnchors: { 'cell-a': { default: { index: anchor } } },
       });
       returningController.markRootStable();
       expect(returningController.isReturningCell('cell-a')).toBe(true);
@@ -706,7 +713,7 @@ describe('ChildVirtualizerController', () => {
     it('enqueue does not immediately activate a returning cell when root is not stable', () => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': 5 },
+        initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
       });
       returningController.enqueue('cell-a', 2);
 
@@ -727,7 +734,7 @@ describe('ChildVirtualizerController', () => {
     it('returning cells do not delay activation of new cells', () => {
       const limitedController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-returning': 5 },
+        initialPersistedAnchors: { 'cell-returning': { default: { index: 5 } } },
       });
 
       limitedController.markRootStable();
@@ -751,7 +758,7 @@ describe('ChildVirtualizerController', () => {
     it('notifies listeners when a returning cell is immediately activated via enqueue', () => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': 5 },
+        initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
       });
       returningController.markRootStable();
       const listener = jest.fn();
@@ -775,7 +782,7 @@ describe('ChildVirtualizerController', () => {
     it('clearPersistedAnchor removes the returning status for a cell', () => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': 5 },
+        initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
       });
       expect(returningController.isReturningCell('cell-a')).toBe(true);
 
@@ -787,7 +794,7 @@ describe('ChildVirtualizerController', () => {
     it('enqueue does not immediately activate after clearPersistedAnchor', () => {
       const returningController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'cell-a': 5 },
+        initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
       });
       returningController.markRootStable();
       returningController.clearPersistedAnchor('cell-a');
@@ -801,7 +808,7 @@ describe('ChildVirtualizerController', () => {
       it('activates a returning cell without it being enqueued', () => {
         const returningController = createChildVirtualizerController({
           getRootVirtualizer: () => mockRoot,
-          initialPersistedAnchors: { 'cell-a': 5 },
+          initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
         });
         returningController.markRootStable();
 
@@ -812,7 +819,7 @@ describe('ChildVirtualizerController', () => {
       it('does not activate a returning cell before the root is stable', () => {
         const returningController = createChildVirtualizerController({
           getRootVirtualizer: () => mockRoot,
-          initialPersistedAnchors: { 'cell-a': 5 },
+          initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
         });
 
         expect(returningController.shouldActivate('cell-a')).toBe(false);
@@ -837,7 +844,7 @@ describe('ChildVirtualizerController', () => {
       it('no longer activates a cell once its persisted anchor has been cleared', () => {
         const returningController = createChildVirtualizerController({
           getRootVirtualizer: () => mockRoot,
-          initialPersistedAnchors: { 'cell-a': 5 },
+          initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
         });
         returningController.markRootStable();
         returningController.clearPersistedAnchor('cell-a');
@@ -851,7 +858,10 @@ describe('ChildVirtualizerController', () => {
       const restoring = () =>
         createChildVirtualizerController({
           getRootVirtualizer: () => mockRoot,
-          initialPersistedAnchors: { 'cell-a': 5, 'cell-b': 10 },
+          initialPersistedAnchors: {
+            'cell-a': { default: { index: 5 } },
+            'cell-b': { default: { index: 10 } },
+          },
           initialRestorationCellId: 'cell-b',
         });
 
@@ -892,8 +902,8 @@ describe('ChildVirtualizerController', () => {
         const instance = restoring();
         const cancel = jest.fn();
         const otherCancel = jest.fn();
-        instance.connect('cell-a', 1, otherCancel);
-        instance.connect('cell-b', 2, cancel);
+        instance.connect('cell-a', 1, { cancelScroll: otherCancel });
+        instance.connect('cell-b', 2, { cancelScroll: cancel });
         instance.finishRestoration();
         expect(cancel).toHaveBeenCalledTimes(1);
         expect(otherCancel).not.toHaveBeenCalled();
@@ -904,8 +914,8 @@ describe('ChildVirtualizerController', () => {
         const instance = restoring();
         const cancelObsolete = jest.fn();
         const cancelCurrent = jest.fn();
-        const obsolete = instance.connect('cell-b', 2, cancelObsolete);
-        instance.connect('cell-b', 2, cancelCurrent);
+        const obsolete = instance.connect('cell-b', 2, { cancelScroll: cancelObsolete });
+        instance.connect('cell-b', 2, { cancelScroll: cancelCurrent });
 
         obsolete.disconnect();
         instance.finishRestoration('cell-b');
@@ -924,6 +934,161 @@ describe('ChildVirtualizerController', () => {
         expect(instance.isRestoring).toBe(false);
         instance.destroy();
       });
+    });
+  });
+
+  describe('views of a cell', () => {
+    beforeEach(() => {
+      controller.markRootStable();
+    });
+
+    it('keeps the cell activated and detached when another view of its content takes it over', () => {
+      const documents = controller.connect('cell-a', 2);
+      flushRaf();
+      documents.detachScrollElement();
+      expect(controller.shouldActivate('cell-a')).toBe(true);
+      expect(controller.isDetached('cell-a')).toBe(true);
+
+      const comparison = controller.connect('cell-a', 2, { connectionId: 'comparison' });
+      expect(controller.shouldActivate('cell-a')).toBe(true);
+      expect(controller.isDetached('cell-a')).toBe(true);
+      expect(controller.getConnectedChildren().get('cell-a')?.connectionId).toBe('comparison');
+
+      // the replaced view no longer controls the cell
+      documents.reportState({ totalSize: 999 });
+      documents.reattachScrollElement();
+      documents.disconnect();
+      expect(controller.getConnectedChildren().get('cell-a')).toMatchObject({
+        connectionId: 'comparison',
+        totalSize: 0,
+        isDetached: true,
+      });
+
+      comparison.reattachScrollElement();
+      expect(controller.isDetached('cell-a')).toBe(false);
+    });
+
+    it('restores each view at its own position, with its offset', () => {
+      const documents = controller.connect('cell-a', 2);
+      documents.reportState({ scrollAnchorItemIndex: 12, scrollAnchorItemOffset: 24 });
+      const comparison = controller.connect('cell-a', 2, { connectionId: 'comparison' });
+      documents.disconnect();
+
+      // the comparison has no position of its own yet
+      expect(controller.getRestoreAnchor('cell-a', 'comparison')).toBeNull();
+      expect(controller.getPersistedAnchor('cell-a')).toBe(12);
+      expect(controller.getPersistedAnchorOffset('cell-a')).toBe(24);
+      expect(Object.fromEntries(controller.getRetainedAnchors())).toEqual({
+        'cell-a': { default: { index: 12, offset: 24 } },
+      });
+
+      comparison.reportState({ scrollAnchorItemIndex: 3, scrollAnchorItemOffset: 8 });
+      controller.connect('cell-a', 2);
+      comparison.disconnect();
+      expect(controller.getRestoreAnchor('cell-a')).toBe(12);
+      expect(controller.getConnectedChildren().get('cell-a')?.scrollAnchorItemOffset).toBe(24);
+      expect(controller.getPersistedAnchor('cell-a', 'comparison')).toBe(3);
+      expect(controller.getPersistedAnchorOffset('cell-a', 'comparison')).toBe(8);
+      expect(Object.fromEntries(controller.getRetainedAnchors())).toEqual({
+        'cell-a': { comparison: { index: 3, offset: 8 } },
+      });
+      // the cascade itself is not restoring
+      expect(controller.isRestoring).toBe(false);
+
+      controller.finishRestoration('cell-a');
+      expect(controller.getRestoreAnchor('cell-a')).toBeNull();
+    });
+
+    it('does not restore a view that connects again without replacing another one', () => {
+      const documents = controller.connect('cell-a', 2);
+      documents.reportState({ scrollAnchorItemIndex: 12 });
+      documents.disconnect();
+
+      controller.connect('cell-a', 2);
+      expect(controller.getRestoreAnchor('cell-a')).toBeNull();
+    });
+
+    it('clears the anchor of one view without affecting the restoration of the other', () => {
+      const documents = controller.connect('cell-a', 2);
+      documents.reportState({ scrollAnchorItemIndex: 12 });
+      const comparison = controller.connect('cell-a', 2, { connectionId: 'comparison' });
+      comparison.reportState({ scrollAnchorItemIndex: 3 });
+      controller.connect('cell-a', 2);
+      expect(controller.getPersistedAnchor('cell-a', 'comparison')).toBe(3);
+
+      controller.clearPersistedAnchor('cell-a', 'comparison');
+      expect(controller.getPersistedAnchor('cell-a', 'comparison')).toBeNull();
+      expect(controller.getRetainedAnchors().size).toBe(0);
+      expect(controller.getRestoreAnchor('cell-a')).toBe(12);
+
+      controller.clearPersistedAnchor('cell-a');
+      expect(controller.getRestoreAnchor('cell-a')).toBeNull();
+      expect(controller.getPersistedAnchor('cell-a')).toBeNull();
+      expect(controller.getConnectedChildren().has('cell-a')).toBe(true);
+    });
+
+    it('finishes restoring the anchor cell of the cascade when it connects through a view without anchor', () => {
+      const instance = createChildVirtualizerController({
+        getRootVirtualizer: () => mockRoot,
+        initialPersistedAnchors: { 'cell-a': { default: { index: 5 } } },
+        initialRestorationCellId: 'cell-a',
+      });
+      instance.markRootStable();
+      expect(instance.isRestoring).toBe(true);
+
+      instance.connect('cell-a', 2, { connectionId: 'comparison' });
+      expect(instance.isRestoring).toBe(false);
+      expect(instance.getRestoreAnchor('cell-a', 'comparison')).toBeNull();
+      // the root still scrolls to the row on its own
+      expect(mockRoot.cancelScroll).not.toHaveBeenCalled();
+      instance.destroy();
+    });
+
+    it('keeps a row awaiting the root measurement from connect or reattach until the cell disconnects', () => {
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([]);
+      const documents = controller.connect('cell-a', 2);
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([2]);
+      controller.markRowMeasured(2);
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([]);
+
+      const comparison = controller.connect('cell-a', 2, { connectionId: 'comparison' });
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([2]);
+      documents.disconnect();
+      // the replaced view does not release the row
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([2]);
+      controller.markRowMeasured(2);
+
+      comparison.detachScrollElement();
+      comparison.reattachScrollElement();
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([2]);
+      comparison.disconnect();
+      expect(controller.getRowsAwaitingMeasurement()).toEqual([]);
+    });
+
+    it('measures the row through the root once the connected content has rendered', () => {
+      const rowElement = document.body.appendChild(document.createElement('div'));
+      mockRoot.elementsCache.set(2, rowElement);
+
+      controller.connect('cell-a', 2);
+      expect(mockRoot.resizeItem).not.toHaveBeenCalled();
+
+      flushRaf();
+      expect(mockRoot.options.measureElement).toHaveBeenCalledWith(rowElement, undefined, mockRoot);
+      expect(mockRoot.resizeItem).toHaveBeenCalledWith(2, 240);
+      rowElement.remove();
+    });
+
+    it('skips the measurement of a row that left the cascade before the frame', () => {
+      // like the cascade's own, the key of a row that does not exist can't be read
+      mockRoot.options.getItemKey = (index: number) => {
+        if (index >= mockRoot.options.count) throw new TypeError(`no row at ${index}`);
+        return index;
+      };
+      controller.connect('cell-a', 6);
+      mockRoot.options.count = 6;
+
+      expect(flushRaf).not.toThrow();
+      expect(mockRoot.resizeItem).not.toHaveBeenCalled();
     });
   });
 
@@ -1001,12 +1166,14 @@ describe('ChildVirtualizerController', () => {
         expect(controller.shouldActivate('cell-a')).toBe(true);
         expect(controller.getConnectedChildren().get('cell-a')).toEqual({
           cellId: 'cell-a',
+          connectionId: 'default',
           rowIndex: 4,
           scrollOffset: 0,
           range: null,
           totalSize: 0,
           totalItemCount: 0,
           scrollAnchorItemIndex: 0,
+          scrollAnchorItemOffset: null,
           isDetached: false,
           hasStabilized: false,
         });
@@ -1016,7 +1183,7 @@ describe('ChildVirtualizerController', () => {
     it('does not register or schedule children represented only by cached data', () => {
       const restoredController = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { 'saved-cell': 0 },
+        initialPersistedAnchors: { 'saved-cell': { default: { index: 0 } } },
       });
       restoredController.saveMeasurements('measured-cell', snapshot);
       restoredController.markRootStable();

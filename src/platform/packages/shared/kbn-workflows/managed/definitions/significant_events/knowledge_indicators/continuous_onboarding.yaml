@@ -70,6 +70,7 @@ steps:
         {%- if inputs.extractionIntervalHours %}&extractionIntervalHours={{ inputs.extractionIntervalHours }}{% endif -%}
       headers:
         x-elastic-internal-origin: 'kibana'
+    timeout: '90s'
     on-failure:
       retry:
         max-attempts: 3

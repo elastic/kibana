@@ -30,6 +30,7 @@ export const getGoogleOAuthJwtAccessToken = async ({
       // Check if there is a token stored for this connector
       const { connectorToken: token, hasErrors: errors } = await connectorTokenClient.get({
         connectorId,
+        tokenType: 'access_token',
       });
       connectorToken = token;
       hasErrors = errors;

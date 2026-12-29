@@ -17,6 +17,7 @@ import { forkStreamRequest } from '../../../oas_examples';
 export const forkStreamsRoute = createServerRoute({
   endpoint: 'POST /api/streams/{name}/_fork 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     description: 'Forks a wired stream and creates a child stream',
     summary: 'Fork a stream',
@@ -84,6 +85,7 @@ export const forkStreamsRoute = createServerRoute({
 export const resyncStreamsRoute = createServerRoute({
   endpoint: 'POST /api/streams/_resync 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     description: 'Resyncs all streams, making sure that Elasticsearch assets are up to date',
     summary: 'Resync streams',

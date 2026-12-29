@@ -258,6 +258,12 @@ export const ConverseActionParamsSchema = lazySchema(() =>
       stopSequences: z.array(z.string()).optional(),
       tools: z.array(z.any()).optional(),
       toolChoice: z.any().optional(),
+      cacheControl: z
+        .strictObject({
+          type: z.literal('ephemeral'),
+          ttl: z.enum(['5m', '1h']).optional(),
+        })
+        .optional(),
       // Kibana related properties
       signal: z.any().optional(),
       timeout: z.coerce.number().optional(),

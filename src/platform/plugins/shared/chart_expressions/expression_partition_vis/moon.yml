@@ -33,7 +33,6 @@ dependsOn:
   - '@kbn/chart-icons'
   - '@kbn/chart-expressions-common'
   - '@kbn/cell-actions'
-  - '@kbn/css-utils'
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-rendering-browser'
   - '@kbn/palettes'
@@ -41,7 +40,6 @@ dependsOn:
   - '@kbn/react-kibana-context-theme'
   - '@kbn/field-formats-common'
   - '@kbn/visualizations-common'
-  - '@kbn/visualizations-components'
   - '@kbn/palettes-components'
   - '@kbn/kibana-utils-browser'
 tags:

@@ -14,13 +14,9 @@
     "requiredPlugins": [
       "expressions",
       "data",
-      "visualizations",
       "dataViews",
       "unifiedSearch",
       "contentManagement"
-    ],
-    "optionalPlugins": [
-      "savedObjectsTagging"
     ],
     "requiredBundles": [
       "data",

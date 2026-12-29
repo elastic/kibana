@@ -64,7 +64,13 @@ export function useAllRelayAppBindings({
   const {
     services: { http },
   } = useKibana();
+  return useAllRelayAppBindingsWithHttp(http, enabled);
+}
 
+export function useAllRelayAppBindingsWithHttp(
+  http: HttpStart,
+  enabled = true
+): UseAllRelayAppBindings {
   const query = useQuery({
     queryKey: ALL_BINDINGS_QUERY_KEY,
     queryFn: async ({ signal }) => {
@@ -101,6 +107,7 @@ const EMPTY_AVAILABLE_CHANNELS: SlackAvailableChannel[] = [];
 
 export interface UseAvailableChannels {
   channels: SlackAvailableChannel[];
+  canAutojoin: boolean;
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
@@ -110,27 +117,41 @@ export interface UseAvailableChannels {
 }
 
 /**
- * Public channels @Elastic is in that no deployment has connected yet. A failure is not toasted:
- * the picker falls back to entering a channel ID or link, which always works.
+ * Public channels no deployment has connected yet: the ones @Elastic is in, plus the ones it can
+ * join. A failure is not toasted: the picker falls back to entering a channel ID or link.
  */
 export function useAvailableChannels(): UseAvailableChannels {
   const {
     services: { http },
   } = useKibana();
+  return useAvailableChannelsWithHttp(http, true, true);
+}
 
+export function useAvailableChannelsWithHttp(
+  http: HttpStart,
+  enabled = true,
+  autojoin = false
+): UseAvailableChannels {
   // Not cached: the Relay lists from Slack on each call, and a channel was likely just invited.
   const query = useQuery<SlackAppAvailableChannelsResponse, Error>({
-    queryKey: RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY,
+    queryKey: autojoin
+      ? [...RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY, 'autojoin']
+      : RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY,
     queryFn: ({ signal }) =>
-      http.get<SlackAppAvailableChannelsResponse>(AVAILABLE_CHANNELS_ROUTE, { signal }),
+      http.get<SlackAppAvailableChannelsResponse>(AVAILABLE_CHANNELS_ROUTE, {
+        query: autojoin ? { autojoin: true } : undefined,
+        signal,
+      }),
     retry: false,
     cacheTime: 0,
     refetchOnWindowFocus: false,
+    enabled,
   });
 
   return {
     channels: query.data?.channels ?? EMPTY_AVAILABLE_CHANNELS,
-    isLoading: query.isLoading,
+    canAutojoin: query.data?.canAutojoin === true,
+    isLoading: query.isLoading && enabled,
     isFetching: query.isFetching,
     isError: query.isError,
     isTruncated: query.data?.truncated ?? false,
@@ -165,6 +186,8 @@ export type BindFailureReason =
   | 'not_a_member'
   | 'private_channel_access_required'
   | 'channel_taken'
+  | 'channel_not_joinable'
+  | 'join_permission_required'
   | 'other';
 
 export interface BindFailure {
@@ -176,6 +199,8 @@ const KNOWN_BIND_REASONS: readonly string[] = [
   'not_a_member',
   'private_channel_access_required',
   'channel_taken',
+  'channel_not_joinable',
+  'join_permission_required',
 ];
 
 export const toBindFailure = (error: unknown): BindFailure => {
@@ -195,6 +220,7 @@ export const toBindFailure = (error: unknown): BindFailure => {
 export interface ChannelToBind {
   channelId: string;
   label: string;
+  autojoin?: boolean;
 }
 
 export interface ChannelBindFailure extends ChannelToBind {
@@ -223,8 +249,10 @@ export function useBindChannels(): UseBindChannels {
       const failures: ChannelBindFailure[] = [];
       for (const channel of channels) {
         try {
+          const path = buildPath(BIND_CHANNEL_ROUTE, { channelId: channel.channelId });
           await http.post<SlackAppBindChannelResponse>(
-            buildPath(BIND_CHANNEL_ROUTE, { channelId: channel.channelId })
+            path,
+            channel.autojoin ? { query: { autojoin: true } } : undefined
           );
           connected.push(channel);
         } catch (error) {

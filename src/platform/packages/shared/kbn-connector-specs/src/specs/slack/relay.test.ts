@@ -18,7 +18,6 @@ import {
   relaySendMessage,
   relayTest,
   relayUpdateMessage,
-  slackRelay,
 } from './relay';
 
 const createLogger = () =>
@@ -155,6 +154,13 @@ describe('relaySendMessage', () => {
     });
   });
 
+  it('requires a channel', async () => {
+    const trigger = jest.fn();
+
+    await expect(send({ text: 'hello' }, { trigger })).rejects.toThrow('Channel is required.');
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
   it('forwards threadTs when replying in a thread', async () => {
     const trigger = jest.fn().mockResolvedValue({
       ref: '1700.0002',
@@ -206,16 +212,16 @@ describe('relaySendMessage', () => {
     });
   });
 
-  it('restates a 403 as an unconnected channel', async () => {
-    const trigger = jest.fn().mockRejectedValue(relayError(403));
+  it.each([CHANNEL_ID, '#alerts'])(
+    'restates a 403 without including the requested channel (%s)',
+    async (channel) => {
+      const trigger = jest.fn().mockRejectedValue(relayError(403));
 
-    await expect(send({ channel: CHANNEL_ID, text: 'hello' }, { trigger })).rejects.toThrow(
-      `Channel ${CHANNEL_ID} is not connected. Connect it in the Elastic Slack app settings.`
-    );
-    await expect(send({ channel: '#alerts', text: 'hello' }, { trigger })).rejects.toThrow(
-      'Channel #alerts is not connected. Connect it in the Elastic Slack app settings.'
-    );
-  });
+      await expect(send({ channel, text: 'hello' }, { trigger })).rejects.toThrow(
+        new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+      );
+    }
+  );
 
   it('restates a 409 as an uninstalled app', async () => {
     const trigger = jest.fn().mockRejectedValue(relayError(409));
@@ -297,7 +303,9 @@ describe('relayUpdateMessage', () => {
 
     await expect(
       update({ channel: CHANNEL_ID, messageTs: '1700.0002', text: 'edited' }, trigger)
-    ).rejects.toThrow(`Channel ${CHANNEL_ID} is not connected.`);
+    ).rejects.toThrow(
+      new Error('This channel is not connected. Connect it in the Elastic Slack app settings.')
+    );
   });
 });
 
@@ -392,11 +400,11 @@ describe('relayListChannels', () => {
     });
   });
 
-  it('restates a 403 without naming a channel', async () => {
+  it('recommends reconnecting the app when the bindings lookup returns 403', async () => {
     const listBindings = jest.fn().mockRejectedValue(relayError(403));
 
     await expect(list({}, listBindings)).rejects.toThrow(
-      'Not allowed to read the connected channels. Reconnect the Elastic Slack app.'
+      new Error('Not allowed to read the connected channels. Reconnect the Elastic Slack app.')
     );
   });
 
@@ -723,25 +731,5 @@ describe('relayTest', () => {
         createContext(relaySecrets, { listBindings })
       )
     ).rejects.toThrow(/no longer installed/);
-  });
-});
-
-describe('slackRelay.assertNotSupported', () => {
-  it('returns without throwing for a connector holding its own Slack token', () => {
-    expect(() =>
-      slackRelay.assertNotSupported(createContext({ authType: 'bearer' }), 'searchMessages')
-    ).not.toThrow();
-    expect(() => slackRelay.assertNotSupported(createContext({}), 'searchMessages')).not.toThrow();
-  });
-
-  it('throws naming the action and the supported list under relay auth', () => {
-    expect(() =>
-      slackRelay.assertNotSupported(
-        createContext(relaySecrets, { trigger: jest.fn() }),
-        'searchMessages'
-      )
-    ).toThrow(
-      'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
-    );
   });
 });

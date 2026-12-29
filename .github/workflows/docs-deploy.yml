@@ -22,9 +22,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-          # Empty for pull requests from forks.
+          # Empty for pull requests from forks: looked up from HEAD_LABEL below.
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_LABEL: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
         run: |
+          if [ -z "$PR_NUMBER" ]; then
+            PR_NUMBER=$(gh api -X GET "repos/${{ github.repository }}/pulls" -f head="$HEAD_LABEL" -f state=open --jq '.[0].number // empty') || PR_NUMBER=
+          fi
           if ! count=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "api-preview-specs" and (.expired | not))] | length'); then
             echo "::warning::Could not look up the api-preview-specs artifact. Deploying the docs without the API Explorer preview."
             exit 0
@@ -37,7 +41,8 @@ jobs:
               && [ "$(wc -l <<< "$files")" -lt 3000 ] && ! grep -q '^oas_docs/output/' <<< "$files"; then
               exit 0
             fi
-            printf 'links<<EOF\napi/kibana\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
+            # The PR's spec replaces only the main version, which the versioned stack API serves under next/.
+            printf 'links<<EOF\napi/kibana/next\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
           else
             echo "::warning::The build did not upload api-preview-specs. Deploying the docs without the API Explorer preview."
           fi

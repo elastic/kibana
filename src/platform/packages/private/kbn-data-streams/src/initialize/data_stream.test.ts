@@ -141,6 +141,8 @@ describe('initializeDataStream', () => {
 
   it('retries missing mappings after transient 429 responses', async () => {
     jest.useFakeTimers();
+    // p-retry stretches each delay by up to 2x. Without this the four waits (15s) can pass 20s.
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0);
     const tooManyRequestsResponse: DiagnosticResult = {
       statusCode: 429,
       body: {
@@ -188,7 +190,10 @@ describe('initializeDataStream', () => {
         skipCreation: false,
       });
       const assertion = expect(initialization).resolves.toEqual({ uptoDate: true });
-      await jest.advanceTimersByTimeAsync(20_000);
+      await jest.advanceTimersByTimeAsync(1_000);
+      await jest.advanceTimersByTimeAsync(2_000);
+      await jest.advanceTimersByTimeAsync(4_000);
+      await jest.advanceTimersByTimeAsync(8_000);
 
       await assertion;
       expect(elasticsearchClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(5);
@@ -197,6 +202,7 @@ describe('initializeDataStream', () => {
         ...testMappings,
       });
     } finally {
+      random.mockRestore();
       jest.useRealTimers();
     }
   });

@@ -8,7 +8,6 @@
 import { fetchSLOHealthParamsSchema } from '@kbn/slo-schema';
 import { GetSLOHealth } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const fetchSloHealthRoute = createSloServerRoute({
   endpoint: 'POST /internal/observability/slos/_health',
@@ -19,9 +18,7 @@ export const fetchSloHealthRoute = createSloServerRoute({
     },
   },
   params: fetchSLOHealthParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, repository } = await getScopedClients({ request, logger });
     const getSLOHealth = new GetSLOHealth(scopedClusterClient, repository);
 

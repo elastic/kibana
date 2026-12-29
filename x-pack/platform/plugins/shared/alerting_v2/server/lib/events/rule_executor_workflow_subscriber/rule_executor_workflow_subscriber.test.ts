@@ -31,6 +31,7 @@ const succeededEvent: RuleExecutionSucceededEvent = {
     rule: {
       ruleId: 'rule-1',
       spaceId: 'my-space',
+      version: 3,
       kind: 'signal',
       tags: ['security'],
     },
@@ -39,7 +40,7 @@ const succeededEvent: RuleExecutionSucceededEvent = {
 
 const failedEvent: RuleExecutionFailedEvent = {
   type: RULE_EXECUTION_FAILED_EVENT_TYPE,
-  payload: { rule: { id: 'rule-1', spaceId: 'my-space' }, error: 'boom' },
+  payload: { rule: { id: 'rule-1', spaceId: 'my-space', version: 3 }, error: 'boom' },
 };
 
 describe('RuleExecutorWorkflowSubscriber', () => {
@@ -77,13 +78,13 @@ describe('RuleExecutorWorkflowSubscriber', () => {
       expect(workflowsExtensions.getClient).toHaveBeenCalledWith(request);
       expect(mockEmitEvent).toHaveBeenCalledTimes(1);
       expect(mockEmitEvent).toHaveBeenCalledWith(RuleEventsGeneratedTriggerId, {
-        rule: { id: 'rule-1', spaceId: 'my-space', kind: 'signal', tags: ['security'] },
+        rule: { id: 'rule-1', spaceId: 'my-space', version: 3, kind: 'signal', tags: ['security'] },
         execution: { executionId: 'execution-uuid', scheduledAt: '2025-01-01T00:00:00.000Z' },
         ruleEventsGenerated: 4,
       });
     });
 
-    it('forwards a failed event as { rule: { id, spaceId }, error }', async () => {
+    it('forwards a failed event as { rule: { id, spaceId, version }, error }', async () => {
       subscriber.start();
 
       await handlerFor(bus, RULE_EXECUTION_FAILED_EVENT_TYPE)(failedEvent, {
@@ -93,7 +94,7 @@ describe('RuleExecutorWorkflowSubscriber', () => {
 
       expect(mockEmitEvent).toHaveBeenCalledTimes(1);
       expect(mockEmitEvent).toHaveBeenCalledWith(RuleExecutionFailedTriggerId, {
-        rule: { id: 'rule-1', spaceId: 'my-space' },
+        rule: { id: 'rule-1', spaceId: 'my-space', version: 3 },
         error: 'boom',
       });
     });
