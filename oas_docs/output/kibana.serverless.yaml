@@ -47646,7 +47646,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/{agentId}/reassign:
     post:
       description: |-
@@ -49044,7 +49044,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/bulk_reassign:
     post:
       description: |-
