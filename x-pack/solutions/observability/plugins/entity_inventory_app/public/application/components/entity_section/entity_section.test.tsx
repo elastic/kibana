@@ -10,7 +10,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
-import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
+import type {
+  CombinedAlertCounts,
+  InventoryType,
+  ListResponse,
+} from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../../../inventory_api/client';
 import {
   HOST_TYPE_FIXTURE,
@@ -18,10 +22,18 @@ import {
 } from '../../../__fixtures__/inventory_data';
 import { installIntersectionObserverMock } from '../../../__fixtures__/intersection_observer_mock';
 import type { IntersectionObserverMockControls } from '../../../__fixtures__/intersection_observer_mock';
-import { createScenarioEntityInventoryApiClient } from '../../../__fixtures__/inventory_scenarios';
-import type { FixtureScenario } from '../../../__fixtures__/inventory_scenarios';
+import {
+  buildScenarioListResponse,
+  createScenarioEntityInventoryApiClient,
+} from '../../../__fixtures__/inventory_scenarios';
+import type {
+  AlertCountsScenario,
+  FixtureScenario,
+} from '../../../__fixtures__/inventory_scenarios';
 import { createAppServicesMock, MockEntityInventoryProvider } from '../../../mocks';
 import { EntityTablePreferencesProvider } from '../../context/entity_table_preferences_context';
+import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
+import { getActiveAlertsBadgeLabel } from '../entity_table/translations';
 import { EntitySection } from './entity_section';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
@@ -29,17 +41,27 @@ jest.setTimeout(30_000);
 
 const renderSection = ({
   scenario,
+  alertCounts,
   onTruncatedChange,
+  onMissingAlertCountsChange = jest.fn(),
   entityType = HOST_TYPE_FIXTURE,
   getEntityDetails,
+  getEntities: getEntitiesOverride,
 }: {
   scenario: FixtureScenario;
+  alertCounts?: AlertCountsScenario;
   onTruncatedChange: (truncated: boolean) => void;
+  onMissingAlertCountsChange?: (sectionId: string, isMissing: boolean) => void;
   entityType?: InventoryType;
   getEntityDetails?: EntityInventoryApiClient['getEntityDetails'];
+  getEntities?: EntityInventoryApiClient['getEntities'];
 }) => {
-  const scenarioClient = createScenarioEntityInventoryApiClient({ scenario });
-  const inventoryApi = getEntityDetails ? { ...scenarioClient, getEntityDetails } : scenarioClient;
+  const scenarioClient = createScenarioEntityInventoryApiClient({ scenario, alertCounts });
+  const inventoryApi = {
+    ...scenarioClient,
+    ...(getEntityDetails && { getEntityDetails }),
+    ...(getEntitiesOverride && { getEntities: getEntitiesOverride }),
+  };
   // Installed before `render` so a request made on mount is counted, and calls through.
   const getEntities = jest.spyOn(inventoryApi, 'getEntities');
   const history = createMemoryHistory();
@@ -52,7 +74,11 @@ const renderSection = ({
             services={createAppServicesMock({ inventoryApi })}
             history={history}
           >
-            <EntitySection entityType={entityType} onTruncatedChange={onTruncatedChange} />
+            <EntitySection
+              entityType={entityType}
+              onTruncatedChange={onTruncatedChange}
+              onMissingAlertCountsChange={onMissingAlertCountsChange}
+            />
           </MockEntityInventoryProvider>
         </EntityTablePreferencesProvider>
       </EuiProvider>
@@ -112,6 +138,129 @@ describe('EntitySection', () => {
           .map(({ textContent }) => textContent)
       ).toEqual(['metrics-kubernetes.state_deployment-* (500): circuit_breaking_exception']);
     });
+  });
+
+  describe('alert counts', () => {
+    const counts = (byEntityId: Record<string, number>): CombinedAlertCounts => ({
+      byEntityId,
+      inMaintenanceByEntityId: {},
+      errors: [],
+    });
+
+    const getHostList = (): ListResponse => {
+      const list = buildScenarioListResponse('host', 'normal');
+      if (!list) {
+        throw new Error('Missing host fixture');
+      }
+      return list;
+    };
+
+    const renderWithCounts = (
+      list: ListResponse,
+      alertCounts: CombinedAlertCounts,
+      alertCountsBySystem?: ListResponse['alertCountsBySystem']
+    ) =>
+      renderSection({
+        scenario: 'normal',
+        onTruncatedChange: jest.fn(),
+        getEntities: async () => ({ ...list, alertCounts, alertCountsBySystem }),
+      });
+
+    const getCell = (rowIndex: number, columnId: string) =>
+      document.querySelector(
+        `[data-gridcell-row-index="${rowIndex}"][data-gridcell-column-id="${columnId}"]`
+      );
+
+    const list = getHostList();
+    const [first, second] = [list.rows[5], list.rows[7]];
+    const [firstId, secondId] = [String(first['entity.id']), String(second['entity.id'])];
+
+    it('shows the one alert count of the response, whatever the errors of each alert system', async () => {
+      renderWithCounts(list, counts({ [firstId]: 5, [secondId]: 4 }), {
+        classic: { query: null, errors: [] },
+        v2: {
+          query: null,
+          errors: [{ indexPattern: '.rule-events', kind: 'failed', status: 500, reason: 'failed' }],
+        },
+      });
+
+      expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
+      expect(getCell(0, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(5));
+      expect(getCell(0, 'host.name')).toHaveTextContent(String(first['host.name']));
+      expect(getCell(1, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(4));
+      expect(getCell(1, 'host.name')).toHaveTextContent(String(second['host.name']));
+    });
+
+    it('shows the alert counts of each entity, and sorts by them', async () => {
+      renderWithCounts(list, counts({ [firstId]: 2, [secondId]: 4 }));
+
+      expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
+      expect(getCell(0, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(4));
+      expect(getCell(0, 'host.name')).toHaveTextContent(String(second['host.name']));
+      expect(getCell(1, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(2));
+      expect(getCell(1, 'host.name')).toHaveTextContent(String(first['host.name']));
+      expect(getCell(2, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(0));
+    });
+  });
+
+  describe('missing alert counts reporting', () => {
+    it('reports its missing alert counts once, and not again on every render of the page', async () => {
+      const onMissingAlertCountsChange = jest.fn();
+      const { rerenderSection } = renderSection({
+        scenario: 'normal',
+        alertCounts: 'v2Failed',
+        onTruncatedChange: jest.fn(),
+        onMissingAlertCountsChange,
+      });
+
+      await waitFor(() => expect(onMissingAlertCountsChange).toHaveBeenCalledWith('host', true));
+      rerenderSection();
+
+      expect(onMissingAlertCountsChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes its missing alert counts back when the section leaves the page', async () => {
+      const onMissingAlertCountsChange = jest.fn();
+      const { unmount } = renderSection({
+        scenario: 'normal',
+        alertCounts: 'v2Failed',
+        onTruncatedChange: jest.fn(),
+        onMissingAlertCountsChange,
+      });
+      await waitFor(() => expect(onMissingAlertCountsChange).toHaveBeenCalledWith('host', true));
+
+      unmount();
+
+      expect(onMissingAlertCountsChange).toHaveBeenLastCalledWith('host', false);
+    });
+
+    it('reports missing alert counts when the classic counts failed', async () => {
+      const onMissingAlertCountsChange = jest.fn();
+      renderSection({
+        scenario: 'normal',
+        alertCounts: 'classicFailed',
+        onTruncatedChange: jest.fn(),
+        onMissingAlertCountsChange,
+      });
+
+      await waitFor(() => expect(onMissingAlertCountsChange).toHaveBeenCalledWith('host', true));
+    });
+
+    it.each(['classicOnly', 'bothSystems'] as const)(
+      'reports nothing when the alert counts are %s',
+      async (alertCounts) => {
+        const onMissingAlertCountsChange = jest.fn();
+        renderSection({
+          scenario: 'normal',
+          alertCounts,
+          onTruncatedChange: jest.fn(),
+          onMissingAlertCountsChange,
+        });
+
+        expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
+        expect(onMissingAlertCountsChange).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('truncation reporting', () => {

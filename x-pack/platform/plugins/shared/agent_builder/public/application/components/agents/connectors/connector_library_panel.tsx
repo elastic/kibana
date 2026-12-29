@@ -18,6 +18,8 @@ export interface ConnectorLibraryConnector {
   id: string;
   name: string;
   actionTypeId: string;
+  /** Connector type display name from the connector spec. */
+  typeDisplayName?: string;
 }
 
 type ConnectorLibraryItem<T extends ConnectorLibraryConnector> = T & { description: string };
@@ -61,9 +63,11 @@ export const ConnectorLibraryPanel = <T extends ConnectorLibraryConnector>({
     () =>
       allConnectors.map((c) => ({
         ...c,
-        description: registry?.has(c.actionTypeId)
-          ? (registry.get(c.actionTypeId).actionTypeTitle ?? c.actionTypeId)
-          : c.actionTypeId,
+        description:
+          c.typeDisplayName ??
+          (registry?.has(c.actionTypeId)
+            ? (registry.get(c.actionTypeId).actionTypeTitle ?? c.actionTypeId)
+            : c.actionTypeId),
       })),
     [allConnectors, registry]
   );

@@ -476,13 +476,13 @@ triggers:
     });
   });
 
-  describe('page trigger inputs', () => {
+  describe('form trigger inputs', () => {
     const validate = (yaml: string) => {
       const doc = parseDocument(yaml);
       return validateJsonSchemaDefaults(doc, doc.toJSON());
     };
 
-    it('checks a page default against the page inputs, not the manual inputs', () => {
+    it('checks a form default against the form inputs, not the manual inputs', () => {
       const errors = validate(`
 name: Test Workflow
 triggers:
@@ -491,7 +491,7 @@ triggers:
       properties:
         severity:
           type: number
-  - type: page
+  - type: form
     title: Report
     inputs:
       properties:
@@ -503,11 +503,11 @@ triggers:
       expect(errors).toEqual([]);
     });
 
-    it('reports an invalid page default when the workflow has no manual trigger', () => {
+    it('reports an invalid form default when the workflow has no manual trigger', () => {
       const errors = validate(`
 name: Test Workflow
 triggers:
-  - type: page
+  - type: form
     title: Report
     inputs:
       properties:

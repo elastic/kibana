@@ -51,6 +51,7 @@ dependsOn:
   - '@kbn/ui-ai-components'
   - '@kbn/ui-callout'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/shared-ux-markdown'
 tags:
   - shared-browser
   - package

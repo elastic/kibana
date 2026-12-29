@@ -29,8 +29,8 @@ describe('escapeQuotes', () => {
 
 describe('escapeKuery', () => {
   test('should escape special characters', () => {
-    const value = `This \\ has (a lot of) <special> characters, don't you *think*? "Yes."`;
-    const expected = `This \\\\ has \\(a lot of\\) \\<special\\> characters, don't you \\*think\\*? \\"Yes.\\"`;
+    const value = `This \\ has (a lot of) <special> characters, don't {you} *think*? "Yes."`;
+    const expected = `This \\\\ has \\(a lot of\\) \\<special\\> characters, don't \\{you\\} \\*think\\*? \\"Yes.\\"`;
 
     expect(escapeKuery(value)).toBe(expected);
   });
@@ -111,6 +111,8 @@ describe('escapeKuery', () => {
     'line\nother',
     'nothing to see',
     '(special) *chars* and not <more>',
+    'IN{SI}DE',
+    '{"json": "yaml}',
   ])('should produce a value that parses back to the original: %p', (value) => {
     const expected = nodeTypes.function.buildNodeWithArgumentNodes('is', [
       nodeTypes.literal.buildNode('message'),

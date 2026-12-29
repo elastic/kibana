@@ -17,13 +17,14 @@ import { FormattedNumber } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import React from 'react';
 import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
-import { ZOOM_CSS_VARIABLE } from '../../../constants';
-import type { ShapeStyle } from './shape_node_base';
+import { ZOOM_COMPENSATION_SCALE } from '../../../helpers';
+
+export type ShapeLabelFontScale = 's' | 'xs';
 
 export interface ShapeLabelProps {
   label: string;
   count: number | undefined;
-  fontScale: ShapeStyle['labelFontScale'];
+  fontScale: ShapeLabelFontScale;
   maxWidth: string;
   /** Distance from the top of the node box. */
   top?: string;
@@ -49,7 +50,7 @@ export const ShapeLabel = ({
     left: '50%',
     transformOrigin: '0 0',
     // Scale first so translateX(-50%) centers the visual width.
-    transform: `scale(calc(1 / var(${ZOOM_CSS_VARIABLE}))) translateX(-50%)`,
+    transform: `${ZOOM_COMPENSATION_SCALE} translateX(-50%)`,
     paddingTop: '0.5em',
     // The space left in the node box is in flow units, so it must not cap the width.
     width: 'max-content',

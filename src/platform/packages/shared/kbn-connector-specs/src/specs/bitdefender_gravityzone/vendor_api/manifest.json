@@ -1,0 +1,194 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "name": "getNetworkInventoryItems",
+        "source": "network_v1_0"
+      }
+    ],
+    "addToBlocklist": [
+      {
+        "name": "addToBlocklist",
+        "source": "incidents_v1_0"
+      }
+    ],
+    "deleteQuarantineItem": [
+      {
+        "name": "createRemoveQuarantineItemTask",
+        "source": "quarantine_v1_0"
+      }
+    ],
+    "getBlocklistItems": [
+      {
+        "name": "getBlocklistItems",
+        "source": "incidents_v1_0"
+      }
+    ],
+    "getEndpoint": [
+      {
+        "name": "getManagedEndpointDetails",
+        "source": "network_v1_0"
+      }
+    ],
+    "getTask": [
+      {
+        "name": "getTaskStatus",
+        "source": "network_v1_1"
+      }
+    ],
+    "isolateEndpoint": [
+      {
+        "name": "createIsolateEndpointTask",
+        "source": "incidents_v1_2"
+      }
+    ],
+    "listGroups": [
+      {
+        "name": "getCustomGroupsList",
+        "source": "network_v1_0"
+      }
+    ],
+    "listPolicies": [
+      {
+        "name": "getPoliciesList",
+        "source": "policies_v1_0"
+      }
+    ],
+    "listQuarantineItems": [
+      {
+        "name": "getQuarantineItemsList",
+        "source": "quarantine_v1_0"
+      }
+    ],
+    "quarantineFile": [
+      {
+        "name": "createAddFileToQuarantineTask",
+        "source": "quarantine_v1_1"
+      }
+    ],
+    "removeFromBlocklist": [
+      {
+        "name": "removeFromBlocklist",
+        "source": "incidents_v1_0"
+      }
+    ],
+    "restoreEndpointFromIsolation": [
+      {
+        "name": "createRestoreEndpointFromIsolationTask",
+        "source": "incidents_v1_2"
+      }
+    ],
+    "restoreQuarantineItem": [
+      {
+        "name": "createRestoreQuarantineItemTask",
+        "source": "quarantine_v1_0"
+      }
+    ],
+    "scanEndpoint": [
+      {
+        "name": "createScanTask",
+        "source": "network_v1_0"
+      }
+    ],
+    "searchEndpoints": [
+      {
+        "name": "getNetworkInventoryItems",
+        "source": "network_v1_0"
+      }
+    ]
+  },
+  "sources": {
+    "incidents_v1_0": {
+      "apiVersion": "1.0",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.0/jsonrpc/incidents"
+      ],
+      "fetchedAt": "2026-12-12T03:25:17.886Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-135327-addtoblocklist.html",
+        "77209-135328-getblocklistitems.html",
+        "77209-135329-removefromblocklist.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    },
+    "incidents_v1_2": {
+      "apiVersion": "1.2",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.2/jsonrpc/incidents"
+      ],
+      "fetchedAt": "2026-12-12T03:26:29.103Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-135330-createisolateendpointtask.html",
+        "77209-135331-createrestoreendpointfromisolationtask.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    },
+    "network_v1_0": {
+      "apiVersion": "1.0",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.0/jsonrpc/network"
+      ],
+      "fetchedAt": "2026-12-12T03:25:51.194Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-128484-getmanagedendpointdetails.html",
+        "77209-128488-getcustomgroupslist.html",
+        "77209-128494-getnetworkinventoryitems.html",
+        "77209-128495-createscantask.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    },
+    "network_v1_1": {
+      "apiVersion": "1.1",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.1/jsonrpc/network"
+      ],
+      "fetchedAt": "2026-12-12T03:25:17.886Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-440638-gettaskstatus.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    },
+    "policies_v1_0": {
+      "apiVersion": "1.0",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.0/jsonrpc/policies"
+      ],
+      "fetchedAt": "2026-12-12T03:25:17.887Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-135303-getpolicieslist.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    },
+    "quarantine_v1_0": {
+      "apiVersion": "1.0",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.0/jsonrpc/quarantine/computers"
+      ],
+      "fetchedAt": "2026-12-12T03:25:51.194Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-140256-getquarantineitemslist.html",
+        "77209-140257-createremovequarantineitemtask.html",
+        "77209-140259-createrestorequarantineitemtask.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    },
+    "quarantine_v1_1": {
+      "apiVersion": "1.1",
+      "endpoints": [
+        "https://cloudap.gravityzone.bitdefender.com/api/v1.1/jsonrpc/quarantine/computers"
+      ],
+      "fetchedAt": "2026-12-12T03:25:51.194Z",
+      "format": "bitdefender-html",
+      "pages": [
+        "77209-140261-createaddfiletoquarantinetask.html"
+      ],
+      "url": "https://www.bitdefender.com/business/support/en/77209-125277-public-api.html"
+    }
+  }
+}

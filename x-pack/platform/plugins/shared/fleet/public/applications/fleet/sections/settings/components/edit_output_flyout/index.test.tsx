@@ -1447,10 +1447,6 @@ describe('EditOutputFlyout', () => {
 
   it('should remove the stored secret key of an elasticsearch output when the user clears it', async () => {
     // the API keeps a stored secret an update leaves out, so a cleared one is sent as null
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSSLSecrets: true } as any);
-
     mockedUseFleetStatus.mockReturnValue({
       isLoading: false,
       isReady: true,
@@ -1485,10 +1481,6 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should keep the stored secret key of an elasticsearch output the user does not change', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSSLSecrets: true } as any);
-
     mockedUseFleetStatus.mockReturnValue({
       isLoading: false,
       isReady: true,
@@ -1539,9 +1531,7 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should render the flyout if the output provided is a remote ES output and license is at least enterprise', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
 
     mockedUseFleetStatus.mockReturnValue({
@@ -1635,9 +1625,7 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should not render the flyout if the output is a remote ES output and the license is not at least enterprise', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(false);
 
     mockedUseFleetStatus.mockReturnValue({
@@ -1672,9 +1660,7 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should populate secret service token input with plain text value when editing remote ES output', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
 
     mockedUseFleetStatus.mockReturnValue({
@@ -1915,9 +1901,7 @@ describe('EditOutputFlyout', () => {
 
     it('should show the OTel exporter configuration section for remote ES output', async () => {
       jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
-      jest
-        .spyOn(ExperimentalFeaturesService, 'get')
-        .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
 
       const { utils } = renderFlyout({
         type: 'remote_elasticsearch',
@@ -2106,9 +2090,7 @@ describe('EditOutputFlyout', () => {
       'should block saving a $type output when otel_exporter_config_yaml is invalid YAML',
       async ({ type, outputId, outputName, extra }) => {
         jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
-        jest
-          .spyOn(ExperimentalFeaturesService, 'get')
-          .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+        jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
         mockedUseFleetStatus.mockReturnValue({
           isLoading: false,
           isReady: true,
@@ -2149,9 +2131,7 @@ describe('EditOutputFlyout', () => {
 
     it('should include otel_exporter_config_yaml in the save payload when editing a remote ES output', async () => {
       jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
-      jest
-        .spyOn(ExperimentalFeaturesService, 'get')
-        .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
       mockedUseFleetStatus.mockReturnValue({
         isLoading: false,
         isReady: true,

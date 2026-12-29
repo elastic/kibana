@@ -8,7 +8,7 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { esqlCommandRegistry } from '@kbn/esql-language';
+import { DESCRIBE_COLUMNS, esqlCommandRegistry } from '@kbn/esql-language';
 import {
   getComputedColumnsInOutput,
   createQuerySummaryContext,
@@ -36,20 +36,7 @@ describe('getQuerySummary', () => {
   it('returns the schema columns introduced by DESCRIBE', () => {
     const { newColumns } = getQuerySummary('FROM logs | DESCRIBE');
 
-    expect(newColumns).toEqual(
-      new Set([
-        'name',
-        'type',
-        'role',
-        'field',
-        'origin',
-        'metric_type',
-        'unit',
-        'interval',
-        'time_zone',
-        'description',
-      ])
-    );
+    expect(newColumns).toEqual(new Set(Object.values(DESCRIBE_COLUMNS)));
   });
 
   it('returns generated columns from DENSE_VECTOR command', () => {

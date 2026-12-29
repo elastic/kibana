@@ -18,7 +18,9 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).not.toContain('traces-*.otel-*');
     expect(query).not.toContain('METADATA');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
-    expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")');
+    expect(query).toContain(
+      '`resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS"))'
+    );
     expect(query).toContain(
       'NOT COALESCE((event_name IN ("app.crash", "crash")) AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp'
     );
@@ -56,14 +58,14 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('first_time = MIN(crash_time), last_time = MAX(crash_time)');
     // Every crash's time, so a range counts only the crashes in it
     expect(query).toContain('times = VALUES(crash_time)');
+    // The screens the crashes happened on, as sent, so they match the screens the sessions hold
+    expect(query).toContain('screen_names = VALUES(`attributes.app.screen.name`)');
     // Application text stays in the raw logs, under their own access
     expect(query).not.toContain('message =');
     expect(query).not.toContain('top_frame =');
     expect(query).toContain('release = LAST(crash_release, crash_time)');
     expect(query).toContain('os_version = LAST(crash_os_version, crash_time)');
-    expect(query).toContain(
-      'sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)'
-    );
+    expect(query).not.toContain('telemetry.sdk.name');
     // The identifier, as the session summaries and the device filter have it; the name to show apart
     expect(query).toContain(
       'device_model = LAST(CASE(TRIM(TO_STRING(`resource.attributes.device.model.identifier`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.device.model.identifier`))), crash_time)'

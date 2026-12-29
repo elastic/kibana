@@ -202,6 +202,30 @@ export class DatePicker {
     }
   }
 
+  /**
+   * Opens the dialog on its main panel. The dialog reopens on the Calendar or
+   * Custom range panel it was last closed on, so this goes back from there.
+   */
+  private async openDateRangePickerMainPanel(containerLocator?: Locator) {
+    const mainPanel = this.page.testSubj.locator('dateRangePickerMainPanel');
+    const backButton = this.page.testSubj.locator('dateRangePickerSubPanelBackButton');
+
+    await this.getTestSubjLocator('dateRangePickerControlButton', containerLocator).click();
+    await mainPanel.or(backButton).waitFor();
+    if (await backButton.isVisible()) {
+      await backButton.click();
+      await mainPanel.waitFor();
+    }
+  }
+
+  /** Selects the Presets tab, since the main panel reopens on the tab it was last closed on. */
+  private async showDateRangePickerPresets() {
+    const presetsTab = this.page.testSubj.locator('dateRangePickerPresetsTab');
+    if ((await presetsTab.getAttribute('aria-selected')) !== 'true') {
+      await presetsTab.click();
+    }
+  }
+
   async openDateRangePickerPresetsPanel() {
     if (!(await this.isNewDateRangePicker())) {
       throw new Error(
@@ -217,9 +241,10 @@ export class DatePicker {
     // to be hidden first (see `closeDateRangePickerPresetsPanel`), otherwise a
     // still-closing panel reads as visible here and we skip re-opening it.
     const mainPanel = this.page.testSubj.locator('dateRangePickerMainPanel');
-    if (await mainPanel.isVisible()) return;
-    await this.page.testSubj.locator('dateRangePickerControlButton').click();
-    await mainPanel.waitFor();
+    if (!(await mainPanel.isVisible())) {
+      await this.openDateRangePickerMainPanel();
+    }
+    await this.showDateRangePickerPresets();
   }
 
   async closeDateRangePickerPresetsPanel() {
@@ -234,10 +259,9 @@ export class DatePicker {
 
   private async openCustomRangePanel(containerLocator?: Locator) {
     await this.ensurePickerVisible(containerLocator);
-    // Click the control button scoped to the container
-    await this.getTestSubjLocator('dateRangePickerControlButton', containerLocator).click();
     // The dialog/popover renders as a portal at the page root, not inside the container,
     // so dialog elements must be found at the page level.
+    await this.openDateRangePickerMainPanel(containerLocator);
     await this.page.testSubj.locator('dateRangePickerCustomRangeNavItem').click();
     await this.page.testSubj.locator('dateRangePickerCustomRangePanel').waitFor();
   }
@@ -285,8 +309,7 @@ export class DatePicker {
   }
 
   private async openDateRangePickerAutoRefreshPanel() {
-    await this.page.testSubj.locator('dateRangePickerControlButton').click();
-    await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
+    await this.openDateRangePickerMainPanel();
     await this.page.testSubj.locator('dateRangePickerAutoRefreshNavItem').click();
     await this.page.testSubj
       .locator('dateRangePickerAutoRefreshPanel')
@@ -309,9 +332,7 @@ export class DatePicker {
     }
 
     await this.ensurePickerVisible();
-
-    await this.page.testSubj.locator('dateRangePickerControlButton').click();
-    await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
+    await this.openDateRangePickerMainPanel();
 
     await this.page.testSubj.locator('dateRangePickerCalendarNavItem').getByRole('button').click();
 
@@ -352,8 +373,8 @@ export class DatePicker {
 
   async setCommonlyUsedTime(option: string) {
     if (await this.isNewDateRangePicker()) {
-      await this.page.testSubj.locator('dateRangePickerControlButton').click();
-      await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor();
+      await this.openDateRangePickerMainPanel();
+      await this.showDateRangePickerPresets();
       // The new picker's `toTestSubj` replaces every whitespace run with an
       // underscore, whereas EUI's legacy quick-menu only replaces the first
       // space. Callers pass the legacy form (e.g. "Last_15 minutes"), so

@@ -119,7 +119,12 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
         metrics: snapshot,
       };
     } catch (error) {
-      this.publishExecutionFailed(rawInput, pipelineState.logger, error);
+      this.publishExecutionFailed(
+        rawInput,
+        pipelineState.logger,
+        pipelineState.rule?.version ?? null,
+        error
+      );
       throw tagRunReport(error, {
         ruleVersion: pipelineState.rule?.version,
         counters: collector.finalize().counters,
@@ -175,6 +180,7 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
         rule: {
           ruleId: rawInput.ruleId,
           spaceId: rawInput.spaceId,
+          version: rule.version,
           kind: rule.kind,
           tags: rule.metadata.tags ?? [],
         },
@@ -191,11 +197,12 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
   private publishExecutionFailed(
     rawInput: RuleExecutionPipelineInput,
     logger: LoggerServiceContract,
+    ruleVersion: number | null,
     error: unknown
   ): void {
     try {
       this.eventPublisher.publishExecutionFailed({
-        rule: { id: rawInput.ruleId, spaceId: rawInput.spaceId },
+        rule: { id: rawInput.ruleId, spaceId: rawInput.spaceId, version: ruleVersion },
         error: error instanceof Error ? error.message : String(error),
       });
     } catch (publishError) {

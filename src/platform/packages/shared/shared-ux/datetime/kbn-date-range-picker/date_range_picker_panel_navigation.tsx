@@ -14,6 +14,7 @@ import React, {
   useMemo,
   useCallback,
   useRef,
+  useEffect,
   useLayoutEffect,
   type PropsWithChildren,
 } from 'react';
@@ -65,24 +66,42 @@ export function useDateRangePickerPanelNavigation(): DateRangePickerPanelNavigat
 }
 
 interface DateRangePickerPanelNavigationProviderProps {
-  /** Panel id to show on initial mount */
+  /** Root panel id: shown on mount unless `initialPanelId` is set, and where going back ends */
   defaultPanelId: string;
+  /**
+   * Panel id to show on mount instead of `defaultPanelId`, with `defaultPanelId`
+   * beneath it so going back leads there. Only read on mount.
+   */
+  initialPanelId?: string;
+  /** Called with the active panel id on mount and whenever it changes */
+  onActivePanelChange?: (panelId: string) => void;
   /** Descriptors for all panels available for navigation */
   panelDescriptors: DateRangePickerPanelDescriptor[];
 }
 
 /**
  * Provider that manages panel navigation state via a history stack.
- * Resets to `defaultPanelId` when unmounted and remounted (e.g. popover close/reopen).
+ * The history is lost when unmounted (e.g. popover close), so it starts again
+ * from `initialPanelId`, or `defaultPanelId`, on the next mount.
  */
 export function DateRangePickerPanelNavigationProvider({
   defaultPanelId,
+  initialPanelId,
+  onActivePanelChange,
   panelDescriptors,
   children,
 }: PropsWithChildren<DateRangePickerPanelNavigationProviderProps>) {
-  const [history, setHistory] = useState<string[]>([defaultPanelId]);
+  const [history, setHistory] = useState<string[]>(() =>
+    initialPanelId && initialPanelId !== defaultPanelId
+      ? [defaultPanelId, initialPanelId]
+      : [defaultPanelId]
+  );
 
   const activePanelId = history[history.length - 1];
+
+  useEffect(() => {
+    onActivePanelChange?.(activePanelId);
+  }, [activePanelId, onActivePanelChange]);
 
   const navigateTo = useCallback((panelId: string) => {
     setHistory((prev) => [...prev, panelId]);
