@@ -45,8 +45,9 @@ export interface TopTracesPrimaryStatsResponse {
    */
   isLatencyEstimated?: boolean;
   /**
-   * With a duration selection, the groups are read a bounded number of pages at a time: set
-   * when groups of the selection are missing from `items`. Absent when it is complete.
+   * With a duration selection, the groups are read a bounded number of pages at a time, over
+   * metrics or events: set when groups of the selection are missing from `items`. Absent when
+   * it is complete, and without a duration selection.
    */
   isTruncated?: boolean;
 }

@@ -256,9 +256,10 @@ export async function getTopTracesPrimaryStats({
     const selected = estimatePoints
       ? sortBy(selectedGroups, ({ sum }) => -(sum ?? 0)).slice(0, COMPOSITE_PAGE_SIZE)
       : selectedGroups;
-    // Some groups of the selection are not in the table: cut from it, or not read at all.
+    // Some groups of the selection are not in the table: cut from it, or not read at all. On
+    // events the query keeps only the groups of the selection, and its first page is the table.
     const isTruncated =
-      estimatePoints !== undefined && (selectedGroups.length > selected.length || mayHaveMorePages);
+      durationRange !== undefined && (selectedGroups.length > selected.length || mayHaveMorePages);
 
     const window = getSelectionWindow({ start, end }, selection);
 

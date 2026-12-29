@@ -148,6 +148,48 @@ describe('getTopTracesPrimaryStats with a selection wider than the table', () =>
     expect(isTruncated).toBe(true);
   });
 
+  it('is truncated when the page of a selection over events is full', async () => {
+    const { search, apmEventClient } = createPagedClient([
+      pageOf(10_000, (index) => `a-${index}`, 10),
+      [group('z-more', 10)],
+    ]);
+    const { items, isTruncated } = await getTopTracesPrimaryStats({
+      ...params,
+      searchAggregatedTransactions: false,
+      apmEventClient,
+    });
+
+    // Events are filtered by the query: the first page is the table, no other is read.
+    expect(
+      search.mock.calls.filter(([name]) => name === 'get_transaction_group_stats')
+    ).toHaveLength(1);
+    expect(items).toHaveLength(10_000);
+    expect(isTruncated).toBe(true);
+  });
+
+  it('is not truncated when a selection over events fits the page', async () => {
+    const { apmEventClient } = createPagedClient([[group('a', 10), group('b', 30)]]);
+    const response = await getTopTracesPrimaryStats({
+      ...params,
+      searchAggregatedTransactions: false,
+      apmEventClient,
+    });
+
+    expect(response.items).toHaveLength(2);
+    expect(response).not.toHaveProperty('isTruncated');
+  });
+
+  it('is not truncated by a full page without a duration selection', async () => {
+    const { apmEventClient } = createPagedClient([pageOf(10_000, (index) => `a-${index}`, 10)]);
+    const response = await getTopTracesPrimaryStats({
+      ...params,
+      selection: { start },
+      apmEventClient,
+    });
+
+    expect(response).not.toHaveProperty('isTruncated');
+  });
+
   it('is not truncated when the selection is read to its last page', async () => {
     const { apmEventClient } = createPagedClient([
       [group('a', 10), group('b', 30), group('none', 5, 0)],
