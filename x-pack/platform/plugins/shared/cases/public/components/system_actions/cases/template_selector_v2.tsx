@@ -11,6 +11,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
+  EuiSelect,
   EuiSkeletonRectangle,
   useEuiTheme,
 } from '@elastic/eui';
@@ -23,7 +24,14 @@ import {
   TEMPLATE_HELP_TEXT,
   TEMPLATE_LABEL,
   TEMPLATE_SELECT_PLACEHOLDER,
+  TEMPLATE_VERSION_LABEL,
+  TEMPLATE_VERSION_LATEST,
+  TEMPLATE_VERSION_LATEST_HELP_TEXT,
+  TEMPLATE_VERSION_OPTION,
+  TEMPLATE_VERSION_PINNED_CURRENT_HELP_TEXT,
+  TEMPLATE_VERSION_PINNED_HELP_TEXT,
 } from '../../create/translations';
+import { LATEST_TEMPLATE_VERSION } from '../../../../common/constants';
 
 /** Minimal legacy (v1) template shape needed to bridge a stored legacy key to its migrated name. */
 export interface LegacyTemplateRef {
@@ -58,6 +66,11 @@ export const findV2Template = (
 
 interface Props {
   templateId: string | null;
+  /**
+   * `'latest'` follows the newest template version, a number string pins that version, and
+   * `null` means a legacy rule that has no stored version.
+   */
+  templateVersion?: string | null;
   /** v2 templates fetched by the parent; the parent owns the single query observer. */
   templates: TemplateListItem[];
   isLoadingTemplates: boolean;
@@ -76,6 +89,7 @@ const EMPTY_VALUE = '';
 
 const TemplateSelectorV2Component: React.FC<Props> = ({
   templateId,
+  templateVersion = null,
   templates,
   isLoadingTemplates,
   isLoading = false,
@@ -128,47 +142,112 @@ const TemplateSelectorV2Component: React.FC<Props> = ({
 
       onChange({
         templateId: selectedValue,
-        templateVersion: matched?.templateVersion != null ? String(matched.templateVersion) : null,
+        // New selections follow the latest version so template updates reach the rule by default.
+        templateVersion: matched ? LATEST_TEMPLATE_VERSION : null,
       });
     },
     [onChange, templates]
   );
 
+  const effectiveTemplate = useMemo(
+    () => templates.find((t) => t.templateId === effectiveTemplateId),
+    [templates, effectiveTemplateId]
+  );
+  // Legacy rules (no stored version) keep their v1 resolution path, so no version choice applies.
+  const showVersionSelect = Boolean(effectiveTemplate) && templateVersion != null;
+  const latestVersion = effectiveTemplate?.templateVersion;
+
+  // Versions are created sequentially from 1, so the latest version number bounds the list.
+  const versionOptions = useMemo(() => {
+    const versions = Array.from({ length: latestVersion ?? 0 }, (_, i) =>
+      String((latestVersion ?? 0) - i)
+    );
+    // Keep a stored pin selectable even if it falls outside the known range.
+    if (
+      templateVersion != null &&
+      templateVersion !== LATEST_TEMPLATE_VERSION &&
+      !versions.includes(templateVersion)
+    ) {
+      versions.unshift(templateVersion);
+    }
+    return [
+      { value: LATEST_TEMPLATE_VERSION, text: TEMPLATE_VERSION_LATEST },
+      ...versions.map((version) => ({ value: version, text: TEMPLATE_VERSION_OPTION(version) })),
+    ];
+  }, [latestVersion, templateVersion]);
+
+  const versionHelpText =
+    templateVersion === LATEST_TEMPLATE_VERSION
+      ? TEMPLATE_VERSION_LATEST_HELP_TEXT
+      : templateVersion == null || latestVersion == null
+        ? undefined
+        : Number(templateVersion) < latestVersion
+          ? TEMPLATE_VERSION_PINNED_HELP_TEXT(templateVersion, String(latestVersion))
+          : TEMPLATE_VERSION_PINNED_CURRENT_HELP_TEXT(templateVersion);
+
+  const handleVersionChange = useCallback(
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
+      if (!templateId) return;
+      onChange({ templateId, templateVersion: e.target.value });
+    },
+    [onChange, templateId]
+  );
+
   return (
-    <EuiFormRow
-      id="casesConnectorTemplateV2"
-      fullWidth
-      label={TEMPLATE_LABEL}
-      labelAppend={
-        <EuiFlexGroup
-          alignItems="center"
-          gutterSize="s"
-          css={css`
-            flex-grow: 0;
-          `}
-          responsive={false}
-        >
-          <EuiFlexItem grow={false}>{OptionalFieldLabel}</EuiFlexItem>
-        </EuiFlexGroup>
-      }
-      helpText={TEMPLATE_HELP_TEXT}
-    >
-      {isLoadingTemplates ? (
-        <EuiSkeletonRectangle width="100%" height={euiTheme.size.xxl} borderRadius="m" />
-      ) : (
-        <EuiComboBox
+    <>
+      <EuiFormRow
+        id="casesConnectorTemplateV2"
+        fullWidth
+        label={TEMPLATE_LABEL}
+        labelAppend={
+          <EuiFlexGroup
+            alignItems="center"
+            gutterSize="s"
+            css={css`
+              flex-grow: 0;
+            `}
+            responsive={false}
+          >
+            <EuiFlexItem grow={false}>{OptionalFieldLabel}</EuiFlexItem>
+          </EuiFlexGroup>
+        }
+        helpText={TEMPLATE_HELP_TEXT}
+      >
+        {isLoadingTemplates ? (
+          <EuiSkeletonRectangle width="100%" height={euiTheme.size.xxl} borderRadius="m" />
+        ) : (
+          <EuiComboBox
+            fullWidth
+            singleSelection={{ asPlainText: true }}
+            placeholder={TEMPLATE_SELECT_PLACEHOLDER}
+            options={options}
+            selectedOptions={selectedOptions}
+            onChange={handleChange}
+            isLoading={isLoading}
+            isDisabled={isLoading || isDisabled}
+            data-test-subj="cases-connector-template-v2-select"
+          />
+        )}
+      </EuiFormRow>
+      {showVersionSelect && (
+        <EuiFormRow
+          id="casesConnectorTemplateVersionV2"
           fullWidth
-          singleSelection={{ asPlainText: true }}
-          placeholder={TEMPLATE_SELECT_PLACEHOLDER}
-          options={options}
-          selectedOptions={selectedOptions}
-          onChange={handleChange}
-          isLoading={isLoading}
-          isDisabled={isLoading || isDisabled}
-          data-test-subj="cases-connector-template-v2-select"
-        />
+          label={TEMPLATE_VERSION_LABEL}
+          helpText={versionHelpText}
+        >
+          <EuiSelect
+            fullWidth
+            options={versionOptions}
+            value={templateVersion ?? LATEST_TEMPLATE_VERSION}
+            onChange={handleVersionChange}
+            isLoading={isLoading}
+            disabled={isLoading || isDisabled}
+            data-test-subj="cases-connector-template-version-select"
+          />
+        </EuiFormRow>
       )}
-    </EuiFormRow>
+    </>
   );
 };
 
