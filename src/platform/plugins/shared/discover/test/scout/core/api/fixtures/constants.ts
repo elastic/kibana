@@ -51,14 +51,18 @@ export const cleanUpSessions = async ({
   kbnClient,
   history,
   sessionIds,
+  space,
 }: {
   kbnClient: KbnClient;
   history: DiscoverSessionHistoryService;
   sessionIds: string[];
+  /** Space the sessions live in; defaults to the default space. */
+  space?: string;
 }): Promise<void> => {
   try {
     const { deleted, missing } = await kbnClient.savedObjects.bulkDelete({
       objects: sessionIds.map((id) => ({ type: 'search', id })),
+      space,
     });
     if (deleted + missing !== sessionIds.length) {
       throw new Error(

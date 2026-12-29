@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { FormProvider, useController } from 'react-hook-form';
 import { css } from '@emotion/react';
 import {
@@ -34,7 +34,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { DestinationsController } from './destinations_context';
 import { getDestinationTypeSteps } from './destination_type_fields';
 import {
@@ -123,13 +123,17 @@ interface CreateDestinationModalProps {
   destinations: Pick<
     DestinationsController,
     | 'createDestination'
+    | 'changeDestinationForm'
     | 'unitDefinition'
     | 'reservedUnitDefinition'
     | 'reservedIds'
     | 'isUnitSaving'
     | 'apiKeyError'
     | 'persistenceError'
+    | 'remoteDestinationError'
+    | 'remoteDestinationWarning'
     | 'isCreatingDestination'
+    | 'isCheckingDestination'
     | 'isCreateFailed'
   >;
   onClose: () => void;
@@ -138,15 +142,20 @@ interface CreateDestinationModalProps {
 export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinationModalProps) => {
   const {
     createDestination,
+    changeDestinationForm,
     unitDefinition,
     reservedUnitDefinition,
     reservedIds,
     isUnitSaving,
     persistenceError,
     apiKeyError,
+    remoteDestinationError,
+    remoteDestinationWarning,
     isCreatingDestination,
+    isCheckingDestination,
     isCreateFailed,
   } = destinations;
+  const isBusy = isCreatingDestination || isCheckingDestination;
   const { euiTheme } = useEuiTheme();
   const modalStyles = css({
     inlineSize: CREATE_DESTINATION_MODAL_WIDTH,
@@ -176,6 +185,15 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
     mapUnitDefinition: unitDefinition,
     reservedIds,
   });
+  const { watch } = methods;
+  // The warning accepts the form it was shown for. Any edit means the next Create checks again.
+  useEffect(() => {
+    if (!remoteDestinationWarning) {
+      return;
+    }
+    const subscription = watch(() => changeDestinationForm());
+    return () => subscription.unsubscribe();
+  }, [watch, remoteDestinationWarning, changeDestinationForm]);
   // The destination being saved is already in the unit, so its own name would read as taken.
   const formErrors = isCreatingDestination ? {} : validationErrors;
   const { destinationName: destinationNameError } = formErrors;
@@ -200,12 +218,13 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
                 }
               )
             : undefined;
-  const createError = apiKeyError ?? persistenceError;
+  const createError = apiKeyError ?? remoteDestinationError ?? persistenceError;
+  const calloutMessage = createError ?? remoteDestinationWarning;
   // Create sits below the details step, so the body is usually scrolled past the callout. Create is
   // also disabled while it runs, which drops focus to the body, so the callout takes it.
-  const revealCreateError = useCallback(
+  const revealCallout = useCallback(
     (callout: HTMLDivElement | null) => {
-      if (!createError || !callout) {
+      if (!calloutMessage || !callout) {
         return;
       }
       callout.scrollIntoView({ block: 'nearest' });
@@ -213,7 +232,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
         callout.focus({ preventScroll: true });
       }
     },
-    [createError]
+    [calloutMessage]
   );
 
   return (
@@ -246,22 +265,48 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
       </EuiModalHeader>
       <EuiModalBody>
         {createError && (
-          <div ref={revealCreateError} tabIndex={-1}>
+          <div ref={revealCallout} tabIndex={-1}>
             <KbnDangerCallout
               announceOnMount
               title={
-                apiKeyError
-                  ? i18n.translate(
-                      'xpack.streams.destinations.createDestinationApiKeyFailedTitle',
-                      {
-                        defaultMessage: 'Could not create an API key for this destination',
-                      }
-                    )
-                  : i18n.translate('xpack.streams.destinations.createDestinationFailedTitle', {
-                      defaultMessage: 'Could not create the destination',
+                isCreateFailed
+                  ? i18n.translate('xpack.streams.destinations.createDestinationUnconfirmedTitle', {
+                      defaultMessage: 'Could not confirm destination creation',
                     })
+                  : apiKeyError
+                    ? i18n.translate(
+                        'xpack.streams.destinations.createDestinationApiKeyFailedTitle',
+                        {
+                          defaultMessage: 'Could not create an API key for this destination',
+                        }
+                      )
+                    : i18n.translate('xpack.streams.destinations.createDestinationFailedTitle', {
+                        defaultMessage: 'Could not create the destination',
+                      })
               }
               text={createError}
+            />
+            <EuiSpacer size="s" />
+          </div>
+        )}
+        {!createError && remoteDestinationWarning && (
+          <div ref={revealCallout} tabIndex={-1}>
+            <KbnWarningCallout
+              announceOnMount
+              size="s"
+              title={i18n.translate(
+                'xpack.streams.destinations.createDestinationRemoteUnverifiedTitle',
+                { defaultMessage: 'Could not verify the remote cluster' }
+              )}
+              text={i18n.translate(
+                'xpack.streams.destinations.createDestinationRemoteUnverifiedText',
+                {
+                  defaultMessage:
+                    '{warning} To add the destination anyway, click Create destination again.',
+                  values: { warning: remoteDestinationWarning },
+                }
+              )}
+              data-test-subj="streamsCreateDestinationRemoteUnverified"
             />
             <EuiSpacer size="s" />
           </div>
@@ -269,8 +314,8 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
         {isCreateFailed ? (
           <EuiText size="s" color="subdued">
             <FormattedMessage
-              id="xpack.streams.destinations.destinationNotSavedDescription"
-              defaultMessage="The destination was not saved. Close this dialog and try again."
+              id="xpack.streams.destinations.destinationSaveUnconfirmedDescription"
+              defaultMessage="Kibana could not confirm whether the destination was saved. Close this dialog and refresh the Destinations list before trying again."
             />
           </EuiText>
         ) : (
@@ -302,7 +347,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
                                 name="destinationStorageKind"
                                 label={<StorageCardLabel {...definition} />}
                                 checked={storageKind === definition.storageKind}
-                                disabled={isCreatingDestination}
+                                disabled={isBusy}
                                 onChange={() =>
                                   methods.setValue('storageKind', definition.storageKind, {
                                     shouldDirty: true,
@@ -319,7 +364,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
                   ...getDestinationTypeSteps({
                     storageKind,
                     errors: formErrors,
-                    disabled: isCreatingDestination,
+                    disabled: isBusy,
                   }),
                   {
                     title: i18n.translate(
@@ -347,7 +392,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
                         >
                           <DestinationNameInput
                             isInvalid={Boolean(destinationNameErrorText)}
-                            disabled={isCreatingDestination}
+                            disabled={isBusy}
                           />
                         </EuiFormRow>
                         <EuiFormRow
@@ -365,7 +410,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
                           }
                           id="streamsCreateDestinationDescriptionRow"
                         >
-                          <DescriptionInput disabled={isCreatingDestination} />
+                          <DescriptionInput disabled={isBusy} />
                         </EuiFormRow>
                       </>
                     ),
@@ -392,8 +437,8 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
             fill
             type="submit"
             form={formId}
-            isLoading={isCreatingDestination}
-            isDisabled={!canSubmit || isUnitSaving || isCreatingDestination}
+            isLoading={isBusy}
+            isDisabled={!canSubmit || isUnitSaving || isBusy}
             data-test-subj="streamsCreateDestinationSubmit"
           >
             <FormattedMessage

@@ -480,14 +480,12 @@ export interface ServiceAccountAuditEventParams {
 export type ServiceAccountAuditReason =
   | 'service_account_missing'
   | 'service_account_recreated'
-  | 'workload_missing'
-  | 'workload_type_unregistered';
+  | 'workload_missing';
 
 const serviceAccountAuditReasons: Record<ServiceAccountAuditReason, string> = {
   service_account_missing: 'the service account no longer exists',
   service_account_recreated: 'the service account was deleted and created again since the bind',
   workload_missing: 'the workload no longer exists',
-  workload_type_unregistered: 'no plugin registers the workload type any more',
 };
 
 export function serviceAccountAuditEvent({

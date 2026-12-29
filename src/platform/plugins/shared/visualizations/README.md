@@ -3,7 +3,7 @@
 The Visualizations plugin registers the visualization saved object type, the `legacy_vis` embeddable,
 and the vis type registries that the individual `vis_types` plugins add to.
 
-## Legacy panel migrations (server)
+## Legacy panel replacements (server)
 
 Dashboards can return a by-value `legacy_vis` panel as a newer, supported panel type when the
 dashboard is read. The stored dashboard saved object is not changed.
@@ -11,9 +11,9 @@ dashboard is read. The stored dashboard saved object is not changed.
 A vis type plugin registers a handler during server `setup`:
 
 ```ts
-visualizations.registerLegacyPanelMigration('my_vis_type', {
+visualizations.registerLegacyPanelReplacement('my_vis_type', {
   to: 'my_panel_type',
-  migrate: ({ savedVis, panelConfig }) => toMyPanelConfig(savedVis, panelConfig),
+  replace: ({ savedVis, panelConfig }) => toMyPanelConfig(savedVis, panelConfig),
 });
 ```
 
@@ -26,7 +26,7 @@ visualizations.registerLegacyPanelMigration('my_vis_type', {
 
 The Visualizations plugin sets `getReplacementPanel` on its `legacy_vis` embeddable server
 definition and passes each by-value panel to the handler for its `savedVis.type`. By-reference
-panels (`savedObjectId`) are not migrated and stay `legacy_vis`.
+panels (`savedObjectId`) are not replaced and stay `legacy_vis`.
 
 Vega (`vega` → `vega`) is the first handler. Markdown and the legacy Maps vis types (`tile_map`,
 `region_map`) are expected to follow.

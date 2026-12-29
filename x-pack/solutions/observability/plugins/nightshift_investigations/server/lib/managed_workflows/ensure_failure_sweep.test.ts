@@ -7,7 +7,10 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import { createEnsureFailureSweep } from './ensure_failure_sweep';
 
 const setup = () => {
@@ -27,7 +30,10 @@ const setup = () => {
 describe('ensure investigation failure sweep', () => {
   it('installs a disabled per-space copy, then schedules it using the enabling request', async () => {
     const { request, getWorkflow, management, install, ensure } = setup();
-    getWorkflow.mockResolvedValueOnce(null).mockResolvedValueOnce({ enabled: false });
+    getWorkflow
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ enabled: false });
     await ensure(request, 'ops');
     expect(install).toHaveBeenCalledWith(NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID, {
       spaceId: 'ops',
@@ -40,8 +46,20 @@ describe('ensure investigation failure sweep', () => {
       request
     );
   });
+  it('does not install the legacy copy in a space that has the bound sweep', async () => {
+    const { request, getWorkflow, management, install, ensure } = setup();
+    await ensure(request, 'ops');
+    expect(getWorkflow).toHaveBeenCalledTimes(1);
+    expect(getWorkflow).toHaveBeenCalledWith(
+      `${NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-ops`,
+      'ops'
+    );
+    expect(install).not.toHaveBeenCalled();
+    expect(management.updateWorkflow).not.toHaveBeenCalled();
+  });
   it('preserves an enabled scheduler identity', async () => {
-    const { request, management, install, ensure } = setup();
+    const { request, getWorkflow, management, install, ensure } = setup();
+    getWorkflow.mockResolvedValueOnce(null);
     await ensure(request, 'ops');
     expect(management.getClient).toHaveBeenCalledWith(request);
     expect(install).not.toHaveBeenCalled();

@@ -16,24 +16,24 @@ import {
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { VisTypeVegaPlugin } from './plugin';
-import { LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG } from './legacy_vega_panel_migration/constants';
+import { LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG } from './legacy_vega_panel_replacement/constants';
 
 describe('VisTypeVegaPlugin (server)', () => {
   const plugins: VisTypeVegaPlugin[] = [];
 
   const setupPlugin = ({
-    legacyVegaPanelMigrationEnabled = false,
-  }: { legacyVegaPanelMigrationEnabled?: boolean } = {}) => {
+    legacyVegaPanelReplacementEnabled = false,
+  }: { legacyVegaPanelReplacementEnabled?: boolean } = {}) => {
     const coreSetup = coreMock.createSetup();
     const coreStart = coreMock.createStart();
-    const migrationFlag$ = new BehaviorSubject(legacyVegaPanelMigrationEnabled);
+    const replacementFlag$ = new BehaviorSubject(legacyVegaPanelReplacementEnabled);
     coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
-      key === LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG ? migrationFlag$ : of(fallback)
+      key === LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG ? replacementFlag$ : of(fallback)
     );
     const embeddable = createEmbeddableSetupMock();
     const visualizations = {
       registerReadOnlyVisType: jest.fn(),
-      registerLegacyPanelMigration: jest.fn(),
+      registerLegacyPanelReplacement: jest.fn(),
     };
 
     const initializerContext = coreMock.createPluginInitializerContext();
@@ -42,7 +42,12 @@ describe('VisTypeVegaPlugin (server)', () => {
     plugin.setup(coreSetup, { embeddable, visualizations });
     plugin.start(coreStart);
 
-    return { embeddable, visualizations, migrationFlag$, logger: initializerContext.logger.get() };
+    return {
+      embeddable,
+      visualizations,
+      replacementFlag$,
+      logger: initializerContext.logger.get(),
+    };
   };
 
   afterEach(() => {
@@ -86,7 +91,7 @@ describe('VisTypeVegaPlugin (server)', () => {
     expect(schema!.parse({ ref_id: 'library-item', query })).toEqual({ ref_id: 'library-item' });
   });
 
-  describe('legacy Vega panel migration', () => {
+  describe('legacy Vega panel replacement', () => {
     const args = {
       savedVis: {
         title: 'Legacy Vega',
@@ -97,22 +102,22 @@ describe('VisTypeVegaPlugin (server)', () => {
       panelConfig: {},
     };
 
-    const getMigration = (visualizations: ReturnType<typeof setupPlugin>['visualizations']) => {
-      expect(visualizations.registerLegacyPanelMigration).toHaveBeenCalledWith('vega', {
+    const getReplacement = (visualizations: ReturnType<typeof setupPlugin>['visualizations']) => {
+      expect(visualizations.registerLegacyPanelReplacement).toHaveBeenCalledWith('vega', {
         to: VEGA_EMBEDDABLE_TYPE,
-        migrate: expect.any(Function),
+        replace: expect.any(Function),
       });
-      return visualizations.registerLegacyPanelMigration.mock.calls[0][1];
+      return visualizations.registerLegacyPanelReplacement.mock.calls[0][1];
     };
 
-    test('follows the dynamic vega.legacyPanelMigration flag', () => {
-      const { visualizations, migrationFlag$ } = setupPlugin();
-      const { migrate } = getMigration(visualizations);
+    test('follows the dynamic vega.legacyPanelReplacement flag', () => {
+      const { visualizations, replacementFlag$ } = setupPlugin();
+      const { replace } = getReplacement(visualizations);
 
-      expect(migrate(args)).toBeUndefined();
+      expect(replace(args)).toBeUndefined();
 
-      migrationFlag$.next(true);
-      expect(migrate(args)).toEqual({
+      replacementFlag$.next(true);
+      expect(replace(args)).toEqual({
         title: 'Legacy Vega',
         description: undefined,
         spec: { format: 'hjson', value: '{ mark: point }' },
@@ -120,12 +125,12 @@ describe('VisTypeVegaPlugin (server)', () => {
     });
 
     test('logs a warning and leaves a panel it cannot represent unchanged', () => {
-      const { visualizations, logger } = setupPlugin({ legacyVegaPanelMigrationEnabled: true });
-      const { migrate } = getMigration(visualizations);
+      const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+      const { replace } = getReplacement(visualizations);
       const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
 
       expect(
-        migrate({
+        replace({
           ...args,
           savedVis: {
             ...args.savedVis,
@@ -134,7 +139,7 @@ describe('VisTypeVegaPlugin (server)', () => {
         })
       ).toBeUndefined();
       expect(logger.warn).toHaveBeenCalledWith(
-        `Legacy Vega panel was not migrated to a vega panel, because its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
+        `Legacy Vega panel was not replaced with a vega panel, because its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
       );
     });
   });

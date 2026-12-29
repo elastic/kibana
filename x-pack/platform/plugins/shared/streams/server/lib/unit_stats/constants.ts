@@ -66,6 +66,15 @@ export const DESTINATION_DURATION_FIELD = 'metrics.streams.destination.duration'
  */
 export const SOURCE_ID_FIELD = 'attributes.source.id';
 export const SOURCE_ITEMS_FIELD = 'metrics.streams.source.items';
+/** One per completed request. The collector maps gRPC statuses to HTTP (401, 403, 429). */
+export const SOURCE_REQUESTS_FIELD = 'metrics.streams.source.requests';
+export const SOURCE_STATUS_CODE_FIELD = 'attributes.status_code';
+export const SOURCE_FAILURE_OUTCOME = 'failure';
+export const SOURCE_FAILURE_CLASS_STATUS = {
+  authentication: 401,
+  authorization: 403,
+  throttled: 429,
+} as const;
 
 /** The telemetry calls a processor a step. */
 export const STEP_ID_FIELD = 'scope.attributes.streams.step.id';
@@ -118,6 +127,15 @@ export const STATS_COLUMN = {
   authorizationItems: 'authorization_items',
   avgDurationPerItem: 'avg_duration_per_item',
   lastSeen: 'last_seen',
+  statusCode: 'status_code',
+  outcome: 'outcome',
+  requests: 'requests',
+  coveredFrom: 'covered_from',
+  totalRequests: 'total_requests',
+  failedRequests: 'failed_requests',
+  authenticationRequests: 'authentication_requests',
+  authorizationRequests: 'authorization_requests',
+  throttledRequests: 'throttled_requests',
 } as const;
 
 /**

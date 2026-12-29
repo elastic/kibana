@@ -552,6 +552,7 @@ describe('score_resolution_entities', () => {
           ['watchlist-alias', { name: 'contractors', managed: false, riskModifier: 1.5 }],
         ]),
         resolutionTargetIds: [TARGET_ID],
+        pageTimings: createPageStepTimings(),
       });
 
     it('carries the criticality and watchlists that sit on an alias', async () => {

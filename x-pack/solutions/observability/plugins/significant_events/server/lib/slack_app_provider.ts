@@ -21,6 +21,7 @@ export const createElasticAppsProvider = ({
   getFeatureFlags: () => Promise<FeatureFlagsStart>;
   isAssistantEnabled: () => boolean;
 }): ElasticAppsProvider => ({
+  solution: 'observability',
   privileges: NIGHTSHIFT_API_PRIVILEGES,
   isEnabled: async () => isSignificantEventsFeatureFlagEnabled(await getFeatureFlags()),
   // A persisted assistant outlives its disabled type, and Agent Builder's `get` accepts it without a

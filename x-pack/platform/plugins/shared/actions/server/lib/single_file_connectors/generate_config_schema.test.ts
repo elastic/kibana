@@ -265,6 +265,7 @@ describe('generateConfigSchema', () => {
         '.microsoft-teams',
         '.servicenow_search',
         '.slack2',
+        '.supabase',
       ]);
     });
 

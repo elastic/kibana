@@ -8,8 +8,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import { tool as toTool } from '@langchain/core/tools';
 import type { BrowserApiToolMetadata } from '@kbn/agent-builder-common';
-import { ToolResultType } from '@kbn/agent-builder-common';
-import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
+import { createOtherResult } from '@kbn/agent-builder-server';
+import { sanitizeToolId, serializeToolResults } from '@kbn/agent-builder-genai-utils/langchain';
 
 /**
  * Create a browser tool adapter that registers browser tools as LLM tools
@@ -17,22 +17,14 @@ import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 export function createBrowserToolAdapter({ browserTool }: { browserTool: BrowserApiToolMetadata }) {
   return toTool(
     async () => {
-      const callId = uuidv4();
-
-      const result = {
-        results: [
-          {
-            type: ToolResultType.other,
-            data: {
-              message: `Browser tool '${browserTool.id}' will be executed on client`,
-              callId,
-              executeOnClient: true,
-            },
-          },
-        ],
-      };
-
-      return [JSON.stringify(result), result];
+      const results = [
+        createOtherResult({
+          message: `Browser tool '${browserTool.id}' will be executed on client`,
+          callId: uuidv4(),
+          executeOnClient: true,
+        }),
+      ];
+      return [serializeToolResults(results), { results }];
     },
     {
       name: sanitizeToolId(`browser_${browserTool.id}`),

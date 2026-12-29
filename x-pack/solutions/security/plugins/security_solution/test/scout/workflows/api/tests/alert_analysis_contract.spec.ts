@@ -11,6 +11,7 @@ import { expect } from '@kbn/scout-security/api';
 import { getPlaywrightTagsFor } from '@kbn/scout-security';
 import { apiTest, testData } from '../fixtures';
 import {
+  ALERTZERO_FLOOR_TARGET,
   ORIGINAL_TARGET,
   createContractContext,
   readSettings,
@@ -23,11 +24,10 @@ import type { MockModel } from '../fixtures/alert_analysis/mock_model';
 import { CONTRACT_SCENARIOS } from '../fixtures/alert_analysis/scenarios';
 
 /**
- * The workflows that this suite checks. The original is the reference. PR 2 and PR 3 add the
- * workflow that AlertZero owns and the library workflow here, and both must match the same
- * expected results as the original.
+ * The workflows that this suite checks. The original is the reference: it alone records the
+ * expected results. Every other target must match them, on the paths it has.
  */
-const TARGETS: ContractTarget[] = [ORIGINAL_TARGET];
+const TARGETS: ContractTarget[] = [ORIGINAL_TARGET, ALERTZERO_FLOOR_TARGET];
 
 const EXPECTED_FILE = path.join(__dirname, '../fixtures/alert_analysis/contract_expected.json');
 const UPDATE_EXPECTED = process.env.UPDATE_ALERT_ANALYSIS_CONTRACT === '1';
@@ -59,6 +59,13 @@ apiTest.describe(
     let originalSettings: Record<string, unknown>;
     const recorded: Record<string, ScenarioResult> = {};
 
+    // While updating, the original has just recorded its new result but the file is only written in
+    // afterAll, so a copy must be checked against that result, not the old file. The tests run in
+    // order on one worker, so the original runs first; a copy run on its own has nothing recorded
+    // and uses the file.
+    const expectedFor = (key: string): ScenarioResult | undefined =>
+      (UPDATE_EXPECTED ? recorded[key] : undefined) ?? readExpected()[key];
+
     apiTest.beforeAll(async ({ samlAuth, apiServices, apiClient }) => {
       const credentials = await samlAuth.asInteractiveUser('admin');
       headers = { ...credentials.cookieHeader, ...testData.COMMON_HEADERS };
@@ -82,7 +89,12 @@ apiTest.describe(
     });
 
     for (const target of TARGETS) {
-      for (const scenario of CONTRACT_SCENARIOS) {
+      // Only the original records. A copy shares the original's keys, so letting it record
+      // would overwrite the reference with its own result instead of checking against it.
+      const recordsExpected = UPDATE_EXPECTED && target === ORIGINAL_TARGET;
+      for (const scenario of CONTRACT_SCENARIOS.filter(
+        ({ id }) => !target.excludedScenarioIds?.includes(id)
+      )) {
         for (const contractPath of scenario.paths.filter((p) => target.paths.includes(p))) {
           const key = `${contractPath}/${scenario.id}`;
 
@@ -97,11 +109,11 @@ apiTest.describe(
                 scenario,
               });
 
-              if (UPDATE_EXPECTED) {
+              if (recordsExpected) {
                 recorded[key] = result;
                 return;
               }
-              const expected = readExpected()[key];
+              const expected = expectedFor(key);
               expect(
                 expected,
                 `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`

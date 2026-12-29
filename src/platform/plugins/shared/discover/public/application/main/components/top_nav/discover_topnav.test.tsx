@@ -103,6 +103,10 @@ jest.mock('@kbn/data-plugin/public', () => ({
 
 let mockUseCustomizations = false;
 
+jest.mock('@kbn/change-history-ui', () => ({
+  useChangeHistoryModal: () => ({ openModal: jest.fn() }),
+}));
+
 jest.mock('../../../../customizations', () => ({
   ...jest.requireActual('../../../../customizations'),
   useDiscoverCustomization: jest.fn(),

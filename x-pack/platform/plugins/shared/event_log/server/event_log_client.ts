@@ -221,7 +221,8 @@ export class EventLogClient implements IEventLogClient {
     authFilter: KueryNode,
     options?: AggregateOptionsType,
     namespaces?: Array<string | undefined>,
-    includeSpaceAgnostic?: boolean
+    includeSpaceAgnostic?: boolean,
+    excludedIds?: string[]
   ) {
     if (!authFilter) {
       throw new Error('No authorization filter defined!');
@@ -242,6 +243,7 @@ export class EventLogClient implements IEventLogClient {
       authFilter,
       aggregateOptions: { ...aggregateOptions, aggs } as AggregateOptionsType,
       includeSpaceAgnostic,
+      excludedIds,
     });
   }
 

@@ -346,6 +346,48 @@ describe('heatmap', () => {
         yAccessor: 'y-accessor',
       });
     });
+
+    test.each([
+      ['yAccessor', 'yTitle', 'xTitle'],
+      ['xAccessor', 'xTitle', 'yTitle'],
+    ] as const)(
+      'clears the custom axis title when the %s is removed, keeping the other axis title',
+      (accessor, removedTitle, keptTitle) => {
+        const base = exampleState();
+        const prevState: HeatmapVisualizationState = {
+          ...base,
+          [accessor]: 'column-id',
+          gridConfig: { ...base.gridConfig, xTitle: 'Custom X', yTitle: 'Custom Y' },
+        };
+
+        const result = getHeatmapVisualization({
+          paletteService,
+          theme,
+        }).removeDimension({ prevState, layerId: 'first', columnId: 'column-id', frame });
+
+        expect(result.gridConfig[removedTitle]).toBeUndefined();
+        expect(result.gridConfig[keptTitle]).toBe(keptTitle === 'xTitle' ? 'Custom X' : 'Custom Y');
+        expect(result[accessor]).toBeUndefined();
+      }
+    );
+
+    test('does not touch the axis titles when a non-axis dimension is removed', () => {
+      const base = exampleState();
+      const prevState: HeatmapVisualizationState = {
+        ...base,
+        valueAccessor: 'value-accessor',
+        gridConfig: { ...base.gridConfig, xTitle: 'Custom X', yTitle: 'Custom Y' },
+      };
+
+      const result = getHeatmapVisualization({ paletteService, theme }).removeDimension({
+        prevState,
+        layerId: 'first',
+        columnId: 'value-accessor',
+        frame,
+      });
+
+      expect(result.gridConfig).toEqual(prevState.gridConfig);
+    });
   });
 
   describe('#getSupportedLayers', () => {

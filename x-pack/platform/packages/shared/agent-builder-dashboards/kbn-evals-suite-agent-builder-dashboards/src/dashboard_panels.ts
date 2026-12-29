@@ -5,12 +5,15 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
+import { findLast } from 'lodash';
 import {
   isSection,
   type AttachmentPanel,
   type DashboardAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
 import { parseVegaSpec } from '@kbn/dashboard-agent-authoring';
+import { getQuerySummary } from '@kbn/esql-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 
@@ -69,6 +72,25 @@ export const getPanelQueries = ({ config }: AttachmentPanel): string[] => {
     .map(getDataSourceQuery)
     .filter((query): query is string => query !== undefined);
 };
+
+const STATS_COMMAND = 'stats';
+
+// A `STATS` outputs only its own columns, so what an earlier one groups by labels no row of the
+// result: the later one drops that column or computes a new one under its name.
+const getResultGroupings = (query: string): string[] => {
+  const lastStats = findLast(
+    Parser.parse(query).root.commands,
+    ({ name }) => name === STATS_COMMAND
+  );
+  const resultStart = lastStats?.location.min ?? 0;
+  return Array.from(getQuerySummary(query).grouping ?? [])
+    .filter(({ arg }) => arg.location.min >= resultStart)
+    .map(({ field }) => field);
+};
+
+/** Columns the result of any of the panel's queries groups by: the assigned name, else the expression text. */
+export const getGroupByColumns = (panel: AttachmentPanel): ReadonlySet<string> =>
+  new Set(getPanelQueries(panel).flatMap(getResultGroupings));
 
 const ESQL_URL_TYPE = 'esql';
 
@@ -183,3 +205,30 @@ export const formatDashboard = (dashboard: DashboardAttachmentData): string =>
     ),
     formatControls(dashboard),
   ].join('\n');
+
+export interface DecoratedTableColumn {
+  entry: Record<string, unknown>;
+  /** The bound column, or the entry's path when it has none. */
+  name: string;
+  path: string;
+}
+
+/**
+ * Columns of a data table with a cell decoration: a badge, a colored value or background,
+ * or a bar. `undefined` for any other kind.
+ */
+export const getDecoratedTableColumns = (
+  panel: AttachmentPanel
+): DecoratedTableColumn[] | undefined =>
+  getPanelKind(panel) === 'data_table'
+    ? (['rows', 'metrics'] as const).flatMap((key) => {
+        const value = panel.config[key];
+        const entries: unknown[] = Array.isArray(value) ? value : [];
+        return entries.flatMap((entry, index): DecoratedTableColumn[] => {
+          const path = `${key}[${index}]`;
+          return isRecord(entry) && entry.apply_color_to !== undefined
+            ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
+            : [];
+        });
+      })
+    : undefined;

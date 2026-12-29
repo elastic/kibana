@@ -101,8 +101,6 @@ export interface EpisodeSourceHistogram {
   breakdownTotals?: Record<string, number>;
 }
 
-export type EpisodeFetchErrorSurface = 'list' | 'kpis' | 'histogram';
-
 export interface SourceActionResult {
   succeeded: number;
   failed: number;

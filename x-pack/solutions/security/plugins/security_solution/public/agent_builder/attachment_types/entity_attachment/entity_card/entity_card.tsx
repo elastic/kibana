@@ -35,7 +35,6 @@ interface EntityCardProps {
    */
   resolutionRiskStats?: EntityAttachmentRiskStats;
   watchlistsEnabled: boolean;
-  privmonModifierEnabled: boolean;
 }
 
 /**
@@ -83,7 +82,6 @@ export const EntityCard: React.FC<EntityCardProps> = ({
   riskStats: attachmentRiskStats,
   resolutionRiskStats: attachmentResolutionRiskStats,
   watchlistsEnabled,
-  privmonModifierEnabled,
 }) => {
   const { isLoading, error, data } = useEntityForAttachment(identifier);
   const { canNavigate } = useEntityAnalyticsAgentNavigation();
@@ -218,7 +216,6 @@ export const EntityCard: React.FC<EntityCardProps> = ({
                 resolutionRiskScore={resolutionRiskScore}
                 resolutionRiskLevel={resolutionRiskLevel}
                 resolutionRiskStats={effectiveResolutionRiskStats}
-                privmonModifierEnabled={privmonModifierEnabled}
                 watchlistEnabled={watchlistsEnabled}
               />
             </>

@@ -57,16 +57,14 @@ jest.mock('./execution_functions/handle_post_execution_loop', () => ({
   handlePostExecutionLoop: (...args: unknown[]) => mockHandlePostExecutionLoop(...args),
 }));
 
-const mockFinalizeWorkflowIdentityFailure = jest.fn();
-jest.mock('./execution_functions/finalize_workflow_identity_failure', () => ({
-  finalizeWorkflowIdentityFailure: (...args: unknown[]) =>
-    mockFinalizeWorkflowIdentityFailure(...args),
+const mockFinalizeWorkflowStartFailure = jest.fn();
+jest.mock('./execution_functions/finalize_workflow_start_failure', () => ({
+  finalizeWorkflowStartFailure: (...args: unknown[]) => mockFinalizeWorkflowStartFailure(...args),
 }));
 
-const mockCompleteIdentityFailureCleanup = jest.fn().mockResolvedValue(undefined);
-jest.mock('./execution_functions/complete_identity_failure_cleanup', () => ({
-  completeIdentityFailureCleanup: (...args: unknown[]) =>
-    mockCompleteIdentityFailureCleanup(...args),
+const mockCompleteStartFailureCleanup = jest.fn().mockResolvedValue(undefined);
+jest.mock('./execution_functions/complete_start_failure_cleanup', () => ({
+  completeStartFailureCleanup: (...args: unknown[]) => mockCompleteStartFailureCleanup(...args),
 }));
 
 const mockResumeWorkflow = jest.fn();
@@ -341,6 +339,50 @@ describe('workflow:resume task runner event fields', () => {
     expect(await runner.run()).toBeUndefined();
     expect(taskManagerStart.bulkGet).toHaveBeenCalledWith([claimedRunner.id]);
     expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
+  });
+
+  it('keeps the execution tasks when the retained wake read fails', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockRejectedValue(new Error('Incomplete Elasticsearch read'));
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('unreadable'),
+          params: { workflowRunId: 'unreadable', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow('Incomplete Elasticsearch read');
+    expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
+  });
+
+  it('removes the execution tasks when the retained wake confirms the execution is gone', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue(null);
+    const idleTask = {
+      ...taskManagerMock.createTask(),
+      id: getWorkflowGlobalTimeoutResumeTaskId('gone'),
+      status: TaskStatus.Idle,
+      attempts: 0,
+    };
+    taskManagerStart.fetch.mockResolvedValue({ docs: [idleTask], versionMap: new Map() });
+    taskManagerStart.bulkGet.mockResolvedValue([{ tag: 'ok', value: idleTask }]);
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('gone'),
+          params: { workflowRunId: 'gone', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toBeUndefined();
+    expect(taskManagerStart.bulkRemove).toHaveBeenCalledWith([idleTask.id]);
   });
 
   it('retains interactive priority through a busy handoff and resets it after consumption', async () => {
@@ -954,7 +996,7 @@ describe('workflow:resume task runner event fields', () => {
     beforeEach(() => {
       setupPlugin();
       mockGetWorkflowExecutionById.mockResolvedValue(execution);
-      mockFinalizeWorkflowIdentityFailure.mockResolvedValue(failedExecution);
+      mockFinalizeWorkflowStartFailure.mockResolvedValue(failedExecution);
     });
 
     it('fails the execution when the binding is gone', async () => {
@@ -964,14 +1006,14 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalledWith(
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
         expect.objectContaining({
           workflowRunId,
           spaceId: 'default',
           error: { type: 'ServiceAccountExecutionError', message: 'binding removed' },
         })
       );
-      expect(mockCompleteIdentityFailureCleanup).toHaveBeenCalledWith(
+      expect(mockCompleteStartFailureCleanup).toHaveBeenCalledWith(
         failedExecution,
         expect.objectContaining({ workflowRunId, spaceId: 'default' })
       );
@@ -1003,7 +1045,7 @@ describe('workflow:resume task runner event fields', () => {
       expect(delayMs).toBeGreaterThanOrEqual(before);
       expect(delayMs).toBeLessThanOrEqual(after);
 
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
       expect(mockResumeWorkflow).not.toHaveBeenCalled();
       expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
         expect.objectContaining({ outcome: expect.anything() })
@@ -1023,7 +1065,7 @@ describe('workflow:resume task runner event fields', () => {
           state: { workflowMintRetries: 1, workflowMintDeferredAttempts: 0 },
         })
       );
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
     });
 
     it('still recovers an interrupted run after a deferred retry resets the attempts', async () => {
@@ -1074,7 +1116,7 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalled();
     });
   });
 
@@ -1149,7 +1191,7 @@ describe('workflow:resume task runner event fields', () => {
     );
 
     await expect(runner.run()).rejects.toThrow('run failed');
-    expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+    expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
   });
 
   it('fails a runAs task whose execution is not bound to a service account', async () => {
@@ -1181,6 +1223,48 @@ describe('workflow:resume task runner event fields', () => {
       expect.objectContaining({ workflowRunId })
     );
   });
+
+  it.each(['owner', 'initiator'] as const)(
+    'fails a runAs task for an unsupported stored %s user identity before minting',
+    async (mode) => {
+      setupPlugin();
+      const workflowRunId = `exec-user-mode-${mode}`;
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: workflowRunId,
+        workflowId: 'wf-user-mode',
+        spaceId: 'default',
+        status: 'waiting',
+        workflowDefinition: { settings: { run_as: mode } },
+        effectiveIdentity: { type: 'user', mode, username: 'alice', realm: 'native' },
+      });
+      const withScopedRequest = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            ...taskManagerMock.createTask(),
+            params: { workflowRunId, spaceId: 'default' },
+          },
+          fakeRequest: undefined,
+          runAs: { withScopedRequest },
+        })
+      );
+
+      await runner.run();
+
+      expect(withScopedRequest).not.toHaveBeenCalled();
+      expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workflowRunId,
+          spaceId: 'default',
+          error: {
+            type: 'UnsupportedRunAsModeError',
+            message: expect.stringContaining(`run_as mode "${mode}"`),
+          },
+        })
+      );
+    }
+  );
 
   it('fails the execution when claimed without a Task Manager identity', async () => {
     setupPlugin();

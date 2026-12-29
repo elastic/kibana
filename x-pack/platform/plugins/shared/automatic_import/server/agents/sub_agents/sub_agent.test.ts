@@ -122,6 +122,23 @@ describe('buildSubAgentContext', () => {
     expect(context).not.toContain('<log_samples');
   });
 
+  it.each(SUB_AGENT_NAMES)(
+    'adds the detected format hint after the user context for %s',
+    (agentName) => {
+      const formatHint = '<detected_format>\nLEEF detected\n</detected_format>';
+      const context = buildSubAgentContext(
+        agentName,
+        'Do the task',
+        baseState,
+        samples,
+        userContext,
+        formatHint
+      );
+
+      expect(context).toContain(`</user_provided_context>\n\n${formatHint}`);
+    }
+  );
+
   it('returns the analyzer task unchanged when there are no samples and no user context', () => {
     expect(buildSubAgentContext('log_and_ecs_analyzer', 'Analyze', baseState, [])).toBe('Analyze');
   });

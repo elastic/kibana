@@ -20,7 +20,7 @@
       "workflowsExtensions",
       "workflowsManagement"
     ],
-    "optionalPlugins": ["cloud", "cps", "share"],
+    "optionalPlugins": ["agentBuilder", "cloud", "cps", "share"],
     "requiredBundles": []
   }
 }

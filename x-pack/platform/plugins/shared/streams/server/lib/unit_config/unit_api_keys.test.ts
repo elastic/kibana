@@ -8,65 +8,188 @@
 import { loggerMock } from '@kbn/logging-mocks';
 import type { UnitApiKey } from './unit_api_keys';
 import {
+  getEncodedApiKeyId,
+  getSecretApiKeyIds,
   invalidateUnitApiKeys,
-  isApiKeyOfRemovedComponent,
+  isApiKeyNoLongerInUse,
   PENDING_API_KEY_GRACE_PERIOD_MS,
+  REPLACED_API_KEY_RETIREMENT_PERIOD_MS,
 } from './unit_api_keys';
 
-const apiKey = (componentType: UnitApiKey['component_type'], componentId: string): UnitApiKey => ({
-  key_id: `${componentType}-${componentId}`,
+const apiKey = (
+  componentType: UnitApiKey['component_type'],
+  componentId: string,
+  keyId = `${componentType}-${componentId}`
+): UnitApiKey => ({
+  key_id: keyId,
   component_type: componentType,
   component_id: componentId,
   created_at: '2026-11-03T00:00:00.000Z',
 });
 
-describe('isApiKeyOfRemovedComponent', () => {
+describe('getEncodedApiKeyId', () => {
+  it('returns the id of an encoded key', () => {
+    expect(
+      getEncodedApiKeyId(
+        Buffer.from('VuaCfGcBCdbkQm-e5aOx:ui2lp2axTNmsyakw9tvNnw').toString('base64')
+      )
+    ).toBe('VuaCfGcBCdbkQm-e5aOx');
+  });
+
+  it.each([
+    ['no separator', Buffer.from('no-separator').toString('base64')],
+    ['an empty id', Buffer.from(':secret').toString('base64')],
+    ['an empty string', ''],
+  ])('returns no id for %s', (_, encoded) => {
+    expect(getEncodedApiKeyId(encoded)).toBeUndefined();
+  });
+});
+
+describe('getSecretApiKeyIds', () => {
+  it('returns the ids of the encoded keys and skips other secrets', () => {
+    expect(
+      getSecretApiKeyIds({
+        local: Buffer.from('key-1:secret').toString('base64'),
+        password: 'hunter2',
+      })
+    ).toEqual(new Set(['key-1']));
+  });
+});
+
+describe('isApiKeyNoLongerInUse', () => {
   const keyCreatedAt = Date.parse('2026-11-03T00:00:00.000Z');
-  const isRemoved = isApiKeyOfRemovedComponent(
-    {
-      sources: [{ id: 'kept' }],
-      destinations: [
-        { id: 'kept-dest', type: 'elasticsearch' },
-        { id: 'now-remote', type: 'remote_elasticsearch' },
-        { id: 'now-s3', type: 's3' },
-      ],
-    },
-    { now: keyCreatedAt + PENDING_API_KEY_GRACE_PERIOD_MS }
-  );
+  const young = keyCreatedAt + PENDING_API_KEY_GRACE_PERIOD_MS - 1;
+  const old = keyCreatedAt + PENDING_API_KEY_GRACE_PERIOD_MS;
+  const select = ({
+    keyIdsInUse = [],
+    previousKeyIds = [],
+    registry = [],
+    now = young,
+  }: {
+    keyIdsInUse?: string[];
+    previousKeyIds?: string[];
+    registry?: UnitApiKey[];
+    now?: number;
+  }) => {
+    const isUnused = isApiKeyNoLongerInUse(
+      { sources: [{ id: 'kept' }] },
+      {
+        previousUnit: { sources: [{ id: 'kept' }, { id: 'gone' }] },
+        keyIdsInUse: new Set(keyIdsInUse),
+        previousKeyIds: new Set(previousKeyIds),
+        now,
+      }
+    );
+    return (key: UnitApiKey) => isUnused(key, [...registry, key]);
+  };
 
-  it('selects keys whose component is no longer on the unit', () => {
-    expect(isRemoved(apiKey('source', 'gone'))).toBe(true);
-    expect(isRemoved(apiKey('destination', 'gone'))).toBe(true);
+  describe('a key a secret of the saved unit holds', () => {
+    it('is kept when it is registered for a removed component', () => {
+      const isUnused = select({ keyIdsInUse: ['in-use'], previousKeyIds: ['in-use'], now: old });
+      expect(isUnused(apiKey('destination', 'removed', 'in-use'))).toBe(false);
+      expect(isUnused(apiKey('source', 'gone', 'in-use'))).toBe(false);
+      expect(isUnused(apiKey('destination', 'other-dest', 'in-use'))).toBe(false);
+    });
   });
 
-  it('keeps keys of components that are still on the unit', () => {
-    expect(isRemoved(apiKey('source', 'kept'))).toBe(false);
-    expect(isRemoved(apiKey('destination', 'kept-dest'))).toBe(false);
-  });
-
-  it('matches on the component type as well as the id', () => {
-    expect(isRemoved(apiKey('destination', 'kept'))).toBe(true);
-  });
-
-  it('selects the key of a destination that kept its id but is no longer local Elasticsearch', () => {
-    expect(isRemoved(apiKey('destination', 'now-remote'))).toBe(true);
-    expect(isRemoved(apiKey('destination', 'now-s3'))).toBe(true);
-  });
-
-  describe('within the grace period', () => {
-    const now = keyCreatedAt + PENDING_API_KEY_GRACE_PERIOD_MS - 1;
-
-    it('keeps a key whose component was never saved, as a concurrent save may be adding it', () => {
-      const isRemovedNow = isApiKeyOfRemovedComponent({ destinations: [] }, { now });
-      expect(isRemovedNow(apiKey('destination', 'pending'))).toBe(false);
+  describe('a destination key no secret of the saved unit holds', () => {
+    it('is selected at once when the previous secrets held it', () => {
+      expect(
+        select({ previousKeyIds: ['replaced'] })(apiKey('destination', 'dest', 'replaced'))
+      ).toBe(true);
     });
 
-    it('selects a key whose component was on the previous unit', () => {
-      const isRemovedNow = isApiKeyOfRemovedComponent(
-        { destinations: [] },
-        { previousUnit: { destinations: [{ id: 'gone', type: 'elasticsearch' }] }, now }
-      );
-      expect(isRemovedNow(apiKey('destination', 'gone'))).toBe(true);
+    describe('that the previous secrets did not hold', () => {
+      const hourOld = keyCreatedAt + REPLACED_API_KEY_RETIREMENT_PERIOD_MS;
+
+      it('is kept for the retirement period, past the source grace period', () => {
+        expect(select({})(apiKey('destination', 'dest', 'pending'))).toBe(false);
+        expect(select({ now: old })(apiKey('destination', 'dest', 'pending'))).toBe(false);
+        expect(select({ now: hourOld - 1 })(apiKey('destination', 'dest', 'pending'))).toBe(false);
+      });
+
+      it('is selected once it is older than the retirement period', () => {
+        expect(select({ now: hourOld })(apiKey('destination', 'dest', 'pending'))).toBe(true);
+      });
+
+      describe('next to a key the previous secrets held for the same destination', () => {
+        const heldAt = (createdAt: string, componentId = 'dest'): UnitApiKey => ({
+          ...apiKey('destination', componentId, 'held'),
+          created_at: createdAt,
+        });
+        const selectNextTo = (held: UnitApiKey) =>
+          select({ previousKeyIds: ['held'], registry: [held] })(
+            apiKey('destination', 'dest', 'pending')
+          );
+
+        it('is selected while young when it is older than the held key', () => {
+          expect(selectNextTo(heldAt('2026-11-03T00:00:01.000Z'))).toBe(true);
+        });
+
+        it('is selected while young when it is as old as the held key', () => {
+          expect(selectNextTo(heldAt('2026-11-03T00:00:00.000Z'))).toBe(true);
+        });
+
+        it('is kept when it is newer than the held key', () => {
+          expect(selectNextTo(heldAt('2026-11-02T23:59:59.000Z'))).toBe(false);
+        });
+
+        it('is kept when the held key has an unparseable created_at', () => {
+          expect(selectNextTo(heldAt('not a date'))).toBe(false);
+        });
+
+        it('is not selected because of a key of another destination', () => {
+          expect(selectNextTo(heldAt('2026-11-03T00:00:01.000Z', 'other-dest'))).toBe(false);
+        });
+      });
+    });
+
+    describe('with a replacement in use for the same destination', () => {
+      const replacementAt = (createdAt: number, componentId = 'dest'): UnitApiKey => ({
+        ...apiKey('destination', componentId, 'replacement'),
+        created_at: new Date(createdAt).toISOString(),
+      });
+      const replacedAt = (now: number, replacement: UnitApiKey) =>
+        select({
+          keyIdsInUse: ['replacement'],
+          previousKeyIds: ['replaced'],
+          registry: [replacement],
+          now,
+        })(apiKey('destination', 'dest', 'replaced'));
+      const later = keyCreatedAt + REPLACED_API_KEY_RETIREMENT_PERIOD_MS;
+
+      it('is kept while the replacement is younger than the retirement period, also when the previous secrets held it', () => {
+        expect(replacedAt(later - 1, replacementAt(keyCreatedAt))).toBe(false);
+      });
+
+      it('is selected once the replacement is older than the retirement period', () => {
+        expect(replacedAt(later, replacementAt(keyCreatedAt))).toBe(true);
+      });
+
+      it('is selected when the replacement has an unparseable created_at', () => {
+        expect(
+          replacedAt(young, { ...replacementAt(keyCreatedAt), created_at: 'not a date' })
+        ).toBe(true);
+      });
+
+      it('is not protected by a key in use of another destination', () => {
+        expect(replacedAt(young, replacementAt(keyCreatedAt, 'other-dest'))).toBe(true);
+      });
+    });
+  });
+
+  describe('a source key', () => {
+    it('is kept while its source is on the unit', () => {
+      expect(select({ now: old })(apiKey('source', 'kept'))).toBe(false);
+    });
+
+    it('is selected at once when its source was on the previous unit', () => {
+      expect(select({})(apiKey('source', 'gone'))).toBe(true);
+    });
+
+    it('waits out the grace period when its source was never saved', () => {
+      expect(select({})(apiKey('source', 'pending'))).toBe(false);
+      expect(select({ now: old })(apiKey('source', 'pending'))).toBe(true);
     });
   });
 });

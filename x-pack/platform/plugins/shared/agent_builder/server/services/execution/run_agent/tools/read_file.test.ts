@@ -27,7 +27,7 @@ const makeService = async () => {
 };
 
 interface StandardReturn {
-  results: Array<{ type: string; data: { content?: string; path?: string; truncated?: boolean } }>;
+  results: Array<{ type: string; data: { content?: string } }>;
 }
 
 describe('read_file', () => {
@@ -39,9 +39,11 @@ describe('read_file', () => {
       { path: '/workspace/note.txt' },
       {} as never
     )) as StandardReturn;
-    expect(out.results[0].data.content).toBe('hi there');
-    expect(out.results[0].data.path).toBe('/workspace/note.txt');
-    expect(out.results[0].data.truncated).toBeUndefined();
+    expect(out.results[0]).toEqual({
+      type: 'text',
+      tool_result_id: expect.any(String),
+      data: { content: 'hi there' },
+    });
   });
 
   it('returns an error result when the path is missing', async () => {
@@ -62,6 +64,7 @@ describe('read_file', () => {
       { path: '/workspace/huge.txt' },
       {} as never
     )) as StandardReturn;
-    expect(out.results[0].data.truncated).toBe(true);
+    expect(out.results[0].type).toBe('text');
+    expect(out.results[0].data.content).toBe(`${'x'.repeat(40_000)}\n\n[File content truncated]`);
   });
 });

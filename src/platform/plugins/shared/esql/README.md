@@ -31,7 +31,7 @@ All props are documented on `ESQLEditorProps` in [`@kbn/esql-editor`](../../../p
 
 `EsqlPluginSetup` lets plugins enrich autocomplete results. Enrichers from several plugins are chained in registration order.
 
-- `registerSourceEnricher(enricher)` enriches source suggestions (`ESQLSourceResult[]`).
+- `registerSourceEnricher(enricher)` enriches source suggestions (`ESQLSourceResult[]`). The editor does not pass it the sources of remote clusters, except with a project routing (cross-project search), where all sources come in one list.
 - `registerViewEnricher(enricher)` enriches view suggestions (`EsqlView[]`).
 
 A source result can be augmented with:
@@ -53,7 +53,7 @@ Add `esql` to `optionalPlugins` in your `kibana.jsonc` and declare `esql?: EsqlP
 
 ## Start contract
 
-`EsqlPluginStart` exposes `variablesService`, `isServerless`, `isInferenceAvailable`, `enrichSources`, `enrichViews` and `getTelemetryService`.
+`EsqlPluginStart` extends `EsqlPluginStartBase` from `@kbn/esql-editor`, the part of the contract the editor uses: `variablesService`, `isServerless`, `isInferenceAvailable`, `getLicense`, `enrichSources` and `enrichViews`. It adds `getTelemetryService`.
 
 ## Adding a new ES|QL command
 

@@ -58,8 +58,8 @@ export interface DataGridColumnResizeHandlers {
 }
 
 /**
- * Resolves the column widths for the grid's own inline size and applies them to the grid element,
- * and implements pointer resizing: a drag previews its width and commits it once, when the gesture
+ * Resolves the column widths for the grid's inline size, passed to the returned `setAvailableWidth`
+ * as the grid resizes, and applies them to the grid element, and implements pointer resizing: a drag previews its width and commits it once, when the gesture
  * ends.
  *
  * Resizes and drags apply the layout directly to the grid element rather than through React state,
@@ -104,24 +104,15 @@ export const useDataGridColumnLayout = <TRow extends object>({
     applyLayout();
   }, [applyLayout, overrides, sizingEntries]);
 
-  // The observer's callback runs after layout and before paint, so applying the layout there keeps
-  // the frame in which the grid resized from being painted with the previous widths.
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) {
-      return;
-    }
-    const applyAvailableWidth = (availableWidth: number) => {
+  // Called from the grid's size observer, whose callback runs after layout and before paint, so that
+  // the frame in which the grid resized is not painted with the previous widths.
+  const setAvailableWidth = useCallback(
+    (availableWidth: number) => {
       inputsRef.current.availableWidth = availableWidth;
       applyLayout();
-    };
-    applyAvailableWidth(grid.clientWidth);
-    const observer = new ResizeObserver(([entry]) =>
-      applyAvailableWidth(entry.contentBoxSize[0].inlineSize)
-    );
-    observer.observe(grid);
-    return () => observer.disconnect();
-  }, [applyLayout, gridRef]);
+    },
+    [applyLayout]
+  );
 
   const endGesture = useCallback(() => {
     gestureRef.current = null;
@@ -196,5 +187,5 @@ export const useDataGridColumnLayout = <TRow extends object>({
     [sizingEntries]
   );
 
-  return { getResizeHandlers, isColumnResizable };
+  return { getResizeHandlers, isColumnResizable, setAvailableWidth };
 };

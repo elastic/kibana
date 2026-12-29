@@ -12,11 +12,16 @@ import {
   createSLOWithTimeslicesBudgetingMethod,
 } from '../fixtures/slo';
 import { ALL_PROJECT_ROUTING, LOCAL_PROJECT_ROUTING } from '../../../common/project_routings';
-import { MetricCustomTransformGenerator } from './metric_custom';
+import { generateMetricCustomTransform } from './metric_custom';
 import { dataViewsService } from '@kbn/data-views-plugin/server/mocks';
 
 const SPACE_ID = 'custom-space';
-const generator = new MetricCustomTransformGenerator(SPACE_ID, dataViewsService, false);
+const ctx = {
+  spaceId: SPACE_ID,
+  dataViewsService,
+  isServerless: false,
+  isCpsAvailable: false,
+};
 
 describe('Metric Custom Transform Generator', () => {
   describe('validation', () => {
@@ -29,7 +34,7 @@ describe('Metric Custom Transform Generator', () => {
           },
         }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid equation/);
+      await expect(generateMetricCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid equation/);
     });
     it('throws when the good filter is invalid', async () => {
       const anSLO = createSLO({
@@ -40,7 +45,7 @@ describe('Metric Custom Transform Generator', () => {
           },
         }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL: foo:/);
+      await expect(generateMetricCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL: foo:/);
     });
     it('throws when the total equation is invalid', async () => {
       const anSLO = createSLO({
@@ -51,7 +56,7 @@ describe('Metric Custom Transform Generator', () => {
           },
         }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid equation/);
+      await expect(generateMetricCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid equation/);
     });
     it('throws when the total filter is invalid', async () => {
       const anSLO = createSLO({
@@ -62,19 +67,21 @@ describe('Metric Custom Transform Generator', () => {
           },
         }),
       });
-      await expect(() => generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL: foo:/);
+      await expect(() => generateMetricCustomTransform(anSLO, ctx)).rejects.toThrow(
+        /Invalid KQL: foo:/
+      );
     });
     it('throws when the query_filter is invalid', async () => {
       const anSLO = createSLO({
         indicator: createMetricCustomIndicator({ filter: '{ kql.query: invalid' }),
       });
-      await expect(() => generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL/);
+      await expect(() => generateMetricCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL/);
     });
   });
 
   it('returns the expected transform params with every specified indicator params', async () => {
     const anSLO = createSLO({ id: 'irrelevant', indicator: createMetricCustomIndicator() });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -84,7 +91,7 @@ describe('Metric Custom Transform Generator', () => {
       id: 'irrelevant',
       indicator: createMetricCustomIndicator(),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -93,7 +100,7 @@ describe('Metric Custom Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createMetricCustomIndicator({ filter: 'labels.groupId: group-4' }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -102,7 +109,7 @@ describe('Metric Custom Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createMetricCustomIndicator({ index: 'my-own-index*' }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.source.index).toBe('my-own-index*');
   });
@@ -113,7 +120,7 @@ describe('Metric Custom Transform Generator', () => {
         timestampField: 'my-date-field',
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.sync?.time?.field).toBe('my-date-field');
     // @ts-ignore
@@ -129,7 +136,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -143,7 +150,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -159,7 +166,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -173,7 +180,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -187,7 +194,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.denominator']).toMatchSnapshot();
   });
@@ -201,7 +208,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.denominator']).toMatchSnapshot();
   });
@@ -215,7 +222,7 @@ describe('Metric Custom Transform Generator', () => {
         },
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateMetricCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.denominator']).toMatchSnapshot();
   });
@@ -231,7 +238,7 @@ describe('Metric Custom Transform Generator', () => {
       },
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateMetricCustomTransform(slo, ctx);
 
     // @ts-ignore
     const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -245,8 +252,26 @@ describe('Metric Custom Transform Generator', () => {
     });
   });
 
+  it('fetches the indicator data view once', async () => {
+    dataViewsService.get.mockClear();
+    dataViewsService.get.mockRejectedValueOnce(new Error('Not found'));
+    const anSLO = createSLO({
+      indicator: createMetricCustomIndicator({ dataViewId: 'my-data-view' }),
+    });
+
+    await generateMetricCustomTransform(anSLO, ctx);
+
+    expect(dataViewsService.get).toHaveBeenCalledTimes(1);
+    expect(dataViewsService.get).toHaveBeenCalledWith('my-data-view');
+  });
+
   describe('project_routing', () => {
-    const cpsGenerator = new MetricCustomTransformGenerator(SPACE_ID, dataViewsService, true, true);
+    const cpsCtx = {
+      spaceId: SPACE_ID,
+      dataViewsService,
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -265,30 +290,33 @@ describe('Metric Custom Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateMetricCustomTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateMetricCustomTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateMetricCustomTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateMetricCustomTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

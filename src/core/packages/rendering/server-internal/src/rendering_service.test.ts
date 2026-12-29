@@ -821,8 +821,6 @@ describe('RenderingService', () => {
       });
 
       it('constructs a CDN url for a non-English user locale', async () => {
-        // setup() itself calls getHrefBase() once, so we do setup first and then
-        // add our per-render mock afterward so render() sees the CDN base.
         await service.preboot(mockRenderingPrebootDeps);
         const { render } = await service.setup(mockRenderingSetupDeps);
 
@@ -867,6 +865,37 @@ describe('RenderingService', () => {
         const data = JSON.parse(dom('kbn-injected-metadata').attr('data') ?? '""');
 
         expect(data.i18n.translationsUrl).toEqual(
+          '/mock-server-basepath/translations/MOCK_FR_HASH/fr.json'
+        );
+      });
+
+      it('evaluates whether the CDN is used on every render', async () => {
+        await service.preboot(mockRenderingPrebootDeps);
+        const { render } = await service.setup(mockRenderingSetupDeps);
+
+        const { staticAssets } = mockRenderingSetupDeps.http;
+        const renderInjectedMetadata = async () => {
+          mockRenderingSetupDeps.i18n.getTranslationHashes.mockReturnValueOnce({
+            en: 'MOCK_HASH',
+            fr: 'MOCK_FR_HASH',
+          });
+          mockRenderingSetupDeps.userSettings.getUserSettings.mockResolvedValueOnce({
+            locale: 'fr',
+          } as UserSettings);
+          const { body: content } = await render(createKibanaRequest(), uiSettings);
+          return JSON.parse(load(content)('kbn-injected-metadata').attr('data') ?? '""');
+        };
+
+        (staticAssets.getHrefBase as jest.Mock).mockReturnValueOnce('http://cdn.example.com');
+        (staticAssets.isUsingCdn as jest.Mock).mockReturnValueOnce(true);
+        const cdnData = await renderInjectedMetadata();
+        expect(cdnData.assetsHrefBase).toEqual('http://cdn.example.com');
+        expect(cdnData.i18n.translationsUrl).toEqual('http://cdn.example.com/translations/fr.json');
+
+        (staticAssets.isUsingCdn as jest.Mock).mockReturnValueOnce(false);
+        const serverData = await renderInjectedMetadata();
+        expect(serverData.assetsHrefBase).toEqual('/mock-server-basepath');
+        expect(serverData.i18n.translationsUrl).toEqual(
           '/mock-server-basepath/translations/MOCK_FR_HASH/fr.json'
         );
       });

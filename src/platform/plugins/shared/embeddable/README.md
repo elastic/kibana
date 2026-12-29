@@ -84,6 +84,7 @@ The table below lists optional publishing package interfaces. Embeddables may im
 | PublishesBlockingError | Interface for publishing unrecoverable errors | Embeddable panel to display error state |
 | PublishesDataLoading | Interface for publishing when embeddable is loading | Auto refresh |  
 | PublishesDataSources | Interface for accessing the data sources (data views or ES\|QL datasets) an embeddable uses | Unified search bar type ahead, ACTION_CUSTOMIZE_PANEL, ACTION_EXPLORE_DATA |
+| PublishesDiscoverParams | Interface for publishing the params Discover opens a panel with (`@kbn/discover-utils`) | ACTION_OPEN_IN_DISCOVER |
 | PublishesDescription | Interface for accessing embeddable description | Panel title bar tooltip content, ACTION_CUSTOMIZE_PANEL |
 | PublishesWritableDescription | Interface for setting embeddable description | ACTION_CUSTOMIZE_PANEL |
 | PublishesRendered | Interface for publishing rendered complete | |
@@ -103,7 +104,7 @@ These interfaces may be used by actions to imperatively interact with specific e
 | Interface | Description | Used by |
 | --------- | ----------- | --------- |
 | HasVisualizeConfig | Interface for accessing Visualize embeddable state | ACTION_EDIT_IN_LENS, CONVERT_LEGACY_MARKDOWN_ACTION_ID, ACTION_DEPRECATION_BADGE |
-| LensApiCallbacks | Inteface implements Lens API | ADD_TO_EXISTING_CASE_ACTION_ID, ACTION_OPEN_IN_DISCOVER |
+| LensApiCallbacks | Inteface implements Lens API | ADD_TO_EXISTING_CASE_ACTION_ID |
 | PublishesSavedSearch | Interface for accessing Discover session embeddable state | generateCsvReport | 
 
 ### Embeddable panel
@@ -133,7 +134,7 @@ The table below lists the UiActions registered to embeddable panel triggers.
 | ACTION_EXPLORE_DATA | Explore underlying data | ON_OPEN_PANEL_MENU | PublishesDataSources |
 | ACTION_EXPORT_CSV | Exports raw data table to CSV | ON_OPEN_PANEL_MENU | HasInspectorAdapters |
 | openInspector | Opens inspector flyout | ON_OPEN_PANEL_MENU | HasInspectorAdapters |
-| ACTION_OPEN_IN_DISCOVER | Opens Discover application with  Lens embeddable data request context | ON_OPEN_PANEL_MENU | LensApiCallbacks |
+| ACTION_OPEN_IN_DISCOVER | Opens the panel's data in a new Discover tab | ON_OPEN_PANEL_MENU | PublishesDiscoverParams |
 | deletePanel | Removes embeddable from page | ON_OPEN_PANEL_MENU | |
 | ACTION_SHOW_CONFIG_PANEL | Opens read-only view of embeddable configuration | ON_OPEN_PANEL_MENU | HasReadOnlyCapabilities |
 | unlinkFromLibrary | Converts by-reference panel to by-value panel | ON_OPEN_PANEL_MENU | HasLibraryTransforms |
@@ -146,7 +147,6 @@ The table below lists the UiActions registered to embeddable panel triggers.
 | FILTER_BY_MAP_EXTENT | Filters page by map bounds | ON_OPEN_PANEL_MENU | |
 | generateCsvReport | Starts CSV reporting job for Discover session | ON_OPEN_PANEL_MENU | PublishesSavedSearch, PublishesTitle |
 | open-change-point-in-ml-app | Open change point chart embeddable in AIOps Labs | ON_OPEN_PANEL_MENU | |
-| ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER | Opens a change point charts panel in Discover with its current context | ON_OPEN_PANEL_MENU | |
 | open-in-anomaly-explorer | Open in Anomaly Explorer | ON_OPEN_PANEL_MENU | |
 | open-in-single-metric-viewer | Open in Single Metric Viewer | ON_OPEN_PANEL_MENU | |
 | CUSTOM_TIME_RANGE_BADGE | Displays custom time range badge | PANEL_BADGE_TRIGGER | PublishesTimeRange |

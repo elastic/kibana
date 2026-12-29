@@ -73,9 +73,7 @@ export class WorkflowsExtensionsExamplePlugin implements Plugin<
     const router = core.http.createRouter<WorkflowsExtensionsRequestHandlerContext>();
     registerEmitEventRoute(router);
     registerEmitLoopRoute(router);
-    registerManagedServiceAccountRoutes(router, (request) =>
-      plugins.spaces.spacesService.getSpaceId(request)
-    );
+    registerManagedServiceAccountRoutes(router, (request) => request.spaceId);
 
     return {};
   }

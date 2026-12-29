@@ -7,7 +7,7 @@ applies_to:
 
 # GreyNoise connector [greynoise-action-type]
 
-The GreyNoise connector communicates with the GreyNoise API to detect and classify Internet scanning noise.
+The GreyNoise connector communicates with the [GreyNoise v3 API](https://docs.greynoise.io/reference/v3ip) to detect and classify Internet scanning noise.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -33,7 +33,7 @@ Get IP Context
     - **IP** (required): The IPv4 address to look up.  
 
 Quick Lookup
-:   Quickly check if an IP is classified as noise.  
+:   Quickly check if an IP is classified as noise, and whether it belongs to a known benign service.  
     - **IP** (required): The IPv4 address to check.  
 
 Get Metadata

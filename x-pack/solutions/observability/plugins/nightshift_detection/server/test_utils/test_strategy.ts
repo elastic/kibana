@@ -5,14 +5,13 @@
  * 2.0.
  */
 
+import { MINUTE_MS } from '../../common/time';
 import type {
   DetectionSignalReading,
   GenerateResult,
   GeneratorContext,
 } from '../lib/strategies/types';
 import type { DetectionStrategy } from '../lib/strategies/detection_strategy';
-
-const ONE_MINUTE_MS = 60_000;
 
 function createReading({
   status,
@@ -26,7 +25,7 @@ function createReading({
     fingerprint: `test-series-${status}`,
     entity: { type: 'service', name: 'test-service' },
     bucket_start: bucketStart,
-    bucket_end: bucketStart + ONE_MINUTE_MS,
+    bucket_end: bucketStart + MINUTE_MS,
     value: status === 'breached' ? 1 : 0,
     unit: 'count',
     title: `Test series ${status}`,

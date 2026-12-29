@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
 
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 
+import { renderHookWithQueryClient } from './render_hook_with_query_client.mock';
 import { useFooterLinks } from './use_footer_links';
 
 jest.mock('@kbn/cloud/connection_details', () => ({
@@ -53,7 +54,7 @@ describe('useFooterLinks', () => {
       navLinks: { home: true, observabilityOnboarding: true },
     });
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud, activeSpaceSolution: 'oblt' })
     );
 
@@ -68,7 +69,7 @@ describe('useFooterLinks', () => {
       serverless: { projectType: 'vectordb' } as CloudStart['serverless'],
     });
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud: cloudMock, isServerless: true })
     );
 
@@ -88,7 +89,7 @@ describe('useFooterLinks', () => {
   it('returns "Connection details" link when cloud is enabled', () => {
     const application = createApplication();
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud, isServerless: false, activeSpaceSolution: 'es' })
     );
 
@@ -106,7 +107,7 @@ describe('useFooterLinks', () => {
     const application = createApplication();
     const cloudMock = createCloud({ isCloudEnabled: false });
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud: cloudMock, activeSpaceSolution: 'es' })
     );
 
@@ -122,7 +123,7 @@ describe('useFooterLinks', () => {
         .mockResolvedValue({ usersAndRolesUrl: 'https://cloud.elastic.co/users' }),
     });
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud: cloudMock, isServerless: true })
     );
 
@@ -143,7 +144,7 @@ describe('useFooterLinks', () => {
   it('returns "Invite users" via Kibana management for non-serverless', () => {
     const application = createApplication();
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud, activeSpaceSolution: 'security' })
     );
 
@@ -162,7 +163,7 @@ describe('useFooterLinks', () => {
   it('does not return "Invite users" when user lacks save permissions', () => {
     const application = createApplication({ users: { save: false }, navLinks: { home: true } });
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithQueryClient(() =>
       useFooterLinks({ application, cloud, activeSpaceSolution: 'security' })
     );
 

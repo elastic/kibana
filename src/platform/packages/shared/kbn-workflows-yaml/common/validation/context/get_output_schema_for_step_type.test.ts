@@ -451,6 +451,29 @@ describe('getOutputSchemaForStepType', () => {
       expect(invalid.success).toBe(false);
     });
 
+    it('types the fields of an `if`/`then`/`else` branch in the waitForInput response', () => {
+      const mockNode = {
+        id: 'test-id',
+        stepId: 'test-step-id',
+        stepType: 'waitForInput',
+        type: 'waitForInput' as const,
+        configuration: {
+          with: {
+            schema: {
+              type: 'object',
+              properties: { kind: { type: 'string' } },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: { properties: { steps: { type: 'string' } } },
+            },
+          },
+        },
+      };
+
+      const result = getOutputSchemaForStepType(registry, mockNode as any) as z.ZodObject;
+      const response = result.shape.response as z.ZodObject;
+      expect(Object.keys(response.shape)).toEqual(['kind', 'steps']);
+    });
+
     it('should return permissive record schema for waitForInput without a schema', () => {
       const mockNode = {
         id: 'test-id',

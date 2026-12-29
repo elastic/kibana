@@ -12,8 +12,10 @@ import { createSAMLResponse as createMockedSAMLResponse } from '@kbn/mock-idp-ut
 import zlib from 'zlib';
 import { setTimeout as delay } from 'timers/promises';
 
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import type { CloudSessionCache, CloudSessionKey } from './cloud_session_cache';
-import { resetCloudHostCooldowns } from './cloud_host_cooldown';
 import {
   createCloudSAMLSession,
   createCloudSession,
@@ -52,9 +54,6 @@ const responseWithSetCookie = (data: unknown, setCookies: string[], status: numb
 
 describe('saml_auth', () => {
   const log = new ToolingLog();
-
-  // the cool-down asked for by Cloud is kept per process, a test must not see the one of another
-  beforeEach(() => resetCloudHostCooldowns());
 
   describe('createCloudSession', () => {
     let nowMs: number;
@@ -198,6 +197,74 @@ describe('saml_auth', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    describe('when Cloud is slow to answer', () => {
+      /** Answers 429 after 'responseMs' of the fake clock, the way a rate limiting console does. */
+      const mockSlowRateLimit = (responseMs: number) =>
+        fetchMock.mockImplementation(async () => {
+          nowMs += responseMs;
+          return new Response(null, { status: 429 });
+        });
+
+      test('stops once the time left is too short for another answer', async () => {
+        mockSlowRateLimit(21_000);
+
+        await expect(
+          createCloudSession({
+            hostname: 'cloud',
+            email: 'viewer@elastic.co',
+            password: 'changeme',
+            log,
+            retryBudgetMs: 120_000,
+          })
+          // the real rate limiting is reported, not an abort of an attempt that never had time
+        ).rejects.toThrow('returned 429');
+
+        // a fifth attempt would have had ~5 s of the budget left, far less than the 21 s Cloud
+        // takes to answer, so it is not made
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+        expect(nowMs).toBeLessThanOrEqual(120_000);
+      });
+
+      test('keeps the short floor for an endpoint that fails fast', async () => {
+        mockSlowRateLimit(100);
+
+        await expect(
+          createCloudSession({
+            hostname: 'cloud',
+            email: 'viewer@elastic.co',
+            password: 'changeme',
+            log,
+            retryBudgetMs: 120_000,
+          })
+        ).rejects.toThrow('returned 429');
+
+        // cheap attempts are not held to the slow endpoint's headroom, so the budget buys many
+        expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(8);
+      });
+
+      test('reports the rate limiting rather than the abort when the budget runs out', async () => {
+        const errorSpy = jest.spyOn(log, 'error').mockImplementation(() => true);
+        mockSlowRateLimit(21_000);
+
+        await expect(
+          createCloudSession({
+            hostname: 'cloud',
+            email: 'viewer@elastic.co',
+            password: 'changeme',
+            log,
+            retryBudgetMs: 120_000,
+          })
+        ).rejects.toThrow('returned 429');
+
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining('Cloud request retry budget exhausted after 4 attempt(s)')
+        );
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('returned 429'));
+        expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('AbortError'));
+        errorSpy.mockRestore();
+      });
+    });
+
     describe('when Cloud asks to wait', () => {
       const login = (hostname: string, retryBudgetMs: number) =>
         createCloudSession({
@@ -208,55 +275,25 @@ describe('saml_auth', () => {
           retryBudgetMs,
         });
 
-      test('fails at once when the wait is longer than the budget, and the next login sends no request', async () => {
+      test('fails at once when the wait is longer than the budget', async () => {
         fetchMock.mockImplementation(
           async () => new Response(null, { status: 429, headers: { 'retry-after': '300' } })
         );
 
         await expect(login('cloud', 60_000)).rejects.toThrow('Retry-After: 300');
         expect(fetchMock).toHaveBeenCalledTimes(1);
-
-        await expect(login('cloud', 60_000)).rejects.toThrow('Cloud asked to wait');
-        expect(fetchMock).toHaveBeenCalledTimes(1);
       });
 
-      test('waits for the remembered wait when the budget of the next login allows it', async () => {
-        fetchMock.mockResolvedValueOnce(
-          new Response(null, { status: 429, headers: { 'retry-after': '100' } })
-        );
-        await expect(login('cloud', 60_000)).rejects.toThrow('returned 429');
+      test('waits for the whole wait Cloud asks for when the budget allows it', async () => {
+        fetchMock
+          .mockResolvedValueOnce(
+            new Response(null, { status: 429, headers: { 'retry-after': '100' } })
+          )
+          .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
 
-        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
         await expect(login('cloud', 200_000)).resolves.toBe('recovered');
         expect((delay as jest.Mock).mock.calls.at(-1)?.[0]).toBeGreaterThanOrEqual(100_000);
         expect(fetchMock).toHaveBeenCalledTimes(2);
-      });
-
-      test('does not wait for more than five minutes, however long Cloud asks', async () => {
-        fetchMock.mockResolvedValueOnce(
-          new Response(null, { status: 429, headers: { 'retry-after': '3600' } })
-        );
-        await expect(login('cloud', 60_000)).rejects.toThrow('returned 429');
-
-        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
-        await expect(login('cloud', 400_000)).resolves.toBe('recovered');
-        const waitMs = (delay as jest.Mock).mock.calls.at(-1)?.[0];
-        expect(waitMs).toBeGreaterThanOrEqual(300_000);
-        expect(waitMs).toBeLessThan(310_000);
-      });
-
-      test('does not affect another host, or a request after the wait is over', async () => {
-        fetchMock.mockResolvedValueOnce(
-          new Response(null, { status: 429, headers: { 'retry-after': '300' } })
-        );
-        await expect(login('cloud', 60_000)).rejects.toThrow('returned 429');
-
-        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'other_host' }));
-        await expect(login('other-cloud', 60_000)).resolves.toBe('other_host');
-
-        nowMs += 301_000;
-        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'after_wait' }));
-        await expect(login('cloud', 60_000)).resolves.toBe('after_wait');
       });
 
       test('keeps trying while time is left when Cloud asks for a short wait', async () => {
@@ -269,16 +306,15 @@ describe('saml_auth', () => {
         expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(6);
       });
 
-      test('is not set by a response without Retry-After', async () => {
+      test('falls back to the backoff for a response without Retry-After', async () => {
         fetchMock
           .mockResolvedValueOnce(new Response(null, { status: 503 }))
           .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
-        await expect(login('cloud', 60_000)).resolves.toBe('recovered');
 
-        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'next' }));
-        await expect(login('cloud', 60_000)).resolves.toBe('next');
-        // only the backoff between the two attempts of the first login waited
+        await expect(login('cloud', 60_000)).resolves.toBe('recovered');
+        // only the backoff between the two attempts waited, and it is the backoff, not a long wait
         expect((delay as jest.Mock).mock.calls).toHaveLength(1);
+        expect((delay as jest.Mock).mock.calls[0][0]).toBeLessThanOrEqual(5_000);
       });
     });
 
@@ -652,6 +688,7 @@ https://kbn.test.co in the same window.`);
 
     let cachedTokens: Map<string, string>;
     let sessionCache: CloudSessionCache;
+    let cacheDir: string;
 
     const mockLoginResponse = (token: string) => {
       fetchMock.mockResolvedValueOnce(jsonResponse({ token }, 200));
@@ -698,11 +735,15 @@ https://kbn.test.co in the same window.`);
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/v1/saas/auth/_login'))
         .length;
 
-    beforeEach(() => {
+    beforeEach(async () => {
       jest.clearAllMocks();
       cachedTokens = new Map<string, string>();
+      // The login lock is a real file next to the cache entries, so the fake cache needs a real
+      // directory of its own.
+      cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kbn-cloud-session-cache-'));
       const toKey = ({ hostname, email }: CloudSessionKey) => `${hostname}|${email}`;
       sessionCache = {
+        dir: cacheDir,
         get: async (key) => cachedTokens.get(toKey(key)),
         set: async (key, token) => {
           cachedTokens.set(toKey(key), token);
@@ -711,6 +752,10 @@ https://kbn.test.co in the same window.`);
           cachedTokens.delete(toKey(key));
         },
       };
+    });
+
+    afterEach(async () => {
+      await fs.rm(cacheDir, { recursive: true, force: true });
     });
 
     test('logs in once and reuses the cached session for the next call', async () => {
@@ -898,6 +943,85 @@ https://kbn.test.co in the same window.`);
       expect(getLoginCallsCount()).toBe(0);
       expect(fetchMock.mock.calls[3][1]!.headers).toMatchObject({
         Cookie: 'ec_session=fresh_token',
+      });
+    });
+
+    describe('when workers ask for the same user at once', () => {
+      let handshakesInFlight: number;
+      let mostHandshakesAtOnce: number;
+
+      beforeEach(() => {
+        handshakesInFlight = 0;
+        mostHandshakesAtOnce = 0;
+      });
+
+      /** Answers by URL, so that calls can interleave the way concurrent workers do. */
+      const mockCloudAndKibana = ({
+        loginMs = 0,
+        handshakeMs = 0,
+      }: { loginMs?: number; handshakeMs?: number } = {}) =>
+        fetchMock.mockImplementation(async (input) => {
+          const url = String(input);
+          if (url.endsWith('/api/v1/saas/auth/_login')) {
+            if (loginMs > 0) await new Promise((resolve) => setTimeout(resolve, loginMs));
+            return jsonResponse({ token: 'mocked_token' }, 200);
+          }
+          if (url.endsWith('/internal/security/login')) {
+            handshakesInFlight++;
+            mostHandshakesAtOnce = Math.max(mostHandshakesAtOnce, handshakesInFlight);
+            if (handshakeMs > 0) await new Promise((resolve) => setTimeout(resolve, handshakeMs));
+            handshakesInFlight--;
+            return responseWithSetCookie({ location }, [`sid=intermediate_sid; Path=/`], 200);
+          }
+          if (url === location) {
+            return new Response(
+              `<!DOCTYPE html><html lang="en"><body><input type="hidden" name="SAMLResponse" value="PD94bWluc2U+"></body></html>`,
+              { status: 200 }
+            );
+          }
+          return responseWithSetCookie({}, [`sid=session_sid; Path=/`], 302);
+        });
+
+      test('logs in once and the others reuse the session it cached', async () => {
+        mockCloudAndKibana({ loginMs: 50 });
+
+        const sessions = await Promise.all(
+          Array.from({ length: 4 }, () => createCloudSAMLSession({ ...params, sessionCache }))
+        );
+
+        sessions.forEach((session) => expect(session.getCookieValue()).toBe('session_sid'));
+        expect(getLoginCallsCount()).toBe(1);
+      });
+
+      test('releases the lock before the handshake, so those still run in parallel', async () => {
+        mockCloudAndKibana({ handshakeMs: 50 });
+
+        await Promise.all(
+          Array.from({ length: 4 }, () => createCloudSAMLSession({ ...params, sessionCache }))
+        );
+
+        expect(getLoginCallsCount()).toBe(1);
+        expect(mostHandshakesAtOnce).toBeGreaterThan(1);
+      });
+
+      test('still logs in per user when the users differ', async () => {
+        mockCloudAndKibana();
+
+        await Promise.all([
+          createCloudSAMLSession({ ...params, sessionCache }),
+          createCloudSAMLSession({ ...params, email: 'admin@elastic.co', sessionCache }),
+        ]);
+
+        expect(getLoginCallsCount()).toBe(2);
+      });
+
+      test('logs in for every caller when the cache is disabled', async () => {
+        mockCloudAndKibana();
+
+        await Promise.all(Array.from({ length: 3 }, () => createCloudSAMLSession({ ...params })));
+
+        // without a cache there is nothing for a waiter to pick up, so nothing is serialized
+        expect(getLoginCallsCount()).toBe(3);
       });
     });
   });

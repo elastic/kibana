@@ -14,6 +14,7 @@ import { aiIndexIdSchema } from './ki';
 import {
   DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
   MAX_TRANSCRIPTS_BATCH_TOKENS,
+  dreamingMemoryReferenceSchema,
   dreamingMemorySchema,
 } from './dreaming_memory';
 
@@ -61,6 +62,11 @@ export const loadSessionTranscriptsOutputSchema = lazySchema(() =>
       .array(dreamingMemorySchema)
       .describe(
         'One transcript per turn of the batch, or per part of a long turn, in the order given, shaped as the memories applyDreamChanges takes'
+      ),
+    memory_refs: z
+      .array(dreamingMemoryReferenceSchema)
+      .describe(
+        'The id, update time and permissions of each transcript in memories, without its text: what applyDreamChanges takes as its memories, so the transcripts are not stored again as its input'
       ),
   })
 );

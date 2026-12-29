@@ -10,7 +10,7 @@
 import React from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { EuiButton, EuiEmptyPrompt, EuiIcon, EuiLink } from '@elastic/eui';
-import type { IconColor, IconType } from '@elastic/eui';
+import type { IconColor, IconType, UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -20,7 +20,8 @@ export type PanelMessageSeverity = 'error' | 'warning' | 'info';
 
 interface PanelMessageActionBase {
   readonly label: string;
-  readonly 'data-test-subj'?: string;
+  /** Overrides the accessible name of the action when the visible label is not specific enough. */
+  readonly 'aria-label'?: string;
 }
 
 /** An action that runs a handler, such as reloading the panel. */
@@ -39,6 +40,8 @@ interface PanelMessageLinkAction extends PanelMessageActionBase {
 }
 
 export type PanelMessageAction = PanelMessageHandlerAction | PanelMessageLinkAction;
+
+type PanelMessageLink = PanelMessageAction & { readonly dataTestSubj: string };
 
 export interface PanelMessageProps {
   readonly severity: PanelMessageSeverity;
@@ -86,7 +89,8 @@ const SEVERITY_ICONS: Readonly<
   },
 };
 
-const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsLinkLabel', {
+/** Label of the "View details" link, shared with mappers that render their own */
+export const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsLinkLabel', {
   defaultMessage: 'View details',
 });
 
@@ -94,12 +98,15 @@ const getActionLinkProps = ({ href, onClick }: PanelMessageAction) =>
   href && onClick ? getLinkClickProps({ href, onClick }) : { href, onClick };
 
 const styles = {
-  wrapper: css({
-    display: 'flex',
-    width: '100%',
-    height: '100%',
-    overflow: 'auto',
-  }),
+  // Adds to the prompt's 8px padding so the sides get 24px without making short panels taller.
+  wrapper: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'flex',
+      width: '100%',
+      height: '100%',
+      overflow: 'auto',
+      paddingInline: euiTheme.size.base,
+    }),
 };
 
 /** Shared message for dashboard panel states, such as errors, warnings and expected empty states. */
@@ -115,16 +122,21 @@ export const PanelMessage = ({
 }: PanelMessageProps): JSX.Element => {
   const { type: iconType, color: iconColor, label: iconLabel } = SEVERITY_ICONS[severity];
 
-  const links: readonly PanelMessageAction[] = onViewDetails
+  // Secondary links share one subject, so tests tell them apart by their text.
+  const secondaryLinks: readonly PanelMessageLink[] = secondaryActions.map((action) => ({
+    ...action,
+    dataTestSubj: `${dataTestSubj}-secondaryAction`,
+  }));
+  const links: readonly PanelMessageLink[] = onViewDetails
     ? [
-        ...secondaryActions,
+        ...secondaryLinks,
         {
           label: VIEW_DETAILS_LABEL,
           onClick: onViewDetails,
-          'data-test-subj': `${dataTestSubj}-viewDetails`,
+          dataTestSubj: `${dataTestSubj}-viewDetails`,
         },
       ]
-    : secondaryActions;
+    : secondaryLinks;
 
   // Each link is appended through a translated message, so translators control the spacing and
   // punctuation around it.
@@ -132,12 +144,16 @@ export const PanelMessage = ({
     (content, action) => (
       <FormattedMessage
         id="presentationPanelMessage.bodyWithLink"
-        defaultMessage="{body} {link}."
-        description="Appends a link as its own short sentence after the body of a panel message, for example 'The query has an error. View details.'"
+        defaultMessage="{body} {link}"
+        description="Appends a link after the body of a panel message, without a closing period, for example 'The query has an error. View details'"
         values={{
           body: content,
           link: (
-            <EuiLink {...getActionLinkProps(action)} data-test-subj={action['data-test-subj']}>
+            <EuiLink
+              {...getActionLinkProps(action)}
+              aria-label={action['aria-label']}
+              data-test-subj={action.dataTestSubj}
+            >
               {action.label}
             </EuiLink>
           ),
@@ -174,7 +190,8 @@ export const PanelMessage = ({
               color="text"
               size="s"
               {...getActionLinkProps(primaryAction)}
-              data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
+              aria-label={primaryAction['aria-label']}
+              data-test-subj={`${dataTestSubj}-primaryAction`}
             >
               {primaryAction.label}
             </EuiButton>

@@ -74,15 +74,18 @@ jest.mock('../../application_details/otel_overview/components/overview_toolbar',
   return {
     OverviewToolbar: ({
       actions,
+      children,
       onRefresh,
     }: {
       actions?: React.ReactNode;
+      children?: React.ReactNode;
       onRefresh: () => void;
     }) => {
       return (
         <div data-test-subj="toolbar">
           <button data-test-subj="toolbarRefresh" onClick={onRefresh} />
           {actions}
+          {children}
         </div>
       );
     },
