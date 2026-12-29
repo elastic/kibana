@@ -14,8 +14,17 @@ import type {
 } from '../../../../../common/api/detection_engine/model/alerts';
 import type { EsqlRuleParams } from '../../rule_schema';
 import { buildAlertGroupFromSequence } from '../eql/build_alert_group_from_sequence';
+import { buildReasonMessageForEqlAlert } from '../utils/reason_formatters';
 import type { BuildReasonMessage } from '../utils/reason_formatters';
-import type { SecuritySharedParams, SignalSource } from '../types';
+import type {
+  SearchAfterAndBulkCreateReturnType,
+  SecurityRuleServices,
+  SecuritySharedParams,
+  SignalSource,
+} from '../types';
+import { addToSearchAfterReturn, getMaxSignalsWarning } from '../utils/utils';
+import { bulkCreate } from '../factories';
+import type { ScheduleNotificationResponseActionsService } from '../../rule_response_actions/schedule_notification_response_actions';
 import type { FetchedDocument } from './fetch_source_documents';
 import { getSourceDocument } from './utils';
 
@@ -126,3 +135,82 @@ export const wrapEsqlSequences = ({
     }
     return acc;
   }, []);
+
+/**
+ * Creates the alerts of an `EQL` sequence query: for each sequence a shell alert and its
+ * building-block alerts, as the EQL rule type does.
+ *
+ * @returns the number of sequences alerted on, or `undefined` if the response is not the response
+ * of an `EQL` sequence query, in which case nothing is done
+ */
+export const createEqlSequenceAlerts = async ({
+  isEqlQuery,
+  columns,
+  rows,
+  sourceDocuments,
+  rowLimit,
+  sharedParams,
+  services,
+  result,
+  scheduleNotificationResponseActionsService,
+}: {
+  isEqlQuery: boolean;
+  columns: Array<{ name: string }>;
+  rows: Array<Record<string, SearchTypes>>;
+  sourceDocuments: Record<string, FetchedDocument[]>;
+  rowLimit: number;
+  sharedParams: SecuritySharedParams<EsqlRuleParams>;
+  services: SecurityRuleServices;
+  result: SearchAfterAndBulkCreateReturnType;
+  scheduleNotificationResponseActionsService: ScheduleNotificationResponseActionsService;
+}): Promise<number | undefined> => {
+  if (!isEqlQuery || !hasEqlSequenceColumn(columns)) {
+    return undefined;
+  }
+
+  const { completeRule, tuple, ruleExecutionLogger } = sharedParams;
+  const allSequences = buildSequencesFromEsqlRows({ rows, sourceDocuments });
+  // when the row limit is reached, the rows of the last sequence may be cut off
+  const isLastSequenceCut = rows.length >= rowLimit;
+  if (isLastSequenceCut) {
+    allSequences.pop();
+  }
+  // The EQL engine returns the most recent sequences, oldest first. The extra sequence requested
+  // to detect the limit is therefore the oldest one: keep the most recent ones, as the EQL rule
+  // type does.
+  const sequences = allSequences.slice(-tuple.maxSignals);
+
+  result.alertsCandidateCount = sequences.length;
+
+  if (completeRule.ruleParams.alertSuppression != null) {
+    result.warningMessages.push(
+      'Alert suppression is not applied to EQL sequence queries in the ES|QL rule type.'
+    );
+  }
+
+  const wrappedAlerts = wrapEsqlSequences({
+    sharedParams,
+    sequences,
+    buildReasonMessage: buildReasonMessageForEqlAlert,
+  });
+
+  if (wrappedAlerts.length > 0) {
+    const bulkCreateResult = await bulkCreate({ wrappedAlerts, services, sharedParams });
+    addToSearchAfterReturn({ current: result, next: bulkCreateResult });
+    ruleExecutionLogger.debug(
+      `Alerts bulk creation completed. Sequences found: ${sequences.length}. Alerts created: ${bulkCreateResult.createdItemsCount}.`
+    );
+  }
+
+  if (isLastSequenceCut || allSequences.length > tuple.maxSignals) {
+    result.warningMessages.push(getMaxSignalsWarning());
+  }
+
+  scheduleNotificationResponseActionsService({
+    signals: result.createdSignals,
+    signalsCount: result.createdSignalsCount,
+    responseActions: completeRule.ruleParams.responseActions,
+  });
+
+  return sequences.length;
+};

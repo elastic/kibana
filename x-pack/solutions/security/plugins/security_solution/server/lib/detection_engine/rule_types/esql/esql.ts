@@ -21,11 +21,7 @@ import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import { buildEsqlSearchRequest } from './build_esql_search_request';
 import { performEsqlRequest } from './esql_request';
 import { wrapEsqlAlerts } from './wrap_esql_alerts';
-import {
-  buildSequencesFromEsqlRows,
-  hasEqlSequenceColumn,
-  wrapEsqlSequences,
-} from './wrap_esql_sequences';
+import { createEqlSequenceAlerts } from './wrap_esql_sequences';
 import { wrapSuppressedEsqlAlerts } from './wrap_suppressed_esql_alerts';
 import { bulkCreateSuppressedAlertsInMemory } from '../utils/bulk_create_suppressed_alerts_in_memory';
 import {
@@ -41,13 +37,15 @@ import {
   omitReservedMetadataColumns,
 } from './utils';
 import { fetchSourceDocuments } from './fetch_source_documents';
-import {
-  buildReasonMessageForEqlAlert,
-  buildReasonMessageForEsqlAlert,
-} from '../utils/reason_formatters';
+import { buildReasonMessageForEsqlAlert } from '../utils/reason_formatters';
 import type { BuildReasonMessage } from '../utils/reason_formatters';
 import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
-import type { SecurityRuleServices, SecuritySharedParams, SignalSource } from '../types';
+import type {
+  SearchAfterAndBulkCreateReturnType,
+  SecurityRuleServices,
+  SecuritySharedParams,
+  SignalSource,
+} from '../types';
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
 import { getDataStreamNamespaceFilter } from '../utils/get_data_stream_namespace_filter';
 import { checkErrorDetails } from '../utils/check_error_details';
@@ -81,6 +79,55 @@ const MAX_EXCLUDED_DOCUMENTS = 100 * 1000;
  * option, so the row limit only has to stay out of the way.
  */
 const ESQL_MAX_ROWS = 10000;
+
+/**
+ * How the rule query is run.
+ *
+ * A query with the `EQL` source command is run once, as in the EQL rule type:
+ * - `size` of the command limits the events or sequences the EQL engine returns. The `| limit`
+ *   the executor appends counts rows, and a sequence spans several rows.
+ * - earlier found documents are not excluded. The request filter removes events before
+ *   sequences are matched, so excluding them would change which sequences match.
+ */
+const getQueryRunSettings = ({
+  query,
+  transformedQuery,
+  size,
+}: {
+  query: string;
+  transformedQuery: string;
+  size: number;
+}) => {
+  if (!isEqlSourceQuery(query)) {
+    return { isEqlQuery: false, queryToRun: transformedQuery, rowLimit: size, pageSize: size };
+  }
+
+  return {
+    isEqlQuery: true,
+    queryToRun: setEqlSourceQuerySize(transformedQuery, size),
+    rowLimit: ESQL_MAX_ROWS,
+    // no number of rows asks for another page: the query is run once
+    pageSize: Infinity,
+  };
+};
+
+/** a query with the `EQL` source command does not exclude earlier found documents */
+const getInitialExcludedDocuments = (
+  isEqlQuery: boolean,
+  params: Parameters<typeof initiateExcludedDocuments>[0]
+): Record<string, ExcludedDocument[]> => (isEqlQuery ? {} : initiateExcludedDocuments(params));
+
+const addErrorToResult = (result: SearchAfterAndBulkCreateReturnType, error: Error) => {
+  if (checkErrorDetails(error).isUserError) {
+    result.userError = true;
+  }
+  result.errors.push(
+    isMaximumResponseSizeExceededError(error)
+      ? i18n.ESQL_RESPONSE_TOO_LARGE(error.message)
+      : error.message
+  );
+  result.success = false;
+};
 
 export const esqlExecutor = async ({
   sharedParams,
@@ -129,28 +176,19 @@ export const esqlExecutor = async ({
       isAggregating: isRuleAggregating,
     });
 
-    /**
-     * A query with the `EQL` source command is run once, as in the EQL rule type:
-     * - `size` of the command limits the events or sequences the EQL engine returns. The `| limit`
-     *   the executor appends counts rows, and a sequence spans several rows.
-     * - earlier found documents are not excluded. The request filter removes events before
-     *   sequences are matched, so excluding them would change which sequences match.
-     */
-    const isEqlQuery = isEqlSourceQuery(ruleParams.query);
-    const queryToRun = isEqlQuery
-      ? setEqlSourceQuerySize(transformedQuery, size)
-      : transformedQuery;
-    const rowLimit = isEqlQuery ? ESQL_MAX_ROWS : size;
+    const { isEqlQuery, queryToRun, rowLimit, pageSize } = getQueryRunSettings({
+      query: ruleParams.query,
+      transformedQuery,
+      size,
+    });
 
-    const excludedDocuments: Record<string, ExcludedDocument[]> = isEqlQuery
-      ? {}
-      : initiateExcludedDocuments({
-          state,
-          isRuleAggregating,
-          tuple,
-          hasMvExpand,
-          query: ruleParams.query,
-        });
+    const excludedDocuments = getInitialExcludedDocuments(isEqlQuery, {
+      state,
+      isRuleAggregating,
+      tuple,
+      hasMvExpand,
+      query: ruleParams.query,
+    });
 
     /**
      * ES|QL returns results as a single page, max size of 10,000
@@ -254,50 +292,19 @@ export const esqlExecutor = async ({
           secondaryTimestamp,
         });
 
-        if (isEqlQuery && hasEqlSequenceColumn(response.columns)) {
-          const allSequences = buildSequencesFromEsqlRows({ rows: results, sourceDocuments });
-          // when the row limit is reached, the rows of the last sequence may be cut off
-          const isLastSequenceCut = results.length >= rowLimit;
-          if (isLastSequenceCut) {
-            allSequences.pop();
-          }
-          // The EQL engine returns the most recent sequences, oldest first. The extra sequence
-          // requested to detect the limit is therefore the oldest one: keep the most recent
-          // ones, as the EQL rule type does.
-          const sequences = allSequences.slice(-tuple.maxSignals);
-
-          totalEventsFound = sequences.length;
-          result.alertsCandidateCount = sequences.length;
-
-          if (completeRule.ruleParams.alertSuppression != null) {
-            result.warningMessages.push(
-              'Alert suppression is not applied to EQL sequence queries in the ES|QL rule type.'
-            );
-          }
-
-          const wrappedAlerts = wrapEsqlSequences({
-            sharedParams,
-            sequences,
-            buildReasonMessage: buildReasonMessageForEqlAlert,
-          });
-
-          if (wrappedAlerts.length > 0) {
-            const bulkCreateResult = await bulkCreate({ wrappedAlerts, services, sharedParams });
-            addToSearchAfterReturn({ current: result, next: bulkCreateResult });
-            ruleExecutionLogger.debug(
-              `Alerts bulk creation completed. Sequences found: ${sequences.length}. Alerts created: ${bulkCreateResult.createdItemsCount}.`
-            );
-          }
-
-          if (isLastSequenceCut || allSequences.length > tuple.maxSignals) {
-            result.warningMessages.push(getMaxSignalsWarning());
-          }
-
-          scheduleNotificationResponseActionsService({
-            signals: result.createdSignals,
-            signalsCount: result.createdSignalsCount,
-            responseActions: completeRule.ruleParams.responseActions,
-          });
+        const sequencesFound = await createEqlSequenceAlerts({
+          isEqlQuery,
+          columns: response.columns,
+          rows: results,
+          sourceDocuments,
+          rowLimit,
+          sharedParams,
+          services,
+          result,
+          scheduleNotificationResponseActionsService,
+        });
+        if (sequencesFound != null) {
+          totalEventsFound = sequencesFound;
           break;
         }
 
@@ -429,13 +436,8 @@ export const esqlExecutor = async ({
           responseActions: completeRule.ruleParams.responseActions,
         });
 
-        // a query with the `EQL` source command is run once
-        if (isEqlQuery) {
-          break;
-        }
-
         // no more results will be found
-        if (response.values.length < size) {
+        if (response.values.length < pageSize) {
           ruleExecutionLogger.trace(
             `End of search. Found ${response.values.length} results\nPage size ${size}.`
           );
@@ -445,15 +447,7 @@ export const esqlExecutor = async ({
         iteration++;
       }
     } catch (error) {
-      if (checkErrorDetails(error).isUserError) {
-        result.userError = true;
-      }
-      result.errors.push(
-        isMaximumResponseSizeExceededError(error)
-          ? i18n.ESQL_RESPONSE_TOO_LARGE(error.message)
-          : error.message
-      );
-      result.success = false;
+      addErrorToResult(result, error);
     }
 
     // a single warning with the columns removed in all iterations, also when the search failed midway
