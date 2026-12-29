@@ -23,7 +23,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Before you create a Recorded Future connector:
 
-- You need an Elastic Enterprise subscription or an Elastic Cloud Serverless project.
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need a Recorded Future subscription and an Enterprise Administrator who can generate an API token.
 - For the Sandbox actions, you need a Recorded Future Sandbox API key and its Sandbox region.
 
