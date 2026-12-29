@@ -22,6 +22,17 @@ import {
 const uid = (payload: string) =>
   `<uid-message><version>1.0</version><type>update</type><payload>${payload}</payload></uid-message>`;
 
+/** A User-ID error answer with one entry per tag that was not registered. */
+const uidError = (operation: string, entries: string[]) =>
+  xml(
+    `<msg><line><uid-response><version>2.0</version><payload><${operation}>${entries.join(
+      ''
+    )}</${operation}></payload></uid-response></line></msg>`,
+    'error'
+  );
+const exists = (ip: string, tag: string) =>
+  `<entry ip="${ip}" message="tag ${tag} already exists, ignore"/>`;
+
 describe('registerIpTag', () => {
   it('sends a User-ID register with the timeout and the vsys on a firewall', async () => {
     const ctx = mockCtx([ok()], FIREWALL_CONFIG);
@@ -45,7 +56,45 @@ describe('registerIpTag', () => {
       status: 'success',
       code: '20',
       message: 'command succeeded',
+      outcome: 'registered',
     });
+  });
+
+  it('reports alreadyRegistered when the address has every tag', async () => {
+    const ctx = mockCtx(
+      [uidError('register', [exists('192.0.2.10', 'a'), exists('192.0.2.10', 'b')])],
+      FIREWALL_CONFIG
+    );
+    await expect(
+      runAction('registerIpTag', ctx, { ip: '192.0.2.10', tags: ['a', 'b'] })
+    ).resolves.toEqual({
+      status: 'error',
+      message:
+        '2.0 192.0.2.10 tag a already exists, ignore 192.0.2.10 tag b already exists, ignore',
+      outcome: 'alreadyRegistered',
+    });
+  });
+
+  it('reports registered when the device adds the tags that are new', async () => {
+    const ctx = mockCtx([uidError('register', [exists('192.0.2.10', 'a')])], FIREWALL_CONFIG);
+    await expect(
+      runAction('registerIpTag', ctx, { ip: '192.0.2.10', tags: ['a', 'b'] })
+    ).resolves.toMatchObject({ outcome: 'registered' });
+  });
+
+  it('fails when an entry has another message', async () => {
+    const ctx = mockCtx(
+      [
+        uidError('register', [
+          exists('192.0.2.10', 'a'),
+          '<entry ip="192.0.2.10" message="Invalid IP address"/>',
+        ]),
+      ],
+      FIREWALL_CONFIG
+    );
+    await expect(
+      runAction('registerIpTag', ctx, { ip: '192.0.2.10', tags: ['a', 'b'] })
+    ).rejects.toThrow('Invalid IP address');
   });
 
   it('sends no timeout attribute without timeoutSeconds and the target serial on Panorama', async () => {
@@ -144,6 +193,20 @@ describe('registerUserTag and unregisterUserTag', () => {
     );
   });
 
+  it('reports alreadyRegistered when the user has the tag', async () => {
+    const ctx = mockCtx(
+      [
+        uidError('register-user', [
+          '<entry user="example\\jdoe" message="tag risky for user example\\jdoe exists, ignore"/>',
+        ]),
+      ],
+      FIREWALL_CONFIG
+    );
+    await expect(
+      runAction('registerUserTag', ctx, { user: 'example\\jdoe', tags: ['risky'] })
+    ).resolves.toMatchObject({ outcome: 'alreadyRegistered' });
+  });
+
   it('refuses a blank user', () => {
     expectInputs('registerUserTag', [
       [{ user: '   ', tags: ['t'] }, false],
@@ -157,67 +220,48 @@ describe('listRegisteredIps and listRegisteredUsers', () => {
     '<result><entry ip="192.0.2.10" persistent="1"><tag><member>bad-ip</member></tag></entry><entry ip="192.0.2.11"><tag><member>bad-ip</member><member>x</member></tag></entry></result>'
   );
 
-  it('filters by tag on the device and by ip in the connector', async () => {
+  it('filters by tag and ip on the device', async () => {
     const ctx = mockCtx([ips], { ...PANORAMA_CONFIG, targetSerial: '0079' });
-    const result = await runAction('listRegisteredIps', ctx, {
-      tag: 'bad-ip',
-      ip: '192.0.2.11',
-    });
+    await runAction('listRegisteredIps', ctx, { tag: 'a&b', ip: '2001:DB8::101' });
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'op' },
       form: {
-        cmd: '<show><object><registered-ip><tag><entry name="bad-ip"/></tag></registered-ip></object></show>',
+        cmd: '<show><object><registered-ip><tag><entry name="a&amp;b"/></tag><ip>2001:DB8::101</ip><limit>26</limit><start-point>1</start-point></registered-ip></object></show>',
         target: '0079',
       },
     });
-    expect(result).toEqual({
-      total: 1,
-      truncated: false,
-      entry: [{ ip: '192.0.2.11', tag: { member: ['bad-ip', 'x'] } }],
-    });
   });
 
-  it('matches an IPv6 filter however the address is written', async () => {
-    const ctx = mockCtx(
-      [
-        ok(
-          '<result><entry ip="2001:db8:0:0:0:0:0:101"><tag><member>t</member></tag></entry></result>'
-        ),
-      ],
-      FIREWALL_CONFIG
-    );
-    const result = await runAction('listRegisteredIps', ctx, {
-      ip: '2001:DB8::101',
-    });
-    expect(result).toMatchObject({
-      total: 1,
-      entry: [{ ip: '2001:db8:0:0:0:0:0:101' }],
-    });
-  });
-
-  it('lists every registration without filters', async () => {
+  it('asks the device for one window of the addresses', async () => {
     const ctx = mockCtx([ips], FIREWALL_CONFIG);
-    const result = await runAction('listRegisteredIps', ctx, {});
+    await expect(runAction('listRegisteredIps', ctx, { limit: 1, offset: 50 })).resolves.toEqual({
+      truncated: true,
+      entry: [{ ip: '192.0.2.10', persistent: '1', tag: { member: ['bad-ip'] } }],
+    });
     expect(sent(ctx)[0].form).toEqual({
-      cmd: '<show><object><registered-ip><all/></registered-ip></object></show>',
+      cmd: '<show><object><registered-ip><all/><limit>2</limit><start-point>51</start-point></registered-ip></object></show>',
       vsys: 'vsys1',
     });
-    expect((result.entry as unknown[]).length).toBe(2);
   });
 
-  it('filters users in the connector', async () => {
-    const ctx = mockCtx(
-      [
-        ok(
-          '<result><entry user="a"><tag><member>t</member></tag></entry><entry user="b"/></result>'
-        ),
-      ],
-      FIREWALL_CONFIG
-    );
-    await expect(runAction('listRegisteredUsers', ctx, { user: 'b' })).resolves.toEqual({
-      total: 1,
-      truncated: false,
+  it('cuts the window of the users from the answer of the device, or reads one user', async () => {
+    const users = ok('<result><entry user="a"/><entry user="b"/><entry user="c"/></result>');
+    const ctx = mockCtx([users, users, ok('<result><count>0</count></result>')], FIREWALL_CONFIG);
+    await expect(runAction('listRegisteredUsers', ctx, { limit: 1, offset: 1 })).resolves.toEqual({
+      truncated: true,
       entry: [{ user: 'b' }],
     });
+    await expect(runAction('listRegisteredUsers', ctx, { limit: 1, offset: 2 })).resolves.toEqual({
+      truncated: false,
+      entry: [{ user: 'c' }],
+    });
+    await expect(runAction('listRegisteredUsers', ctx, { user: 'example\\jdoe' })).resolves.toEqual(
+      { truncated: false, entry: [] }
+    );
+    expect(sent(ctx).map((request) => request.form.cmd)).toEqual([
+      '<show><object><registered-user><all/></registered-user></object></show>',
+      '<show><object><registered-user><all/></registered-user></object></show>',
+      '<show><object><registered-user><user>example\\jdoe</user></registered-user></object></show>',
+    ]);
   });
 });

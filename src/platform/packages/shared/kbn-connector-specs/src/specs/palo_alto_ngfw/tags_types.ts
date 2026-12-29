@@ -8,7 +8,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { MAX_ITEMS, MAX_NAME, MAX_TAG_TIMEOUT } from './constants';
+import { MAX_ITEMS, MAX_NAME, MAX_REGISTRATIONS, MAX_TAG_TIMEOUT } from './constants';
 import { ipField, listWindowFields } from './types';
 
 const tagsField = (what: string) =>
@@ -85,7 +85,7 @@ export const ListRegisteredIpsInputSchema = lazySchema(() =>
         .max(MAX_NAME)
         .optional()
         .describe('Only registrations that carry this tag, for example bad-ip'),
-      ...listWindowFields(),
+      ...listWindowFields(MAX_REGISTRATIONS),
     })
     .strict()
 );
@@ -95,7 +95,7 @@ export const ListRegisteredUsersInputSchema = lazySchema(() =>
   z
     .object({
       user: userField().optional(),
-      ...listWindowFields(),
+      ...listWindowFields(MAX_REGISTRATIONS),
     })
     .strict()
 );

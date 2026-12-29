@@ -46,7 +46,15 @@ export const ApiKeyHeaderWithTlsAuth: AuthTypeDefinition = {
   id: API_KEY_HEADER_WITH_TLS_AUTH_ID,
   schema: authSchema,
   normalizeSchema: (defaults?: Record<string, unknown>) => {
-    const { headerField, ...fields } = authSchema.shape;
+    const { headerField, ...otherFields } = authSchema.shape;
+    const fields = Object.fromEntries(
+      Object.entries<z.ZodType>(otherFields).map(([key, field]) => [
+        key,
+        defaults?.[key] === undefined
+          ? field
+          : field.default(defaults[key]).meta(field.meta() ?? {}),
+      ])
+    );
     const header = defaults?.headerField;
     return z
       .object(

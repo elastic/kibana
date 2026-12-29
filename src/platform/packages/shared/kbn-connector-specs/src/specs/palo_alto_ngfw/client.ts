@@ -209,10 +209,20 @@ export const asObject = (value: unknown): Record<string, unknown> => (isRecord(v
 /** A normalised list (`entry`) as an array; absent means empty. */
 export const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
+/** The `message` of each entry of a User-ID error answer, one per tag the device did not register. */
+const uidEntryMessages = (msg: unknown): string[] => {
+  const uidResponse = asObject(asObject(asObject(msg).line)['uid-response']);
+  return Object.values(asObject(uidResponse.payload))
+    .flatMap((operation) => asObject(operation).entry ?? [])
+    .map((entry) => textOf(asObject(entry).message));
+};
+
 export interface PanosResponse {
   status: string;
   code?: string;
   message?: string;
+  /** The messages of the entries of a User-ID answer (type=user-id); empty for other answers. */
+  entryMessages: string[];
   /** The normalised <result> node, when the answer has one. */
   result?: unknown;
   /** True when the answer says the object named by the request does not exist. */
@@ -247,6 +257,7 @@ export const parsePanosXml = async (
     status: response.status,
     ...(typeof response.code === 'string' ? { code: response.code } : {}),
     ...(message ? { message } : {}),
+    entryMessages: uidEntryMessages(response.msg),
     ...(normalized.result !== undefined ? { result: normalized.result } : {}),
   };
 };
@@ -262,6 +273,8 @@ export interface PanosRequest {
   allowNotFound?: boolean;
   /** Error codes that are an answer, not a failure, for this action (moveRule: 14). */
   acceptCodes?: readonly string[];
+  /** Return a User-ID error answer instead of failing when the message of every entry matches. */
+  acceptEntryMessage?: RegExp;
 }
 
 /**
@@ -273,7 +286,14 @@ export interface PanosRequest {
  */
 export const panosRequest = async (
   ctx: ActionContext,
-  { action, query, form = {}, allowNotFound = false, acceptCodes = [] }: PanosRequest
+  {
+    action,
+    query,
+    form = {},
+    allowNotFound = false,
+    acceptCodes = [],
+    acceptEntryMessage,
+  }: PanosRequest
 ): Promise<PanosResponse> => {
   const body = new URLSearchParams();
   for (const [key, value] of Object.entries(form)) {
@@ -310,6 +330,13 @@ export const panosRequest = async (
   }
   if (allowNotFound && notFoundCode) return { ...parsed, notFound: true };
   if (parsed.code !== undefined && acceptCodes.includes(parsed.code)) {
+    return { ...parsed, notFound: false };
+  }
+  if (
+    acceptEntryMessage &&
+    parsed.entryMessages.length > 0 &&
+    parsed.entryMessages.every((entryMessage) => acceptEntryMessage.test(entryMessage))
+  ) {
     return { ...parsed, notFound: false };
   }
   throw new Error(
@@ -356,6 +383,12 @@ export const getEntry = async (
   return entry === undefined ? undefined : asObject(entry);
 };
 
+/** The entries of a window that was read with one entry more than `limit`, to tell whether more follow. */
+export const windowResult = (entries: unknown[], limit: number) => ({
+  truncated: entries.length > limit,
+  entry: entries.slice(0, limit),
+});
+
 /**
  * One window of a configuration list (address groups, external dynamic lists, rules), cut on the
  * device with a position() predicate, so a large list stays below the response limit of the
@@ -380,21 +413,7 @@ export const listConfigWindow = async (
     true
   );
   const entries = response.notFound ? [] : asArray(asObject(response.result).entry);
-  return { truncated: entries.length > limit, entry: entries.slice(0, limit) };
-};
-
-/**
- * One window of a list the device answers whole (the registration and external dynamic list
- * entry commands do not page): total and truncated come before the entries.
- */
-export const listWindow = (entries: unknown[], window: { limit?: number; offset?: number }) => {
-  const offset = window.offset ?? 0;
-  const end = offset + (window.limit ?? DEFAULT_LIST_LIMIT);
-  return {
-    total: entries.length,
-    truncated: entries.length > end,
-    entry: entries.slice(offset, end),
-  };
+  return windowResult(entries, limit);
 };
 
 /** Deletes one configuration node and reports `deleted` or `notFound`. */
@@ -445,7 +464,7 @@ export const userIdRequest = (
   ctx: ActionContext,
   action: string,
   payload: string,
-  allowNotFound = false
+  options: Pick<PanosRequest, 'allowNotFound' | 'acceptEntryMessage'> = {}
 ): Promise<PanosResponse> =>
   panosRequest(ctx, {
     action,
@@ -454,5 +473,5 @@ export const userIdRequest = (
       cmd: `<uid-message><version>1.0</version><type>update</type><payload>${payload}</payload></uid-message>`,
       ...scopeParams(ctx),
     },
-    allowNotFound,
+    ...options,
   });

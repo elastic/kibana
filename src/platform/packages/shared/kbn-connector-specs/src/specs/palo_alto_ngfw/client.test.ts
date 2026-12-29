@@ -186,14 +186,14 @@ describe('PAN-OS client', () => {
 });
 
 describe('test connectivity', () => {
-  it('reads the device group and reports it found', async () => {
+  it('reads only the name of the device group and reports it found', async () => {
     const ctx = mockCtx([ok('<result total-count="1" count="1"><entry name="dg-lab"/></result>')]);
     await expect(runTestConnectivity(ctx)).resolves.toEqual({
       message: 'Connected to the PAN-OS panorama: device group dg-lab found.',
     });
     expect(
       Object.fromEntries(new URLSearchParams(ctx.client.request.mock.calls[0][0].data))
-    ).toEqual({ xpath: DG_XPATH });
+    ).toEqual({ xpath: `${DG_XPATH}/@name` });
   });
 
   it('fails when the device group does not exist', async () => {

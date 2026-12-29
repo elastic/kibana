@@ -11,13 +11,14 @@ import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
   asArray,
   asObject,
-  listWindow,
   opRequest,
   scopeParams,
   userIdRequest,
+  windowResult,
   writeResult,
   xmlEscape,
 } from './client';
+import { DEFAULT_LIST_LIMIT } from './constants';
 import {
   ListRegisteredIpsInputSchema,
   ListRegisteredUsersInputSchema,
@@ -43,31 +44,42 @@ const tagXml = (tags: readonly string[], timeoutSeconds?: number): string => {
 
 /** An unregister reports notFound when the device says the registration does not exist. */
 const unregister = async (ctx: ActionContext, action: string, payload: string) => {
-  const response = await userIdRequest(ctx, action, payload, true);
+  const response = await userIdRequest(ctx, action, payload, { allowNotFound: true });
   return {
     ...writeResult(response),
     outcome: response.notFound ? ('notFound' as const) : ('unregistered' as const),
   };
 };
 
+/** The device refuses a tag that is there and does not expire: `tag X [for user U] [already] exists, ignore`. */
+const ALREADY_REGISTERED = /\bexists, ignore$/;
+
 /**
- * One spelling per address, so a filter matches however the address is written: the device lists
- * IPv6 addresses expanded (2001:db8:0:0:0:0:0:101), a caller often writes them compressed.
+ * Registers the tags. When every entry of an error answer says that the tag exists, nothing failed:
+ * the device keeps those tags and adds the other tags of the request.
  */
-export const canonicalIp = (ip: unknown): string => {
-  const text = typeof ip === 'string' ? ip.trim() : '';
-  if (!text.includes(':')) return text;
-  try {
-    return new URL(`http://[${text}]`).hostname;
-  } catch {
-    return text.toLowerCase();
-  }
+const register = async (
+  ctx: ActionContext,
+  action: string,
+  payload: string,
+  tags: readonly string[]
+) => {
+  const response = await userIdRequest(ctx, action, payload, {
+    acceptEntryMessage: ALREADY_REGISTERED,
+  });
+  return {
+    ...writeResult(response),
+    outcome:
+      response.entryMessages.length < new Set(tags).size
+        ? ('registered' as const)
+        : ('alreadyRegistered' as const),
+  };
 };
 
-/** The registrations an op `show object registered-*` command returns, as entries. */
+/** The registrations an op `show object registered-*` command returns. */
 const registrations = async (ctx: ActionContext, action: string, cmd: string) => {
   const response = await opRequest(ctx, action, cmd, scopeParams(ctx));
-  return asArray(asObject(response.result).entry).map(asObject);
+  return asArray(asObject(response.result).entry);
 };
 
 export const tagActions: ConnectorSpec['actions'] = {
@@ -75,19 +87,18 @@ export const tagActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Register one IP address to one or more tags that back a dynamic address group. Takes effect at once, no commit needed. Optional timeoutSeconds (0 = never). Reverse with unregisterIpTag.',
+      'Register one IP address to one or more tags that back a dynamic address group. Takes effect at once, no commit needed. Optional timeoutSeconds (0 = never). Returns outcome registered, or alreadyRegistered when the address already has every tag. Reverse with unregisterIpTag.',
     input: RegisterIpTagInputSchema,
-    handler: async (ctx, input: RegisterIpTagInput) => {
-      const response = await userIdRequest(
+    handler: async (ctx, input: RegisterIpTagInput) =>
+      register(
         ctx,
         'registerIpTag',
         `<register><entry ip="${xmlEscape(input.ip)}">${tagXml(
           input.tags,
           input.timeoutSeconds
-        )}</entry></register>`
-      );
-      return writeResult(response);
-    },
+        )}</entry></register>`,
+        input.tags
+      ),
   },
 
   unregisterIpTag: {
@@ -108,19 +119,18 @@ export const tagActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Register a user to one or more tags that back a dynamic user group. Takes effect at once, no commit needed. The user needs an existing User-ID mapping. Optional timeoutSeconds (0 = never). Reverse with unregisterUserTag.',
+      'Register a user to one or more tags that back a dynamic user group. Takes effect at once, no commit needed. The user needs an existing User-ID mapping. Optional timeoutSeconds (0 = never). Returns outcome registered, or alreadyRegistered when the user already has every tag. Reverse with unregisterUserTag.',
     input: RegisterUserTagInputSchema,
-    handler: async (ctx, input: RegisterUserTagInput) => {
-      const response = await userIdRequest(
+    handler: async (ctx, input: RegisterUserTagInput) =>
+      register(
         ctx,
         'registerUserTag',
         `<register-user><entry user="${xmlEscape(input.user)}">${tagXml(
           input.tags,
           input.timeoutSeconds
-        )}</entry></register-user>`
-      );
-      return writeResult(response);
-    },
+        )}</entry></register-user>`,
+        input.tags
+      ),
   },
 
   unregisterUserTag: {
@@ -143,20 +153,25 @@ export const tagActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List IP-to-tag registrations (the members of dynamic address groups). Filter by tag and/or ip. Returns total, truncated and entry[] with ip and tag.member[]: at most limit entries (default 25) from offset. Use it to check registerIpTag or unregisterIpTag.',
+      'List IP-to-tag registrations (the members of dynamic address groups). Filter by tag and/or ip. Returns truncated and entry[] with ip and tag.member[]: at most limit entries (default 25) from offset; truncated is true when more follow. Use it to check registerIpTag or unregisterIpTag.',
     input: ListRegisteredIpsInputSchema,
-    handler: async (ctx, input: ListRegisteredIpsInput) => {
-      const filter = input.tag ? `<tag><entry name="${xmlEscape(input.tag)}"/></tag>` : '<all/>';
+    handler: async (
+      ctx,
+      { ip, tag, offset = 0, limit = DEFAULT_LIST_LIMIT }: ListRegisteredIpsInput
+    ) => {
+      const filter =
+        (tag ? `<tag><entry name="${xmlEscape(tag)}"/></tag>` : '') +
+        (ip ? `<ip>${xmlEscape(ip)}</ip>` : '');
+      // start-point counts from 1; one entry more than the limit is asked for, to tell whether more
+      // follow.
       const entries = await registrations(
         ctx,
         'listRegisteredIps',
-        `<show><object><registered-ip>${filter}</registered-ip></object></show>`
+        `<show><object><registered-ip>${filter || '<all/>'}<limit>${
+          limit + 1
+        }</limit><start-point>${offset + 1}</start-point></registered-ip></object></show>`
       );
-      const ip = input.ip === undefined ? undefined : canonicalIp(input.ip);
-      return listWindow(
-        ip === undefined ? entries : entries.filter((entry) => canonicalIp(entry.ip) === ip),
-        input
-      );
+      return windowResult(entries, limit);
     },
   },
 
@@ -164,18 +179,21 @@ export const tagActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List user-to-tag registrations (the members of dynamic user groups), optionally only one user. Returns total, truncated and entry[] with user and tag.member[]: at most limit entries (default 25) from offset. Use it to check registerUserTag or unregisterUserTag.',
+      'List user-to-tag registrations (the members of dynamic user groups), optionally only one user. PAN-OS returns only about the first 500 users; filter by user to check one. Returns truncated and entry[] with user and tag.member[]: at most limit entries (default 25) from offset; truncated is true when more follow. Use it to check registerUserTag or unregisterUserTag.',
     input: ListRegisteredUsersInputSchema,
-    handler: async (ctx, input: ListRegisteredUsersInput) => {
+    handler: async (
+      ctx,
+      { user, offset = 0, limit = DEFAULT_LIST_LIMIT }: ListRegisteredUsersInput
+    ) => {
+      // PAN-OS 11.2 answers a start-point above 1 with no users, so the window is cut here. The device
+      // returns at most about 500 users, which stays well below the response limit.
+      const filter = user ? `<user>${xmlEscape(user)}</user>` : '<all/>';
       const entries = await registrations(
         ctx,
         'listRegisteredUsers',
-        '<show><object><registered-user><all/></registered-user></object></show>'
+        `<show><object><registered-user>${filter}</registered-user></object></show>`
       );
-      return listWindow(
-        input.user ? entries.filter((entry) => entry.user === input.user) : entries,
-        input
-      );
+      return windowResult(entries.slice(offset), limit);
     },
   },
 };

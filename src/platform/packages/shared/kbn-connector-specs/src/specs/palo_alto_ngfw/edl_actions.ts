@@ -16,13 +16,14 @@ import {
   getEntry,
   asArray,
   listConfigWindow,
-  listWindow,
   objectXpath,
   opRequest,
   scopeParams,
+  windowResult,
   writeResult,
   xmlEscape,
 } from './client';
+import { DEFAULT_LIST_LIMIT } from './constants';
 import {
   CreateEdlInputSchema,
   EdlByNameInputSchema,
@@ -52,10 +53,10 @@ const typeXml = (input: CreateEdlInput | EditEdlInput): string =>
   }</${input.listType}>`;
 
 /** `<request><system><external-list><VERB><type><TYPE><name>N</name></TYPE></type>...` */
-const edlOpCmd = (verb: 'refresh' | 'show', input: EdlOpInput): string =>
+const edlOpCmd = (verb: 'refresh' | 'show', input: EdlOpInput, windowXml = ''): string =>
   `<request><system><external-list><${verb}><type><${
     input.listType
-  }><name>${xmlEscape(input.name)}</name></${
+  }><name>${xmlEscape(input.name)}</name>${windowXml}</${
     input.listType
   }></type></${verb}></external-list></system></request>`;
 
@@ -145,13 +146,20 @@ export const edlActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Show the entries the firewall last downloaded for an external dynamic list (running configuration). On Panorama it runs on the managed firewall named by the connection; on a firewall in the virtual system of the connection. Returns name, total-valid, total-ignored and total-invalid as the device reports them, and the valid entries as total, truncated and entry[]: at most limit entries (default 25) from offset.',
+      'Show the entries the firewall last downloaded for an external dynamic list (running configuration). On Panorama it runs on the managed firewall named by the connection; on a firewall in the virtual system of the connection. Returns name, total-valid, total-ignored and total-invalid as the device reports them, and the valid entries as truncated and entry[]: at most limit entries (default 25) from offset; truncated is true when more follow.',
     input: EdlEntriesInputSchema,
     handler: async (ctx, input: EdlEntriesInput) => {
+      const { offset = 0, limit = DEFAULT_LIST_LIMIT } = input;
+      // Without num-records the device shows only the first 100 entries. anchor counts from 1; one
+      // entry more than the limit is asked for, to tell whether more follow.
       const response = await opRequest(
         ctx,
         'getEdlEntries',
-        edlOpCmd('show', input),
+        edlOpCmd(
+          'show',
+          input,
+          `<num-records>${limit + 1}</num-records><anchor>${offset + 1}</anchor>`
+        ),
         scopeParams(ctx)
       );
       // <external-list><name/><total-valid/>...<valid-members><member/>...</valid-members></external-list>
@@ -160,7 +168,7 @@ export const edlActions: ConnectorSpec['actions'] = {
       );
       return {
         ...list,
-        ...listWindow(asArray(asObject(validMembers).member), input),
+        ...windowResult(asArray(asObject(validMembers).member), limit),
       };
     },
   },

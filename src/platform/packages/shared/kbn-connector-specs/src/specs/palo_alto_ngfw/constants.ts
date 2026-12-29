@@ -54,6 +54,11 @@ export const MAX_SKIP = 2_147_483_647;
  */
 export const DEFAULT_LIST_LIMIT = 25;
 /**
+ * Most registrations one listRegisteredIps or listRegisteredUsers call returns: PAN-OS answers at
+ * most about 500 at a time, and one more than the limit is needed, to tell whether more follow.
+ */
+export const MAX_REGISTRATIONS = 499;
+/**
  * Most applications one listApplications call returns: a predefined application is about 2.5 KB of
  * XML, so 200 stay well below the 1 MiB response limit of the Kibana actions client.
  */

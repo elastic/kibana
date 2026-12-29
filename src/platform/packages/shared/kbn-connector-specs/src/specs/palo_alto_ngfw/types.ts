@@ -159,7 +159,7 @@ export const jobIdField = (what: string) =>
     .max(MAX_JOB_ID)
     .describe(what);
 
-/** limit and offset of the list actions: the device answers the whole list, the connector returns one window of it. */
+/** limit and offset of the list actions. */
 export const listWindowFields = (
   maxLimit: number = MAX_ITEMS,
   defaultLimit: number = DEFAULT_LIST_LIMIT
