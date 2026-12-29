@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
-import { HuntIncompleteReason, HuntIoc, HuntIocType } from '../components/hunt.gen';
+import { HuntIoc, HuntIocType, HuntUnlinkedMatch } from '../components/hunt.gen';
 
 /**
  * `hunt_result` payload the hunt writes onto a Significant Security Event attachment.
@@ -185,10 +185,12 @@ const huntResultBehaviorExecutionSchema = lazySchema(() =>
   z.object({
     /** Dry-run passed and an execute call was attempted. */
     executed: z.boolean(),
-    /** Rows after the required-index filter. */
+    /** Required-index rows counted toward the hit; for `unlinked_to_report`, the rows that matched. */
     row_count: z.number().int().min(0),
-    /** True when at least one required-index row was returned. */
+    /** True when at least one required-index row tied to the report was returned. */
     hit: z.boolean(),
+    /** The query returned as many rows as it may, so `row_count` is a floor. */
+    row_limit_reached: z.boolean().optional(),
     /**
      * Why this execution could not answer the question, when it could not. Carried from
      * Tier 2 because `hit: false` alone is ambiguous: an execution that returned rows the
@@ -196,8 +198,13 @@ const huntResultBehaviorExecutionSchema = lazySchema(() =>
      * that dropped `_index`) is "could not tell", while a plain `hit: false` is "nothing
      * there". Only the second is evidence of a clean environment, so a reader that cannot
      * tell them apart will record a hunt as clean that never reached a verdict.
+     *
+     * Bounded string rather than the `HuntIncompleteReason` enum: producers emit that enum, and
+     * the coordinator route still validates it there, but a persisted SSE must keep loading
+     * when a later build adds a reason this build does not name. A strict enum on the read
+     * path would skip the whole finding (the attachment schema's failure mode) instead.
      */
-    inconclusive_reason: HuntIncompleteReason.optional(),
+    inconclusive_reason: z.string().min(1).max(64).optional(),
   })
 );
 
@@ -216,6 +223,7 @@ const huntResultTier2BehaviorSchema = lazySchema(() =>
     affected_users: z.array(z.string().min(1).max(512)).max(20).optional(),
     affected_hosts_truncated: z.boolean().optional(),
     affected_users_truncated: z.boolean().optional(),
+    unlinked_match: HuntUnlinkedMatch.optional(),
   })
 );
 

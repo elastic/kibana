@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { BehaviorSubject } from 'rxjs';
+import { nightshiftSpaceGate } from '../lib/nightshift_space_gate';
 import { createNightshiftSourcesServerRoute } from './create_server_route';
 
 const SECURITY = { authz: { enabled: false as const, reason: 'test' } };
@@ -33,6 +35,20 @@ describe('createNightshiftSourcesServerRoute', () => {
     const handler = jest.fn().mockResolvedValue('ok');
 
     await expect(call('POST /internal/nightshift/sources', handler, 'default')).resolves.toBe('ok');
+  });
+
+  it('runs a write in any space once the multi-space flag is on', async () => {
+    const multiSpaceEnabled$ = new BehaviorSubject(true);
+    nightshiftSpaceGate.followMultiSpaceFlag(multiSpaceEnabled$);
+    const handler = jest.fn().mockResolvedValue('ok');
+
+    try {
+      await expect(call('POST /internal/nightshift/sources', handler, 'marketing')).resolves.toBe(
+        'ok'
+      );
+    } finally {
+      multiSpaceEnabled$.next(false);
+    }
   });
 
   it('leaves reads open in any space', async () => {

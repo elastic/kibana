@@ -19,7 +19,16 @@ export type BuildTypeFromStoredSpec = (
 ) => CatalogActionType;
 
 export const buildTypeFromStoredSpec: BuildTypeFromStoredSpec = (definition, actions) => {
-  const spec = materializeDeclarativeConnectorSpec(parseDeclarativeConnectorSpec(definition.yaml));
+  const parsed = parseDeclarativeConnectorSpec(definition.yaml);
+  const { connectorId, version } = definition;
+
+  if (parsed.id !== connectorId || parsed.version !== version) {
+    throw new Error(
+      `Stored catalog row "${connectorId}" version ${version} holds a spec for "${parsed.id}" version ${parsed.version}.`
+    );
+  }
+
+  const spec = materializeDeclarativeConnectorSpec(parsed);
 
   return createConnectorTypeFromSpec(spec, actions);
 };

@@ -49,10 +49,11 @@ export const createLazyEventFlyout = ({
   /** Whether Significant Events is available to the current user. */
   canOpen: () => boolean;
 }): AlertFlyoutRegistration => {
-  const EventFlyoutForAlert = ({ snapshot, onClose }: AlertFlyoutProps) => (
+  const EventFlyoutForAlert = ({ snapshot, historyKey, onClose }: AlertFlyoutProps) => (
     <LazyEventFlyoutHost
       eventId={getEventId(snapshot)}
       onClose={onClose}
+      historyKey={historyKey}
       coreStart={coreStart}
       pluginsStart={pluginsStart}
       focusedSignificantEventService={focusedSignificantEventService}

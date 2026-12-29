@@ -51,6 +51,10 @@ export type TableListViewProps<T extends UserContentCommonSchema = UserContentCo
   children?: ReactNode | undefined;
 };
 
+/**
+ * @deprecated Use `KibanaContentListPage` from `@kbn/content-list-page` with `ContentList` from `@kbn/content-list` for new listings.
+ * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list-page/README.md | Content List page guide}
+ */
 export const TableListView = <T extends UserContentCommonSchema>({
   title,
   description,

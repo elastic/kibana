@@ -21,6 +21,7 @@ export {
 export {
   VARIABLE_REGEX_GLOBAL,
   PROPERTY_PATH_REGEX,
+  SINGLE_IDENTIFIER_REGEX,
   LIQUID_BLOCK_START_REGEX,
   LIQUID_BLOCK_END_REGEX,
   isDynamicValue,
@@ -113,6 +114,28 @@ export { collectAllVariables } from './common/validation/variables/collect_all_v
 export { validateVariables } from './common/validation/variables/validate_variables';
 export { validateLiquidYamlScalars } from './common/validation/variables/validate_liquid_yaml_scalars';
 export { validateLiquidForLoopCollections } from './common/validation/variables/validate_liquid_for_loop_collections';
+
+// Secret references: where and how a workflow may use `{{ secrets.name }}`
+export {
+  STEP_TYPES_THAT_CAN_USE_SECRETS,
+  canStepUseSecrets,
+  findSecretUses,
+  isInSecretsInput,
+} from './common/validation/secrets/secret_uses';
+export {
+  analyzeSecretsInText,
+  findSecretExpressionsInText,
+} from './common/validation/secrets/secret_templates';
+export type {
+  SecretExpressionInText,
+  SecretsInText,
+} from './common/validation/secrets/secret_templates';
+export type {
+  SecretUse,
+  SecretUsePlace,
+  SecretUseProblem,
+  WorkflowValuePath,
+} from './common/validation/secrets/secret_uses';
 
 // Yaml editing utilities
 export {

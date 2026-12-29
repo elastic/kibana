@@ -19,6 +19,9 @@ import {
 
 export const RunQueryStepId = 'osquery.runQuery' as const;
 
+export const SAVED_QUERY_DESCRIPTION =
+  'ID of the saved query in this space, as shown in Osquery (e.g. processes_elastic). Same value as API saved_query_id.';
+
 export const runQueryInputSchema = lazySchema(() =>
   z
     .strictObject({
@@ -26,7 +29,8 @@ export const runQueryInputSchema = lazySchema(() =>
         .string()
         .min(1)
         .max(256)
-        .regex(/^[^/]+$/, 'saved_query cannot contain "/"'),
+        .regex(/^[^/]+$/, 'saved_query cannot contain "/"')
+        .describe(SAVED_QUERY_DESCRIPTION),
       ...commonInputShape(),
     })
     .refine(hasExactlyOneTarget, { message: EXACTLY_ONE_TARGET_MESSAGE })

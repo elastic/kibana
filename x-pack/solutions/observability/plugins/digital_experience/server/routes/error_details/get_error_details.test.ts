@@ -66,6 +66,8 @@ describe('getErrorDetails', () => {
     expect(query).toContain('WHERE app_version IS NOT NULL');
     expect(query).toContain('first_seen = MIN(@timestamp) BY app_version');
     expect(query).toContain('SORT events DESC, app_version | LIMIT 10');
+    // The branches' same-named columns have to be of one type: the weighted events are doubles
+    expect(query).toContain('events = TO_DOUBLE(COUNT(*))');
     expect(query).toContain('WHERE session_id IS NOT NULL');
     expect(query).toContain('last_seen = MAX(@timestamp)');
     expect(query).toContain('BY session_id | SORT last_seen DESC, session_id | LIMIT 3');
@@ -160,10 +162,46 @@ describe('getErrorDetails', () => {
     expect(query).toContain('filter_page_url IN ("/checkout")');
     expect(query).toContain('event_name IN ("browser.navigation", "browser.navigation_timing")');
     expect(query).toContain('resource.attributes.service.version');
-    expect(query).toContain('COUNT(*) WHERE app_version == ?version_0');
-    expect(query).toContain('COUNT(*) WHERE browser_name == ?browser_0');
+    expect(query).toContain('session_weight = CASE(');
+    expect(query).toContain('SUM(session_weight) WHERE app_version == ?version_0');
+    expect(query).toContain('SUM(session_weight) WHERE browser_name == ?browser_0');
     expect(query).toContain('BY event_name | LIMIT 2');
     expect(query).not.toContain('fingerprint');
+  });
+
+  it('rounds extrapolated browser, version and traffic counts while keeping sample session counts as recorded', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const firstSeen = '2026-12-13T20:04:00.000Z';
+    const lastSeen = '2026-12-13T20:30:00.000Z';
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          { session_id: 's1', browser_name: 'Chrome', last_seen: lastSeen, events: 2 },
+          { browser_name: 'Chrome', events: 13.4 },
+          { app_version: '2.0', first_seen: firstSeen, events: 6.6 },
+        ])
+      )
+      .mockResolvedValueOnce(
+        esqlResponse([
+          {
+            event_name: 'browser.navigation',
+            page_views: 120.6,
+            browser_0: 80.4,
+            version_0: 40.5,
+          },
+        ])
+      );
+
+    const details = await getErrorDetails({ esClient, ...search }, fingerprint);
+    expect(details).toEqual({
+      browsers: [{ name: 'Chrome', count: 13 }],
+      sampleSessions: [{ sessionId: 's1', browser: 'Chrome', lastSeen, count: 2 }],
+      traffic: {
+        pageViews: 121,
+        browsers: [{ name: 'Chrome', pageViews: 80 }],
+        versions: [{ name: '2.0', firstSeen, count: 7, pageViews: 41 }],
+      },
+    });
   });
 
   it.each([0, 350])('keeps affected versions with %i fallback page loads', async (pageViews) => {
