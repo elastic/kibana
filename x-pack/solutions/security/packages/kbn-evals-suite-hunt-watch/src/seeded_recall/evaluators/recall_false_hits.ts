@@ -52,9 +52,9 @@ const listsEveryRow = (
 ): boolean => !atLimit && rows !== undefined && listed.length >= rows;
 
 /**
- * Whether a planted behaviour was missed while a match of a related technique left rows out:
- * one of those rows could have been the seeded document, so the miss is not known. That match
- * is a hit, or an untied one whose second look (held to the indicator's assets) failed.
+ * Whether a planted behaviour was missed but the miss is not known, because a related match
+ * either is a hit that left rows out, or stayed untied after its second look (held to the
+ * indicator's assets) failed and it left rows out or lists the planted attack document.
  */
 const missMayBeUnlisted = (
   behaviours: Array<{
@@ -62,7 +62,8 @@ const missMayBeUnlisted = (
     hit: boolean;
     hitIds: string[];
     complete: boolean;
-    secondLookFailed?: boolean;
+    /** Listed rows of an untied match whose second look failed. */
+    uncheckedIds?: string[];
   }>,
   plantedBehaviours: Array<{ techniques: string[]; positiveDocIds: string[] }>
 ): boolean =>
@@ -70,16 +71,16 @@ const missMayBeUnlisted = (
     (planted) =>
       seededHitRecallTier2({ behaviours, plantedBehaviours: [planted] }).recall !== 1 &&
       behaviours.some(
-        ({ techniqueId, hit, complete, secondLookFailed }) =>
-          (hit || secondLookFailed) &&
-          !complete &&
+        ({ techniqueId, hit, complete, uncheckedIds }) =>
+          (((hit || uncheckedIds !== undefined) && !complete) ||
+            uncheckedIds?.some((id) => planted.positiveDocIds.includes(id))) &&
           techniqueId !== undefined &&
           planted.techniques.some((t) => techniqueRelated(t, techniqueId))
       )
   );
 
 const unlistedRows = notApplicable(
-  'a planted behaviour was not recalled, and a related match lists only some of its rows'
+  'a planted behaviour was not recalled, and a related match either lists only some of its rows or lists its attack document without the tie to the report having been checked'
 );
 
 /**
@@ -202,7 +203,7 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
           hit: b.hit,
           hitIds: (b.hits ?? []).map((h) => h._id),
           complete: listsEveryRow((secondLookFailed ? b.untied_hits : b.hits) ?? [], b),
-          secondLookFailed,
+          uncheckedIds: secondLookFailed ? (b.untied_hits ?? []).map((h) => h._id) : undefined,
         };
       });
     const planted = plantedForChain(metadata, output.chain);

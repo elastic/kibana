@@ -214,7 +214,8 @@ result, after recording the scores; recall and false-hit values have no threshol
 `HUNT_WATCH_CHAINS` limits it to the reports of the named attack chains, for example 9 hunts for
 one chain. It leaves out the decoys and writes to its own dataset, so use it to check that a sweep
 completes, not to compare models. Every chain has a Tier 1 and a Tier 2 recall score.
-Tier 1 and behaviour-match averages can't be compared with runs from before these events were added.
+Tier 1, behaviour-match, false-hit and clean-data averages can't be compared with runs from before the
+added attack events and the reports that name one indicator.
 
 ```bash
 HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch-seeded-recall \
@@ -225,11 +226,11 @@ Each chain also has a report with the same behaviour text and one indicator that
 Tier 1 searches, only attack data carries, so a match can be a confirmed hit. Two clean documents
 name an indicator in other fields: an mshta command line identical to the attack one (not counted as
 a false hit) and the threat-intel entry for the encoded-powershell domain (a match on it counts as a
-false hit). Its Tier 2 recall counts only the planted behaviours the
-product can confirm: an attack document that carries the indicator, or that is on the host (without
-a host, the user) of a document that does. As for untied matches, the score is N/A when such a
-behaviour is missed and a related hit lists only some of its rows, or a related capped match stayed
-untied because the product's second look at it failed.
+false hit). Its Tier 2 recall counts only the planted behaviours the product can confirm: an attack
+document that carries the indicator, or that is on the host (without a host, the user) of a document
+that does. As for untied matches, the score is N/A when such a behaviour is missed and a related hit
+lists only some of its rows. It is also N/A when the product's second look at a related untied match
+failed and that match lists only some of its rows or lists the behaviour's attack document.
 
 Behaviour reports carry no indicator, so the product never counts their matches as hits. Those
 matches are scored apart, as `HuntWatchUntiedBehaviourMatchRecall` (E+) and
@@ -272,8 +273,8 @@ Other known limits of the sweep:
 - The indicator reports use the hashes of an empty file, so real empty files on the stack can match them.
 - The benign background is small (a few events per stream), so a low false-hit rate here does not
   show precision on a busy environment.
-- The only Linux DNS lookup is a benign one, and planted events sit within seconds of each other while
-  most benign ones do not. A hunt that relies on either could tell the two apart.
+- Planted events sit within seconds of each other while most benign ones do not. A hunt that relies on
+  that could tell the two apart.
 - A broad cron query may match the benign `logrotate` event, which counts as a false hit.
 - The behaviour report of `encoded-powershell` names the C2 domain it asks about, so an untied match
   on that step is found from the domain, not from behaviour alone.

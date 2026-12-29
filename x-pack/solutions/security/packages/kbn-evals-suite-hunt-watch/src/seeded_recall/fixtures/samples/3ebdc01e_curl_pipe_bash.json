@@ -206,7 +206,7 @@
     ]
   },
   "negative": {
-    "twin_delta": "curl writes to a file with -o (download not piped to an interpreter)",
+    "twin_delta": "curl writes a file with -o from a package host (download not piped to an interpreter)",
     "docs": [
       {
         "stream": "logs-endpoint.events.process",

@@ -203,4 +203,28 @@ describe('reports that carry behaviour text and one indicator', () => {
     const output = cell(spec, [behaviour], [gap, elsewhere]);
     expect(await score(createSeededHitRecallTier2Evaluator(), output)).toBe(0);
   });
+
+  // A match can also stay untied with every row listed, when the rows show no usable host.
+  const unchecked = (listed: string) => {
+    const { behaviour, gap, failedSecondLook } = untied('linux-curl');
+    const complete = {
+      ...behaviour,
+      row_count: 1,
+      row_limit_reached: undefined,
+      untied_hits: [{ _id: listed, _index: 'logs-x' }],
+    };
+    const spec = confirm.find((s) => s.chain === 'linux-curl')!;
+    return cell(spec, [complete], [gap, failedSecondLook]);
+  };
+
+  it('does not score a miss when an unchecked untied match lists the attack document', async () => {
+    const [{ hits }] = confirmed('linux-curl');
+    const output = unchecked(hits[0]._id);
+    expect(await score(createSeededHitRecallTier2Evaluator(), output)).toBeNull();
+  });
+
+  it('scores a miss when a complete unchecked untied match lists only other documents', async () => {
+    const output = unchecked('background#0');
+    expect(await score(createSeededHitRecallTier2Evaluator(), output)).toBe(0);
+  });
 });
