@@ -391,8 +391,9 @@ describe('InferenceConnector', () => {
               : {}),
           },
         });
-        return (mockEsClient.transport.request.mock.calls[0][0] as { body: Record<string, unknown> })
-          .body;
+        return (
+          mockEsClient.transport.request.mock.calls[0][0] as { body: Record<string, unknown> }
+        ).body;
       };
 
       it('applies the cap when the request sets none', async () => {

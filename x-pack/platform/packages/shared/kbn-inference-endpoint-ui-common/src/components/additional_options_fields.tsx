@@ -244,7 +244,11 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
                 validator: ({ value, path }) => {
                   if (value !== undefined && value !== null && value !== '') {
                     const numValue = Number(value);
-                    if (!Number.isInteger(numValue) || numValue < 1 || numValue > MAX_OUTPUT_TOKENS) {
+                    if (
+                      !Number.isInteger(numValue) ||
+                      numValue < 1 ||
+                      numValue > MAX_OUTPUT_TOKENS
+                    ) {
                       return {
                         code: 'ERR_FIELD_INVALID',
                         path,
