@@ -21,6 +21,45 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
   describeWorkerWorkflowContracts(SHIPPED_YAML_CONTRACTS);
 
   describe('as the debug log prints them', () => {
+    it('reports an edited comment and the prior write failure without reporting either text', () => {
+      const id = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
+      expect(
+        reportOnDevModeClient(
+          reportNamed(
+            reportStepsOf(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID),
+            'report_exception_comment_outcome'
+          ),
+          {
+            steps: {
+              read_exception_comment_outcome: {
+                output: {
+                  id,
+                  decision: 'approved',
+                  status: 'succeeded',
+                  actionInput: { comments: ['Analyst wording'] },
+                  previousExecutionError: 'Could not save the exception item. HTTP 403',
+                },
+              },
+              build_exception_comment: { output: { text: 'Original wording' } },
+            },
+          },
+          SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID
+        )
+      ).toEqual({
+        eventType: 'alertzero_rule_tuning_exception_comment_outcome',
+        payload: {
+          ...ENVELOPE_FIELDS,
+          watch_tag: 'watch-detection',
+          worker_id: 'system-security-detection-rule-tuning',
+          proposal_id: id,
+          operation: 'create',
+          comment_written: true,
+          comment_edited: true,
+          write_failure: 'permission',
+        },
+      });
+    });
+
     it('reports a Rule Tuning review whose approved query change was applied', () => {
       expect(
         reportOnDevModeClient(

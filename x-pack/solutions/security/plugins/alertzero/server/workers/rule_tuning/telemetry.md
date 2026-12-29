@@ -52,6 +52,11 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 | `event` | Reports | Fields |
 |---|---|---|
 | `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`), `proposal_id` (UUID, optional) |
+| `rule_tuning_exception_comment_outcome` | `alertzero_rule_tuning_exception_comment_outcome` | `proposal_id`, `operation` (`create`), `comment_written`, `comment_edited`, `write_failure` |
+
+### `alertzero_rule_tuning_exception_comment_outcome`
+
+The exception comment event reports once the proposal settles. If an approval was re-offered, it can report the most recent write failure (`permission`, `validation`, or `other`) alongside a later successful write. The event sends no comment or error text.
 
 ### `alertzero_rule_tuning_review_completed`
 

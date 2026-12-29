@@ -5,12 +5,16 @@
  * 2.0.
  */
 
-import type React from 'react';
-import { mount } from 'enzyme';
+import React from 'react';
+import { render, screen } from '@testing-library/react';
 import moment from 'moment-timezone';
 
 import { getFormattedComments } from './ui.helpers';
 import { getCommentsArrayMock } from '@kbn/lists-plugin/common/schemas/types/comment.mock';
+
+jest.mock('../../common/lib/kibana', () => ({
+  useKibana: () => ({ services: { http: { basePath: { serverBasePath: '/base' } } } }),
+}));
 
 jest.mock('uuid', () => ({
   v4: jest.fn().mockReturnValue('123'),
@@ -38,18 +42,41 @@ describe('Exception helpers', () => {
       const payload = getCommentsArrayMock();
       const result = getFormattedComments(payload);
 
-      const wrapper = mount<React.ReactElement>(result[0].timelineAvatar as React.ReactElement);
+      render(<>{result[0].timelineAvatar}</>);
 
-      expect(wrapper.text()).toEqual('SU');
+      expect(screen.getByText('SU')).toBeInTheDocument();
+    });
+
+    test('links to the AlertZero proposal and investigation in the original space', () => {
+      const [payload] = getCommentsArrayMock();
+      const investigation = '/s/tuning-test/app/alertzero?selectedConversationId=investigation-1';
+      const proposal = `${investigation}&selectedProposalId=proposal-1`;
+      const [result] = getFormattedComments([
+        {
+          ...payload,
+          comment: `Investigation: ${investigation}\nProposal: ${proposal}\nhttps://example.test/`,
+        },
+      ]);
+      render(<>{result.children}</>);
+
+      expect(screen.getByRole('link', { name: 'Investigation' })).toHaveAttribute(
+        'href',
+        `/base${investigation}`
+      );
+      expect(screen.getByRole('link', { name: 'Proposal' })).toHaveAttribute(
+        'href',
+        `/base${proposal}`
+      );
+      expect(screen.getByText('https://example.test/')).toBeInTheDocument();
     });
 
     test('it returns comment text', () => {
       const payload = getCommentsArrayMock();
       const result = getFormattedComments(payload);
 
-      const wrapper = mount<React.ReactElement>(result[0].children as React.ReactElement);
+      render(<>{result[0].children}</>);
 
-      expect(wrapper.text()).toEqual('some old comment');
+      expect(screen.getByText('some old comment')).toBeInTheDocument();
     });
   });
 });

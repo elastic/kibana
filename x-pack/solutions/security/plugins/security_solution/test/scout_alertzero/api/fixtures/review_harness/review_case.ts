@@ -19,7 +19,7 @@ import { ExecutionStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import { deleteSpaceAlertsIndex, enableAlertZeroInSpace, runCleanupSteps } from '../helpers';
 import type { PollHook, SpaceArgs, WorkerId } from './api';
 import { cancelReviews } from './executions';
-import { driveReview, type GateDecision, type ReviewGate } from './drive_review';
+import { driveReview, type BeforeDecision, type GateDecision } from './drive_review';
 import { createWorkerServiceAccount, deleteServiceAccount, setWorker } from './setup';
 
 /** Budget of each wait for the review: its start, its investigation, each decision and its end. */
@@ -76,8 +76,8 @@ export interface WorkerReviewCase<TSeeded> {
   cleanUpSteps: (space: SpaceArgs) => CleanupStep[];
   /** Runs before each poll of every wait. */
   onPoll?: PollHook;
-  /** Runs once the proposal at `gate` exists, before it is decided. */
-  beforeDecision?: (gate: ReviewGate) => void | Promise<void>;
+  /** Runs before the decision and can return a revised proposal's id. */
+  beforeDecision?: BeforeDecision;
   /** Checks the ended review, before its status is asserted. */
   verifyReview?: (review: WorkflowExecutionDto) => void;
   /** The status the review ends with. Defaults to completed. */

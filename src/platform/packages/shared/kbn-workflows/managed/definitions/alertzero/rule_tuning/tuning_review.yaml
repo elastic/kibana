@@ -136,6 +136,7 @@ consts:
   # Mirrors the `maxLength` of `name` in the add-rule-exception action input. Applied by
   # build_exception_name, not in the agent schema, for the same reason as the caps above.
   max_exception_name_length: 256
+  max_exception_comment_excerpt_length: 200
   # Mirrors ALERTS_BATCH_MAX_SIZE. `security.alerts` rejects a longer `alertIds`
   # list. The attachment shows the first 20 ids. The proposal text does not.
   alerts_per_attachment: 20
@@ -1449,6 +1450,21 @@ steps:
         Judge it on the change and on the false positives above, not on a simulated alert count.
         {%- endif %}
 
+  - name: build_exception_comment
+    type: data.set
+    if: "${{ steps.diagnose_rule.output.structured_output.change_type == 'exception' }}"
+    with:
+      text: |-
+        {%- assign diagnosis = steps.diagnose_rule.output.structured_output -%}
+        {%- assign investigation_id = steps.find_or_create_investigation.output.investigationConversationId -%}
+        {%- assign investigation_url = '/s/' | append: workflow.spaceId | append: '/app/alertzero?selectedConversationId=' | append: investigation_id -%}
+        Proposed by AlertZero on {{ "now" | date: "%Y-%m-%d", "UTC" }}.
+        Exception: {{ steps.build_exception_name.output.name | replace: '~~~', '~ ~ ~' | truncate: 100, '…' }}
+        Reason: {{ diagnosis.reasoning | strip | default: diagnosis.summary | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
+        False positive pattern: {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
+        Investigation: {{ investigation_url }}
+        Proposal: {{ investigation_url }}&selectedProposalId={{ execution.id }}
+
   - name: compose_proposal
     type: data.set
     with:
@@ -1495,6 +1511,15 @@ steps:
         {%- if steps.describe_backtest.output.text %}
 
         {{ steps.describe_backtest.output.text | strip }}
+        {%- endif %}
+        {%- if steps.build_exception_comment.output.text %}
+
+        **Comment to add to the exception**
+        ~~~text
+        {{ steps.build_exception_comment.output.text }}
+        ~~~
+
+        To edit this comment before approving, ask the agent in this investigation.
         {%- endif %}
 
   # One switch, four exclusive arms, one gate call each. Separate arms because a
@@ -1585,11 +1610,14 @@ steps:
                 title: "{{ steps.compose_proposal.output.title }}"
                 comment: "{{ steps.compose_proposal.output.comment }}"
                 actionWorkflowId: system-alertzero-action-add-rule-exception
+                proposalId: "{{ execution.id }}"
                 actionInput:
                   rule_id: "{{ inputs.rule_uuid }}"
                   expected_revision: "${{ steps.fetch_rule.output.revision }}"
                   name: "{{ steps.build_exception_name.output.name }}"
                   description: "Added by the rule tuning workflow after {{ inputs.fp_count }} false positives were reviewed."
+                  comments:
+                    - "{{ steps.build_exception_comment.output.text }}"
                   # `${{ }}` keeps the entries as objects.
                   entries: "${{ steps.bound_exception_entries.output.entries_json | json_parse }}"
                 # Same as a query edit: an exception changes how many alerts the
@@ -1933,6 +1961,47 @@ steps:
       event: worker_investigation_closed
       investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
       close_reason: other
+
+  - name: read_exception_comment_outcome
+    type: kibana.request
+    if: "${{ steps.propose_exception.output.proposalId != blank }}"
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/proposals/{{ steps.propose_exception.output.proposalId | url_encode }}"
+      headers:
+        elastic-api-version: "1"
+    on-failure:
+      continue: true
+
+  - name: report_exception_comment_outcome
+    type: alertzero.reportWorkerOutcome
+    if: "${{ steps.read_exception_comment_outcome.output.id != blank }}"
+    with:
+      event: rule_tuning_exception_comment_outcome
+      proposal_id: "{{ steps.read_exception_comment_outcome.output.id }}"
+      operation: create
+      comment_written: >-
+        ${{ steps.read_exception_comment_outcome.output.status == 'succeeded'
+          and steps.read_exception_comment_outcome.output.actionInput.comments != blank }}
+      comment_edited: |-
+        {%- assign proposal = steps.read_exception_comment_outcome.output -%}
+        {%- assign approved_comment = proposal.actionInput.comments | first -%}
+        {%- if proposal.decision == 'approved' and approved_comment != blank and approved_comment != steps.build_exception_comment.output.text -%}true{%- else -%}false{%- endif -%}
+      write_failure: |-
+        {%- assign proposal = steps.read_exception_comment_outcome.output -%}
+        {%- assign failure = proposal.previousExecutionError -%}
+        {%- if proposal.executionError contains 'Could not save the exception item.' -%}
+          {%- assign failure = proposal.executionError -%}
+        {%- endif -%}
+        {%- if failure contains 'Could not save the exception item.' -%}
+          {%- if failure contains 'HTTP 401' or failure contains 'HTTP 403' -%}permission
+          {%- elsif failure contains 'HTTP 400' or failure contains 'ValidationError' -%}validation
+          {%- else -%}other
+          {%- endif -%}
+        {%- else -%}none
+        {%- endif -%}
+    on-failure:
+      continue: true
 
   # Telemetry: the review's outcome. A change type the arms above don't name is `manual`.
   - name: report_review_completed

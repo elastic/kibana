@@ -124,6 +124,57 @@ describe('tuning_review oversized exception handling', () => {
  * the card (`attach_exception`) and the action input (`propose_exception`), so
  * the card always shows the name that approval creates.
  */
+describe('tuning_review exception comment', () => {
+  const id = '5f0c3c8e-2d51-4b8a-9e0f-7c1d2b3a4e5f';
+  const investigationId = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
+  const investigation = `/s/tuning-test/app/alertzero?selectedConversationId=${investigationId}`;
+  const engine = createWorkflowLiquidEngine();
+  const draft = (reasoning: string, fpPattern: string) =>
+    engine.parseAndRenderSync(stepByName('build_exception_comment')?.with?.text as string, {
+      consts: definition.consts,
+      execution: { id },
+      workflow: { spaceId: 'tuning-test' },
+      steps: {
+        diagnose_rule: { output: { structured_output: { reasoning, fp_pattern: fpPattern } } },
+        build_exception_name: { output: { name: 'Exclude scheduled backups' } },
+        find_or_create_investigation: { output: { investigationConversationId: investigationId } },
+      },
+    });
+
+  it('previews and submits the same comment, with the investigation and root proposal links', () => {
+    const text = draft('Scheduled backups are expected', 'Alerts match the backup job');
+    const preview = engine.parseAndRenderSync(
+      stepByName('compose_proposal')?.with?.comment as string,
+      { steps: { build_exception_comment: { output: { text } } }, inputs: { fp_count: 0 } }
+    );
+    const inputs = stepByName('propose_exception')?.with?.inputs as {
+      proposalId: string;
+      actionInput: { comments: string[] };
+    };
+
+    expect(text).toMatch(/^Proposed by AlertZero on \d{4}-\d{2}-\d{2}\./);
+    expect(text).toContain('Exception: Exclude scheduled backups');
+    expect(text).toContain('Reason: Scheduled backups are expected');
+    expect(text).toContain('False positive pattern: Alerts match the backup job');
+    expect(text).toContain(`Investigation: ${investigation}`);
+    expect(text).toContain(`Proposal: ${investigation}&selectedProposalId=${id}`);
+    expect(engine.parseAndRenderSync(inputs.proposalId, { execution: { id } })).toBe(id);
+    expect(preview).toContain(text);
+    expect(
+      engine.parseAndRenderSync(inputs.actionInput.comments[0], {
+        steps: { build_exception_comment: { output: { text } } },
+      })
+    ).toBe(text);
+  });
+
+  it('keeps long evidence within the exception comment limit and preserves both links', () => {
+    const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100));
+    expect(text.length).toBeLessThanOrEqual(1024);
+    expect(text).not.toContain('~~~');
+    expect(text).toContain(`Proposal: ${investigation}&selectedProposalId=${id}`);
+  });
+});
+
 describe('tuning_review exception name', () => {
   const NAME_STEP = 'build_exception_name';
   const NAME_OUTPUT = '{{ steps.build_exception_name.output.name }}';

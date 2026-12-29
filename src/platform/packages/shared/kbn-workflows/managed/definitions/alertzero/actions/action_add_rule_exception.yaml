@@ -51,6 +51,16 @@ triggers:
               type: string
               maxLength: 2048
               description: Why the exception exists, for whoever reads it later.
+            comments:
+              type: array
+              minItems: 1
+              maxItems: 1
+              description: The comment to save on the exception. When editing the proposal, keep the preview in sync with this text.
+              items:
+                type: string
+                minLength: 1
+                maxLength: 1024
+                pattern: '\S'
             entries:
               type: array
               minItems: 1
@@ -161,6 +171,16 @@ steps:
       name: "{{ inputs.actionInput.name }}"
       description: "{{ inputs.actionInput.description }}"
       entries: "${{ inputs.actionInput.entries }}"
+      comments: "${{ inputs.actionInput.comments }}"
+    on-failure:
+      continue: true
+
+  - name: fail_exception_write
+    type: workflow.fail
+    if: "${{ steps.create_exception.error != blank }}"
+    with:
+      type: "{{ steps.create_exception.error.type }}"
+      message: "Could not save the exception item. {{ steps.create_exception.error.message }}"
 
   # `workflow.execute` declares its output as unknown, so the parent falls back
   # to a heuristic read of the last step unless the child emits explicitly.

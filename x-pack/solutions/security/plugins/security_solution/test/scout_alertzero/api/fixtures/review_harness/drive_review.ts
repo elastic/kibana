@@ -36,6 +36,12 @@ import {
  */
 export type ReviewGate = 'entry_proposal' | 'tuning_proposal' | 'coverage_proposal';
 
+export type BeforeDecision = (
+  gate: ReviewGate,
+  proposal: Proposal,
+  space: SpaceArgs
+) => void | string | Promise<void | string>;
+
 /** `cancel` is no decision: it cancels the gate's own run, so the gate fails. */
 export type ReviewAction = 'approve' | 'dismiss' | 'cancel';
 
@@ -227,7 +233,7 @@ export const driveReview = async ({
   /** Runs before each poll of every wait. */
   onPoll?: PollHook;
   /** Runs once the proposal at `gate` exists, before it is decided. */
-  beforeDecision?: (gate: ReviewGate) => void | Promise<void>;
+  beforeDecision?: BeforeDecision;
   /** Called with the review's id as soon as it is known, so a failed case can still cancel it. */
   onExecutionId?: (executionId: string) => void;
 }): Promise<WorkflowExecutionDto> => {
@@ -260,7 +266,10 @@ export const driveReview = async ({
       timeoutMs: decisionTimeoutMs,
       onPoll,
     });
-    await beforeDecision?.(gate);
+    const revisedId = await beforeDecision?.(gate, proposal, {
+      ...space,
+      headers: decisionHeaders,
+    });
     if (action === 'cancel') {
       if (!proposal.workflowExecutionId) {
         throw new Error(`The ${gate} has no gate run to cancel`);
@@ -271,7 +280,7 @@ export const driveReview = async ({
       await decideOnceParked({
         ...space,
         headers: decisionHeaders,
-        proposalId: proposal.id,
+        proposalId: revisedId ?? proposal.id,
         action,
         timeoutMs: deadline - Date.now(),
         onPoll,
