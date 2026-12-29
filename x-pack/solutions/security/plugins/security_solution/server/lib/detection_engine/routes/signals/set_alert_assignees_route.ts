@@ -33,7 +33,7 @@ import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
 import {
   buildRuntimeMappingsFromPassthrough,
   validateRuntimeFieldsCount,
-} from './alert_query_runtime_mappings';
+} from '../../../../utils/alert_query_runtime_mappings';
 import {
   updateAlertsAssignees,
   type AlertsAssigneesSelector,

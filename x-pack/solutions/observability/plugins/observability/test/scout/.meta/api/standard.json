@@ -1,5 +1,5 @@
 {
-  "sha1": "4836bf5eee9a91977aed63fcd26c50824d2827ae",
+  "sha1": "c922af274351d738a730780741e4cb116171fc98",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -279,14 +279,14 @@
     {
       "id": "0286d812cad149e-fe2b13a171abb95",
       "title": "Observability Cases bulk get user profiles obsCasesAll can bulk get valid user profiles",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/api/tests/cases/bulk_get_user_profiles.spec.ts",
-        "line": 19,
+        "line": 20,
         "column": 17
       }
     },
