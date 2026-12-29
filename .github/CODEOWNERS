@@ -2839,6 +2839,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/mongodb/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/mysql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/netskope/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/notion/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/nvd/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/okta/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_drive/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/argocd/** @elastic/nightshift
@@ -2852,6 +2853,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @el
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
+src/platform/packages/shared/kbn-connector-specs/src/specs/qualys/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/redis/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/salesforce/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/sentinelone/** @elastic/workflows-eng
@@ -3385,11 +3387,10 @@ x-pack/solutions/security/plugins/security_solution/common/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/hunt @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/components/hunt.* @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/continuous_threat_hunt @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/hunt_coordinator_result_attachment_schema.ts @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/step_types/package_report.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/common/sse_view/is_executable_hunt_query.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/hooks/hunt @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/threat_intel_supply_section.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/public/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/hunt_coordinator_result.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/routes/hunt @elastic/security-investigations
@@ -3408,8 +3409,8 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.* @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_coverage @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_tuning @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/public/workers/rule_coverage @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/public/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/detection_rule_workflows.test.ts @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/workers/rule_tuning @elastic/security-detection-engineering
