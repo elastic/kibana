@@ -7,7 +7,11 @@
 import { z, lazySchema } from '@kbn/zod';
 
 import { dateType } from '../../schema/common';
-import { sliIndexRoundingSchema, sliRetentionSchema } from '../../schema/global_settings';
+import {
+  SLI_INDEX_ROUNDINGS,
+  sliIndexRoundingSchema,
+  sliRetentionSchema,
+} from '../../schema/global_settings';
 
 const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
   z.object({
@@ -18,7 +22,7 @@ const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
           .optional(),
         sliIndexRounding: sliIndexRoundingSchema
           .describe(
-            'The SLI index rounding settings. The request replaces the whole block. The saved rounding is not applied to SLI data yet.'
+            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day, or from the start of the pending schedule segment when there is one.'
           )
           .optional(),
       })
@@ -76,6 +80,25 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
             ),
           updatedAt: dateType
             .describe('When the SLI index rounding was last saved, or null when it was never saved')
+            .nullable(),
+          schedule: z
+            .array(
+              z.object({
+                from: dateType
+                  .describe(
+                    'The first @timestamp routed with this rounding, or null for the first segment'
+                  )
+                  .nullable(),
+                rounding: z
+                  .enum(['legacy', ...SLI_INDEX_ROUNDINGS])
+                  .describe(
+                    'The period covered by each dated SLI index. `legacy` keeps the rounding each SLO resources version used before the schedule: monthly before 3.6, daily for 3.6, monthly after.'
+                  ),
+              })
+            )
+            .describe(
+              'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day, or replaces the rounding of the pending segment when there is one.'
+            )
             .nullable(),
         })
         .meta({

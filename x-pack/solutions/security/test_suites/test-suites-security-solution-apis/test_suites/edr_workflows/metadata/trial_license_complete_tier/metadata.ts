@@ -36,15 +36,15 @@ export default function ({ getService }: FtrProviderContext) {
 
   // @skipInServerlessMKI - this test uses internal index manipulation in before/after hooks
   // @skipInServerlessMKI - if you are removing this annotation, make sure to add the test suite to the MKI pipeline in .buildkite/pipelines/security_solution_quality_gate/mki_periodic/mki_periodic_defend_workflows.yml
-  // Failing: See https://github.com/elastic/kibana/issues/246567
-  describe.skip('@ess @serverless @skipInServerlessMKI test metadata apis', function () {
+  describe('@ess @serverless @skipInServerlessMKI test metadata apis', function () {
     let adminSupertest: TestAgent;
 
     before(async () => {
       adminSupertest = await utils.createSuperTest();
     });
 
-    describe('list endpoints GET route', () => {
+    // Failing: See https://github.com/elastic/kibana/issues/312491
+    describe.skip('list endpoints GET route', () => {
       const numberOfHostsInFixture = 2;
       let agent1Timestamp: number;
       let agent2Timestamp: number;

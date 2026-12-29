@@ -114,6 +114,14 @@ export class SpacesClientService {
 
     if (!this.repositoryFactory) {
       const hiddenTypeNames = nonGlobalTypes.filter((x) => x.hidden).map((x) => x.name);
+      // Reviewed exception to object-level security (OLS): a scoped repository without extensions
+      // applies no type's access policy, and these hidden types include types that have one, such
+      // as `action`. Spaces reads other types only to administer a space, after the security
+      // plugin's global `space.manage` check: `delete` removes every object in the space through
+      // `deleteByNamespace`, and `createSavedObjectFinder` lists them only for the audit events of
+      // that deletion. Deleting a space removes all of its objects whatever their ACLs, so neither
+      // path needs OLS. Any other use of this repository on a type with an access policy needs its
+      // own review.
       this.repositoryFactory = (request, savedObjectsStart) =>
         savedObjectsStart.createScopedRepository(request, [...hiddenTypeNames, 'space']);
     }

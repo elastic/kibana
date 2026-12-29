@@ -576,6 +576,164 @@ describe('ExternalSourceClient', () => {
     });
   });
 
+  describe('upsertExternalSource', () => {
+    const notFound = () =>
+      SavedObjectsErrorHelpers.createGenericNotFoundError(
+        EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+        'external-source-1'
+      );
+
+    it('creates the external source at the given id when it does not exist', async () => {
+      savedObjectService.get.mockRejectedValue(notFound());
+      savedObjectService.create.mockResolvedValue({ id: 'external-source-1', version: 'WzEsMV0=' });
+
+      const { externalSource, created } = await client.upsertExternalSource({
+        id: 'external-source-1',
+        data: createData(),
+      });
+
+      expect(created).toBe(true);
+      expect(savedObjectService.get).toHaveBeenCalledTimes(1);
+      expect(connectorService.create).toHaveBeenCalledWith({
+        type: 'datadog',
+        name: 'Datadog production',
+      });
+      expect(savedObjectService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'external-source-1',
+          attrs: expect.objectContaining({ type: 'datadog' }),
+          references: [CONNECTOR_REFERENCE],
+        })
+      );
+      expect(externalSource).toEqual(
+        expect.objectContaining({ id: 'external-source-1', version: 1 })
+      );
+    });
+
+    it('replaces an existing external source, increments the version and keeps the creation fields', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+
+      const { externalSource, created } = await client.upsertExternalSource({
+        id: 'external-source-1',
+        data: createData({ metadata: { name: 'Replaced' } }),
+      });
+
+      expect(created).toBe(false);
+      expect(connectorService.create).not.toHaveBeenCalled();
+      expect(savedObjectService.create).not.toHaveBeenCalled();
+      expect(savedObjectService.update).toHaveBeenCalledWith({
+        id: 'external-source-1',
+        version: 'WzEsMV0=',
+        attrs: {
+          type: 'datadog',
+          kind: 'alert',
+          metadata: { name: 'Replaced' },
+          connector_id: 'connector-1',
+          version: 4,
+          createdBy: CREATOR,
+          updatedBy: ACTOR,
+          createdAt: CREATED_AT,
+          updatedAt: NOW,
+        },
+        references: [CONNECTOR_REFERENCE],
+      });
+      expect(externalSource).toEqual(
+        expect.objectContaining({ id: 'external-source-1', kind: 'alert', version: 4 })
+      );
+    });
+
+    it('rejects a kind that differs from the stored one', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+
+      const error = await client
+        .upsertExternalSource({
+          id: 'external-source-1',
+          data: createData({ kind: 'signal', metadata: { name: 'Signals only' } }),
+        })
+        .catch((e) => e);
+
+      expect(error.output.statusCode).toBe(409);
+      expect(getBoomData(error)).toEqual(
+        expect.objectContaining({
+          code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+          details: { fields: ['kind'] },
+        })
+      );
+      expect(savedObjectService.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a type that differs from the stored one without echoing the stored type', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ type: 'another-source' as never }) })
+      );
+
+      const error = await client
+        .upsertExternalSource({ id: 'external-source-1', data: createData() })
+        .catch((e) => e);
+
+      expect(error.output.statusCode).toBe(409);
+      expect(getBoomData(error)).toEqual(
+        expect.objectContaining({
+          code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+          details: { fields: ['type'] },
+        })
+      );
+      expect(error.message).not.toContain('another-source');
+      expect(savedObjectService.update).not.toHaveBeenCalled();
+    });
+
+    it('reports every immutable field that differs from the stored one', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ type: 'another-source' as never }) })
+      );
+
+      const error = await client
+        .upsertExternalSource({
+          id: 'external-source-1',
+          data: createData({ kind: 'signal', metadata: { name: 'Signals only' } }),
+        })
+        .catch((e) => e);
+
+      expect(getBoomData(error)).toEqual(
+        expect.objectContaining({
+          code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+          details: { fields: ['kind', 'type'] },
+        })
+      );
+    });
+
+    it('throws INVALID_EXTERNAL_SOURCE_DATA before reading when the data fails validation', async () => {
+      const error = await client
+        .upsertExternalSource({ id: 'external-source-1', data: createData({ kind: 'signal' }) })
+        .catch((e) => e);
+
+      expect(getBoomData(error)).toEqual(
+        expect.objectContaining({
+          code: ALERTING_ERROR_CODES.INVALID_EXTERNAL_SOURCE_DATA,
+          details: expect.objectContaining({ context: 'upsert' }),
+        })
+      );
+      expect(savedObjectService.get).not.toHaveBeenCalled();
+    });
+
+    it('throws EXTERNAL_SOURCE_VERSION_CONFLICT when another writer updated the external source', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+      savedObjectService.update.mockRejectedValue(
+        SavedObjectsErrorHelpers.createConflictError(
+          EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+          'external-source-1'
+        )
+      );
+
+      const error = await client
+        .upsertExternalSource({ id: 'external-source-1', data: createData() })
+        .catch((e) => e);
+
+      expect(error.output.statusCode).toBe(409);
+      expect(getBoomData(error)?.code).toBe(ALERTING_ERROR_CODES.EXTERNAL_SOURCE_VERSION_CONFLICT);
+    });
+  });
+
   describe('deleteExternalSource', () => {
     it('reads and then deletes the external source', async () => {
       savedObjectService.get.mockResolvedValue(storedDoc());

@@ -49,6 +49,7 @@ describe('useCreateAlertMenuItem', () => {
       'JS error rate',
       'Error group spike',
       'Traffic drop',
+      'Release regression',
       'Manage rules',
     ]);
     expect(items?.[0].items?.map(({ label }) => label)).toEqual(['LCP', 'INP', 'CLS']);
@@ -63,6 +64,23 @@ describe('useCreateAlertMenuItem', () => {
       ...PREFILL,
       templateId: 'traffic_drop',
       metric: 'page_loads',
+    });
+  });
+
+  it('opens a release regression rule for the application without the view filters', () => {
+    mockCanManageRules(true);
+    const { result } = renderHook(() =>
+      useCreateAlertMenuItem({ ...PREFILL, kuery: 'user_agent.name : "Chrome"' })
+    );
+    const releaseItems = result.current?.items?.[4].items;
+
+    expect(releaseItems?.map(({ label }) => label)).toEqual(['LCP', 'INP', 'CLS', 'JS error rate']);
+    releaseItems?.[3].run?.();
+    expect(openCreateAlert).toHaveBeenCalledWith({
+      serviceName: 'otel-shop',
+      environment: 'production',
+      templateId: 'release_regression',
+      metric: 'js_error_rate',
     });
   });
 

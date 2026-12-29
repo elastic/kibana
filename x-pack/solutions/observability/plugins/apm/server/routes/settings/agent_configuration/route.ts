@@ -39,6 +39,7 @@ function throwNotFoundIfAgentConfigNotAvailable(featureFlags: ApmFeatureFlags): 
 // get list of configurations
 const agentConfigurationRoute = createApmServerRoute({
   endpoint: routeDefinitions.agentConfiguration.list.endpoint,
+  options: { spaceIsolated: false },
   security: { authz: { requiredPrivileges: ['apm'] } },
   handler: async (resources): Promise<ListAgentConfigurationsResponse> => {
     throwNotFoundIfAgentConfigNotAvailable(resources.featureFlags);
@@ -61,6 +62,7 @@ const agentConfigurationRoute = createApmServerRoute({
 // get a single configuration
 const getSingleAgentConfigurationRoute = createApmServerRoute({
   endpoint: routeDefinitions.agentConfiguration.getSingle.endpoint,
+  options: { spaceIsolated: false },
   params: routeDefinitions.agentConfiguration.getSingle.params,
   security: { authz: { requiredPrivileges: ['apm'] } },
   handler: async (resources): Promise<GetSingleAgentConfigurationResponse> => {
@@ -92,6 +94,7 @@ const getSingleAgentConfigurationRoute = createApmServerRoute({
 // delete configuration
 const deleteAgentConfigurationRoute = createApmServerRoute({
   endpoint: routeDefinitions.agentConfiguration.delete.endpoint,
+  options: { spaceIsolated: false },
   params: routeDefinitions.agentConfiguration.delete.params,
   security: {
     authz: {
@@ -146,6 +149,7 @@ const deleteAgentConfigurationRoute = createApmServerRoute({
 // create/update configuration
 const createOrUpdateAgentConfigurationRoute = createApmServerRoute({
   endpoint: routeDefinitions.agentConfiguration.createOrUpdate.endpoint,
+  options: { spaceIsolated: false },
   params: routeDefinitions.agentConfiguration.createOrUpdate.params,
   security: {
     authz: {
@@ -206,7 +210,7 @@ const createOrUpdateAgentConfigurationRoute = createApmServerRoute({
 const agentConfigurationSearchRoute = createApmServerRoute({
   endpoint: routeDefinitions.agentConfiguration.search.endpoint,
   params: routeDefinitions.agentConfiguration.search.params,
-  options: { disableTelemetry: true },
+  options: { spaceIsolated: false, disableTelemetry: true },
   security: {
     authz: {
       requiredPrivileges: ['apm'],

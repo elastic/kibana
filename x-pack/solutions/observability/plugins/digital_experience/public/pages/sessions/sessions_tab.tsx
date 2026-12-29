@@ -260,6 +260,8 @@ function SessionsList({
     error,
     refresh: retryList,
   } = useSessionsList({ serviceName, state, dateRange });
+  // The T the list rated its sessions with, so the rule the popovers explain is the one applied.
+  const apdexThreshold = response?.apdexThreshold;
   const selectedIssues = ISSUE_TILES.filter((tile) => state[ISSUE_PARAMS[tile]]);
   const [isChartCollapsed = false, setChartCollapsed] = useLocalStorage<boolean>(
     CHART_COLLAPSED_STORAGE_KEY,
@@ -389,6 +391,7 @@ function SessionsList({
         hasActiveFilters={hasActiveFilters}
         isLoading={isLoading}
         formatters={formatters}
+        apdexThreshold={apdexThreshold}
         onChange={update}
         onSearch={setSearch}
         onClear={clearFilters}
@@ -454,6 +457,7 @@ function SessionsList({
         isLoading={isLoading}
         noItemsMessage={getNoItemsMessage()}
         formatters={formatters}
+        apdexThreshold={apdexThreshold}
         sessionHref={toSessionHref}
         onOpenSession={(href) => application.navigateToUrl(href)}
         visibleColumns={visibleColumns}

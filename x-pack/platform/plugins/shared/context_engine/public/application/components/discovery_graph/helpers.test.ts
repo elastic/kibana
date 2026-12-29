@@ -6,7 +6,16 @@
  */
 
 import { ZOOM_CSS_VARIABLE } from './constants';
-import { getBoundingBoxOrigin, hashToUnit, toLabelLength, toScreenLength } from './helpers';
+import { makeGroupNode, makeTypeNode } from './graph/canvas/hover_card/test_utils';
+import { toLayout } from './graph/layout/pack_layout';
+import {
+  compareNodesByCountThenLabel,
+  getBoundingBoxOrigin,
+  getTypeNodesOf,
+  hashToUnit,
+  toLabelLength,
+  toScreenLength,
+} from './helpers';
 
 describe('hashToUnit', () => {
   it('is deterministic for the same input', () => {
@@ -43,5 +52,36 @@ describe('toLabelLength', () => {
 describe('getBoundingBoxOrigin', () => {
   it('returns the top-left corner of the circle bounding box', () => {
     expect(getBoundingBoxOrigin({ cx: 100, cy: 200, r: 25 })).toEqual({ x: 75, y: 175 });
+  });
+});
+
+describe('compareNodesByCountThenLabel', () => {
+  it('sorts by count descending, label ascending, with missing count as 0', () => {
+    const nodes = [
+      makeTypeNode({ label: 'low', count: 1 }),
+      makeTypeNode({ label: 'high', count: 20 }),
+      makeTypeNode({ label: 'beta', count: 10 }),
+      makeTypeNode({ label: 'alpha', count: 10 }),
+      makeTypeNode({ label: 'none', count: undefined }),
+    ].sort(compareNodesByCountThenLabel);
+
+    expect(nodes.map(({ label }) => label)).toEqual(['high', 'alpha', 'beta', 'low', 'none']);
+  });
+});
+
+describe('getTypeNodesOf', () => {
+  it('returns only type children of the given group', () => {
+    const group = makeGroupNode({ id: 'group:fact' });
+    const otherGroup = makeGroupNode({ id: 'group:entity', groupId: 'entity', key: 'entity' });
+    const child = makeTypeNode({ parentId: 'group:fact', label: 'Child' });
+    const otherChild = makeTypeNode({
+      id: 'type:other',
+      parentId: 'group:entity',
+      groupId: 'entity',
+      label: 'Other',
+    });
+    const layout = toLayout([group, otherGroup, child, otherChild]);
+
+    expect(getTypeNodesOf(layout, group).map(({ label }) => label)).toEqual(['Child']);
   });
 });
