@@ -16,6 +16,15 @@ export async function getKibanaUrl() {
   }
 
   try {
+    const status = await fetch(`${KIBANA_DEFAULT_URL}/api/status`, {
+      method: 'HEAD',
+      redirect: 'manual',
+    });
+    if (status.ok) {
+      kibanaUrl = KIBANA_DEFAULT_URL;
+      return kibanaUrl;
+    }
+
     const unredirectedResponse = await fetch(KIBANA_DEFAULT_URL, {
       method: 'HEAD',
       redirect: 'manual',

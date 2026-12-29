@@ -17,7 +17,7 @@ services:
         echo "Waiting for bootstrap to finish before starting Elasticsearch..."
         sleep 5
       done
-      pnpm es snapshot
+      pnpm es snapshot -E "path.data=$PWD/.es/river-data"
     port: 9200
     ready: curl -sf -u elastic:changeme http://localhost:9200/_cluster/health
   kibana:
@@ -26,7 +26,7 @@ services:
         echo "Waiting for bootstrap to finish before starting Kibana..."
         sleep 5
       done
-      pnpm start --no-base-path --server.host=0.0.0.0 --csp.strict=false --telemetry.optIn=false --telemetry.allowChangingOptInStatus=false
+      pnpm start --no-base-path --server.host=0.0.0.0 --csp.strict=false --telemetry.optIn=false --telemetry.allowChangingOptInStatus=false --xpack.notificationCenter.enabled=true
     port: 5601
     ready: |
       until curl -sf -o /dev/null http://localhost:5601/api/status; do sleep 5; done
