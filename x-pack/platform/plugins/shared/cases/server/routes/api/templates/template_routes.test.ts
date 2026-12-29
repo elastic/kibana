@@ -1202,6 +1202,80 @@ describe('Template Routes', () => {
   });
 
   describe('POST /api/cases/templates (public)', () => {
+    it('accepts `definitionString` in place of `definition`', async () => {
+      const context = createMockContext();
+      const request = {
+        query: { dry_run: false },
+        body: {
+          owner: 'securitySolution',
+          definitionString: buildDefinition('String Template'),
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await postPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.ok).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ name: 'String Template' }) })
+      );
+    });
+
+    it('accepts an object `definition`', async () => {
+      const context = createMockContext();
+      const request = {
+        query: { dry_run: false },
+        body: {
+          owner: 'securitySolution',
+          definition: yamlParse(buildDefinition('Object Template')),
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await postPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.ok).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ name: 'Object Template' }) })
+      );
+    });
+
+    it('rejects a body with both `definition` and `definitionString` with 400', async () => {
+      const context = createMockContext();
+      const request = {
+        query: { dry_run: false },
+        body: {
+          owner: 'securitySolution',
+          definition: buildDefinition('Both Template'),
+          definitionString: buildDefinition('Both Template'),
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await postPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.badRequest).toHaveBeenCalled();
+    });
+
+    it('rejects an unrecognized definition key with 400', async () => {
+      const context = createMockContext();
+      const request = {
+        query: { dry_run: true },
+        body: {
+          owner: 'securitySolution',
+          definition: `${buildDefinition('Typo Template')}severty: high\n`,
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await postPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('severty') },
+      });
+    });
     it('creates a template from a valid strict body', async () => {
       const context = createMockContext();
       const request = {
@@ -1323,6 +1397,84 @@ describe('Template Routes', () => {
   });
 
   describe('PUT /api/cases/templates/{template_id} (public)', () => {
+    it('accepts `definitionString` in place of `definition`', async () => {
+      const context = createMockContext();
+      const request = {
+        params: { template_id: 'template-1' },
+        query: { dry_run: false },
+        body: {
+          owner: 'securitySolution',
+          definitionString: buildDefinition('String Template'),
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await putPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.ok).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ name: 'String Template' }) })
+      );
+    });
+
+    it('accepts an object `definition`', async () => {
+      const context = createMockContext();
+      const request = {
+        params: { template_id: 'template-1' },
+        query: { dry_run: false },
+        body: {
+          owner: 'securitySolution',
+          definition: yamlParse(buildDefinition('Object Template')),
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await putPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.ok).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ name: 'Object Template' }) })
+      );
+    });
+
+    it('rejects a body with both `definition` and `definitionString` with 400', async () => {
+      const context = createMockContext();
+      const request = {
+        params: { template_id: 'template-1' },
+        query: { dry_run: false },
+        body: {
+          owner: 'securitySolution',
+          definition: buildDefinition('Both Template'),
+          definitionString: buildDefinition('Both Template'),
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await putPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.badRequest).toHaveBeenCalled();
+    });
+
+    it('rejects an unrecognized definition key with 400', async () => {
+      const context = createMockContext();
+      const request = {
+        params: { template_id: 'template-1' },
+        query: { dry_run: true },
+        body: {
+          owner: 'securitySolution',
+          definition: `${buildDefinition('Typo Template')}severty: high\n`,
+        },
+      };
+      const response = createMockResponse();
+
+      // @ts-expect-error: mocking necessary properties for handler logic only
+      await putPublicTemplateRoute.handler({ context, request, response });
+
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('severty') },
+      });
+    });
     it('updates a template and returns the new version', async () => {
       const context = createMockContext();
       const request = {

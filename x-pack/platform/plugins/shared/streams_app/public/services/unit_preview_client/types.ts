@@ -8,19 +8,26 @@
 import type {
   UnitPreviewSampleRequest,
   UnitPreviewSampleResponse,
+  UnitPreviewSimulateRequest,
+  UnitPreviewSimulateResponse,
 } from '@kbn/streams-plugin/common';
 
 /**
- * Asks for the records that reach a node of a draft unit. The real client calls the Kibana route;
- * the fixture client answers from scenarios, for stories and tests.
+ * Asks for the records that reach a node of a draft unit, and for what the node's steps do with
+ * them. The real client calls the Kibana routes; the fixture client answers from scenarios, for
+ * stories and tests.
+ *
+ * Both calls reject as the repository client does: with the HTTP error of the route, or with an
+ * `AbortError` when the signal aborts. `toPreviewFailure` reads either.
  */
 export interface UnitPreviewClient {
-  /**
-   * Rejects as the repository client does: with the HTTP error of the route, or with an
-   * `AbortError` when the signal aborts. `toSampleFailure` reads either.
-   */
   sample: (
     request: UnitPreviewSampleRequest,
     options: { signal: AbortSignal }
   ) => Promise<UnitPreviewSampleResponse>;
+  /** Takes the records as `sample` returned them. */
+  simulate: (
+    request: UnitPreviewSimulateRequest,
+    options: { signal: AbortSignal }
+  ) => Promise<UnitPreviewSimulateResponse>;
 }

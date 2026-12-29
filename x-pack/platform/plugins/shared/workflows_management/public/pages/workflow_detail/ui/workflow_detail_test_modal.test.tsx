@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
+import { QueryClient } from '@kbn/react-query';
 import { useRunWorkflow, useTestWorkflow, useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { WorkflowDetailTestModal } from './workflow_detail_test_modal';
@@ -320,6 +321,46 @@ describe('WorkflowDetailTestModal', () => {
     expect(mockTestSavedWorkflow).not.toHaveBeenCalled();
     expect(mockSetSelectedExecution).toHaveBeenCalledWith('new-exec');
   });
+
+  it.each([
+    { run: 'production', isTestRun: false, refreshes: 1 },
+    { run: 'test', isTestRun: true, refreshes: 0 },
+  ])(
+    'refreshes quota usage $refreshes time(s) after a $run re-run, once the run is searchable',
+    async ({ isTestRun, refreshes }) => {
+      jest.useFakeTimers();
+      const invalidateQueries = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+      try {
+        mockRunWorkflow.mockResolvedValue({ workflowExecutionId: 'new-exec' });
+        mockTestSavedWorkflow.mockResolvedValue({ workflowExecutionId: 'new-exec' });
+        (selectReplayExecutionId as unknown as jest.Mock).mockReturnValue('exec-1');
+        (selectReplayIsTestRun as unknown as jest.Mock).mockReturnValue(isTestRun);
+        (selectWorkflowId as unknown as jest.Mock).mockReturnValue('wf-1');
+        const setSelectedExecution = jest.fn();
+        mockUseWorkflowUrlState.mockReturnValue({ setSelectedExecution });
+
+        const { getByTestId, unmount } = renderModal();
+        fireEvent.click(getByTestId('submit-modal'));
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(setSelectedExecution).toHaveBeenCalledWith('new-exec');
+        expect(invalidateQueries).not.toHaveBeenCalled();
+
+        unmount();
+        await jest.advanceTimersByTimeAsync(6_000);
+        expect(invalidateQueries).toHaveBeenCalledTimes(refreshes);
+        if (refreshes) {
+          expect(invalidateQueries).toHaveBeenCalledWith({
+            queryKey: ['workflows', 'wf-1', 'quotas'],
+          });
+        }
+      } finally {
+        invalidateQueries.mockRestore();
+        jest.useRealTimers();
+      }
+    }
+  );
 
   it('re-runs a test execution through useTestWorkflow', async () => {
     mockTestSavedWorkflow.mockResolvedValue({ workflowExecutionId: 'new-test-exec' });

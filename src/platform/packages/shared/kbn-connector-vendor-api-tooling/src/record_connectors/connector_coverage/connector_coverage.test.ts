@@ -211,6 +211,30 @@ describe('buildCoverageDocument', () => {
     });
   });
 
+  it('marks a connector with only captured sources as captured_only', () => {
+    const captured = recorded({ sources: { v0: 'mcp' } });
+    Object.values(captured.sources).forEach((source) => {
+      (source as { captured?: true }).captured = true;
+    });
+
+    expect(
+      buildCoverageDocument({ spec: spec('.box', ['list']), manifest: captured, facts: facts() })
+    ).toMatchObject({
+      emulated: true,
+      drift_checkable: true,
+      drift_protection: 'captured_only',
+    });
+  });
+
+  it('counts a connector as drift protected when one of its sources is fetched', () => {
+    const mixed = recorded({ sources: { v0: 'mcp', v1: 'openapi' } });
+    (mixed.sources.v0 as { captured?: true }).captured = true;
+
+    expect(
+      buildCoverageDocument({ spec: spec('.box', ['list']), manifest: mixed, facts: facts() })
+    ).toMatchObject({ drift_protection: 'full' });
+  });
+
   it('takes the API type, category and reason of a permanent exemption', () => {
     const document = buildCoverageDocument({
       spec: spec('.sql', ['query']),

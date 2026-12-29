@@ -110,6 +110,7 @@ tags:
 fileGroups:
   src:
     - common/**/*
+    - integration_tests/**/*
     - public/**/*
     - server/**/*
     - '!target/**/*'

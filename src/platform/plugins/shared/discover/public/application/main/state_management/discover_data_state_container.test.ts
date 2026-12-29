@@ -23,9 +23,9 @@ import {
 } from '../../../__mocks__/discover_state.mock';
 import { fetchDocuments } from '../data_fetching/fetch_documents';
 import { fetchEsql } from '../data_fetching/fetch_esql';
+import { createTabItem } from '../../../utils/create_tab_item';
 import {
   DEFAULT_TAB_STATE,
-  createTabItem,
   internalStateActions,
   selectAllTabs,
   selectDataSourceProfileId,

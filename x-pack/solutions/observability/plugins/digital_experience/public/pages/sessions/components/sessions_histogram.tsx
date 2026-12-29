@@ -80,18 +80,23 @@ const intervalLabel = (intervalMs: number): string => {
   });
 };
 
-export function SessionsHistogram({
-  histogram,
-  selected,
-  isLoading,
-  error,
-  onRetry,
-  isCollapsed,
-  onToggle,
-  onTimeRangeSelect,
-}: {
+/** The legend's label of the sessions with issues: the selected ones, else all that count. */
+export const issueLegendLabel = <TIssue extends string>(
+  selected: readonly TIssue[],
+  labels: Record<TIssue, string>,
+  defaultLabel: string
+): string =>
+  selected.length
+    ? i18n.translate('xpack.digitalExperience.sessions.chart.matchingIssues', {
+        defaultMessage: 'With {issues}',
+        values: { issues: issueList.format(selected.map((issue) => labels[issue])) },
+      })
+    : defaultLabel;
+
+interface SessionsOverTimeChartProps {
   histogram: SessionsHistogramResponse | undefined;
-  selected: readonly IssueTile[];
+  /** What the legend calls the sessions with issues, e.g. `issueLegendLabel`'s. */
+  issueLabel: string;
   isLoading: boolean;
   /** Why the chart could not be read: it shows that, and not an empty chart. */
   error?: Error;
@@ -99,18 +104,28 @@ export function SessionsHistogram({
   isCollapsed: boolean;
   onToggle: () => void;
   onTimeRangeSelect: TimeRangeSelect;
-}) {
+  /** Names the chart and its parts for tests, as `{name}Toggle`, `{name}Legend` and so on. */
+  'data-test-subj'?: string;
+}
+
+/**
+ * The sessions of a list over time, those with issues apart from the others, which a brush on the
+ * bars zooms. The web and mobile Sessions tabs both show it, with their own issues.
+ */
+export function SessionsOverTimeChart({
+  histogram,
+  issueLabel,
+  isLoading,
+  error,
+  onRetry,
+  isCollapsed,
+  onToggle,
+  onTimeRangeSelect,
+  'data-test-subj': dataTestSubj = 'digitalExperienceSessionsChart',
+}: SessionsOverTimeChartProps) {
   const baseTheme = useElasticChartsTheme();
   const { euiTheme } = useEuiTheme();
   const { formatDate, timeZone } = useFormatters();
-  const issueLabel = selected.length
-    ? i18n.translate('xpack.digitalExperience.sessions.chart.matchingIssues', {
-        defaultMessage: 'With {issues}',
-        values: { issues: issueList.format(selected.map((tile) => ISSUE_LABELS[tile])) },
-      })
-    : i18n.translate('xpack.digitalExperience.sessions.chart.defaultIssues', {
-        defaultMessage: 'With JS errors or failed requests',
-      });
 
   const data = useMemo(
     () =>
@@ -146,7 +161,7 @@ export function SessionsHistogram({
   };
 
   return (
-    <EuiPanel hasBorder paddingSize="s" data-test-subj="digitalExperienceSessionsChart">
+    <EuiPanel hasBorder paddingSize="s" data-test-subj={dataTestSubj}>
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiButtonEmpty
@@ -155,7 +170,7 @@ export function SessionsHistogram({
             iconType={isCollapsed ? 'chevronSingleRight' : 'chevronSingleDown'}
             onClick={onToggle}
             aria-expanded={!isCollapsed}
-            data-test-subj="digitalExperienceSessionsChartToggle"
+            data-test-subj={`${dataTestSubj}Toggle`}
             {...getEbtProps({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_SESSIONS_CHART,
               element: SESSIONS_EBT_ELEMENTS.CHART_TOGGLE,
@@ -168,11 +183,7 @@ export function SessionsHistogram({
         <EuiFlexItem />
         {!isCollapsed && (
           <EuiFlexItem grow={false}>
-            <EuiText
-              size="xs"
-              color="subdued"
-              data-test-subj="digitalExperienceSessionsChartLegend"
-            >
+            <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}Legend`}>
               <span css={{ color: euiTheme.colors.danger }}>■</span> {issueLabel}{' '}
               <span css={{ color: euiTheme.colors.mediumShade }}>■</span> {OTHER_LABEL}
             </EuiText>
@@ -186,7 +197,7 @@ export function SessionsHistogram({
           gutterSize="s"
           responsive={false}
           css={{ blockSize: CHART_HEIGHT }}
-          data-test-subj="digitalExperienceSessionsChartError"
+          data-test-subj={`${dataTestSubj}Error`}
         >
           <EuiFlexItem grow={false}>
             <EuiText size="s" color="danger">
@@ -200,7 +211,7 @@ export function SessionsHistogram({
               size="xs"
               iconType="refresh"
               onClick={onRetry}
-              data-test-subj="digitalExperienceSessionsChartRetry"
+              data-test-subj={`${dataTestSubj}Retry`}
               {...getEbtProps({
                 action: DIGITAL_EXPERIENCE_EBT_ACTIONS.RETRY_LOAD,
                 element: SESSIONS_EBT_ELEMENTS.CHART_RETRY,
@@ -223,7 +234,7 @@ export function SessionsHistogram({
               defaultMessage: 'No sessions in this time range',
             })}
             loadingLabel={TITLE}
-            data-test-subj="digitalExperienceSessionsChartArea"
+            data-test-subj={`${dataTestSubj}Area`}
           >
             <Chart size={{ height: '100%' }}>
               <Settings
@@ -262,5 +273,26 @@ export function SessionsHistogram({
         </>
       )}
     </EuiPanel>
+  );
+}
+
+/** `SessionsOverTimeChart` of the web Sessions tab, whose issues are JS errors, failed requests and frustration. */
+export function SessionsHistogram({
+  selected,
+  ...chart
+}: Omit<SessionsOverTimeChartProps, 'issueLabel' | 'data-test-subj'> & {
+  selected: readonly IssueTile[];
+}) {
+  return (
+    <SessionsOverTimeChart
+      {...chart}
+      issueLabel={issueLegendLabel(
+        selected,
+        ISSUE_LABELS,
+        i18n.translate('xpack.digitalExperience.sessions.chart.defaultIssues', {
+          defaultMessage: 'With JS errors or failed requests',
+        })
+      )}
+    />
   );
 }
