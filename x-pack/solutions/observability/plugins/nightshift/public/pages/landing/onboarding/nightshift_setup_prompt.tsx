@@ -8,10 +8,12 @@
 import React from 'react';
 import { css } from '@emotion/react';
 import { EuiButton, EuiCode, EuiLink, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { InvestigatorServiceAccountStatus } from '@kbn/nightshift-investigations-plugin/common';
 import { getNightshiftCapabilities, getNightshiftServiceAccountName } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useSetUpNightshiftServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
 import { IntroBannerVideo } from './intro_banner_video';
@@ -152,6 +154,10 @@ export const NightshiftSetupPrompt = ({
             margin-top: ${euiTheme.size.l};
           `}
           data-test-subj="nightshiftSetUpServiceAccount"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.ENABLE_NIGHTSHIFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_SETUP_PROMPT,
+          })}
         >
           {i18n.translate('xpack.nightshift.setup.enableButton', {
             defaultMessage: 'Enable Elastic nightshift',

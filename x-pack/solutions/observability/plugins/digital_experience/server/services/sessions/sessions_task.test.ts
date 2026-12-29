@@ -80,6 +80,7 @@ const caughtUpState: SessionsTaskState = {
   lastSuccessAt: minutesAgo(1),
   lastError: null,
   apiKeyInvalid: false,
+  lastWriteAt: minutesAgo(5),
 };
 
 const summarized = {
@@ -228,6 +229,8 @@ describe('runSessionsTask', () => {
           concurrency: 2,
           logger,
           maxRows: ESQL_DEFAULT_MAX_ROWS,
+          // Nothing is listed until a first session is written, so it reaches the newest events.
+          reachNow: true,
         });
         expect(result.state).toEqual(expect.objectContaining({ version: SESSIONS_VERSION }));
       }
@@ -264,6 +267,7 @@ describe('runSessionsTask', () => {
           lastError: null,
           apiKeyInvalid: false,
           failedApiKeyId: null,
+          lastWriteAt: AT,
           bucketCounts: {},
           bucketTrackedFrom: null,
           lastReconcileProbeAt: null,
@@ -531,6 +535,51 @@ describe('runSessionsTask', () => {
       });
 
       expect(state.summarizedFrom).toBeNull();
+    });
+  });
+
+  describe('the first sessions', () => {
+    const noSessionsYet: SessionsTaskState = { ...caughtUpState, lastWriteAt: null };
+    const wrote = (sessions: number) => ({ ...summarized, sessions });
+
+    it('summarizes up to now in the same pass while no session was ever written', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(wrote(0));
+
+      const { state } = await run(noSessionsYet);
+
+      expect(summarizeSessions).toHaveBeenCalledTimes(1);
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: true }));
+      expect(state.lastWriteAt).toBeNull();
+      // A state from before the field is the same: nothing was written.
+      await run({ ...noSessionsYet, lastWriteAt: undefined });
+      expect(summarizeSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ reachNow: true })
+      );
+    });
+
+    it('stops once a run wrote a session, and records when for the app to list them then', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(wrote(3));
+      const { state } = await run(noSessionsYet);
+      expect(state.lastWriteAt).toBe(AT);
+
+      // The next run goes by the sync delay, and keeps the time of the last write when it has none.
+      jest.mocked(summarizeSessions).mockClear().mockResolvedValue(wrote(0));
+      const next = await run(state);
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: false }));
+      expect(next.state.lastWriteAt).toBe(AT);
+    });
+
+    it('starts over with a rebuild, which drops the sessions', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(wrote(0));
+
+      const { state } = await run({
+        ...caughtUpState,
+        version: SESSIONS_VERSION - 1,
+        lastWriteAt: minutesAgo(5),
+      });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ reachNow: true }));
+      expect(state.lastWriteAt).toBeNull();
     });
   });
 
@@ -902,6 +951,33 @@ describe('runSessionsTask', () => {
       expect(syncWatermark).not.toHaveBeenCalled();
       expect(summarizeSessions).toHaveBeenCalledWith(
         expect.not.objectContaining({ until: expect.anything() })
+      );
+    });
+
+    it('lets the first sessions reach now, with only their checkpoint held at the watermark', async () => {
+      jest.mocked(syncWatermark).mockResolvedValue(NOW - 2 * MINUTE_MS);
+
+      await run({ ...caughtUpState, lastWriteAt: null });
+
+      // The watermark never passes the sync delay, so as the end of the pass it would undo `reachNow`.
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ reachNow: true, settledUntil: NOW - 2 * MINUTE_MS })
+      );
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ until: expect.anything() })
+      );
+    });
+
+    it('leaves the wait for the end of the run out while runs are slow', async () => {
+      await run({ ...caughtUpState, slowRuns: true });
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ waitForRefreshAtEnd: false })
+      );
+
+      jest.mocked(summarizeSessions).mockClear();
+      await run({ ...caughtUpState, slowRuns: false });
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ waitForRefreshAtEnd: expect.anything() })
       );
     });
 
@@ -1296,9 +1372,13 @@ describe('registerSessionsTask', () => {
 
     expect(client.asScoped).toHaveBeenCalledWith(fakeRequest);
     const scopedClient = jest.mocked(client.asScoped).mock.results[0].value.asCurrentUser;
+    // The platform the run gets writes the Kibana URL on each summary, so it is a copy.
     expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
       client.asInternalUser,
-      BROWSER_SESSIONS_PLATFORM,
+      expect.objectContaining({
+        indexBase: BROWSER_SESSIONS_PLATFORM.indexBase,
+        taskType: BROWSER_SESSIONS_PLATFORM.taskType,
+      }),
       signal
     );
     expect(summarizeSessions).toHaveBeenCalledWith(
@@ -1307,6 +1387,34 @@ describe('registerSessionsTask', () => {
     expect(result).toEqual({
       state: expect.objectContaining({ version: SESSIONS_VERSION, lastError: null }),
     });
+  });
+
+  it("names its Kibana's public base URL on every summary it writes", async () => {
+    const { core, definition } = setup();
+    const [coreStart] = await core.getStartServices();
+    const publicBaseUrl = coreStart.http.basePath.publicBaseUrl;
+
+    await definition
+      .createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: taskManagerMock.createTask({ state: {}, schedule: { interval: '1m' } }),
+          fakeRequest: httpServerMock.createKibanaRequest(),
+          signal: new AbortController().signal,
+        })
+      )
+      .run();
+
+    const [{ platform }] = jest.mocked(summarizeSessions).mock.calls[0];
+    const [document] = platform.toDocuments([
+      {
+        service: 'shop',
+        session: 'abc',
+        start_time: '2026-12-09T10:00:00.000Z',
+        end_time: '2026-12-09T10:01:00.000Z',
+      },
+    ]);
+    expect(publicBaseUrl).toEqual(expect.any(String));
+    expect(document).toEqual(expect.objectContaining({ kibana_url: publicBaseUrl }));
   });
 
   it('reads its settings at the start of every run, so saved ones apply from the next', async () => {

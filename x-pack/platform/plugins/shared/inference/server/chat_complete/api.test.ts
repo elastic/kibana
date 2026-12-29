@@ -1794,6 +1794,54 @@ describe('createChatCompleteApi', () => {
           context: expect.objectContaining({
             connectorId: 'my-endpoint',
             featureId: 'my_feature',
+            endpointFeatureId: 'my_feature',
+          }),
+        })
+      );
+    });
+
+    it('records the pluginId of a featureId call as the token usage feature and keeps the bound feature', async () => {
+      const callbackApi = createChatCompleteCallbackApi({
+        request,
+        namespace: 'default',
+        actions,
+        logger,
+        anonymizationRulesPromise: Promise.resolve([]),
+        regexWorker,
+        esClient: mockEsClient,
+        endpointIdCache,
+        tokenUsageLogger: tokenUsageLogger as any,
+        isTokenUsageTrackingEnabled,
+        resolveFeatureEndpoint: jest.fn().mockResolvedValue({ connectorId: 'my-endpoint' }),
+      });
+
+      await createChatCompleteApi({ callbackApi })({
+        featureId: 'alertzero_frontier',
+        messages: [],
+        modelName: 'gpt-4o',
+        metadata: {
+          connectorTelemetry: {
+            pluginId: 'alertzero_rule_creation',
+            aggregateBy: 'alertzero_parent',
+          },
+        },
+        template: {
+          id: '.attack-discovery-fp-tp',
+          version: 1,
+          variables: { cited_alerts: 'no email here' },
+        },
+        maxRetries: 0,
+      });
+
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(tokenUsageLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          context: expect.objectContaining({
+            connectorId: 'my-endpoint',
+            featureId: 'alertzero_rule_creation',
+            parentFeatureId: 'alertzero_parent',
+            endpointFeatureId: 'alertzero_frontier',
           }),
         })
       );

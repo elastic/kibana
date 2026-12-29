@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { EuiPanel, EuiSkeletonRectangle, EuiSkeletonTitle, EuiSpacer, EuiText } from '@elastic/eui';
-import { useFetchEpisodeEventsQuery } from '../../hooks/use_fetch_episode_events_query';
+import { useEpisodeTimelineSourceRows } from '../../hooks/use_episode_timeline_source_rows';
 import type { AlertEpisodeDetailsServices } from './types';
 import * as i18n from './translations';
 
@@ -26,7 +26,7 @@ const HeatmapSkeleton = () => (
 
 export interface AlertEpisodeTimelineHeatmapsSectionProps {
   episodeId: string;
-  services: Pick<AlertEpisodeDetailsServices, 'data' | 'spaces'>;
+  services: Pick<AlertEpisodeDetailsServices, 'data' | 'notifications' | 'spaces'>;
   /** Renders the timeline titles one step smaller, for narrow hosts like the details flyout. */
   compressed?: boolean;
 }
@@ -40,11 +40,8 @@ export const AlertEpisodeTimelineHeatmapsSection = ({
   services,
   compressed,
 }: AlertEpisodeTimelineHeatmapsSectionProps) => {
-  const {
-    data: eventRows,
-    isLoading,
-    isError,
-  } = useFetchEpisodeEventsQuery({ episodeId, services });
+  const { statusRows, severityRows, collapsedEventLimit, isLoading, isError } =
+    useEpisodeTimelineSourceRows({ episodeId, services });
 
   if (isLoading) {
     return (
@@ -75,7 +72,9 @@ export const AlertEpisodeTimelineHeatmapsSection = ({
       <React.Suspense fallback={<HeatmapSkeleton />}>
         <AlertEpisodeAlertTimeline
           key={episodeId}
-          eventRows={eventRows ?? []}
+          statusRows={statusRows}
+          severityRows={severityRows}
+          collapsedEventLimit={collapsedEventLimit}
           compressed={compressed}
         />
       </React.Suspense>

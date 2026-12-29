@@ -121,7 +121,7 @@ describe('transformLayersOut', () => {
       ]);
       expect((layer as any).joins).toEqual([
         {
-          leftField: 'iso2',
+          left_field: 'iso2',
           right: {
             type: SOURCE_TYPES.ES_TERM_SOURCE,
             index_pattern_id: 'abc',
@@ -140,7 +140,7 @@ describe('transformLayersOut', () => {
           joins: [{ leftField: 'iso2', legacyKey: 1 }],
         } as any,
       ]);
-      expect((layer as any).joins).toEqual([{ leftField: 'iso2' }]);
+      expect((layer as any).joins).toEqual([{ left_field: 'iso2' }]);
     });
 
     test('should pass non maps owned join right descriptors through unchanged', () => {
@@ -161,11 +161,49 @@ describe('transformLayersOut', () => {
             } as any,
           ])[0] as any
         ).joins
-      ).toEqual(joins);
+      ).toEqual([{ left_field: 'iso2', right: joins[0].right }]);
     });
   });
 
   describe('layer keys', () => {
+    test('should convert legacy camelCase and snake_case layer keys to snake_case', () => {
+      const expected = {
+        id: 'layer1',
+        type: 'EMS_VECTOR_TILE',
+        sourceDescriptor: { type: SOURCE_TYPES.EMS_TMS },
+        include_in_fit_to_bounds: true,
+        max_zoom: 10,
+        min_zoom: 2,
+        are_labels_on_top: true,
+      };
+      expect(
+        transformLayersOut([
+          {
+            id: 'layer1',
+            type: 'EMS_VECTOR_TILE',
+            sourceDescriptor: { type: SOURCE_TYPES.EMS_TMS },
+            includeInFitToBounds: true,
+            maxZoom: 10,
+            minZoom: 2,
+            areLabelsOnTop: true,
+          } as any,
+        ])
+      ).toEqual([expected]);
+      expect(
+        transformLayersOut([
+          {
+            id: 'layer1',
+            type: 'EMS_VECTOR_TILE',
+            sourceDescriptor: { type: SOURCE_TYPES.EMS_TMS },
+            include_in_fit_to_bounds: true,
+            max_zoom: 10,
+            min_zoom: 2,
+            are_labels_on_top: true,
+          } as any,
+        ])
+      ).toEqual([expected]);
+    });
+
     test('should drop keys not in schema', () => {
       expect(
         transformLayersOut([

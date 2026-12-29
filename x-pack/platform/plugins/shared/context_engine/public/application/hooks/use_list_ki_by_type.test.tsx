@@ -123,7 +123,7 @@ describe('useListKiByType', () => {
     expect(core.notifications.toasts.addError).toHaveBeenCalledWith(
       requestError,
       expect.objectContaining({
-        title: 'Unable to load more Knowledge documents',
+        title: 'Unable to load Knowledge documents of this type',
         toastMessage: 'Request timed out',
       })
     );

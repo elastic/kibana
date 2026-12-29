@@ -48,6 +48,7 @@ import {
 import type { ExperimentalFeatures } from '../../../../../common';
 import { allowedExperimentalValues } from '../../../../../common';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
+import { EndpointIntegrationFleetError } from '../../../../fleet_integration/handlers/errors';
 import { createLicenseServiceMock } from '../../../../../common/license/mocks';
 import { GLOBAL_ARTIFACT_TAG } from '../../../../../common/endpoint/service/artifacts';
 import { CUSTOM_YARA_SIGNATURE_FIELD_TYPE } from '../../../../../common/endpoint/service/artifacts/constants';
@@ -2616,10 +2617,21 @@ describe('ManifestManager', () => {
       expect(context.packagePolicyService.bulkUpdate).toHaveBeenCalledTimes(1);
     });
 
-    test('Should retry policy update if a Conflict error is encountered', async () => {
+    test.each<[string, Error]>([
+      [
+        'a Conflict error',
+        SavedObjectsErrorHelpers.createConflictError('update failed', TEST_POLICY_ID_1),
+      ],
+      [
+        'a 409 from the Elastic Defend update callback',
+        new EndpointIntegrationFleetError(
+          "credentials.key_id isn't the provider's current key",
+          409
+        ),
+      ],
+    ])('Should retry policy update if %s is encountered', async (_, error) => {
       const context = buildManifestManagerContextMock({});
       const manifestManager = new ManifestManager(context);
-      const error = SavedObjectsErrorHelpers.createConflictError('update failed', TEST_POLICY_ID_1);
       const policy = createPackagePolicyWithConfigMock({
         id: TEST_POLICY_ID_1,
         config: {

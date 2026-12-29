@@ -426,6 +426,50 @@ describe('DataStreamDataClient', () => {
     );
   });
 
+  it('throws when an id is unreadable in mget and absent from the search fallback', async () => {
+    const { esClient, dataAccess } = createClient();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: BACKING_INDEX, error: { type: 'index_closed_exception' } }],
+    } as never);
+    // A closed index is skipped by ignore_unavailable, so the search looks complete.
+    esClient.search.mockResolvedValue({
+      _shards: { total: 0, successful: 0, failed: 0 },
+      hits: { hits: [] },
+    } as never);
+
+    await expect(dataAccess.getByIds(['a'])).rejects.toThrow(
+      'Incomplete Elasticsearch read for executions [a]'
+    );
+  });
+
+  it('throws when the search fallback has failed shards', async () => {
+    const { esClient, dataAccess } = createClient();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: BACKING_INDEX, found: false }],
+    } as never);
+    esClient.search.mockResolvedValue({
+      _shards: { total: 2, successful: 1, failed: 1 },
+      hits: { hits: [] },
+    } as never);
+
+    await expect(dataAccess.getByIds(['a'])).rejects.toThrow(
+      'Incomplete Elasticsearch read for executions [a]'
+    );
+  });
+
+  it('treats a missing legacy index as absence', async () => {
+    const { esClient, dataAccess } = createClient([LEGACY_INDEX]);
+    esClient.mget.mockResolvedValue({
+      docs: [
+        { _id: 'a', _index: BACKING_INDEX, found: false },
+        { _id: 'a', _index: LEGACY_INDEX, error: { type: 'index_not_found_exception' } },
+      ],
+    } as never);
+    esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
+
+    expect((await dataAccess.getByIds(['a'])).missing).toEqual(['a']);
+  });
+
   it('drops a soft-deleted search fallback hit from getByIds', async () => {
     const { esClient, dataAccess } = createClient();
     esClient.mget.mockResolvedValue({

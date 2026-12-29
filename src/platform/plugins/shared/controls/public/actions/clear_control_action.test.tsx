@@ -30,6 +30,7 @@ const controlApi = {
   hasSelections$,
   clearSelections: jest.fn(),
 };
+
 beforeEach(() => {
   hasSelections$.next(false);
 });
@@ -37,7 +38,6 @@ beforeEach(() => {
 describe('ClearControlAction', () => {
   test('should throw an error when called with an embeddable not in a parent', async () => {
     const noParentApi = { ...controlApi, parentApi: undefined };
-
     await expect(async () => {
       await clearControlAction.execute({ embeddable: noParentApi });
     }).rejects.toThrow(Error);
@@ -51,17 +51,28 @@ describe('ClearControlAction', () => {
     hasSelections$.next(true);
   });
 
+  test('should clear the selections of a control that has selections', async () => {
+    hasSelections$.next(true);
+    await clearControlAction.execute({ embeddable: controlApi });
+    expect(controlApi.clearSelections).toHaveBeenCalledTimes(1);
+  });
+
   describe('Clear control button compatibility', () => {
     test('should be incompatible if there is no selection', async () => {
       const nothingIsSelected = { ...controlApi, hasSelections$: false };
-
       expect(await clearControlAction.isCompatible({ embeddable: nothingIsSelected })).toBe(false);
     });
 
     test('should be compatible if there is a selection', async () => {
       const hasSelections = { ...controlApi, hasSelections$: new BehaviorSubject(true) };
-
       expect(await clearControlAction.isCompatible({ embeddable: hasSelections })).toBe(true);
+    });
+
+    test('should throw an incompatible error if executed with no selections', async () => {
+      hasSelections$.next(false);
+      await expect(async () => {
+        await clearControlAction.execute({ embeddable: controlApi });
+      }).rejects.toThrow(Error);
     });
   });
 });

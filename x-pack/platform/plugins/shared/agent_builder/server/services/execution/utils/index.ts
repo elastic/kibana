@@ -27,6 +27,7 @@ export { serializeExecutionError, getHttpStatusFromError } from './serialize_exe
 export { resolveServices } from './resolve_services';
 export { resolveAgentBuilderDefaultEndpoint } from './resolve_default_endpoint';
 export { executionStartedEvents$ } from './execution_started';
+export { mergeAdjacentChunkEvents } from './merge_chunk_events';
 export {
   trackExecutionInterruption,
   type PersistInterruptionFn,

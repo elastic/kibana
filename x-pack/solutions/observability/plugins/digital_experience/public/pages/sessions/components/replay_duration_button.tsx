@@ -6,7 +6,14 @@
  */
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { EuiButton, EuiLoadingSpinner, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiButtonIcon,
+  EuiLoadingSpinner,
+  EuiText,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
@@ -51,11 +58,13 @@ const previewSize = { width: PREVIEW_WIDTH_PX, height: PREVIEW_HEIGHT_PX };
 function ReplayPreview({
   serviceName,
   sessionId,
+  cluster,
   loaded,
   onLoaded,
 }: {
   serviceName: string;
   sessionId: string;
+  cluster?: string | null;
   /** What an earlier hover already read; `null` when the recording has no first frame. */
   loaded: ReplayThumbnailSnapshot | null | undefined;
   onLoaded: (snapshot: ReplayThumbnailSnapshot | null) => void;
@@ -76,11 +85,17 @@ function ReplayPreview({
       }
       const page = await apiClient.fetch(
         'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events',
-        { signal, params: { path: { serviceName, sessionId } } }
+        {
+          signal,
+          params: {
+            path: { serviceName, sessionId },
+            query: cluster ? { cluster } : undefined,
+          },
+        }
       );
       onLoaded(extractThumbnailSnapshot(parseReplayEvents(page.events)) ?? null);
     },
-    [apiClient, serviceName, sessionId, intended, onLoaded]
+    [apiClient, serviceName, sessionId, cluster, intended, onLoaded]
   );
 
   return (
@@ -120,12 +135,16 @@ function ReplayPreview({
 export function ReplayDurationButton({
   serviceName,
   sessionId,
+  cluster,
   duration,
   href,
   compact = false,
+  iconOnly = false,
 }: {
   serviceName: string;
   sessionId: string;
+  /** The remote cluster the session lives on, whose records the preview is read from. */
+  cluster?: string | null;
   /** The formatted duration. */
   duration: string;
   /** The session's page, with the player in focus. */
@@ -135,6 +154,8 @@ export function ReplayDurationButton({
    * at the right edge of the page.
    */
   compact?: boolean;
+  /** Only the play icon, for a list that shows the duration elsewhere. */
+  iconOnly?: boolean;
 }) {
   const { euiTheme } = useEuiTheme();
   // Keyed by the session it was read for, so that the button is safe to reuse for another one.
@@ -165,38 +186,54 @@ export function ReplayDurationButton({
         <ReplayPreview
           serviceName={serviceName}
           sessionId={sessionId}
+          cluster={cluster}
           loaded={snapshot}
           onLoaded={onLoaded}
         />
       }
     >
-      <EuiButton
-        size="s"
-        color="primary"
-        iconType="play"
-        iconSize={compact ? 's' : 'm'}
-        minWidth={false}
-        css={
-          compact
-            ? {
-                blockSize: euiTheme.size.l,
-                paddingInline: euiTheme.size.s,
-                fontSize: euiTheme.size.m,
-              }
-            : undefined
-        }
-        href={href}
-        aria-label={playLabel(duration)}
-        data-test-subj="digitalExperienceSessionPlayReplay"
-        {...getEbtProps({
-          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
-          element: compact
-            ? SESSIONS_EBT_ELEMENTS.RAIL_PLAY_REPLAY_BUTTON
-            : SESSIONS_EBT_ELEMENTS.PLAY_REPLAY_BUTTON,
-        })}
-      >
-        {duration}
-      </EuiButton>
+      {iconOnly ? (
+        <EuiButtonIcon
+          size="xs"
+          color="primary"
+          iconType="play"
+          href={href}
+          aria-label={playLabel(duration)}
+          data-test-subj="digitalExperienceSessionPlayReplay"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
+            element: SESSIONS_EBT_ELEMENTS.PLAY_REPLAY_BUTTON,
+          })}
+        />
+      ) : (
+        <EuiButton
+          size="s"
+          color="primary"
+          iconType="play"
+          iconSize={compact ? 's' : 'm'}
+          minWidth={false}
+          css={
+            compact
+              ? {
+                  blockSize: euiTheme.size.l,
+                  paddingInline: euiTheme.size.s,
+                  fontSize: euiTheme.size.m,
+                }
+              : undefined
+          }
+          href={href}
+          aria-label={playLabel(duration)}
+          data-test-subj="digitalExperienceSessionPlayReplay"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
+            element: compact
+              ? SESSIONS_EBT_ELEMENTS.RAIL_PLAY_REPLAY_BUTTON
+              : SESSIONS_EBT_ELEMENTS.PLAY_REPLAY_BUTTON,
+          })}
+        >
+          {duration}
+        </EuiButton>
+      )}
     </EuiToolTip>
   );
 }

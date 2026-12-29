@@ -96,6 +96,10 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
         };
 
         const skipReason = getRoundSkipReason(resolution);
+        telemetry.reportOnlineEvalsRoundClassified({
+          shouldScore: skipReason === undefined,
+          roundKind,
+        });
         return skipReason
           ? { output: { should_score: false, ...roundOutput, skip_reason: skipReason } }
           : { output: { should_score: true, ...roundOutput } };

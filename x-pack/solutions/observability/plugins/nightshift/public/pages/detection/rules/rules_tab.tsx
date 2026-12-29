@@ -231,7 +231,11 @@ export const RulesTab = ({
         />
       ) : (
         <>
-          <RuleMatchesChart rules={rulesQuery.rules} loading={rulesQuery.isLoading} />
+          <RuleMatchesChart
+            rules={rulesQuery.rules}
+            loading={rulesQuery.isLoading}
+            timeRange={timeRange}
+          />
           <EuiSpacer size="m" />
           {rulesQuery.isTruncated ? (
             <>

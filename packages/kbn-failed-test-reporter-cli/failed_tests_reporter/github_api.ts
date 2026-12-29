@@ -202,6 +202,18 @@ export class GithubApi {
     );
   }
 
+  /** Add labels to an issue, keeping the ones it has. */
+  async addIssueLabels(issueNumber: number, labels: string[]) {
+    await this.request(
+      {
+        method: 'POST',
+        url: Url.resolve(this.baseUrl, `issues/${encodeURIComponent(issueNumber)}/labels`),
+        data: { labels },
+      },
+      undefined
+    );
+  }
+
   /**
    * Close an issue as a duplicate of the issue with id `duplicateOf`: GitHub links the two, and
    * notifies whoever follows the closed one, without a comment.

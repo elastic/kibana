@@ -18,9 +18,11 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { NetworkTrendQueryParams } from '../../../../common/network_trend_esql';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { usePersistedChoice } from '../../../hooks/use_persisted_choice';
+import { useProjectRouting } from '../../../hooks/use_project_routing';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { onLensBrushTimeRange } from '../../../utils/brush_time_range';
 import {
@@ -30,7 +32,7 @@ import {
   networkTrendConfig,
   networkTrendTitle,
 } from '../utils/network_trend_lens';
-import type { NetworkTrend } from '../utils/network_trend_lens';
+import type { NetworkTrend, NetworkTrendQueries } from '../utils/network_trend_lens';
 
 const TREND_STORAGE_KEY = 'xpack.digitalExperience.network.trend';
 
@@ -76,8 +78,6 @@ const TREND_DESCRIPTIONS: Record<NetworkTrend, string> = {
   ),
 };
 
-const TREND_QUERY = { language: 'kuery', query: '' };
-
 const CHART_HEIGHT = 220;
 
 // The descriptions share one grid cell, so it is as tall as the longest and the chart below does not
@@ -92,6 +92,9 @@ const TREND_OPTIONS = NETWORK_TRENDS.map((trend) => ({
   'data-test-subj': `digitalExperienceNetworkTrend-${trend}`,
 }));
 
+// The charts' queries carry any KQL query themselves, as ES|QL, so Lens adds none.
+const TREND_QUERY = { language: 'kuery', query: '' };
+
 /**
  * The HTTP requests of the application over the time range, as one Lens chart to pick: their
  * latency, the share that failed, or their response statuses. It reads the Network tab's
@@ -100,9 +103,18 @@ const TREND_OPTIONS = NETWORK_TRENDS.map((trend) => ({
  */
 export function NetworkTrendsPanel({
   serviceName,
+  filters,
+  queries,
+  descriptions,
   lastReloadRequestTime,
 }: {
   serviceName: string;
+  /** The page's filters of the browser's queries; unused with `queries`. */
+  filters?: NetworkTrendQueryParams['filters'];
+  /** The charts' queries; the browser's when unset. Memoized by the caller, as they key the charts. */
+  queries?: NetworkTrendQueries;
+  /** Descriptions that replace the browser's, for a source whose requests they don't describe. */
+  descriptions?: Partial<Record<NetworkTrend, string>>;
   /**
    * When the tab's Refresh was last clicked: a relative range like `now-24h` stays the same
    * strings, so without it the chart would keep its data while the tables reload.
@@ -110,6 +122,8 @@ export function NetworkTrendsPanel({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
+  // Lens runs its own query, so it is routed to the space's projects as the tables' are.
+  const projectRouting = useProjectRouting();
   const { euiTheme } = useEuiTheme();
   const { environment } = useEnvironment();
   const {
@@ -127,7 +141,8 @@ export function NetworkTrendsPanel({
       networkTrendAttributes(
         networkTrendConfig({
           trend,
-          params: { serviceName, environment },
+          params: { serviceName, environment, filters },
+          queries,
           colors: {
             p50: euiTheme.colors.vis.euiColorVis0,
             p95: euiTheme.colors.vis.euiColorVis2,
@@ -141,7 +156,7 @@ export function NetworkTrendsPanel({
           },
         })
       ),
-    [trend, serviceName, environment, euiTheme]
+    [trend, serviceName, environment, filters, queries, euiTheme]
   );
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
   const onBrushEnd = useMemo(() => onLensBrushTimeRange(setTimeRange), [setTimeRange]);
@@ -166,7 +181,7 @@ export function NetworkTrendsPanel({
                 color="subdued"
                 css={id === trend ? descriptionStyle : hiddenDescriptionStyle}
               >
-                {TREND_DESCRIPTIONS[id]}
+                {descriptions?.[id] ?? TREND_DESCRIPTIONS[id]}
               </EuiText>
             ))}
           </div>
@@ -185,6 +200,7 @@ export function NetworkTrendsPanel({
       {/* Mounted anew for another trend: the embeddable keeps the title it was mounted with. */}
       <EmbeddableComponent
         key={trend}
+        projectRouting={projectRouting}
         id={`digitalExperienceNetworkTrend-${trend}`}
         attributes={attributes}
         timeRange={timeRange}

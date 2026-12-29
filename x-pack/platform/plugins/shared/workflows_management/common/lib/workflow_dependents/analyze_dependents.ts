@@ -6,7 +6,14 @@
  */
 
 import { convertJsonSchemaToZodWithRefs } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
-import { applyInputDefaults } from '@kbn/workflows/spec/lib/field_conversion';
+import {
+  hasConditionalRules,
+  resolveConditionalDefaults,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  applyBranchInputDefaults,
+  applyInputDefaults,
+} from '@kbn/workflows/spec/lib/field_conversion';
 import { isDynamicValue, isRecord } from '@kbn/workflows-yaml';
 import { isBreakingRun } from './api';
 import {
@@ -97,11 +104,13 @@ const stepIssue = (kind: ImpactIssueKind, stepName: string, field = ''): DraftIs
   field,
 });
 
-// The engine only finds a managed workflow, including every global one, for a managed caller.
+// The engine only finds a managed workflow, including every global one, for a managed caller,
+// unless its definition opts in to unmanaged callers.
 const canRun = (
   caller: Pick<WorkflowLookupItem, 'managed'>,
-  called: Pick<WorkflowLookupItem, 'managed'>
-): boolean => caller.managed === true || called.managed !== true;
+  called: Pick<WorkflowLookupItem, 'managed' | 'callableFromUnmanaged'>
+): boolean =>
+  caller.managed === true || called.managed !== true || called.callableFromUnmanaged === true;
 
 const appendTo = <Key, Item>(groups: Map<Key, Item[]>, key: Key, items: readonly Item[]): void => {
   groups.set(key, [...(groups.get(key) ?? []), ...items]);
@@ -407,6 +416,70 @@ const getInputField = (
   return contract?.additionalInputs ? { ...contract.additionalInputs, name } : undefined;
 };
 
+interface ActiveBranch {
+  /** The contract fields, with the `required` of the branches that the call picks. */
+  fields: Record<string, ContractField>;
+  /**
+   * The fields with the schema of the branches that the call picks. A run checks a value against
+   * both schemas, so a branch constraint never replaces a root one.
+   */
+  branchFields: Record<string, ContractField>;
+  /** The values that a run gets for the call, with the defaults of the picked branches. */
+  values: Record<string, unknown>;
+}
+
+/**
+ * The fields that the `if`/`then`/`else` rules of the called workflow apply to this call.
+ * Undefined when the workflow has no rules, or when a value or a default is a template: the
+ * branch is known only at run time.
+ */
+const getActiveBranch = (
+  contract: WorkflowContract,
+  provided: Record<string, unknown>,
+  scope: CallerScope
+): ActiveBranch | undefined => {
+  const { inputsSchema } = contract;
+  if (!inputsSchema || !hasConditionalRules(inputsSchema)) {
+    return undefined;
+  }
+  const submitted = Object.fromEntries(
+    Object.entries(provided).map(([name, value]) => [name, resolveConsts(value, scope.consts)])
+  );
+  if (Object.values(submitted).some(containsTemplate)) {
+    return undefined;
+  }
+  const { resolved, values } = resolveConditionalDefaults(
+    inputsSchema,
+    (schema) => applyBranchInputDefaults(submitted, schema) ?? submitted
+  );
+  // A default template renders only at run time, so the branch is not known yet.
+  if (Object.values(values).some(containsTemplate)) {
+    return undefined;
+  }
+  const required = new Set(resolved.required ?? []);
+  const properties = isRecord(resolved.properties) ? resolved.properties : {};
+  const rootProperties = isRecord(inputsSchema.properties) ? inputsSchema.properties : {};
+  const fields: Record<string, ContractField> = {};
+  const branchFields: Record<string, ContractField> = {};
+  for (const [name, field] of Object.entries(contract.inputs)) {
+    // The root check uses the root schema only: the contract adds the nested fields of every
+    // branch, and the branch check covers the fields of the picked branches.
+    const rootProperty = getOwn(rootProperties, name);
+    const rootSchema = isRecord(rootProperty)
+      ? rootProperty.$ref
+        ? field.schema
+        : (rootProperty as FieldSchema)
+      : undefined;
+    fields[name] = { ...field, required: required.has(name), schema: rootSchema };
+    const property = getOwn(properties, name);
+    // The converter resolves a `$ref` against the inputs schema.
+    if (isRecord(property)) {
+      branchFields[name] = { ...fields[name], schema: property as FieldSchema };
+    }
+  }
+  return { fields, branchFields, values };
+};
+
 const evaluateInputs = (
   callSite: WorkflowCallSite,
   contract: WorkflowContract,
@@ -423,8 +496,11 @@ const evaluateInputs = (
 
   const provided = callSite.inputs ?? {};
   const defaults = contract.inputDefaults;
+  // With `if`/`then`/`else` rules, the call is checked against the branches it picks.
+  const activeBranch = getActiveBranch(contract, provided, scope);
+  const fields = activeBranch?.fields ?? contract.inputs;
   for (const [name, value] of Object.entries(provided)) {
-    const field = getInputField(contract, name);
+    const field = getOwn(fields, name) ?? getInputField(contract, name);
     let issue: DraftIssue | undefined;
     if (!field) {
       if (contract.inputsSchema) {
@@ -440,11 +516,27 @@ const evaluateInputs = (
       const resolved = resolveConsts(value, scope.consts);
       const defaultValue = getOwn(defaults, name);
       const isOmitted = resolved === undefined || (resolved === null && defaultValue !== undefined);
-      const check = isOmitted
-        ? { issue: checkOmittedInput(stepName, field, defaultValue, contract), isUnknown: false }
-        : checkInputValue(stepName, name, value, field, contract, scope);
+      // A run fills the defaults of the picked branches, nested ones too, before it checks the
+      // value. The value must match the root schema and the schema of the branch.
+      const checkedValue = activeBranch ? getOwn(activeBranch.values, name) : value;
+      const checkAgainst = (target: ContractField) =>
+        isOmitted
+          ? {
+              issue: checkOmittedInput(
+                stepName,
+                target,
+                activeBranch ? checkedValue : defaultValue,
+                contract
+              ),
+              isUnknown: false,
+            }
+          : checkInputValue(stepName, name, checkedValue, target, contract, scope);
+      const check = checkAgainst(field);
+      const branchField = activeBranch && getOwn(activeBranch.branchFields, name);
+      const branchIssue = branchField ? checkAgainst(branchField).issue : undefined;
       issue =
         check.issue ??
+        branchIssue ??
         (check.isUnknown
           ? getNarrowingWarning(stepName, field, getInputField(previousContract, name))
           : undefined);
@@ -461,9 +553,14 @@ const evaluateInputs = (
   }
 
   // Runs fill in defaults for omitted inputs, then validate them like the ones that were sent.
-  for (const field of Object.values(contract.inputs)) {
+  const omittedValues = activeBranch?.values ?? defaults;
+  for (const field of Object.values(fields)) {
     if (!Object.hasOwn(provided, field.name)) {
-      const issue = checkOmittedInput(stepName, field, getOwn(defaults, field.name), contract);
+      const value = getOwn(omittedValues, field.name);
+      const branchField = activeBranch && getOwn(activeBranch.branchFields, field.name);
+      const issue =
+        checkOmittedInput(stepName, field, value, contract) ??
+        (branchField ? checkOmittedInput(stepName, branchField, value, contract) : undefined);
       if (issue) {
         issues.push(issue);
         rows.push({
@@ -627,7 +724,7 @@ const analyzeDependent = (
   savedContract: WorkflowContract,
   draftContract: WorkflowContract,
   contractChanges: ContractChange[],
-  isChildManaged: boolean
+  child: Pick<WorkflowLookupItem, 'managed' | 'callableFromUnmanaged'>
 ): Omit<DependentImpact, 'upstream'> => {
   const savedSeverities = new Map<string, ImpactIssue['severity']>();
   const savedIssues = callSites.flatMap(
@@ -650,7 +747,7 @@ const analyzeDependent = (
     enabled: parent.enabled,
     callSites: impacts,
   };
-  if (!canRun(parent, { managed: isChildManaged })) {
+  if (!canRun(parent, child)) {
     // The engine never finds the workflow for this caller, whichever version is saved.
     const issues = callSites.map(({ stepName }) => ({
       ...stepIssue('childManaged', stepName),
@@ -884,6 +981,8 @@ export interface AnalyzeDependentsParams {
   isDraftValid?: boolean;
   /** Whether the workflow is managed, so that only managed workflows can run it. */
   managed?: boolean;
+  /** Whether the managed workflow's definition lets unmanaged workflows run it too. */
+  callableFromUnmanaged?: boolean;
 }
 
 /** Grades how the draft definition of a workflow affects each workflow that calls it. */
@@ -893,6 +992,7 @@ export const analyzeDependents = ({
   draftDefinition,
   isDraftValid = true,
   managed = false,
+  callableFromUnmanaged = false,
 }: AnalyzeDependentsParams): DependentsAnalysis => {
   const savedContract = extractWorkflowContract(savedDefinition);
   // A draft saved invalid is stored without a definition, so nothing in it reaches callers.
@@ -910,7 +1010,7 @@ export const analyzeDependents = ({
         savedContract,
         draftContract,
         contractChanges,
-        managed
+        { managed, callableFromUnmanaged }
       );
       const upstream = isBreakingRun(dependent)
         ? propagateUpstream(

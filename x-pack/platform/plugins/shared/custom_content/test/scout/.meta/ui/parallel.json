@@ -1,5 +1,5 @@
 {
-  "sha1": "ce1c86b8f0f5b0a51b525c9440293e67b72bd08f",
+  "sha1": "81df00b519c23a4b03c685edb34e76e4febd1171",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -72,6 +72,62 @@
         "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_create_flow.spec.ts",
         "line": 115,
         "column": 24
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-b22b0121fea5ba2",
+      "title": "Custom content panel click to filter a click adds a filter to the dashboard, and the next click on it flips the same filter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 142,
+        "column": 15
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-7a981dcbd529790",
+      "title": "Custom content panel click to filter a click on a field the query did not return adds nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 172,
+        "column": 10
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-37663c5bc3225b5",
+      "title": "Custom content panel click to filter a click on a column that the query renames filters on the field it renames",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 189,
+        "column": 33
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-83164c422ce3456",
+      "title": "Custom content panel click to filter a click on a column that the query computes adds an ES|QL filter, which the panel applies",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 215,
+        "column": 17
       }
     }
   ]

@@ -188,6 +188,17 @@ const visMetricIconConfigSchema = lazySchema(() =>
           z.literal('star_empty'),
           z.literal('tag'),
           z.literal('temperature'),
+          z.literal('article'),
+          z.literal('branch'),
+          z.literal('calendar'),
+          z.literal('document'),
+          z.literal('documents'),
+          z.literal('money'),
+          z.literal('payment'),
+          z.literal('product_agent'),
+          z.literal('server'),
+          z.literal('user'),
+          z.literal('users'),
         ])
         .meta({ description: 'Icon name' }),
       /**

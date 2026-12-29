@@ -361,6 +361,7 @@ describe('DispatcherService', () => {
       expect(storageEsClient.bulk).toHaveBeenCalledWith({
         operations: expect.any(Array),
         refresh: false,
+        require_data_stream: true,
       });
 
       const createOperations = bulkOperations().filter((_, index) => index % 2 === 0);

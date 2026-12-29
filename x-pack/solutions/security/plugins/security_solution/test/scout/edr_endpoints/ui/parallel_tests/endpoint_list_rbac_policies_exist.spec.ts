@@ -10,7 +10,7 @@ import type { IndexedFleetEndpointPolicyResponse } from '../../../../../common/e
 import {
   createScoutEndpointPolicy,
   deleteScoutEndpointPolicy,
-} from '../../../edr_artifacts/ui/fixtures/endpoint_policy';
+} from '../../../edr_response_actions/common/endpoint_policy';
 import { assertNoEndpointHost } from '../fixtures/assert_no_endpoint_host';
 import { getEndpointListRole } from '../fixtures/roles';
 import { spaceTest, tags } from '../fixtures';

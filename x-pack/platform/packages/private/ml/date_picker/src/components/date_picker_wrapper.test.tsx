@@ -10,7 +10,7 @@ import { act, render } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import React from 'react';
 
-import { EuiButton, EuiButtonIcon } from '@elastic/eui';
+import { EuiButton, EuiButtonIcon, EuiToolTip } from '@elastic/eui';
 import { DateRangePicker } from '@kbn/date-range-picker';
 
 import type { UI_SETTINGS } from '@kbn/data-plugin/common';
@@ -148,6 +148,7 @@ const mockContextFactory = (addWarning: jest.Mock<void, []>) => {
 const MockedDateRangePicker = DateRangePicker as jest.MockedFunction<typeof DateRangePicker>;
 const MockedEuiButton = EuiButton as jest.MockedFunction<typeof EuiButton>;
 const MockedEuiButtonIcon = EuiButtonIcon as jest.MockedFunction<typeof EuiButtonIcon>;
+const MockedEuiToolTip = EuiToolTip as jest.MockedFunction<typeof EuiToolTip>;
 
 describe('<DatePickerWrapper />', () => {
   beforeEach(() => {
@@ -155,6 +156,7 @@ describe('<DatePickerWrapper />', () => {
     MockedDateRangePicker.mockClear();
     MockedEuiButton.mockClear();
     MockedEuiButtonIcon.mockClear();
+    MockedEuiToolTip.mockClear();
   });
 
   afterEach(() => {
@@ -305,5 +307,27 @@ describe('<DatePickerWrapper />', () => {
     expect(buttonProps.iconType).toBe('refresh');
     expect(buttonProps['aria-label']).toBe('Refresh');
     expect(buttonProps['data-test-subj']).toBe('mlDatePickerRefreshPageButton loaded');
+  });
+
+  test('should not announce the refresh label twice when the tooltip only repeats it', () => {
+    (useRefreshIntervalUpdates as jest.Mock).mockReturnValue({ pause: true, value: 10000 });
+    (useDatePickerContext as jest.Mock).mockImplementation(mockContextFactory(jest.fn()));
+
+    render(<DatePickerWrapper isAutoRefreshOnly showRefresh />);
+
+    const tooltipProps = MockedEuiToolTip.mock.calls[0][0];
+    expect(tooltipProps.content).toBe('Refresh');
+    expect(tooltipProps.disableScreenReaderOutput).toBe(true);
+  });
+
+  test('should keep announcing a custom tooltip message on the refresh button', () => {
+    (useRefreshIntervalUpdates as jest.Mock).mockReturnValue({ pause: true, value: 10000 });
+    (useDatePickerContext as jest.Mock).mockImplementation(mockContextFactory(jest.fn()));
+
+    render(<DatePickerWrapper isAutoRefreshOnly showRefresh tooltipMessage="Unsupported query" />);
+
+    const tooltipProps = MockedEuiToolTip.mock.calls[0][0];
+    expect(tooltipProps.content).toBe('Unsupported query');
+    expect(tooltipProps.disableScreenReaderOutput).toBe(false);
   });
 });

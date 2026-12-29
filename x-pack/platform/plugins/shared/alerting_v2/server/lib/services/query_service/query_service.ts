@@ -40,6 +40,13 @@ export interface ExecuteQueryParams {
    * a single rule execution and keep the LIMIT and the transport in sync.
    */
   format?: EsqlResponseFormat;
+  /**
+   * Returns `date` / `date_nanos` columns as integer epoch millis instead of
+   * ISO-8601 strings, matching the rows of `executeQueryStream`. Only read by
+   * `executeQuery`, because the stream always normalizes dates. Set it when the
+   * rows are hashed or persisted together with streamed rows.
+   */
+  normalizeDates?: boolean;
 }
 
 export interface QueryServiceContract {
@@ -97,7 +104,7 @@ export class QueryService implements QueryServiceContract {
 
   async executeQuery<T = Record<string, unknown>>(params: ExecuteQueryParams): Promise<T[]> {
     const response = await this.runEsqlQuery(params);
-    return toRows<T>(response);
+    return toRows<T>(response, { normalizeDates: params.normalizeDates });
   }
 
   /**

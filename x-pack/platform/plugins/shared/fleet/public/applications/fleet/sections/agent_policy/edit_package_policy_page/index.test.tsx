@@ -465,6 +465,43 @@ describe('edit package policy page', () => {
     });
   });
 
+  it("returns to the policy's own agent policy when the route has none", async () => {
+    (useLink as MockFn).mockReturnValue({
+      getHref: jest.fn((page: string, values?: { policyId?: string }) =>
+        values?.policyId ? `/${page}/${values.policyId}` : `/${page}`
+      ),
+    });
+    renderResult = testRenderer.render(
+      <EditPackagePolicyForm packagePolicyId="nginx-1" returnTarget="agent-policy" />,
+      { legacyRoot: true }
+    );
+
+    await waitFor(() => {
+      renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
+        expect(link).toHaveAttribute('href', `/policy_details/${mockPackagePolicy.policy_ids[0]}`);
+      });
+    });
+  });
+
+  it('returns to the integration policies when upgrading from there', async () => {
+    (useLink as MockFn).mockReturnValue({
+      getHref: jest.fn((page: string) => `/${page}`),
+    });
+    (sendUpgradePackagePolicyDryRun as MockFn).mockResolvedValue({
+      data: [{ diff: [mockPackagePolicy, mockPackagePolicyNewVersion] }],
+    });
+    testRenderer.history.push('?from=integrations-policy-list');
+    renderResult = testRenderer.render(<UpgradePackagePolicyPage />, { legacyRoot: true });
+
+    await waitFor(() => {
+      expect(renderResult.getByText('Upgrade integration').closest('button')!).not.toBeDisabled();
+    });
+
+    renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
+      expect(link).toHaveAttribute('href', '/integration_details_policies');
+    });
+  });
+
   it('shows upgrade copy and returns to Installed integrations when upgrading from there', async () => {
     (useLink as MockFn).mockReturnValue({
       getHref: jest.fn((page: string) => `/${page}`),
@@ -488,13 +525,13 @@ describe('edit package policy page', () => {
     });
 
     renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
-      expect(link).toHaveAttribute('href', '/integrations_installed');
+      expect(link).toHaveAttribute('href', '/integrations_installed?viewPolicies=nginx');
     });
     fireEvent.click(renderResult.getByText('Upgrade integration').closest('button')!);
 
     await waitFor(() => {
       expect(useStartServices().application.navigateToUrl).toHaveBeenCalledWith(
-        '/integrations_installed'
+        '/integrations_installed?viewPolicies=nginx'
       );
     });
   });
@@ -707,7 +744,12 @@ describe('edit package policy page', () => {
     // The upgrade page renders this form with forceUpgrade, so upgrades follow the edit rules.
     it('hosts the save gate as the edit page on an upgrade', async () => {
       renderResult = testRenderer.render(
-        <EditPackagePolicyForm packagePolicyId="nginx-1" policyId="agent-policy-1" forceUpgrade />,
+        <EditPackagePolicyForm
+          packagePolicyId="nginx-1"
+          policyId="agent-policy-1"
+          returnTarget="agent-policy"
+          forceUpgrade
+        />,
         { legacyRoot: true }
       );
 
@@ -738,6 +780,19 @@ describe('edit package policy page', () => {
       });
 
       expect(renderResult.getByText('Save integration').closest('button')).toBeEnabled();
+    });
+
+    it('locks the inputs while the setup waits on a launched stack', async () => {
+      mockSaveGate.mockImplementation(() => gateResult({ isInputToggleLocked: true }));
+
+      render();
+
+      expect(
+        await renderResult.findByText(
+          'Inputs are locked while the CloudFormation stack is created or updated'
+        )
+      ).toBeInTheDocument();
+      expect(lastStepConfigureProps?.isInputToggleLocked).toBe(true);
     });
 
     it('keeps Save disabled with no change and no launched update', async () => {

@@ -267,6 +267,20 @@ Setups of one space run one after another. `_enable` is idempotent: running it a
 
 A space counts as set up when its entry point is installed, enabled and bound to an account; that account is the space's agent account, and every other bound workflow has to run as it too. Each space keeps its own ids, so spaces are set up independently. `_disable` unbinds the investigation and assistant agents and uninstalls the space's bound workflows, and keeps the accounts, which other spaces share. The agents go first, so a space never reads as removed while its agents still run as the account. Because Agent Builder refuses every binding change while service accounts are off, `_disable` refuses with 400 in that state whenever the agent is installed, and uninstalls nothing; a space whose agent was never installed is torn down normally.
 
+### Spaces other than the default (`nightshift.multiSpace.enabled`)
+
+Nightshift is set up and runs in the default space only, unless the `nightshift.multiSpace.enabled` feature flag is on. With it off, writes in another space answer 400, except the ones that take a space down.
+
+Turning the flag off is not a kill switch: it tears nothing down. A space set up while it was on keeps its bound workflows, scheduled automations and Significant Events workflows enabled, and each of their runs fails with 400 until the space is taken down. Take every non-default space down before turning the flag off:
+
+```
+POST /s/<space>/internal/significant_events/maintenance/_pause           # stops scheduled discovery and continuous onboarding
+DELETE /s/<space>/internal/nightshift/sources/{sourceId}                 # per source, retires its rules and knowledge indicators
+POST /s/<space>/internal/nightshift/investigations/service_account/_disable
+```
+
+These stay allowed in every space, as does removing a source while the flag is off.
+
 ### What setup changes
 
 - Starting an investigation, automatic significant-event investigations, and the investigation agent's Agent Builder availability require `xpack.security.serviceAccounts.enabled` and the space's bound entry point.
@@ -452,11 +466,13 @@ unchanged; consolidating it with investigation-owned notifications remains follo
 
 ## Unexpected termination reconciliation
 
-Nightshift installs `system-nightshift-investigation-failure-sweep-<spaceId>` when the space is
-onboarded or an investigation is created. The managed copy is enabled using the caller's normal
-Workflows scheduling authorization and retains that scheduler identity. Installation failure is
-logged without failing investigation creation; a subsequent enable/start attempts setup again.
-Existing spaces acquire the sweep on their next onboarding enable or investigation creation.
+Enabling Nightshift in a space installs `system-nightshift-investigation-failure-sweep-bound-<spaceId>`
+with the other bound workflows, so it runs as the agent service account and a failed install fails
+the enable. A space enabled before the sweep was bound keeps the earlier per-space copy,
+`system-nightshift-investigation-failure-sweep-<spaceId>`, which runs as the user who enabled it. Kibana
+removes that copy at startup, and starting an investigation installs it again while the space has no
+bound sweep. Settings shows a warning in such a space until an administrator with `manage_security`
+enables Nightshift again, which installs the bound sweep and removes the earlier copy.
 
 The sweep runs every five minutes with a four-minute workflow timeout and drops overlapping runs.
 This budget covers execution reads, context persistence, and notifications; the sweep never invokes
@@ -506,7 +522,7 @@ source name or connector name.
 | `rules_wired_in` | Eligible rules matched by the alert trigger of at least one enabled automation that has a workflow: its rule names, name pattern and tags, when its source filter admits `internal` alerts. A trigger without a rule filter wires in every rule. Severity filters are ignored, because they apply to an alert when it fires, not to a rule. |
 | `rules_truncated` | `true` when the space has more than 10,000 eligible rules; `rules_wired_in` then covers the first 10,000 by name. |
 | `automations_total`, `automations_enabled` | Automations in the space, of any trigger kind. |
-| `automations_alert_total`, `automations_alert_enabled`, `automations_schedule_total`, `automations_schedule_enabled`, `automations_slack_total`, `automations_slack_enabled` | Automations that have a trigger of that kind. An automation counts once under each kind it has, so the kinds can sum above `automations_total`. |
+| `automations_alert_total`, `automations_alert_enabled`, `automations_significant_event_total`, `automations_significant_event_enabled`, `automations_schedule_total`, `automations_schedule_enabled`, `automations_slack_total`, `automations_slack_enabled` | Automations that have a trigger of that kind. An automation counts once under each kind it has, so the kinds can sum above `automations_total`. |
 | `connectors_configured`, `connectors_by_type` | Connectors of any type in the space, and a `{ connector_type, count }` entry per connector type id, Slack included. |
 | `slack_connected`, `slack_channels_bound` | Whether the Slack app is connected, and how many channels are bound (counted over at most 20 pages). Both are per deployment, so every space reports the same values. Contributed by the Significant Events plugin; absent when its read fails. |
 | `significant_event_rules`, `significant_event_rules_active` | Distinct rules backing a Query Knowledge Indicator, and how many of those rules exist and are enabled. |

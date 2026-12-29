@@ -13,7 +13,9 @@
     "optionalPlugins": [
       "alertingVTwo",
       "ux",
+      "apmShared",
       "apmDataAccess",
+      "cps",
       "taskManager",
       "encryptedSavedObjects",
       "security",
@@ -23,7 +25,8 @@
       "licensing",
       "workflowsExtensions",
       "workflowsManagement",
-      "triggersActionsUi"
+      "triggersActionsUi",
+      "slo"
     ],
     "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
   }

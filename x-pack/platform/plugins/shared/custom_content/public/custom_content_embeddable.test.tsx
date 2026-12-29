@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { CustomContentInteraction } from '@kbn/custom-content-renderer';
 import React from 'react';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
@@ -43,8 +44,11 @@ let capturedComponentProps:
       requestAdapter?: unknown;
       onGenerateWithChat?: () => void;
       onLoadingChange?: (isLoading: boolean) => void;
+      onInteraction?: (interaction: CustomContentInteraction) => void;
     }
   | undefined;
+
+const mockExecuteTriggerActions = jest.fn();
 
 jest.mock('@kbn/custom-content-renderer', () => ({
   CustomContentComponent: (props: {
@@ -149,6 +153,8 @@ jest.mock('./services', () => ({
     agentBuilder: mockAgentBuilder,
     core: { http: { post: (...args: unknown[]) => mockHttpPost(...args) } },
     search: jest.fn(),
+    uiActions: { executeTriggerActions: mockExecuteTriggerActions },
+    filterManager: { getAppFilters: () => [] },
     nowProvider: { get: () => mockSessionStart },
   }),
 }));
@@ -593,6 +599,20 @@ describe('customContentEmbeddableFactory', () => {
         await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
       });
 
+      it('opens Discover on the time slice it fetches with', async () => {
+        const { embeddable } = await buildEmbeddable(baseState, parentWithSlice);
+        await act(async () => render(<embeddable.Component />));
+
+        await waitFor(async () =>
+          expect((await embeddable.api.getDiscoverParams())?.timeRange).toEqual(
+            expect.objectContaining({
+              from: '2026-03-01T10:00:00.000Z',
+              to: '2026-03-01T11:00:00.000Z',
+            })
+          )
+        );
+      });
+
       it('keeps its own time range over the time slice', async () => {
         const { embeddable } = await buildEmbeddable(
           { ...baseState, time_range: panelRange },
@@ -684,6 +704,57 @@ describe('customContentEmbeddableFactory', () => {
     });
   });
 
+  describe('interactions', () => {
+    let mockForDataset: jest.SpyInstance;
+
+    beforeEach(() => {
+      // The dataset of `FROM logs`, with a field a click can filter on.
+      const hostField = { name: 'host.name', type: 'string', filterable: true };
+      mockForDataset = jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+        kind: 'esql',
+        toFilterableSource: async () => ({
+          kind: 'esql',
+          id: 'logs',
+          title: 'logs',
+          fields: [hostField],
+          getFieldByName: (name: string) => (name === hostField.name ? hostField : undefined),
+          isTimeBased: () => false,
+        }),
+      } as unknown as EsqlSource);
+    });
+
+    afterEach(() => {
+      mockForDataset.mockRestore();
+    });
+
+    it('applies a filter built from the dataset of the query that returned the column', async () => {
+      const query = 'FROM logs | STATS count = COUNT(*) BY host.name';
+      const { embeddable } = await buildEmbeddable({ ...baseState, esql_query: [query] });
+      await waitFor(() => expect(embeddable.api.dataSources$.getValue()).toBeDefined());
+      await act(async () => render(<embeddable.Component />));
+
+      await act(async () =>
+        capturedComponentProps?.onInteraction?.({
+          action: 'filter',
+          field: 'host.name',
+          value: 'a',
+          negate: false,
+          columns: [{ query, type: 'keyword' }],
+        })
+      );
+
+      expect(mockExecuteTriggerActions).toHaveBeenCalledWith('on_apply_filter', {
+        filters: [
+          expect.objectContaining({
+            meta: expect.objectContaining({ index: 'logs' }),
+            query: { match_phrase: { 'host.name': 'a' } },
+          }),
+        ],
+        embeddable: expect.objectContaining({ uuid: 'test-uuid' }),
+      });
+    });
+  });
+
   // Screenshotting marks a panel render-complete as soon as `dataLoading$` is falsy, so reporting
   // would capture an empty panel if this defaulted to false.
   describe('dataLoading$', () => {
@@ -748,6 +819,64 @@ describe('customContentEmbeddableFactory', () => {
       const el = screen.getByTestId('mockCustomContentComponent');
       expect(el).toHaveAttribute('data-esql-query', baseState.esql_query?.[0]);
       expect(el).toHaveAttribute('data-saved-template', '<div>static html</div>');
+    });
+  });
+
+  describe('Explore in Discover', () => {
+    it('opens its one query in Discover', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(true);
+      expect(await embeddable.api.getDiscoverParams()).toEqual({
+        query: { esql: 'FROM logs | STATS count = COUNT(*)' },
+        timeRange: undefined,
+        esqlApproximation: false,
+      });
+    });
+
+    it.each([
+      ['no query', []],
+      ['several queries', ['FROM a', 'FROM b']],
+    ])('cannot be opened in Discover with %s', async (_, esqlQuery) => {
+      const { embeddable } = await buildEmbeddable({ ...baseState, esql_query: esqlQuery });
+
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(false);
+      expect(await embeddable.api.getDiscoverParams()).toBeUndefined();
+    });
+
+    it('follows the queries as they change', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+
+      act(() =>
+        embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a', 'FROM b'] })
+      );
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(false);
+
+      act(() => embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a'] }));
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(true);
+    });
+
+    it("opens with the filters it fetches with, leaving out another section's", async () => {
+      const ownFilter = {
+        meta: { type: 'phrase', key: 'status', params: { query: 'active' } },
+        query: { match_phrase: { status: 'active' } },
+      };
+      const otherSectionFilter = {
+        meta: { type: 'phrase', key: 'host', params: { query: 'x' }, group: 'section-b' },
+        query: { match_phrase: { host: 'x' } },
+      };
+      const { embeddable } = await buildEmbeddable(baseState, {
+        timeRange$: new BehaviorSubject({ from: 'now-7d', to: 'now' }),
+        query$: new BehaviorSubject(undefined),
+        filters$: new BehaviorSubject([otherSectionFilter, ownFilter]),
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(async () =>
+        expect((await embeddable.api.getDiscoverParams())?.query).toEqual({
+          esql: 'FROM logs\n| WHERE `status` : "active" | STATS count = COUNT(*)',
+        })
+      );
     });
   });
 

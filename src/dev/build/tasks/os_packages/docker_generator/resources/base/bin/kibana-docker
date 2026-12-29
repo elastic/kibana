@@ -172,6 +172,7 @@ kibana_vars=(
     savedObjects.maxImportExportSize
     savedObjects.maxImportPayloadBytes
     savedObjects.allowHttpApiAccess
+    savedObjects.allowUnsafeFindAggregations
     security.showInsecureClusterWarning
     server.basePath
     server.cdn.url
@@ -206,6 +207,7 @@ kibana_vars=(
     server.securityResponseHeaders.xContentTypeOptions
     server.securityResponseHeaders.crossOriginOpenerPolicy
     server.selfHttp.target
+    server.selfHttp.url
     server.selfHttp.ssl.verificationMode
     server.selfHttp.ssl.certificateAuthorities
     server.shutdownTimeout
@@ -382,6 +384,14 @@ kibana_vars=(
     xpack.observability.unsafe.alertDetails.uptime.enabled
     xpack.observability.unsafe.alertDetails.observability.enabled
     xpack.observability.unsafe.thresholdRule.enabled
+    xpack.packageRegistry.backend
+    xpack.packageRegistry.gpgKeyPath
+    xpack.packageRegistry.isAirGapped
+    xpack.packageRegistry.packagesPath
+    xpack.packageRegistry.proxyUrl
+    xpack.packageRegistry.registryUrl
+    xpack.packageRegistry.ssl.certificateAuthorities
+    xpack.packageRegistry.ssl.verificationMode
     xpack.productDocBase.artifactRepositoryProxyUrl
     xpack.productDocBase.artifactRepositoryUrl
     xpack.reporting.capture.browser.autoDownload
@@ -465,6 +475,9 @@ kibana_vars=(
     xpack.security.loginHelp
     xpack.security.sameSiteCookies
     xpack.security.secureCookies
+    xpack.security.serviceAccounts.bindingCleanup.dryRun
+    xpack.security.serviceAccounts.bindingCleanup.gracePeriod
+    xpack.security.serviceAccounts.bindingCleanup.interval
     xpack.security.serviceAccounts.enabled
     xpack.security.serviceAccounts.requestLifetime
     xpack.security.session.cleanupInterval

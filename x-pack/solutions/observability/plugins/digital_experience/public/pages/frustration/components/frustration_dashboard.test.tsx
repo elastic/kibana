@@ -11,10 +11,13 @@ import { EuiProvider } from '@elastic/eui';
 import type { DashboardApi, DashboardRendererProps } from '@kbn/dashboard-plugin/public';
 import { buildFrustrationPanels } from '../utils/frustration_panels';
 import { FrustrationDashboard } from './frustration_dashboard';
+import { useIndices } from '../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../common/indices';
 
 const mockRendererProps = jest.fn();
 const mockRendererMounted = jest.fn();
 
+jest.mock('../../../hooks/use_indices');
 jest.mock('@kbn/dashboard-plugin/public', () => ({
   DashboardRenderer: (props: DashboardRendererProps) => {
     mockRendererProps(props);
@@ -68,6 +71,9 @@ const publishApi = (api = createApi()) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   jest.mocked(buildFrustrationPanels).mockReturnValue(panels);
 });
 
@@ -76,7 +82,12 @@ describe('FrustrationDashboard', () => {
     renderDashboard();
 
     expect(buildFrustrationPanels).toHaveBeenCalledWith(
-      { serviceName: 'checkout-web', environment: 'production', sessionSource: 'summaries' },
+      {
+        serviceName: 'checkout-web',
+        environment: 'production',
+        sessionSource: 'summaries',
+        indices: LOCAL_INDICES,
+      },
       {
         rage: expect.stringMatching(/^#/),
         dead: expect.stringMatching(/^#/),
@@ -132,7 +143,12 @@ describe('FrustrationDashboard', () => {
     renderDashboard({ environment: undefined });
 
     expect(buildFrustrationPanels).toHaveBeenCalledWith(
-      { serviceName: 'checkout-web', environment: '', sessionSource: 'summaries' },
+      {
+        serviceName: 'checkout-web',
+        environment: '',
+        sessionSource: 'summaries',
+        indices: LOCAL_INDICES,
+      },
       expect.anything()
     );
   });
@@ -155,7 +171,12 @@ describe('FrustrationDashboard', () => {
     update({ environment: 'staging' });
     expect(mockRendererMounted).toHaveBeenCalledTimes(2);
     expect(buildFrustrationPanels).toHaveBeenLastCalledWith(
-      { serviceName: 'checkout-web', environment: 'staging', sessionSource: 'summaries' },
+      {
+        serviceName: 'checkout-web',
+        environment: 'staging',
+        sessionSource: 'summaries',
+        indices: LOCAL_INDICES,
+      },
       expect.anything()
     );
 

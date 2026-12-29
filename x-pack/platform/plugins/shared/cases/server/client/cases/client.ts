@@ -30,6 +30,8 @@ import type {
   BulkDeleteObservablesRequest,
   BulkGetObservablesRequest,
   CasesPatchResponse,
+  FindObservablesRequest,
+  FindObservablesResponse,
 } from '../../../common/types/api';
 import type { CasesClient } from '../client';
 import type { CasesClientInternal } from '../client_internal';
@@ -70,6 +72,7 @@ import {
   deleteObservable,
   updateObservable,
 } from './observables';
+import { findObservables } from './find_observables';
 import type { GetApplicableFieldsParams } from './applicable_fields';
 import { getApplicableFields } from './applicable_fields';
 import type { ApplicableFieldsResponse } from '../../../common/types/domain/template/applicable_field';
@@ -189,6 +192,10 @@ export interface CasesSubClient {
    */
   bulkGetObservables(params: BulkGetObservablesRequest): Promise<Observable[]>;
   /**
+   * Returns a page of the case's observables from both stores, sorted and filtered
+   */
+  findObservables(caseId: string, params: FindObservablesRequest): Promise<FindObservablesResponse>;
+  /**
    * Returns the fully-formed `extended_fields` a caller may apply — the owner's global field-library
    * fields plus, when a template is in scope, that template's fields. Pass `caseId` to derive owner +
    * applied template from an existing case, or `owner` (+ optional `templateId`) for a prospective case.
@@ -221,6 +228,7 @@ const usageCounterByMethod = {
   bulkAddObservables: 'bulk_add_observables',
   bulkDeleteObservables: 'bulk_delete_observables',
   bulkGetObservables: null,
+  findObservables: null,
   getApplicableFields: null,
 } as const satisfies Record<keyof CasesSubClient, string | null>;
 
@@ -303,6 +311,8 @@ export const createCasesSubClient = (
     ),
     bulkGetObservables: (params: BulkGetObservablesRequest) =>
       bulkGetObservables(params, clientArgs),
+    findObservables: (caseId: string, params: FindObservablesRequest) =>
+      findObservables(caseId, params, clientArgs),
     getApplicableFields: (params: GetApplicableFieldsParams) =>
       getApplicableFields(params, clientArgs),
   };

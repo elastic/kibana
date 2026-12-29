@@ -42,7 +42,9 @@ import { useCreateAlert } from '../alerts/create_alert_context';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationType } from '../../hooks/use_application_type';
 import { useEnvironment } from '../../hooks/use_environment';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useSourceFilter } from '../../hooks/use_source_filter';
@@ -270,6 +272,7 @@ export function ApplicationsListPage() {
   const { timeRange, setTimeRange } = useTimeRange();
   const { start: rangeStart } = useDateRange();
   const formatters = useFormatters();
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const { timeZone } = formatters;
   const { environment, setEnvironment } = useEnvironment();
   const { sourceFilter, setSourceFilter } = useSourceFilter();
@@ -606,7 +609,14 @@ export function ApplicationsListPage() {
 
   return (
     <>
-      <AppHeader title={APPLICATIONS_LABEL} tabs={tabs} />
+      <AppHeader
+        title={APPLICATIONS_LABEL}
+        tabs={tabs}
+        menu={
+          remoteClustersSettings.menuItem ? { items: [remoteClustersSettings.menuItem] } : undefined
+        }
+      />
+      {remoteClustersSettings.flyout}
       <EuiPageSection paddingSize="m" restrictWidth={false}>
         {/* The environment and the source or platform narrow the summary and charts too. */}
         <ApplicationTabToolbar
@@ -624,6 +634,7 @@ export function ApplicationsListPage() {
           }
         />
         <EuiSpacer size="m" />
+        <RemoteClustersCallout />
         {showsSessionsStatus && (
           <SessionsSourceStatus
             status={sessionsStatus}

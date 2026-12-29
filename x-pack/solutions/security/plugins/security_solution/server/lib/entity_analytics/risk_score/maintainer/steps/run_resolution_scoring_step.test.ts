@@ -14,7 +14,7 @@ import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_
 import { EntityRiskLevelsEnum } from '../../../../../../common/api/entity_analytics/common';
 import { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import { runResolutionScoringStep } from './run_resolution_scoring_step';
-import { calculateResolutionGroupScores } from './resolution_scores';
+import { calculateResolutionGroupScores, type ResolutionScorePage } from './resolution_scores';
 import { zeroResolutionScores } from './zero_resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 
@@ -42,26 +42,28 @@ const createRiskScore = (
   ...overrides,
 });
 
-async function* toAsyncGenerator<T>(pages: T[]) {
-  for (const page of pages) {
-    yield page;
-  }
-}
+const toScorePage = (page: EntityRiskScoreRecord[] | ResolutionScorePage): ResolutionScorePage =>
+  Array.isArray(page)
+    ? {
+        scores: page,
+        resolutionTargetsCount: page.length,
+        resolutionAliasesCount: page.length,
+      }
+    : page;
 
 async function* scorePages(
-  pages: EntityRiskScoreRecord[][]
-): AsyncGenerator<EntityRiskScoreRecord[], number> {
+  pages: Array<EntityRiskScoreRecord[] | ResolutionScorePage>
+): AsyncGenerator<ResolutionScorePage> {
   for (const page of pages) {
-    yield page;
+    yield toScorePage(page);
   }
-  return pages.length;
 }
 
 async function* scoreThenFail(
-  page: EntityRiskScoreRecord[],
+  page: EntityRiskScoreRecord[] | ResolutionScorePage,
   failure: Error
-): AsyncGenerator<EntityRiskScoreRecord[], number> {
-  yield page;
+): AsyncGenerator<ResolutionScorePage> {
+  yield toScorePage(page);
   throw failure;
 }
 
@@ -87,7 +89,7 @@ describe('runResolutionScoringStep', () => {
   it('does not report no_alias_groups when aborted before first page is processed', async () => {
     const abortController = new AbortController();
     abortController.abort();
-    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(toAsyncGenerator([[]]));
+    jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([[]]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -112,12 +114,13 @@ describe('runResolutionScoringStep', () => {
       scoresFailed: 0,
       pagesProcessed: 0,
       skippedReason: undefined,
+      resolutionCounts: undefined,
       scores: {},
     });
   });
 
-  it('reports no_alias_groups when no pages are returned', async () => {
-    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(toAsyncGenerator([]));
+  it('reports no_alias_groups and zero resolution counts when no pages are returned', async () => {
+    jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -141,6 +144,48 @@ describe('runResolutionScoringStep', () => {
       scoresFailed: 0,
       pagesProcessed: 0,
       skippedReason: 'no_alias_groups',
+      resolutionCounts: {
+        resolutionTargetsCount: 0,
+        resolutionAliasesCount: 0,
+      },
+      scores: {},
+    });
+  });
+
+  it('sums resolution counts across pages even when no alerts match', async () => {
+    jest.mocked(calculateResolutionGroupScores).mockReturnValue(
+      scorePages([
+        { scores: [], resolutionTargetsCount: 2, resolutionAliasesCount: 5 },
+        { scores: [], resolutionTargetsCount: 1, resolutionAliasesCount: 3 },
+      ])
+    );
+
+    const result = await runResolutionScoringStep({
+      pageTimings: createPageStepTimings(),
+      esClient,
+      crudClient,
+      logger,
+      entityType: EntityType.host,
+      alertsIndex: '.alerts-security.alerts-default',
+      pageSize: 1000,
+      sampleSize: 1000,
+      now: '2026-01-01T00:00:00.000Z',
+      calculationRunId: 'run-1',
+      watchlistConfigs: new Map(),
+      writer: {} as unknown as RiskEngineDataWriter,
+      alertFilters: [],
+    });
+
+    expect(result).toEqual({
+      scoresWrittenRiskIndex: 0,
+      scoresWrittenEntityStore: 0,
+      scoresFailed: 0,
+      pagesProcessed: 2,
+      skippedReason: undefined,
+      resolutionCounts: {
+        resolutionTargetsCount: 3,
+        resolutionAliasesCount: 8,
+      },
       scores: {},
     });
   });

@@ -14,6 +14,7 @@ import {
   RTR_TIER_COMMANDS,
   RTR_TIER_LABELS,
 } from './constants';
+import { isRecord } from '../../lib/is_record';
 import type { FalconBody } from './client';
 
 type JsonObject = Record<string, unknown>;
@@ -45,12 +46,9 @@ export const sentOutcomes = (
       : { id, status: 'failed', reason: error.message ?? 'Falcon reported an error for this id.' };
   });
 
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** Adds `containment_state` (normal | containing | contained | lift_pending | unknown) to a host record. */
 export const withContainmentState = (host: unknown): unknown => {
-  if (!isObject(host)) {
+  if (!isRecord(host)) {
     return host;
   }
   const status = typeof host.status === 'string' ? host.status : '';
@@ -96,13 +94,13 @@ export interface RtrHostResult {
 
 /** Per-host map of an RTR batch response (`combined.resources`, or `resources` on batch init). */
 export const batchResources = (data: FalconBody | undefined): Record<string, JsonObject> => {
-  const combined = isObject(data?.combined) ? data?.combined.resources : undefined;
-  const resources = isObject(combined) ? combined : data?.resources;
-  if (!isObject(resources)) {
+  const combined = isRecord(data?.combined) ? data?.combined.resources : undefined;
+  const resources = isRecord(combined) ? combined : data?.resources;
+  if (!isRecord(resources)) {
     return {};
   }
   return Object.fromEntries(
-    Object.entries(resources).filter((entry): entry is [string, JsonObject] => isObject(entry[1]))
+    Object.entries(resources).filter((entry): entry is [string, JsonObject] => isRecord(entry[1]))
   );
 };
 
@@ -162,21 +160,21 @@ export const retrievedFileFor = (
   data: FalconBody | undefined,
   hostId: string
 ): RetrievedFileEntry | undefined => {
-  const combined = isObject(data?.combined) ? data?.combined.resources : undefined;
+  const combined = isRecord(data?.combined) ? data?.combined.resources : undefined;
   const sources = [combined, data?.resources].map((map) =>
-    isObject(map) ? map[hostId] : undefined
+    isRecord(map) ? map[hostId] : undefined
   );
   const candidates: unknown[] = [];
   for (const source of sources) {
     if (Array.isArray(source)) {
       candidates.push(...source);
-    } else if (isObject(source)) {
+    } else if (isRecord(source)) {
       candidates.push(...(Array.isArray(source.files) ? source.files : []), source);
     }
   }
-  const sessionId = sources.find(isObject)?.session_id;
+  const sessionId = sources.find(isRecord)?.session_id;
   for (const candidate of candidates) {
-    if (isObject(candidate) && typeof candidate.sha256 === 'string' && candidate.sha256) {
+    if (isRecord(candidate) && typeof candidate.sha256 === 'string' && candidate.sha256) {
       return {
         session_id:
           typeof candidate.session_id === 'string'
@@ -229,7 +227,7 @@ export const parseProcessTable = (stdout: string): Array<Record<string, string>>
 /** Highest malicious_confidence among Falcon Intelligence indicators, or not_found. */
 export const intelVerdict = (resources: unknown[]): string => {
   const levels = resources
-    .map((resource) => (isObject(resource) ? resource.malicious_confidence : undefined))
+    .map((resource) => (isRecord(resource) ? resource.malicious_confidence : undefined))
     .filter((level): level is string => typeof level === 'string');
   for (const level of INTEL_CONFIDENCE_ORDER) {
     if (levels.includes(level)) {

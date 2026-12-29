@@ -8,15 +8,10 @@
  */
 
 import React from 'react';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
-import { clearInferenceConnectorCache, useNlGeneration } from './use_nl_generation';
-import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
-
-jest.mock('../hooks/use_nl_to_esql_check', () => ({
-  useNlToEsqlCheck: jest.fn().mockReturnValue(false),
-}));
+import { useNlGeneration } from './use_nl_generation';
 
 describe('useNlGeneration', () => {
   const coreStart = coreMock.createStart();
@@ -34,7 +29,6 @@ describe('useNlGeneration', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    clearInferenceConnectorCache();
   });
 
   it('onNlSubmit does nothing when nlValue is empty', async () => {
@@ -230,57 +224,5 @@ describe('useNlGeneration', () => {
     });
 
     expect(coreStart.http.post).toHaveBeenCalledTimes(1);
-  });
-
-  describe('connector check', () => {
-    beforeEach(() => {
-      (useNlToEsqlCheck as jest.Mock).mockReturnValue(true);
-    });
-
-    afterEach(() => {
-      (useNlToEsqlCheck as jest.Mock).mockReturnValue(false);
-    });
-
-    it('hasConnector is true when the connectors endpoint returns a non-empty array', async () => {
-      (coreStart.http.get as jest.Mock).mockResolvedValue({ connectors: [{ id: 'c1' }] });
-
-      const { result } = renderHook(() => useNlGeneration(defaultParams), {
-        wrapper: createWrapper(),
-      });
-
-      await waitFor(() => expect(result.current.hasConnector).toBe(true));
-    });
-
-    it('hasConnector is false when the connectors endpoint returns an empty array', async () => {
-      (coreStart.http.get as jest.Mock).mockResolvedValue({ connectors: [] });
-
-      const { result } = renderHook(() => useNlGeneration(defaultParams), {
-        wrapper: createWrapper(),
-      });
-
-      await waitFor(() => expect(result.current.hasConnector).toBe(false));
-    });
-
-    it('hasConnector is false when the connectors endpoint throws', async () => {
-      (coreStart.http.get as jest.Mock).mockRejectedValue(new Error('network error'));
-
-      const { result } = renderHook(() => useNlGeneration(defaultParams), {
-        wrapper: createWrapper(),
-      });
-
-      await waitFor(() => expect(result.current.hasConnector).toBe(false));
-    });
-
-    it('reuses the connector result for the next editor', async () => {
-      (coreStart.http.get as jest.Mock).mockResolvedValue({ connectors: [{ id: 'c1' }] });
-      const wrapper = createWrapper();
-      const first = renderHook(() => useNlGeneration(defaultParams), { wrapper });
-
-      await waitFor(() => expect(first.result.current.hasConnector).toBe(true));
-
-      const second = renderHook(() => useNlGeneration(defaultParams), { wrapper });
-      expect(second.result.current.hasConnector).toBe(true);
-      expect(coreStart.http.get).toHaveBeenCalledTimes(1);
-    });
   });
 });

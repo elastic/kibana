@@ -114,10 +114,35 @@ export interface SessionDocument {
   frustration_targets?: string[];
   /** Paths of the pages where the session was frustrated, capped the same way. */
   frustration_pages?: string[];
+  /**
+   * Paths of the journey pages where a JS error, or a failed request, happened: the page viewed
+   * last before it. Read from `_source` only, so they are not mapped (`dynamic: false`) and need
+   * no `SESSIONS_VERSION` bump; a summary written before them has none.
+   */
+  js_error_pages?: string[];
+  failed_request_pages?: string[];
   entry_page: string | null;
   exit_page: string | null;
   journey: string[];
+  /**
+   * The entry and exit page and the journey named as Top pages groups pages: by the route the app
+   * reports (`/products/{slug}`), or by the path of the URL for a page without one. Mapped without
+   * a `SESSIONS_VERSION` bump, like the frustration counts: a summary written before them has
+   * none, and an index created before them doesn't map them until it is deleted for the task to
+   * rebuild it (only pre-release setups have one).
+   */
+  entry_route?: string | null;
+  exit_route?: string | null;
+  journey_routes?: string[];
+  /** The routes of the journey pages where a JS error, or a failed request, happened. */
+  js_error_routes?: string[];
+  failed_request_routes?: string[];
   environment: string | null;
+  /**
+   * The public base URL of the Kibana that built the summary, when it has one: where the session is
+   * opened from another cluster, which searches this one's summaries.
+   */
+  kibana_url?: string;
   user: { key: string | null };
   user_agent: {
     browser: string | null;
@@ -177,7 +202,13 @@ export const sessionsIndexMappings = {
     entry_page: keyword,
     exit_page: keyword,
     journey: keyword,
+    entry_route: keyword,
+    exit_route: keyword,
+    journey_routes: keyword,
+    js_error_routes: keyword,
+    failed_request_routes: keyword,
     environment: keyword,
+    kibana_url: keyword,
     user: { properties: { key: keyword } },
     user_agent: {
       properties: { browser: keyword, browser_version: keyword, os: keyword, device: keyword },

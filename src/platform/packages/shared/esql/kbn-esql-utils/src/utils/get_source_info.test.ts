@@ -8,12 +8,13 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
-import { ESQLVariableType, SOURCE_INFO_ROUTE } from '@kbn/esql-types';
+import { ESQLVariableType, SOURCE_INFO_ROUTE, TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import {
   buildEsqlSourceCacheKey,
   clearESQLSourceInfoCache,
   getESQLSourceInfo,
 } from './get_source_info';
+import { getESQLTimeField } from './get_time_field';
 
 describe('getESQLSourceInfo', () => {
   beforeEach(() => {
@@ -52,6 +53,182 @@ describe('getESQLSourceInfo', () => {
       signal: expect.any(AbortSignal),
     });
     expect(result.columns).toEqual([{ name: 'message', esType: 'keyword' }]);
+  });
+
+  describe('time field', () => {
+    const postedPaths = (http: HttpStart) =>
+      (http.post as jest.Mock).mock.calls.map(([path]) => path);
+    const postedBody = (http: HttpStart, call = 0) =>
+      JSON.parse((http.post as jest.Mock).mock.calls[call][1].body);
+
+    it('asks for the time field with the schema and shares it with getESQLTimeField', async () => {
+      const http = createHttp(() => ({ columns: [], timeField: '@timestamp' }));
+      const query = 'FROM logs-shared-timefield-* | STATS COUNT(*)';
+
+      await getESQLSourceInfo({ query, http, includeTimeField: true });
+
+      expect(postedBody(http).includeTimeField).toBe(true);
+      await expect(getESQLTimeField({ query, http })).resolves.toBe('@timestamp');
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+    });
+
+    it('shares a query without a time field as no time field', async () => {
+      const http = createHttp(() => ({ columns: [], timeField: null }));
+      const query = 'FROM logs-shared-no-timefield-*';
+
+      await getESQLSourceInfo({ query, http, includeTimeField: true });
+
+      await expect(getESQLTimeField({ query, http })).resolves.toBeUndefined();
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+    });
+
+    it('does not ask for a time field that is cached already', async () => {
+      const http = createHttp((path) =>
+        path === TIMEFIELD_ROUTE ? { timeField: '@timestamp' } : { columns: [] }
+      );
+      const query = 'FROM logs-cached-timefield-*';
+      await getESQLTimeField({ query, http });
+
+      await getESQLSourceInfo({ query: `${query} | LIMIT 10`, http, includeTimeField: true });
+
+      expect(postedBody(http, 1)).not.toHaveProperty('includeTimeField');
+    });
+
+    it('takes the time field of a query whose schema failed', async () => {
+      const http = createHttp(() => ({
+        columns: [],
+        error: { statusCode: 400, message: 'mismatched input' },
+        timeField: '@timestamp',
+      }));
+      const query = 'FROM logs-failed-schema-* | WHERE';
+
+      await expect(getESQLSourceInfo({ query, http, includeTimeField: true })).rejects.toThrow(
+        'mismatched input'
+      );
+
+      await expect(getESQLTimeField({ query, http })).resolves.toBe('@timestamp');
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+    });
+
+    it('asks the time field route when the schema request does not answer it', async () => {
+      const http = createHttp((path) => {
+        if (path === TIMEFIELD_ROUTE) {
+          return { timeField: '@timestamp' };
+        }
+        throw new Error('network error');
+      });
+      const query = 'FROM logs-unanswered-timefield-*';
+
+      await expect(getESQLSourceInfo({ query, http, includeTimeField: true })).rejects.toThrow(
+        'network error'
+      );
+
+      await expect(getESQLTimeField({ query, http })).resolves.toBe('@timestamp');
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE, TIMEFIELD_ROUTE]);
+    });
+  });
+
+  describe('dataset', () => {
+    const postedBodies = (http: HttpStart) =>
+      (http.post as jest.Mock).mock.calls.map(([, { body }]) => JSON.parse(body));
+    const datasetColumns = [{ name: 'bytes', esType: 'long' }];
+
+    it('asks for the dataset with the schema and answers the request of the source command with it', async () => {
+      const http = createHttp(() => ({ columns: [], datasetColumns }));
+
+      await getESQLSourceInfo({ query: 'FROM logs | STATS COUNT(*)', http, includeDataset: true });
+
+      await expect(getESQLSourceInfo({ query: 'FROM logs', http })).resolves.toEqual({
+        columns: datasetColumns,
+      });
+      expect(postedBodies(http)).toEqual([
+        expect.objectContaining({ query: 'FROM logs | STATS COUNT(*)', includeDataset: true }),
+      ]);
+    });
+
+    it('keeps the dataset with the routing the query sets', async () => {
+      const http = createHttp(() => ({ columns: [], datasetColumns }));
+
+      await getESQLSourceInfo({
+        query: 'SET project_routing = "_alias:project-a"; FROM logs | LIMIT 1',
+        http,
+        projectRouting: '_alias:picker',
+        includeDataset: true,
+      });
+      await getESQLSourceInfo({ query: 'FROM logs', http, projectRouting: '_alias:project-a' });
+
+      expect(http.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask for the dataset of a query that is its source command alone', async () => {
+      const http = createHttp();
+
+      await getESQLSourceInfo({ query: 'FROM logs', http, includeDataset: true });
+
+      expect(postedBodies(http)[0]).not.toHaveProperty('includeDataset');
+    });
+
+    it('does not ask for a dataset that is cached already', async () => {
+      const http = createHttp();
+      await getESQLSourceInfo({ query: 'FROM logs', http });
+
+      await getESQLSourceInfo({ query: 'FROM logs | LIMIT 10', http, includeDataset: true });
+
+      expect(postedBodies(http)[1]).not.toHaveProperty('includeDataset');
+    });
+
+    it('takes the dataset of a query whose schema failed', async () => {
+      const http = createHttp(() => ({
+        columns: [],
+        error: { statusCode: 400, message: 'mismatched input' },
+        datasetColumns,
+      }));
+
+      await expect(
+        getESQLSourceInfo({ query: 'FROM logs | WHERE', http, includeDataset: true })
+      ).rejects.toThrow('mismatched input');
+
+      await expect(getESQLSourceInfo({ query: 'FROM logs', http })).resolves.toEqual({
+        columns: datasetColumns,
+      });
+      expect(http.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('requests the dataset on its own when the response does not answer it', async () => {
+      const http = createHttp((_, { body }) =>
+        JSON.parse(body).query === 'FROM logs' ? { columns: datasetColumns } : { columns: [] }
+      );
+
+      await getESQLSourceInfo({ query: 'FROM logs | LIMIT 10', http, includeDataset: true });
+
+      await expect(getESQLSourceInfo({ query: 'FROM logs', http })).resolves.toEqual({
+        columns: datasetColumns,
+      });
+      expect(postedBodies(http)).toEqual([
+        expect.objectContaining({ query: 'FROM logs | LIMIT 10', includeDataset: true }),
+        { query: 'FROM logs' },
+      ]);
+    });
+
+    it('does not cache a dataset that could not be resolved', async () => {
+      const http = createHttp(() => ({
+        columns: [],
+        error: { statusCode: 400, message: 'Unknown index [nope]' },
+      }));
+
+      await expect(
+        getESQLSourceInfo({ query: 'FROM nope | LIMIT 10', http, includeDataset: true })
+      ).rejects.toThrow('Unknown index');
+      await expect(getESQLSourceInfo({ query: 'FROM nope', http })).rejects.toThrow(
+        'Unknown index'
+      );
+      await expect(getESQLSourceInfo({ query: 'FROM nope', http })).rejects.toThrow(
+        'Unknown index'
+      );
+
+      // The query, the dataset it did not answer, and the dataset again as that failure is not cached.
+      expect(http.post).toHaveBeenCalledTimes(3);
+    });
   });
 
   it('strips meta from control variables before posting and caching', async () => {
@@ -204,6 +381,21 @@ describe('getESQLSourceInfo', () => {
       controller.abort();
 
       expect(await getESQLSourceInfo({ query: 'FROM d', http })).toEqual(info);
+      expect(http.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the dataset a query is resolving when a caller waiting for that dataset aborts', async () => {
+      const { http, requests } = createPendingHttp();
+      const controller = new AbortController();
+
+      const query = getESQLSourceInfo({ query: 'FROM e | LIMIT 10', http, includeDataset: true });
+      const aborted = getESQLSourceInfo({ query: 'FROM e', http, signal: controller.signal });
+      controller.abort();
+      requests[0].resolve({ columns: [], datasetColumns: info.columns });
+
+      await expect(aborted).rejects.toThrow('aborted');
+      await query;
+      expect(await getESQLSourceInfo({ query: 'FROM e', http })).toEqual(info);
       expect(http.post).toHaveBeenCalledTimes(1);
     });
   });

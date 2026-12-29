@@ -7,12 +7,14 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
   sessionsLagThresholdSeconds,
   sessionsSummarizedFrom,
   sessionsSummariesFrom,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
+import { retainedSummaries } from './summaries_cover';
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
@@ -90,18 +92,45 @@ export const getSummariesReach = async (
   }
 };
 
-/**
- * Where the mobile summaries hold every session from, for comparing the period up to `end` with the
- * one before it; null without them, or while they lag behind `end` by more than their threshold:
- * the current period would then miss sessions the previous one has, and read as a drop.
- */
-export const getMobileComparisonFrom = async (
+/** A stale checkpoint would make the current period look like a drop. */
+export const comparisonFrom = (reach: SummariesReach | null, end: number): number | null =>
+  reach && end - reach.until <= reach.lagThresholdMs ? (reach.summarizedFrom ?? reach.from) : null;
+
+/** Where the mobile summaries hold every session from, for a comparison and for a score. */
+export interface MobileSummariesCoverage {
+  /** For a comparison ending at `end`; `null` when there is none to make (`comparisonFrom`). */
+  comparisonFrom: number | null;
+  /**
+   * For a score of the current period, which needs every session from its start but not a fresh
+   * checkpoint: where this cluster's summaries start. `null` when the task can't tell, so no score.
+   */
+  scoredFrom: number | null;
+}
+
+/** How far the mobile summaries reach for a range ending at `end`. */
+export const getMobileSummariesCoverage = async (
   taskManager: TaskManagerStartContract | undefined,
   logger: Logger,
-  end: number
-): Promise<number | null> => {
+  end: number,
+  {
+    remoteClusters,
+    isCrossProjectSearch,
+  }: Pick<DigitalExperienceIndices, 'remoteClusters' | 'isCrossProjectSearch'>
+): Promise<MobileSummariesCoverage> => {
+  // The task's reach says nothing of a remote cluster's summaries, which have their own progress
+  // and retention: a delta against sessions they may lack would look like growth, and a score
+  // would rate only part of them.
+  if (remoteClusters.length > 0 || isCrossProjectSearch) {
+    return { comparisonFrom: null, scoredFrom: null };
+  }
   const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
-  return reach && end - reach.until <= reach.lagThresholdMs
-    ? (reach.summarizedFrom ?? reach.from)
-    : null;
+  return {
+    comparisonFrom: comparisonFrom(reach, end),
+    scoredFrom: retainedSummaries(reach)?.from ?? null,
+  };
 };
+
+/** Where the mobile summaries hold every session from for a comparison ending at `end`. */
+export const getMobileComparisonFrom = async (
+  ...args: Parameters<typeof getMobileSummariesCoverage>
+): Promise<number | null> => (await getMobileSummariesCoverage(...args)).comparisonFrom;
