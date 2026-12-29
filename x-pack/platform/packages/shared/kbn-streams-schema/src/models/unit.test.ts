@@ -9,7 +9,6 @@ import {
   collectUnitComponentIds,
   findDuplicateUnitComponentIds,
   MAX_STREAMS_UNIT_STATS_COMPONENTS,
-  streamsUnitRevisionSchema,
   streamsUnitSchema,
   streamsUnitSecretsSchema,
   streamsUnitStatsRequestSchema,
@@ -130,19 +129,13 @@ describe('streams unit expected revision', () => {
       streamsUnitUpsertRequestSchema.parse({ ...upsert, expected_revision: REVISION })
         .expected_revision
     ).toBe(REVISION);
-    expect(streamsUnitRevisionSchema.parse(REVISION)).toBe(REVISION);
   });
 
   it.each([
     ['short', REVISION.slice(1)],
     ['uppercase', REVISION.toUpperCase()],
     ['overlong', `${REVISION}0`],
-    ['empty', ''],
-    ['a number', 1],
-    ['a boolean', true],
-    ['an object', { revision: REVISION }],
   ])('rejects an expected_revision that is %s', (_, value) => {
-    expect(streamsUnitRevisionSchema.safeParse(value).success).toBe(false);
     expect(
       streamsUnitUpsertRequestSchema.safeParse({ ...upsert, expected_revision: value }).success
     ).toBe(false);

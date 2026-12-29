@@ -274,8 +274,7 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     const writes: StreamsUnit.GetResponse[] = [];
     const sentRevisions: Array<StreamsUnit.Revision | undefined> = [];
     let saved: MockedUnitResponse | undefined;
-    // Registered after the GET mock, so it answers the PUT and the GETs after it, and hands every
-    // other request back.
+    // This handler takes precedence over the initial GET mock.
     await page.route('**/internal/streams/unit/default', async (route) => {
       const method = route.request().method();
       if (method === 'GET' && saved) {

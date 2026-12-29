@@ -21,12 +21,11 @@ import { toPublishedUnit } from './unit_connections';
 
 export type Unit = StreamsUnit.GetResponse;
 
-/** The stored unit is not the one this screen loaded or saved. */
 export interface UnitConflict {
   currentRevision: StreamsUnit.Revision;
 }
 
-/** Replaces the stored unit only while it has the revision the user chose to overwrite. */
+/** Save anyway confirms exactly one observed revision. */
 export interface UnitPersistOptions {
   confirmedRevision: StreamsUnit.Revision;
 }
@@ -44,7 +43,6 @@ export interface UnitRepository {
     secrets: StreamsUnit.Secrets,
     signal: AbortSignal
   ) => Promise<StreamsUnit.ValidateResponse>;
-  /** Reads the stored revision and returns a conflict when it is not the one this screen holds. */
   getStoredUnitChange: (signal: AbortSignal) => Promise<UnitConflict | undefined>;
 }
 
@@ -102,7 +100,7 @@ const createUnknownRevisionError = (): Error =>
     })
   );
 
-// A check can run before any load, so only _validate may leave the revision out.
+// Remote destination validation can run before the first load.
 const getValidateBody = (
   unit: Unit,
   secrets: StreamsUnit.Secrets | undefined,
@@ -132,12 +130,12 @@ export const createUnitRepository = ({
   unitId: string;
   toasts?: ToastsStart;
 }): UnitRepository => {
-  // undefined until a load or save is accepted, null while the default unit is known to be missing.
+  // undefined means never loaded or unknown. null means confirmed absent.
   let revision: StreamsUnit.Revision | undefined;
   let lastRequest = 0;
   let acceptedRequest = 0;
 
-  // A load or save started before the last accepted one settles too late to replace its revision.
+  // Late responses must not replace a newer baseline.
   const accept = (request: number, nextRevision: StreamsUnit.Revision | undefined): void => {
     if (request > acceptedRequest) {
       acceptedRequest = request;
@@ -177,12 +175,12 @@ export const createUnitRepository = ({
     },
     persist: async (stagedUnit, secrets, options) => {
       const expectedRevision = options ? options.confirmedRevision : revision;
-      // A PUT without expected_revision replaces any stored unit, so no save goes out without one.
+      // Omitting expected_revision would allow a blind overwrite.
       if (revision === undefined || expectedRevision === undefined) {
         throw createUnknownRevisionError();
       }
       const request = ++lastRequest;
-      // Lines may be unhooked in the staged unit, so only its published form is sent and returned.
+      // Publish only connected lines.
       const unit = toPublishedUnit(stagedUnit);
       const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
         params: {
@@ -191,7 +189,6 @@ export const createUnitRepository = ({
         },
         signal: null,
       });
-      // The save landed either way, but without a usable revision the next one needs a reload.
       accept(request, isUnitRevision(response.revision) ? response.revision : undefined);
 
       if (response.api_keys_may_remain && toasts) {
@@ -328,7 +325,6 @@ export const isKibanaErrorResponse = (error: unknown): boolean => {
 export const isNotFoundError = (error: unknown): boolean =>
   isHttpFetchError(error) && error.body?.statusCode === 404;
 
-/** The stored revision from a refused save of a changed unit, read before the error is formatted. */
 export const getUnitConflict = (error: unknown): UnitConflict | undefined => {
   if (!isHttpFetchError(error) || error.body?.statusCode !== 409) {
     return undefined;

@@ -135,17 +135,7 @@ const parseJsonRaw = (raw: string): ParsedUnitPutBody => {
   return parseJsonUpsert(parsed);
 };
 
-/**
- * PUT `/internal/streams/unit/{id}` accepts:
- * - `application/json`: the `{ unit, ui_metadata?, secrets?, expected_revision? }` envelope
- * - YAML (`application/yaml`, `text/yaml`, …): the authored unit document itself
- *
- * Content type only chooses how to decode the body. The config distributor
- * validates the unit document. YAML cannot carry `ui_metadata`, `secrets` or
- * `expected_revision`. Those fields are omitted, so a YAML push keeps the stored
- * canvas layout and credentials and saves unconditionally. Omitted JSON
- * `ui_metadata` is also omitted (it is not defaulted to `{}`).
- */
+/** JSON wraps the unit and optional save fields. YAML contains only the unit and saves unconditionally. */
 export const parseUnitPutBody = ({
   body,
   contentType,
@@ -192,11 +182,7 @@ export const parseUnitPutBody = ({
   );
 };
 
-/**
- * Checks the unit is an object and checks Kibana-only `ui_metadata`, `secrets` and
- * `expected_revision`, before credential references are scanned and the distributor validates
- * the unit.
- */
+/** Validate Kibana fields before the distributor validates the unit. */
 export const assertUnitPutEnvelope = (
   parsed: ParsedUnitPutBody
 ): Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets' | 'expected_revision'> => {

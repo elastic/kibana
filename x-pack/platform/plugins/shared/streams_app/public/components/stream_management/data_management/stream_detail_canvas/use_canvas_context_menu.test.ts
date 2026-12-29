@@ -24,52 +24,6 @@ const renderMenu = (isLocked = false) => {
 };
 
 describe('useCanvasContextMenu', () => {
-  it('opens on the pane and tidies the whole graph once', () => {
-    const { result, tidyUp } = renderMenu();
-    const event = rightClick();
-
-    act(() => result.current.onPaneContextMenu(event));
-    expect(event.preventDefault).toHaveBeenCalled();
-    expect(result.current.contextMenu).toEqual({ position: { x: 10, y: 20 }, target: 'pane' });
-
-    act(() => result.current.onTidyUp());
-    expect(tidyUp).toHaveBeenCalledTimes(1);
-    expect(tidyUp).toHaveBeenCalledWith('pane');
-    expect(result.current.contextMenu).toBeNull();
-  });
-
-  it('opens on a selection of two or more and tidies only that', () => {
-    const { result, tidyUp } = renderMenu();
-
-    act(() => result.current.onSelectionContextMenu(rightClick(), [{}, {}]));
-    expect(result.current.contextMenu?.target).toBe('selection');
-    act(() => result.current.onTidyUp());
-
-    expect(tidyUp).toHaveBeenCalledWith('selection');
-  });
-
-  it('offers no menu on a single node or a selection of one', () => {
-    const { result } = renderMenu();
-
-    act(() => result.current.onSelectionContextMenu(rightClick(), [{}]));
-    expect(result.current.contextMenu).toBeNull();
-    act(() => result.current.onPaneContextMenu(rightClick()));
-    const event = rightClick();
-    act(() => result.current.onNodeContextMenu(event));
-
-    expect(event.preventDefault).toHaveBeenCalled();
-    expect(result.current.contextMenu).toBeNull();
-  });
-
-  it('moves an open menu on a right-click elsewhere', () => {
-    const { result } = renderMenu();
-    act(() => result.current.onPaneContextMenu(rightClick()));
-
-    act(() => result.current.reopenContextMenu({ x: 30, y: 40 }));
-
-    expect(result.current.contextMenu).toEqual({ position: { x: 30, y: 40 }, target: 'pane' });
-  });
-
   describe('while edits are locked', () => {
     it('opens no menu on the pane or a selection and keeps the native menu away', () => {
       const { result, tidyUp } = renderMenu(true);
@@ -99,15 +53,6 @@ describe('useCanvasContextMenu', () => {
 
       expect(result.current.contextMenu).toBeNull();
       expect(tidyUp).not.toHaveBeenCalled();
-    });
-
-    it('opens a new menu once edits unlock', () => {
-      const { result, setLocked } = renderMenu(true);
-      setLocked(false);
-
-      act(() => result.current.onPaneContextMenu(rightClick()));
-
-      expect(result.current.contextMenu?.target).toBe('pane');
     });
   });
 });

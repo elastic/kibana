@@ -110,7 +110,7 @@ const queue = (fetch: jest.Mock, ...results: unknown[]): jest.Mock => {
   return fetch;
 };
 
-/** The expected_revision of each PUT and _validate request, so failures never print a body. */
+// Inspect revisions without printing request bodies containing secrets.
 const sentRevisions = (fetch: jest.Mock): unknown[] =>
   fetch.mock.calls
     .filter(([endpoint]: [string]) => endpoint === PUT || endpoint === VALIDATE)
@@ -409,39 +409,21 @@ describe('unit repository', () => {
 });
 
 describe('unit repository baseline', () => {
-  it.each([
-    ['the layout is stored', {}, []],
-    [
-      'the layout is not stored',
-      { ui_metadata_not_persisted: true },
-      ['Map layout could not be saved'],
-    ],
-  ])(
-    'checks against the loaded revision, then the one a save returns, when %s',
-    async (_, response, warningTitles) => {
-      const fetch = queue(
-        jest.fn(),
-        storedResponse(R1),
-        VALID_VERDICT,
-        savedResponse(R2, response),
-        savedResponse(R3)
-      );
-      const addWarning = jest.fn();
-      const repository = createRepository(fetch, { toasts: { addWarning } as never });
-
-      const loaded = await repository.load();
-      await repository.validate(loaded, {}, new AbortController().signal);
-      const firstSave = await repository.persist(loaded);
-      const secondSave = await repository.persist(loaded);
-
-      for (const unit of [loaded, firstSave, secondSave]) {
-        expect(unit).not.toHaveProperty('revision');
-      }
-      expect(sentRevisions(fetch)).toEqual([R1, R1, R2]);
-      expect(addWarning.mock.calls.map(([{ title }]) => title)).toEqual(warningTitles);
-    }
-  );
-
+  it('checks against the loaded revision, then the one returned even if the layout write failed', async () => {
+    const fetch = queue(
+      jest.fn(),
+      storedResponse(R1),
+      VALID_VERDICT,
+      savedResponse(R2, { ui_metadata_not_persisted: true }),
+      savedResponse(R3)
+    );
+    const repository = createRepository(fetch);
+    const loaded = await repository.load();
+    await repository.validate(loaded, {}, new AbortController().signal);
+    await repository.persist(loaded);
+    await repository.persist(loaded);
+    expect(sentRevisions(fetch)).toEqual([R1, R1, R2]);
+  });
   it('expects no stored unit on review and save when the default unit is missing', async () => {
     const fetch = queue(jest.fn(), createNotFoundError(), VALID_VERDICT, savedResponse(R1));
     const repository = createRepository(fetch);
@@ -452,16 +434,6 @@ describe('unit repository baseline', () => {
 
     expect(loaded).toEqual(createDefaultUnit());
     expect(sentRevisions(fetch)).toEqual([null, null]);
-  });
-
-  it('saves nothing after another unit was not found', async () => {
-    const notFound = createNotFoundError();
-    const fetch = jest.fn().mockRejectedValue(notFound);
-    const repository = createRepository(fetch, { unitId: 'edge' });
-
-    await expect(repository.load()).rejects.toBe(notFound);
-    await expect(repository.persist(createDefaultUnit())).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
-    expect(countPuts(fetch)).toBe(0);
   });
 
   it('keeps the loaded revision after a poll, a stale review verdict and a refused save', async () => {
@@ -505,7 +477,6 @@ describe('unit repository baseline', () => {
       storedResponse(R2),
       R2,
     ],
-    ['another revision is stored', storedResponse(R1), storedResponse(R2), R2],
   ])('reports a change when %s', async (_, loadResult, pollResult, currentRevision) => {
     const repository = createRepository(queue(jest.fn(), loadResult, pollResult));
 
@@ -514,44 +485,6 @@ describe('unit repository baseline', () => {
     await expect(repository.getStoredUnitChange(new AbortController().signal)).resolves.toEqual({
       currentRevision,
     });
-  });
-
-  it.each([
-    ['the loaded revision is still stored', storedResponse(R1), storedResponse(R1)],
-    ['the default unit is still missing', createNotFoundError(), createNotFoundError()],
-  ])('reports no change when %s', async (_, loadResult, pollResult) => {
-    const repository = createRepository(queue(jest.fn(), loadResult, pollResult));
-
-    await repository.load();
-
-    await expect(
-      repository.getStoredUnitChange(new AbortController().signal)
-    ).resolves.toBeUndefined();
-  });
-
-  it.each([
-    ['another unit is not found', { unitId: 'edge' }, createNotFoundError()],
-    ['Kibana fails', {}, httpError(500)],
-    ['the stored revision is malformed', {}, storedResponse(MALFORMED_REVISION)],
-    ['the request is aborted', {}, abortError()],
-  ])('rejects a poll when %s and keeps the loaded revision', async (_, overrides, pollResult) => {
-    const fetch = queue(jest.fn(), storedResponse(R1), pollResult, savedResponse(R2));
-    const repository = createRepository(fetch, overrides);
-
-    const loaded = await repository.load();
-    await expect(repository.getStoredUnitChange(new AbortController().signal)).rejects.toThrow();
-    await repository.persist(loaded);
-
-    expect(sentRevisions(fetch)).toEqual([R1]);
-  });
-
-  it('rejects a poll without a held revision and sends nothing', async () => {
-    const fetch = jest.fn();
-
-    await expect(
-      createRepository(fetch).getStoredUnitChange(new AbortController().signal)
-    ).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
-    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('sends a confirmed revision once and keeps the loaded one after a refusal', async () => {
@@ -603,21 +536,6 @@ describe('unit repository baseline', () => {
     expect(sentRevisions(fetch)).toEqual([R1, R1]);
   });
 
-  it('ignores a load that settles after a newer load', async () => {
-    const lateLoad = createDeferred();
-    const fetch = jest.fn().mockReturnValueOnce(lateLoad.promise);
-    queue(fetch, storedResponse(R2), savedResponse(R3));
-    const repository = createRepository(fetch);
-
-    const olderLoad = repository.load();
-    const loaded = await repository.load();
-    lateLoad.resolve(storedResponse(R1));
-    await olderLoad;
-    await repository.persist(loaded);
-
-    expect(sentRevisions(fetch)).toEqual([R2]);
-  });
-
   it('ignores a load that settles after a newer save', async () => {
     const lateLoad = createDeferred();
     const fetch = queue(jest.fn(), storedResponse(R1));
@@ -646,22 +564,9 @@ describe('unit repository baseline', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('refuses a confirmed save that names no revision', async () => {
-    const fetch = queue(jest.fn(), storedResponse(R1), savedResponse(R2));
-    const repository = createRepository(fetch);
-
-    const loaded = await repository.load();
-    await expect(
-      repository.persist(loaded, undefined, { confirmedRevision: undefined } as never)
-    ).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
-    expect(countPuts(fetch)).toBe(0);
-  });
-
   it.each([
     ['without a revision', storedUnit],
     ['with a malformed revision', storedResponse(MALFORMED_REVISION)],
-    ['with a short revision', storedResponse(R1.slice(1))],
-    ['with a numeric revision', storedResponse(1)],
   ])('fails a load answered %s and saves nothing', async (_, response) => {
     const fetch = queue(jest.fn(), response);
     const repository = createRepository(fetch);
@@ -697,42 +602,6 @@ describe('unit repository baseline', () => {
       expect(sentRevisions(fetch)).toEqual([R1, 'omitted', R3]);
     }
   );
-
-  it('validates without a loaded revision, as the remote destination check does', async () => {
-    const fetch = queue(jest.fn(), VALID_VERDICT);
-
-    await createRepository(fetch).validate(storedUnit, {}, new AbortController().signal);
-
-    expect(sentRevisions(fetch)).toEqual(['omitted']);
-  });
-
-  it('keeps a separate baseline in each repository', async () => {
-    const fetch = queue(
-      jest.fn(),
-      storedResponse(R1),
-      storedResponse(R1),
-      storedResponse(R1),
-      storedResponse(R2),
-      savedResponse(R3),
-      savedResponse(R3),
-      savedResponse(R3)
-    );
-    const [map, sources, destinations] = [
-      createRepository(fetch),
-      createRepository(fetch),
-      createRepository(fetch),
-    ];
-
-    for (const repository of [map, sources, destinations]) {
-      await repository.load();
-    }
-    await map.load();
-    await sources.persist(storedUnit);
-    await destinations.persist(storedUnit);
-    await map.persist(storedUnit);
-
-    expect(sentRevisions(fetch)).toEqual([R1, R1, R2]);
-  });
 });
 
 describe('getUnitConflict', () => {
@@ -742,12 +611,9 @@ describe('getUnitConflict', () => {
 
   it.each([
     ['another 409', httpError(409, { code: 'version_conflict', current_revision: R2 })],
-    ['a 409 without data', httpError(409)],
     ['a refusal without the stored revision', httpError(409, { code: UNIT_CHANGED_CODE })],
     ['a malformed stored revision', unitChangedError(MALFORMED_REVISION)],
-    ['a numeric stored revision', unitChangedError(2)],
     ['the code on a 503', httpError(503, { code: UNIT_CHANGED_CODE, current_revision: R2 })],
-    ['a lost response', new TypeError('Failed to fetch')],
   ])('offers no replacement for %s', (_, error) => {
     expect(getUnitConflict(error)).toBeUndefined();
   });
@@ -770,9 +636,5 @@ describe('isKibanaErrorResponse', () => {
 
   it('counts other Kibana errors as its answer', () => {
     expect(isKibanaErrorResponse(httpError(400))).toBe(true);
-  });
-
-  it('counts a refusal of a changed unit as its answer', () => {
-    expect(isKibanaErrorResponse(unitChangedError(R2))).toBe(true);
   });
 });

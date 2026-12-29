@@ -172,7 +172,6 @@ export const streamsUnitSecretsSchema = z
     message: 'At most 500 unit secrets are allowed',
   });
 
-/** Content revision of an authored unit: the lowercase hex SHA-256 the unit routes return. */
 export const streamsUnitRevisionSchema = lazySchema(() =>
   z
     .string()
@@ -189,14 +188,10 @@ export const streamsUnitUpsertRequestSchema = lazySchema(() =>
   z.object({
     unit: streamsUnitSchema,
     ui_metadata: streamsUnitUiMetadataSchema,
-    // Omitted on PUT means keep the stored secrets. Provided keys merge with the
-    // stored keys (the UI only sends newly entered values; GET does not return them).
-    // Every provided key must be referenced as `{ credential: <key> }` (400 otherwise),
-    // and every reference needs a provided or stored secret (400 otherwise).
-    // Stored secrets no config value references any more are dropped.
+    // Merge supplied secrets with stored values. Every reference needs a value,
+    // and only referenced secrets may be supplied or retained.
     secrets: streamsUnitSecretsSchema.optional(),
-    // Omitted means an unconditional save. null expects no stored unit. A stored unit with
-    // another revision gets a 409 with the `unit_changed` code.
+    // Omit to save unconditionally. Use null to create only if no unit exists.
     expected_revision: streamsUnitRevisionSchema.nullable().optional(),
   })
 );
@@ -567,7 +562,7 @@ export namespace StreamsUnit {
   export type PipelineRoute = z.infer<typeof streamsPipelineRouteSchema>;
   export type UiMetadata = z.infer<typeof streamsUnitUiMetadataSchema>;
   export type Secrets = z.infer<typeof streamsUnitSecretsSchema>;
-  /** A stored unit's revision, or `null` when no unit is stored. */
+  /** A missing or key-only unit has revision null. */
   export type Revision = string | null;
   export type GetResponse = z.infer<typeof streamsUnitResponseSchema>;
   export type UpsertRequest = z.infer<typeof streamsUnitUpsertRequestSchema>;
@@ -628,7 +623,6 @@ export namespace StreamsUnit {
     valid: boolean;
     diagnostics: Diagnostic[];
     remote_destinations_unverified?: RemoteDestinationUnverified[];
-    /** Set, with `current_revision`, when the stored unit is not the expected one. */
     unit_changed?: true;
     current_revision?: Revision;
   }

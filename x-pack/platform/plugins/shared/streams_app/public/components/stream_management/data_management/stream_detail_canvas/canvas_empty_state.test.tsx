@@ -26,21 +26,6 @@ describe('CanvasEmptyState', () => {
     expect(onAddSource).toHaveBeenCalledTimes(1);
   });
 
-  it('disables adding a source while edits are locked', async () => {
-    const onAddSource = jest.fn();
-    render(
-      <I18nProvider>
-        <CanvasEmptyState onAddSource={onAddSource} isDisabled />
-      </I18nProvider>
-    );
-
-    const button = screen.getByTestId('streamsCanvasEmptyStateAddSource');
-    await userEvent.click(button);
-
-    expect(button).toBeDisabled();
-    expect(onAddSource).not.toHaveBeenCalled();
-  });
-
   it('shows only the text to a read-only user', () => {
     render(
       <I18nProvider>

@@ -230,8 +230,7 @@ const rebuildSourceSidecars = (
   const configuredSources = getConfiguredSources(unitDefinition);
   const sourceIds = new Set(configuredSources.map(({ id }) => id));
   const destinationLabels = connectedDestinationLabels(unitDefinition);
-  // A reload can keep an id while its type or signals change, so endpoints are derived again and
-  // the cached keys of another type are dropped.
+  // A source ID can survive a change of type or signals.
   const previousTypes = new Map(
     getConfiguredSources(context.unitDefinition).map(({ id, type }) => [id, type])
   );
@@ -730,7 +729,6 @@ export const sourcesStateMachine = setup({
       const loaded = getConfiguredSources(event.unitDefinition).find(
         ({ id }) => id === selectedSourceId
       );
-      // Another type has other keys and privileges, so the flyout closes with them.
       const previous = getConfiguredSources(unitDefinition).find(
         ({ id }) => id === selectedSourceId
       );

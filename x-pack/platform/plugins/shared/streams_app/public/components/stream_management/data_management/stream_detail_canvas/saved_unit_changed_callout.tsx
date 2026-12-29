@@ -15,7 +15,6 @@ interface SavedUnitChangedCalloutProps {
   onReload: () => void;
 }
 
-/** Tells the Map that the saved Map changed since it loaded or saved, and offers to reload it. */
 export function SavedUnitChangedCallout({
   hasUnsavedChanges,
   isBusy,

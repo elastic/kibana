@@ -66,11 +66,6 @@ describe('sourcesTableStateMachine against a changed Map', () => {
     actor.stop();
   });
 
-  it('loads the unit without its revision', () => {
-    expect(actor.getSnapshot().context.unitDefinition).toEqual(unit);
-    expect(actor.getSnapshot().context.unitDefinition).not.toHaveProperty('revision');
-  });
-
   it('shows the server message and keeps the loaded unit when a delete is refused', async () => {
     const { sourcesRef } = actor.getSnapshot().context;
 

@@ -81,7 +81,6 @@ const mockUnit = async (page: ScoutPage, writes: StreamsUnit.GetResponse[]) => {
       return;
     }
     if (method === 'PUT') {
-      // A later GET serves the unit and layout of the save, never its precondition or secrets.
       const { unit, ui_metadata: uiMetadata }: StreamsUnit.UpsertRequest = route
         .request()
         .postDataJSON();

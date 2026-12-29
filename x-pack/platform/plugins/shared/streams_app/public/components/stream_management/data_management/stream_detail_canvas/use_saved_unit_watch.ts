@@ -17,10 +17,8 @@ type GetStoredUnitChange = UnitRepository['getStoredUnitChange'];
 
 interface SavedUnitWatchOptions {
   getStoredUnitChange: GetStoredUnitChange;
-  /** The unit as last loaded or saved. Another object means another baseline. */
   savedUnit: Unit;
   enabled: boolean;
-  /** What a review learned for this baseline. It replaces what the checks found until a check answers. */
   reviewFinding?: ReviewFinding;
   intervalMs?: number;
 }
@@ -31,7 +29,7 @@ interface SavedUnitObservation {
   conflict: UnitConflict;
 }
 
-// Unsubscribing aborts the request. A failed check emits nothing, so the last result stays.
+// Failed polls leave the last known result intact.
 const checkStoredUnit = (
   getStoredUnitChange: GetStoredUnitChange
 ): Observable<UnitConflict | undefined> =>
@@ -56,11 +54,7 @@ const isSameObservation = (
   previous.getStoredUnitChange === next.getStoredUnitChange &&
   previous.conflict.currentRevision === next.conflict.currentRevision;
 
-/**
- * Checks the saved Map while the page is in view and reports when it is not the one this Map
- * holds. The newest answer of a check or a review stands through pauses and failed checks until
- * the baseline changes.
- */
+/** Keep the latest observation across pauses until the saved unit changes. */
 export const useSavedUnitWatch = ({
   getStoredUnitChange,
   savedUnit,
@@ -90,7 +84,6 @@ export const useSavedUnitWatch = ({
     }
     const subscription = pageVisible$
       .pipe(
-        // The first value is the state on mount, which waits a full interval.
         switchMap((isVisible, index) =>
           isVisible
             ? timer(index === 0 ? intervalMs : 0, intervalMs).pipe(
@@ -130,11 +123,9 @@ interface SavedUnitWarningOptions {
 
 interface SavedUnitWarning {
   savedUnitChange?: UnitConflict;
-  /** The change the review asks to confirm, see {@link getReviewConflict}. */
   reviewConflict?: UnitConflict;
 }
 
-/** The Map's checks of the saved Map, and the change its review falls back on when its check gives no verdict. */
 export const useSavedUnitWarning = ({
   getStoredUnitChange,
   savedUnit,
@@ -148,12 +139,11 @@ export const useSavedUnitWarning = ({
     () => getReviewFinding(reviewCheck, refusedConflict),
     [refusedConflict, reviewCheck]
   );
-  // Paused while the review is open, so the change it falls back on cannot move under it.
+  // Freeze the revision the user is being asked to confirm.
   const savedUnitChange = useSavedUnitWatch({
     getStoredUnitChange,
     savedUnit,
     enabled: canWatchSavedUnit && !isReviewOpen,
-    // What the review finds stays on the Map after Cancel, until the next check answers.
     reviewFinding: isReviewOpen ? reviewFinding : undefined,
     intervalMs,
   });
@@ -163,10 +153,6 @@ export const useSavedUnitWarning = ({
   };
 };
 
-/**
- * Whether Reload of the saved Map waits: the Map is busy or out of its idle states (a reload or
- * resync runs), or a routing or processing flyout can hold edits that Reload would drop.
- */
 export const isSavedUnitReloadBusy = ({
   isUnitBusy,
   canWatchSavedUnit,

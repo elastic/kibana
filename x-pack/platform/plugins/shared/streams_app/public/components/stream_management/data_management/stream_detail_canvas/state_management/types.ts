@@ -126,9 +126,7 @@ export interface CanvasState {
   discardError?: Error;
   /** The last Discard loaded a stored unit other than `unit`, so an unanswered Save may have landed. */
   savedUnitChangedOnDiscard?: boolean;
-  /** The last Save was refused because the stored unit is not the one this Map loaded or saved. */
   saveConflict?: UnitConflict;
-  /** Options of the running Save attempt, cleared when it ends. */
   saveOptions?: UnitPersistOptions;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;

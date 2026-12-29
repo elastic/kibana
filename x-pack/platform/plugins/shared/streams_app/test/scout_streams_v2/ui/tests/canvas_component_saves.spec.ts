@@ -50,7 +50,6 @@ const initialUnit: StreamsUnit.GetResponse = {
   ui_metadata: {},
 };
 
-/** What Kibana answers a save whose expected revision is no longer stored. */
 const unitChangedError = (currentRevision: StreamsUnit.Revision) => ({
   statusCode: 409,
   error: 'Conflict',
@@ -140,7 +139,6 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
         await route.fulfill({ json: stored });
         return;
       }
-      // A later GET serves the unit and layout of the save, never its precondition or secrets.
       const {
         unit,
         ui_metadata: uiMetadata,

@@ -19,10 +19,6 @@ interface MenuEvent {
   clientY: number;
 }
 
-/**
- * The right-click menu of the canvas. Its only action edits node positions, so no menu opens or
- * acts while edits are locked, and one that is open closes.
- */
 export const useCanvasContextMenu = ({
   isLocked,
   tidyUp,
@@ -47,8 +43,6 @@ export const useCanvasContextMenu = ({
     [isLocked]
   );
 
-  // A single node has no tidy action, so suppress the native menu without
-  // opening ours. Should be updated once we have more actions
   const onNodeContextMenu = useCallback(
     (event: Pick<MenuEvent, 'preventDefault'>) => {
       event.preventDefault();
@@ -65,9 +59,7 @@ export const useCanvasContextMenu = ({
     [openContextMenu]
   );
 
-  // React Flow fires this (instead of onNodeContextMenu) when the right-click
-  // lands on the multi-selection overlay. Only offer "Tidy up selection" for a
-  // genuine multi-selection (two or more nodes).
+  // React Flow sends right-clicks on the selection overlay here.
   const onSelectionContextMenu = useCallback(
     (event: MenuEvent, selectedNodes: readonly unknown[]) => {
       event.preventDefault();

@@ -106,5 +106,4 @@ export const FLOW_DIMMED_OPACITY = 0.2;
 /** Fade duration (ms) when the flow highlight is applied or cleared. */
 export const FLOW_HIGHLIGHT_TRANSITION_MS = 120;
 
-/** How often a Map in view checks whether the saved Map changed (ms). */
 export const SAVED_UNIT_POLL_INTERVAL_MS = 30_000;

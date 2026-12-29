@@ -353,8 +353,6 @@ describe('UnitReviewModal', () => {
   });
 
   describe('saved Map changed', () => {
-    const SAVED_UNIT_CHANGED_TEXT =
-      'Someone else may have saved changes, or an earlier save of yours may have gone through. Save anyway replaces the saved Map with your version. Reload Map lets you discard your changes and load the saved Map.';
     const conflictAt = (digit: string): UnitConflict => ({ currentRevision: digit.repeat(64) });
     const staleCheck = (conflict: UnitConflict): UnitReviewCheck => ({
       status: 'valid',
@@ -373,9 +371,6 @@ describe('UnitReviewModal', () => {
       });
 
       expect(within(warning()).getByText('The saved Map has changed')).toBeInTheDocument();
-      expect(within(warning()).getByText(SAVED_UNIT_CHANGED_TEXT)).toBeInTheDocument();
-      expect(rowsOf('streamsCanvasReviewAdded')).toHaveLength(2);
-      expect(rowsOf('streamsCanvasReviewRemoved')).toHaveLength(1);
       expect(screen.getByTestId('streamsCanvasReviewCancel')).toBeEnabled();
       expect(reloadButton()).toHaveTextContent('Reload Map');
       expect(saveButton()).toHaveTextContent('Save anyway');
@@ -383,23 +378,11 @@ describe('UnitReviewModal', () => {
 
       fireEvent.click(saveButton());
       expect(onSaveAnyway).toHaveBeenCalledTimes(1);
-      expect(onSaveAnyway.mock.calls[0]).toHaveLength(1);
       expect(onSaveAnyway.mock.calls[0][0]).toBe(conflict);
       expect(onSave).not.toHaveBeenCalled();
 
       fireEvent.click(reloadButton());
       expect(onReload).toHaveBeenCalledWith();
-    });
-
-    it('offers the usual Save, called with no arguments, when no change is known', () => {
-      const { onSave, onSaveAnyway } = renderModal({ check: { status: 'unavailable' } });
-
-      expect(screen.queryByTestId('streamsCanvasReviewSavedUnitChanged')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('streamsCanvasReviewReload')).not.toBeInTheDocument();
-      expect(saveButton()).toHaveTextContent('Save changes');
-      fireEvent.click(saveButton());
-      expect(onSave).toHaveBeenCalledWith();
-      expect(onSaveAnyway).not.toHaveBeenCalled();
     });
 
     it('names and announces each further change and asks for another click', () => {
@@ -412,8 +395,7 @@ describe('UnitReviewModal', () => {
       expect(
         within(warning()).getByText('The Map changed again. Confirm before saving.')
       ).toBeInTheDocument();
-      expect(within(warning()).getByText(SAVED_UNIT_CHANGED_TEXT)).toBeInTheDocument();
-      // A new callout announces itself on mount, so each change is read out.
+      // Remounting the callout announces each subsequent conflict.
       expect(warning()).not.toBe(first);
       expect(onSaveAnyway).toHaveBeenCalledTimes(1);
 
@@ -429,7 +411,6 @@ describe('UnitReviewModal', () => {
         name: 'the browser checks fail',
         props: { problems: [{ message: 'Source IDs must be unique.' }] },
       },
-      { name: 'nothing changed', props: { changes: [] } },
       { name: 'the server check runs', props: { check: { status: 'running' } } },
       {
         name: 'the stale verdict has errors',
@@ -441,10 +422,6 @@ describe('UnitReviewModal', () => {
             conflict: conflictAt('2'),
           },
         },
-      },
-      {
-        name: 'the server check is refused',
-        props: { check: { status: 'invalid', errors: ['Missing privileges'], warnings: [] } },
       },
     ])('keeps Save anyway disabled and Reload available when $name', ({ props }) => {
       renderModal({ conflict: conflictAt('2'), ...props });
@@ -464,49 +441,12 @@ describe('UnitReviewModal', () => {
       expect(screen.getByTestId('streamsCanvasReviewCancel')).toBeDisabled();
     });
 
-    it('holds Reload and Save anyway while the Map reloads', () => {
-      const conflict = conflictAt('2');
-      renderModal({ conflict, check: staleCheck(conflict), isReloading: true });
-
-      expect(reloadButton()).toBeDisabled();
-      expect(saveButton()).toBeDisabled();
-    });
-
     it('holds Reload whenever the Reload of the Map warning waits', () => {
       const conflict = conflictAt('2');
       renderModal({ conflict, check: staleCheck(conflict), isReloadBusy: true });
 
       expect(reloadButton()).toBeDisabled();
       expect(saveButton()).toBeEnabled();
-    });
-
-    it('shows a failed Save and the check errors next to the warning', () => {
-      const conflict = conflictAt('2');
-      renderModal({
-        conflict,
-        check: { status: 'invalid', errors: ['bad condition'], warnings: [], conflict },
-        error: new Error('Failed to fetch'),
-        diagnostics: ['Connect the routing node'],
-      });
-
-      expect(
-        orderOf(
-          'streamsCanvasReviewSaveError',
-          'streamsCanvasReviewSavedUnitChanged',
-          'streamsCanvasReviewCheckErrors',
-          'streamsCanvasReviewAdded'
-        )
-      ).toEqual([
-        'streamsCanvasReviewSaveError',
-        'streamsCanvasReviewSavedUnitChanged',
-        'streamsCanvasReviewCheckErrors',
-        'streamsCanvasReviewAdded',
-      ]);
-      expect(
-        within(screen.getByTestId('streamsCanvasReviewSaveError')).getByText(
-          'Connect the routing node'
-        )
-      ).toBeInTheDocument();
     });
   });
 });

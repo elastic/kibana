@@ -43,7 +43,6 @@ export const DiscardErrorCallout = ({
 );
 
 export interface UnitDiscardModalProps {
-  /** `reload` confirms a Reload, which drops the changes and loads the latest saved Map. */
   mode?: 'discard' | 'reload';
   changeCount: number;
   isDiscarding: boolean;

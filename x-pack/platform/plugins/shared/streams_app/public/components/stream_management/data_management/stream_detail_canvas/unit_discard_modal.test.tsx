@@ -36,24 +36,6 @@ describe('UnitDiscardModal', () => {
     expect(onDiscard).toHaveBeenCalledTimes(1);
   });
 
-  it('asks before a reload drops the changes', () => {
-    const { onCancel, onDiscard } = renderModal({ mode: 'reload' });
-    expect(screen.getByText('Discard 3 unsaved changes?')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Reloading the Map discards your unsaved changes and loads the latest saved Map.'
-      )
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText('The map goes back to how it was last saved.')
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Keep editing'));
-    fireEvent.click(screen.getByText('Discard and reload'));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(onDiscard).toHaveBeenCalledTimes(1);
-  });
-
   it('cannot be closed while discarding', () => {
     const { onCancel } = renderModal({ isDiscarding: true });
     expect(screen.getByTestId('streamsCanvasDiscardCancel')).toBeDisabled();

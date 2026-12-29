@@ -323,7 +323,7 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
 
   const secrets = { 'es-out': SECRET };
 
-  it('returns the same revision from the PUT and the GET, computed from the authored unit', async () => {
+  it('returns the same revision for GET and PUT regardless of layout and secrets', async () => {
     const { put, get } = setupStore();
 
     const created = await put({ unit, ui_metadata: {}, secrets });
@@ -332,34 +332,12 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
     expect(created.revision).toMatch(/^[0-9a-f]{64}$/);
     expect(created.revision).toBe(loaded.revision);
     expect(loaded.revision).toBe(getUnitRevision(loaded.unit));
-  });
-
-  it('keeps the revision when only the layout metadata changes', async () => {
-    const { put, get } = setupStore();
-
-    const first = await put({ unit, ui_metadata: {}, secrets });
-    const second = await put({
+    const updated = await put({
       unit,
       ui_metadata: { nodes: { app: { x: 1, y: 2 } } },
-      secrets,
+      secrets: { 'es-out': 'ANOTHER-MADE-UP-SECRET' },
     });
-    const loaded = await get();
-
-    expect(first.revision).toMatch(/^[0-9a-f]{64}$/);
-    expect(second.revision).toBe(first.revision);
-    expect(loaded.revision).toBe(first.revision);
-  });
-
-  it('changes the revision when the unit changes', async () => {
-    const { put } = setupStore();
-
-    const first = await put({ unit, secrets });
-    const second = await put({
-      unit: { ...unit, sources: [{ ...unit.sources[0], id: 'other' }] },
-      secrets,
-    });
-
-    expect(second.revision).not.toBe(first.revision);
+    expect(updated.revision).toBe(created.revision);
   });
 
   it('returns the revision of the saved unit when the metadata write fails', async () => {
@@ -373,54 +351,14 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
     expect(created.revision).toBe(loaded.revision);
   });
 
-  it('keeps the compiled config and warning fields next to the revision', async () => {
-    const { put, unitConfigHooks } = setupStore();
-    unitConfigHooks.validate.mockResolvedValue({ compiled_config: 'receivers: {}' });
-
-    const created = await put({ unit, secrets });
-
-    expect(created).toMatchObject({
-      acknowledged: true,
-      compiled_config: 'receivers: {}',
-      revision: getUnitRevision(unit),
-    });
-  });
-
-  it('keeps the revision when only a secret changes', async () => {
-    const { put, get } = setupStore();
-
-    const first = await put({ unit, secrets });
-    const second = await put({ unit, secrets: { 'es-out': 'ANOTHER-MADE-UP-SECRET' } });
-
-    expect(second.revision).toBe(first.revision);
-    expect((await get()).revision).toBe(first.revision);
-  });
-
   describe('expected_revision', () => {
     const changed: StreamsUnit.Configuration = {
       ...unit,
       sources: [...unit.sources, { id: 'web', type: 'otlp', supported_telemetry: ['logs'] }],
     };
 
-    it('refuses a stale PUT with a 409 that carries the current revision, and keeps the stored unit', async () => {
-      const { put, get, unitConfigHooks } = setupStore();
-
-      await put({ unit, secrets, expected_revision: null });
-      const refusal = await put({ unit: changed, secrets, expected_revision: null }).catch(
-        (error: unknown) => error
-      );
-
-      expect(refusal).toMatchObject({
-        isBoom: true,
-        output: { statusCode: 409 },
-        data: { code: UNIT_CHANGED_CODE, current_revision: getUnitRevision(unit) },
-      });
-      expect((await get()).unit).toEqual(unit);
-      expect(unitConfigHooks.publish).toHaveBeenCalledTimes(1);
-    });
-
     it('sends the refusal data to the HTTP client as attributes.data', async () => {
-      const { put, dependencies } = setupStore();
+      const { put, get, dependencies, unitConfigHooks } = setupStore();
       await put({ unit, secrets, expected_revision: null });
       const router = { put: jest.fn() };
       registerRoutes({
@@ -449,6 +387,8 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
         code: UNIT_CHANGED_CODE,
         current_revision: getUnitRevision(unit),
       });
+      expect((await get()).unit).toEqual(unit);
+      expect(unitConfigHooks.publish).toHaveBeenCalledTimes(1);
     });
 
     it('saves a PUT that expects the stored revision and one that omits the field', async () => {

@@ -14,7 +14,6 @@ interface UnitReviewOptions {
   saveUnit: (options?: UnitPersistOptions) => boolean;
   isSaving: boolean;
   hasUnsavedChanges: boolean;
-  /** The unit as last loaded or saved. Another object means another baseline. */
   savedUnit: Unit;
   saveConflict: UnitConflict | undefined;
   saveError: Error | undefined;
@@ -24,23 +23,18 @@ interface UnitReviewOptions {
 interface UnitReview {
   isReviewOpen: boolean;
   reviewSaveStarted: boolean;
-  /** Why the last Save from this review failed, unless the saved Map changed, which the review shows apart. */
   reviewSaveError?: Error;
-  /** The newest saved Map change a Save from this review was refused with, kept through later failures. */
   refusedConflict?: UnitConflict;
   openReview: () => void;
   closeReview: () => void;
   saveFromReview: () => void;
-  /** Saves over the saved Map only while it is still the one in `conflict`. */
   saveAnywayFromReview: (conflict: UnitConflict) => void;
   reviewBeforeLeaving: () => Promise<boolean>;
   leaveDiscard: () => Promise<LeaveDiscardResult>;
 }
 
 interface ReviewSave {
-  /** The saved Map this Save started from, which its refusals are about. */
   savedUnit: Unit;
-  /** The Map's conflict when this Save started, so only a newer one is this Save's refusal. */
   startConflict?: UnitConflict;
   refusedConflict?: UnitConflict;
 }
@@ -60,7 +54,7 @@ export const useUnitReview = ({
   const [lastSave, setLastSave] = useState<ReviewSave>();
   // Settles the review that the leave modal opened, with whether the Map saved.
   const leaveReviewRef = useRef<(saved: boolean) => void>();
-  // A landed Save or a load stores another saved Map, which earlier refusals say nothing about.
+  // A successful save or reload invalidates refusals for the previous baseline.
   const currentSave = lastSave?.savedUnit === savedUnit ? lastSave : undefined;
   const isRefused =
     currentSave !== undefined &&
@@ -106,7 +100,7 @@ export const useUnitReview = ({
   }, [finishReview, hasUnsavedChanges, isReviewOpen, isSaving, reviewSaveStarted]);
   const leaveDiscard = useCallback(() => {
     if (isSaving) {
-      // The refused Discard leaves the Save running, so its review stays to show how it ends.
+      // Cancel navigation but keep the review open for the pending save result.
       leaveReviewRef.current?.(false);
       leaveReviewRef.current = undefined;
       return discardBeforeLeaving();
@@ -130,15 +124,12 @@ export const useUnitReview = ({
   };
 };
 
-/** What a review learned of the saved Map. No `conflict` means it found the saved Map unchanged. */
+/** An empty finding confirms the revision. An absent finding leaves it unknown. */
 export interface ReviewFinding {
   conflict?: UnitConflict;
 }
 
-/**
- * A refusal from this review comes first, then a verdict of the check. A check that failed, was
- * rejected, did not run or still runs gives none, so earlier findings stand.
- */
+/** A refused save supersedes its earlier validation result. */
 export const getReviewFinding = (
   check: UnitReviewCheck,
   refusedConflict: UnitConflict | undefined
@@ -156,10 +147,7 @@ export const getReviewFinding = (
   }
 };
 
-/**
- * The saved Map change the review asks to confirm. Without a finding it is the change the Map
- * holds, which the checks and earlier reviews kept up to date, except while the check still runs.
- */
+/** Fall back to the last observation only when validation yields no verdict. */
 export const getReviewConflict = (
   check: UnitReviewCheck,
   {
@@ -183,13 +171,11 @@ interface UnitReloadOptions {
 
 interface UnitReload {
   isReloadConfirmOpen: boolean;
-  /** Loads the saved Map, after a confirmation when that drops unsaved changes. */
   requestReload: () => void;
   confirmReload: () => void;
   cancelReload: () => void;
 }
 
-/** The one Reload path of the Map, which keeps the draft until the saved Map has loaded. */
 export const useUnitReload = ({
   hasUnsavedChanges,
   isReloading,
@@ -199,7 +185,6 @@ export const useUnitReload = ({
   const [isReloadConfirmOpen, setIsReloadConfirmOpen] = useState(false);
   const [sawReload, setSawReload] = useState(false);
   const requestReload = useCallback(() => {
-    // A leave review settles as not saved, so the page stays. A refused reload keeps it open.
     if (hasUnsavedChanges) {
       closeReview();
       setIsReloadConfirmOpen(true);
@@ -214,7 +199,6 @@ export const useUnitReload = ({
     setSawReload(false);
   }, []);
   const confirmReload = useCallback(() => {
-    // A refused reload leaves the draft as it is, so the confirmation has nothing to wait for.
     if (!reloadUnit()) {
       cancelReload();
     }
@@ -226,7 +210,6 @@ export const useUnitReload = ({
     if (isReloading) {
       setSawReload(true);
     } else if (sawReload) {
-      // A failed load keeps the draft and reports itself, so the confirmation closes either way.
       cancelReload();
     }
   }, [cancelReload, isReloadConfirmOpen, isReloading, sawReload]);

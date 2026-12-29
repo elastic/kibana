@@ -18,10 +18,7 @@ import {
 } from '../../../../services/unit_repository';
 import type { UnitSaveRequest } from './state_management/unit_save_request';
 
-/**
- * Only `invalid` blocks Save. `conflict` marks a saved Map that changed, and `requestRejected`
- * an HTTP refusal, which gives no verdict on it.
- */
+/** A rejected request blocks saving but gives no verdict on the stored revision. */
 export type UnitReviewCheck =
   | { status: 'idle' }
   | { status: 'running' }
@@ -50,7 +47,6 @@ const unique = (messages: string[]): string[] => [...new Set(messages)];
 
 const isError = ({ severity }: StreamsUnit.Diagnostic): boolean => severity === 'error';
 
-// Without a usable revision there is nothing to confirm, so Save stays tied to the loaded Map.
 const toConflict = ({
   unit_changed: unitChanged,
   current_revision: currentRevision,

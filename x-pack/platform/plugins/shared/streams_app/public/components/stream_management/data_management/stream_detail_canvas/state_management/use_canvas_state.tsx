@@ -120,11 +120,9 @@ export const useCanvasSaveDiagnostics = (): string[] => {
   );
 };
 
-/** The stored unit was not the one this Map holds when its last Save was refused. */
 export const useCanvasSaveConflict = (): UnitConflict | undefined =>
   useCanvasStateSelector((state) => state.context.saveConflict);
 
-/** The Map is idle and editable, so a check of the stored unit cannot race a load or Save. */
 export const useCanvasCanWatchSavedUnit = (): boolean =>
   useCanvasStateSelector(
     (state) =>
@@ -219,10 +217,7 @@ export const useCanvasEvents = () => {
         service.send({ type: 'unit.save', options });
         return service.getSnapshot().matches({ ready: { unit: 'validating' } });
       },
-      /**
-       * Returns whether a reload over the draft runs after the call, which is also true while an
-       * earlier one runs. A retry after a failed first load starts a load but returns false.
-       */
+      /** True while reloading a draft, including a reload already in progress. */
       reloadUnit: (): boolean => {
         service.send({ type: 'unit.reload' });
         return service.getSnapshot().matches({ ready: { unit: 'reloading' } });

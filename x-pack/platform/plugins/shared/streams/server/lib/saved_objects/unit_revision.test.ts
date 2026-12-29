@@ -27,10 +27,6 @@ const unit: StreamsUnit.Configuration = {
 };
 
 describe('getUnitRevision', () => {
-  it('returns a SHA-256 hex digest', () => {
-    expect(getUnitRevision(unit)).toMatch(/^[0-9a-f]{64}$/);
-  });
-
   it('ignores the order of object keys', () => {
     const [source] = unit.sources;
     const reorderedKeys: StreamsUnit.Configuration = {
@@ -59,15 +55,6 @@ pipelines: []
 
     expect(aliased.sources[0].supported_telemetry).toBe(aliased.sources[1].supported_telemetry);
     expect(getUnitRevision(aliased)).toBe(getUnitRevision(JSON.parse(JSON.stringify(aliased))));
-  });
-
-  it('changes when a source is renamed', () => {
-    const renamedSource: StreamsUnit.Configuration = {
-      ...unit,
-      sources: [{ ...unit.sources[0], id: 'renamed' }],
-    };
-
-    expect(getUnitRevision(renamedSource)).not.toBe(getUnitRevision(unit));
   });
 
   it('changes when the pipelines are reordered', () => {

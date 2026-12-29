@@ -55,13 +55,11 @@ export interface UnitReviewModalProps {
   problems: readonly UnitProblem[];
   isSaving: boolean;
   isReloading: boolean;
-  /** Holds Reload for the same reasons as the Reload of the Map warning. */
   isReloadBusy: boolean;
   error?: Error;
   diagnostics: readonly string[];
   /** The server check, which runs only once the browser checks pass. */
   check: UnitReviewCheck;
-  /** The saved Map is not the one this Map loaded or saved, so Save asks to replace it. */
   conflict?: UnitConflict;
   onCancel: () => void;
   onSave: () => void;
@@ -422,7 +420,6 @@ const SAVED_UNIT_CHANGED_TEXT = i18n.translate(
   }
 );
 
-/** Counts the saved Map changes this review showed, so a newer one reads as such. */
 const useShownConflictCount = (conflict: UnitConflict | undefined): number => {
   const [shown, setShown] = useState({ conflict, count: conflict === undefined ? 0 : 1 });
   if (conflict === undefined || conflict === shown.conflict) {

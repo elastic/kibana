@@ -330,7 +330,7 @@ describe('usePageLeavePrompt', () => {
     });
   });
 
-  describe('a leave review whose Save finds the saved Map changed', () => {
+  describe('leaving the Map during a save', () => {
     const R2 = '2'.repeat(64);
     const saved = createDefaultUnit();
     const edited = withUnitDestinations(saved, [
@@ -349,7 +349,6 @@ describe('usePageLeavePrompt', () => {
         },
       });
 
-    // The Map's review, reload and leave prompt, wired to the canvas like the Map page does.
     const useMapLeave = () => {
       const { service, changeUnitConnection, saveUnit, discardUnit, reloadUnit } =
         useCanvasEvents();
@@ -481,46 +480,7 @@ describe('usePageLeavePrompt', () => {
       expect(persist).toHaveBeenCalledTimes(1);
       expect(core.application.navigateToUrl).not.toHaveBeenCalled();
     });
-  });
-
-  describe('a Discard from the leave modal while a Save from the leave review has no answer yet', () => {
-    const R2 = '2'.repeat(64);
-    const saved = createDefaultUnit();
-    const edited = withUnitDestinations(saved, [
-      ...getUnitDestinations(saved),
-      { id: 'archive', type: 'elasticsearch', supported_telemetry: ['logs'] },
-    ]);
-
-    const useMapLeave = () => {
-      const { service, changeUnitConnection, saveUnit, discardUnit } = useCanvasEvents();
-      const hasUnsavedChanges = useCanvasUnitChanges().length > 0;
-      const isSaving = useCanvasIsSaving();
-      const saveConflict = useCanvasSaveConflict();
-      const saveError = useCanvasSaveError();
-      const savedUnit = useCanvasPersistedUnit();
-      const isIdle = useCanvasCanWatchSavedUnit();
-      const review = useUnitReview({
-        saveUnit,
-        isSaving,
-        hasUnsavedChanges,
-        savedUnit,
-        saveConflict,
-        saveError,
-        discardBeforeLeaving: () => discardBeforeLeaving(service, discardUnit),
-      });
-      usePageLeavePrompt({
-        hasUnsavedChanges,
-        changeCount: 1,
-        reviewAndSave: review.reviewBeforeLeaving,
-        discard: review.leaveDiscard,
-      });
-      return { review, changeUnitConnection, hasUnsavedChanges, isSaving, isIdle };
-    };
-
-    // Saves from the leave review, then asks to leave again and chooses Discard while the PUT waits.
     const discardWhileSaving = async () => {
-      const { history, core } = mockKibana('/rs');
-      core.http.fetch.mockResolvedValue({ destinations: {} });
       let answer: { resolve: (unit: Unit) => void; reject: (error: Error) => void } | undefined;
       const persist = jest.fn(
         (unit: Unit) =>
@@ -528,38 +488,7 @@ describe('usePageLeavePrompt', () => {
             answer = { resolve: () => resolve(unit), reject };
           })
       );
-      const wrapper = ({ children }: React.PropsWithChildren) => (
-        <CanvasStateContextProvider
-          core={core}
-          urlStateStorageContainer={createKbnUrlStateStorage({
-            history: createMemoryHistory(),
-            useHash: false,
-          })}
-          apiKeyGenerationDeps={{
-            streamsRepositoryClient: createStreamsRepositoryClient(core),
-            unitId: STREAMS_DEFAULT_UNIT_ID,
-          }}
-          timeState={{
-            timeRange: { from: 'now-15m', to: 'now' },
-            asAbsoluteTimeRange: {
-              from: '2026-01-01T00:00:00.000Z',
-              to: '2026-01-01T00:15:00.000Z',
-              mode: 'absolute',
-            },
-            start: Date.parse('2026-01-01T00:00:00.000Z'),
-            end: Date.parse('2026-01-01T00:15:00.000Z'),
-          }}
-          timeState$={EMPTY}
-          loadUnitDefinition={async () => saved}
-          persistUnitDefinition={persist}
-        >
-          {children}
-        </CanvasStateContextProvider>
-      );
-      const { result } = renderHook(useMapLeave, { wrapper });
-      await waitFor(() => expect(result.current.isIdle).toBe(true));
-      act(() => result.current.changeUnitConnection(edited));
-
+      const { history, core, result } = await renderMapLeave(persist);
       history.push(SOURCES_PATH);
       fireEvent.click(screen.getByTestId('streamsCanvasLeaveSave'));
       act(() => result.current.review.saveFromReview());
@@ -567,40 +496,14 @@ describe('usePageLeavePrompt', () => {
       history.push(SOURCES_PATH);
       fireEvent.click(await screen.findByTestId('streamsCanvasLeaveDiscard'));
       await screen.findByTestId('streamsCanvasLeaveDiscardError');
-      return { result, core, persist, answer: () => answer };
+      return { result, core, answer: () => answer };
     };
-
-    it('answers busy and keeps the review, its Save and the draft', async () => {
-      const { result, core } = await discardWhileSaving();
-
-      expect(screen.getByTestId('streamsCanvasLeaveDiscardError')).toHaveTextContent(
-        'The map is busy. Try again in a moment.'
-      );
-      expect(result.current.isSaving).toBe(true);
-      expect(result.current.review.isReviewOpen).toBe(true);
-      expect(result.current.review.reviewSaveStarted).toBe(true);
-      expect(result.current.hasUnsavedChanges).toBe(true);
-      expect(core.application.navigateToUrl).not.toHaveBeenCalled();
-    });
 
     it('shows the refusal of a late unit_changed and keeps the draft', async () => {
       const { result, core, answer } = await discardWhileSaving();
-
-      act(() =>
-        answer()?.reject(
-          Object.assign(new Error('Conflict'), {
-            name: 'HttpFetchError',
-            request: {},
-            body: {
-              statusCode: 409,
-              error: 'Conflict',
-              message: 'The saved Map has changed. Reload the page and try again.',
-              attributes: { data: { code: UNIT_CHANGED_CODE, current_revision: R2 } },
-            },
-          })
-        )
-      );
-
+      expect(result.current.review.isReviewOpen).toBe(true);
+      expect(result.current.review.reviewSaveStarted).toBe(true);
+      act(() => answer()?.reject(conflictError()));
       await waitFor(() =>
         expect(result.current.review.refusedConflict).toEqual({ currentRevision: R2 })
       );

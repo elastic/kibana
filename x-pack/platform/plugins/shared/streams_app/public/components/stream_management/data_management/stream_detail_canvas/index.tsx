@@ -269,7 +269,6 @@ function StreamsCanvasInner({
   const hasUnsavedChanges = unitChanges.length > 0;
   const isSaving = useCanvasIsSaving();
   const isReloading = useCanvasIsReloading();
-  // A reload replaces the draft, so edits wait for it like they wait for a Save.
   const isEditLocked = isSaving || isReloading;
   const canWatchSavedUnit = useCanvasCanWatchSavedUnit();
   const saveConflict = useCanvasSaveConflict();
@@ -405,7 +404,7 @@ function StreamsCanvasInner({
     reviewAndSave: reviewBeforeLeaving,
     discard: leaveDiscard,
   });
-  // Stats describe the deployed unit, so the saved unit decides which destinations are requested.
+  // Stats reflect the published destinations, even while the draft changes.
   const savedConnectedDestinationIds = useMemo(
     () =>
       new Set(
@@ -584,8 +583,7 @@ function StreamsCanvasInner({
     [applyNodesChange, record, updateNodePositions]
   );
 
-  // Tidy the whole graph (pane) or just the current multi-selection, snapshotting
-  // first so it undoes as one step.
+  // Record one undo step for the entire layout change.
   const tidyUp = useCallback(
     (target: CanvasContextMenuTarget) => {
       record();

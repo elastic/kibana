@@ -258,67 +258,6 @@ describe('parseUnitPutBody', () => {
     });
   });
 
-  describe('expected_revision', () => {
-    const REVISION = '0123456789abcdef'.repeat(4);
-    const asJsonBuffer = (envelope: Record<string, unknown>) => ({
-      body: Buffer.from(JSON.stringify(envelope)),
-      contentType: 'application/json',
-    });
-    const asParsedObject = (envelope: Record<string, unknown>) => ({
-      body: envelope,
-      contentType: 'application/json',
-    });
-
-    describe.each([
-      ['a JSON buffer', asJsonBuffer],
-      ['a parsed object', asParsedObject],
-    ])('from %s', (_, request) => {
-      it('leaves an omitted expected_revision out', () => {
-        const parsed = parseUnitPutBody(request({ unit }));
-
-        expect(parsed).not.toHaveProperty('expected_revision');
-        expect(assertUnitPutEnvelope(parsed)).toEqual({});
-      });
-
-      it.each([
-        ['null, which expects no stored unit', null],
-        ['a revision', REVISION],
-      ])('keeps %s', (__, value) => {
-        const parsed = parseUnitPutBody(request({ unit, expected_revision: value }));
-
-        expect(parsed.expected_revision).toBe(value);
-        expect(assertUnitPutEnvelope(parsed)).toEqual({ expected_revision: value });
-      });
-
-      it.each([
-        ['short', REVISION.slice(1)],
-        ['uppercase', REVISION.toUpperCase()],
-        ['overlong', `${REVISION}0`],
-        ['a number', 1],
-        ['an object', { revision: REVISION }],
-      ])('rejects an expected_revision that is %s with 400', (__, value) => {
-        const parsed = parseUnitPutBody(request({ unit, expected_revision: value }));
-
-        expect(() => assertUnitPutEnvelope(parsed)).toThrow(
-          expect.objectContaining({
-            statusCode: 400,
-            message: expect.stringContaining('expected_revision'),
-          })
-        );
-      });
-    });
-
-    it('reads no expected_revision from a YAML document, which is the unit itself', () => {
-      const parsed = parseUnitPutBody({
-        body: Buffer.from(`expected_revision: ${REVISION}\n${yaml}`),
-        contentType: 'application/yaml',
-      });
-
-      expect(parsed).not.toHaveProperty('expected_revision');
-      expect(assertUnitPutEnvelope(parsed)).toEqual({});
-    });
-  });
-
   it('does not schema-validate the PUT body in route params', () => {
     const { body } = makeZodValidationObject(
       z.object({

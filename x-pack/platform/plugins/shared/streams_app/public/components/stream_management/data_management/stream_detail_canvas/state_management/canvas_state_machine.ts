@@ -614,7 +614,7 @@ export const canvasStateMachine = setup({
             raise({ type: 'url.sync', replace: true }),
           ],
         },
-        // A flyout opened during a reload would be closed with its draft when the load ends.
+        // Reload would close a newly opened flyout and lose its edits.
         'routing.open': {
           guard: 'canOpenFlyout',
           actions: [...CLOSE_ROUTING_FLYOUT, 'openRoutingFlyout'],
@@ -727,7 +727,6 @@ export const canvasStateMachine = setup({
                   target: 'ready',
                   actions: ['storeLoadedUnitDefinition', 'clearSavedUnitChange', ...FINISH_DISCARD],
                 },
-                // Keeps the draft and its diagnostics, so it can still be saved or discarded.
                 onError: { target: 'ready', actions: 'notifyUnitFailure' },
               },
             },
@@ -981,7 +980,7 @@ function createNotifySavedUnitChangedAction({ core }: Pick<CanvasStateServiceDep
 
 function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
   return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    // The review shows a coded conflict with its own choices, so a toast would repeat it.
+    // Review handles revision conflicts without a duplicate toast.
     if (
       event.type === 'xstate.error.actor.persistUnitDefinition' &&
       getUnitConflict(event.error) !== undefined

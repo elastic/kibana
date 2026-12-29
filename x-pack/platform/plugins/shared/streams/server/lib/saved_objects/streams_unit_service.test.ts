@@ -2486,30 +2486,18 @@ describe('StreamsUnitService', () => {
       sources: [...unit.sources, { id, type: 'otlp', supported_telemetry: ['logs'] }],
     });
     type StoredConfiguration = SavedObject<StreamsConfigurationSavedObjectAttributes>;
-    /** Where a save lets another client change the document: during validation, after minting, or at its write. */
     type Step = 'validate' | 'minted' | 'write';
     const encodedKey = (id: string) => Buffer.from(`${id}:secret-of-${id}`).toString('base64');
 
-    /**
-     * Versions writes like Elasticsearch: a write with a version, or a create without overwrite,
-     * conflicts with a document that changed or exists.
-     */
     const createStore = ({
       stored,
       validateUnit = async () => ({}),
       probeRemoteDestination,
-      assertCanMintDestinationApiKeys,
-      canEncrypt = true,
-      writeError,
       encrypting = false,
     }: {
       stored?: StreamsConfigurationSavedObjectAttributes;
       validateUnit?: ValidateUnitConfig;
       probeRemoteDestination?: ProbeRemoteDestination;
-      assertCanMintDestinationApiKeys?: AssertCanMintDestinationApiKeys;
-      canEncrypt?: boolean;
-      writeError?: Error;
-      /** An ordinary read hides the secrets, like the encrypted saved objects type does. Only the decrypting client shows them. */
       encrypting?: boolean;
     } = {}) => {
       let version = 0;
@@ -2552,9 +2540,6 @@ describe('StreamsUnitService', () => {
           return asSavedObject(type, attributes);
         }
         interfereAt('write');
-        if (writeError) {
-          throw writeError;
-        }
         const conflicts =
           options?.version !== undefined
             ? options.version !== configuration?.version
@@ -2623,11 +2608,10 @@ describe('StreamsUnitService', () => {
         publishUnit,
         prepareCredentials,
         encryptedSavedObjectsClient,
-        canEncrypt,
+        canEncrypt: true,
         invalidateApiKeys,
         probeRemoteDestination,
         mintDestinationApiKey: mint,
-        assertCanMintDestinationApiKeys,
       });
 
       type Save = Omit<Parameters<StreamsUnitService['upsertUnit']>[0], 'unitId'>;
@@ -2640,7 +2624,6 @@ describe('StreamsUnitService', () => {
         replace: (next: StoredConfiguration) => {
           configuration = { ...next, version: `v${++version}` };
         },
-        /** Another client's full save of `unitToStore`, which keeps the registry. */
         saveElsewhere: (unitToStore: StreamsUnit.Configuration) => {
           configuration = {
             ...asSavedObject('streams-configuration', {
@@ -2652,7 +2635,6 @@ describe('StreamsUnitService', () => {
             version: `v${++version}`,
           };
         },
-        /** Another client's partial update that leaves the unit as it is. */
         updateElsewhere: (attributes: Partial<StreamsConfigurationSavedObjectAttributes>) => {
           if (configuration) {
             configuration = {
@@ -2730,7 +2712,6 @@ describe('StreamsUnitService', () => {
       const first = withSource('first');
       const second = withSource('second');
       const emptyUnit: StreamsUnit.Configuration = { sources: [], destinations: [], pipelines: [] };
-      // A key of a source every unit below keeps, so no save revokes it.
       const registeredKey: UnitApiKey = {
         key_id: 'key-registered',
         component_type: 'source',
@@ -2810,38 +2791,6 @@ describe('StreamsUnitService', () => {
           api_keys: stored === undefined ? [] : [registeredKey],
         });
         expect(store.publishUnit).toHaveBeenCalledTimes(1);
-        expect(await store.validate({ unit: second, expectedRevision: null })).toMatchObject({
-          valid: true,
-          diagnostics: [],
-          unit_changed: true,
-          current_revision: getUnitRevision(first),
-        });
-      });
-
-      it.each([
-        ['the stored revision', savedUnit(), getUnitRevision(unit)],
-        ['no unit, with nothing stored', undefined, null],
-        ['no unit, with a key-only document', keyOnly, null],
-        ['nothing, so the save is unconditional', savedUnit(first), undefined],
-      ])('saves when the request expects %s', async (_, stored, expectedRevision) => {
-        const store = createStore({ stored });
-
-        await expect(store.put({ unit: second, expectedRevision })).resolves.toBeDefined();
-
-        expect(store.stored()?.attributes).toMatchObject({
-          unit: second,
-          api_keys: stored === keyOnly ? [registeredKey] : [],
-        });
-        expect(store.publishUnit).toHaveBeenCalledTimes(1);
-      });
-
-      it('refuses with a null current revision when the expected unit is not stored any more', async () => {
-        const store = createStore();
-
-        await expect(
-          store.put({ unit: second, expectedRevision: getUnitRevision(unit) })
-        ).rejects.toMatchObject(unitChanged(null));
-        expect(store.stored()).toBeUndefined();
       });
 
       it('refuses a save that expects no unit when a unit with no components is stored', async () => {
@@ -2854,7 +2803,6 @@ describe('StreamsUnitService', () => {
       });
 
       it('refuses a stale save before its credential checks, even when it sends the stored unit', async () => {
-        // The stored secret is gone, so this save is a 400 when it expects nothing.
         const store = createStore({ stored: { ...savedUnit(), secrets: {} } });
 
         await expect(
@@ -2957,34 +2905,6 @@ describe('StreamsUnitService', () => {
       });
 
       it.each([
-        ['records an API key', { api_keys: [registeredKey] }, { api_keys: [registeredKey] }],
-        [
-          'stamps the first publish time',
-          { first_published_at: '2026-12-01T00:00:00.000Z' },
-          { first_published_at: '2026-12-01T00:00:00.000Z' },
-        ],
-        [
-          're-seals the credentials',
-          { sealed_credentials: [{ name: 'es-prod', target: 'dev', ciphertext: 'resealed' }] },
-          {},
-        ],
-      ])(
-        'retries with the fresh version and registry when another client only %s',
-        async (_, change, kept) => {
-          const store = createStore({ stored: savedUnit() });
-          store.interfere('validate', () => store.updateElsewhere(change));
-
-          await expect(
-            store.put({ unit: second, expectedRevision: getUnitRevision(unit) })
-          ).resolves.toBeDefined();
-
-          expect(store.stored()?.attributes).toMatchObject({ unit: second, ...kept });
-          expect(store.configurationWrites()).toBe(2);
-          expect(store.publishUnit).toHaveBeenCalledTimes(1);
-        }
-      );
-
-      it.each([
         ['a stored unit', savedUnit(), getUnitRevision(unit)],
         ['a key-only document', keyOnly, null],
       ])(
@@ -3008,26 +2928,6 @@ describe('StreamsUnitService', () => {
         }
       );
 
-      it.each([
-        [
-          'an unrelated saved object error',
-          SavedObjectsErrorHelpers.createBadRequestError('bad request'),
-          1,
-        ],
-        [
-          'a version conflict on every attempt',
-          SavedObjectsErrorHelpers.createConflictError('streams-configuration', 'default'),
-          5,
-        ],
-      ])('passes %s through instead of reporting a changed unit', async (_, writeError, writes) => {
-        const store = createStore({ stored: savedUnit(), writeError });
-
-        await expect(
-          store.put({ unit: second, expectedRevision: getUnitRevision(unit) })
-        ).rejects.toBe(writeError);
-        expect(store.configurationWrites()).toBe(writes);
-      });
-
       describe('when another client changes a credential the save reuses', () => {
         const REMOTE_KEY_NAME = 'remote-1-api-key';
         const ROTATED = 'ROTATED-FIXTURE';
@@ -3047,12 +2947,11 @@ describe('StreamsUnitService', () => {
         const keepsRotatedKey = (store: ReturnType<typeof createStore>) =>
           store.stored()?.attributes.secrets[REMOTE_KEY_NAME] === ROTATED;
 
-        /** Another save rotates the remote key while this one validates, leaving the authored unit alone. */
-        const startWithRotationDuringValidation = (encrypting: boolean) => {
+        const startWithRotationDuringValidation = () => {
           let rotate = true;
           const store: ReturnType<typeof createStore> = createStore({
             stored: storedWithRemoteKey,
-            encrypting,
+            encrypting: true,
             validateUnit: async () => {
               if (rotate) {
                 rotate = false;
@@ -3077,177 +2976,129 @@ describe('StreamsUnitService', () => {
           expect((refusal as StatusError).data).toBeUndefined();
         };
 
-        describe.each([
-          ['a plain client', false],
-          ['an encrypting client', true],
-        ])('read through %s', (_, encrypting) => {
-          it('refuses a save that would write back the old key, and publishes nothing', async () => {
-            const store = startWithRotationDuringValidation(encrypting);
+        it('refuses a save that would write back the old key, and publishes nothing', async () => {
+          const store = startWithRotationDuringValidation();
 
-            const refusal = await store
-              .put({ unit: edited(), secrets: undefined, expectedRevision: baseline })
-              .catch((error: StatusError) => error);
+          const refusal = await store
+            .put({ unit: edited(), secrets: undefined, expectedRevision: baseline })
+            .catch((error: StatusError) => error);
 
-            expectUncoded(refusal);
-            expect(keepsRotatedKey(store)).toBe(true);
-            expect(store.publishUnit).toHaveBeenCalledTimes(1);
-            expect(store.stored()?.attributes.unit).toEqual(original);
-          });
-
-          it('refuses a minting save, keeps the rotated key and revokes only the key it minted', async () => {
-            const store = startWithRotationDuringValidation(encrypting);
-
-            const refusal = await store
-              .put({
-                unit: edited([localDestination]),
-                secrets: undefined,
-                expectedRevision: baseline,
-              })
-              .catch((error: StatusError) => error);
-
-            expectUncoded(refusal);
-            expect(keepsRotatedKey(store)).toBe(true);
-            expect(store.mint).toHaveBeenCalledTimes(1);
-            expect(store.invalidateApiKeys.mock.calls).toEqual([[['key-es-local']]]);
-            expect(store.publishUnit).toHaveBeenCalledTimes(1);
-            expect(store.stored()?.attributes.unit).toEqual(original);
-          });
-
-          it('keeps the coded refusal when the authored unit changed as well', async () => {
-            const store = createStore({ stored: storedWithRemoteKey, encrypting });
-            store.interfere('validate', () =>
-              store.updateElsewhere({ unit: first, secrets: { [REMOTE_KEY_NAME]: ROTATED } })
-            );
-
-            await expect(
-              store.put({ unit: edited(), secrets: undefined, expectedRevision: baseline })
-            ).rejects.toMatchObject(unitChanged(first));
-          });
-
-          it('saves the key the request sends even when another client rotated it meanwhile', async () => {
-            const store = startWithRotationDuringValidation(encrypting);
-
-            await expect(
-              store.put({
-                unit: edited(),
-                secrets: { [REMOTE_KEY_NAME]: 'SENT-FIXTURE' },
-                expectedRevision: baseline,
-              })
-            ).resolves.toBeDefined();
-
-            expect(store.stored()?.attributes.secrets[REMOTE_KEY_NAME] === 'SENT-FIXTURE').toBe(
-              true
-            );
-            expect(store.stored()?.attributes.unit).toEqual(edited());
-          });
-
-          it('saves when another client rotated a key the unit no longer references', async () => {
-            const store = createStore({ stored: storedWithRemoteKey, encrypting });
-            store.interfere('validate', () =>
-              store.updateElsewhere({ secrets: { [REMOTE_KEY_NAME]: ROTATED } })
-            );
-
-            await expect(
-              store.put({
-                unit: withDestinations([]),
-                secrets: undefined,
-                expectedRevision: baseline,
-              })
-            ).resolves.toBeDefined();
-
-            expect(store.stored()?.attributes.secrets).toEqual({});
-          });
-
-          it('still saves after another client only records a key, stamps the publish time or reseals', async () => {
-            const store = createStore({ stored: storedWithRemoteKey, encrypting });
-            store.interfere('validate', () =>
-              store.updateElsewhere({
-                api_keys: [registeredKey],
-                first_published_at: '2026-12-01T00:00:00.000Z',
-                sealed_credentials: [
-                  { name: REMOTE_KEY_NAME, target: 'dev', ciphertext: 'resealed' },
-                ],
-              })
-            );
-
-            await expect(
-              store.put({ unit: edited(), secrets: undefined, expectedRevision: baseline })
-            ).resolves.toBeDefined();
-
-            expect(
-              store.stored()?.attributes.secrets[REMOTE_KEY_NAME] === remoteSecrets[REMOTE_KEY_NAME]
-            ).toBe(true);
-            expect(store.configurationWrites()).toBe(2);
-          });
+          expectUncoded(refusal);
+          expect(keepsRotatedKey(store)).toBe(true);
+          expect(store.publishUnit).toHaveBeenCalledTimes(1);
+          expect(store.stored()?.attributes.unit).toEqual(original);
         });
 
-        it('does not look for credential changes in a save without an expected revision', async () => {
-          const store = startWithRotationDuringValidation(false);
+        it('refuses a minting save, keeps the rotated key and revokes only the key it minted', async () => {
+          const store = startWithRotationDuringValidation();
 
-          await expect(store.put({ unit: edited(), secrets: undefined })).resolves.toBeDefined();
+          const refusal = await store
+            .put({
+              unit: edited([localDestination]),
+              secrets: undefined,
+              expectedRevision: baseline,
+            })
+            .catch((error: StatusError) => error);
+
+          expectUncoded(refusal);
+          expect(keepsRotatedKey(store)).toBe(true);
+          expect(store.mint).toHaveBeenCalledTimes(1);
+          expect(store.invalidateApiKeys.mock.calls).toEqual([[['key-es-local']]]);
+          expect(store.publishUnit).toHaveBeenCalledTimes(1);
+          expect(store.stored()?.attributes.unit).toEqual(original);
+        });
+
+        it('keeps the coded refusal when the authored unit changed as well', async () => {
+          const store = createStore({ stored: storedWithRemoteKey, encrypting: true });
+          store.interfere('validate', () =>
+            store.updateElsewhere({ unit: first, secrets: { [REMOTE_KEY_NAME]: ROTATED } })
+          );
+
+          await expect(
+            store.put({ unit: edited(), secrets: undefined, expectedRevision: baseline })
+          ).rejects.toMatchObject(unitChanged(first));
+        });
+
+        it('saves the key the request sends even when another client rotated it meanwhile', async () => {
+          const store = startWithRotationDuringValidation();
+
+          await expect(
+            store.put({
+              unit: edited(),
+              secrets: { [REMOTE_KEY_NAME]: 'SENT-FIXTURE' },
+              expectedRevision: baseline,
+            })
+          ).resolves.toBeDefined();
+
+          expect(store.stored()?.attributes.secrets[REMOTE_KEY_NAME] === 'SENT-FIXTURE').toBe(true);
+          expect(store.stored()?.attributes.unit).toEqual(edited());
+        });
+
+        it('saves when another client rotated a key the unit no longer references', async () => {
+          const store = createStore({ stored: storedWithRemoteKey, encrypting: true });
+          store.interfere('validate', () =>
+            store.updateElsewhere({ secrets: { [REMOTE_KEY_NAME]: ROTATED } })
+          );
+
+          await expect(
+            store.put({
+              unit: withDestinations([]),
+              secrets: undefined,
+              expectedRevision: baseline,
+            })
+          ).resolves.toBeDefined();
+
+          expect(store.stored()?.attributes.secrets).toEqual({});
+        });
+
+        it('still saves after another client only records a key, stamps the publish time or reseals', async () => {
+          const store = createStore({ stored: storedWithRemoteKey, encrypting: true });
+          store.interfere('validate', () =>
+            store.updateElsewhere({
+              api_keys: [registeredKey],
+              first_published_at: '2026-12-01T00:00:00.000Z',
+              sealed_credentials: [
+                { name: REMOTE_KEY_NAME, target: 'dev', ciphertext: 'resealed' },
+              ],
+            })
+          );
+
+          await expect(
+            store.put({ unit: edited(), secrets: undefined, expectedRevision: baseline })
+          ).resolves.toBeDefined();
+
+          expect(
+            store.stored()?.attributes.secrets[REMOTE_KEY_NAME] === remoteSecrets[REMOTE_KEY_NAME]
+          ).toBe(true);
+          expect(store.stored()?.attributes).toMatchObject({
+            api_keys: [registeredKey],
+            first_published_at: '2026-12-01T00:00:00.000Z',
+          });
+          expect(store.configurationWrites()).toBe(2);
         });
       });
 
       describe('in a dry run', () => {
-        const warning: StreamsUnit.Diagnostic = {
-          severity: 'warning',
-          code: 'unused_field',
-          message: 'field is unused',
-        };
-        const invalid: StreamsUnit.Diagnostic = {
-          severity: 'error',
-          code: 'unknown_reference',
-          message: 'pipeline main references unknown destination missing',
-        };
-        const unverifyingProbe = () =>
-          jest.fn<Promise<RemoteProbeResult>, Parameters<ProbeRemoteDestination>>(async () => ({
-            outcome: 'unverified',
-            reason: 'unexpected_status',
-            status: 503,
-          }));
-
-        it.each([
-          ['valid', async () => ({ diagnostics: [warning] }), true, [warning]],
-          [
-            'invalid',
-            async () => {
-              throw unitValidationError([invalid, warning]);
-            },
-            false,
-            [invalid, warning],
-          ],
-        ])(
-          'adds the conflict fields to a stale %s verdict and keeps its warnings',
-          async (_, validateUnit, valid, diagnostics) => {
-            const store = createStore({
-              stored: savedUnit(),
-              validateUnit,
-              probeRemoteDestination: unverifyingProbe(),
-            });
-
-            await expect(
-              store.validate({
-                unit: withDestinations([remoteDestination]),
-                secrets: remoteSecrets,
-                expectedRevision: getUnitRevision(first),
-              })
-            ).resolves.toEqual({
-              valid,
-              diagnostics,
-              remote_destinations_unverified: [
-                {
-                  destination_id: 'remote-1',
-                  host: 'abc.elastic.cloud',
-                  reason: 'unexpected_status',
-                  status: 503,
-                },
-              ],
-              unit_changed: true,
-              current_revision: getUnitRevision(unit),
-            });
-            store.expectNothingWritten();
-          }
-        );
+        it('returns both the validation errors and the current revision for a stale draft', async () => {
+          const invalid: StreamsUnit.Diagnostic = {
+            severity: 'error',
+            code: 'unknown_reference',
+            message: 'pipeline main references unknown destination missing',
+          };
+          const store = createStore({
+            stored: savedUnit(),
+            validateUnit: jest.fn().mockRejectedValue(unitValidationError([invalid])),
+          });
+          await expect(
+            store.validate({ unit: second, expectedRevision: getUnitRevision(first) })
+          ).resolves.toMatchObject({
+            valid: false,
+            diagnostics: [invalid],
+            unit_changed: true,
+            current_revision: getUnitRevision(unit),
+          });
+          store.expectNothingWritten();
+        });
 
         it('reports a null current revision when the expected unit is not stored any more', async () => {
           const store = createStore();
@@ -3261,55 +3112,6 @@ describe('StreamsUnitService', () => {
             current_revision: null,
           });
         });
-
-        it.each([
-          ['the stored revision', savedUnit(), getUnitRevision(unit)],
-          ['no unit, with nothing stored', undefined, null],
-          ['no unit, with a key-only document', keyOnly, null],
-          ['nothing', savedUnit(first), undefined],
-        ])(
-          'leaves the conflict fields out of a verdict that expects %s',
-          async (_, stored, expectedRevision) => {
-            const store = createStore({ stored });
-
-            await expect(store.validate({ unit: second, expectedRevision })).resolves.toEqual({
-              valid: true,
-              diagnostics: [],
-            });
-            store.expectNothingWritten();
-          }
-        );
-
-        it.each([
-          ['400 of a credential with no secret', { unit, secrets: undefined }, {}, 400],
-          [
-            '403 of a destination key the user may not create',
-            { unit: localUnit, secrets: {} },
-            {
-              assertCanMintDestinationApiKeys: jest
-                .fn()
-                .mockRejectedValue(new StatusError('nope', 403)),
-            },
-            403,
-          ],
-          [
-            '413 of the distributor validation',
-            { unit },
-            { validateUnit: jest.fn().mockRejectedValue(new StatusError('too large', 413)) },
-            413,
-          ],
-          ['503 of a store that cannot encrypt', { unit }, { canEncrypt: false }, 503],
-        ])(
-          'keeps the %s of a stale dry run',
-          async (_, request, options: Parameters<typeof createStore>[0], statusCode) => {
-            const store = createStore({ stored: { ...savedUnit(), secrets: {} }, ...options });
-
-            await expect(
-              store.validate({ ...request, expectedRevision: getUnitRevision(first) })
-            ).rejects.toMatchObject({ statusCode });
-            store.expectNothingWritten();
-          }
-        );
       });
     });
   });

@@ -112,11 +112,9 @@ const isKeyOnly = (attributes: StreamsConfigurationSavedObjectAttributes): boole
   attributes.key_only === true;
 
 const UNIT_CHANGED_MESSAGE = 'The saved Map has changed. Reload the page and try again.';
-// Not a unit_changed refusal: the authored unit is unchanged, so Save anyway has nothing to confirm.
 const CREDENTIALS_CHANGED_MESSAGE =
   'The stored credentials changed. Reload the page and try again.';
 
-/** The revision of the stored unit, or `null` when none is stored: no document, or a key-only one. */
 const getStoredRevision = (
   stored: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
 ): StreamsUnit.Revision =>
@@ -129,7 +127,6 @@ interface UnitChange {
   current_revision: StreamsUnit.Revision;
 }
 
-/** Undefined when nothing is expected, so an unconditional save hashes nothing. */
 const findUnitChange = (
   expectedRevision: StreamsUnit.Revision | undefined,
   stored: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
@@ -156,11 +153,8 @@ const assertUnitUnchanged = (
   throw error;
 };
 
-/**
- * Whether another save changed a credential this save took from the stored document instead of
- * its request. The revision leaves credentials out, so a rotation passes the unit check and the
- * save would write the old value back. A credential the request sends is the caller's choice.
- */
+// Revisions exclude credentials. A retry must not restore a rotated secret,
+// but explicitly supplied values still take precedence.
 const hasStoredCredentialChanged = ({
   prepared,
   current,
@@ -595,7 +589,6 @@ export class StreamsUnitService {
     unit: StreamsUnit.Configuration;
     ui_metadata?: StreamsUnit.UiMetadata;
     secrets?: StreamsUnit.Secrets;
-    /** Omitted saves unconditionally. Otherwise another stored revision is refused with a 409. */
     expectedRevision?: StreamsUnit.Revision;
   }): Promise<
     UnitValidationResult & {
@@ -668,7 +661,7 @@ export class StreamsUnitService {
       const suppliedNames = new Set(Object.keys(secrets ?? {}));
       await this.retryOnConflict(async (attempt) => {
         const isFirstRead = attempt === 1 && mintedKeys.length === 0;
-        // A guarded save checks the stored credentials too, which only the decrypting read carries.
+        // Ordinary saved object reads hide the credentials needed for the retry check.
         const current = isFirstRead
           ? existingConfiguration
           : expectedRevision !== undefined
@@ -687,7 +680,6 @@ export class StreamsUnitService {
         ) {
           throw new StatusError(CREDENTIALS_CHANGED_MESSAGE, 409);
         }
-        // Without a version, the write would replace whatever is stored by then.
         if (expectedRevision !== undefined && current !== undefined && !current.version) {
           throw new Error(
             `Cannot save Streams unit [${unitId}] against its expected revision: the stored document has no version.`
@@ -785,7 +777,6 @@ export class StreamsUnitService {
     unitId: string;
     unit: StreamsUnit.Configuration;
     secrets?: StreamsUnit.Secrets;
-    /** Another stored revision adds `unit_changed` and `current_revision` to the verdict. */
     expectedRevision?: StreamsUnit.Revision;
     signal?: AbortSignal;
   }): Promise<StreamsUnit.ValidateResponse> {
@@ -837,7 +828,6 @@ export class StreamsUnitService {
     secrets?: StreamsUnit.Secrets;
     /** Whether a local Elasticsearch destination with no secret for its key may pass. */
     canMint: boolean;
-    /** Only a save passes it, to be refused when another revision is stored. */
     expectedRevision?: StreamsUnit.Revision;
     signal?: AbortSignal;
   }): Promise<
@@ -873,7 +863,7 @@ export class StreamsUnitService {
     }
 
     const existingConfiguration = await this.getDecryptedConfigurationSavedObject(unitId);
-    // Before the checks below read stored credentials the caller did not expect.
+    // Reject stale saves before probing destinations with stored credentials.
     assertUnitUnchanged(expectedRevision, existingConfiguration);
     const previousSecrets = existingConfiguration?.attributes.secrets ?? emptySecrets();
     // GET omits secrets, and the UI only sends newly entered ones. Merge

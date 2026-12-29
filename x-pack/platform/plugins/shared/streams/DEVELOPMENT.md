@@ -173,7 +173,7 @@ POST /_security/api_key
 - **Destination key:** writes only to its targets. Remote Elasticsearch and S3 use credentials the user enters, so there is no key.
 - **On failure:** the source flyout disables "Generate API key" and names the missing privilege. Creating a destination fails and names the missing patterns.
 - **Registry:** keys are recorded in the server-only `api_keys` attribute of `streams-configuration`, updated with version-checked partial updates (a `PUT` that sets it gets a 400). A key recorded before the first save creates a `key_only: true` stub, which `GET` treats as 404 and republish skips. A failed first publish also rolls back to a stub.
-- **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the source key `DELETE` route and on a unit `PUT`. A `PUT` never revokes a key a secret of the saved unit holds. It revokes at once a stored key the save drops: the key of a removed destination (with the keys it replaced earlier) or of one whose id or type changed, and a key replaced by one sent in the request. When a destination's targets or credential name change, the `PUT` mints a new key, and collectors on the previous config can finish with the replaced one. A replaced key stays valid for at least one hour. The first successful save after that hour revokes it. With no later save the key stays active. The hour counts from the destination's newest key (`REPLACED_API_KEY_RETIREMENT_PERIOD_MS`), so another key change inside it moves the revocation later. A save also does not revoke a destination key no stored secret held before the key is an hour old. Source keys use the 10 minute grace period (`PENDING_API_KEY_GRACE_PERIOD_MS`). The hour must stay longer than the 30 minute republish interval. A `PUT` whose write fails, or whose publish the distributor refuses with a 4xx, tries to revoke the keys it minted, and a key it cannot revoke stays in the registry. Any other publish failure keeps them, because the distributor may run them. A `PUT` answers 409 and writes nothing when another save revoked a registered key it stores or rotated a stored credential it reuses. A narrow race can still store a revoked key (elastic/ingest-dev#10311). Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
+- **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the source key `DELETE` route and on a unit `PUT`. A `PUT` never revokes a key a secret of the saved unit holds. It revokes at once a stored key the save drops: the key of a removed destination (with the keys it replaced earlier) or of one whose id or type changed, and a key replaced by one sent in the request. When a destination's targets or credential name change, the `PUT` mints a new key, and collectors on the previous config can finish with the replaced one. A replaced key stays valid for at least one hour. The first successful save after that hour revokes it. With no later save the key stays active. The hour counts from the destination's newest key (`REPLACED_API_KEY_RETIREMENT_PERIOD_MS`), so another key change inside it moves the revocation later. A save also does not revoke a destination key no stored secret held before the key is an hour old. Source keys use the 10 minute grace period (`PENDING_API_KEY_GRACE_PERIOD_MS`). The hour must stay longer than the 30 minute republish interval. A `PUT` whose write fails, or whose publish the distributor refuses with a 4xx, tries to revoke the keys it minted. Any other publish failure keeps them, because the distributor may run them. A `PUT` answers 409 and writes nothing when another save revoked a registered key it stores. A narrow race can still store a revoked key (elastic/ingest-dev#10311). Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
 
 ### Destination targets
 
@@ -279,28 +279,10 @@ Important consequences:
 - Only `unit_id` is mapped (`keyword`). The configuration saved object id is the unit id (`default` in v1). Do not add mappings unless you actually need to filter/sort on that field; mappings cannot be removed later.
 - `streams-configuration` is an Encrypted Saved Object. `secrets` is encrypted at rest. `unit_id` and `sealed_credentials` are in AAD, so the cache stays readable but is authenticated: editing or swapping a cached blob makes `secrets` fail to decrypt, and the next save fails before anything is sent. `unit` is **not** in AAD (canvas edits would re-encrypt on every save). Always overwrite the full document, and do not `soClient.update` encrypted or AAD attributes. The one exception is `api_keys` (neither encrypted nor in AAD), which is updated on its own (see "API keys").
 - v1 uses a single unit id: `default` (`STREAMS_DEFAULT_UNIT_ID`).
-- Unit PUT order: expected revision check → remote Elasticsearch check → seal credentials, with a placeholder for each destination key to mint → distributor validate → mint and record those keys, then seal them → configuration SO, written only over the version it read → distributor publish → UI metadata. A stale revision found by the first read, a rejected remote or a validation failure writes nothing and mints nothing. A later authored or credential change is found when the PUT reads again, which happens after minting or after a version conflict on the write. A version conflict can come with no minting. The PUT then answers 409, does not replace the authored unit and does not publish it. If it minted, minting already recorded those keys in the registry, so that save did write there. It tries to revoke them, and revocation is best effort. A publish failure rolls back the configuration SO (including decrypted `secrets` and `sealed_credentials`). See "Revisions and concurrent saves" for what the rollback can still replace.
+- Unit PUT order: revision check → remote Elasticsearch check → seal credentials, with a placeholder for each destination key to mint → distributor validate → mint and record those keys, then seal them → configuration SO → distributor publish → UI metadata. A rejected remote or a validation failure writes nothing and mints nothing. A publish failure rolls back the configuration SO (including decrypted `secrets` and `sealed_credentials`).
 - `streams:republish-units` re-sends every stored unit every 30 minutes and re-seals after a key rotation. See "Republish and key rotation".
 - Without `xpack.streams.distributor.url`, unit PUT fails with a 503 ("streams-config-distributor URL is not configured"). There is no offline mode.
 - PUT requires `xpack.encryptedSavedObjects.encryptionKey` (`canEncrypt`). Dev mode configures a static key automatically.
-
-### Revisions and concurrent saves
-
-GET and a successful PUT return `revision`: the lowercase hex SHA-256 of the stable JSON of the authored `unit` (`server/lib/saved_objects/unit_revision.ts`). Array order counts, so reordering sources, destinations or pipeline steps gives a new revision even when the review shows no change. The layout (`ui_metadata`), `secrets`, `sealed_credentials`, the API key registry and `first_published_at` are not part of it. A secret-only save, a key generated for a source or the first publication stamp keep the revision. No document and a key-only document have no revision (`null`). A stored empty unit has a real one.
-
-A PUT with `expected_revision` checks it against the stored revision right after it reads the document, before it uses stored credentials. Every later read before the write checks it again. The write is conditional on the saved object version it read, and a first write fails when a document appeared meanwhile. After such a version conflict the PUT reads again: a changed unit gets the `unit_changed` 409 (see "Unit APIs"), and a document whose unit did not change (for example a key recorded meanwhile) is written again. Without `expected_revision` the PUT replaces whatever is stored.
-
-The revision leaves credentials out, so a rotation passes it. When a guarded PUT reads again, after minting or after a version conflict (which needs no minting), it also compares the credentials it took from the stored document with the ones stored now, using the decrypting read. If another save changed one, the PUT answers 409, does not replace the authored unit and does not publish it, because it would write the old value back. Keys it minted may already be in the registry, and it tries to revoke them on a best effort basis. That 409 has no `unit_changed` code and offers no Save anyway. A credential the request sends is the caller's choice and is saved, and a stored credential the unit no longer references is dropped. A recorded key, the first publication stamp or a re-seal of the same value is not a credential change. A PUT without `expected_revision` does not run this check. Map polling does not see a credential-only change either, so the user learns of it only from this 409.
-
-The Map, Sources and Destinations screens send the revision they loaded or last saved with every save and never save without one. The Map checks the stored revision every 30 seconds while it is visible and idle, and right away when the tab becomes visible again. It does not check while the tab is hidden, while the Map loads, saves, reloads or discards, or while the review is open. A changed revision shows a warning and leaves the draft as it is. In the review, Save anyway sends the revision the warning showed, once. A newer save gets another 409 and needs another confirmation. Sources and Destinations show the 409 message and need a refresh of the table or a page reload.
-
-Limitations:
-
-- Only cooperating writers are protected. A PUT without `expected_revision` (YAML, the dev CLI, Dev Tools JSON without the field) and `POST /internal/streams/unit/{id}/_reset` still replace or remove the stored unit.
-- The layout is stored in its own saved object and stays last write wins.
-- A failed publish rolls back to the document the PUT read first. When another save landed between the write and the rollback, the rollback can still replace that newer save.
-- API key lifecycle is not serialized with saves. A key can be invalidated before the registry drops it. A publish that timed out may have reached the distributor even though Kibana rolled back, and a late publish can arrive after a newer one.
-- GET can see a write before its publish has finished. If that publish fails and rolls back, the next check sees the earlier revision again, so the Map keeps checking after a warning. A rollback that fails itself needs a separate recovery.
 
 ### Credentials
 
@@ -394,7 +376,7 @@ Dev only. These types are `hidden: true`, so they do not appear in Stack Managem
 POST kbn:/internal/streams/unit/default/_reset
 ```
 
-That revokes every API key in the unit's registry, then deletes the configuration and UI metadata saved objects (shared by every space). `GET kbn:/internal/streams/unit/default` then 404s until the next PUT, which creates a fresh pair. Idempotent if nothing is stored. Does not notify config-distributor. Requires V2 manage. The reset ignores revisions: an open Map warns on its next check, and its next save gets a 409 with `current_revision: null`.
+That revokes every API key in the unit's registry, then deletes the configuration and UI metadata saved objects (shared by every space). `GET kbn:/internal/streams/unit/default` then 404s until the next PUT, which creates a fresh pair. Idempotent if nothing is stored. Does not notify config-distributor. Requires V2 manage.
 
 ## Unit APIs
 
@@ -403,32 +385,17 @@ That revokes every API key in the unit's registry, then deletes the configuratio
 | `Content-Type` | Body |
 | --- | --- |
 | `application/json` | `{ unit, ui_metadata, secrets?, expected_revision? }` envelope (Map / Dev Tools). |
-| `application/yaml` (also `text/yaml`, `application/x-yaml`) | The authored unit document itself (`sources` / `destinations` / `pipelines`). Do **not** wrap it in `{ unit: … }` and do **not** jsonify it first. YAML cannot set `ui_metadata`, `secrets` or `expected_revision`. Stored map layout and secrets are kept (stale node metadata is still pruned), and the save is unconditional. |
+| `application/yaml` (also `text/yaml`, `application/x-yaml`) | The authored unit document itself (`sources` / `destinations` / `pipelines`). Do **not** wrap it in `{ unit: … }` and do **not** jsonify it first. YAML cannot set `ui_metadata` or `secrets`; stored map layout and secrets are kept (stale node metadata is still pruned). |
 
-`GET /internal/streams/unit/{id}` answers `{ unit, ui_metadata, revision }`, or 404 when no unit is stored. A successful PUT returns `{ acknowledged: true, revision }` with the revision of the unit it stored. When config-distributor validate succeeds and includes compiled OpenTelemetry collector YAML, the response also has `compiled_config`, unless the PUT minted a destination key. Without `xpack.streams.distributor.url`, the PUT fails with 503 and nothing is stored. If the unit published but the canvas layout write failed, the response still has `revision` and includes `ui_metadata_not_persisted: true`.
+`GET` returns `{ unit, ui_metadata, revision }` or 404. A successful PUT returns `{ acknowledged: true, revision }`. When config-distributor validate succeeds and includes compiled OpenTelemetry collector YAML, the response also has `compiled_config`, unless the PUT minted a destination key. Without `xpack.streams.distributor.url`, the PUT fails with 503 and nothing is stored. If the unit published but the canvas layout write failed, the response includes `ui_metadata_not_persisted: true`.
 
-`expected_revision` makes a JSON PUT conditional (see "Revisions and concurrent saves"):
+**Concurrent saves**
 
-| `expected_revision` | The PUT stores the unit when |
-| --- | --- |
-| Omitted | Always. YAML, the dev CLI and JSON clients that predate the field save unconditionally. |
-| `null` | No unit is stored: no document, or a key-only one. |
-| A revision (64 lowercase hex characters) | The stored unit has that revision. |
-
-Any other value is a 400. A stale revision found by the first read gets a 409 before the PUT checks remotes, seals, validates, mints, writes or publishes. A change found only when the PUT reads again, after minting or after a version conflict on the write, also gets a 409. The PUT does not replace the authored unit and does not publish it. If it minted first, key registration already happened, and the PUT tries to revoke those keys. Revocation is best effort. A credential change found this way is a 409 with no `unit_changed` code (see "Revisions and concurrent saves"). The 409 also applies when the request's unit equals the stored one, because the same unit says nothing about the credentials sent with it:
-
-```json
-{
-  "statusCode": 409,
-  "error": "Conflict",
-  "message": "The saved Map has changed. Reload the page and try again.",
-  "attributes": {
-    "data": { "code": "unit_changed", "current_revision": "<revision, or null when no unit is stored>" }
-  }
-}
-```
-
-Other 409s, for example a key revoked meanwhile or a credential rotated meanwhile, have no `unit_changed` code and offer no Save anyway.
+- `revision` is the SHA-256 of the stable JSON of `unit`. Layout and credentials are excluded. Layout stays last write wins.
+- Send the last `revision` as `expected_revision` on JSON PUT, or `null` after a 404. Omitting it, including on YAML saves, allows unconditional replacement.
+- A mismatch returns 409 with `attributes.data` containing `code: "unit_changed"` and `current_revision`. The Map polls every 30 seconds while visible and idle. **Save anyway** confirms only the revision shown.
+- Writes check the saved object version. After minting keys or a version conflict, a guarded PUT rechecks the revision and reused credentials. A rotated credential returns 409 without `unit_changed`. Neither conflict publishes the draft. Revocation of already registered keys is best effort.
+- A failed publish can still roll back a newer save. Publishes and API key revocations can race with other saves (elastic/ingest-dev#10311).
 
 Each new remote Elasticsearch destination, and each one whose endpoint or key changed, gets an empty `POST <endpoint>/_prometheus/api/v1/write` with its key before anything is stored. The PUT fails with 400 and stores nothing when:
 
@@ -441,7 +408,7 @@ Each new remote Elasticsearch destination, and each one whose endpoint or key ch
 
 When the remote answers with 3xx, 5xx, 408 or 429, times out or can't be reached, the unit is saved and the response includes `remote_destinations_unverified: [{ destination_id, host, reason, status? }]`, with `reason` one of `unexpected_status`, `timeout` or `unreachable`.
 
-`POST /internal/streams/unit/{id}/_validate` takes the `PUT` body and runs the same checks and distributor validation. It never writes, publishes or mints. When the save would mint a destination key, it checks the user's privileges with `_has_privileges` as the user and answers 403 like the `PUT` without them. It answers `{ valid, diagnostics, remote_destinations_unverified?, unit_changed?, current_revision? }`, or the error the `PUT` would answer. It passes the request's abort signal to the remote check, so a closed request stops it. The `PUT` check runs without it. It takes `expected_revision` like the `PUT` but never answers 409 for it. When the stored revision differs, valid and invalid verdicts add `unit_changed: true` and `current_revision`. Both are omitted when the revision matches or the request has no `expected_revision`.
+`POST /internal/streams/unit/{id}/_validate` takes the `PUT` body and runs the same checks and distributor validation. It never writes, publishes or mints. When the save would mint a destination key, it checks the user's privileges with `_has_privileges` as the user and answers 403 like the `PUT` without them. It answers `{ valid, diagnostics, remote_destinations_unverified? }`, or the error the `PUT` would answer. A stale `expected_revision` adds `unit_changed: true` and `current_revision` to either verdict instead of returning 409. It passes the request's abort signal to the remote check, so a closed request stops it. The `PUT` check runs without it.
 
 ### JSON envelope (Map)
 
@@ -501,16 +468,6 @@ Content-Type: application/json
 GET kbn:/internal/streams/unit/default
 
 POST kbn:/internal/streams/unit/default/_reset
-```
-
-This PUT saves unconditionally. To save only over the unit you read, add `"expected_revision"` next to `"unit"` with the `revision` from the GET, or `null` when the GET answered 404. For an empty stored unit the GET answers:
-
-```json
-{
-  "unit": { "sources": [], "destinations": [], "pipelines": [] },
-  "ui_metadata": {},
-  "revision": "<64 lowercase hex characters>"
-}
 ```
 
 ### YAML unit document (`curl`)

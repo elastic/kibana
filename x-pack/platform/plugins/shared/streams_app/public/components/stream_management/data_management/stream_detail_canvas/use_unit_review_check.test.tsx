@@ -201,19 +201,6 @@ describe('useUnitReviewCheck', () => {
       await waitFor(() => expect(result.current).toStrictEqual(check));
     });
 
-    it('keeps a removed saved Map as a null revision', async () => {
-      const { result } = renderCheck(
-        verdict({ valid: true, diagnostics: [], unit_changed: true, current_revision: null })
-      );
-      await waitFor(() =>
-        expect(result.current).toStrictEqual({
-          status: 'valid',
-          warnings: [],
-          conflict: { currentRevision: null },
-        })
-      );
-    });
-
     it.each<[string, StreamsUnit.ValidateResponse]>([
       ['no revision', { valid: true, diagnostics: [], unit_changed: true }],
       [

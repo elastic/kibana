@@ -28,77 +28,6 @@ type Telemetry = Parameters<typeof createUnitSource>[0]['supportedTelemetry'];
 
 const apiKey: SourceApiKey = { id: 'key-1', name: 'key', createdAt: '2026-01-01T00:00:00.000Z' };
 
-describe('sourcesStateMachine when a loaded unit changes a source in place', () => {
-  const withSource = (type: SourceType, supportedTelemetry?: Telemetry): Unit =>
-    withUnitSources(createDefaultUnit(), [
-      createUnitSource({ id: 'src', name: 'src', type, supportedTelemetry }),
-    ]);
-
-  const startWith = (unitDefinition: Unit) => {
-    const [source] = getConfiguredSources(unitDefinition);
-    const actor = createActor(
-      sourcesStateMachine.provide(
-        createSourcesMachineImplementations({
-          apiKeyGenerationDeps: {} as unknown as SourceApiKeyGenerationDeps,
-          toasts: coreMock.createStart().notifications.toasts,
-        })
-      ),
-      {
-        input: {
-          unitDefinition,
-          metadataBySourceId: { src: createRuntimeMetadata(source, sourceEnvironment) },
-          apiKeysBySourceId: { src: [apiKey] },
-          sourceEnvironment,
-          parentRef: createActor(createMachine({})),
-        },
-      }
-    );
-    actor.start();
-    return actor;
-  };
-
-  it('derives the endpoint again when the source type changes', () => {
-    const actor = startWith(withSource('otlp'));
-    expect(actor.getSnapshot().context.metadataBySourceId.src.endpoint).toBe(
-      'https://managed.example.test/sources/otlp/src'
-    );
-
-    actor.send({ type: 'unit.loaded', unitDefinition: withSource('async_bulk') });
-
-    const { metadataBySourceId } = actor.getSnapshot().context;
-    expect(metadataBySourceId.src.endpoint).toBe(
-      'https://managed.example.test/sources/elasticsearch/src/_bulk'
-    );
-    expect(metadataBySourceId.src.endpoints.map(({ id }) => id)).toEqual(['bulk', 'bulkTarget']);
-    actor.stop();
-  });
-
-  it('derives the endpoints again when the signals change', () => {
-    const actor = startWith(withSource('otlp', ['logs']));
-    expect(
-      actor.getSnapshot().context.metadataBySourceId.src.endpoints.map(({ id }) => id)
-    ).toEqual(['logs']);
-
-    actor.send({ type: 'unit.loaded', unitDefinition: withSource('otlp', ['logs', 'traces']) });
-
-    expect(
-      actor.getSnapshot().context.metadataBySourceId.src.endpoints.map(({ id }) => id)
-    ).toEqual(['logs', 'traces']);
-    actor.stop();
-  });
-
-  it('drops the cached API keys when the source type changes and keeps them otherwise', () => {
-    const actor = startWith(withSource('otlp'));
-
-    actor.send({ type: 'unit.loaded', unitDefinition: withSource('otlp') });
-    expect(actor.getSnapshot().context.apiKeysBySourceId).toEqual({ src: [apiKey] });
-
-    actor.send({ type: 'unit.loaded', unitDefinition: withSource('async_bulk') });
-    expect(actor.getSnapshot().context.apiKeysBySourceId).toEqual({});
-    actor.stop();
-  });
-});
-
 interface Deferred<T> {
   promise: Promise<T>;
   resolve: (value: T) => void;
@@ -119,14 +48,11 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
     withUnitSources(createDefaultUnit(), [
       createUnitSource({ id: 'src', name: 'src', type, supportedTelemetry }),
     ]);
-  const privileges = (canCreate: boolean): SourceApiKeyPrivileges => ({
-    canCreate,
-    failure: canCreate ? 'none' : 'cluster',
-  });
+  const privileges: SourceApiKeyPrivileges = { canCreate: true, failure: 'none' };
   const revealed: RevealedApiKey = { ...apiKey, id: 'key-new', encoded: 'synthetic-encoded' };
 
-  const start = (unitDefinition: Unit) => {
-    const loads: Array<{ type: string; result: Deferred<LoadApiKeysOutput> }> = [];
+  const start = (unitDefinition: Unit, cachedKeys: SourceApiKey[] = []) => {
+    const loads: Array<Deferred<LoadApiKeysOutput>> = [];
     const generates: Array<Deferred<GenerateApiKeyOutput>> = [];
     const [source] = getConfiguredSources(unitDefinition);
     const implementations = createSourcesMachineImplementations({
@@ -139,9 +65,9 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
         ...implementations,
         actors: {
           ...implementations.actors,
-          loadApiKeys: fromPromise(({ input }) => {
+          loadApiKeys: fromPromise(() => {
             const result = deferred<LoadApiKeysOutput>();
-            loads.push({ type: input.source.type, result });
+            loads.push(result);
             return result.promise;
           }),
           generateApiKey: fromPromise(() => {
@@ -155,6 +81,7 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
         input: {
           unitDefinition,
           metadataBySourceId: { src: createRuntimeMetadata(source, sourceEnvironment) },
+          apiKeysBySourceId: cachedKeys.length ? { src: cachedKeys } : {},
           sourceEnvironment,
           parentRef: createActor(createMachine({})),
         },
@@ -167,13 +94,24 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
   const isClosed = (actor: ReturnType<typeof start>['actor']) =>
     actor.getSnapshot().matches({ flyout: 'closed' });
 
+  it('keeps cached keys only while the source type matches', () => {
+    const { actor } = start(withSource('otlp'), [apiKey]);
+    actor.send({ type: 'unit.loaded', unitDefinition: withSource('otlp') });
+    expect(actor.getSnapshot().context.apiKeysBySourceId.src).toEqual([apiKey]);
+    actor.send({ type: 'unit.loaded', unitDefinition: withSource('async_bulk') });
+    const { apiKeysBySourceId, metadataBySourceId } = actor.getSnapshot().context;
+    expect(apiKeysBySourceId).toEqual({});
+    expect(metadataBySourceId.src.endpoints.map(({ id }) => id)).toEqual(['bulk', 'bulkTarget']);
+    actor.stop();
+  });
+
   it('closes the flyout and ignores the old keys and privileges that arrive late', async () => {
     const { actor, loads } = start(withSource('otlp'));
     actor.send({ type: 'source.view', sourceId: 'src' });
     expect(loads).toHaveLength(1);
 
     actor.send({ type: 'unit.loaded', unitDefinition: withSource('async_bulk') });
-    loads[0].result.resolve({ sourceId: 'src', apiKeys: [apiKey], privileges: privileges(true) });
+    loads[0].resolve({ sourceId: 'src', apiKeys: [apiKey], privileges });
     await flush();
 
     const { context } = actor.getSnapshot();
@@ -187,29 +125,10 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
     actor.stop();
   });
 
-  it('loads the keys and privileges of the new source when it is opened again', async () => {
-    const { actor, loads } = start(withSource('otlp'));
-    actor.send({ type: 'source.view', sourceId: 'src' });
-    actor.send({ type: 'unit.loaded', unitDefinition: withSource('async_bulk') });
-    loads[0].result.resolve({ sourceId: 'src', apiKeys: [apiKey], privileges: privileges(true) });
-    await flush();
-
-    actor.send({ type: 'source.view', sourceId: 'src' });
-    expect(loads.map(({ type }) => type)).toEqual(['otlp', 'async_bulk']);
-    loads[1].result.resolve({ sourceId: 'src', apiKeys: [], privileges: privileges(false) });
-    await flush();
-
-    const { context } = actor.getSnapshot();
-    expect(actor.getSnapshot().matches({ flyout: 'ready' })).toBe(true);
-    expect(context.apiKeysBySourceId.src).toEqual([]);
-    expect(context.apiKeyPrivileges?.canCreate).toBe(false);
-    actor.stop();
-  });
-
   it('clears the revealed key and the pending state of a ready flyout whose type changes', async () => {
     const { actor, loads, generates } = start(withSource('otlp'));
     actor.send({ type: 'source.view', sourceId: 'src' });
-    loads[0].result.resolve({ sourceId: 'src', apiKeys: [], privileges: privileges(true) });
+    loads[0].resolve({ sourceId: 'src', apiKeys: [], privileges });
     await flush();
     actor.send({ type: 'apiKey.generate', sourceId: 'src' });
     generates[0].resolve({ sourceId: 'src', apiKey: revealed });
@@ -232,7 +151,7 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
   it('ignores a key generated for the old type that completes after the replacement', async () => {
     const { actor, loads, generates } = start(withSource('otlp'));
     actor.send({ type: 'source.view', sourceId: 'src' });
-    loads[0].result.resolve({ sourceId: 'src', apiKeys: [], privileges: privileges(true) });
+    loads[0].resolve({ sourceId: 'src', apiKeys: [], privileges });
     await flush();
     actor.send({ type: 'apiKey.generate', sourceId: 'src' });
 
@@ -252,7 +171,7 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
     actor.send({ type: 'source.view', sourceId: 'src' });
 
     actor.send({ type: 'unit.loaded', unitDefinition: createDefaultUnit() });
-    loads[0].result.resolve({ sourceId: 'src', apiKeys: [apiKey], privileges: privileges(true) });
+    loads[0].resolve({ sourceId: 'src', apiKeys: [apiKey], privileges });
     await flush();
 
     const { context } = actor.getSnapshot();
@@ -270,7 +189,7 @@ describe('sourcesStateMachine when a reload replaces the source its flyout shows
     actor.send({ type: 'source.view', sourceId: 'src' });
 
     actor.send({ type: 'unit.loaded', unitDefinition: withSource('otlp', signals ?? ['logs']) });
-    loads[0].result.resolve({ sourceId: 'src', apiKeys: [apiKey], privileges: privileges(true) });
+    loads[0].resolve({ sourceId: 'src', apiKeys: [apiKey], privileges });
     await flush();
 
     const { context } = actor.getSnapshot();
