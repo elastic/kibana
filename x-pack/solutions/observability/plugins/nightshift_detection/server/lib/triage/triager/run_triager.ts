@@ -163,14 +163,14 @@ const getCitations = (
       for (const ref of step.refs.filter((candidateRef) =>
         candidateRef.startsWith(originalPrefix)
       )) {
+        const renamed = `${id}-${ref.slice(originalPrefix.length)}`;
+        scopedRefs.add(renamed);
         // A ref this case's own calls returned is never rewritten, and the first item that
         // repeats an original's ref keeps it.
         if (ownRefs.has(ref) || renames.has(ref) || !batchRefs.has(ref)) {
           continue;
         }
-        const renamed = `${id}-${ref.slice(originalPrefix.length)}`;
         renames.set(ref, renamed);
-        scopedRefs.add(renamed);
       }
     }
   }
@@ -334,14 +334,17 @@ export const runTriager = async (
         return;
       }
       const earlier = batch.slice(0, index).map(({ caseId }) => caseId);
+      const { candidates: eventCandidates, closed_event: closedEvent, kind } = triageCase.judgeCase;
+      const candidateEventIds = new Set((eventCandidates ?? []).map(({ event }) => event.id));
+      if (kind === 'new_episode' && closedEvent) {
+        candidateEventIds.add(closedEvent.id);
+      }
       const validation = validateAnswer({
         answer: rawAnswer,
         context: {
           caseId: candidate.caseId,
           earlierCaseIds: new Set(earlier),
-          candidateEventIds: new Set(
-            (triageCase.judgeCase.candidates ?? []).map(({ event }) => event.id)
-          ),
+          candidateEventIds,
           ...getCitations(triageCase, output.toolSteps, batch.length),
         },
       });

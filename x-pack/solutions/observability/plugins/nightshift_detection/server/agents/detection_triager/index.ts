@@ -6,7 +6,11 @@
  */
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
+import { internalNamespaces } from '@kbn/agent-builder-common/base/namespaces';
+import type {
+  AgentAvailabilityConfig,
+  AgentTypeDefinition,
+} from '@kbn/agent-builder-server/agents';
 import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
@@ -20,6 +24,7 @@ import instructions from './instructions/detection_triager.md.text';
 export { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID };
 
 export const DETECTION_TRIAGER_AGENT_NAME = 'Nightshift Detection Triager';
+export const DETECTION_TRIAGER_REPLAY_AGENT_ID = `${internalNamespaces.platformNightshift}.detection-triager`;
 export const DETECTION_TRIAGER_AGENT_DESCRIPTION =
   'Reads a batch of detection signals with their candidate events and evidence, checks the evidence, ' +
   'decides whether each joins an event or another signal of the batch, sets its severity and ' +
@@ -59,6 +64,18 @@ export const detectionTriagerAgentType = {
  * Registers the type. The plugin that calls this only loads when `xpack.nightshiftDetection.enabled`
  * is true, so the type is never registered by default.
  */
-export const registerDetectionTriagerAgentType = (agentBuilder: AgentBuilderPluginSetup): void => {
+export const registerDetectionTriagerAgents = (
+  agentBuilder: AgentBuilderPluginSetup,
+  availability: AgentAvailabilityConfig
+): void => {
   agentBuilder.agents.registerType(detectionTriagerAgentType);
+  agentBuilder.agents.register({
+    id: DETECTION_TRIAGER_REPLAY_AGENT_ID,
+    type: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
+    name: DETECTION_TRIAGER_AGENT_NAME,
+    description: DETECTION_TRIAGER_AGENT_DESCRIPTION,
+    hidden: true,
+    availability,
+    configuration: { tools: [] },
+  });
 };

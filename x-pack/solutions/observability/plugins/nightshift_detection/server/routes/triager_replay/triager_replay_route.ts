@@ -6,7 +6,6 @@
  */
 
 import { inject, injectable, optional } from 'inversify';
-import pRetry, { AbortError } from 'p-retry';
 import { v4 as uuidv4 } from 'uuid';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type {
@@ -19,13 +18,13 @@ import type { RouteSecurity } from '@kbn/core-http-server';
 import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
 import { PluginInitializer, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '../../../common/constants';
 import type { TriagerReplayResponse } from '../../../common/triager_replay';
 import { TRIAGER_REPLAY_PATH } from '../../../common/triager_replay';
-import { detectionTriagerAgentType } from '../../agents/detection_triager';
+import { DETECTION_TRIAGER_REPLAY_AGENT_ID } from '../../agents/detection_triager';
 import { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import type { NightshiftDetectionConfig } from '../../config';
 import { AccountScope } from '../../lib/engine/account_scope';
+import { getErrorMessage } from '../../lib/errors/get_error_message';
 import type { SignalEvidenceRef } from '../../lib/judge_case/detection_case_builder';
 import { replayCases } from '../../lib/judge_case/replay_cases';
 import { createCircuitBreaker } from '../../lib/triage/triager/circuit_breaker';
@@ -45,7 +44,6 @@ import { EngineRouteContext } from '../engine_route_context';
 
 /** Match the idle connection timeout of Agent Builder's execution routes. */
 const TRIAGER_REPLAY_IDLE_SOCKET_MS = 15 * 60_000;
-const VISIBILITY_RETRY_OPTIONS = { retries: 9, factor: 1, minTimeout: 300 } as const;
 
 /** The newest stored signals a replay triages: one batch. */
 const REPLAY_SIGNAL_LIMIT = 10;
@@ -162,7 +160,6 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                   request: accountRequest,
                   abortSignal,
                   logger: this.logger,
-                  shippedInstructions: detectionTriagerAgentType.baseConfiguration.instructions,
                   getBatchData: (batchCases) => {
                     const selected = batchCases.map(({ candidate, judgeCase }) => {
                       const ref = refs.get(candidate.caseId);
@@ -183,20 +180,18 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                   },
                 }),
                 ensureAgent: async (id) => {
-                  await this.installer.ensure(id);
                   const registry = await agentBuilder.agents.getRegistry({
                     request: accountRequest,
                   });
-                  await pRetry(async () => {
-                    if (abortSignal?.aborted) {
-                      throw new AbortError(
-                        `Cancelled while waiting for the triager in space "${id}"`
-                      );
-                    }
-                    if (!(await registry.has(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID))) {
-                      throw new Error(`The triager is not searchable in space "${id}"`);
-                    }
-                  }, VISIBILITY_RETRY_OPTIONS);
+                  const agent = await registry.get(DETECTION_TRIAGER_REPLAY_AGENT_ID);
+                  if (!agent.readonly) {
+                    throw new Error('The built-in detection triager is unavailable');
+                  }
+                  await this.installer.ensure(id).catch((error) => {
+                    this.logger.warn(
+                      `Could not install the interactive detection triager: ${getErrorMessage(error)}`
+                    );
+                  });
                 },
               };
             }

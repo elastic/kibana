@@ -35,7 +35,6 @@ const roundEvent = (round: Record<string, unknown>) => ({
 });
 
 const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) => {
-  const getAgent = jest.fn().mockResolvedValue({ configuration: { instructions: 'edited' } });
   const executeAgent = jest.fn(async () => {
     if (events$ instanceof Error) {
       throw events$;
@@ -44,20 +43,18 @@ const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) 
   });
   const runner = createTriagerAgentRunner({
     agentBuilder: {
-      agents: { getRegistry: async () => ({ get: getAgent }) },
       execution: { executeAgent },
     } as never,
     request: httpServerMock.createKibanaRequest(),
     abortSignal,
     getBatchData: () => batchData,
-    shippedInstructions: 'shipped',
     logger: loggingSystemMock.createLogger(),
   });
-  return { executeAgent, getAgent, run: (timeoutMs = 60_000) => runner.run({ cases, timeoutMs }) };
+  return { executeAgent, run: (timeoutMs = 60_000) => runner.run({ cases, timeoutMs }) };
 };
 
 describe('createTriagerAgentRunner', () => {
-  it('runs the triager on the prebuilt cases with the instructions read for that call', async () => {
+  it('runs the built-in triager on the prebuilt cases', async () => {
     const { executeAgent, run } = setup(of(roundEvent({})));
 
     await run();
@@ -66,9 +63,8 @@ describe('createTriagerAgentRunner', () => {
       expect.objectContaining({
         mode: 'standalone',
         params: expect.objectContaining({
-          agentId: 'nightshift.detection-triager',
+          agentId: 'platform.nightshift.detection-triager',
           structuredOutput: true,
-          configurationOverrides: { instructions: 'edited' },
           nextInput: expect.objectContaining({
             attachments: [
               {
@@ -80,19 +76,6 @@ describe('createTriagerAgentRunner', () => {
         }),
       })
     );
-  });
-
-  it('records matching hashes for the shipped instructions and a different effective hash after an edit', async () => {
-    const { getAgent, run } = setup(of(roundEvent({})));
-    getAgent.mockResolvedValueOnce({ configuration: {} });
-
-    const shipped = (await run()).instructionsVersion;
-    const edited = (await run()).instructionsVersion;
-
-    expect(shipped?.shipped).toEqual(expect.stringMatching(/^[a-f0-9]{64}$/));
-    expect(shipped?.effective).toBe(shipped?.shipped);
-    expect(edited?.shipped).toBe(shipped?.shipped);
-    expect(edited?.effective).not.toBe(edited?.shipped);
   });
 
   it('returns the answers, the refs each grounding call returned and the usage', async () => {

@@ -426,4 +426,66 @@ describe('runTriager', () => {
       'no case for candidate a'
     );
   });
+
+  it('accepts an explicit repeated-evidence alias when the bare ref is ambiguous', async () => {
+    const { deps } = setup({
+      outputs: [
+        completed(
+          [
+            answerFor('a'),
+            answerFor('b', {
+              verdicts: [
+                { evidence_id: 'E3', verdict: 'refutes', note: 'note', row_refs: ['E3-pattern#2'] },
+              ],
+              severity_row_refs: ['E1-pattern#2'],
+            }),
+          ],
+          {
+            toolSteps: [
+              { toolId: 't', caseId: 'a', refs: ['E1-pattern#2'] },
+              { toolId: 't', caseId: 'b', refs: ['E1-pattern#2'] },
+            ],
+          }
+        ),
+      ],
+    });
+    const base = params([[a, b]]);
+    const cases = new Map(base.cases);
+    cases.set(
+      'b',
+      triageCase(b, {
+        evidence: [{ id: 'E1' }, { id: 'E3', same_as: { detection_id: 'a', evidence_id: 'E1' } }],
+      })
+    );
+
+    const [, result] = await runTriager({ ...base, cases }, deps);
+
+    expect(result.answer?.verdicts[0].row_refs).toEqual(['E3-pattern#2']);
+    expect(result.answer?.severity_row_refs).toEqual(['E1-pattern#2']);
+  });
+
+  it.each([
+    { target: 'closed-event', expectedJoin: 'closed-event', expectedReason: undefined },
+    { target: 'unrelated-event', expectedJoin: undefined, expectedReason: 'invalid_answer' },
+  ])(
+    'validates a new episode targeting $target',
+    async ({ target, expectedJoin, expectedReason }) => {
+      const { deps } = setup({ outputs: [completed([answerFor('a', { join_event_id: target })])] });
+      const cases = new Map([
+        [
+          'a',
+          triageCase(a, {
+            kind: 'new_episode',
+            closed_event: { id: 'closed-event', members: [] },
+            candidates: [],
+          }),
+        ],
+      ]);
+
+      const [result] = await runTriager(params([[a]], { cases }), deps);
+
+      expect(result.answer?.join_event_id).toBe(expectedJoin);
+      expect(result.reason).toBe(expectedReason);
+    }
+  );
 });

@@ -189,13 +189,15 @@ is not wired into the engine. Its caller, the triage step, builds a `CaseDetecti
   `invalid_answer` or `daily_cap`. A new event that a strategy's daily cap stops gets `daily_cap`.
 - A call counts against the run and day limits when it starts, so a call that fails or times out
   still counts. The caller passes the day's total (`callsToday`); nothing here reads the run
-  summaries. Three failed calls in a row, or a failed agent install, open a space's circuit for 15
+  summaries. Three consecutive failures to prepare or run the judge open a space's circuit for 15
   minutes. The circuit and the planner's cursor live in memory per node, so a restart resets them.
 - The strategy's daily cap applies to the triager's answers. A template never joins, so the triage
   step enforces the cap on any new event it opens, template or not. A superseded candidate has no
   result: the triage step leaves it untriaged.
 - `createTriagerAgentRunner` is the one place that calls Agent Builder, as the request it is given,
-  which must be the space's detection service account. It is temporary: the call will probably move
+  which must be the space's detection service account. That execution uses the read-only built-in
+  agent with the shipped instructions and tools. Profile edits apply to interactive runs.
+  The adapter is temporary: the call will probably move
   behind a workflow. The inspector's "Triage newest signals" button runs the whole path on the
   newest engine signals in the current space (`POST /internal/nightshift/detection/_triager_replay`).
   The attachment and answer validation use the same selected cases. Replay returns full answers

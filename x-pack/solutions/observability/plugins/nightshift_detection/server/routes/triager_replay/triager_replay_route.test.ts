@@ -8,10 +8,10 @@
 import { delay, of } from 'rxjs';
 import { ChatEventType } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import type { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import type { PluginInitializerContext } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { TriagerMode } from '../../../common/detection_triage';
-import type { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import { configSchema } from '../../config';
 import type { AccountScope } from '../../lib/engine/account_scope';
 import { buildCase } from '../../lib/judge_case/build_case';
@@ -62,6 +62,7 @@ const setup = (mode: TriagerMode, agentBuilder?: AgentBuilderPluginStart) => {
     assertServiceAccountActsForSpace: async () => {},
     asDetectionEngineAccount: async ({ fn }) => fn(request),
   };
+  const ensure = jest.fn().mockResolvedValue(undefined);
   const route = new TriagerReplayRoute(
     {
       response,
@@ -77,14 +78,14 @@ const setup = (mode: TriagerMode, agentBuilder?: AgentBuilderPluginStart) => {
         })
       ),
     } as unknown as AccountScope,
-    { ensure: jest.fn().mockResolvedValue(undefined) } as unknown as DetectionTriagerAgentInstaller,
+    { ensure } as unknown as DetectionTriagerAgentInstaller,
     {
       get: () => configSchema.validate({ triager: { spaceModes: { [SPACE]: mode } } }),
     } as PluginInitializerContext['config'],
     agentBuilder,
     loggingSystemMock.createLogger()
   );
-  return { route, response, readNewest };
+  return { route, response, readNewest, ensure };
 };
 
 describe('TriagerReplayRoute', () => {
@@ -139,15 +140,18 @@ describe('TriagerReplayRoute', () => {
         },
       }).pipe(delay(61_000)),
     });
-    const { route, response } = setup('judge', {
+    const getAgent = jest.fn(async (id: string) =>
+      id === 'platform.nightshift.detection-triager'
+        ? { readonly: true }
+        : { readonly: false, configuration: { instructions: 'edited' } }
+    );
+    const { route, response, ensure } = setup('judge', {
       agents: {
-        getRegistry: async () => ({
-          has: async () => true,
-          get: async () => ({ configuration: {} }),
-        }),
+        getRegistry: async () => ({ get: getAgent }),
       },
       execution: { executeAgent },
     } as unknown as AgentBuilderPluginStart);
+    ensure.mockRejectedValueOnce(new Error('interactive profile unavailable'));
 
     jest.useFakeTimers();
     try {
@@ -164,6 +168,7 @@ describe('TriagerReplayRoute', () => {
     expect(executeAgent).toHaveBeenCalledWith(
       expect.objectContaining({
         params: expect.objectContaining({
+          agentId: 'platform.nightshift.detection-triager',
           nextInput: expect.objectContaining({
             attachments: [
               expect.objectContaining({
@@ -185,6 +190,8 @@ describe('TriagerReplayRoute', () => {
         }),
       })
     );
+    expect(getAgent.mock.calls).toEqual([['platform.nightshift.detection-triager']]);
+    expect(ensure).toHaveBeenCalledWith(SPACE);
     expect(response.ok).toHaveBeenCalledWith({
       body: expect.objectContaining({
         calls: 1,
@@ -222,6 +229,24 @@ describe('TriagerReplayRoute', () => {
             },
           }),
         ],
+      }),
+    });
+  });
+
+  it('uses the template when no read-only replay agent can be resolved', async () => {
+    const executeAgent = jest.fn();
+    const { route, response } = setup('judge', {
+      agents: { getRegistry: async () => ({ get: async () => ({ readonly: false }) }) },
+      execution: { executeAgent },
+    } as unknown as AgentBuilderPluginStart);
+
+    await route.handle();
+
+    expect(executeAgent).not.toHaveBeenCalled();
+    expect(response.ok).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        calls: 0,
+        results: [expect.objectContaining({ reason: 'agent_error' })],
       }),
     });
   });

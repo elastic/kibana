@@ -52,7 +52,7 @@ import { DETECTION_ENGINE_WORKLOAD_TYPE } from '../lib/service_account/workload'
 
 function createContainer({ withAgentBuilder = true }: { withAgentBuilder?: boolean } = {}) {
   const agentBuilderSetup = {
-    agents: { registerType: jest.fn() },
+    agents: { register: jest.fn(), registerType: jest.fn() },
     attachments: { registerType: jest.fn() },
     tools: { register: jest.fn() },
   };
