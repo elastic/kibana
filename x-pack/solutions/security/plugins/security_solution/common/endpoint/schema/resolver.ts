@@ -13,8 +13,11 @@ const BODY_AGENT_ID_MAX_LENGTH = 256;
 const FIELD_OR_ID_MAX_LENGTH = 1024;
 /** 1000-char cluster alias + ':' + 256-char pattern (Session View / K8s Security). */
 const INDEX_PATTERN_MAX_LENGTH = 1257;
-/** JSON+base64url of {timestamp,eventID}; CJK eventID at 1024 is ~4154 encoded. */
-const AFTER_EVENT_CURSOR_MAX_LENGTH = 8192;
+/**
+ * JSON+base64url of {timestamp,eventID}. Control chars JSON-escape to \uXXXX, so a
+ * 1024-char U+0001 id encodes to ~8246; 16384 leaves headroom under the helper ceiling.
+ */
+const AFTER_EVENT_CURSOR_MAX_LENGTH = 16384;
 const ENTITY_TYPE_MAX_LENGTH = 128;
 const DOCUMENT_ID_MAX_LENGTH = 512;
 const FILTER_WARN_MAX_LENGTH = 32768;

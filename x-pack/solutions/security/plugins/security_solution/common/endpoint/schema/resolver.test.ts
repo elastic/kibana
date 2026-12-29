@@ -148,20 +148,20 @@ describe('validateEvents', () => {
   });
 
   describe('maxLength bounds', () => {
-    it('accepts afterEvent at 8192 characters', () => {
+    it('accepts afterEvent at 16384 characters', () => {
       expect(() =>
         validateEvents.query.validate({
           ...validQuery,
-          afterEvent: charsOfLength(8192),
+          afterEvent: charsOfLength(16384),
         })
       ).not.toThrow();
     });
 
-    it('rejects afterEvent longer than 8192 characters', () => {
+    it('rejects afterEvent longer than 16384 characters', () => {
       expect(() =>
         validateEvents.query.validate({
           ...validQuery,
-          afterEvent: charsOfLength(8193),
+          afterEvent: charsOfLength(16385),
         })
       ).toThrow();
     });
@@ -172,7 +172,22 @@ describe('validateEvents', () => {
         eventID: '\u4e00'.repeat(1024),
       });
       expect(afterEvent.length).toBeGreaterThan(2048);
-      expect(afterEvent.length).toBeLessThanOrEqual(8192);
+      expect(afterEvent.length).toBeLessThanOrEqual(16384);
+      expect(() =>
+        validateEvents.query.validate({
+          ...validQuery,
+          afterEvent,
+        })
+      ).not.toThrow();
+    });
+
+    it('accepts a cursor encoded from a 1024-character JSON-escaped eventID', () => {
+      const afterEvent = encodeResolverCursor({
+        timestamp: 1700000000000,
+        eventID: '\u0001'.repeat(1024),
+      });
+      expect(afterEvent.length).toBeGreaterThan(8192);
+      expect(afterEvent.length).toBeLessThanOrEqual(16384);
       expect(() =>
         validateEvents.query.validate({
           ...validQuery,

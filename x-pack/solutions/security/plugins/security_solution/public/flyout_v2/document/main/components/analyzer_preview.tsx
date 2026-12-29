@@ -82,7 +82,10 @@ export const AnalyzerPreview = memo(
             ? ruleParameters.index
             : [ruleParameters.index]
           : [];
-      return ruleIndices.length > 0 ? ruleIndices : ruleParametersIndices;
+      // Rule APIs accept comma-joined patterns in one entry; split so each stays under the resolver index pattern bound.
+      return (ruleIndices.length > 0 ? ruleIndices : ruleParametersIndices).flatMap((index) =>
+        index.split(',')
+      );
     }, [hit]);
     const ancestorId = useMemo(() => getFieldValue(hit, ALERT_ANCESTORS_ID) as string, [hit]);
     const documentId = shouldUseAncestor ? ancestorId : (hit.raw._id ?? ''); // use ancestor as fallback for alert preview
