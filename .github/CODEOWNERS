@@ -3383,10 +3383,8 @@ x-pack/solutions/security/plugins/security_solution/common/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/hunt @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/components/hunt.* @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/continuous_threat_hunt @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/hunt_coordinator_result_attachment_schema.ts @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/significant_security_event_schema.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/sse_view/is_executable_hunt_query.* @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/step_types/package_report.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/agent_builder/attachment_types/significant_security_event @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/hooks/hunt @elastic/security-investigations

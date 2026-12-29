@@ -14,7 +14,7 @@ import {
   parseSignificantSecurityEventData,
   toSseViewModel,
 } from '../../../../../public/agent_builder/attachment_types/significant_security_event/view_model';
-import type { PackageReportBehavior } from '../../../../../common/step_types/package_report';
+import type { PackageReportBehavior } from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import { createHuntCoordinatorResultAttachmentType } from '../../../../agent_builder/attachments/hunt_coordinator_result';
 import { createSignificantSecurityEventAttachmentType } from '../../../../agent_builder/attachments/significant_security_event';
 import { formatToText } from '../../../../agent_builder/attachments/test_utils';
