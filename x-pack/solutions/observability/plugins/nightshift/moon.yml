@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/charts-plugin'
   - '@kbn/charts-theme'
   - '@kbn/code-editor'
+  - '@kbn/content-list'
   - '@kbn/core'
   - '@kbn/core-chrome-app-menu-components'
   - '@kbn/core-http-browser'
