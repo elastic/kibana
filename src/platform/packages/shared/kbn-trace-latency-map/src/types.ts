@@ -24,8 +24,8 @@ export interface TraceSource {
   /** ES|QL boolean expressions over raw fields, applied to every span. */
   filters?: string[];
   /**
-   * Whatever else the host's `runEsql` applies to every query (its own filters, variables),
-   * as an opaque key: a change loads the map again. Never read by the map.
+   * Whatever else the host's `runEsql` or `loader` applies to every query (its own filters,
+   * variables), as an opaque key: a change loads the map again. Never read by the map.
    */
   contextKey?: string;
 }
@@ -93,8 +93,8 @@ export interface LatencyMapCellsRequest {
 /**
  * Loads the map's data in place of its own ES|QL queries, for a host whose data ES|QL cannot
  * bin, such as pre-aggregated duration histograms. The same two steps: the statistics set
- * the rows, then the counts per cell. The source is what the map would query; the host
- * reads the time range from it and applies its own filters, which it names in
+ * the rows, then the counts per cell. The source is the one the host passed, unchanged; the
+ * host reads the time range from it and applies its own filters, which it names in
  * `source.contextKey` so that a change loads the map again.
  */
 export interface LatencyMapLoader {

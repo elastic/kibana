@@ -61,7 +61,11 @@ steps from its own API:
   each duration row in nanoseconds, and returns the counts of the cells that have spans. The first
   row also takes anything faster than its start, the last anything slower.
 - What the host reads beyond the time range (its own filters, its environment) goes into
-  `source.contextKey`: the map loads again when the source changes, and caches by it.
+  `source.contextKey`: the map loads again when the source changes, and caches by it. The cache is
+  shared by all host-loaded maps, so the key must also name the data set the loader reads.
+- `unit` only changes the labels of a host-loaded map, and `mapFilters` and `selectionCondition`
+  are not accepted: the loader is given the source as passed. A host that switches `unit`, or
+  filters the data, puts it in `contextKey`.
 - `timeResolutionMs` is how finely the data tells time apart. Columns are a whole number of it
   wide, so a map of per-minute metrics never has a column of half a minute.
 - Nothing is sampled, and there are no duration groups (`onFocusOperation`). Selections, the errors

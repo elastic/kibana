@@ -1600,15 +1600,10 @@ describe('LatencyMap', () => {
     it('hands the loader the host source, with no ES|QL clauses folded in', async () => {
       const loader = createLoader();
       const hostSource = { ...source, contextKey: 'production' };
-      renderHostLoaded(loader, {
-        unit: 'traces',
-        selectionCondition: 'service.name == "cart"',
-        mapFilters: ['transaction.type == "request"'],
-        source: hostSource,
-      });
+      renderHostLoaded(loader, { unit: 'traces', source: hostSource });
       await waitForChart();
-      // `getMapSource` appends the root-span clause, the selection, and the map filters.
-      // The host reads the time range and `contextKey`, so those clauses must not ride along.
+      // `getMapSource` appends the root-span clause for traces. The host reads the time range
+      // and `contextKey`, so that clause must not ride along.
       expect(loader.loadStats.mock.calls[0][0]).toEqual(hostSource);
       expect(loader.loadCells.mock.calls[0][0]).toEqual(hostSource);
     });
