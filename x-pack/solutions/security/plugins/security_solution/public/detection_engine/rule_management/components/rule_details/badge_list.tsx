@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import styled from 'styled-components';
+import styled from '@emotion/styled';
 import { EuiFlexGroup, EuiFlexItem, EuiBadge } from '@elastic/eui';
 
 const StyledEuiBadge = styled(EuiBadge)`
