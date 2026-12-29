@@ -65,18 +65,21 @@ The connector \`id\` is what you put in the \`connector-id\` field of a workflow
         : Object.entries(connectorTypes);
 
       const stepTypesByActionType: Record<string, string[]> = {};
+      let totalAvailable = totalConnectors;
 
       let connectors = entries.flatMap(([type, typeInfo]) => {
-        // Returned only when asked for by type, like deprecated steps in get_step_definitions.
-        if (!actionTypeId && !stepType && isLegacyConnectorType(type)) {
-          return [];
-        }
-
         const baseStepType = type.replace(/^\./, '');
         const stepTypesForType =
           typeInfo.subActions?.length > 0
             ? typeInfo.subActions.map((sa) => `${baseStepType}.${sa.name}`)
             : [baseStepType];
+
+        // Returned only when asked for by type, like deprecated steps in get_step_definitions.
+        const isRequested = actionTypeId || (stepType && stepTypesForType.includes(stepType));
+        if (!isRequested && isLegacyConnectorType(type)) {
+          totalAvailable -= typeInfo.instances?.length ?? 0;
+          return [];
+        }
 
         stepTypesByActionType[type] = stepTypesForType;
 
@@ -109,7 +112,7 @@ The connector \`id\` is what you put in the \`connector-id\` field of a workflow
             type: 'other' as const,
             data: {
               count: connectors.length,
-              totalAvailable: totalConnectors,
+              totalAvailable,
               stepTypesByActionType,
               connectors,
             },

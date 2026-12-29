@@ -68,7 +68,7 @@ describe('registerGetConnectorsTool', () => {
     const result = await invokeHandler(registeredTool, {}, context);
     const data = result.results[0].data as any;
     expect(data.count).toBe(2);
-    expect(data.totalAvailable).toBe(4);
+    expect(data.totalAvailable).toBe(2);
     expect(data.connectors).toHaveLength(2);
     expect(data.stepTypesByActionType).toEqual({
       '.jira': ['jira'],
@@ -93,6 +93,7 @@ describe('registerGetConnectorsTool', () => {
         data.stepTypesByActionType[c.actionTypeId]?.includes('slack')
       )
     ).toBe(true);
+    expect(data.totalAvailable).toBe(4);
   });
 
   it('filters by sub-action stepType', async () => {
@@ -105,6 +106,8 @@ describe('registerGetConnectorsTool', () => {
     expect(data.count).toBe(1);
     expect(data.connectors[0].actionTypeId).toBe('.inference');
     expect(data.stepTypesByActionType['.inference']).toContain('inference.completion');
+    expect(data.stepTypesByActionType).not.toHaveProperty('.slack');
+    expect(data.totalAvailable).toBe(2);
   });
 
   it('returns stepTypes with sub-actions for V2 connectors', async () => {
