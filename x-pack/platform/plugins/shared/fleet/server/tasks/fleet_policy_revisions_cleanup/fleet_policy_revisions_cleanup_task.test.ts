@@ -11,8 +11,6 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 
-import { appContextService } from '../../services';
-
 import {
   FleetPolicyRevisionsCleanupTask,
   TYPE,
@@ -28,8 +26,6 @@ jest.mock('./sweep_orphaned_fleet_policies');
 const mockedSweepOrphanedFleetPolicies = sweepOrphanedFleetPolicies as jest.MockedFunction<
   typeof sweepOrphanedFleetPolicies
 >;
-
-const mockAppContextService = appContextService as jest.Mocked<typeof appContextService>;
 
 const expectedDeleteByQueryConfig = {
   conflicts: 'proceed',
