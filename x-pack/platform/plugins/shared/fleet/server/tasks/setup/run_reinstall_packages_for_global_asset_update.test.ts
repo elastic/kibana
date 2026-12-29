@@ -12,20 +12,35 @@ import { MAX_TIME_COMPLETE_INSTALL } from '../../../common/constants';
 import { ConcurrentInstallOperationError } from '../../errors';
 import { createAppContextStartContractMock } from '../../mocks';
 import { appContextService } from '../../services';
-import { getInstallations, reinstallPackageForInstallation } from '../../services/epm/packages';
+import {
+  getInstallationObject,
+  getInstallations,
+  reinstallPackageForInstallation,
+} from '../../services/epm/packages';
 import type { Installation } from '../../types';
 
 import { runReinstallPackagesForGlobalAssetUpdate } from './run_reinstall_packages_for_global_asset_update';
 
 jest.mock('../../services/epm/packages', () => ({
+  getInstallationObject: jest.fn(),
   getInstallations: jest.fn(),
   isInstallationInProgress: jest.requireActual('../../services/epm/packages')
     .isInstallationInProgress,
   reinstallPackageForInstallation: jest.fn(),
 }));
 
+const mockedGetInstallationObject = jest.mocked(getInstallationObject);
 const mockedGetInstallations = jest.mocked(getInstallations);
 const mockedReinstallPackageForInstallation = jest.mocked(reinstallPackageForInstallation);
+
+const concurrentInstallMessage =
+  'Concurrent installation or upgrade of endpoint-1.0.0 detected, aborting.';
+const concurrentInstallResult = {
+  error: new ConcurrentInstallOperationError(concurrentInstallMessage),
+  installType: 'reinstall',
+  installSource: 'registry',
+  pkgName: 'endpoint',
+} as const;
 
 const createInstallationSO = (
   name: string,
@@ -112,28 +127,79 @@ describe('runReinstallPackagesForGlobalAssetUpdate', () => {
     );
   });
 
-  it('skips a concurrent install returned by the installer after the task read its package list', async () => {
+  it('retries using the fresh saved object when only package metadata changed', async () => {
     const logger = loggingSystemMock.createLogger();
-    const message = 'Concurrent installation or upgrade of endpoint-1.0.0 detected, aborting.';
+    const installation = createInstallationSO('endpoint', 'installed', new Date().toISOString());
+    const updatedInstallation = {
+      ...installation,
+      version: 'updated-so-version',
+      attributes: { ...installation.attributes, keep_policies_up_to_date: true },
+    };
     mockedGetInstallations.mockResolvedValue({
-      saved_objects: [createInstallationSO('endpoint', 'installed', new Date().toISOString())],
-    } as never);
-    mockedReinstallPackageForInstallation.mockResolvedValueOnce({
-      error: new ConcurrentInstallOperationError(message),
-      installType: 'reinstall',
-      installSource: 'registry',
-      pkgName: 'endpoint',
+      saved_objects: [{ ...installation, score: 1 }],
+      total: 1,
+      per_page: 1,
+      page: 1,
     });
+    mockedGetInstallationObject.mockResolvedValue(updatedInstallation);
+    mockedReinstallPackageForInstallation.mockResolvedValueOnce(concurrentInstallResult);
 
     await runReinstallPackagesForGlobalAssetUpdate({
       signal: new AbortController().signal,
       logger,
     });
 
-    expect(logger.debug).toHaveBeenCalledWith(`Skipping reinstallation of endpoint: ${message}`);
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(mockedGetInstallationObject).toHaveBeenCalledWith(
+      expect.objectContaining({ pkgName: 'endpoint' })
+    );
+    expect(mockedReinstallPackageForInstallation).toHaveBeenCalledTimes(2);
+    expect(mockedReinstallPackageForInstallation).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        installation: updatedInstallation.attributes,
+        expectedInstallationVersion: updatedInstallation.version,
+      })
+    );
     expect(logger.info).toHaveBeenCalledWith(
-      'Completed package reinstallation after global asset update: 0 succeeded, 0 failed'
+      'Completed package reinstallation after global asset update: 1 succeeded, 0 failed'
     );
   });
+
+  it.each(['installing', 'installed'] as const)(
+    'skips an installation that changed to %s after the task read its package list',
+    async (status) => {
+      const logger = loggingSystemMock.createLogger();
+      const now = Date.now();
+      const installation = createInstallationSO(
+        'endpoint',
+        'installed',
+        new Date(now - 60_000).toISOString()
+      );
+      mockedGetInstallations.mockResolvedValue({
+        saved_objects: [{ ...installation, score: 1 }],
+        total: 1,
+        per_page: 1,
+        page: 1,
+      });
+      mockedGetInstallationObject.mockResolvedValue({
+        ...createInstallationSO('endpoint', status, new Date(now).toISOString()),
+        version: 'updated-so-version',
+      });
+      mockedReinstallPackageForInstallation.mockResolvedValueOnce(concurrentInstallResult);
+
+      await runReinstallPackagesForGlobalAssetUpdate({
+        signal: new AbortController().signal,
+        logger,
+      });
+
+      expect(mockedReinstallPackageForInstallation).toHaveBeenCalledTimes(1);
+      expect(logger.debug).toHaveBeenCalledWith(
+        `Skipping reinstallation of endpoint: ${concurrentInstallMessage}`
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(
+        'Completed package reinstallation after global asset update: 0 succeeded, 0 failed'
+      );
+    }
+  );
 });

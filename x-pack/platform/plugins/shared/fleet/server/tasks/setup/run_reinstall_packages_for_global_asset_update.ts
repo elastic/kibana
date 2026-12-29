@@ -6,13 +6,16 @@
  */
 
 import apm from 'elastic-apm-node';
+import type { SavedObject } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import pMap from 'p-map';
 
 import { appContextService } from '../../services';
 import { MAX_CONCURRENT_EPM_PACKAGES_INSTALLATIONS } from '../../constants';
 import { ConcurrentInstallOperationError } from '../../errors';
+import type { Installation } from '../../types';
 import {
+  getInstallationObject,
   getInstallations,
   isInstallationInProgress,
   reinstallPackageForInstallation,
@@ -79,38 +82,61 @@ export async function runReinstallPackagesForGlobalAssetUpdate({
 
   await pMap(
     installations,
-    async ({ attributes: installation, version }) => {
-      if (signal.aborted) {
-        return;
-      }
+    async (initialInstallation) => {
+      const { name, install_started_at: installStartedAt } = initialInstallation.attributes;
+      let currentInstallation: SavedObject<Installation> = initialInstallation;
 
       try {
-        if (version === undefined) {
-          throw new Error(
-            `Installation saved object for ${installation.name} is missing its version`
-          );
+        for (let attempt = 0; !signal.aborted; attempt++) {
+          const { attributes: installation, version } = currentInstallation;
+          if (version === undefined) {
+            throw new Error(`Installation saved object for ${name} is missing its version`);
+          }
+
+          const { error } = await reinstallPackageForInstallation({
+            soClient,
+            esClient,
+            installation,
+            expectedInstallationVersion: version,
+          });
+          if (!error) {
+            successCount++;
+            logger.debug(`Successfully reinstalled package ${name}`);
+            return;
+          }
+          if (!(error instanceof ConcurrentInstallOperationError)) {
+            throw error;
+          }
+          if (signal.aborted) {
+            return;
+          }
+
+          const latestInstallation = await getInstallationObject({
+            savedObjectsClient: soClient,
+            pkgName: name,
+            failOnUnexpectedError: true,
+          });
+          if (
+            !latestInstallation ||
+            latestInstallation.attributes.install_started_at !== installStartedAt ||
+            isInstallationInProgress(latestInstallation)
+          ) {
+            logger.debug(`Skipping reinstallation of ${name}: ${error.message}`);
+            return;
+          }
+
+          // Metadata updates can change the saved-object version without starting an installation.
+          if (attempt > 0 || latestInstallation.version === version) {
+            throw error;
+          }
+          currentInstallation = latestInstallation;
         }
-        const result = await reinstallPackageForInstallation({
-          soClient,
-          esClient,
-          installation,
-          expectedInstallationVersion: version,
-        });
-        if (result.error) {
-          throw result.error;
-        }
-        successCount++;
-        logger.debug(`Successfully reinstalled package ${installation.name}`);
       } catch (err) {
-        if (err instanceof ConcurrentInstallOperationError) {
-          logger.debug(`Skipping reinstallation of ${installation.name}: ${err.message}`);
-          return;
-        }
         errorCount++;
         const message = err instanceof Error ? err.message : String(err);
         apm.captureError(err instanceof Error ? err : message);
         logger.error(
-          `Package needs to be manually reinstalled ${installation.name} after installing Fleet global assets: ${message}`
+          `Package needs to be manually reinstalled ${name} after installing Fleet global assets: ${message}`
         );
       }
     },
