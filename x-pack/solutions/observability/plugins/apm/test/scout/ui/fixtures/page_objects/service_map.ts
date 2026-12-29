@@ -33,6 +33,8 @@ export class ServiceMapPage {
   public serviceMapDependencyDetailsButton: Locator;
   public requestFlyout: Locator;
   public requestFlyoutTitle: Locator;
+  public serviceGroupEdgeFlyout: Locator;
+  public serviceGroupEdgeFlyoutTitle: Locator;
   public serviceMapOptionsPanel: Locator;
   public serviceMapHideControlsButton: Locator;
   public serviceMapShowControlsButton: Locator;
@@ -89,6 +91,8 @@ export class ServiceMapPage {
     );
     this.requestFlyout = page.testSubj.locator('requestFlyout');
     this.requestFlyoutTitle = page.testSubj.locator('requestFlyoutHeader');
+    this.serviceGroupEdgeFlyout = page.testSubj.locator('serviceGroupEdgeFlyout');
+    this.serviceGroupEdgeFlyoutTitle = page.testSubj.locator('serviceGroupEdgeFlyoutHeader');
     this.serviceMapOptionsPanel = page.testSubj.locator('serviceMapOptionsPanel');
     this.serviceMapHideControlsButton = page.testSubj.locator('serviceMapHideControlsButton');
     this.serviceMapShowControlsButton = page.testSubj.locator('serviceMapShowControlsButton');
@@ -139,7 +143,8 @@ export class ServiceMapPage {
       params.set('kuery', options.kuery);
     }
     await this.page.goto(
-      `${this.kbnUrl.app('apm', { space: options?.space })}/service-map?${params.toString()}`
+      `${this.kbnUrl.app('apm', { space: options?.space })}/service-map?${params.toString()}`,
+      { timeout: EXTENDED_TIMEOUT }
     );
     return await waitForApmAppMenuReady(this.page);
   }
@@ -332,6 +337,72 @@ export class ServiceMapPage {
     await this.settleServiceMapLayout();
     await this.clickEdge(edgeId);
     await this.requestFlyout.waitFor({ state: 'visible', timeout: EXTENDED_TIMEOUT });
+  }
+
+  /**
+   * Opens the flyout of one edge that touches a closed service group, and returns that group's name.
+   */
+  async openClosedGroupEdgeFlyout(): Promise<string> {
+    await this.page.testSubj
+      .locator('serviceMapLoadingSpinner')
+      .waitFor({ state: 'hidden', timeout: EXTENDED_TIMEOUT });
+    await this.settleServiceMapLayout();
+    await this.page.waitForFunction(
+      () => document.querySelector('[data-test-subj^="serviceMapNode-serviceGroup-"]') !== null,
+      undefined,
+      { timeout: EXTENDED_TIMEOUT }
+    );
+    const groups = this.serviceMapGraph.locator('[data-test-subj^="serviceMapNode-serviceGroup-"]');
+
+    for (const group of await groups.all()) {
+      const groupId = (await group.getAttribute('data-test-subj'))?.slice(
+        'serviceMapNode-serviceGroup-'.length
+      );
+      const ariaLabel =
+        (await group.getByTestId('serviceMapNodeServiceGroupShape').getAttribute('aria-label')) ??
+        '';
+      // "Service group: shop, 16 services. 20 tpm. Latency 30 ms"
+      const groupLabel = ariaLabel.slice('Service group: '.length).split(',')[0];
+      if (!groupId || !ariaLabel.startsWith('Service group: ') || !groupLabel) {
+        continue;
+      }
+
+      const edges = this.serviceMapGraph.locator(
+        `[data-test-subj^="serviceMapEdge-${groupId}~"], [data-test-subj$="~${groupId}"]`
+      );
+      for (const edge of await edges.all()) {
+        const edgeSubj = (await edge.getAttribute('data-test-subj')) ?? '';
+        if (edgeSubj.includes('~>')) {
+          continue;
+        }
+        // Force the click: a bezier's box center is often off the stroke, as in `clickEdge`.
+        const edgeId = edgeSubj.slice('serviceMapEdge-'.length);
+        const hitTarget = this.serviceMapGraph.getByTestId(
+          `serviceMapEdgeInteraction-${edgeId}-hit`
+        );
+        try {
+          await hitTarget.click({ force: true, timeout: 3000 });
+          await this.serviceGroupEdgeFlyout.waitFor({ state: 'visible', timeout: 3000 });
+          return groupLabel;
+        } catch {
+          await this.page.keyboard.press('Escape');
+        }
+      }
+    }
+    throw new Error('No closed service group edge opened the group flyout');
+  }
+
+  /** Clicks the first connection row of the open group flyout and waits for the pair flyout. */
+  async openGroupEdgeConnection(): Promise<string> {
+    for (const connection of await this.serviceGroupEdgeFlyout
+      .getByTestId('serviceGroupEdgeConnection')
+      .all()) {
+      const name = ((await connection.textContent()) ?? '').trim();
+      await connection.click();
+      await this.requestFlyout.waitFor({ state: 'visible', timeout: EXTENDED_TIMEOUT });
+      return name;
+    }
+    throw new Error('The group flyout has no connection row');
   }
 
   getNodeById(nodeId: string) {
