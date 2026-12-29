@@ -247,6 +247,55 @@ apiTest.describe(
     );
 
     apiTest(
+      'writes every counted pending evaluation and the pending → active transition for a stable key',
+      async ({ apiServices }) => {
+        const host = 'host-dedup-pending';
+
+        await apiServices.alertingV2.sourceIndex.indexDocs({
+          index: SOURCE_INDEX,
+          docs: [{ '@timestamp': new Date().toISOString(), 'host.name': host, severity: 'high' }],
+        });
+
+        const rule = await apiServices.alertingV2.rules.create(
+          buildCreateRuleData({
+            metadata: { name: 'executor-dedup-pending-count' },
+            schedule: { every: SCHEDULE_INTERVAL, lookback: LOOKBACK_WINDOW },
+            state_transition: { pending: { count: 2 }, recovering: { count: 0 } },
+            query: {
+              base: `FROM ${SOURCE_INDEX} | WHERE host.name == "${host}" | STATS count = COUNT(*) BY host.name | EVAL ${DEDUPLICATION_ID} = host.name`,
+            },
+          })
+        );
+
+        // The same unchanged document breaches on every run. The lifecycle
+        // counts two pending evaluations before activating, and each of those
+        // evaluations plus the activation itself must be persisted even though
+        // the `_deduplication_id` value never changes: the id is scoped to the
+        // episode's status and status_count. Once active, re-matches collapse.
+        await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, {
+          status: 'breached',
+          episodeStatus: 'active',
+        });
+        await apiServices.alertingV2.ruleRunner.waitForExecutions({ ruleId: rule.id, runs: 2 });
+
+        const breachEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+          status: 'breached',
+        });
+        const lifecycle = breachEvents
+          .map((event) => [event.alert?.status, event.alert?.status_count] as const)
+          .sort(([, a = 0], [, b = 0]) => a - b);
+        expect(lifecycle).toStrictEqual([
+          ['active', undefined],
+          ['pending', 1],
+          ['pending', 2],
+        ]);
+
+        const episodeIds = new Set(breachEvents.map((event) => event.alert?.id));
+        expect(episodeIds.size).toBe(1);
+      }
+    );
+
+    apiTest(
       'writes one event per MV_EXPAND row of a single source document and none again on re-match',
       async ({ apiServices }) => {
         const host = 'host-dedup-mv-expand';

@@ -10,6 +10,7 @@ import { stableStringify } from '@kbn/std';
 
 import type { AlertEventSeverity, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { alertEventSeverity } from '@kbn/alerting-v2-schemas';
+import type { LatestAlertEventState } from '../director/queries';
 import type { AlertEventDocument, AlertEventType } from '../../resources/datastreams/alert_events';
 import { alertEventType, buildRuleEventDocument } from '../../resources/datastreams/alert_events';
 import type { ActiveAlertGroupHash } from './queries';
@@ -113,27 +114,54 @@ function sha256(value: string) {
  * aggregating query. Rows without the column keep an Elasticsearch-generated
  * id and are written on every run, as before.
  *
- * For `alert` rules the value is scoped to the episode the director assigns
- * (see {@link buildRuleEventId}), so a stable value such as a bare group key
- * suppresses re-matches only while that episode is open; once the group
- * recovers, the next breach opens a new episode and is written again.
+ * For `alert` rules the value is scoped to the episode and lifecycle phase
+ * the director assigns (see {@link buildRuleEventId}), so a stable value such
+ * as a bare group key suppresses re-matches only while the episode holds one
+ * status; a breach that moves the episode (`pending` → `active`, a re-breach
+ * after recovery) is always written.
  */
 export const DEDUPLICATION_ID_COLUMN = '_deduplication_id';
+
+/**
+ * Lifecycle scope of an `alert` rule event, as the director assigned it:
+ * the episode and the phase of that episode the event belongs to.
+ *
+ * `phaseStartedAt` is the director's `last_episode_phase_started_at` for the
+ * group, i.e. the entry timestamp of the latest counted (`pending` /
+ * `recovering`) phase. It is what tells two `active` phases of one episode
+ * apart: a re-breach after a `recovering` phase carries the entry time of
+ * that phase, so it gets a new id instead of colliding with the first
+ * activation.
+ */
+export interface RuleEventLifecycleScope {
+  episodeId: string;
+  status: string;
+  statusCount?: number;
+  phaseStartedAt?: string | null;
+}
 
 /**
  * Deterministic `.rule-events` `_id` for a rule event whose row carries a
  * {@link DEDUPLICATION_ID_COLUMN} value.
  *
  * The author's value is scoped by space and rule id so two rules that compute
- * the same value never collide, and, for `alert` rules, by the episode id the
- * director assigned so a value that is stable across a group's lifecycle (a
- * bare `host.name`, say) identifies "this breach of this episode" rather than
- * "this group, forever": a re-match while the episode is open is dropped, a
- * breach after the group recovered opens a new episode and gets a new id.
+ * the same value never collide. For `alert` rules it is also scoped by the
+ * episode and its lifecycle phase (see {@link RuleEventLifecycleScope}), so a
+ * value that is stable across a group's lifecycle (a bare `host.name`, say)
+ * identifies "this breach of this phase of this episode" rather than "this
+ * group, forever":
+ *
+ * - a re-match while the episode holds one status is dropped;
+ * - a breach that changes the status (`pending` → `active`, `recovering` →
+ *   `active`) gets a new id and is written, so the transition is never lost;
+ * - every evaluation of a counted `pending` phase gets its own id, because
+ *   `status_count` is part of the scope and the lifecycle asks to count them;
+ * - a breach after the group recovered opens a new episode and is written.
+ *
  * `signal` rules have no episodes and scope by space and rule only. Two runs
- * whose rows carry the same value within the same scope therefore produce the
- * same `_id`; `FilterDuplicateEventsStep` drops the second before the write,
- * and anything that slips past collides on the bulk `create` in
+ * whose rows carry the same value within the same scope produce the same
+ * `_id`; `FilterDuplicateEventsStep` drops the second before the write, and
+ * anything that slips past collides on the bulk `create` in
  * `StoreAlertEventsStep`.
  *
  * Pure; never throws. Callers decide *whether* an event qualifies via
@@ -142,19 +170,22 @@ export const DEDUPLICATION_ID_COLUMN = '_deduplication_id';
 export function buildRuleEventId({
   spaceId,
   ruleId,
-  episodeId,
+  lifecycle,
   deduplicationId,
 }: {
   spaceId: string;
   ruleId: string;
-  episodeId?: string;
+  lifecycle?: RuleEventLifecycleScope;
   deduplicationId: string;
 }): string {
-  return sha256(
-    episodeId === undefined
-      ? `${spaceId}|${ruleId}|${deduplicationId}`
-      : `${spaceId}|${ruleId}|${episodeId}|${deduplicationId}`
-  );
+  const scope =
+    lifecycle === undefined
+      ? ''
+      : `${lifecycle.episodeId}|${lifecycle.status}|${lifecycle.statusCount ?? ''}|${
+          lifecycle.phaseStartedAt ?? ''
+        }|`;
+
+  return sha256(`${spaceId}|${ruleId}|${scope}${deduplicationId}`);
 }
 
 /**
@@ -174,25 +205,36 @@ export function buildRuleEventId({
  * Used at both deduplication points: `FilterDuplicateEventsStep` resolves ids
  * to pre-check `.rule-events`, and `StoreAlertEventsStep` passes it as
  * `getDocumentId` for the bulk `create`. Both run after the director, so an
- * `alert` event already carries the episode id (`alert.id`) that scopes the
- * identity; computing from the event's own fields (rather than a side map)
- * is what keeps the two in agreement.
+ * `alert` event already carries the episode id and status that scope the
+ * identity; `previousState` is the director's prior state for the event's
+ * group (`state.previousAlertStateByGroupHash`), which supplies the entry
+ * time of the current counted phase. Computing from the event and the same
+ * threaded state in both steps is what keeps the two in agreement.
  *
  * Pure; never throws. Returning `undefined` is not an error path — it is the
  * normal outcome for every event whose row did not opt in.
  */
-export function resolveRuleEventId(event: AlertEventDocument): string | undefined {
+export function resolveRuleEventId(
+  event: AlertEventDocument,
+  previousState?: Pick<LatestAlertEventState, 'last_episode_phase_started_at'>
+): string | undefined {
   const ruleId = event.rule?.id;
   const deduplicationId = serializeDeduplicationId(event.data?.[DEDUPLICATION_ID_COLUMN]);
 
-  return event.status === 'breached' && ruleId != null && deduplicationId !== undefined
-    ? buildRuleEventId({
-        spaceId: event.space_id,
-        ruleId,
-        episodeId: event.alert?.id,
-        deduplicationId,
-      })
+  if (event.status !== 'breached' || ruleId == null || deduplicationId === undefined) {
+    return undefined;
+  }
+
+  const lifecycle: RuleEventLifecycleScope | undefined = event.alert
+    ? {
+        episodeId: event.alert.id,
+        status: event.alert.status,
+        statusCount: event.alert.status_count,
+        phaseStartedAt: previousState?.last_episode_phase_started_at,
+      }
     : undefined;
+
+  return buildRuleEventId({ spaceId: event.space_id, ruleId, lifecycle, deduplicationId });
 }
 
 /** The author's deduplication value as a stable string, or `undefined` when it is absent or empty. */

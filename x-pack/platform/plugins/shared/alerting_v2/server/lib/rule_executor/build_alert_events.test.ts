@@ -1002,7 +1002,7 @@ describe('resolveRuleEventId', () => {
     );
   });
 
-  it('scopes the id to the episode once the director has assigned one', () => {
+  it('scopes the id to the episode and its lifecycle phase once the director has assigned them', () => {
     const withEpisode = createAlertEvent({
       space_id: 'default',
       rule: { id: 'rule-1', version: 1 },
@@ -1011,34 +1011,69 @@ describe('resolveRuleEventId', () => {
       data: row,
       alert: { id: 'episode-1', status: 'active' },
     });
+    const previousState = { last_episode_phase_started_at: '2025-01-01T00:00:00.000Z' };
 
-    expect(resolveRuleEventId(withEpisode)).toBe(
+    expect(resolveRuleEventId(withEpisode, previousState)).toBe(
       buildRuleEventId({
         spaceId: 'default',
         ruleId: 'rule-1',
-        episodeId: 'episode-1',
+        lifecycle: {
+          episodeId: 'episode-1',
+          status: 'active',
+          phaseStartedAt: '2025-01-01T00:00:00.000Z',
+        },
         deduplicationId: 'doc-1',
       })
     );
-    expect(resolveRuleEventId(withEpisode)).not.toBe(
+    expect(resolveRuleEventId(withEpisode, previousState)).not.toBe(
       buildRuleEventId({ spaceId: 'default', ruleId: 'rule-1', deduplicationId: 'doc-1' })
     );
   });
 
-  it('gives the same stable value a new id in a new episode and the same id within one', () => {
-    const inEpisode = (id: string) =>
-      createAlertEvent({
-        status: 'breached',
-        type: 'alert',
-        data: row,
-        alert: { id, status: 'active' },
-      });
+  const inEpisode = (alert: { id: string; status: 'pending' | 'active'; status_count?: number }) =>
+    createAlertEvent({ status: 'breached', type: 'alert', data: row, alert });
 
-    expect(resolveRuleEventId(inEpisode('episode-1'))).toBe(
-      resolveRuleEventId(inEpisode('episode-1'))
+  it('gives a stable value the same id while the episode holds one status', () => {
+    const previousState = { last_episode_phase_started_at: null };
+    expect(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState)).toBe(
+      resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState)
     );
-    expect(resolveRuleEventId(inEpisode('episode-1'))).not.toBe(
-      resolveRuleEventId(inEpisode('episode-2'))
+  });
+
+  it('gives a stable value a new id when the episode changes status (pending → active)', () => {
+    const previousState = { last_episode_phase_started_at: null };
+    expect(
+      resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'pending' }), previousState)
+    ).not.toBe(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState));
+  });
+
+  it('gives every evaluation of a counted pending phase its own id', () => {
+    const previousState = { last_episode_phase_started_at: '2025-01-01T00:00:00.000Z' };
+    expect(
+      resolveRuleEventId(
+        inEpisode({ id: 'episode-1', status: 'pending', status_count: 1 }),
+        previousState
+      )
+    ).not.toBe(
+      resolveRuleEventId(
+        inEpisode({ id: 'episode-1', status: 'pending', status_count: 2 }),
+        previousState
+      )
+    );
+  });
+
+  it('gives a re-activation after a recovering phase a new id via the phase entry time', () => {
+    const active = inEpisode({ id: 'episode-1', status: 'active' });
+    expect(
+      resolveRuleEventId(active, { last_episode_phase_started_at: '2025-01-01T00:00:00.000Z' })
+    ).not.toBe(
+      resolveRuleEventId(active, { last_episode_phase_started_at: '2025-01-01T00:10:00.000Z' })
+    );
+  });
+
+  it('gives a stable value a new id in a new episode', () => {
+    expect(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }))).not.toBe(
+      resolveRuleEventId(inEpisode({ id: 'episode-2', status: 'active' }))
     );
   });
 

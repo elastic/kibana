@@ -16,7 +16,7 @@ import type { LoggerServiceContract } from '../../services/logger_service/logger
 import { resolveRuleEventId } from '../build_alert_events';
 import { RULE_EXECUTION_COUNTERS } from '../metrics/counters';
 import { guardedMapStep } from '../stream_utils';
-import type { PipelineStateStream, RuleExecutionStep } from '../types';
+import type { PipelineStateStream, RuleExecutionStep, RulePipelineState } from '../types';
 
 /** Upper bound on the `ids` query, matching the detection engine's pre-check. */
 const IDS_QUERY_CHUNK_SIZE = 10_000;
@@ -55,7 +55,10 @@ export class FilterDuplicateEventsStep implements RuleExecutionStep {
   public executeStream(streamState: PipelineStateStream): PipelineStateStream {
     return guardedMapStep(streamState, ['alertEventsBatch'], async (state) => {
       const logger = state.logger.withLabels({ step: this.name });
-      const candidateIds = resolveCandidateIds(state.alertEventsBatch);
+      const candidateIds = resolveCandidateIds(
+        state.alertEventsBatch,
+        state.previousAlertStateByGroupHash
+      );
 
       if (candidateIds.size === 0) {
         return { type: 'continue', state };
@@ -132,16 +135,18 @@ export class FilterDuplicateEventsStep implements RuleExecutionStep {
 /**
  * Maps each event that qualifies for deduplication to its deterministic
  * `_id`, keyed by object identity so the batch can be filtered without
- * recomputing hashes. Events `resolveRuleEventId` declines (rows without
+ * recomputing hashes. The director's prior state for the event's group feeds
+ * the lifecycle scope of the id, exactly as `StoreAlertEventsStep` does. Events `resolveRuleEventId` declines (rows without
  * `_deduplication_id`, recovered, no_data, continued-breach) are absent from
  * the map and always pass through the step untouched.
  */
 const resolveCandidateIds = (
-  events: readonly AlertEventDocument[]
+  events: readonly AlertEventDocument[],
+  previousAlertStateByGroupHash: RulePipelineState['previousAlertStateByGroupHash']
 ): ReadonlyMap<AlertEventDocument, string> =>
   new Map(
     events.flatMap((event) => {
-      const id = resolveRuleEventId(event);
+      const id = resolveRuleEventId(event, previousAlertStateByGroupHash?.get(event.group_hash));
       return id ? [[event, id] as const] : [];
     })
   );
