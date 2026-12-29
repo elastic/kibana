@@ -65,7 +65,7 @@ local profile.
 Preferred one-shot flow (starts EDOT + Scout + EIS CCM, then runs Playwright):
 
 ```bash
-# Full suite
+# Full suite (if --judge is not passed, the default judge model is used)
 node scripts/evals start --suite alerting-v2 --judge eis-google-gemini-3-1-pro
 
 # Filter by Playwright test title
@@ -99,6 +99,7 @@ node scripts/jest x-pack/platform/packages/shared/kbn-evals-suite-alerting-v2
 
 - `evals/rule_authoring/rule_authoring.spec.ts` — skill routing + rule composition
 - `evals/rule_authoring/action_policy.spec.ts` — notification / action-policy flow
+- `evals/failure_diagnosis/failure_diagnosis.spec.ts` — failed rule execution diagnosis (the Execution history "Diagnose" action)
 
 Example ground truth lives entirely under `output` (skills, tools, attachments, criteria).
 Evaluators receive that object as `expected`. Omit a field to skip the matching scorer.

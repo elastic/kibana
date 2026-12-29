@@ -14,7 +14,7 @@ const createScrollContainer = ({ scrollTop }: { scrollTop: number }) => {
 
   Object.defineProperty(container, 'scrollHeight', { value: 1000, configurable: true });
   Object.defineProperty(container, 'clientHeight', { value: 400, configurable: true });
-  container.getBoundingClientRect = () => ({ top: 0, bottom: 400 } as DOMRect);
+  container.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
 
   container.scrollTop = scrollTop;
 
@@ -24,7 +24,8 @@ const createScrollContainer = ({ scrollTop }: { scrollTop: number }) => {
 const renderScrollActions = (
   scrollContainer: HTMLDivElement,
   timelineContent: HTMLDivElement | null = null,
-  anchoredItemKey?: string
+  anchoredItemKey?: string,
+  anchoredItemGap?: number
 ) =>
   renderHook(() =>
     useConversationScrollActions({
@@ -32,6 +33,7 @@ const renderScrollActions = (
       scrollContainerHeight: 400,
       timelineContent,
       anchoredItemKey,
+      anchoredItemGap,
     })
   );
 
@@ -41,10 +43,10 @@ const withItem = (
   { top, bottom }: { top: number; bottom: number }
 ) => {
   const timelineContent = document.createElement('div');
-  timelineContent.getBoundingClientRect = () => ({ top: 0 } as DOMRect);
+  timelineContent.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
   const item = document.createElement('div');
   item.setAttribute('data-timeline-item-key', 'round-1::user_message');
-  item.getBoundingClientRect = () => ({ top, bottom } as DOMRect);
+  item.getBoundingClientRect = () => ({ top, bottom }) as DOMRect;
   timelineContent.appendChild(item);
   scrollContainer.firstElementChild!.appendChild(timelineContent);
   return timelineContent;
@@ -110,6 +112,15 @@ describe('useConversationScrollActions', () => {
     renderScrollActions(scrollContainer, content, 'round-1::user_message');
 
     expect(content.style.minHeight).toBe('500px');
+  });
+
+  it('leaves the gap above the anchored item by reserving that much less', () => {
+    const scrollContainer = atBottom();
+    const content = withAnchoredItemAt(scrollContainer, 100);
+
+    renderScrollActions(scrollContainer, content, 'round-1::user_message', 8);
+
+    expect(content.style.minHeight).toBe('492px');
   });
 
   it('reserves nothing when no item is anchored', () => {

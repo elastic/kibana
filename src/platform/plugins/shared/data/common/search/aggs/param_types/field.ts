@@ -8,7 +8,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { SavedFieldTypeInvalidForAgg } from '@kbn/kibana-utils-plugin/common';
+import { SavedFieldTypeInvalidForAgg } from '@kbn/kibana-utils-common';
 import { isNestedField, DataViewField } from '@kbn/data-views-plugin/common';
 import type { IAggConfig } from '../agg_config';
 import { BaseParamType } from './base';

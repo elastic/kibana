@@ -201,6 +201,19 @@ describe('AzureMonitor', () => {
         { params: { 'api-version': '2023-10-01', metricnames: 'Percentage CPU,Network In' } }
       );
     });
+
+    it.each([
+      '/subscriptions/',
+      '/subscriptions//providers/Microsoft.Compute/virtualMachines/vm1',
+      '/subscriptions/x',
+      '/subscriptions/x/resourceGroups/rg1',
+      '/subscriptions/x/resourceGroups/rg1/providers/Microsoft.Compute/virtualMachines/vm1/',
+    ])('rejects the malformed resource id %s', (resourceId) => {
+      expect(
+        AzureMonitor.actions.queryMetrics.input.safeParse({ resourceId, metricNames: ['cpu'] })
+          .success
+      ).toBe(false);
+    });
   });
 
   describe('runLogQuery action', () => {
@@ -520,6 +533,16 @@ describe('AzureMonitor', () => {
         { properties: { enabled: true } },
         { params: { 'api-version': '2021-08-01' } }
       );
+    });
+
+    it('refuses a rule name with characters Azure does not allow', () => {
+      const { input } = AzureMonitor.actions.setScheduledQueryRuleEnabled;
+      const parse = (ruleName: string) =>
+        input.safeParse({ resourceGroupName: 'rg1', ruleName, enabled: true }).success;
+
+      expect(parse('High CPU (prod)')).toBe(true);
+      expect(parse('cpu/high')).toBe(false);
+      expect(parse('cpu#1')).toBe(false);
     });
   });
 

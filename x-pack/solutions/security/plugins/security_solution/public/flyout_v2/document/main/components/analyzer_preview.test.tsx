@@ -12,7 +12,7 @@ import { TestProviders } from '../../../../common/mock';
 import { useAlertPrevalenceFromProcessTree } from '../hooks/use_alert_prevalence_from_process_tree';
 import { AnalyzerPreview } from './analyzer_preview';
 import { ANALYZER_PREVIEW_LOADING_TEST_ID, ANALYZER_PREVIEW_TEST_ID } from './test_ids';
-import * as mock from '../../../../flyout/document_details/right/mocks/mock_analyzer_data';
+import * as mock from '../mocks/mock_analyzer_data';
 
 jest.mock('../hooks/use_alert_prevalence_from_process_tree', () => ({
   useAlertPrevalenceFromProcessTree: jest.fn(),
@@ -35,7 +35,7 @@ const createMockHit = (
     raw: { _id: rawId },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const renderAnalyzerPreview = (
   hit: DataTableRecord,
@@ -118,6 +118,22 @@ describe('<AnalyzerPreview />', () => {
     expect(mockUseAlertPrevalenceFromProcessTree).toHaveBeenCalledWith({
       documentId: 'eventId',
       indices: ['rule-parameters-index-1', 'rule-parameters-index-2'],
+    });
+
+    await waitFor(() => {
+      expect(wrapper.getByTestId(ANALYZER_PREVIEW_TEST_ID)).toBeInTheDocument();
+    });
+  });
+
+  it('should split comma-joined rule index entries before calling the analyzer', async () => {
+    const hit = createMockHit({
+      'kibana.alert.rule.indices': ['logs-a-*,logs-b-*'],
+    });
+    const wrapper = renderAnalyzerPreview(hit);
+
+    expect(mockUseAlertPrevalenceFromProcessTree).toHaveBeenCalledWith({
+      documentId: 'eventId',
+      indices: ['logs-a-*', 'logs-b-*'],
     });
 
     await waitFor(() => {

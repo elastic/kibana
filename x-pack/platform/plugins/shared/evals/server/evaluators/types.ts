@@ -11,6 +11,7 @@ import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { Logger } from '@kbn/logging';
 import type { z } from '@kbn/zod/v4';
 import type { EvidenceRound } from './evidence/types';
+import type { AchievedTraceReadiness, TraceReadinessShortfall } from './trace_readiness';
 
 export interface TraceAccessor {
   traceId: string;
@@ -18,7 +19,15 @@ export interface TraceAccessor {
 }
 
 export interface EvaluatorContext<ReferenceData = Record<string, unknown>> {
-  trace: TraceAccessor;
+  /** Absent when the round was passed in memory rather than read from a trace. */
+  trace?: TraceAccessor;
+  /**
+   * How far the trace got before grading. `best_effort` means the wait for a complete trace ran
+   * out, so spans may still be missing. Absent for a round passed in memory.
+   */
+  traceReadiness?: AchievedTraceReadiness;
+  /** Why the wait ran out, when `traceReadiness` is `best_effort`. */
+  traceShortfall?: TraceReadinessShortfall;
   round: EvidenceRound;
   referenceData?: ReferenceData;
   inferenceClient?: BoundInferenceClient;
@@ -35,6 +44,8 @@ export interface EvaluatorResult {
     /** Overrides the evaluator's `direction` for this score alone. */
     direction?: Direction;
   }>;
+  /** Set when the evaluator does not apply to this round; the result is skipped and its scores dropped. */
+  notApplicable?: { reason: string };
 }
 
 /**
@@ -56,13 +67,19 @@ export interface RegisteredEvaluatorDefinition<ReferenceData = Record<string, un
   kind: 'llm' | 'code';
   description: string;
   direction: Direction;
+  /**
+   * What the evaluator reads from `reference_data`: ground truth, or other inputs beyond the
+   * round, such as a transcript. An evaluation whose `reference_data` doesn't match is refused
+   * before any evaluator runs.
+   */
   referenceDataSchema?: z.ZodType<ReferenceData>;
   evidenceSchema?: z.ZodType<Partial<EvidenceRound>>;
   evaluate(ctx: EvaluatorContext<ReferenceData>): Promise<EvaluatorResult>;
 }
 
-export interface EvaluatorDefinition<ReferenceData = Record<string, unknown>>
-  extends RegisteredEvaluatorDefinition<ReferenceData> {
+export interface EvaluatorDefinition<
+  ReferenceData = Record<string, unknown>,
+> extends RegisteredEvaluatorDefinition<ReferenceData> {
   origin: EvaluatorOrigin;
 }
 

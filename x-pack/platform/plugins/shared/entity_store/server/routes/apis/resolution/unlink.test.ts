@@ -59,9 +59,9 @@ describe('handleResolutionUnlink', () => {
   });
 
   it.each([
-    [new EntitiesNotFoundError(['missing'])],
-    [new MixedEntityTypesError(['user', 'host'])],
-  ])('maps %s to a 400 response', async (error) => {
+    ['EntitiesNotFoundError', new EntitiesNotFoundError(['missing'])],
+    ['MixedEntityTypesError', new MixedEntityTypesError(['user', 'host'])],
+  ])('maps %s to a 400 response', async (_name, error) => {
     mockUnlinkEntities.mockRejectedValue(error);
 
     const ctx = createMockContext({ unlinkEntities: mockUnlinkEntities });

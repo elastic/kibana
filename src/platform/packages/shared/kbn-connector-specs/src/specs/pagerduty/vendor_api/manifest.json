@@ -1,0 +1,201 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "acknowledgeIncident": [
+      {
+        "method": "put",
+        "path": "/incidents/{id}",
+        "source": "v2"
+      }
+    ],
+    "addResponders": [
+      {
+        "method": "post",
+        "path": "/incidents/{id}/responder_requests",
+        "source": "v2"
+      }
+    ],
+    "browseActivity": [
+      {
+        "name": "tools/call browse_activity",
+        "source": "mcp"
+      }
+    ],
+    "browseAlertGrouping": [
+      {
+        "name": "tools/call browse_alert_grouping",
+        "source": "mcp"
+      }
+    ],
+    "browseChangeEvents": [
+      {
+        "name": "tools/call browse_change_events",
+        "source": "mcp"
+      }
+    ],
+    "browseEscalationPolicies": [
+      {
+        "name": "tools/call browse_escalation_policies",
+        "source": "mcp"
+      }
+    ],
+    "browseEventOrchestrations": [
+      {
+        "name": "tools/call browse_event_orchestrations",
+        "source": "mcp"
+      }
+    ],
+    "browseIncidents": [
+      {
+        "name": "tools/call browse_incidents",
+        "source": "mcp"
+      }
+    ],
+    "browseSchedules": [
+      {
+        "name": "tools/call browse_schedules",
+        "source": "mcp"
+      }
+    ],
+    "browseServices": [
+      {
+        "name": "tools/call browse_services",
+        "source": "mcp"
+      }
+    ],
+    "browseStatusPages": [
+      {
+        "name": "tools/call browse_status_pages",
+        "source": "mcp"
+      }
+    ],
+    "browseTeams": [
+      {
+        "name": "tools/call browse_teams",
+        "source": "mcp"
+      }
+    ],
+    "browseUsers": [
+      {
+        "name": "tools/call browse_users",
+        "source": "mcp"
+      }
+    ],
+    "callTool": [
+      {
+        "name": "tools/call browse_users",
+        "source": "mcp"
+      }
+    ],
+    "listServices": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 25,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "services"
+          },
+          "style": "offset"
+        },
+        "path": "/services",
+        "source": "v2"
+      }
+    ],
+    "listTools": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "manageAlertGrouping": [
+      {
+        "name": "tools/call manage_alert_grouping",
+        "source": "mcp"
+      }
+    ],
+    "manageEventOrchestrations": [
+      {
+        "name": "tools/call manage_event_orchestrations",
+        "source": "mcp"
+      }
+    ],
+    "manageIncidents": [
+      {
+        "name": "tools/call manage_incidents",
+        "source": "mcp"
+      }
+    ],
+    "manageSchedules": [
+      {
+        "name": "tools/call manage_schedules",
+        "source": "mcp"
+      }
+    ],
+    "manageServices": [
+      {
+        "name": "tools/call manage_services",
+        "source": "mcp"
+      }
+    ],
+    "manageStatusPages": [
+      {
+        "name": "tools/call manage_status_pages",
+        "source": "mcp"
+      }
+    ],
+    "manageTeams": [
+      {
+        "name": "tools/call manage_teams",
+        "source": "mcp"
+      }
+    ],
+    "resolveIncident": [
+      {
+        "method": "put",
+        "path": "/incidents/{id}",
+        "source": "v2"
+      }
+    ],
+    "triggerIncident": [
+      {
+        "method": "post",
+        "path": "/incidents",
+        "source": "v2"
+      }
+    ],
+    "updateIncident": [
+      {
+        "method": "put",
+        "path": "/incidents/{id}",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "mcp": {
+      "captured": true,
+      "endpoints": [
+        "https://mcp.pagerduty.com/mcp"
+      ],
+      "fetchedAt": "2026-12-14T10:16:10.629Z",
+      "format": "mcp",
+      "note": "PagerDuty's remote MCP server answers initialize with 401, so its tools/list can't be fetched, and PagerDuty's docs publish no machine-readable tool definitions. Captured once on 2026-12-14 with a trial account's API key (Authorization: Token token=...), and committed as the snapshot. Refreshing it means capturing it again with credentials.",
+      "url": "https://mcp.pagerduty.com/mcp"
+    },
+    "v2": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2026-12-07T11:16:08.223Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json"
+    }
+  }
+}

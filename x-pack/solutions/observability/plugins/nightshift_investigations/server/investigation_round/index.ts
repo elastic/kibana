@@ -7,7 +7,6 @@
 
 export {
   extractResultSummary,
-  investigationRoundInputsSchema,
   loadInvestigationRound,
   parseRoundAliasIndex,
   resolveConversationRound,
@@ -15,9 +14,11 @@ export {
   sliceConversationRounds,
   stepsFromRound,
   stepsFromToolCalls,
+  toolCallsFromRoundSteps,
   withToolResults,
   type InvestigationTranscriptStep,
   type LoadedInvestigationRound,
+  type PersistedEarlierRound,
   type RawRoundResult,
   type RawRoundStep,
   type ResolvedConversationRound,
@@ -41,3 +42,15 @@ export {
   extractWorkspaceReadsFromToolCalls,
   type WorkspaceReadsSummary,
 } from './workspace_reads';
+
+export {
+  resolveRound,
+  type InvestigationRoundKind,
+  type ResolvableConversation,
+  type RootCauseChange,
+  type RoundResolution,
+} from './round_outcome';
+
+export type { AppliedWriteRecord, WriteProvenance } from './provenance';
+
+export { APPLIED_WRITE_STORES, type AppliedWriteStore } from '@kbn/nightshift-shared';

@@ -1,5 +1,5 @@
 {
-  "sha1": "551dfe571535c0dec78312b3f771eff2718cd53f",
+  "sha1": "31706e1785cc9d06dda83f39fbece1d4cb23fbf2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -179,8 +179,8 @@
       }
     },
     {
-      "id": "f7648c452693488-a2e6b84c74cd876",
-      "title": "APM no data screen bypasses the no data screen on settings pages",
+      "id": "f7648c452693488-e9a2928f8ce2400",
+      "title": "APM no data screen keeps Settings and Add data available on the no data screen",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -192,6 +192,22 @@
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/03_no_data_screen.spec.ts",
         "line": 50,
         "column": 7
+      }
+    },
+    {
+      "id": "f7648c452693488-a2e6b84c74cd876",
+      "title": "APM no data screen bypasses the no data screen on settings pages",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/03_no_data_screen.spec.ts",
+        "line": 66,
+        "column": 13
       }
     },
     {
@@ -330,6 +346,50 @@
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/06_agent_configuration.spec.ts",
         "line": 23,
         "column": 8
+      }
+    },
+    {
+      "id": "5c2d8d732817208-0f7c2e72cc077a4",
+      "title": "APM date picker refresh advances the resolved absolute range on Refresh while keeping the relative range",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/07_date_picker_refresh.spec.ts",
+        "line": 38,
+        "column": 5
+      }
+    },
+    {
+      "id": "432807e68fb5283-e05e04375ebeee1",
+      "title": "Service map - accessibility with node stats axe stays clean and metrics are named for screen readers",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/08_service_map_a11y_node_stats.spec.ts",
+        "line": 68,
+        "column": 18
+      }
+    },
+    {
+      "id": "432807e68fb5283-08146ae46dded31",
+      "title": "Service map - accessibility with node stats faded low-traffic service stays focusable and named",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/08_service_map_a11y_node_stats.spec.ts",
+        "line": 93,
+        "column": 11
       }
     }
   ]

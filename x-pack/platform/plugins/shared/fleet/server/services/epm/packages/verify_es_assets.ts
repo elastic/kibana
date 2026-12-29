@@ -10,7 +10,9 @@ import { setTimeout as delay } from 'timers/promises';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import pMap from 'p-map';
 
-import type { EsAssetReference } from '../../../types';
+import type { AssetVerificationMode } from '../../../../common/types';
+import type { EsAssetReference, InstallType } from '../../../types';
+import { appContextService } from '../../app_context';
 import { ElasticsearchAssetType } from '../../../types';
 import { isUserSettingsTemplate } from '../elasticsearch/template/utils';
 
@@ -25,6 +27,12 @@ const DEFAULT_RETRY_DELAY_MS = 2000;
 export interface VerifyEsAssetsOptions {
   maxAttempts?: number;
   retryDelayMs?: number;
+  /**
+   * How to count an asset whose check fails with an error other than a 404. Defaults to present,
+   * to avoid failing installs on transient errors. The pre-install baseline counts them as missing,
+   * so a stale reference hit by a transient error is not enforced after the install.
+   */
+  treatErrorsAsMissing?: boolean;
 }
 
 /**
@@ -78,6 +86,32 @@ async function esAssetExists(
   }
 }
 
+export const getEsAssetRefKey = ({ type, id }: Pick<EsAssetReference, 'type' | 'id'>) =>
+  `${type}:${id}`;
+
+/**
+ * Resolves how the post-install asset verification behaves for one install.
+ * The `xpack.fleet.internal.assetVerification` setting applies to every install, including the ones
+ * run by Fleet setup. `skipAssetVerification` (install API) and rollbacks only downgrade it to warn.
+ */
+export function resolveAssetVerificationMode({
+  skipAssetVerification,
+  installType,
+}: {
+  skipAssetVerification?: boolean;
+  installType?: InstallType;
+}): AssetVerificationMode {
+  const configuredMode = appContextService.getConfig()?.internal?.assetVerification ?? 'enforce';
+  if (configuredMode === 'off') {
+    return 'off';
+  }
+  // A rollback restores a version that was installed before, it must never fail on verification.
+  if (skipAssetVerification || installType === 'rollback') {
+    return 'warn';
+  }
+  return configuredMode;
+}
+
 /**
  * Returns the subset of `refs` whose corresponding ES assets do not exist.
  * Per-asset errors are treated as "present" (logged but not surfaced as missing) to prevent
@@ -90,13 +124,17 @@ export async function verifyEsAssetsExist(
   logger: { warn: (msg: string) => void },
   options: VerifyEsAssetsOptions = {}
 ): Promise<EsAssetReference[]> {
-  const { maxAttempts = DEFAULT_MAX_ATTEMPTS, retryDelayMs = DEFAULT_RETRY_DELAY_MS } = options;
+  const {
+    maxAttempts = DEFAULT_MAX_ATTEMPTS,
+    retryDelayMs = DEFAULT_RETRY_DELAY_MS,
+    treatErrorsAsMissing = false,
+  } = options;
 
   let toCheck = refs;
   let missing: EsAssetReference[] = [];
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    missing = await checkAssets(esClient, toCheck, logger);
+    missing = await checkAssets(esClient, toCheck, logger, treatErrorsAsMissing);
     if (missing.length === 0) {
       return [];
     }
@@ -117,7 +155,8 @@ export async function verifyEsAssetsExist(
 async function checkAssets(
   esClient: ElasticsearchClient,
   refs: EsAssetReference[],
-  logger: { warn: (msg: string) => void }
+  logger: { warn: (msg: string) => void },
+  treatErrorsAsMissing: boolean
 ): Promise<EsAssetReference[]> {
   const results = await pMap(
     refs,
@@ -126,11 +165,12 @@ async function checkAssets(
         const exists = await esAssetExists(esClient, ref);
         return { ref, exists };
       } catch (err) {
-        // Unknown error — treat as present to avoid false negatives
         logger.warn(
-          `verifyEsAssetsExist: unexpected error checking ${ref.type} "${ref.id}", treating as present: ${err?.message}`
+          `verifyEsAssetsExist: unexpected error checking ${ref.type} "${ref.id}", treating as ${
+            treatErrorsAsMissing ? 'missing' : 'present'
+          }: ${err?.message}`
         );
-        return { ref, exists: true };
+        return { ref, exists: !treatErrorsAsMissing };
       }
     },
     { concurrency: 10 }

@@ -25,6 +25,7 @@ export {
   HUNT_COORDINATOR_URL,
   FIND_OR_CREATE_INVESTIGATION_URL,
   WRITE_HUNT_EVIDENCE_URL,
+  TECHNOLOGY_GATE_URL,
 } from '@kbn/alertzero-common';
 
 /** API privilege for read-only AlertZero internal routes. */
@@ -66,6 +67,13 @@ export const HUNT_REPORTS_INDEX = '.kibana-threat-reports' as const;
 
 /** Investigation conversation id namespace: the id is `uuidv5(${HUNT_INVESTIGATION_ID_NAMESPACE}${spaceId}|${reportId})`. */
 export const HUNT_INVESTIGATION_ID_NAMESPACE = 'hunt:report:' as const;
+
+/**
+ * Investigation conversation id namespace for a Detection Watch review's subject (a coverage
+ * gap, a tuned rule): the id is
+ * `uuidv5(${WORKER_INVESTIGATION_ID_PREFIX}${spaceId}|${workerId}|${subjectId})`.
+ */
+export const WORKER_INVESTIGATION_ID_PREFIX = 'worker:subject:' as const;
 
 /**
  * Global-catalog space sentinel on `.kibana-threat-reports`. Reads filter to

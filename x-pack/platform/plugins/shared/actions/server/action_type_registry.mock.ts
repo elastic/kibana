@@ -11,6 +11,10 @@ const createActionTypeRegistryMock = () => {
   const mocked: jest.Mocked<ActionTypeRegistryContract> = {
     has: jest.fn(),
     register: jest.fn(),
+    registerNewVersion: jest.fn(),
+    markUnbuildableVersion: jest.fn(),
+    isVersioned: jest.fn(),
+    hasVersion: jest.fn(),
     get: jest.fn(),
     list: jest.fn(),
     getAllTypes: jest.fn(),
@@ -23,6 +27,7 @@ const createActionTypeRegistryMock = () => {
     hasSubFeature: jest.fn(),
     isDeprecated: jest.fn(),
     getSpec: jest.fn(),
+    isSpecActionType: jest.fn().mockReturnValue(false),
   };
   return mocked;
 };

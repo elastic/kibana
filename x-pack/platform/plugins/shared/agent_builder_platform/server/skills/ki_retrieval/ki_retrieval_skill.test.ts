@@ -68,8 +68,8 @@ describe('kiRetrievalSkill', () => {
   });
 
   it('filters multi-valued tags with the match operator, not equality', () => {
-    expect(kiRetrievalSkill.content).toContain('| WHERE tags:"<tag>"\n');
-    expect(kiRetrievalSkill.content).toContain('filter `tags` with `:`, not `==`');
+    expect(kiRetrievalSkill.content).toContain('AND tags:"<tag>"\n');
+    expect(kiRetrievalSkill.content).toContain('Filter `tags` with `:`, not `==`');
     expect(kiRetrievalSkill.content).not.toMatch(/tags\s*==/);
   });
 

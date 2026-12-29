@@ -16,6 +16,8 @@ export {
   SAVED_QUERY_BASE_URL,
   SCRIPT_LANGUAGES_ROUTE_LATEST_VERSION,
   UI_SETTINGS,
+  getDateHistogramMaxBuckets,
+  DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS,
 } from './constants';
 export type { RawValue } from './serializable_field';
 export { SerializableField } from './serializable_field';
@@ -23,7 +25,7 @@ export type { SerializedField, SerializedValue } from './serialize_utils';
 export { SerializableType, deserializeField, serializeField } from './serialize_utils';
 export type { ValueSuggestionsMethod } from './constants';
 export { DatatableUtilitiesService } from './datatable_utilities';
-export { getEsQueryConfig } from './es_query';
+export { getEsQueryConfig, getEsQueryConfigAsync } from './es_query';
 export { KbnFieldType } from './kbn_field_types';
 export {
   calculateBounds,
@@ -526,6 +528,7 @@ export {
   ESQL_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,
   ESQL_TABLE_TYPE,
+  mapEsqlResponseToDatatable,
   getQueryLanguage,
   getQueryString,
   getQueryStringCharCount,

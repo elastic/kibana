@@ -10,7 +10,7 @@ import { isOptionNode, isLiteral, isParamLiteral } from '@elastic/esql';
 import type { ESQLAstAllCommands, ESQLCommandOption, ESQLColumn } from '@elastic/esql/types';
 import { endsWithWhitespace } from '../../definitions/utils/regex';
 
-export type LimitCaretPosition = 'after_limit_keyword' | 'after_value' | 'grouping_expression';
+type LimitCaretPosition = 'after_limit_keyword' | 'after_value' | 'grouping_expression';
 
 export function getPosition(command: ESQLAstAllCommands, innerText: string): LimitCaretPosition {
   const lastCommandArg = command.args[command.args.length - 1];

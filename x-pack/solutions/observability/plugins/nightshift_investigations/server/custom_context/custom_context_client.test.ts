@@ -16,6 +16,7 @@ import {
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import {
   MAX_CUSTOM_CONTEXT_SNIPPETS,
@@ -49,7 +50,7 @@ const setup = ({
 }: {
   stored?: CustomContextSnippet[];
   nightshiftEnabled?: boolean;
-  user?: { username: string; full_name?: string } | null;
+  user?: { username: string; full_name?: string; email?: string } | null;
   hasReadPrivilege?: boolean;
   withSecurityPlugin?: boolean;
 } = {}) => {
@@ -59,7 +60,7 @@ const setup = ({
   );
   jest
     .mocked(core.security.authc.getCurrentUser)
-    .mockReturnValue(user ? mockAuthenticatedUser({ full_name: '', ...user }) : null);
+    .mockReturnValue(user ? mockAuthenticatedUser({ full_name: '', email: '', ...user }) : null);
 
   const savedObjects = savedObjectsServiceMock.createStartContract();
   const soClient = savedObjectsClientMock.create();
@@ -89,9 +90,7 @@ const setup = ({
     attributes,
   }));
 
-  const spaces = {
-    spacesService: { getSpaceId: jest.fn(() => 'space-a') },
-  } as unknown as SpacesPluginStart;
+  const spaces = { spacesService: {} } as unknown as SpacesPluginStart;
 
   const checkPrivileges = jest.fn(async () => ({ hasAllRequested: hasReadPrivilege }));
   const securityPlugin = {
@@ -111,7 +110,12 @@ const setup = ({
       spaces,
     }),
   });
-  return { client, soClient, checkPrivileges, request: httpServerMock.createKibanaRequest() };
+  return {
+    client,
+    soClient,
+    checkPrivileges,
+    request: httpServerMock.createKibanaRequest({ spaceId: asSpaceId('space-a') }),
+  };
 };
 
 describe('createCustomContextClient', () => {
@@ -194,7 +198,13 @@ describe('createCustomContextClient', () => {
     });
   });
 
-  it('falls back to the username, then to Unknown, for the author', async () => {
+  it('falls back to the email, then the username, then to Unknown, for the author', async () => {
+    const withEmail = setup({ user: { username: '12345', email: 'jdoe@example.com' } });
+    const byEmail = await withEmail.client.replace(withEmail.request, {
+      snippets: [{ text: 'a' }],
+    });
+    expect(byEmail.snippets[0].author_name).toBe('jdoe@example.com');
+
     const withUsername = setup({ user: { username: 'jdoe' } });
     const byUsername = await withUsername.client.replace(withUsername.request, {
       snippets: [{ text: 'a' }],

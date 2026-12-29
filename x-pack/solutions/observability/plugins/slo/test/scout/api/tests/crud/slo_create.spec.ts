@@ -5,17 +5,36 @@
  * 2.0.
  */
 
+import type { IngestPipeline } from '@elastic/elasticsearch/lib/api/types';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { getSLOSummaryTransformId, getSLOTransformId } from '../../../../../common/constants';
+import type { CreateSLOInput } from '@kbn/slo-schema';
+import {
+  getLegacySliRounding,
+  getSLIIndexNamePrefix,
+  getSLOPipelineId,
+  getSLOSummaryTransformId,
+  getSLOTransformId,
+  SLI_ROUTING_PIPELINE_NAME,
+  SLO_RESOURCES_VERSION,
+} from '../../../../../common/constants';
 import {
   apiTest,
+  createSloPipelineAssertions,
   createSloTransformAssertions,
   DEFAULT_SLO,
+  GLOBAL_SETTINGS_PATH,
   mergeSloApiHeaders,
   pollUntilTrue,
   type SloTransformAssertions,
 } from '../../fixtures';
+
+const DATE_MATH_ROUNDINGS: Readonly<Record<string, string>> = {
+  legacy: getLegacySliRounding(SLO_RESOURCES_VERSION),
+  monthly: 'M',
+  weekly: 'w',
+  daily: 'd',
+};
 
 const getRollupDataEsQuery = (id: string) => ({
   index: '.slo-observability.sli-v3*',
@@ -57,8 +76,8 @@ apiTest.describe(
     let transformHelper: SloTransformAssertions;
     let headers: Record<string, string>;
 
-    apiTest.beforeAll(async ({ apiClient, esClient, samlAuth, requestAuth, sloHostsDataForge }) => {
-      await sloHostsDataForge.setup();
+    apiTest.beforeAll(async ({ apiClient, apiServices, esClient, samlAuth, requestAuth }) => {
+      await apiServices.slo.deleteAllSLOs();
       const { apiKeyHeader } = await requestAuth.getApiKey('admin');
       headers = { ...mergeSloApiHeaders(apiKeyHeader), Accept: 'application/json' };
       transformHelper = createSloTransformAssertions(apiClient, esClient, async () =>
@@ -66,10 +85,10 @@ apiTest.describe(
       );
     });
 
-    apiTest.afterAll(async ({ kbnClient, sloHostsDataForge }) => {
+    apiTest.afterAll(async ({ apiServices, kbnClient }) => {
       await kbnClient.spaces.delete('space1').catch(() => {});
       await kbnClient.spaces.delete('space2').catch(() => {});
-      await sloHostsDataForge.teardown();
+      await apiServices.slo.deleteAllSLOs();
     });
 
     apiTest('creates a new slo and transforms', async ({ apiClient }) => {
@@ -221,93 +240,60 @@ apiTest.describe(
       }
     );
 
-    apiTest('creates instanceId for SLOs with multi groupBy', async ({ apiClient, esClient }) => {
-      apiTest.setTimeout(210_000);
-      const apiResponse = await apiClient.post('api/observability/slos', {
-        headers,
-        body: {
-          ...DEFAULT_SLO,
-          groupBy: ['system.network.name', 'event.dataset'],
-        },
-        responseType: 'json',
-      });
-      expect(apiResponse).toHaveStatusCode(200);
-      const id = apiResponse.body.id as string;
+    apiTest(
+      'installs an SLI pipeline routing through the shared routing pipeline',
+      async ({ apiClient, esClient }) => {
+        const apiResponse = await apiClient.post('api/observability/slos', {
+          headers,
+          body: DEFAULT_SLO,
+          responseType: 'json',
+        });
+        expect(apiResponse).toHaveStatusCode(200);
+        const id = apiResponse.body.id as string;
+        const pipelineHelper = createSloPipelineAssertions(esClient);
 
-      await pollUntilTrue(
-        async () => {
-          const response = await esClient.search(getRollupDataEsQuery(id));
-          const hits = (
-            response as { aggregations?: { last_doc?: { hits?: { hits?: unknown[] } } } }
-          ).aggregations?.last_doc?.hits?.hits;
-          const src = hits?.[0] as { _source?: { slo?: { instanceId?: string } } } | undefined;
-          return src?._source?.slo?.instanceId === 'eth1,system.network';
-        },
-        { timeoutMs: 180_000, intervalMs: 3000 }
-      );
-    });
+        const sliPipelineId = getSLOPipelineId(id, 1);
+        const sliPipelines = await pipelineHelper.assertExists(sliPipelineId);
+        const { processors = [] } = sliPipelines[sliPipelineId] as IngestPipeline;
+        expect(processors.map((processor) => processor?.pipeline?.name)).toContain(
+          SLI_ROUTING_PIPELINE_NAME
+        );
+        expect(processors.some((processor) => processor?.date_index_name !== undefined)).toBe(
+          false
+        );
+        await pipelineHelper.assertExists(SLI_ROUTING_PIPELINE_NAME);
 
-    apiTest('creates instanceId for SLOs with single groupBy', async ({ apiClient, esClient }) => {
-      apiTest.setTimeout(210_000);
-      const apiResponse = await apiClient.post('api/observability/slos', {
-        headers,
-        body: {
-          ...DEFAULT_SLO,
-          groupBy: 'system.network.name',
-        },
-        responseType: 'json',
-      });
-      expect(apiResponse).toHaveStatusCode(200);
-      const id = apiResponse.body.id as string;
+        const settings = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+          headers: { ...headers, 'elastic-api-version': '2023-10-31' },
+          responseType: 'json',
+        });
+        expect(settings).toHaveStatusCode(200);
+        const [{ rounding }] = settings.body.sliIndexRounding.schedule;
 
-      await pollUntilTrue(
-        async () => {
-          const response = await esClient.search(getRollupDataEsQuery(id));
-          const hits = (
-            response as { aggregations?: { last_doc?: { hits?: { hits?: unknown[] } } } }
-          ).aggregations?.last_doc?.hits?.hits;
-          const src = hits?.[0] as { _source?: { slo?: { instanceId?: string } } } | undefined;
-          return src?._source?.slo?.instanceId === 'eth1';
-        },
-        { timeoutMs: 180_000, intervalMs: 3000 }
-      );
-    });
-
-    apiTest('creates instanceId for SLOs without groupBy ([])', async ({ apiClient, esClient }) => {
-      apiTest.setTimeout(330_000);
-      const apiResponse = await apiClient.post('api/observability/slos', {
-        headers,
-        body: {
-          ...DEFAULT_SLO,
-          groupBy: [],
-        },
-        responseType: 'json',
-      });
-      expect(apiResponse).toHaveStatusCode(200);
-      const id = apiResponse.body.id as string;
-
-      await pollUntilTrue(
-        async () => {
-          const response = await esClient.search(getRollupDataEsQuery(id));
-          const hits = (
-            response as { aggregations?: { last_doc?: { hits?: { hits?: unknown[] } } } }
-          ).aggregations?.last_doc?.hits?.hits;
-          const src = hits?.[0] as { _source?: { slo?: { instanceId?: string } } } | undefined;
-          return src?._source?.slo?.instanceId === '*';
-        },
-        { timeoutMs: 300_000, intervalMs: 3000 }
-      );
-    });
+        // An old date is routed by the first segment of the schedule.
+        const simulation = await esClient.ingest.simulate({
+          id: sliPipelineId,
+          docs: [{ _source: { '@timestamp': '2020-03-15T12:00:00.000Z' } }],
+        });
+        const [{ doc }] = simulation.docs;
+        expect(doc?._index).toBe(
+          `<${getSLIIndexNamePrefix(SLO_RESOURCES_VERSION)}{2020-03-15||/${
+            DATE_MATH_ROUNDINGS[rounding]
+          }{yyyy-MM-dd|UTC}}>`
+        );
+        expect(doc?._source?._slo_routing).toBeUndefined();
+      }
+    );
 
     apiTest(
-      'creates instanceId for SLOs without groupBy (["*"])',
+      'writes rollup documents with the instanceId through the transform and pipeline',
       async ({ apiClient, esClient }) => {
         apiTest.setTimeout(210_000);
         const apiResponse = await apiClient.post('api/observability/slos', {
           headers,
           body: {
             ...DEFAULT_SLO,
-            groupBy: ['*'],
+            groupBy: ['system.network.name', 'event.dataset'],
           },
           responseType: 'json',
         });
@@ -321,37 +307,65 @@ apiTest.describe(
               response as { aggregations?: { last_doc?: { hits?: { hits?: unknown[] } } } }
             ).aggregations?.last_doc?.hits?.hits;
             const src = hits?.[0] as { _source?: { slo?: { instanceId?: string } } } | undefined;
-            return src?._source?.slo?.instanceId === '*';
+            return src?._source?.slo?.instanceId === 'eth1,system.network';
           },
-          { timeoutMs: 180_000, intervalMs: 3000 }
+          { timeoutMs: 180_000 }
         );
       }
     );
 
-    apiTest('creates instanceId for SLOs without groupBy ("")', async ({ apiClient, esClient }) => {
-      apiTest.setTimeout(210_000);
-      const apiResponse = await apiClient.post('api/observability/slos', {
-        headers,
-        body: {
-          ...DEFAULT_SLO,
-          groupBy: '',
-        },
-        responseType: 'json',
-      });
-      expect(apiResponse).toHaveStatusCode(200);
-      const id = apiResponse.body.id as string;
+    const instanceIdCases: Array<{
+      title: string;
+      groupBy: CreateSLOInput['groupBy'];
+      groupings?: Record<string, string>;
+      expectedInstanceId: string;
+    }> = [
+      {
+        title: 'multi groupBy',
+        groupBy: ['system.network.name', 'event.dataset'],
+        groupings: { 'system.network.name': 'eth1', 'event.dataset': 'system.network' },
+        expectedInstanceId: 'eth1,system.network',
+      },
+      {
+        title: 'single groupBy',
+        groupBy: 'system.network.name',
+        groupings: { 'system.network.name': 'eth1' },
+        expectedInstanceId: 'eth1',
+      },
+      { title: 'groupBy []', groupBy: [], expectedInstanceId: '*' },
+      { title: 'groupBy ["*"]', groupBy: ['*'], expectedInstanceId: '*' },
+      { title: 'groupBy ""', groupBy: '', expectedInstanceId: '*' },
+    ];
 
-      await pollUntilTrue(
-        async () => {
-          const response = await esClient.search(getRollupDataEsQuery(id));
-          const hits = (
-            response as { aggregations?: { last_doc?: { hits?: { hits?: unknown[] } } } }
-          ).aggregations?.last_doc?.hits?.hits;
-          const src = hits?.[0] as { _source?: { slo?: { instanceId?: string } } } | undefined;
-          return src?._source?.slo?.instanceId === '*';
-        },
-        { timeoutMs: 180_000, intervalMs: 3000 }
+    for (const { title, groupBy, groupings, expectedInstanceId } of instanceIdCases) {
+      apiTest(
+        `installs a rollup pipeline that computes the instanceId for ${title}`,
+        async ({ apiClient, esClient }) => {
+          const apiResponse = await apiClient.post('api/observability/slos', {
+            headers,
+            body: { ...DEFAULT_SLO, groupBy },
+            responseType: 'json',
+          });
+          expect(apiResponse).toHaveStatusCode(200);
+          const id = apiResponse.body.id as string;
+
+          const { docs } = await esClient.ingest.simulate({
+            id: getSLOPipelineId(id, 1),
+            docs: [
+              {
+                _index: 'simulated-rollup',
+                _id: 'simulated-doc',
+                _source: {
+                  '@timestamp': new Date().toISOString(),
+                  ...(groupings ? { slo: { groupings } } : {}),
+                },
+              },
+            ],
+          });
+
+          expect(docs[0].doc?._source?.slo?.instanceId).toBe(expectedInstanceId);
+        }
       );
-    });
+    }
   }
 );

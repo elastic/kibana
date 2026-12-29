@@ -7,8 +7,8 @@
 
 import { useMemo } from 'react';
 import React from 'react';
-import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
-import { FormattedMessage } from '@kbn/i18n-react';
+import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem, EuiIcon } from '@elastic/eui';
+import { FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
 
 import {
   LICENSE_FOR_AGENT_MIGRATION,
@@ -19,13 +19,17 @@ import {
   isAgentEligibleForPrivilegeLevelChange,
   isAgentRequestDiagnosticsSupported,
   isAgentRestartSupported,
+  isAgentUpgradeBlockingRollback,
   isAgentUpgrading,
 } from '../../../../../../common/services';
-import { isStuckInUpdating } from '../../../../../../common/services/agent_status';
+import {
+  hasPendingUnenroll,
+  isStuckInUpdating,
+} from '../../../../../../common/services/agent_status';
 
 import type { Agent, AgentPolicy } from '../../../types';
 import { useAuthz, useLicense, useRestartAgentAction } from '../../../hooks';
-import { ExperimentalFeaturesService, isAgentUpgradeable } from '../../../services';
+import { isAgentUpgradeable } from '../../../services';
 
 import type { MenuItem } from '../components/hierarchical_actions_menu';
 
@@ -44,6 +48,7 @@ export interface SingleAgentMenuCallbacks {
   onRequestDiagnosticsClick: () => void;
   onChangeAgentPrivilegeLevelClick: () => void;
   onUnenrollClick: () => void;
+  onForceUnenrollClick: () => void;
   onUninstallClick: () => void;
   onRollbackClick: () => void;
   onRestartClick: () => void;
@@ -70,12 +75,8 @@ export function useSingleAgentMenuItems({
   const { isRestartAgentActionEnabled } = useRestartAgentAction();
 
   const isAgentless = agentPolicy?.supports_agentless === true;
-  const isUnenrolling = agent.status === 'unenrolling';
   const isAgentUpdating = isStuckInUpdating(agent);
   const hasFleetAllPrivileges = authz.fleet.allAgents;
-  const agentPrivilegeLevelChangeEnabled =
-    ExperimentalFeaturesService.get().enableAgentPrivilegeLevelChange;
-  const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   const agentHasValidRollback = useMemo(() => {
     const rollbacks = agent.upgrade?.rollbacks;
@@ -104,7 +105,15 @@ export function useSingleAgentMenuItems({
     };
 
     if (agent.type === 'OPAMP') {
-      items.push(viewAgentJsonMenuItem);
+      items.push({
+        ...viewAgentJsonMenuItem,
+        name: (
+          <FormattedMessage
+            id="xpack.fleet.agentList.viewCollectorDetailsJsonText"
+            defaultMessage="View collector JSON"
+          />
+        ),
+      });
       if (hasFleetAllPrivileges && callbacks.onRemoveCollectorClick) {
         items.push({
           id: 'remove-collector',
@@ -210,7 +219,16 @@ export function useSingleAgentMenuItems({
                   </EuiFlexGroup>
                 ),
                 icon: 'refresh',
-                disabled: !isAgentRestartSupported(agent),
+                disabled: !isAgentRestartSupported(agent) || !!agent.pending_restart,
+                toolTipContent: agent.pending_restart ? (
+                  <FormattedMessage
+                    id="xpack.fleet.agentList.restartPendingTooltip"
+                    defaultMessage="A restart was requested {requestedAt} and is waiting for the agent to pick it up."
+                    values={{
+                      requestedAt: <FormattedRelative value={agent.pending_restart.created_at} />,
+                    }}
+                  />
+                ) : undefined,
                 onClick: () => {
                   callbacks.onRestartClick();
                 },
@@ -248,28 +266,24 @@ export function useSingleAgentMenuItems({
             },
             'data-test-subj': 'restartUpgradeBtn',
           },
-          ...(agentRollbackEnabled
-            ? [
-                {
-                  id: 'rollback',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentList.rollbackOneButton"
-                      defaultMessage="Roll back"
-                    />
-                  ),
-                  icon: 'clockCounter',
-                  disabled:
-                    !agentHasValidRollback ||
-                    isAgentUpgrading(agent) ||
-                    !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
-                  onClick: () => {
-                    callbacks.onRollbackClick();
-                  },
-                  'data-test-subj': 'rollbackBtn',
-                },
-              ]
-            : []),
+          {
+            id: 'rollback',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentList.rollbackOneButton"
+                defaultMessage="Roll back"
+              />
+            ),
+            icon: 'clockCounter',
+            disabled:
+              !agentHasValidRollback ||
+              isAgentUpgradeBlockingRollback(agent) ||
+              !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
+            onClick: () => {
+              callbacks.onRollbackClick();
+            },
+            'data-test-subj': 'rollbackBtn',
+          },
         ],
       });
     }
@@ -295,7 +309,13 @@ export function useSingleAgentMenuItems({
             />
           ),
           icon: 'inspect',
-          disabled: !authz.fleet.readAgentPolicies || !agent.policy_id,
+          disabled: !authz.integrations.readIntegrationPolicies || !agent.policy_id,
+          toolTipContent: !authz.integrations.readIntegrationPolicies ? (
+            <FormattedMessage
+              id="xpack.fleet.agentList.viewAgentPolicyDisabledTooltip"
+              defaultMessage="Agent policies and Integrations 'Read' privileges are required to view the policy."
+            />
+          ) : undefined,
           onClick: () => {
             callbacks.onViewAgentPolicyClick();
           },
@@ -349,11 +369,7 @@ export function useSingleAgentMenuItems({
     const securityChildren: MenuItem[] = [];
 
     // Remove root privilege
-    if (
-      authz.fleet.allAgents &&
-      isAgentEligibleForPrivilegeLevelChange(agent, agentPolicy) &&
-      agentPrivilegeLevelChangeEnabled
-    ) {
+    if (authz.fleet.allAgents && isAgentEligibleForPrivilegeLevelChange(agent, agentPolicy)) {
       securityChildren.push({
         id: 'remove-root',
         name: (
@@ -373,19 +389,38 @@ export function useSingleAgentMenuItems({
 
     // Unenroll and Uninstall agent
     if (hasFleetAllPrivileges && !agentPolicy?.is_managed) {
+      const pendingUnenroll = hasPendingUnenroll(agent);
+      const unenrollLabel = (
+        <FormattedMessage
+          id="xpack.fleet.agentList.unenrollOneButton"
+          defaultMessage="Unenroll agent"
+        />
+      );
+
       securityChildren.push({
         id: 'unenroll',
-        name: isUnenrolling ? (
-          <FormattedMessage
-            id="xpack.fleet.agentList.forceUnenrollOneButton"
-            defaultMessage="Force unenroll"
-          />
+        // When an unenroll is already outstanding, flag it without disabling the item: the
+        // predicate is also true for healthy agents (a replace-token re-enrolment leaves a stale
+        // `unenrollment_started_at`), and a wrong disable would push people to the forced path.
+        name: pendingUnenroll ? (
+          <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+            <EuiFlexItem grow={false}>{unenrollLabel}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiIcon type="info" size="s" aria-hidden={true} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         ) : (
-          <FormattedMessage
-            id="xpack.fleet.agentList.unenrollOneButton"
-            defaultMessage="Unenroll agent"
-          />
+          unenrollLabel
         ),
+        toolTipContent: pendingUnenroll ? (
+          <FormattedMessage
+            id="xpack.fleet.agentList.pendingUnenrollTooltip"
+            defaultMessage="An unenroll request was sent {requestedAt} and the agent has not acknowledged it. Use Force unenroll to mark it Unenrolled without waiting."
+            values={{
+              requestedAt: <FormattedRelative value={agent.unenrollment_started_at} />,
+            }}
+          />
+        ) : undefined,
         icon: 'trash',
         iconColor: 'danger',
         disabled: !agent.active,
@@ -393,6 +428,25 @@ export function useSingleAgentMenuItems({
           callbacks.onUnenrollClick();
         },
         'data-test-subj': 'agentUnenrollBtn',
+      });
+
+      securityChildren.push({
+        id: 'force-unenroll',
+        name: (
+          <FormattedMessage
+            id="xpack.fleet.agentList.forceUnenrollOneButton"
+            defaultMessage="Force unenroll"
+          />
+        ),
+        icon: 'crossCircle',
+        iconColor: 'danger',
+        // Deliberately not gated on `pendingUnenroll`: an unenroll that will never be
+        // acknowledged is the main reason to reach for this.
+        disabled: !agent.active,
+        onClick: () => {
+          callbacks.onForceUnenrollClick();
+        },
+        'data-test-subj': 'agentForceUnenrollBtn',
       });
 
       // Uninstall agent
@@ -439,13 +493,10 @@ export function useSingleAgentMenuItems({
     agent,
     authz.fleet.allAgents,
     authz.fleet.readAgents,
-    agentPrivilegeLevelChangeEnabled,
     isAgentUpdating,
-    agentRollbackEnabled,
     agentHasValidRollback,
     licenseService,
-    isUnenrolling,
-    authz.fleet.readAgentPolicies,
+    authz.integrations.readIntegrationPolicies,
     isRestartAgentActionEnabled,
   ]);
 

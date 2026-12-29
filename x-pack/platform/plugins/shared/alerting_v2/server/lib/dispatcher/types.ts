@@ -38,6 +38,8 @@ export interface Alert {
   alert_id: string;
   alert_status: AlertEpisodeStatus;
   severity?: AlertEventSeverity;
+  /** `routing.tags` from the latest event. Absent when that event has none. */
+  routing?: { tags: string[] };
   data?: AlertData;
   alert_url: string;
 }
@@ -51,7 +53,7 @@ export interface SuppressionRow {
   alert_id: string | null;
   should_suppress: boolean;
   last_ack_action?: string | null;
-  last_deactivate_action?: string | null;
+  last_lifecycle_action?: string | null;
   last_snooze_action?: string | null;
 }
 
@@ -63,7 +65,7 @@ export type AlertSuppressionRow = Omit<SuppressionRow, 'alert_id' | 'last_snooze
 /** Row of the series suppressions query: snooze state of a series, so it carries no `alert_id`. */
 export type SeriesSuppressionRow = Omit<
   SuppressionRow,
-  'alert_id' | 'last_ack_action' | 'last_deactivate_action'
+  'alert_id' | 'last_ack_action' | 'last_lifecycle_action'
 >;
 
 export interface DispatcherExecutionParams {
@@ -98,6 +100,7 @@ export interface Rule {
   spaceId: string;
   name: string;
   routingTags: string[];
+  groupingFields: string[];
 }
 
 export interface PolicyMatcherAttributes {
@@ -145,9 +148,12 @@ export interface ActionGroup {
   rules: Record<RuleId, ActionPolicyWorkflowPayloadRule>;
 }
 
-export type ActionPolicyWorkflowPayloadRule = Pick<Rule, 'name'>;
+export type ActionPolicyWorkflowPayloadRule = Pick<Rule, 'name'> & {
+  grouping_fields: Rule['groupingFields'];
+};
 
-export type ActionPolicyWorkflowPayloadAlert = Alert;
+/** Workflow alerts omit `routing`. The matcher reads it before the payload is built. */
+export type ActionPolicyWorkflowPayloadAlert = Omit<Alert, 'routing'>;
 
 export interface ActionPolicyWorkflowPayload {
   id: ActionGroupId;
@@ -193,9 +199,9 @@ export interface DispatchFailure {
 export interface DispatcherPipelineInput {
   readonly startedAt: Date;
   readonly eventWatermark: Date;
-  /** Lower bound of the event-row scan window. Equal to `eventWatermark − OVERLAP_WINDOW_MINUTES`. Action rows are not window-capped. */
+  /** Lower bound of the event-row scan window. Equal to `eventWatermark − OVERLAP_WINDOW_MINUTES`. Also the lower bound of the action rows the scan reads. */
   readonly windowStart: Date;
-  /** Upper bound of the event-row scan window. Equal to `min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)`. Action rows are not window-capped. */
+  /** Upper bound of the event-row scan window. Equal to `min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)`. Action rows have no upper bound. */
   readonly windowEnd: Date;
   readonly executionUuid: string;
   readonly signal: AbortSignal;

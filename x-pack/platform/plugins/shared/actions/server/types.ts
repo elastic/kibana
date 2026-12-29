@@ -68,6 +68,7 @@ export interface ActionsApiRequestHandlerContext {
   getActionsClient: () => ActionsClient;
   listTypes(featureId?: string): ReturnType<ActionTypeRegistry['list']>;
   getSkippedPreconfiguredConnectorIds: () => Set<string>;
+  isCatalogFeatureFlagEnabled: () => boolean;
 }
 
 export type ActionsRequestHandlerContext = CustomRequestHandlerContext<{
@@ -83,7 +84,7 @@ export interface ActionsPlugin {
 export interface ActionTypeExecutorOptions<
   Config extends Record<string, unknown>,
   Secrets extends Record<string, unknown>,
-  Params
+  Params,
 > {
   actionId: string;
   services: Services | UnsecuredServices;
@@ -108,7 +109,7 @@ export type ActionResult = Connector;
 
 export interface InMemoryConnector<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > extends ActionResult {
   secrets: Secrets;
   config: Config;
@@ -127,7 +128,7 @@ export type ExecutorType<
   Config extends Record<string, unknown>,
   Secrets extends Record<string, unknown>,
   Params,
-  ResultData
+  ResultData,
 > = (
   options: ActionTypeExecutorOptions<Config, Secrets, Params>
 ) => Promise<ActionTypeExecutorResult<ResultData>>;
@@ -157,7 +158,7 @@ export type RenderParameterTemplates<Params extends ActionTypeParams> = (
 
 export interface PreSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -170,7 +171,7 @@ export interface PreSaveConnectorHookParams<
 
 export interface PostSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -184,7 +185,7 @@ export interface PostSaveConnectorHookParams<
 
 export interface PostDeleteConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -222,7 +223,7 @@ export type ActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > =
   | ClassicActionType<Config, Secrets, Params, ExecutorResultData>
   | WorkflowActionType<Config, Secrets, Params, ExecutorResultData>;
@@ -230,7 +231,7 @@ export type ActionType<
 export interface ActionTypeCoreFields<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
-  Params extends ActionTypeParams = ActionTypeParams
+  Params extends ActionTypeParams = ActionTypeParams,
 > {
   id: string;
   name: string;
@@ -243,6 +244,7 @@ export interface ActionTypeCoreFields<
    * Spec this type was generated from; only set for spec-backed types
    */
   spec?: ConnectorSpec;
+  specs?: Map<string, ConnectorSpec>; // <specVersion, full spec>
   subFeature?: SubFeature;
   isDeprecated?: boolean;
   /**
@@ -291,6 +293,11 @@ export interface ActionTypeCoreFields<
     logger: Logger;
   }) => Record<string, string> | Promise<Record<string, string>>;
   /**
+   * Hosts a sandbox command may send this connector's auth headers to. Spec-backed types derive
+   * them from spec.sandbox; stack connectors implement it from their own config.
+   */
+  getSandboxHosts?: (args: { config: Record<string, unknown> }) => readonly string[];
+  /**
    * Additional Kibana privileges to be checked by the actions framework.
    * Use it if you want to perform extra authorization checks based on a Kibana feature.
    * For example, you can define the privileges a users needs to have to execute
@@ -318,7 +325,7 @@ export type WorkflowActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > = ActionTypeCoreFields<Config, Secrets, Params> & {
   executor?: ExecutorType<Config, Secrets, Params, ExecutorResultData>;
   validate: {
@@ -333,7 +340,7 @@ export type ClassicActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > = ActionTypeCoreFields<Config, Secrets, Params> & {
   executor: ExecutorType<Config, Secrets, Params, ExecutorResultData>;
   validate: {
@@ -345,6 +352,7 @@ export type ClassicActionType<
 };
 
 export interface RawAction extends Record<string, unknown> {
+  specVersion?: string;
   actionTypeId: string;
   name: string;
   isMissingSecrets: boolean;

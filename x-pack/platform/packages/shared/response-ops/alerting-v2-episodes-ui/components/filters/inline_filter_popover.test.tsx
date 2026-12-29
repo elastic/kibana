@@ -162,17 +162,13 @@ describe('InlineFilterPopover', () => {
     expect(screen.getByTestId('test-popover-option-option3')).toBeInTheDocument();
   });
 
-  it('shows a checkmark append instead of a native checkbox for selected options in multi-select mode', () => {
+  it('uses native selection icons instead of a custom checkmark append in multi-select mode', () => {
     render(<InlineFilterPopover {...defaultProps} selectedValues={['option1']} />);
-    expect(screen.getByTestId('test-popover-option-option1-check')).toBeInTheDocument();
-    expect(screen.queryByTestId('test-popover-option-option2-check')).not.toBeInTheDocument();
-  });
-
-  it('does not show a custom checkmark append in single-select mode', () => {
-    render(
-      <InlineFilterPopover {...defaultProps} singleSelect={true} selectedValues={['option1']} />
-    );
     expect(screen.queryByTestId('test-popover-option-option1-check')).not.toBeInTheDocument();
+    expect(screen.getByTestId('test-popover-option-option1')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
   });
 
   it('renders prepend content for options when provided', () => {

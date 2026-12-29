@@ -8,6 +8,7 @@
 import { Parser, Walker, WrappingPrettyPrinter, mutate } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
+import { matchesGlob } from '../../common/matches_glob';
 
 const KI_LIFECYCLE_STATUS_FIELD = 'governance.lifecycle.status';
 const KI_EXPIRES_AT_FIELD = 'expires_at';
@@ -34,16 +35,15 @@ const LATEST_REVISION = [
 export const kiLifecyclePipeline = (type: AiIndexDest['type']): string[] =>
   type === 'data_stream' ? [...LATEST_REVISION, ...LIFECYCLE_FILTERS] : LIFECYCLE_FILTERS;
 
-const globToRegExp = (pattern: string): RegExp =>
-  new RegExp(
-    `^${pattern
-      .split('*')
-      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*')}$`
-  );
-
-const overlaps = (source: string, dest: string): boolean =>
-  globToRegExp(source).test(dest) || globToRegExp(dest).test(source);
+/** Exact names are looked up, not compared pairwise: recall over a whole space names every dest. */
+const createDestMatcher = (sources: string[]): ((dest: string) => boolean) => {
+  const sourceNames = new Set(sources);
+  const sourcePatterns = sources.filter((source) => source.includes('*'));
+  return (dest) =>
+    sourceNames.has(dest) ||
+    sourcePatterns.some((pattern) => matchesGlob(pattern, dest)) ||
+    (dest.includes('*') && sources.some((source) => matchesGlob(dest, source)));
+};
 
 /** Which defaults the query already handles: a top-level `WHERE` per filter, any `governance.*` for the drop. */
 const namedLifecycleFields = (root: ESQLAstQueryExpression) => {
@@ -69,12 +69,10 @@ const namedLifecycleFields = (root: ESQLAstQueryExpression) => {
  * backing index name, plain indices by `_index`) and `id`; a missing `@timestamp` sorts first.
  * Needs `METADATA _id, _index`.
  */
-const latestRevisionByTarget = (streams: string[]): string[] => [
+const LATEST_REVISION_BY_TARGET = [
   'EVAL id = COALESCE(id, _id)',
   'EVAL ki_revision_time = COALESCE(@timestamp, TO_DATETIME("1970-01-01T00:00:00Z"))',
-  `EVAL ki_target = CASE(${streams
-    .flatMap((stream) => [`_index LIKE ".ds-${stream}-????.??.??-*"`, `"${stream}"`])
-    .join(', ')}, _index)`,
+  String.raw`EVAL ki_target = REPLACE(_index, "^\\.ds-(.+)-\\d{4}\\.\\d{2}\\.\\d{2}-\\d+$", "$1")`,
   'INLINE STATS latest = MAX(ki_revision_time) BY ki_target, id',
   'WHERE ki_revision_time == latest',
   'INLINE STATS latest_doc = MAX(_id) BY ki_target, id',
@@ -95,17 +93,16 @@ export const applyKiLifecycle = (query: string, dests: AiIndexDest[]): string =>
   const sources = [...mutate.commands.from.sources.list(root)].map(
     (source) => source.index?.valueUnquoted ?? source.name
   );
-  const matched = dests.filter(({ value }) =>
-    value.split(',').some((dest) => sources.some((source) => overlaps(source, dest)))
-  );
+  const isRead = createDestMatcher(sources);
+  const matched = dests.filter(({ value }) => value.split(',').some(isRead));
   if (matched.length === 0) {
     return query;
   }
-  const streams = matched.filter(({ type }) => type === 'data_stream').map(({ value }) => value);
+  const readsDataStream = matched.some(({ type }) => type === 'data_stream');
   const named = namedLifecycleFields(root);
   const [statusFilter, expiryFilter] = LIFECYCLE_FILTERS;
   const pipeline = [
-    ...(streams.length > 0 ? latestRevisionByTarget(streams) : []),
+    ...(readsDataStream ? LATEST_REVISION_BY_TARGET : []),
     ...(named.status ? [] : [statusFilter]),
     ...(named.expiry ? [] : [expiryFilter]),
     ...(named.governance ? [] : [DROP_GOVERNANCE]),
@@ -113,7 +110,7 @@ export const applyKiLifecycle = (query: string, dests: AiIndexDest[]): string =>
   if (pipeline.length === 0) {
     return query;
   }
-  if (streams.length > 0) {
+  if (readsDataStream) {
     mutate.commands.from.metadata.upsert(root, '_id');
     mutate.commands.from.metadata.upsert(root, '_index');
   }

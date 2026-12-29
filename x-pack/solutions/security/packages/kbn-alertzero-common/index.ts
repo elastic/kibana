@@ -23,6 +23,7 @@ export {
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_INFERENCE_PARENT_FEATURE_ID,
+  ALERTZERO_AD_GENERATION_TELEMETRY_PLUGIN_ID,
   ALERTZERO_HUNT_SWEEP_TELEMETRY_PLUGIN_ID,
   ALERTZERO_HUNT_TIER2_TELEMETRY_PLUGIN_ID,
   ALERTZERO_THREAT_INTEL_ASSESS_RELEVANCE_TELEMETRY_PLUGIN_ID,
@@ -32,10 +33,12 @@ export {
   ALERTZERO_THREAT_INTEL_EXTRACT_DIAMOND_TELEMETRY_PLUGIN_ID,
   ALERTZERO_INTERNAL_URL,
   ALERTZERO_PLUGIN_NAME,
+  MATCH_REVIEW_TITLE,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
   ALERTZERO_ACTIONS_URL,
   ALERTZERO_INVESTIGATIONS_COUNT_URL,
+  ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL,
   ALERTZERO_SCAN_FAILURES_URL,
   ALERTZERO_ACTIONS_LIST_TOOL_ID,
   ALERTZERO_PROPOSALS_CATEGORY_URL,
@@ -52,6 +55,8 @@ export {
   HUNT_COORDINATOR_URL,
   FIND_OR_CREATE_INVESTIGATION_URL,
   WRITE_HUNT_EVIDENCE_URL,
+  TECHNOLOGY_GATE_URL,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
   HUNT_THREAT_INTEL_SUPPLY_URL,
   HUNT_THREAT_INTEL_SUPPLY_RESTORE_URL,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
@@ -88,6 +93,12 @@ export {
   buildWatchUrl,
   buildWorkerUrl,
 } from './constants';
+
+export {
+  ALERTZERO_BALANCED_RECOMMENDED_ENDPOINTS,
+  ALERTZERO_EFFICIENT_RECOMMENDED_ENDPOINTS,
+  ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS,
+} from './inference_recommended_endpoints';
 
 export {
   SECURITY_ROLE_API_VERSION,
@@ -158,8 +169,10 @@ export {
   WorkerSettingsWrite,
   WorkflowTriggerType,
   AffectedAsset,
+  HostOrigin,
   HuntCompleteness,
   HuntForThreatHit,
+  HuntForThreatPerIoc,
   HuntForThreatRequestBody,
   HuntForThreatResponse,
   HuntForThreatResult,
@@ -168,6 +181,15 @@ export {
   HuntIncompleteReason,
   HuntIoc,
   HuntIocType,
+  HuntUnlinkedMatch,
+  HuntUnlinkedMatchValidation,
+  HUNT_EVIDENCE_FIELD_KEYS,
+  HUNT_EVIDENCE_FIELDS_MAX_KEYS,
+  HUNT_EVIDENCE_FIELD_VALUE_MAX,
+  HUNT_MATCHED_IOCS_MAX,
+  HUNT_HIT_NAME_MAX,
+  HUNT_CASE_INSENSITIVE_IOC_TYPES,
+  huntEvidenceFieldsSchema,
   huntResultSchema,
   isoDatetimeSchema,
   HuntIndexScopeResponse,
@@ -190,10 +212,14 @@ export {
   HuntCoordinatorStatus,
   FindOrCreateInvestigationRequestBody,
   FindOrCreateInvestigationResponse,
+  FindOrCreateWorkerInvestigationRequestBody,
+  FindOrCreateWorkerInvestigationResponse,
   WriteHuntEvidenceRequestBody,
+  TechnologyGateRequestBody,
+  TechnologyGateResponse,
   WriteHuntEvidenceResponse,
 } from './impl/schemas';
-export type { HuntResult } from './impl/schemas';
+export type { HuntEvidenceFieldKey, HuntResult } from './impl/schemas';
 
 export { isWorkerEnableBlocked } from './impl/workers/blocking_reasons';
 
@@ -267,10 +293,25 @@ export {
   getReportEmbeddingEndpointIds,
   getSemanticTextInferenceId,
   isReportsIndexManaged,
-} from './threat_intel_mapping';
-export { HUNT_USABLE_FILTER, INDICATOR_ELIGIBLE_FILTER } from './impl/hunt/usable_report_filter';
+} from './impl/hunt/threat_intel_mapping';
+export {
+  HUNT_USABLE_FILTER,
+  INDICATOR_ELIGIBLE_FILTER,
+  REJECTED_EXTRACTION_METHODS,
+  isRejectedExtractionMethod,
+} from './impl/hunt/usable_report_filter';
 export {
   HUNT_ELIGIBLE_IOC_TIERS,
   isHuntEligibleIoc,
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
+export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
+export { parseUnlinkedMatch } from './impl/hunt/parse_unlinked_match';
+export {
+  findingMatchStatus,
+  findingMatchValidation,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+  type FindingMatchStatus,
+} from './impl/hunt/match_status';
+export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';

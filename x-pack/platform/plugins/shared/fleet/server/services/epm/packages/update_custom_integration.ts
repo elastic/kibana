@@ -10,6 +10,7 @@ import type {
   SavedObjectsClientContract,
 } from '@kbn/core/server';
 import { parse, stringify } from 'yaml';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import {
   PACKAGES_SAVED_OBJECT_TYPE,
@@ -42,6 +43,8 @@ import { isTransform } from '../elasticsearch/transform/transform_utils';
 import { getInstalledPackageWithAssets } from './get';
 
 import { installPackageWithStateMachine } from './install';
+
+import { logFailedPackagePolicyUpgrades } from './utils';
 
 export async function updateCustomIntegration(
   esClient: ElasticsearchClient,
@@ -211,17 +214,29 @@ export async function incrementVersionAndUpdate(
     keepFailedInstallation: true,
   });
 
-  const policyIdsToUpgrade = await packagePolicyService.listIds(
+  // Only the request's own space is upgraded. The route authorizes the caller in that space only,
+  // so policies in other spaces are left alone rather than upgraded through an internal client the
+  // caller may not be allowed to use. The request-scoped client can no longer write agent policies,
+  // which the upgrade does when it bumps their revision, so an internal client for the same space
+  // is used instead.
+  const spaceId = soClient.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
+  const policiesToUpgrade = await packagePolicyService.listIds(
     appContextService.getInternalUserSOClientWithoutSpaceExtension(),
     {
       page: 1,
       perPage: SO_SEARCH_LIMIT,
       kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:${pkgName}`,
+      spaceIds: [spaceId],
     }
   );
 
-  if (policyIdsToUpgrade.items.length) {
-    await packagePolicyService.bulkUpgrade(soClient, esClient, policyIdsToUpgrade.items);
+  if (policiesToUpgrade.items.length) {
+    const upgradeResults = await packagePolicyService.bulkUpgrade(
+      appContextService.getInternalUserSOClientForSpaceId(spaceId),
+      esClient,
+      policiesToUpgrade.items
+    );
+    logFailedPackagePolicyUpgrades(appContextService.getLogger(), pkgName, upgradeResults);
   }
   return res;
 }

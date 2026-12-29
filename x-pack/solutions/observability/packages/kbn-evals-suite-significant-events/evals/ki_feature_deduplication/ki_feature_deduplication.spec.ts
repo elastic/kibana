@@ -152,10 +152,10 @@ const dedupContextContractEvaluator: Evaluator<DedupContextExample, DedupContext
         reusedExpectedId
           ? `Reused expected id "${expected.expectedId}"`
           : entityFeatures.length === 1
-          ? `Emitted entity id "${entityFeatures[0].id}" instead of "${expected.expectedId}"`
-          : `Expected exactly 1 entity feature with id "${expected.expectedId}", got ${
-              entityFeatures.length
-            }: ${entityFeatures.map(({ id }) => id).join(', ')}`,
+            ? `Emitted entity id "${entityFeatures[0].id}" instead of "${expected.expectedId}"`
+            : `Expected exactly 1 entity feature with id "${expected.expectedId}", got ${
+                entityFeatures.length
+              }: ${entityFeatures.map(({ id }) => id).join(', ')}`,
         expected.expectEntitySearch
           ? `Entity semantic search calls: ${entitySearchCalls.length}`
           : `Unexpected entity semantic search calls: ${entitySearchCalls.length}`,
@@ -176,8 +176,7 @@ evaluate.describe(
     const failOnMissingSnapshot = hasExplicitDatasetSelection(process.env.SIGEVENTS_DATASET);
     const availableSnapshotsBySource = new Map<string, Set<string>>();
 
-    evaluate.beforeAll(async ({ esClient, kbnClient, log, uiSettings }) => {
-      await uiSettings.set({ 'agentBuilder:experimentalFeatures': true });
+    evaluate.beforeAll(async ({ esClient, kbnClient, log }) => {
       await kbnClient.request({
         path: '/internal/core/_settings',
         method: 'PUT',
@@ -199,8 +198,7 @@ evaluate.describe(
       snapshots.forEach((v, k) => availableSnapshotsBySource.set(k, v));
     });
 
-    evaluate.afterAll(async ({ kbnClient, uiSettings }) => {
-      await uiSettings.unset('agentBuilder:experimentalFeatures');
+    evaluate.afterAll(async ({ kbnClient }) => {
       await kbnClient.request({
         path: '/internal/core/_settings',
         method: 'PUT',

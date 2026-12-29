@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header/test_subjects';
 // Imported from the id module (not the `actions` barrel) to keep the React action code out of the Node-side Playwright load.
 import { ADD_TO_CASE_EPISODE_ACTION_ID } from '@kbn/alerting-v2-episodes-ui/actions/add_to_case_action_id';
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
-import { OBSERVABILITY_ALERTING_BASE_PATH } from '@kbn/deeplinks-observability';
+import {
+  OBSERVABILITY_ALERTING_APP_ROUTE,
+  OBSERVABILITY_ALERTING_BASE_PATH,
+} from '@kbn/deeplinks-observability';
 import {
   OBSERVABILITY_ALERTING_ACTION_POLICIES_PATH,
   OBSERVABILITY_ALERTING_EXECUTION_HISTORY_PATH,
@@ -90,7 +93,10 @@ export class ObservabilityAlertingPage {
   public readonly bulkActionsMenuButton: Locator;
   public readonly addToCaseBulkAction: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.pageTitle = this.page.testSubj.locator(APP_HEADER_TEST_SUBJECTS.title);
     this.appNotFoundPageContent = this.page.testSubj.locator('appNotFoundPageContent');
     this.requiredPrivilegesPrompt = this.page.testSubj.locator('alertingRequiredPrivilegesPrompt');
@@ -125,12 +131,8 @@ export class ObservabilityAlertingPage {
     );
     this.ruleDetailLayout = this.page.testSubj.locator('ruleDetailLayout');
     this.toasts = this.page.components.toast().toasts;
-    this.addToCaseRowControl = this.page.testSubj.locator(
-      `unifiedDataTable_rowControl_${ADD_TO_CASE_EPISODE_ACTION_ID}`
-    );
-    this.addToCaseRowMenuItem = this.page.testSubj.locator(
-      `unifiedDataTable_rowMenu_${ADD_TO_CASE_EPISODE_ACTION_ID}`
-    );
+    this.addToCaseRowControl = this.rowControl(ADD_TO_CASE_EPISODE_ACTION_ID);
+    this.addToCaseRowMenuItem = this.rowMenuItem(ADD_TO_CASE_EPISODE_ACTION_ID);
     this.rowActionsMenuButton = this.page.testSubj.locator(
       'unifiedDataTable_additionalRowControl_actionsMenu'
     );
@@ -145,12 +147,15 @@ export class ObservabilityAlertingPage {
     return this.kbnUrl.get(`${OBSERVABILITY_ALERTING_BASE_PATH}${path}`);
   }
 
-  async goto(path: string): Promise<string> {
-    const requested = this.urlFor(path);
-    // `gotoApp` waits for `load`, which Kibana's SPA often never reaches
-    // (pending XHRs / "Loading Elastic"). `domcontentloaded` is enough for
-    // both the flag-off app-not-found page and the flag-on chrome title.
-    await this.page.goto(requested, {
+  /** Navigates to `path`, gating on `readyWhen` when an element proves the app has rendered. */
+  async goto(path: string, { readyWhen }: { readyWhen?: Locator } = {}): Promise<string> {
+    if (readyWhen) {
+      await this.page.gotoApp(`${OBSERVABILITY_ALERTING_APP_ROUTE}${path}`, { readyWhen });
+      return this.page.url();
+    }
+    // Ungated: the flag-off app-not-found page and the redirect cases have no ready element, and
+    // Kibana's SPA often never reaches `load` (pending XHRs / "Loading Elastic").
+    await this.page.goto(this.urlFor(path), {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -173,12 +178,22 @@ export class ObservabilityAlertingPage {
       .waitFor({ state: 'visible' });
   }
 
-  async gotoInboxFilteredByRule(ruleId: string): Promise<void> {
-    const search = new URLSearchParams({
-      _a: `(alertsList:(ruleId:'${ruleId}'))`,
+  /** Opens the inbox with `listState`, the rison body of its `alertsList` URL state. */
+  private async gotoInboxWithListState(listState: string): Promise<void> {
+    const search = new URLSearchParams({ _a: `(alertsList:(${listState}))` });
+    await this.goto(`${OBSERVABILITY_ALERTING_ALERTS_PATH}?${search.toString()}`, {
+      readyWhen: this.inboxPage,
     });
-    await this.goto(`${OBSERVABILITY_ALERTING_ALERTS_PATH}?${search.toString()}`);
-    await this.inboxPage.waitFor({ state: 'visible' });
+  }
+
+  async gotoInboxFilteredByRule(ruleId: string): Promise<void> {
+    await this.gotoInboxWithListState(`ruleId:'${ruleId}'`);
+  }
+
+  /** Opens the inbox filtered to episodes carrying any of `tags`, across all episode sources. */
+  async gotoInboxFilteredByTags(tags: readonly string[]): Promise<void> {
+    const tagList = tags.map((tag) => `'${tag}'`).join(',');
+    await this.gotoInboxWithListState(`tags:!(${tagList})`);
   }
 
   async openEpisodeFlyout(): Promise<void> {
@@ -196,8 +211,9 @@ export class ObservabilityAlertingPage {
   }
 
   async gotoEpisodeDetails(episodeId: string): Promise<void> {
-    await this.goto(`${OBSERVABILITY_ALERTING_ALERTS_PATH}/${encodeURIComponent(episodeId)}`);
-    await this.episodeDetailsPage.waitFor({ state: 'visible' });
+    await this.goto(`${OBSERVABILITY_ALERTING_ALERTS_PATH}/${encodeURIComponent(episodeId)}`, {
+      readyWhen: this.episodeDetailsPage,
+    });
   }
 
   async investigateFromDetails(): Promise<void> {
@@ -250,6 +266,41 @@ export class ObservabilityAlertingPage {
       await overflowButton.click({ timeout: 2_000 });
       await this.addToCaseRowMenuItem.click({ timeout: 2_000 });
     }).toPass();
+  }
+
+  /**
+   * Control for an episode action on the row of `ruleName`, rendered inline in that row or in the
+   * open overflow menu.
+   */
+  episodeRowAction(actionId: string, ruleName: string): Locator {
+    return this.episodeRows(ruleName)
+      .locator(this.rowControl(actionId))
+      .or(this.rowMenuItem(actionId));
+  }
+
+  /** Inline row control of an episode action. */
+  private rowControl(actionId: string): Locator {
+    return this.page.testSubj.locator(`unifiedDataTable_rowControl_${actionId}`);
+  }
+
+  /** Overflow menu item of an episode action. */
+  private rowMenuItem(actionId: string): Locator {
+    return this.page.testSubj.locator(`unifiedDataTable_rowMenu_${actionId}`);
+  }
+
+  /** Overflow actions menu button of the row of `ruleName`. */
+  episodeRowActionsMenuButton(ruleName: string): Locator {
+    return this.episodeRows(ruleName).locator(this.rowActionsMenuButton);
+  }
+
+  /** Opens the row's overflow actions menu, which holds the actions that do not fit inline. */
+  async openEpisodeRowActionsMenu(ruleName: string): Promise<void> {
+    await this.episodeRowActionsMenuButton(ruleName).click();
+  }
+
+  /** Closes the open row overflow actions menu. */
+  async closeEpisodeRowActionsMenu(): Promise<void> {
+    await this.page.keyboard.press('Escape');
   }
 
   /** Selects every row on the page and waits until the selection toolbar reports the expected count. */

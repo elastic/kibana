@@ -1,0 +1,15 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { describeArtifactTabPolicyDetailsItemScoped } from '../fixtures/artifact_tabs_item_scoped_suite';
+import { getArtifactTabCase } from '../fixtures/artifact_tabs_test_data';
+
+// The agnostic `endpoint_event_filters` list is also written by
+// `event_filters_list_page.spec.ts` and `event_filters_value_edit.spec.ts`,
+// which may run on other workers at the same time. This suite never wipes the
+// list: it creates uniquely named, per-policy items and deletes only those.
+describeArtifactTabPolicyDetailsItemScoped(getArtifactTabCase('eventFilters'));

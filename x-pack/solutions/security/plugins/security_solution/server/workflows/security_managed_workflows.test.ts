@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { SECURITY_ALERT_ANALYSIS_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
+  ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -25,7 +28,9 @@ jest.mock('./lib/enumerate_space_ids');
 describe('installSecurityManagedWorkflowsAndMarkReady', () => {
   const createManagedClient = () => ({
     install: jest.fn().mockResolvedValue(undefined),
+    installMany: jest.fn().mockResolvedValue({ failed: [] }),
     uninstall: jest.fn().mockResolvedValue(undefined),
+    disable: jest.fn().mockResolvedValue(true),
     ready: jest.fn().mockResolvedValue(undefined),
     execute: jest.fn().mockResolvedValue('mock-execution-id'),
     getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
@@ -60,6 +65,43 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
     );
   });
 
+  it.each([true, false])(
+    'synchronizes endpoint workflows before ready with enabled %s',
+    async (enabled) => {
+      const managed = createManagedClient();
+      const order: string[] = [];
+      const action = enabled ? 'install' : 'uninstall';
+      managed[action].mockImplementation(async (workflowId) => {
+        if (workflowId === ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW_ID) {
+          order.push('knowledge');
+        }
+      });
+      managed.ready.mockImplementation(async () => {
+        order.push('ready');
+      });
+      const workflowsExtensions = workflowsExtensionsMock.createStart();
+      workflowsExtensions.initManagedWorkflowsClient.mockResolvedValue(managed);
+
+      await installSecurityManagedWorkflowsAndMarkReady({
+        workflowsExtensions,
+        logger: loggerMock.create(),
+        threatIntelSupplyEnabled: false,
+        experimentalFeatures: {
+          automaticTroubleshootingUniversalSkill: enabled,
+          elasticDefendPolicyManagementUniversalSkill: false,
+        },
+        bootstrapReady: Promise.resolve(),
+        core: coreMock.createStart(),
+      });
+
+      expect(managed[action]).toHaveBeenCalledWith(ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW_ID, {
+        spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      });
+      expect(order).toEqual(['knowledge', 'ready']);
+      expect(managed.ready).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('calls ready exactly once after alert analysis and threat intel install when the flag is on', async () => {
     const managed = createManagedClient();
     const order: string[] = [];
@@ -84,6 +126,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: true,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -103,6 +149,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: false,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -115,7 +165,8 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
     expect(managed.ready).toHaveBeenCalledTimes(1);
   });
 
-  it('still calls ready when threat intel install fails', async () => {
+  // ready() would delete the live TI workflows from earlier boots as orphans.
+  it('skips ready when threat intel install fails', async () => {
     const managed = createManagedClient();
     (threatIntelInstall.installThreatIntelManagedWorkflows as jest.Mock).mockRejectedValue(
       new Error('boom')
@@ -127,11 +178,41 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: true,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
 
-    expect(managed.ready).toHaveBeenCalledTimes(1);
+    expect(managed.ready).not.toHaveBeenCalled();
+  });
+
+  it('skips ready when threat intel bootstrap fails, before any install', async () => {
+    const managed = createManagedClient();
+    const workflowsExtensions = workflowsExtensionsMock.createStart();
+    workflowsExtensions.initManagedWorkflowsClient.mockResolvedValue(managed);
+    const bootstrapReady = Promise.reject(new Error('no_shard_available_action_exception'));
+    const logger = loggerMock.create();
+
+    await installSecurityManagedWorkflowsAndMarkReady({
+      workflowsExtensions,
+      logger,
+      threatIntelSupplyEnabled: true,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
+      bootstrapReady,
+      core: coreMock.createStart(),
+    });
+
+    expect(threatIntelInstall.installThreatIntelManagedWorkflows).not.toHaveBeenCalled();
+    expect(managed.ready).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Skipping securitySolution managed workflows ready()')
+    );
   });
 
   it('still calls ready when alert analysis install fails', async () => {
@@ -146,6 +227,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: false,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -166,6 +251,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: true,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady,
       core: coreMock.createStart(),
     });
@@ -227,6 +316,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: false,
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });

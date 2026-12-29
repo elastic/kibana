@@ -32,7 +32,6 @@ const HOST_ID = `host:${HOST_NAME}`;
 const ENTITIES_ALIAS_INDEX = getEntitiesAlias(ENTITY_LATEST, 'default');
 const LATEST_ENTITY_INDEX = getLatestEntityIndexPattern('default');
 const RISK_SCORE_INDEX_PATTERN = 'risk-score.risk-score-*';
-const LOOKUP_INDEX_PATTERN = '.entity_analytics.risk_score.lookup-*';
 // Read by the calculation to find the alerts to score and the watchlists that modify the score.
 const CALCULATION_INPUT_INDICES = ['.alerts-security*', '.entity_analytics.watchlists.*'];
 const RISK_ENGINE_CONFIGURATION_URL =
@@ -68,7 +67,6 @@ const grants = {
   },
   riskScoreReadWrite: { names: [RISK_SCORE_INDEX_PATTERN], privileges: ['read', 'write'] },
   riskScoreRead: { names: [RISK_SCORE_INDEX_PATTERN], privileges: ['read'] },
-  lookupRead: { names: [LOOKUP_INDEX_PATTERN], privileges: ['read'] },
   calculationInputsRead: {
     names: CALCULATION_INPUT_INDICES,
     privileges: ['read', 'view_index_metadata'],
@@ -83,7 +81,6 @@ const buildUser = (indices: Array<{ names: string[]; privileges: string[] }>) =>
 const allRequiredGrants = [
   grants.entityStoreReadWrite,
   grants.riskScoreReadWrite,
-  grants.lookupRead,
   grants.calculationInputsRead,
 ];
 
@@ -91,8 +88,8 @@ const allRequiredGrants = [
  * Permissions matrix for the on-demand entity risk score calculation route.
  *
  * The route runs as the requesting user, so it checks up front the indices the calculation reads
- * and writes (risk score index, risk score lookup index and entity store) and returns a 403 if any
- * is missing. It must not require the cluster privileges needed to install or run the risk engine.
+ * and writes (risk score index and entity store) and returns a 403 if any is missing. It must not
+ * require the cluster privileges needed to install or run the risk engine.
  */
 apiTest.describe('Entity risk score calculation privileges', { tag: ENTITY_STORE_TAGS }, () => {
   apiTest.setTimeout(180_000);
@@ -130,7 +127,7 @@ apiTest.describe('Entity risk score calculation privileges', { tag: ENTITY_STORE
     });
     expect([200, 201]).toContain(init.statusCode);
 
-    // Creates the risk score lookup index and the risk engine configuration the calculation needs.
+    // Creates the risk engine configuration the calculation needs.
     await triggerMaintainerRun(apiClient, internalHeaders, 'risk-score', { sync: true });
 
     await seedHostEntity(esClient, { entityId: HOST_ID, hostName: HOST_NAME });
@@ -188,30 +185,12 @@ apiTest.describe('Entity risk score calculation privileges', { tag: ENTITY_STORE
 
   [
     {
-      name: 'read access to the risk score lookup index',
-      indices: [
-        grants.entityStoreReadWrite,
-        grants.riskScoreReadWrite,
-        grants.calculationInputsRead,
-      ],
-    },
-    {
       name: 'write access to the risk score index',
-      indices: [
-        grants.entityStoreReadWrite,
-        grants.riskScoreRead,
-        grants.lookupRead,
-        grants.calculationInputsRead,
-      ],
+      indices: [grants.entityStoreReadWrite, grants.riskScoreRead, grants.calculationInputsRead],
     },
     {
       name: 'write access to the entity store',
-      indices: [
-        grants.entityStoreRead,
-        grants.riskScoreReadWrite,
-        grants.lookupRead,
-        grants.calculationInputsRead,
-      ],
+      indices: [grants.entityStoreRead, grants.riskScoreReadWrite, grants.calculationInputsRead],
     },
   ].forEach(({ name, indices }) => {
     apiTest(`a user without ${name} is rejected with a 403`, async ({ apiClient, samlAuth }) => {

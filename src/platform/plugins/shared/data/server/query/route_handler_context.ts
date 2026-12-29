@@ -14,15 +14,18 @@ import type {
   SavedObject,
 } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
-import { escapeKuery, escapeQuotes, isFilters, isOfQueryType } from '@kbn/es-query';
+import { escapeQuotes, isFilters, isOfQueryType } from '@kbn/es-query';
 import { omit } from 'lodash';
 import type { SavedQueryAttributes } from '../../common';
 import { isQuery } from '../../common';
 import { extract, inject } from '../../common/query/filters/persistable_state';
+import { buildTextSearchFilter } from './build_text_search_filter';
 import type { SavedQueryRestResponse } from './route_types';
 
-export interface InternalSavedQueryAttributes
-  extends Omit<SavedQueryAttributes, 'filters' | 'timefilter'> {
+export interface InternalSavedQueryAttributes extends Omit<
+  SavedQueryAttributes,
+  'filters' | 'timefilter'
+> {
   titleKeyword: string;
   filters?: SavedQueryAttributes['filters'] | null;
   timefilter?: SavedQueryAttributes['timefilter'] | null;
@@ -135,8 +138,8 @@ export async function registerSavedQueryRouteHandlerContext(context: RequestHand
 
     return Boolean(
       existingQuery &&
-        existingQuery.attributes.titleKeyword === preparedTitle &&
-        (!id || existingQuery.id !== id)
+      existingQuery.attributes.titleKeyword === preparedTitle &&
+      (!id || existingQuery.id !== id)
     );
   };
 
@@ -202,14 +205,12 @@ export async function registerSavedQueryRouteHandlerContext(context: RequestHand
     total: number;
     savedQueries: SavedQueryRestResponse[];
   }> => {
-    const cleanedSearch = search.replace(/\W/g, ' ').trim();
-    const preparedSearch = escapeKuery(cleanedSearch).split(/\s+/).join(' AND ');
     const { total, saved_objects: savedObjects } =
       await soClient.find<InternalSavedQueryAttributes>({
         type: 'query',
         page,
         perPage,
-        filter: preparedSearch.length ? `query.attributes.title:(*${preparedSearch}*)` : undefined,
+        filter: buildTextSearchFilter({ field: 'query.attributes.title', search }),
         sortField: 'titleKeyword',
         sortOrder: 'asc',
       });

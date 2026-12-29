@@ -24,7 +24,9 @@ const USES_ELASTIC_APM_AGENT = [
   /kbn-cli-dev-mode[\/\\]/,
   /kbn-docs-utils[\/\\]/,
   /src[\/\\]platform[\/\\]test[\/\\]/,
+  /src[\/\\]platform[\/\\]test_plugins[\/\\]/,
   /x-pack[\/\\]platform[\/\\]test[\/\\]/,
+  /x-pack[\/\\]platform[\/\\]test_plugins[\/\\]/,
 
   // Shared packages with APM tracing
   /kbn-langchain[\/\\]server[\/\\]tracers[\/\\]/,
@@ -51,6 +53,8 @@ const USES_ELASTIC_APM_AGENT = [
   /feature-flags[\/\\]server-internal[\/\\]/,
   /plugins[\/\\]slo[\/\\]server[\/\\]/,
 ];
+
+const KIBANA_UTILS_PLUGIN = [/src[\/\\]platform[\/\\]plugins[\/\\]shared[\/\\]kibana_utils[\/\\]/];
 
 /** Rule options must be JSON; the rule rebuilds each `{ source, flags }` pair into a RegExp. */
 const toPatterns = (patterns: readonly RegExp[]) =>
@@ -144,8 +148,34 @@ export const moduleMigrationRule: DummyRule = [
     },
     {
       from: '@kbn/kibana-utils-plugin',
-      to: '@kbn/kibana-utils-plugin/common',
+      to: '@kbn/kibana-utils-common',
       exact: true,
+      exclude: toPatterns(KIBANA_UTILS_PLUGIN),
+    },
+    // `@kbn/kibana-utils-plugin` only remains as a compatibility layer for plugins built outside this repo.
+    {
+      from: '@kbn/kibana-utils-plugin/common',
+      to: '@kbn/kibana-utils-common',
+      exact: true,
+      exclude: toPatterns(KIBANA_UTILS_PLUGIN),
+    },
+    {
+      from: '@kbn/kibana-utils-plugin/public',
+      to: '@kbn/kibana-utils-browser',
+      exact: true,
+      exclude: toPatterns(KIBANA_UTILS_PLUGIN),
+    },
+    {
+      from: '@kbn/kibana-utils-plugin/server',
+      to: '@kbn/kibana-utils-server',
+      exact: true,
+      exclude: toPatterns(KIBANA_UTILS_PLUGIN),
+    },
+    {
+      from: '@kbn/kibana-utils-plugin',
+      to: false,
+      exclude: toPatterns(KIBANA_UTILS_PLUGIN),
+      disallowedMessage: `Import from @kbn/kibana-utils-common, @kbn/kibana-utils-browser or @kbn/kibana-utils-server instead`,
     },
     {
       from: '@elastic/safer-lodash-set',
@@ -176,6 +206,15 @@ export const moduleMigrationRule: DummyRule = [
       to: false,
       disallowedMessage:
         "Use the `yaml` package instead of js-yaml (e.g. `import yaml from 'yaml'`).",
+    },
+    // EUI will drop CommonJS in the future: https://github.com/elastic/eui/pull/9751
+    {
+      from: '@elastic/eui/lib',
+      to: '@elastic/eui/es',
+    },
+    {
+      from: '@elastic/eui/optimize/lib',
+      to: '@elastic/eui/es',
     },
   ],
 ];

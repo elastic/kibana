@@ -99,6 +99,72 @@ describe('ConnectorFormFields', () => {
     expect(result.getByTestId('custom-settings-content')).toBeInTheDocument();
   });
 
+  it('renders settingsTitleAction in the Connector settings title row', () => {
+    const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+      actionConnectorFields: lazy(() => import('./connector_mock')),
+    });
+
+    const result = appMockRenderer.render(
+      <FormTestProvider onSubmit={onSubmit} defaultValue={defaultValue}>
+        <ConnectorFormFields
+          actionTypeModel={actionTypeModel}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+          settingsTitleAction={<button data-test-subj="title-action">Help</button>}
+        />
+      </FormTestProvider>
+    );
+
+    expect(result.getByTestId('connector-settings-label')).toBeInTheDocument();
+    expect(result.getByTestId('title-action')).toBeInTheDocument();
+  });
+
+  it('renders settingsTitleAction on its own when the settings title is hidden', () => {
+    const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+      actionConnectorFields: lazy(() => import('./connector_mock')),
+      connectorForm: { hideSettingsTitle: true },
+    });
+
+    const result = appMockRenderer.render(
+      <FormTestProvider onSubmit={onSubmit} defaultValue={defaultValue}>
+        <ConnectorFormFields
+          actionTypeModel={actionTypeModel}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+          settingsTitleAction={<button data-test-subj="title-action">Help</button>}
+        />
+      </FormTestProvider>
+    );
+
+    expect(result.queryByTestId('connector-settings-label')).not.toBeInTheDocument();
+    expect(result.getByTestId('title-action')).toBeInTheDocument();
+  });
+
+  it('passes hiddenSections to the connector fields', async () => {
+    const Fields = jest.fn(() => null);
+    const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+      actionConnectorFields: lazy(async () => ({ default: Fields })),
+    });
+
+    appMockRenderer.render(
+      <FormTestProvider onSubmit={onSubmit} defaultValue={defaultValue}>
+        <ConnectorFormFields
+          actionTypeModel={actionTypeModel}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+          hiddenSections={['actions']}
+        />
+      </FormTestProvider>
+    );
+
+    await waitFor(() =>
+      expect(Fields).toHaveBeenCalledWith(
+        expect.objectContaining({ hiddenSections: ['actions'] }),
+        expect.anything()
+      )
+    );
+  });
+
   it('shows the settings heading when hideSettingsTitle is set if settingsContent is present', () => {
     const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
       actionConnectorFields: lazy(() => import('./connector_mock')),

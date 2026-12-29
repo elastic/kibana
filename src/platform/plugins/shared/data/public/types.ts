@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { ExpressionsSetup } from '@kbn/expressions-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
@@ -26,6 +27,7 @@ import type { DatatableUtilitiesService } from '../common';
 import type { ISearchSetup, ISearchStart } from './search';
 import type { QuerySetup, QueryStart } from './query';
 import type { NowProviderPublicContract } from './now_provider';
+import type { ReplayCacheContract } from './replay_cache';
 import type {
   MultiValueClickDataContext,
   RangeSelectDataContext,
@@ -41,6 +43,7 @@ export interface DataSetupDependencies {
 }
 
 export interface DataStartDependencies {
+  licensing?: LicensingPluginStart;
   uiActions: UiActionsStart;
   fieldFormats: FieldFormatsStart;
   dataViews: DataViewsPublicPluginStart;
@@ -94,6 +97,7 @@ export interface DataPublicPluginStart {
    * {@link ISearchStart}
    */
   search: ISearchStart;
+  replayCache: ReplayCacheContract;
   /**
    * @deprecated Use fieldFormats plugin instead
    */

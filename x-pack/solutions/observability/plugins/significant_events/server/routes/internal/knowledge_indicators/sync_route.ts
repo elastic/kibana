@@ -8,6 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { createServerRoute } from '../../create_server_route';
+import { assertNightshiftSpace } from '../../../lib/assert_nightshift_space';
 import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
 import {
   reconcileSourceCatalog,
@@ -48,6 +49,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
     server,
     workflowClients,
     maintenanceService,
+    logger,
   }): Promise<StreamsWithIndicatorsResponse> => {
     const {
       getKnowledgeIndicatorClient,
@@ -72,6 +74,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
       onboardingClient: workflowClients.streamsKIsOnboardingClient,
       maintenanceService,
       request,
+      logger,
     });
     const enabledSourceIds = new Set(
       sources.filter((source) => source.enabled).map((source) => source.id)
@@ -141,7 +144,13 @@ const reconcileSourceRoute = createServerRoute({
       }
       return { reconciled: true };
     }
-    await reconcileSourceRevision({
+    // Exempt from the route space gate so a source deleted or disabled outside a Nightshift space
+    // is still retired. A disabled source schedules no onboarding and gets its rules turned off;
+    // an enabled one would turn work on, so it is refused there.
+    if (source.enabled) {
+      await assertNightshiftSpace(request.spaceId);
+    }
+    const scheduleOnboarding = await reconcileSourceRevision({
       source,
       sourcesClient,
       kiClient,
@@ -160,6 +169,7 @@ const reconcileSourceRoute = createServerRoute({
       getMaintenanceState: () => maintenanceService.getState({ request }),
       request,
     });
+    await scheduleOnboarding?.();
     return { reconciled: true };
   },
 });

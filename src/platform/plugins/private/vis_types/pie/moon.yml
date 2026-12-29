@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/vis-default-editor-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/expression-partition-vis-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/i18n'
   - '@kbn/coloring'
@@ -35,6 +34,7 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/chart-expressions-common'
   - '@kbn/lens-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

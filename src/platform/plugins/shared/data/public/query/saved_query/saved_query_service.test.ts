@@ -40,6 +40,7 @@ describe('saved query service', () => {
   afterEach(() => {
     http.post.mockReset();
     http.get.mockReset();
+    http.put.mockReset();
     http.delete.mockReset();
   });
 
@@ -118,5 +119,31 @@ describe('saved query service', () => {
       expect(http.get).toHaveBeenCalled();
       expect(http.get).toHaveBeenCalledWith(`${SAVED_QUERY_BASE_URL}/_count`, { version });
     });
+  });
+
+  it('encodes saved query IDs as a single path segment for read, update, and delete', async () => {
+    const id = 'team/query #1?';
+    const path = `${SAVED_QUERY_BASE_URL}/team%2Fquery%20%231%3F`;
+
+    await getSavedQuery(id);
+    await updateQuery(id, savedQueryAttributes);
+    await deleteSavedQuery(id);
+
+    expect(http.get).toHaveBeenCalledWith(path, { version });
+    expect(http.put).toHaveBeenCalledWith(path, {
+      body: JSON.stringify(savedQueryAttributes),
+      version,
+    });
+    expect(http.delete).toHaveBeenCalledWith(path, { version });
+  });
+
+  it.each(['', '.', '..'])('rejects invalid ID %j before sending a request', async (id) => {
+    await expect(getSavedQuery(id)).rejects.toThrow('Invalid saved query ID');
+    await expect(updateQuery(id, savedQueryAttributes)).rejects.toThrow('Invalid saved query ID');
+    await expect(deleteSavedQuery(id)).rejects.toThrow('Invalid saved query ID');
+
+    expect(http.get).not.toHaveBeenCalled();
+    expect(http.put).not.toHaveBeenCalled();
+    expect(http.delete).not.toHaveBeenCalled();
   });
 });

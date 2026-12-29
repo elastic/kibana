@@ -13,28 +13,28 @@ import { getEntityAnalyticsEntityTypes } from '../../../../../../common/entity_a
 import type { RiskSeverity } from '../../../../../../common/search_strategy';
 import { SEVERITY_UI_SORT_ORDER } from '../../../../common/utils';
 import { ValidCriticalityLevels } from '../../../../../../common/entity_analytics/asset_criticality/constants';
+import { TIME_RANGE_OPTIONS, type TimeRange } from '../../queries/time_range';
 import {
   GROUP_SIZE_FIELD,
   RISK_SCORE_NORM_FIELD,
   ROWS_MODES,
   SORT_DIRECTIONS,
-  TIME_RANGE_OPTIONS,
   isOneOf,
 } from '../common';
-import type { EntityFilters, RowsMode, SortDir, TimeRange } from '../common';
+import type { EntityFilters, RowsMode, SortDir } from '../common';
 import { findSortPageFetcher } from '../grid_columns';
+import { ENTITY_GROUPING_OPTIONS, MAX_GROUPING_LEVELS } from '../../entities_table/constants';
 import { isSignalCardId, type SignalCardId } from '../../needs_attention_tiles/data';
-
-export { TIME_RANGE_OPTIONS };
 
 // ── param keys ────────────────────────────────────────────────────────────────
 
-const PARAM = {
+export const ENTITY_ANALYTICS_URL_PARAMS = {
   TIME_RANGE: 'eaTimeRange',
   ROWS_MODE: 'eaRowsMode',
   SORT_FIELD: 'eaSortField',
   SORT_DIR: 'eaSortDir',
   EXPANDED: 'eaExpanded',
+  GROUP_BY: 'eaGroupBy',
   ACTIVE_TILE: 'eaActiveTile',
   ENTITY_TYPES: 'eaEntityTypes',
   RISK_LEVELS: 'eaRiskLevels',
@@ -45,11 +45,11 @@ const PARAM = {
 
 /** URL param of each entity filter, in filter order. */
 const ENTITY_FILTER_PARAMS: ReadonlyArray<[keyof EntityFilters, string]> = [
-  ['entityTypes', PARAM.ENTITY_TYPES],
-  ['riskLevels', PARAM.RISK_LEVELS],
-  ['assetCriticality', PARAM.ASSET_CRITICALITY],
-  ['watchlists', PARAM.WATCHLISTS],
-  ['dataSources', PARAM.DATA_SOURCES],
+  ['entityTypes', ENTITY_ANALYTICS_URL_PARAMS.ENTITY_TYPES],
+  ['riskLevels', ENTITY_ANALYTICS_URL_PARAMS.RISK_LEVELS],
+  ['assetCriticality', ENTITY_ANALYTICS_URL_PARAMS.ASSET_CRITICALITY],
+  ['watchlists', ENTITY_ANALYTICS_URL_PARAMS.WATCHLISTS],
+  ['dataSources', ENTITY_ANALYTICS_URL_PARAMS.DATA_SOURCES],
 ];
 
 /** Caps URL length; most recently expanded ids are kept. */
@@ -62,11 +62,13 @@ const DEFAULTS = {
   rowsMode: 'resolved',
   sortField: RISK_SCORE_NORM_FIELD,
   sortDirection: 'desc',
+  groupsSelected: [ENTITY_GROUPING_OPTIONS.NONE],
 } as const satisfies {
   timeRange: TimeRange;
   rowsMode: RowsMode;
   sortField: string;
   sortDirection: SortDir;
+  groupsSelected: readonly string[];
 };
 
 // ── validators ────────────────────────────────────────────────────────────────
@@ -95,7 +97,7 @@ const getParamValues = (raw: string) => raw.split(',').filter(Boolean);
  * contain commas.
  */
 const getExpandedIds = (params: URLSearchParams): string[] => {
-  const ids = safeDecode(params.get(PARAM.EXPANDED) ?? '');
+  const ids = safeDecode(params.get(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED) ?? '');
   if (!Array.isArray(ids)) return [];
   return ids
     .filter((id): id is string => typeof id === 'string' && id !== '')
@@ -103,8 +105,9 @@ const getExpandedIds = (params: URLSearchParams): string[] => {
 };
 
 const setExpandedIds = (params: URLSearchParams, ids: string[]) => {
-  if (ids.length === 0) params.delete(PARAM.EXPANDED);
-  else params.set(PARAM.EXPANDED, encode(ids.slice(-MAX_EXPANDED_ENTITY_IDS)));
+  if (ids.length === 0) params.delete(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED);
+  else
+    params.set(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED, encode(ids.slice(-MAX_EXPANDED_ENTITY_IDS)));
 };
 
 // ── types ─────────────────────────────────────────────────────────────────────
@@ -115,6 +118,8 @@ export interface EntityAnalyticsUrlState {
   sortField: string;
   sortDirection: SortDir;
   entityFilters: EntityFilters;
+  /** Fields the grid is grouped by, outermost first; `['none']` for the flat grid. */
+  groupsSelected: string[];
   /** Entity ids with expanded child rows (persisted across filter/pagination). */
   expandedIds: string[];
   /** Selected needs-attention tile; omitted from the URL when none. */
@@ -126,6 +131,7 @@ export interface EntityAnalyticsUrlStateResult extends EntityAnalyticsUrlState {
   setRowsMode: (val: RowsMode) => void;
   setSort: (field: string, direction: SortDir) => void;
   setEntityFilters: (filters: EntityFilters) => void;
+  setGroupsSelected: (fields: string[]) => void;
   /** Pass null to clear. */
   setActiveTile: (tile: SignalCardId | null) => void;
   /** Clears entity filters, active tile, and sort (computed column sorts can yield 0 rows). */
@@ -148,26 +154,26 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
 
   const p = useMemo(() => new URLSearchParams(search), [search]);
 
-  const rawTimeRange = p.get(PARAM.TIME_RANGE);
+  const rawTimeRange = p.get(ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE);
   const timeRange: TimeRange = isTimeRange(rawTimeRange) ? rawTimeRange : DEFAULTS.timeRange;
 
-  const rawRowsMode = p.get(PARAM.ROWS_MODE);
+  const rawRowsMode = p.get(ENTITY_ANALYTICS_URL_PARAMS.ROWS_MODE);
   const rowsMode: RowsMode = isRowsMode(rawRowsMode) ? rawRowsMode : DEFAULTS.rowsMode;
 
   // An invalid sort field reads as the default sort, direction included.
-  const rawSortField = p.get(PARAM.SORT_FIELD);
+  const rawSortField = p.get(ENTITY_ANALYTICS_URL_PARAMS.SORT_FIELD);
   const isSortFieldValid = isValidSortField(rawSortField, rowsMode);
   const sortField = isSortFieldValid ? rawSortField : DEFAULTS.sortField;
 
-  const rawSortDir = p.get(PARAM.SORT_DIR);
+  const rawSortDir = p.get(ENTITY_ANALYTICS_URL_PARAMS.SORT_DIR);
   const sortDirection: SortDir =
     isSortFieldValid && isSortDir(rawSortDir) ? rawSortDir : DEFAULTS.sortDirection;
 
-  const rawEntityTypes = p.get(PARAM.ENTITY_TYPES) ?? '';
-  const rawRiskLevels = p.get(PARAM.RISK_LEVELS) ?? '';
-  const rawAssetCriticality = p.get(PARAM.ASSET_CRITICALITY) ?? '';
-  const rawWatchlists = p.get(PARAM.WATCHLISTS) ?? '';
-  const rawDataSources = p.get(PARAM.DATA_SOURCES) ?? '';
+  const rawEntityTypes = p.get(ENTITY_ANALYTICS_URL_PARAMS.ENTITY_TYPES) ?? '';
+  const rawRiskLevels = p.get(ENTITY_ANALYTICS_URL_PARAMS.RISK_LEVELS) ?? '';
+  const rawAssetCriticality = p.get(ENTITY_ANALYTICS_URL_PARAMS.ASSET_CRITICALITY) ?? '';
+  const rawWatchlists = p.get(ENTITY_ANALYTICS_URL_PARAMS.WATCHLISTS) ?? '';
+  const rawDataSources = p.get(ENTITY_ANALYTICS_URL_PARAMS.DATA_SOURCES) ?? '';
   const entityFilters = useMemo(
     (): EntityFilters => ({
       entityTypes: getParamValues(rawEntityTypes).filter(isEntityType),
@@ -179,9 +185,18 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
     [rawEntityTypes, rawRiskLevels, rawAssetCriticality, rawWatchlists, rawDataSources]
   );
 
+  // Resolution groups only exist for individual rows; resolved rows already are the groups.
+  const rawGroupBy = p.get(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY) ?? '';
+  const groupsSelected = useMemo(() => {
+    const fields = getParamValues(rawGroupBy)
+      .filter((field) => rowsMode !== 'resolved' || field !== ENTITY_GROUPING_OPTIONS.RESOLUTION)
+      .slice(0, MAX_GROUPING_LEVELS);
+    return fields.length ? fields : [...DEFAULTS.groupsSelected];
+  }, [rawGroupBy, rowsMode]);
+
   const expandedIds = useMemo(() => getExpandedIds(p), [p]);
 
-  const rawActiveTile = p.get(PARAM.ACTIVE_TILE);
+  const rawActiveTile = p.get(ENTITY_ANALYTICS_URL_PARAMS.ACTIVE_TILE);
   const activeTile: SignalCardId | null = isSignalCardId(rawActiveTile) ? rawActiveTile : null;
 
   // ── write ─────────────────────────────────────────────────────────────────
@@ -203,20 +218,28 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
   const setTimeRange = useCallback(
     (val: TimeRange) =>
       update((params) => {
-        params.set(PARAM.TIME_RANGE, val);
+        params.set(ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE, val);
       }),
     [update]
   );
   const setRowsMode = useCallback(
     (val: RowsMode) =>
       update((params) => {
-        params.set(PARAM.ROWS_MODE, val);
-        params.delete(PARAM.EXPANDED);
+        params.set(ENTITY_ANALYTICS_URL_PARAMS.ROWS_MODE, val);
+        params.delete(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED);
+        if (val === 'resolved') {
+          const remaining = getParamValues(
+            params.get(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY) ?? ''
+          ).filter((field) => field !== ENTITY_GROUPING_OPTIONS.RESOLUTION);
+          if (remaining.length)
+            params.set(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY, remaining.join(','));
+          else params.delete(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY);
+        }
         // A sort the new rows mode can't use (Records in individual rows) resets to the default.
-        const currentSortField = params.get(PARAM.SORT_FIELD);
+        const currentSortField = params.get(ENTITY_ANALYTICS_URL_PARAMS.SORT_FIELD);
         if (currentSortField != null && !isValidSortField(currentSortField, val)) {
-          params.set(PARAM.SORT_FIELD, DEFAULTS.sortField);
-          params.set(PARAM.SORT_DIR, DEFAULTS.sortDirection);
+          params.set(ENTITY_ANALYTICS_URL_PARAMS.SORT_FIELD, DEFAULTS.sortField);
+          params.set(ENTITY_ANALYTICS_URL_PARAMS.SORT_DIR, DEFAULTS.sortDirection);
         }
       }),
     [update]
@@ -224,8 +247,8 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
   const setSort = useCallback(
     (field: string, direction: SortDir) =>
       update((params) => {
-        params.set(PARAM.SORT_FIELD, field);
-        params.set(PARAM.SORT_DIR, direction);
+        params.set(ENTITY_ANALYTICS_URL_PARAMS.SORT_FIELD, field);
+        params.set(ENTITY_ANALYTICS_URL_PARAMS.SORT_DIR, direction);
       }),
     [update]
   );
@@ -240,11 +263,20 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
       }),
     [update]
   );
+  const setGroupsSelected = useCallback(
+    (fields: string[]) =>
+      update((params) => {
+        const grouped = fields.filter((field) => field !== ENTITY_GROUPING_OPTIONS.NONE);
+        if (grouped.length) params.set(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY, grouped.join(','));
+        else params.delete(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY);
+      }),
+    [update]
+  );
   const setActiveTile = useCallback(
     (tile: SignalCardId | null) =>
       update((params) => {
-        if (tile == null) params.delete(PARAM.ACTIVE_TILE);
-        else params.set(PARAM.ACTIVE_TILE, tile);
+        if (tile == null) params.delete(ENTITY_ANALYTICS_URL_PARAMS.ACTIVE_TILE);
+        else params.set(ENTITY_ANALYTICS_URL_PARAMS.ACTIVE_TILE, tile);
       }),
     [update]
   );
@@ -252,9 +284,9 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
     () =>
       update((params) => {
         for (const [, param] of ENTITY_FILTER_PARAMS) params.delete(param);
-        params.delete(PARAM.ACTIVE_TILE);
-        params.set(PARAM.SORT_FIELD, DEFAULTS.sortField);
-        params.set(PARAM.SORT_DIR, DEFAULTS.sortDirection);
+        params.delete(ENTITY_ANALYTICS_URL_PARAMS.ACTIVE_TILE);
+        params.set(ENTITY_ANALYTICS_URL_PARAMS.SORT_FIELD, DEFAULTS.sortField);
+        params.set(ENTITY_ANALYTICS_URL_PARAMS.SORT_DIR, DEFAULTS.sortDirection);
       }),
     [update]
   );
@@ -280,12 +312,14 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
     sortField,
     sortDirection,
     entityFilters,
+    groupsSelected,
     expandedIds,
     activeTile,
     setTimeRange,
     setRowsMode,
     setSort,
     setEntityFilters,
+    setGroupsSelected,
     setActiveTile,
     resetGridQuery,
     toggleExpandedId,

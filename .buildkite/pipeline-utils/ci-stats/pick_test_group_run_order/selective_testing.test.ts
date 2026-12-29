@@ -9,12 +9,13 @@
 
 jest.mock('../../affected-packages/index.ts', () => ({
   ALWAYS_RUN_JEST_INTEGRATION_CONFIGS: ['always/jest.integration.config.js'],
-  CRITICAL_FILES_JEST_INTEGRATION_TESTS: ['CRITICAL_INT'],
-  CRITICAL_FILES_JEST_UNIT_TESTS: ['CRITICAL_UNIT', 'global/**/*.ts'],
+  CRITICAL_FILES_JEST_INTEGRATION_TESTS: ['CRITICAL_INT', 'broad_int/**'],
+  CRITICAL_FILES_JEST_UNIT_TESTS: ['CRITICAL_UNIT', 'global/**/*.ts', 'broad/**'],
   getAffectedPackages: jest.fn(),
   filterFilesByPackages: (files: string[], pkgs: Set<string>) =>
     files.filter((f) => [...pkgs].some((pkg) => f.startsWith(pkg))),
   createScopeMatcher: jest.requireActual('../../affected-packages/utils.ts').createScopeMatcher,
+  filterIgnoredFiles: jest.requireActual('../../affected-packages/utils.ts').filterIgnoredFiles,
 }));
 
 jest.mock('./jest_configs.ts', () => ({ SHARD_ANNOTATION_SEP: '||shard=' }));
@@ -44,10 +45,10 @@ describe('filterJestIntegrationConfigsByAffected', () => {
     const result = filterJestIntegrationConfigsByAffected(
       configs,
       context(['affected/'], ['affected/one/example.test.ts']),
-      {
+      () => ({
         modeledConfigs: new Set(configs),
         affectedConfigs: new Set([configs[0]]),
-      }
+      })
     );
     expect(result).toEqual(configs);
   });
@@ -93,6 +94,17 @@ describe('filterJestIntegrationConfigsByAffected', () => {
     ]);
   });
 
+  it('does not treat a documentation-only change to a critical file as critical', () => {
+    const configs = ['other/jest.integration.config.js', 'affected/jest.integration.config.js'];
+
+    const result = filterJestIntegrationConfigsByAffected(
+      configs,
+      context(['affected/'], ['broad_int/README.md'])
+    );
+
+    expect(result).toEqual(['affected/jest.integration.config.js']);
+  });
+
   it('returns all configs unchanged when a critical file changed', () => {
     const configs = ['other/jest.integration.config.js'];
 
@@ -107,15 +119,37 @@ describe('filterJestUnitConfigsByAffected', () => {
     jest.restoreAllMocks();
   });
 
+  it('does not treat documentation-only changes in a critical path as critical', () => {
+    const configs = ['other/jest.config.js', 'affected/jest.config.js'];
+
+    const result = filterJestUnitConfigsByAffected(
+      configs,
+      context(['affected/'], ['broad/README.md', 'broad/docs/guide.md', 'broad/CHANGELOG'])
+    );
+
+    expect(result).toEqual(['affected/jest.config.js']);
+  });
+
+  it('still treats a critical source file as critical when mixed with documentation changes', () => {
+    const configs = ['other/jest.config.js', 'affected/jest.config.js'];
+
+    const result = filterJestUnitConfigsByAffected(
+      configs,
+      context(['affected/'], ['broad/README.md', 'broad/index.ts'])
+    );
+
+    expect(result).toEqual(configs);
+  });
+
   it('keeps package-selected configs while comparing Moon unit selection', () => {
     const configs = ['affected/one/jest.config.js', 'affected/two/jest.config.js'];
     const result = filterJestUnitConfigsByAffected(
       configs,
       context(['affected/'], ['affected/one/example.test.ts']),
-      {
+      () => ({
         modeledConfigs: new Set(configs),
         affectedConfigs: new Set([configs[0]]),
-      }
+      })
     );
     expect(result).toEqual(configs);
   });
@@ -126,10 +160,10 @@ describe('filterJestUnitConfigsByAffected', () => {
       'other/jest.config.js',
       'nested/jest.config.js||shard=1/2',
     ];
-    const result = filterJestUnitConfigsByAffected(configs, context(['nested/']), {
+    const result = filterJestUnitConfigsByAffected(configs, context(['nested/']), () => ({
       modeledConfigs: new Set(['affected/jest.config.js', 'other/jest.config.js']),
       affectedConfigs: new Set(['affected/jest.config.js']),
-    });
+    }));
 
     expect(result).toEqual(['nested/jest.config.js||shard=1/2']);
   });
@@ -137,31 +171,70 @@ describe('filterJestUnitConfigsByAffected', () => {
   it('keeps package-selected configs when Moon misses a modeled config', () => {
     const configs = ['modeled/jest.config.js'];
     expect(
-      filterJestUnitConfigsByAffected(configs, context(['modeled/']), {
+      filterJestUnitConfigsByAffected(configs, context(['modeled/']), () => ({
         modeledConfigs: new Set(configs),
         affectedConfigs: new Set(),
-      })
+      }))
     ).toEqual(configs);
   });
 
   it('does not select unmodeled configs when no package has a Jest-relevant change', () => {
     const configs = ['modeled/jest.config.js', 'nested/jest.config.js'];
     expect(
-      filterJestUnitConfigsByAffected(configs, context([]), {
+      filterJestUnitConfigsByAffected(configs, context([]), () => ({
         modeledConfigs: new Set(['modeled/jest.config.js']),
         affectedConfigs: new Set(),
-      })
+      }))
     ).toEqual([]);
   });
 
-  it('keeps critical changes as a full Jest run even when Moon finds no affected task', () => {
+  it('keeps critical changes as a full Jest run without querying Moon', () => {
+    const configs = ['affected/jest.config.js', 'other/jest.config.js'];
+    const queryMoon = jest.fn();
+    expect(
+      filterJestUnitConfigsByAffected(configs, context([], ['CRITICAL_UNIT']), queryMoon)
+    ).toEqual(configs);
+    expect(queryMoon).not.toHaveBeenCalled();
+  });
+
+  it('logs shard-collapsed Moon and package differences as one JSON line', () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const configs = [
+      'affected/jest.config.js',
+      'moon/jest.config.js||shard=1/2',
+      'moon/jest.config.js||shard=2/2',
+      'unmodeled/jest.config.js',
+    ];
+    filterJestUnitConfigsByAffected(configs, context(['affected/', 'unmodeled/']), () => ({
+      modeledConfigs: new Set(['affected/jest.config.js', 'moon/jest.config.js']),
+      affectedConfigs: new Set(['moon/jest.config.js']),
+    }));
+    expect(log).toHaveBeenCalledWith(
+      'Moon Jest unit shadow selection: 2 selected, 2 Moon-only, 1 package-only'
+    );
+    expect(log).toHaveBeenCalledWith(
+      `Moon Jest unit shadow diff: ${JSON.stringify({
+        moonOnly: ['moon/jest.config.js'],
+        packageOnly: ['affected/jest.config.js'],
+        unmodeled: ['unmodeled/jest.config.js'],
+      })}`
+    );
+    log.mockRestore();
+  });
+
+  it('falls back to package selection when the Moon query throws', () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     const configs = ['affected/jest.config.js', 'other/jest.config.js'];
     expect(
-      filterJestUnitConfigsByAffected(configs, context([], ['CRITICAL_UNIT']), {
-        modeledConfigs: new Set(configs),
-        affectedConfigs: new Set(),
+      filterJestUnitConfigsByAffected(configs, context(['affected/']), () => {
+        throw new Error('moon failed');
       })
-    ).toEqual(configs);
+    ).toEqual(['affected/jest.config.js']);
+    expect(error).toHaveBeenCalledWith(
+      'Moon Jest unit comparison failed; using package selection',
+      expect.any(Error)
+    );
+    error.mockRestore();
   });
 
   it('logs critical matches, including glob matches, without including unrelated changes', () => {
@@ -228,15 +301,23 @@ describe('resolveSelectiveTestingContext', () => {
     expect(result?.changedFiles).toBe(changedFiles);
   });
 
-  it('passes documentation ignore patterns to getAffectedPackages', async () => {
+  it('passes documentation and bundle-limits ignore patterns to getAffectedPackages', async () => {
     jest.mocked(getAffectedPackages).mockResolvedValueOnce(new Set());
 
-    await resolveSelectiveTestingContext(['src/core/README.md']);
+    await resolveSelectiveTestingContext([
+      'src/core/README.md',
+      'packages/kbn-rspack-optimizer/limits.yml',
+    ]);
 
     expect(getAffectedPackages).toHaveBeenCalledWith(
       undefined,
       expect.objectContaining({
-        ignorePatterns: expect.arrayContaining(['**/README*', '**/*.md', '**/CHANGELOG*']),
+        ignorePatterns: expect.arrayContaining([
+          '**/README*',
+          '**/*.md',
+          '**/CHANGELOG*',
+          'packages/kbn-rspack-optimizer/limits.yml',
+        ]),
       })
     );
   });

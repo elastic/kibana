@@ -5,11 +5,15 @@
  * 2.0.
  */
 
+import type { AlertSeverity } from '@kbn/rule-data-utils';
+import type { Severity } from '@kbn/significant-events-schema';
 import type { PresetSchedule } from '../../../common/automation_schedule';
+import type { AlertSourceMode } from '../../../common/automation_limits';
 
 export type AutomationType = 'custom' | 'managed';
 
 export type RuleNameMatchMode = 'substring' | 'regex';
+export type MessageFilterMatchMode = 'substring' | 'regex';
 export type SlackTriggerEvent = 'message';
 export type OverlapPolicy = 'drop' | 'cancel_in_progress' | 'queue';
 export type ReasoningMode = 'investigate' | 'observe';
@@ -23,8 +27,16 @@ export type NightshiftTriggerRow =
       ruleNames?: string[];
       ruleNameMatchMode?: RuleNameMatchMode;
       tags?: string[];
+      severities?: AlertSeverity[];
+      alertSources?: string[];
+      alertSourceMode?: AlertSourceMode;
+      /** New configurator alert rows opt out explicitly. Omitted values preserve legacy matching. */
     }
-  | (PresetSchedule & { kind: 'schedule'; scopeQuery?: string })
+  | {
+      kind: 'significant_event';
+      severities?: Severity[];
+    }
+  | (PresetSchedule & { kind: 'schedule' })
   | {
       kind: 'slack';
       event: SlackTriggerEvent;
@@ -32,6 +44,7 @@ export type NightshiftTriggerRow =
       users?: string[];
       bots?: string[];
       messageFilter?: string;
+      messageFilterMatchMode?: MessageFilterMatchMode;
     };
 
 export interface NightshiftAutomationTrigger {

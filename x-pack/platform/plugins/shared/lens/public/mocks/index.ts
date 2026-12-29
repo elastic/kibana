@@ -19,13 +19,11 @@ export { datasourceMap, mockDatasourceMap, createMockDatasource } from './dataso
 export type { DatasourceMock } from './datasource_mock';
 export { createExpressionRendererMock } from './expression_renderer_mock';
 export { defaultDoc, exactMatchDoc, makeDefaultServices } from './services_mock';
-export type { MountStoreProps } from './store_mocks';
 export {
   mockStoreDeps,
   mockDatasourceStates,
   defaultState,
   makeLensStore,
-  mountWithReduxStore,
   renderWithReduxStore,
 } from './store_mocks';
 export { lensPluginMock } from './lens_plugin_mock';
@@ -82,19 +80,22 @@ export function generateActiveData(
     rows: Array<Record<string, number | null>>;
   }>
 ) {
-  return json.reduce((memo, { id, rows }) => {
-    const columns = Object.keys(rows[0]).map((columnId) => ({
-      id: columnId,
-      name: columnId,
-      meta: {
-        type: typeof rows[0][columnId]! as DatatableColumnType,
-      },
-    }));
-    memo[id] = {
-      type: 'datatable' as const,
-      columns,
-      rows,
-    };
-    return memo;
-  }, {} as NonNullable<FramePublicAPI['activeData']>);
+  return json.reduce(
+    (memo, { id, rows }) => {
+      const columns = Object.keys(rows[0]).map((columnId) => ({
+        id: columnId,
+        name: columnId,
+        meta: {
+          type: typeof rows[0][columnId]! as DatatableColumnType,
+        },
+      }));
+      memo[id] = {
+        type: 'datatable' as const,
+        columns,
+        rows,
+      };
+      return memo;
+    },
+    {} as NonNullable<FramePublicAPI['activeData']>
+  );
 }

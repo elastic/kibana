@@ -21,6 +21,8 @@ export interface HuntForThreatParams {
   /** Overrides the scope's row_limit for this run. */
   size?: number;
   maxAssets?: number;
+  /** Stops the search when the caller's deadline passes. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -29,5 +31,10 @@ export interface HuntForThreatParams {
  * responses omit this field (not in the OpenAPI schema).
  */
 export type HuntForThreatServiceResult = HuntForThreatResult & {
+  /**
+   * Deduped indicators IOC Hunt queried. Optional on the wire, required here so every
+   * Tier 1 result says whether an indicator was searched; `0` when none was.
+   */
+  searched_ioc_count: number;
   sample_event_summaries?: string[];
 };

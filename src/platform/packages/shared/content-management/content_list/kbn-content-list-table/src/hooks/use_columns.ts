@@ -16,6 +16,10 @@ import type { SkeletonOutput } from '../skeleton/descriptor';
 import type { ColumnBuilderContext } from '../column/types';
 import { column } from '../column/part';
 import { inferColumnSkeleton } from '../skeleton/infer_skeleton';
+// `DEFAULT_PARTS` refers to these presets by name; load them so they are registered on `column`.
+import '../column/name/name_builder';
+import '../column/updated_at/updated_at_builder';
+import '../column/actions/actions_builder';
 
 /**
  * A resolved column plus the skeleton shape the table skeleton should draw
@@ -100,7 +104,14 @@ export const useColumns = (
   children: ReactNode,
   onDelete?: (items: ContentListItem[]) => void
 ): ResolvedColumn[] => {
-  const { item: itemConfig, isReadOnly, labels, supports, features } = useContentListConfig();
+  const {
+    item: itemConfig,
+    isReadOnly,
+    labels,
+    supports,
+    features,
+    allowedSorts: { isAllowed: isSortAllowed },
+  } = useContentListConfig();
   const { euiTheme } = useEuiTheme();
 
   return useMemo(() => {
@@ -111,6 +122,7 @@ export const useColumns = (
       entityName: labels.entity,
       supports,
       features,
+      isSortAllowed,
       actions: { onDelete },
       euiTheme,
     };
@@ -137,5 +149,14 @@ export const useColumns = (
     // parent render, so including them would defeat memoization. Re-running when context
     // deps change is sufficient.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemConfig, isReadOnly, labels.entity, supports, features, onDelete, euiTheme]);
+  }, [
+    itemConfig,
+    isReadOnly,
+    labels.entity,
+    supports,
+    features,
+    isSortAllowed,
+    onDelete,
+    euiTheme,
+  ]);
 };

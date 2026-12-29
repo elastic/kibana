@@ -15,7 +15,7 @@ export interface DatasetRequest {
 }
 
 const isEmptySettingValue = (value: unknown): boolean =>
-  value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+  value === undefined || value === null || value === '';
 
 const omitEmptySettingsFields = (settings: DatasetSettings): DatasetSettings =>
   Object.fromEntries(Object.entries(settings).filter(([, value]) => !isEmptySettingValue(value)));

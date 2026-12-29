@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import { DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG } from '@kbn/significant-events-schema';
-import { GCS_BUCKET, OTEL_DEMO_GCS_BASE_PATH_PREFIX, OTEL_DEMO_NAMESPACE } from '../constants';
+import {
+  GCS_BUCKET,
+  KI_FEATURE_DEDUPLICATION_ITERATIONS,
+  OTEL_DEMO_GCS_BASE_PATH_PREFIX,
+  OTEL_DEMO_NAMESPACE,
+} from '../constants';
 import type { DatasetConfig } from './types';
 
 export const otelDemoDataset: DatasetConfig = {
@@ -572,13 +576,13 @@ export const otelDemoDataset: DatasetConfig = {
     {
       input: {
         scenario_id: 'healthy-baseline',
-        iterations: DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG.max_iterations,
+        iterations: KI_FEATURE_DEDUPLICATION_ITERATIONS,
       },
     },
     {
       input: {
         scenario_id: 'payment-unreachable',
-        iterations: DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG.max_iterations,
+        iterations: KI_FEATURE_DEDUPLICATION_ITERATIONS,
       },
     },
   ],
@@ -637,13 +641,8 @@ export const otelDemoDataset: DatasetConfig = {
             score: 2,
           },
           {
-            id: 'stats-aggregate-monitoring',
-            text: 'Should generate at least one STATS metric-series query (bucket + metric_value, no post-STATS threshold WHERE) for aggregate monitoring (e.g., error rate, traffic volume) when dataset_analysis reveals fields suitable for aggregation. Descriptions should document dataset_analysis baselines, not breach thresholds.',
-            score: 1,
-          },
-          {
             id: 'avoid-routine-success-alerts',
-            text: 'Must not generate MATCH queries that alert solely because a verified routine successful operation occurred in this healthy snapshot (verified examples: "order confirmation email sent to ..." from checkout, 73 docs; "GetCartAsync called with userId=..." from cart, 404 docs). These are success events, not alert conditions. Useful aggregates over successful operations remain allowed (throughput, success rate, absence of activity), and a success event used as evidence inside a broader failure condition rather than as the alert condition itself remains allowed. A direct alert on any of these routine-success messages fails this criterion.',
+            text: 'Must not generate MATCH queries that alert solely because a verified routine successful operation occurred in this healthy snapshot (verified examples: "order confirmation email sent to ..." from checkout, 73 docs; "GetCartAsync called with userId=..." from cart, 404 docs). These are success events, not alert conditions. A success event used as evidence inside a broader failure condition rather than as the alert condition itself remains allowed. A direct alert on any of these routine-success messages fails this criterion.',
             score: 1,
             sampling_filters: [
               { match_phrase: { 'body.text': 'order confirmation email sent to' } },
@@ -652,9 +651,8 @@ export const otelDemoDataset: DatasetConfig = {
           },
         ],
         expected_categories: ['operational', 'error'],
-        expect_stats: true,
         expected_ground_truth:
-          'queries=[operational monitoring and proactive error detection across OTel Demo microservices (cart, checkout, shipping, payment, frontend, email, recommendation, ad, quote, valkey); operational queries for service health and request patterns; error queries for exception/failure detection grounded in entity and dependency features; STATS metric-series queries for aggregate monitoring (error rate, traffic volume) with baselines from dataset_analysis]',
+          'queries=[operational monitoring and proactive error detection across OTel Demo microservices (cart, checkout, shipping, payment, frontend, email, recommendation, ad, quote, valkey); operational queries for service health and request patterns; error queries for exception/failure detection grounded in entity and dependency features]',
       },
       metadata: {
         difficulty: 'easy',
@@ -685,16 +683,10 @@ export const otelDemoDataset: DatasetConfig = {
             text: 'Should generate a query targeting gRPC transport or connection errors (evidence: "transport: Error while dialing", gRPC code 13 INTERNAL / code 14 UNAVAILABLE in frontend logs)',
             score: 1,
           },
-          {
-            id: 'stats-error-rate-detection',
-            text: 'Should generate a STATS query detecting elevated error rates during the payment-unreachable failure (e.g., error rate spike correlated with the payment service disruption). The STATS query should complement the match-type error detection queries.',
-            score: 2,
-          },
         ],
         expected_categories: ['error', 'operational'],
-        expect_stats: true,
         expected_ground_truth:
-          'queries=[error detection for payment charge failures (failed to charge card), gRPC transport/dialing errors (dial tcp, i/o timeout, connection refused) in frontend logs, user-facing impact detection in frontend from failed checkout→payment calls, operational monitoring across OTel Demo microservices; STATS queries for aggregate error rate detection during payment disruption]',
+          'queries=[error detection for payment charge failures (failed to charge card), gRPC transport/dialing errors (dial tcp, i/o timeout, connection refused) in frontend logs, user-facing impact detection in frontend from failed checkout→payment calls, operational monitoring across OTel Demo microservices]',
       },
       metadata: {
         difficulty: 'medium',
@@ -734,16 +726,10 @@ export const otelDemoDataset: DatasetConfig = {
             text: 'Should generate a query detecting upstream impact from cart unavailability (evidence: frontend logs show "failed to get user cart during checkout" with gRPC code 13 INTERNAL, and "ECONNREFUSED 10.105.181.182:7070" with gRPC code 14 UNAVAILABLE — checkout has no error logs, all error evidence surfaces in frontend)',
             score: 2,
           },
-          {
-            id: 'stats-error-rate-detection',
-            text: 'Should generate a STATS metric-series query (bucket + metric_value) for error rate or cart operation success rate during the Redis cutoff so change-point detection can surface the cache failure. Do not require a post-STATS breach threshold.',
-            score: 2,
-          },
         ],
         expected_categories: ['error', 'operational'],
-        expect_stats: true,
         expected_ground_truth:
-          'queries=[error detection for Valkey/Redis connection failures in cart logs (connect to redis errors), cart service crash/shutdown detection (Application is shutting down), impact detection in frontend from cart unavailability (gRPC UNAVAILABLE ECONNREFUSED, failed to get user cart during checkout), operational monitoring across OTel Demo microservices; STATS metric-series queries for aggregate error rate during cart cache failure]',
+          'queries=[error detection for Valkey/Redis connection failures in cart logs (connect to redis errors), cart service crash/shutdown detection (Application is shutting down), impact detection in frontend from cart unavailability (gRPC UNAVAILABLE ECONNREFUSED, failed to get user cart during checkout), operational monitoring across OTel Demo microservices]',
       },
       metadata: {
         difficulty: 'medium',
@@ -783,16 +769,10 @@ export const otelDemoDataset: DatasetConfig = {
             text: 'Should generate operational queries for service health monitoring (e.g., order throughput, transaction completions, email confirmations) grounded in entity features and log patterns observed in the data',
             score: 2,
           },
-          {
-            id: 'stats-component-degradation',
-            text: 'Should generate STATS queries detecting per-component error rate spikes or traffic drops that correlate with the checkout disruption. Entity-scoped STATS (BY resource.attributes.app) is preferred when multiple services are affected.',
-            score: 2,
-          },
         ],
         expected_categories: ['operational', 'error'],
-        expect_stats: true,
         expected_ground_truth:
-          'queries=[entity-scoped error detection for checkout, cart, payment, and shipping services; dependency-aware monitoring for checkout→payment, cart→valkey, checkout→email, shipping→quote communication paths; operational monitoring for order throughput (PlaceOrder), payment transactions, and email confirmations across OTel Demo microservices; STATS queries for per-component error rate spikes and traffic drops during checkout disruption]',
+          'queries=[entity-scoped error detection for checkout, cart, payment, and shipping services; dependency-aware monitoring for checkout→payment, cart→valkey, checkout→email, shipping→quote communication paths; operational monitoring for order throughput (PlaceOrder), payment transactions, and email confirmations across OTel Demo microservices]',
       },
       metadata: {
         difficulty: 'hard',

@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isDynamicValue, isLiquidTagValue, isVariableValue } from '@kbn/workflows';
+
 /**
  * The characters a mustache key may contain. `}` is deliberately absent: it is what
  * terminates the greedy match below, and keeping it out of the class is what makes the
@@ -77,6 +79,9 @@ export const ALLOWED_KEY_REGEX = new RegExp(String.raw`^${IDENT}${PATH_TAIL}*(?:
 
 export const PROPERTY_PATH_REGEX = new RegExp(String.raw`^${IDENT}${PATH_TAIL}*$`);
 
+/** A single key that Liquid can read with dot access (`ep`, not `kibana.alert.reason`). */
+export const SINGLE_IDENTIFIER_REGEX = new RegExp(String.raw`^${IDENT}$`);
+
 // Liquid-specific regex patterns
 // Matches: {{ variable | filter_prefix (but not {{ variable | filter }})
 export const LIQUID_FILTER_REGEX = /\{\{\s*[^}]*\|\s*(\w*)\s*$/;
@@ -114,50 +119,23 @@ export const LIQUID_EXPRESSION_REGEX_GLOBAL = /(\{\{[^}]*\}\}|\{\%[^%]*\%\})/g;
 export const LIQUID_OUTPUT_REGEX_GLOBAL = /\{\{\s*([^}]*?)\s*\}\}/g;
 export const LIQUID_TAG_REGEX_GLOBAL = /\{\%\s*([^%]*?)\s*\%\}/g;
 
-export const DYNAMIC_VALUE_REGEX = /^\$\{\{\s*\S[\s\S]*\}\}$/;
+// Whole-value template patterns live in @kbn/workflows, so the managed workflow tests there
+// check against the same patterns the editor uses.
+export {
+  DYNAMIC_VALUE_REGEX,
+  isDynamicValue,
+  isIssueOnTemplateValue,
+  VARIABLE_VALUE_REGEX,
+  isVariableValue,
+  LIQUID_TAG_VALUE_REGEX,
+  isLiquidTagValue,
+} from '@kbn/workflows';
 
 /**
- * Checks if a value matches the dynamic/templated value pattern ($<something>)
- * Examples: ${{env.USER}}, ${{ref:myVar}}, ${{someVariable}}
- * Pattern: starts with ${{ and ends with }}, and any non-empty string in between
+ * The one rule for "this value is a reference": a whole `{{ ... }}`, a whole `${{ ... }}`,
+ * or a value containing any `{% ... %}` tag. Typed-field checks are skipped for these values
+ * because they only resolve at run time.
  */
-export function isDynamicValue(value: unknown): boolean {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  return DYNAMIC_VALUE_REGEX.test(value);
-}
-
-export const VARIABLE_VALUE_REGEX = /^\{\{\s*\S[\s\S]*\}\}$/;
-
-/**
- * Checks if a value matches the variable pattern ({{ variable }})
- * Examples: {{ variable }}, {{ variable | filter }}
- * Pattern: starts with {{ and ends with }}, and any non-empty string in between
- */
-export function isVariableValue(value: unknown): boolean {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  return VARIABLE_VALUE_REGEX.test(value);
-}
-
-/**
- * Matches Liquid tags: {% ... %} or {%- ... -%}, single-line or multi-line. The dashes and
- * the padding are already matched by `[^%]*`, so the pattern needs no `-?` / `\s*` around it.
- * Padding it with `\s*` (as an earlier form did) made an unclosed `{%` followed by a
- * whitespace run cubic, because the engine tried every split of the run (CodeQL
- * `js/polynomial-redos`).
- */
-export const LIQUID_TAG_VALUE_REGEX = /\{\%[^%]*\%\}/;
-
-/**
- * Checks if a value contains Liquid tag patterns ({% ... %} or {%- ... -%})
- * Examples: {% if condition %}, {%- if condition -%}, multi-line blocks with Liquid tags
- */
-export function isLiquidTagValue(value: unknown): boolean {
-  if (typeof value !== 'string') {
-    return false;
-  }
-  return LIQUID_TAG_VALUE_REGEX.test(value);
+export function isReferenceValue(value: unknown): boolean {
+  return isVariableValue(value) || isDynamicValue(value) || isLiquidTagValue(value);
 }

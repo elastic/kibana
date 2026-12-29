@@ -5,56 +5,36 @@
  * 2.0.
  */
 
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
+import { i18n } from '@kbn/i18n';
 import type { StreamsAppStartDependencies } from '../../../types';
 
 export interface DestinationApiKeyServicesDeps {
   streamsRepositoryClient: StreamsAppStartDependencies['streams']['streamsRepositoryClient'];
-  unitId?: string;
+  unitId: string;
 }
 
 export type DestinationApiKeyGenerationDeps = DestinationApiKeyServicesDeps;
 
-export interface DestinationApiKey {
-  id: string;
-  name: string;
-  createdAt: string;
-  encoded: string;
-}
-
+/** The unit save mints a local Elasticsearch destination key, so the client only checks privileges. */
 export interface DestinationApiKeyServices {
-  generate: (destinationId: string, patterns: string[]) => Promise<DestinationApiKey>;
-  delete: (destinationId: string) => Promise<void>;
+  checkPrivileges: (patterns: string[]) => Promise<void>;
 }
 
 export const createDestinationApiKeyServices = ({
   streamsRepositoryClient,
-  unitId = STREAMS_DEFAULT_UNIT_ID,
 }: DestinationApiKeyServicesDeps): DestinationApiKeyServices => ({
-  generate: async (destinationId, patterns) => {
-    const response = await streamsRepositoryClient.fetch(
-      'POST /internal/streams/destinations/api_key',
-      {
-        params: {
-          body: { destinationId, patterns, unitId },
-        },
-        signal: null,
-      }
+  checkPrivileges: async (patterns) => {
+    const { canCreate, errorMessage } = await streamsRepositoryClient.fetch(
+      'POST /internal/streams/destinations/api_key/privileges',
+      { params: { body: { patterns } }, signal: null }
     );
-
-    return {
-      id: response.id,
-      name: response.name,
-      createdAt: response.createdAt,
-      encoded: response.encodedApiKey,
-    };
-  },
-  delete: async (destinationId) => {
-    await streamsRepositoryClient.fetch('DELETE /internal/streams/destinations/api_key', {
-      params: {
-        body: { destinationId, unitId },
-      },
-      signal: null,
-    });
+    if (!canCreate) {
+      throw new Error(
+        errorMessage ??
+          i18n.translate('xpack.streams.destinations.apiKeyPrivilegeCheckErrorMessage', {
+            defaultMessage: "Your account can't create an API key for this destination.",
+          })
+      );
+    }
   },
 });

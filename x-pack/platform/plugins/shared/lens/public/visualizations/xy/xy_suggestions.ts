@@ -45,6 +45,7 @@ const COLUMN_SORT_ORDER = {
   geo_point: 9,
   geo_shape: 10,
   murmur3: 11,
+  number_range: 12,
 };
 
 /**
@@ -612,8 +613,8 @@ function buildSuggestion({
       mainPalette?.type === 'legacyPalette'
         ? mainPalette.value
         : existingLayer && 'palette' in existingLayer
-        ? (existingLayer as XYDataLayerConfig).palette
-        : undefined,
+          ? (existingLayer as XYDataLayerConfig).palette
+          : undefined,
     layerId,
     seriesType,
     xAccessor: xValue?.columnId,
@@ -627,8 +628,8 @@ function buildSuggestion({
     colorMapping: !mainPalette
       ? getColorMappingDefaults({ defaultPaletteId: getDefaultPalette(seriesType) })
       : mainPalette?.type === 'colorMapping'
-      ? mainPalette.value
-      : undefined,
+        ? mainPalette.value
+        : undefined,
   };
 
   const hasDateHistogramDomain = isDateHistogramOperation(xValue?.operation);
@@ -703,6 +704,13 @@ function buildSuggestion({
   };
 
   const isIncomplete = yValues.length === 0;
+  const bucketTypes = [xValue, ...(splitBy ?? [])].map((col) => col?.operation.dataType);
+  // the heatmap suggestion takes tables with one metric and two buckets
+  const isRangeOverTime =
+    yValues.length === 1 &&
+    bucketTypes.length === 2 &&
+    bucketTypes.includes('date') &&
+    bucketTypes.includes('number_range');
 
   return {
     title,
@@ -716,7 +724,9 @@ function buildSuggestion({
         // Don't advertise charts without y axis
         isIncomplete ||
         // Don't advertise charts without at least one split
-        (!xValue && !splitBy)),
+        (!xValue && !splitBy) ||
+        // Don't advertise a range bucket over time, a heatmap fits better
+        isRangeOverTime),
     state,
     incomplete: isIncomplete,
     previewIcon: getIconForSeries(seriesType),
@@ -733,8 +743,8 @@ function getScore(
     changeType === 'reduced' || changeType === 'layers'
       ? 0.3
       : changeType === 'unchanged'
-      ? 0.5
-      : 1;
+        ? 0.5
+        : 1;
   // chart with multiple y values and split series will have a score of 1, single y value and no split series reduce score
   return (((yValues.length > 1 ? 3 : 2) + (splitBy ? 1 : 0)) / 4) * changeFactor;
 }

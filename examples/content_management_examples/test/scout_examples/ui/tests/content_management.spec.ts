@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { test } from '@kbn/scout';
+import { ContentListWrapper, euiSelectors, test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
 test.describe('Content Management Examples', { tag: ['@local-stateful-classic'] }, () => {
@@ -75,28 +75,30 @@ test.describe('Content Management Examples', { tag: ['@local-stateful-classic'] 
     await expect(todoItems).toHaveCount(1);
   });
 
-  test('MSearch demo displays sample flights data', async ({
-    browserAuth,
-    page,
-    pageObjects,
-    kbnUrl,
-  }) => {
+  test('MSearch demo displays and searches sample flights data', async ({ browserAuth, page }) => {
     await browserAuth.loginAsViewer();
-    await page.goto(kbnUrl.get('/app/contentManagementExamples/msearch'));
+    await page.gotoApp('contentManagementExamples/msearch');
 
     await expect(page.testSubj.locator('msearchExample')).toBeVisible();
-    await pageObjects.listingTable.waitUntilTableIsLoaded();
+    const contentList = new ContentListWrapper(page);
 
     const expectedItems = [
       'kibana_sample_data_flights',
       '[Flights] Airport Connections (Hover Over Airport)',
       '[Flights] Departures Count Map',
-      '[Flights] Origin Time Delayed',
       '[Flights] Flight Log',
     ];
 
     await expect
-      .poll(() => pageObjects.listingTable.getAllItemsNames())
+      .poll(() => contentList.itemLinks.allTextContents())
+      .toStrictEqual(expect.arrayContaining(expectedItems));
+
+    await contentList.searchFor('msearchnoresultfixture');
+    await expect(contentList.noResultsPanel).toBeVisible();
+
+    await contentList.searchFor('');
+    await expect
+      .poll(() => contentList.itemLinks.allTextContents())
       .toStrictEqual(expect.arrayContaining(expectedItems));
   });
 
@@ -115,11 +117,12 @@ test.describe('Content Management Examples', { tag: ['@local-stateful-classic'] 
       'Kibana Sample Data Flights',
       '[Flights] Airport Connections (Hover Over Airport)',
       '[Flights] Departures Count Map',
-      '[Flights] Origin Time Delayed',
       '[Flights] Flight Log',
     ];
 
-    const titles = page.testSubj.locator('savedObjectFinderTitle').locator('.euiLink');
+    const titles = page.testSubj
+      .locator('savedObjectFinderTitle')
+      .locator(euiSelectors.link.ROOT_SELECTOR);
     await expect
       .poll(() => titles.allTextContents())
       .toStrictEqual(expect.arrayContaining(expectedItems));

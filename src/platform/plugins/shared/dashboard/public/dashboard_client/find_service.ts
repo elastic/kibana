@@ -8,7 +8,7 @@
  */
 
 import { asyncMap } from '@kbn/std';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { dashboardClient } from './dashboard_client';
 import type { FindDashboardsByIdResponse } from './types';
 

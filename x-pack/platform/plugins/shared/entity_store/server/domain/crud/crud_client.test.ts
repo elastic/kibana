@@ -103,6 +103,168 @@ describe('CRUDClient', () => {
     });
   });
 
+  describe('listEntityRiskInputs', () => {
+    it('reads the four fields from doc values without stored fields or _source', async () => {
+      esClient.search.mockResolvedValue({ hits: { hits: [] } } as unknown as Awaited<
+        ReturnType<typeof esClient.search>
+      >);
+
+      await client.listEntityRiskInputs({
+        filter: { term: { 'entity.EngineMetadata.Type': 'host' } },
+        searchAfter: ['host:t', 'host:a'],
+        sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
+      });
+
+      const [request] = esClient.search.mock.calls[0];
+      expect(request).toMatchObject({
+        query: { bool: { filter: [{ term: { 'entity.EngineMetadata.Type': 'host' } }] } },
+        sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
+        search_after: ['host:t', 'host:a'],
+        stored_fields: '_none_',
+        docvalue_fields: [
+          'entity.id',
+          'entity.relationships.resolution.resolved_to',
+          'asset.criticality',
+          'entity.attributes.watchlists',
+        ],
+      });
+      expect(request).not.toHaveProperty('_source');
+    });
+
+    it('maps the hits to entities and pages on the last hit even when it is dropped', async () => {
+      esClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            { fields: { 'entity.id': ['host:a'] }, sort: ['host:t', 'host:a', 1] },
+            { fields: { 'asset.criticality': ['high_impact'] }, sort: ['host:t', 'host:b', 2] },
+          ],
+        },
+      } as unknown as Awaited<ReturnType<typeof esClient.search>>);
+
+      const result = await client.listEntityRiskInputs({ size: 2, sort: [{ 'entity.id': 'asc' }] });
+
+      expect(result).toEqual({
+        entities: [{ entity: { id: 'host:a' } }],
+        nextSearchAfter: ['host:t', 'host:b', 2],
+      });
+    });
+  });
+
+  describe('latestIndexName', () => {
+    it('resolves the index name once per client', async () => {
+      const first = await client.latestIndexName();
+      const requestsForFirst = esClient.indices.getAlias.mock.calls.length;
+      const second = await client.latestIndexName();
+
+      expect(second).toBe(first);
+      expect(requestsForFirst).toBeGreaterThan(0);
+      expect(esClient.indices.getAlias).toHaveBeenCalledTimes(requestsForFirst);
+    });
+  });
+
+  describe('bulkUpdateEntity refresh', () => {
+    const objects = [{ type: 'generic' as const, doc: { entity: { id: 'test-id' } } }];
+
+    beforeEach(() => {
+      esClient.indices.exists.mockResolvedValue(true);
+      esClient.bulk.mockResolvedValue({ errors: false, items: [] } as any);
+    });
+
+    it('waits for a refresh by default', async () => {
+      await client.bulkUpdateEntity({ objects, force: true });
+
+      expect(esClient.bulk).toHaveBeenCalledWith(expect.objectContaining({ refresh: 'wait_for' }));
+    });
+
+    it('forwards the refresh option', async () => {
+      await client.bulkUpdateEntity({ objects, force: true, refresh: false });
+
+      expect(esClient.bulk).toHaveBeenCalledWith(expect.objectContaining({ refresh: false }));
+    });
+  });
+
+  describe('extraction content hash', () => {
+    beforeEach(() => {
+      esClient.indices.exists.mockResolvedValue(true);
+      esClient.update.mockResolvedValue({ result: 'updated' } as any);
+      esClient.bulk.mockResolvedValue({ errors: false, items: [] } as any);
+    });
+
+    const bulkDocs = () =>
+      (esClient.bulk.mock.calls[0][0].operations as Array<Record<string, any>>)
+        .filter((operation) => 'doc' in operation)
+        .map(({ doc }) => doc);
+
+    it('updateEntity clears extraction content hash when it writes an extraction-owned field', async () => {
+      await client.updateEntity('generic', { entity: { id: 'host-1', name: 'renamed' } }, true);
+
+      const [request] = esClient.update.mock.calls[0];
+      expect(request.doc).toMatchObject({
+        entity: { name: 'renamed', EngineMetadata: { ExtractionContentHash: null } },
+      });
+    });
+
+    it('updateEntity keeps extraction content hash when it only writes risk fields', async () => {
+      await client.updateEntity(
+        'generic',
+        {
+          entity: {
+            id: 'host-1',
+            risk: { calculated_level: 'High', calculated_score: 80, calculated_score_norm: 80 },
+          },
+        } as Entity,
+        true
+      );
+
+      const [request] = esClient.update.mock.calls[0];
+      expect(request.doc).not.toHaveProperty('entity.EngineMetadata');
+    });
+
+    it('bulkUpdateEntity decides per document', async () => {
+      await client.bulkUpdateEntity({
+        force: true,
+        objects: [
+          {
+            type: 'generic',
+            doc: { entity: { id: 'host-1' }, asset: { criticality: 'low_impact' } },
+          },
+          {
+            type: 'generic',
+            doc: { entity: { id: 'host-2', attributes: { watchlists: ['w1'] } } },
+          },
+        ],
+      });
+
+      const [withAsset, withWatchlist] = bulkDocs();
+      expect(withAsset).toMatchObject({
+        entity: { EngineMetadata: { ExtractionContentHash: null } },
+      });
+      expect(withWatchlist).not.toHaveProperty('entity.EngineMetadata');
+    });
+
+    it('clears extraction content hash when a document mixes managed and extraction-owned fields', async () => {
+      await client.bulkUpdateEntity({
+        force: true,
+        objects: [
+          {
+            type: 'generic',
+            doc: {
+              entity: {
+                id: 'host-1',
+                name: 'renamed',
+                attributes: { watchlists: ['w1'] },
+              },
+            },
+          },
+        ],
+      });
+
+      expect(bulkDocs()[0]).toMatchObject({
+        entity: { EngineMetadata: { ExtractionContentHash: null } },
+      });
+    });
+  });
+
   describe('createEntitiesFromSource', () => {
     beforeEach(() => {
       esClient.indices.exists.mockResolvedValue(true);

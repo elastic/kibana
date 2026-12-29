@@ -15,12 +15,14 @@ import type {
   SearchHit,
   SortCombinations,
   SortOrder,
+  SortResults,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Entity } from '../../../common/domain/definitions/entity.gen';
 import type { EntityType } from '../../../common';
 import { hashEuid, getEuidFromObject } from '../../../common/domain/euid';
 import { getBuiltInEntityDefinition } from '../../../common/domain/definitions/registry';
+import { withContentHashGuard } from '../../../common/domain/entity_content_hash';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import {
   BadCRUDRequestError,
@@ -34,6 +36,11 @@ import type { EntityCreationRejectionReason } from '../../../common/domain/defin
 import type { EntityCreatedBy } from '../../../common/domain/definitions/common_fields';
 import { validateAndTransformDoc } from './utils';
 import { buildEntityFromSource } from './entity_from_source';
+import {
+  ENTITY_RISK_INPUT_FIELDS,
+  buildEntityRiskInputFromDocValues,
+  type EntityRiskInput,
+} from './entity_from_doc_values';
 import { runWithSpan } from '../../telemetry/traces';
 import {
   searchEntitiesV2,
@@ -92,6 +99,24 @@ export interface ListEntitiesResult {
   inspect?: SearchEntitiesV2Inspect;
 }
 
+export interface ListEntityRiskInputsParams {
+  filter?: ListEntitiesParams['filter'];
+  size?: number;
+  searchAfter?: SortResults;
+  /** The sort should end with `entity.id` to keep the order stable. */
+  sort: SortCombinations[];
+}
+
+export interface ListEntityRiskInputsResult {
+  /**
+   * A hit without exactly one `entity.id` is dropped, so callers must page with `nextSearchAfter`
+   * and not with the length of `entities`.
+   */
+  entities: EntityRiskInput[];
+  nextSearchAfter?: SortResults;
+  took: number;
+}
+
 export type ListEntitiesBatchParams = SearchEntitiesV2Params;
 export type ListEntitiesBatchItemResult = SearchEntitiesV2BatchItemResult;
 
@@ -110,6 +135,11 @@ export interface BulkObjectResponse {
 interface BulkUpdateEntityParams {
   objects: BulkObject[];
   force?: boolean;
+  /**
+   * Defaults to `wait_for`, so callers can read their writes right away. Batch writers that don't
+   * read them back can pass `false` and refresh the entity index once when they're done.
+   */
+  refresh?: 'wait_for' | false;
 }
 
 export interface CreateEntityFromSourceRequest {
@@ -157,6 +187,7 @@ export class CRUDClient {
   private readonly esClient: ElasticsearchClient;
   private readonly namespace: string;
   private readonly eventPublisher: WorkflowEventPublisher;
+  private latestIndexNamePromise: Promise<string> | undefined;
 
   constructor(deps: CRUDClientDependencies) {
     this.logger = deps.logger;
@@ -291,6 +322,25 @@ export class CRUDClient {
       writable: true,
     });
 
+    const baseListEntityRiskInputs = this.listEntityRiskInputs.bind(this);
+    const tracedListEntityRiskInputs = (
+      params: ListEntityRiskInputsParams
+    ): Promise<ListEntityRiskInputsResult> =>
+      runWithSpan({
+        name: 'entityStore.crud.list_entity_risk_inputs',
+        namespace,
+        attributes: {
+          'entity_store.crud.operation': 'list_entity_risk_inputs',
+        },
+        cb: () => baseListEntityRiskInputs(params),
+      });
+
+    Object.defineProperty(this, 'listEntityRiskInputs', {
+      value: tracedListEntityRiskInputs,
+      configurable: true,
+      writable: true,
+    });
+
     const baseListEntitiesBatch = this.listEntitiesBatch.bind(this);
     const tracedListEntitiesBatch = (
       paramsList: ListEntitiesBatchParams[]
@@ -362,8 +412,14 @@ export class CRUDClient {
     }
   }
 
-  public async latestIndexName(): Promise<string> {
-    return resolveLatestEntitiesIndexName(this.esClient, this.namespace);
+  /**
+   * Resolving the index name checks for legacy indices and takes several requests, so each client
+   * resolves it once. Clients live for one request, task run or workflow step, so a migration that
+   * lands mid-way only affects the current one.
+   */
+  public latestIndexName(): Promise<string> {
+    this.latestIndexNamePromise ??= resolveLatestEntitiesIndexName(this.esClient, this.namespace);
+    return this.latestIndexNamePromise;
   }
 
   /**
@@ -404,7 +460,7 @@ export class CRUDClient {
       const { result } = await this.esClient.update({
         index: await this.latestIndexName(),
         id: hashEuid(valid.id),
-        doc: valid.doc,
+        doc: withContentHashGuard(entityType, this.namespace, valid.doc),
         retry_on_conflict: RETRY_ON_CONFLICT,
         refresh: 'wait_for',
       });
@@ -432,6 +488,7 @@ export class CRUDClient {
   public async bulkUpdateEntity({
     objects,
     force = false,
+    refresh = 'wait_for',
   }: BulkUpdateEntityParams): Promise<BulkObjectResponse[]> {
     await this.assertInstalled();
 
@@ -452,7 +509,7 @@ export class CRUDClient {
       const hashedId = hashEuid(valid.id);
       operations.push(
         { update: { _id: hashedId, retry_on_conflict: RETRY_ON_CONFLICT } },
-        { doc: valid.doc }
+        { doc: withContentHashGuard(entityType, this.namespace, valid.doc) }
       );
       emitTargets.push({ entityId: valid.id, hashedId, entityType, doc: valid.doc });
     }
@@ -465,7 +522,7 @@ export class CRUDClient {
     const resp = await this.esClient.bulk({
       index: await this.latestIndexName(),
       operations,
-      refresh: 'wait_for',
+      refresh,
     });
 
     const errors: BulkObjectResponse[] = resp.errors
@@ -479,7 +536,7 @@ export class CRUDClient {
                 status: value.status,
                 type: value.error?.type,
                 reason: value.error?.reason,
-              } as BulkObjectResponse)
+              }) as BulkObjectResponse
           )
       : [];
 
@@ -711,6 +768,42 @@ export class CRUDClient {
       nextSearchAfter: lastHit?.sort as Array<string | number> | undefined,
       ...(entityFields ? { fields: entityFields } : {}),
     };
+  }
+
+  /** Lists risk scoring inputs from doc values, which avoids loading `_source`. */
+  public async listEntityRiskInputs({
+    filter,
+    size,
+    searchAfter,
+    sort,
+  }: ListEntityRiskInputsParams): Promise<ListEntityRiskInputsResult> {
+    this.logger.debug('Listing entity risk inputs');
+
+    const resp = await this.esClient.search({
+      allow_no_indices: true,
+      ignore_unavailable: true,
+      index: await this.latestIndexName(),
+      query: filter
+        ? { bool: { filter: Array.isArray(filter) ? filter : [filter] } }
+        : { match_all: {} },
+      size,
+      sort,
+      search_after: searchAfter,
+      // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
+      stored_fields: '_none_',
+      docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
+    });
+
+    const hits = resp.hits.hits;
+    const entities: EntityRiskInput[] = [];
+    for (const hit of hits) {
+      const entity = buildEntityRiskInputFromDocValues(hit.fields);
+      if (entity) {
+        entities.push(entity);
+      }
+    }
+
+    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort, took: resp.took };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N

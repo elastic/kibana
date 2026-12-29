@@ -16,12 +16,13 @@ import type {
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { RuleChangeTracking } from '@kbn/alerting-types';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import { logRuleChanges } from '../../../application/rule/methods/common_utils/log_rule_changes';
 import type { RuleParams } from '../../../application/rule/types';
 import type { ValidateScheduleLimitResult } from '../../../application/rule/methods/get_schedule_frequency';
 import { validateScheduleLimit } from '../../../application/rule/methods/get_schedule_frequency';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../saved_objects';
-import { bulkMigrateLegacyActions } from '../../lib';
+import { bulkMigrateLegacyActions, deleteLegacyActionsForRules } from '../../lib';
 import { bulkCreateRulesSo } from '../../../data/rule';
 import type { BulkOperationError, RulesClientContext } from '../../types';
 import {
@@ -30,6 +31,7 @@ import {
   type RawRule,
 } from '../../../types';
 import { API_KEY_GENERATE_CONCURRENCY } from '../constants';
+import { getActionIds, prefetchConnectors } from '../../lib/prefetch_connectors';
 import type { BulkEditOperationResult } from './retry_if_bulk_edit_conflicts';
 import { bulkMarkApiKeysForInvalidation } from '../../../invalidate_pending_api_keys/bulk_mark_api_keys_for_invalidation';
 import type {
@@ -47,6 +49,7 @@ export interface BulkEditOccOptions<Params extends RuleParams> {
   paramsModifier?: ParamsModifier<Params>;
   shouldIncrementRevision?: ShouldIncrementRevision<Params>;
   changeTracking?: RuleChangeTracking;
+  connectorIds?: string[];
 }
 
 const isValidInterval = (interval: string | undefined): interval is string => {
@@ -74,18 +77,38 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
   const username = await context.getUserName();
   const profileUid = await context.getProfileUid();
   const prevInterval: string[] = [];
+  const migratedRuleIds = new Set<string>();
+  const actionsClient = await context.getActionsClient();
 
   for await (const response of rulesFinder.find()) {
     if (options.shouldValidateSchedule) {
       const intervals = response.saved_objects
         .filter((rule) => rule.attributes.enabled)
-        .map((rule) => rule.attributes.schedule?.interval)
+        .map((rule) =>
+          isIntervalSchedule(rule.attributes.schedule)
+            ? rule.attributes.schedule.interval
+            : undefined
+        )
         .filter(isValidInterval);
 
       prevInterval.concat(intervals);
     }
 
-    await bulkMigrateLegacyActions({ context, rules: response.saved_objects });
+    const migratedIds = await bulkMigrateLegacyActions({
+      context,
+      rules: response.saved_objects,
+    });
+    migratedIds.forEach((id) => migratedRuleIds.add(id));
+
+    // After the legacy migration above: it rewrites the rules' actions
+    const connectors = await prefetchConnectors(
+      actionsClient,
+      [
+        ...response.saved_objects.map((rule) => ({ actions: getActionIds(rule) })),
+        { actions: (options.connectorIds ?? []).map((id) => ({ id })) },
+      ],
+      context.logger
+    );
 
     await pMap(
       response.saved_objects,
@@ -98,6 +121,8 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
           errors,
           username,
           profileUid,
+          hasMigratedLegacyActions: migratedRuleIds.has(rule.id),
+          connectors,
         }),
       { concurrency: API_KEY_GENERATE_CONCURRENCY }
     );
@@ -107,7 +132,9 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
   if (options.shouldValidateSchedule) {
     const updatedInterval = rules
       .filter((rule) => rule.attributes.enabled)
-      .map((rule) => rule.attributes.schedule?.interval)
+      .map((rule) =>
+        isIntervalSchedule(rule.attributes.schedule) ? rule.attributes.schedule.interval : undefined
+      )
       .filter(isValidInterval);
 
     let validationPayload: ValidateScheduleLimitResult = null;
@@ -168,6 +195,14 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
     shouldInvalidateApiKeys: options.shouldInvalidateApiKeys,
     changeTracking: options.changeTracking,
   });
+
+  // Legacy actions are deleted only once the rules carrying them are saved, so a conflict can be retried
+  await deleteLegacyActionsForRules(
+    context,
+    result.saved_objects
+      .filter((rule) => !isSavedObjectErrorResult(rule) && migratedRuleIds.has(rule.id))
+      .map(({ id }) => id)
+  );
 
   return {
     apiKeysToInvalidate: options.shouldInvalidateApiKeys ? apiKeysToInvalidate : [],

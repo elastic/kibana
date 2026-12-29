@@ -10,7 +10,6 @@ import { ACTION_GLOBAL_APPLY_FILTER } from '@kbn/unified-search-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { ActionExecutionContext } from '@kbn/ui-actions-plugin/public';
 import { BehaviorSubject, map, merge, skip } from 'rxjs';
-import type { StateComparators } from '@kbn/presentation-publishing';
 import { getTitle } from '@kbn/presentation-publishing';
 import { createExtentFilter } from '../../common/elasticsearch_util';
 import type { SavedMap } from '../routes/map_page';
@@ -29,13 +28,6 @@ import { getGeoFieldsLabel } from './get_geo_fields_label';
 import type { MapApi } from './types';
 import { getMapReady, jumpTo, setOnMapMove } from '../reducers/non_serializable_instances';
 import type { MapEmbeddableState } from '../../common';
-
-export const crossPanelActionsComparators: StateComparators<
-  Pick<MapEmbeddableState, 'isMovementSynchronized' | 'filterByMapExtent'>
-> = {
-  isMovementSynchronized: 'referenceEquality',
-  filterByMapExtent: 'referenceEquality',
-};
 
 export function initializeCrossPanelActions({
   controlledBy,
@@ -75,8 +67,8 @@ export function initializeCrossPanelActions({
   function mapSyncHandler(lat: number, lon: number, zoom: number) {
     // auto fit to bounds is not compatable with map synchronization
     // auto fit to bounds may cause map location to never stablize and bound back and forth between bounds on different maps
-    if (getMapSettings(savedMap.getStore().getState()).autoFitToDataBounds) {
-      savedMap.getStore().dispatch(setMapSettings({ autoFitToDataBounds: false }));
+    if (getMapSettings(savedMap.getStore().getState()).auto_fit_to_data_bounds) {
+      savedMap.getStore().dispatch(setMapSettings({ auto_fit_to_data_bounds: false }));
     }
     savedMap.getStore().dispatch<any>(jumpTo({ lat, lon, zoom }));
   }
@@ -157,7 +149,7 @@ export function initializeCrossPanelActions({
         gotoSynchronizedLocation();
       } else if (!isMovementSynchronized && savedMap.getAutoFitToBounds()) {
         // restore autoFitToBounds when isMovementSynchronized disabled
-        savedMap.getStore().dispatch(setMapSettings({ autoFitToDataBounds: true }));
+        savedMap.getStore().dispatch(setMapSettings({ auto_fit_to_data_bounds: true }));
       }
     },
     getIsFilterByMapExtent,

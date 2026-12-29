@@ -14,9 +14,11 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useContentListItems, useContentListPhase } from '@kbn/content-list-provider';
+import { useQuery } from '@kbn/react-query';
 import React from 'react';
-import { toAiIndexHttpItem } from '../../utils/ai_index_content_list_utils';
+import type { ListAiIndexResponse } from '../../../../common/http_api/ai_indices';
+import { useKibana } from '../../hooks/use_kibana';
+import { getAiIndexListQueryOptions } from '../../hooks/use_list_ai_indices';
 import { AiIndexManagedRow } from './ai_index_managed_row';
 
 const SKELETON_ROW_COUNT = 1;
@@ -35,12 +37,17 @@ const AiIndexManagedRowListSkeleton = () => (
   </>
 );
 
+/** Lists every managed AI index, independent of the content list and its managed switch. */
 export const AiIndexManagedRowList = () => {
-  const phase = useContentListPhase();
-  const { items } = useContentListItems();
-  const managedItems = items.map(toAiIndexHttpItem).filter((aiIndex) => aiIndex.managed);
+  const {
+    services: { http },
+  } = useKibana();
+  const { data, isLoading } = useQuery<ListAiIndexResponse, Error>(
+    getAiIndexListQueryOptions(http)
+  );
+  const managedItems = (data?.ai_indices ?? []).filter((aiIndex) => aiIndex.managed);
 
-  if (phase === 'initialLoad') {
+  if (isLoading) {
     return <AiIndexManagedRowListSkeleton />;
   }
 

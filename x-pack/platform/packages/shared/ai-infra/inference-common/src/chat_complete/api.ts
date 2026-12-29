@@ -180,8 +180,8 @@ export type ChatCompleteOptions = {
    */
   maxContentLength?: number;
   /**
-   * Optional prompt-cache directive. Only honored by Elastic-managed (EIS) inference
-   * endpoints;
+   * Optional prompt-cache directive for EIS endpoints and supported Claude models
+   * on the Kibana Bedrock connector.
    */
   cacheControl?: ChatCompleteCacheControl;
   /**
@@ -193,19 +193,15 @@ export type ChatCompleteOptions = {
 /**
  * Options used to call the {@link FeatureChatCompleteAPI}.
  *
- * The model, `temperature` and `reasoning` come from the feature's configured endpoints,
+ * The model and `reasoning` come from the feature's configured endpoints,
  * so they cannot be passed.
  */
-export type FeatureChatCompleteOptions = Omit<
-  ChatCompleteOptions,
-  'connectorId' | 'temperature' | 'reasoning'
-> & {
+export type FeatureChatCompleteOptions = Omit<ChatCompleteOptions, 'connectorId' | 'reasoning'> & {
   /**
    * The ID of a `chat_completion` feature registered with the inference feature registry.
    */
   featureId: string;
   connectorId?: never;
-  temperature?: never;
   reasoning?: never;
 };
 
@@ -217,7 +213,7 @@ export type FeatureChatCompleteAPI = <TOptions extends FeatureChatCompleteOption
 ) => ChatCompleteCompositeResponse<Overwrite<DefaultChatCompleteOptions, TOptions>>;
 
 /**
- * Cache-control directive for EIS prompt caching.
+ * Request-level directive for automatic prompt caching.
  */
 export interface ChatCompleteCacheControl {
   /**
@@ -225,8 +221,7 @@ export interface ChatCompleteCacheControl {
    */
   type: 'ephemeral';
   /**
-   * Optional time-to-live as an Elasticsearch TimeValue string.
-   * EIS currently supports `'5m'` and `'1h'`.
+   * Optional cache lifetime. Omit to use the provider's default.
    */
   ttl?: '5m' | '1h';
 }
@@ -263,7 +258,7 @@ export interface ChatCompleteRetryConfiguration {
  * whether API was called with stream mode enabled or not.
  */
 export type ChatCompleteCompositeResponse<
-  TOptions extends ChatCompleteCompositeResponseOptions = ChatCompleteCompositeResponseOptions
+  TOptions extends ChatCompleteCompositeResponseOptions = ChatCompleteCompositeResponseOptions,
 > =
   | (true extends TOptions['stream'] ? ChatCompleteStreamResponse<TOptions> : never)
   | (false extends TOptions['stream'] ? Promise<ChatCompleteResponse<TOptions>> : never);
@@ -274,14 +269,14 @@ export type ChatCompleteCompositeResponse<
  * Observable of {@link ChatCompletionEvent}
  */
 export type ChatCompleteStreamResponse<
-  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions
+  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions,
 > = Observable<ChatCompletionEvent<TOptions>>;
 
 /**
  * Response from the {@link ChatCompleteAPI} when streaming is not enabled.
  */
 export interface ChatCompleteResponse<
-  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions
+  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions,
 > {
   /**
    * The text content of the LLM response.

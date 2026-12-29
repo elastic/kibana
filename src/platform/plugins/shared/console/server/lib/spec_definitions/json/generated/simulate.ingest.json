@@ -61,8 +61,6 @@
                     ]
                   }
                 },
-                "number_of_shards": "",
-                "number_of_replicas": "",
                 "number_of_routing_shards": "",
                 "check_on_startup": {
                   "__one_of": [
@@ -154,6 +152,9 @@
                       "_tier_preference": "",
                       "_id": ""
                     },
+                    "require": {
+                      "*": ""
+                    },
                     "initial_recovery": {
                       "_id": ""
                     },
@@ -231,16 +232,22 @@
                     "*": {}
                   },
                   "char_filter": {
-                    "*": ""
+                    "*": {
+                      "version": ""
+                    }
                   },
                   "filter": {
-                    "*": ""
+                    "*": {
+                      "version": ""
+                    }
                   },
                   "normalizer": {
                     "*": {}
                   },
                   "tokenizer": {
-                    "*": ""
+                    "*": {
+                      "version": ""
+                    }
                   }
                 },
                 "settings": {},
@@ -257,6 +264,11 @@
                         false
                       ]
                     }
+                  }
+                },
+                "requests": {
+                  "cache": {
+                    "enable": ""
                   }
                 },
                 "similarity": {
@@ -566,7 +578,6 @@
                   "__one_of": [
                     "disabled",
                     "stored",
-                    "columnar_stored",
                     "synthetic"
                   ]
                 }
@@ -718,8 +729,7 @@
                   true,
                   false
                 ]
-              },
-              "frozen_after": ""
+              }
             },
             "data_stream_options": {
               "failure_store": {
@@ -1007,7 +1017,6 @@
                   "__one_of": [
                     "disabled",
                     "stored",
-                    "columnar_stored",
                     "synthetic"
                   ]
                 }
@@ -1145,8 +1154,6 @@
                   ]
                 }
               },
-              "number_of_shards": "",
-              "number_of_replicas": "",
               "number_of_routing_shards": "",
               "check_on_startup": {
                 "__one_of": [
@@ -1238,6 +1245,9 @@
                     "_tier_preference": "",
                     "_id": ""
                   },
+                  "require": {
+                    "*": ""
+                  },
                   "initial_recovery": {
                     "_id": ""
                   },
@@ -1315,16 +1325,22 @@
                   "*": {}
                 },
                 "char_filter": {
-                  "*": ""
+                  "*": {
+                    "version": ""
+                  }
                 },
                 "filter": {
-                  "*": ""
+                  "*": {
+                    "version": ""
+                  }
                 },
                 "normalizer": {
                   "*": {}
                 },
                 "tokenizer": {
-                  "*": ""
+                  "*": {
+                    "version": ""
+                  }
                 }
               },
               "settings": {},
@@ -1341,6 +1357,11 @@
                       false
                     ]
                   }
+                }
+              },
+              "requests": {
+                "cache": {
+                  "enable": ""
                 }
               },
               "similarity": {
@@ -1452,8 +1473,7 @@
                   true,
                   false
                 ]
-              },
-              "frozen_after": ""
+              }
             },
             "data_stream_options": {
               "failure_store": {
@@ -1736,7 +1756,6 @@
             "__one_of": [
               "disabled",
               "stored",
-              "columnar_stored",
               "synthetic"
             ]
           }
@@ -3246,6 +3265,40 @@
                   ]
                 }
               },
+              "normalize_for_stream": {
+                "description": "",
+                "if": {
+                  "__one_of": [
+                    {
+                      "source": "",
+                      "id": "",
+                      "params": {},
+                      "lang": {
+                        "__one_of": [
+                          "painless",
+                          "expression",
+                          "mustache",
+                          "java"
+                        ]
+                      },
+                      "options": {
+                        "*": ""
+                      }
+                    },
+                    ""
+                  ]
+                },
+                "ignore_failure": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "on_failure": [
+                  {}
+                ],
+                "tag": ""
+              },
               "pipeline": {
                 "description": "",
                 "if": {
@@ -3286,6 +3339,40 @@
                     false
                   ]
                 }
+              },
+              "recover_failure_document": {
+                "description": "",
+                "if": {
+                  "__one_of": [
+                    {
+                      "source": "",
+                      "id": "",
+                      "params": {},
+                      "lang": {
+                        "__one_of": [
+                          "painless",
+                          "expression",
+                          "mustache",
+                          "java"
+                        ]
+                      },
+                      "options": {
+                        "*": ""
+                      }
+                    },
+                    ""
+                  ]
+                },
+                "ignore_failure": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "on_failure": [
+                  {}
+                ],
+                "tag": ""
               },
               "redact": {
                 "description": "",
@@ -3465,6 +3552,12 @@
                 "tag": "",
                 "field": "",
                 "ignore_missing": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "override": {
                   "__one_of": [
                     true,
                     false
@@ -5410,6 +5503,40 @@
                   ]
                 }
               },
+              "normalize_for_stream": {
+                "description": "",
+                "if": {
+                  "__one_of": [
+                    {
+                      "source": "",
+                      "id": "",
+                      "params": {},
+                      "lang": {
+                        "__one_of": [
+                          "painless",
+                          "expression",
+                          "mustache",
+                          "java"
+                        ]
+                      },
+                      "options": {
+                        "*": ""
+                      }
+                    },
+                    ""
+                  ]
+                },
+                "ignore_failure": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "on_failure": [
+                  {}
+                ],
+                "tag": ""
+              },
               "pipeline": {
                 "description": "",
                 "if": {
@@ -5450,6 +5577,40 @@
                     false
                   ]
                 }
+              },
+              "recover_failure_document": {
+                "description": "",
+                "if": {
+                  "__one_of": [
+                    {
+                      "source": "",
+                      "id": "",
+                      "params": {},
+                      "lang": {
+                        "__one_of": [
+                          "painless",
+                          "expression",
+                          "mustache",
+                          "java"
+                        ]
+                      },
+                      "options": {
+                        "*": ""
+                      }
+                    },
+                    ""
+                  ]
+                },
+                "ignore_failure": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "on_failure": [
+                  {}
+                ],
+                "tag": ""
               },
               "redact": {
                 "description": "",
@@ -5629,6 +5790,12 @@
                 "tag": "",
                 "field": "",
                 "ignore_missing": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "override": {
                   "__one_of": [
                     true,
                     false
@@ -6201,7 +6368,7 @@
     "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-simulate-ingest",
     "availability": {
       "stack": true,
-      "serverless": false
+      "serverless": true
     }
   }
 }

@@ -9,6 +9,7 @@
  * Get all actions with in-memory connectors
  */
 import type * as estypes from '@elastic/elasticsearch/lib/api/types';
+import { getConnectorAuthType } from '@kbn/connector-specs';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { omit } from 'lodash';
@@ -28,6 +29,7 @@ import { getAuthMode } from '../../lib/get_auth_mode';
 import type { ConnectorWithExtraFindData } from '../../types';
 import { hasInboundEventIdentityAttributes } from '../../../../inbound/event_identity';
 import { attachInboundEventsEnabled } from '../../../../inbound/inbound_events_enabled';
+import { attachOutboundActionsEnabled } from '../../../../lib/outbound_actions_enabled';
 import type { GetAllUnsecuredParams } from './types/params';
 
 interface GetAllHelperOpts {
@@ -144,8 +146,11 @@ async function getAllHelper({
       sandboxCapableOnly
         ? isSandboxCapableConnector({
             actionTypeId: connector.actionTypeId,
+            specVersion: connector.specVersion,
+            connectorId: connector.id,
             config: connector.config,
             actionTypeRegistry: connectorTypeRegistry,
+            logger,
           })
         : true
     ),
@@ -155,13 +160,16 @@ async function getAllHelper({
         sandboxCapableOnly
           ? isSandboxCapableConnector({
               actionTypeId: connector.actionTypeId,
+              connectorId: connector.id,
               config: connector.config,
               secrets: connector.secrets,
               actionTypeRegistry: connectorTypeRegistry,
+              logger,
             })
           : true
       )
       .map((connector) => {
+        const authType = getConnectorAuthType(connector);
         return {
           id: connector.id,
           actionTypeId: connector.actionTypeId,
@@ -171,6 +179,7 @@ async function getAllHelper({
           isSystemAction: connector.isSystemAction,
           isConnectorTypeDeprecated: connectorTypeRegistry.isDeprecated(connector.actionTypeId),
           authMode: getAuthMode(connector.authMode),
+          ...(authType !== undefined ? { authType } : {}),
           ...(connector.exposeConfig ? { config: connector.config } : {}),
         };
       }),
@@ -184,11 +193,14 @@ async function getAllHelper({
 
   validateConnectors(connectors, logger);
 
-  return attachInboundEventsEnabled({
-    connectors,
-    connectorIdsWithIdentity,
-    connectorIdsWithEventsEnabled,
-  });
+  return attachOutboundActionsEnabled(
+    attachInboundEventsEnabled({
+      connectors,
+      connectorIdsWithIdentity,
+      connectorIdsWithEventsEnabled,
+    }),
+    new Map(inMemoryConnectors.map((connector) => [connector.id, connector.config]))
+  );
 }
 
 const validateConnectors = (connectors: ConnectorWithExtraFindData[], logger: Logger) => {

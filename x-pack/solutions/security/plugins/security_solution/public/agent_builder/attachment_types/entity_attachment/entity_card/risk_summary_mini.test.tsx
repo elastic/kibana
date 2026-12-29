@@ -42,7 +42,7 @@ const stats = (override: Partial<RiskStats> = {}): RiskStats =>
     rule_risks: [],
     multipliers: [],
     ...override,
-  } as unknown as RiskStats);
+  }) as unknown as RiskStats;
 
 const renderMini = (props: Partial<React.ComponentProps<typeof RiskSummaryMini>> = {}) =>
   render(
@@ -53,7 +53,6 @@ const renderMini = (props: Partial<React.ComponentProps<typeof RiskSummaryMini>>
         riskScore={80}
         riskLevel="High"
         riskStats={stats()}
-        privmonModifierEnabled
         watchlistEnabled
         {...props}
       />

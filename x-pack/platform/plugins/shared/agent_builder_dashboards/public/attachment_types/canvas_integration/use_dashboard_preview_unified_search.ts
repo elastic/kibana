@@ -71,8 +71,6 @@ export const useDashboardPreviewUnifiedSearch = ({
       return;
     }
 
-    setSources(dashboardApi.dataSources$.value ?? []);
-
     const querySubscription = dashboardApi.query$.subscribe((nextQuery) => {
       const resolvedQuery = normalizeQuery(
         nextQuery && isOfQueryType(nextQuery) ? nextQuery : undefined
@@ -197,7 +195,14 @@ export const useDashboardPreviewUnifiedSearch = ({
           'xpack.agentBuilderDashboards.esqlApproximationToggle.additionalText',
           {
             defaultMessage:
-              'Fast mode requires at least one ES|QL visualization that uses STATS in the dashboard.',
+              'Fast mode can only apply to panels based on an ES|QL query with a STATS command.',
+          }
+        ),
+        additionalDisabledText: i18n.translate(
+          'xpack.agentBuilderDashboards.esqlApproximationToggle.additionalDisabledText',
+          {
+            defaultMessage:
+              'Fast mode requires at least one panel based on an ES|QL query with a STATS command.',
           }
         ),
       },
@@ -219,7 +224,6 @@ export const useDashboardPreviewUnifiedSearch = ({
   );
 
   return {
-    sources,
     filters,
     query,
     searchBarProps,

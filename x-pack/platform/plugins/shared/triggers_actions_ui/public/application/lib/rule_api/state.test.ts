@@ -98,4 +98,12 @@ describe('loadRuleState', () => {
     expect(await loadRuleState({ http, ruleId })).toEqual({});
     expect(http.get).toHaveBeenCalledWith(`/internal/alerting/rule/${ruleId}/state`);
   });
+
+  test('should encode the rule id in the request path', async () => {
+    http.get.mockResolvedValueOnce('');
+
+    await loadRuleState({ http, ruleId: 'rule/../1' });
+
+    expect(http.get).toHaveBeenCalledWith('/internal/alerting/rule/rule%2F..%2F1/state');
+  });
 });

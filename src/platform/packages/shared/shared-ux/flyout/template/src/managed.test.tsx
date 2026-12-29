@@ -10,7 +10,8 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { FlyoutTemplate } from './flyout_template';
-import { FlyoutTemplateManagedProvider, useFlyoutClose } from './context';
+import { useFlyoutClose } from './context';
+import { FlyoutTemplateManagedProvider } from './frame';
 import type { FlyoutTemplateManaged } from './context';
 import type { FlyoutTemplateProps } from './types';
 
@@ -63,6 +64,36 @@ describe('a managed FlyoutTemplate', () => {
     expect(screen.queryByTestId('ignoredSubjHeader')).not.toBeInTheDocument();
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('move data-test-subj, size to the options')
+    );
+  });
+
+  it('forwards the ref from the opener to the flyout element', () => {
+    const ref = React.createRef<HTMLElement>();
+
+    renderManaged(
+      managed({ props: { session: 'never', 'data-test-subj': 'managedFlyout', ref } }),
+      <Content />
+    );
+
+    expect(ref.current).toBe(screen.getByTestId('managedFlyout'));
+  });
+
+  it('ignores a ref on the element, and warns to move it to the options', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(noop);
+    const openerRef = React.createRef<HTMLElement>();
+    const elementRef = React.createRef<HTMLElement>();
+
+    renderManaged(
+      managed({ props: { session: 'never', 'data-test-subj': 'managedFlyout', ref: openerRef } }),
+      <FlyoutTemplate ref={elementRef} onClose={noop}>
+        <FlyoutTemplate.Body>body content</FlyoutTemplate.Body>
+      </FlyoutTemplate>
+    );
+
+    expect(openerRef.current).toBe(screen.getByTestId('managedFlyout'));
+    expect(elementRef.current).toBeNull();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('ignores `ref`, because the opener owns the flyout element')
     );
   });
 

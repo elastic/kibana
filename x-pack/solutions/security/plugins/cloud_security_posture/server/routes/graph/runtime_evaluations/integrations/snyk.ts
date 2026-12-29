@@ -5,17 +5,14 @@
  * 2.0.
  */
 
-/* eslint-disable prettier/prettier */
- 
-
-import type { IntegrationEvaluations } from "../types";
+import type { IntegrationEvaluations } from '../types';
 
 export const snykEvaluations = {
-  integration: "snyk",
+  integration: 'snyk',
   evaluations: [
     {
-      id: "detection_flags",
-      section: "Detection flags (mandatory \u2014 run first)",
+      id: 'detection_flags',
+      section: 'Detection flags (mandatory \u2014 run first)',
       esql: `| EVAL
   actor_exists = user.id IS NOT NULL OR user.name IS NOT NULL OR user.email IS NOT NULL
     OR host.id IS NOT NULL OR host.ip IS NOT NULL OR host.name IS NOT NULL
@@ -28,8 +25,8 @@ export const snykEvaluations = {
   action_exists = event.action IS NOT NULL`,
     },
     {
-      id: "optional_classification",
-      section: "Optional classification helpers (when needed)",
+      id: 'optional_classification',
+      section: 'Optional classification helpers (when needed)',
       esql: `| EVAL
   entity.type = CASE(
     entity.type IS NOT NULL, entity.type,
@@ -53,8 +50,8 @@ export const snykEvaluations = {
   )`,
     },
     {
-      id: "actor",
-      section: "Combined ES|QL \u2014 actor fields",
+      id: 'actor',
+      section: 'Combined ES|QL \u2014 actor fields',
       esql: `| EVAL
   service.name = CASE(
     service.name IS NOT NULL, service.name,
@@ -64,19 +61,19 @@ export const snykEvaluations = {
   )`,
     },
     {
-      id: "target",
-      section: "Combined ES|QL \u2014 target fields",
+      id: 'target',
+      section: 'Combined ES|QL \u2014 target fields',
       esql: `| EVAL
   user.target.email = CASE(
     user.target.email IS NOT NULL, user.target.email,
-    data_stream.dataset == "snyk.audit_logs" AND event.action == "org.user.invite", snyk.audit_logs.content.email,
+    data_stream.dataset == "snyk.audit_logs" AND event.action == "org.user.invite", COALESCE(snyk.audit_logs.content.email, FIELD_EXTRACT(snyk.audit_logs.content, "email")),
     null
   ),
   entity.target.id = CASE(
     entity.target.id IS NOT NULL, entity.target.id,
     data_stream.dataset == "snyk.audit_logs" AND snyk.audit_logs.project_id IS NOT NULL, snyk.audit_logs.project_id,
-    data_stream.dataset == "snyk.audit_logs" AND event.action == "org.target.create", snyk.audit_logs.content.targetId,
-    data_stream.dataset == "snyk.audit_logs" AND event.action == "group.service_account.create", snyk.audit_logs.content.serviceAccountPublicId,
+    data_stream.dataset == "snyk.audit_logs" AND event.action == "org.target.create", COALESCE(snyk.audit_logs.content.targetId, FIELD_EXTRACT(snyk.audit_logs.content, "targetId")),
+    data_stream.dataset == "snyk.audit_logs" AND event.action == "group.service_account.create", COALESCE(snyk.audit_logs.content.serviceAccountPublicId, FIELD_EXTRACT(snyk.audit_logs.content, "serviceAccountPublicId")),
     data_stream.dataset == "snyk.issues", snyk.issues.id,
     null
   ),

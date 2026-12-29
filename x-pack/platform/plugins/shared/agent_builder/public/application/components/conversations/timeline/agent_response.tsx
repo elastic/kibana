@@ -20,6 +20,7 @@ import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { ResponseMessage } from './response/response_message';
 import { EventSteps } from './event_steps/event_steps';
+import { groupSteps } from './event_steps/group_steps';
 import { AttachmentReferences } from './attachments/attachment_references';
 
 interface AgentResponseProps {
@@ -35,6 +36,9 @@ interface AgentResponseProps {
   triggerAttachmentRefs?: AttachmentVersionRef[];
   /** The execution id; enables the feedback buttons when set. */
   executionId?: string;
+  isLatest: boolean;
+  isActive: boolean;
+  startedAt: string;
 }
 
 /** The assistant's turn: shared presenter for both the finished run and the in-flight one. */
@@ -47,12 +51,15 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   attachmentRefs,
   triggerAttachmentRefs,
   executionId,
+  isLatest,
+  isActive,
+  startedAt,
 }) => {
   const conversationId = useConversationId();
 
   return (
-    <EuiFlexGroup direction="column" gutterSize="s">
-      {steps.length > 0 && (
+    <EuiFlexGroup direction="column" gutterSize="m">
+      {groupSteps(steps).length > 0 && (
         <EuiFlexItem grow={false}>
           <EventSteps
             steps={steps}
@@ -72,6 +79,9 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
           attachmentRefs={attachmentRefs}
           conversationId={conversationId}
           executionId={executionId}
+          isLatest={isLatest}
+          isActive={isActive}
+          startedAt={startedAt}
         />
       </EuiFlexItem>
       {!isLoading && (

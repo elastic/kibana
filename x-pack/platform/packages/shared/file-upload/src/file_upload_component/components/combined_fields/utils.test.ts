@@ -5,10 +5,13 @@
  * 2.0.
  */
 
+import type { InferenceInferenceEndpointInfo } from '@elastic/elasticsearch/lib/api/types';
 import {
   addCombinedFieldsToMappings,
   addCombinedFieldsToPipeline,
   createGeoPointCombinedField,
+  filterInferenceEndpoints,
+  getDefaultInferenceEndpoint,
   isWithinLatRange,
   isWithinLonRange,
   removeCombinedFieldsFromMappings,
@@ -233,4 +236,89 @@ test('isWithinLonRange', () => {
       },
     })
   ).toBe(true);
+});
+
+const createEndpoint = (
+  inferenceId: string,
+  service: string = 'elasticsearch'
+): InferenceInferenceEndpointInfo => ({
+  inference_id: inferenceId,
+  task_type: 'sparse_embedding',
+  service,
+  service_settings: {},
+});
+
+describe('filterInferenceEndpoints', () => {
+  const eisEndpoint = createEndpoint('.elser-2-elastic', 'elastic');
+  const mlNodeEndpoint = createEndpoint('.elser-2-elasticsearch', 'elasticsearch');
+  const otherEndpoint = createEndpoint('my-openai', 'openai');
+
+  test('hides ML node endpoints when an EIS endpoint is available', () => {
+    expect(filterInferenceEndpoints([eisEndpoint, mlNodeEndpoint, otherEndpoint])).toEqual([
+      eisEndpoint,
+      otherEndpoint,
+    ]);
+  });
+
+  test('keeps ML node endpoints when no EIS endpoint is available', () => {
+    expect(filterInferenceEndpoints([mlNodeEndpoint, otherEndpoint])).toEqual([
+      mlNodeEndpoint,
+      otherEndpoint,
+    ]);
+  });
+});
+
+describe('getDefaultInferenceEndpoint', () => {
+  test('prefers Jina v5 when it is available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('.elser-2-elastic', 'elastic'),
+        createEndpoint('.elser-2-elasticsearch'),
+        createEndpoint('.jina-embeddings-v5-text-small', 'elastic'),
+        createEndpoint('.multilingual-e5-small-elasticsearch'),
+      ])
+    ).toBe('.jina-embeddings-v5-text-small');
+  });
+
+  test('prefers ELSER on ML nodes over E5 when EIS is not available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('.elser-2-elasticsearch'),
+        createEndpoint('.multilingual-e5-small-elasticsearch'),
+      ])
+    ).toBe('.elser-2-elasticsearch');
+  });
+
+  test('prefers an external endpoint over ML node endpoints when EIS is not available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('.elser-2-elasticsearch'),
+        createEndpoint('.multilingual-e5-small-elasticsearch'),
+        createEndpoint('my-openai', 'openai'),
+        createEndpoint('my-cohere', 'cohere'),
+      ])
+    ).toBe('my-openai');
+  });
+
+  test('prefers EIS endpoints over external endpoints', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('.elser-2-elastic', 'elastic'),
+        createEndpoint('my-openai', 'openai'),
+      ])
+    ).toBe('.elser-2-elastic');
+  });
+
+  test('falls back to the first endpoint when no preconfigured endpoint is available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('my-custom-elser'),
+        createEndpoint('my-custom-e5'),
+      ])
+    ).toBe('my-custom-elser');
+  });
+
+  test('returns undefined when there are no endpoints', () => {
+    expect(getDefaultInferenceEndpoint([])).toBeUndefined();
+  });
 });

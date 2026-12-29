@@ -219,9 +219,9 @@ describe('tmp artifact helpers', () => {
 
   it('skips GCS when the build recorded no checksum', () => {
     const { run, putGcsObject } = sandbox;
-    putGcsObject(BUILD_ID, sha256('anything'), 'moon-cache.tar.zst', 'anything');
+    putGcsObject(BUILD_ID, sha256('anything'), 'optional.tar.zst', 'anything');
 
-    const result = run(`download_tmp_artifact moon-cache.tar.zst . "${BUILD_ID}" false`);
+    const result = run(`download_tmp_artifact optional.tar.zst . "${BUILD_ID}" false`);
 
     expect(result.status).not.toBe(0);
     expect(result.calls.some((call) => call.startsWith('gcloud storage cp'))).toBe(false);
@@ -295,61 +295,60 @@ describe('tmp artifact helpers', () => {
   });
 });
 
-describe('extract_moon_cache', () => {
+describe('set_git_merge_base', () => {
   let sandbox: ReturnType<typeof setupSandbox>;
-  let source: string;
-
-  const createArchive = (entries: string[]) => {
-    const archive = Path.join(sandbox.dirs.root, 'moon-cache.tar.zst');
-    const result = spawnSync('tar', ['-cf', archive, '--zstd', ...entries], {
-      cwd: source,
-      encoding: 'utf-8',
-    });
-    expect(result.status).toBe(0);
-    return archive;
-  };
 
   beforeEach(() => {
     sandbox = setupSandbox();
-    source = Path.join(sandbox.dirs.root, 'source');
-    Fs.mkdirSync(Path.join(source, '.moon/cache/hashes'), { recursive: true });
-    Fs.writeFileSync(Path.join(source, '.moon/cache/hashes/abc.json'), '{}');
-    Fs.writeFileSync(Path.join(source, 'package.json'), 'replaced');
   });
 
   afterEach(() => {
     sandbox.cleanup();
   });
 
-  it('restores .moon/cache', () => {
-    const archive = createArchive(['.moon/cache']);
+  const printBase =
+    'set_git_merge_base; echo "$GITHUB_PR_MERGE_BASE $GITHUB_PR_MERGE_BASE_TIMESTAMP"';
 
-    const result = sandbox.run(`extract_moon_cache "${archive}"`);
+  it('caches the merge base committer date for later jobs', () => {
+    const { run } = sandbox;
+    const first = run(`
+      unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+      git init -q
+      git config commit.gpgSign false
+      git config user.name CI
+      git config user.email ci@example.com
+      git remote add origin .
+      GIT_COMMITTER_DATE=2026-04-15T10:30:00+02:00 git commit -qm base --allow-empty
+      git branch target
+      git commit -qm head --allow-empty
+      GITHUB_PR_TARGET_BRANCH=target
+      ${printBase}
+    `);
+    expect(first.status).toBe(0);
+    expect(first.stdout.trim()).toMatch(/^[a-f0-9]+ 2026-04-15T10:30:00\+02:00$/);
 
+    const next = run(`git() { return 1; }; ${printBase}`);
+    expect(next.status).toBe(0);
+    expect(next.stdout).toBe(first.stdout);
+  });
+
+  it('uses the committer date from the same GitHub comparison when local history is missing', () => {
+    const result = sandbox.run(`
+      git() { return 1; }
+      curl() { echo '{"merge_base_commit":{"sha":"abc","commit":{"committer":{"date":"2026-04-15T08:30:00Z"}}}}'; }
+      GITHUB_PR_BASE_OWNER=elastic
+      GITHUB_PR_BASE_REPO=kibana
+      GITHUB_PR_HEAD_SHA=def
+      GITHUB_PR_TARGET_BRANCH=main
+      ${printBase}
+    `);
     expect(result.status).toBe(0);
-    expect(
-      Fs.readFileSync(Path.join(sandbox.dirs.checkout, '.moon/cache/hashes/abc.json'), 'utf-8')
-    ).toBe('{}');
-    expect(Fs.readdirSync(Path.join(sandbox.dirs.checkout, '.moon'))).toEqual(['cache']);
+    expect(result.stdout).toContain('abc 2026-04-15T08:30:00Z');
   });
 
-  it('refuses archives with entries outside .moon/cache', () => {
-    const archive = createArchive(['.moon/cache', 'package.json']);
-
-    const result = sandbox.run(`extract_moon_cache "${archive}"`);
-
-    expect(result.status).not.toBe(0);
-    expect(Fs.existsSync(Path.join(sandbox.dirs.checkout, 'package.json'))).toBe(false);
-    expect(Fs.existsSync(Path.join(sandbox.dirs.checkout, '.moon/cache'))).toBe(false);
-  });
-
-  it('refuses archives containing links', () => {
-    Fs.symlinkSync(sandbox.dirs.root, Path.join(source, '.moon/cache/linked'));
-    const archive = createArchive(['.moon/cache']);
-
-    const result = sandbox.run(`extract_moon_cache "${archive}"`);
-
-    expect(result.status).not.toBe(0);
-    expect(Fs.existsSync(Path.join(sandbox.dirs.checkout, '.moon/cache'))).toBe(false);
+  it('still exports a cached SHA when the timestamp is unavailable', () => {
+    const result = sandbox.run(`buildkite-agent meta-data set merge-base abc; ${printBase}`);
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe('abc');
   });
 });

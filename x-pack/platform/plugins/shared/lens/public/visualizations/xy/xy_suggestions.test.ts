@@ -24,7 +24,7 @@ jest.mock('../../id_generator');
 describe('xy_suggestions', () => {
   const DEFAULT_LINE_COLOR_MAPPING_CONFIG = {
     ...DEFAULT_COLOR_MAPPING_CONFIG,
-    paletteId: KbnPalette.ElasticLineOptimized,
+    paletteId: KbnPalette.ElasticLines,
   };
 
   function numCol(columnId: string): TableSuggestionColumn {
@@ -83,6 +83,18 @@ describe('xy_suggestions', () => {
         isBucketed: true,
         label: `${columnId} histogram`,
         scale: 'interval',
+      },
+    };
+  }
+
+  function numberRangeCol(columnId: string): TableSuggestionColumn {
+    return {
+      columnId,
+      operation: {
+        dataType: 'number_range',
+        label: `${columnId} range`,
+        isBucketed: true,
+        scale: 'ordinal',
       },
     };
   }
@@ -2041,6 +2053,32 @@ describe('xy_suggestions', () => {
       expect(suggestion.state.preferredSeriesType).toBe('bar_horizontal_stacked');
       const dataLayer = suggestion.state.layers[0] as XYDataLayerConfig;
       expect(dataLayer.seriesType).toBe('bar_horizontal_stacked');
+    });
+  });
+
+  describe('number_range buckets', () => {
+    const getVisibleSuggestions = (columns: TableSuggestionColumn[]) =>
+      getSuggestions({
+        table: { isMultiRow: true, columns, layerId: 'first', changeType: 'unchanged' },
+        keptLayerIds: [],
+        datasourceId: 'textBased',
+      }).filter((suggestion) => !suggestion.hide);
+
+    test('hides suggestions for a range over time, a heatmap fits better', () => {
+      expect(
+        getVisibleSuggestions([numCol('count'), numberRangeCol('bucket'), dateCol('date')])
+      ).toHaveLength(0);
+    });
+
+    test('shows suggestions for a range over time with another bucket', () => {
+      expect(
+        getVisibleSuggestions([
+          numCol('count'),
+          numberRangeCol('bucket'),
+          dateCol('date'),
+          strCol('host'),
+        ]).length
+      ).toBeGreaterThan(0);
     });
   });
 });

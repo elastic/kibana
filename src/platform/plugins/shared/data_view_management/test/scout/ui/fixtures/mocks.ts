@@ -10,11 +10,16 @@
 import type { ScoutPage } from '@kbn/scout';
 
 const HAS_ES_DATA_ROUTE = '**/internal/data_views/has_es_data';
+const HAS_DATA_VIEWS_ROUTE = '**/internal/data_views/has_data_views';
 
-export const mockNoEsData = async (page: ScoutPage): Promise<void> => {
+export const mockNoData = async (page: ScoutPage): Promise<void> => {
   await page.route(HAS_ES_DATA_ROUTE, (route) => route.fulfill({ json: { hasEsData: false } }));
+  await page.route(HAS_DATA_VIEWS_ROUTE, (route) =>
+    route.fulfill({ json: { hasDataView: false, hasUserDataView: false } })
+  );
 };
 
-export const unmockNoEsData = async (page: ScoutPage): Promise<void> => {
+export const unmockNoData = async (page: ScoutPage): Promise<void> => {
   await page.unroute(HAS_ES_DATA_ROUTE);
+  await page.unroute(HAS_DATA_VIEWS_ROUTE);
 };

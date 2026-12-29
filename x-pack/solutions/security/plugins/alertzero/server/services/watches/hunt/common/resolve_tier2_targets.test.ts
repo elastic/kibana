@@ -73,7 +73,7 @@ describe('resolveTier2Targets', () => {
 
   beforeEach(() => {
     matchDatasetsWithModelMock.mockReset();
-    matchDatasetsWithModelMock.mockResolvedValue(undefined);
+    matchDatasetsWithModelMock.mockResolvedValue({ status: 'empty' });
   });
 
   it('unions the report match, the Tier 1 hit indices, and the actionable indices, recording each source in a fixed order', async () => {
@@ -130,6 +130,7 @@ describe('resolveTier2Targets', () => {
   describe('the model fallback', () => {
     const report = { text: 'Okta session theft' };
     const modelMatch = {
+      status: 'matched' as const,
       matches: [oktaDataset],
       confidence: 0.9,
       scored: [{ dataset: 'okta.system', confidence: 0.9 }],
@@ -151,12 +152,14 @@ describe('resolveTier2Targets', () => {
         datasets: [oktaDataset],
         report,
         logger,
+        onEmptyAnswer: expect.any(Function),
       });
       expect(result).toEqual({
         tier2_targets: ['logs-okta.system-*', 'logs-endpoint.events.process-default*'],
         tier2_target_sources: ['model', 'actionable'],
         report_intent_targets: ['logs-okta.system-*'],
         degraded: true,
+        dataset_match: { status: 'matched' },
       });
     });
 
@@ -198,9 +201,10 @@ describe('resolveTier2Targets', () => {
 
       expect(matchDatasetsWithModelMock).not.toHaveBeenCalled();
       expect(result.tier2_targets).toEqual([]);
+      expect(result).not.toHaveProperty('dataset_match');
     });
 
-    it('contributes nothing when the model matched nothing', async () => {
+    it('contributes nothing, and reads empty, when the model matched nothing', async () => {
       const result = await resolveTier2Targets({
         scope: emptyScope,
         tier1: hits(),
@@ -215,12 +219,87 @@ describe('resolveTier2Targets', () => {
         tier2_target_sources: [],
         report_intent_targets: [],
         degraded: false,
+        dataset_match: { status: 'empty' },
       });
+    });
+
+    it.each([['named_nothing'], ['named_unusable'], ['no_datasets']] as const)(
+      'carries what an empty answer meant (%s) beside the result',
+      async (answer) => {
+        matchDatasetsWithModelMock.mockImplementationOnce(async ({ onEmptyAnswer }) => {
+          onEmptyAnswer?.(answer);
+          return { status: 'empty' };
+        });
+
+        const result = await resolveTier2Targets({
+          scope: emptyScope,
+          tier1: hits(),
+          report,
+          model,
+          logger,
+        });
+
+        expect(result.dataset_match).toEqual({ status: 'empty' });
+        expect(result.empty_answer).toBe(answer);
+      }
+    );
+
+    it('carries no empty answer when the model matched or failed', async () => {
+      matchDatasetsWithModelMock.mockResolvedValueOnce({ status: 'failed', message: 'down' });
+
+      const result = await resolveTier2Targets({
+        scope: emptyScope,
+        tier1: hits(),
+        report,
+        model,
+        logger,
+      });
+
+      expect(result).not.toHaveProperty('empty_answer');
+    });
+
+    it('contributes nothing, and reads failed with the message, when the model call failed', async () => {
+      matchDatasetsWithModelMock.mockResolvedValueOnce({
+        status: 'failed',
+        message: 'connector down',
+      });
+
+      const result = await resolveTier2Targets({
+        scope: emptyScope,
+        tier1: hits(),
+        report,
+        model,
+        logger,
+      });
+
+      expect(result).toEqual({
+        tier2_targets: [],
+        tier2_target_sources: [],
+        report_intent_targets: [],
+        degraded: false,
+        dataset_match: { status: 'failed', message: 'connector down' },
+      });
+    });
+
+    it('keeps other sources and reports failed when the model call failed', async () => {
+      matchDatasetsWithModelMock.mockResolvedValueOnce({ status: 'failed' });
+
+      const result = await resolveTier2Targets({
+        scope: { ...emptyScope, actionable_indices: ['logs-endpoint.events.process-default*'] },
+        tier1: hits(),
+        report,
+        model,
+        logger,
+      });
+
+      expect(result.tier2_target_sources).toEqual(['actionable']);
+      expect(result.dataset_match).toEqual({ status: 'failed' });
     });
   });
 
   describe('bounding the union', () => {
     it('collapses a union that does not fit onto one pattern per dataset and reads degraded', async () => {
+      const collapseLogger = loggerMock.create();
       const datasets = MAX_SCOPE_TARGETS / 2;
       const reportMatches = Array.from({ length: datasets }, (_, index) => [
         `logs-vendor${index}.stream-default*`,
@@ -231,13 +310,19 @@ describe('resolveTier2Targets', () => {
       const result = await resolveTier2Targets({
         scope: { ...emptyScope, report_matches: reportMatches },
         tier1: hits(),
-        logger,
+        logger: collapseLogger,
       });
 
       expect(result.tier2_targets).toHaveLength(datasets);
       expect(result.tier2_targets).toContain('logs-vendor0.stream-*');
       expect(result.tier2_target_sources).toEqual(['report_match']);
       expect(result.degraded).toBe(true);
+      expect(collapseLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('over the request-size bound')
+      );
+      expect(collapseLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('broader pattern(s)')
+      );
     });
 
     it('drops a union that cannot fit even as vendor wildcards, and reads degraded', async () => {
@@ -425,6 +510,63 @@ describe('resolveTier2Targets', () => {
 
       expect(result.tier2_targets).toEqual([]);
       expect(result.degraded).toBe(true);
+    });
+
+    describe('with cross-project search on', () => {
+      it('keeps a linked project report match under an unqualified universe', async () => {
+        const result = await resolveTier2Targets({
+          scope: remoteScope(['logs-*']),
+          tier1: hits(),
+          crossProjectSearch: true,
+          logger,
+        });
+
+        expect(result.tier2_targets).toEqual(['infosec_zocalo:logs-aws.cloudtrail-*']);
+        expect(result.degraded).toBe(false);
+      });
+
+      it('still drops it under another cluster or a whole-cluster exclusion', async () => {
+        const result = await resolveTier2Targets({
+          scope: remoteScope(['other:logs-*', '-infosec_zocalo:*']),
+          tier1: hits(),
+          crossProjectSearch: true,
+          logger,
+        });
+
+        expect(result.tier2_targets).toEqual([]);
+      });
+
+      it('keeps an unqualified exclusion in force on the linked project', async () => {
+        const result = await resolveTier2Targets({
+          scope: {
+            ...remoteScope(['logs-*', '-logs-aws.cloudtrail-prod*']),
+            discovered: [
+              {
+                ...remoteCloudtrail,
+                data_streams: [
+                  'infosec_zocalo:logs-aws.cloudtrail-default',
+                  'infosec_zocalo:logs-aws.cloudtrail-prod',
+                ],
+              },
+            ],
+          },
+          tier1: hits(),
+          crossProjectSearch: true,
+          logger,
+        });
+
+        expect(result.tier2_targets).toEqual(['infosec_zocalo:logs-aws.cloudtrail-default*']);
+      });
+
+      it('leaves an unqualified universe local-only when it is off', async () => {
+        const result = await resolveTier2Targets({
+          scope: remoteScope(['logs-*']),
+          tier1: hits(),
+          logger,
+        });
+
+        expect(result.tier2_targets).toEqual([]);
+      });
     });
 
     it('narrows a remote report match past a remote index exclusion', async () => {

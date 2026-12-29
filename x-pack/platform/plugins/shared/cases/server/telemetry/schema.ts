@@ -440,6 +440,34 @@ export const casesSchema: CasesTelemetrySchema = {
         type: 'long',
         _meta: { description: 'Automatically extract observables setting disabled' },
       },
+      extractObservablesSourceExplicit: {
+        type: 'long',
+        _meta: {
+          description:
+            'Cases where the caller set extractObservables to a value that differs from the template or space default. A value from a legacy (configuration-level) template that differs from the space default is counted here, because only a template that the request references is known as a template. Cases created before this attribute existed are not counted in any source bucket',
+        },
+      },
+      extractObservablesSourceTemplate: {
+        type: 'long',
+        _meta: {
+          description:
+            'Cases where extractObservables comes from the case template, unless a caller or a rule changed the value. Legacy (configuration-level) templates count here only for cases that a rule creates',
+        },
+      },
+      extractObservablesSourceSpaceDefault: {
+        type: 'long',
+        _meta: {
+          description:
+            'Cases where extractObservables comes from the space or owner default, unless a caller or a rule changed the value',
+        },
+      },
+      extractObservablesSourceRule: {
+        type: 'long',
+        _meta: {
+          description:
+            'Cases where a detection rule set extractObservables to a value that differs from the template or space default',
+        },
+      },
       observables: observablesSchema,
       totalWithMaxObservables: {
         type: 'long',
@@ -531,6 +559,20 @@ export const casesSchema: CasesTelemetrySchema = {
         manually: long,
         automatic: long,
       },
+      extractObservablesDefaultOn: {
+        type: 'long',
+        _meta: {
+          description:
+            'Number of configuration saved objects with the extractObservables default enabled',
+        },
+      },
+      extractObservablesDefaultOff: {
+        type: 'long',
+        _meta: {
+          description:
+            'Number of configuration saved objects with the extractObservables default disabled',
+        },
+      },
       ...customFieldsSolutionTelemetrySchema,
     },
     sec: customFieldsSolutionTelemetrySchema,
@@ -558,5 +600,41 @@ export const casesSchema: CasesTelemetrySchema = {
     sec: workflowsSolutionTelemetrySchema,
     obs: workflowsSolutionTelemetrySchema,
     main: workflowsSolutionTelemetrySchema,
+  },
+  observableTypeSettings: {
+    configurationsWithSettings: {
+      type: 'long',
+      _meta: {
+        description:
+          'Number of security solution case configurations with observable extraction settings',
+      },
+    },
+    customFieldsAdded: {
+      type: 'long',
+      _meta: {
+        description:
+          'Number of fields added to observable extraction across security solution configurations: non-default fields of built-in types and every field of custom types',
+      },
+    },
+    disabledDefaultFields: {
+      type: 'array',
+      items: {
+        typeKey: {
+          type: 'keyword',
+          _meta: { description: 'Key of the built-in observable type' },
+        },
+        path: {
+          type: 'keyword',
+          _meta: { description: 'Default field of the built-in observable type' },
+        },
+        count: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of security solution configurations that disable this default field. Top 20 fields only',
+          },
+        },
+      },
+    },
   },
 };

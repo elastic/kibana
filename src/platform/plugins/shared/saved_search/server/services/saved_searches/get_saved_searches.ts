@@ -18,15 +18,29 @@ interface GetSavedSearchDependencies {
   searchSourceStart: ISearchStartSearchSource;
 }
 
-export const getSavedSearch = async (savedSearchId: string, deps: GetSavedSearchDependencies) => {
+interface GetSavedSearchOptions {
+  /**
+   * The id of the tab of the Discover session to load. The first tab is loaded if it is not set, or if the
+   * session does not have it (for example, a tab that has not been saved yet).
+   */
+  tabId?: string;
+}
+
+export const getSavedSearch = async (
+  savedSearchId: string,
+  deps: GetSavedSearchDependencies,
+  { tabId }: GetSavedSearchOptions = {}
+) => {
   const discoverSession = await deps.savedObjects.get<DiscoverSessionAttributes>(
     'search',
     savedSearchId
   );
 
-  const [{ attributes }] = discoverSession.attributes.tabs;
+  const { tabs } = discoverSession.attributes;
+  const tab = tabs.find(({ id }) => id === tabId) ?? tabs[0];
+
   const parsedSearchSourceJSON = parseSearchSourceJSON(
-    attributes.kibanaSavedObjectMeta?.searchSourceJSON ?? '{}'
+    tab.attributes.kibanaSavedObjectMeta?.searchSourceJSON ?? '{}'
   );
 
   const searchSourceValues = injectReferences(
@@ -36,7 +50,8 @@ export const getSavedSearch = async (savedSearchId: string, deps: GetSavedSearch
 
   return fromDiscoverSessionAttributesToSavedSearch(
     savedSearchId,
-    discoverSession.attributes,
+    // The saved search is made of the first tab, so the loaded one goes first
+    { ...discoverSession.attributes, tabs: [tab, ...tabs.filter((other) => other !== tab)] },
     undefined,
     await deps.searchSourceStart.create(searchSourceValues),
     Boolean(discoverSession.managed)

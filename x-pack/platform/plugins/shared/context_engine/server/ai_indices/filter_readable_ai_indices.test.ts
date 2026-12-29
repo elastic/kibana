@@ -9,14 +9,13 @@ import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import type { AiIndexHttpItem } from '../../common/http_api/ai_indices';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 
-const aiIndex = (id: string, target = `ai-index-idx-${id}`): AiIndexHttpItem => ({
+const aiIndex = (id: string, target = `ai-index-idx-${id}`): AiIndexItem => ({
   id,
   dest: { type: 'index', value: target },
   managed: false,
-  memory_enabled: true,
   automations: [],
   sources: [],
   traces: [],
@@ -47,6 +46,17 @@ beforeEach(() => {
 });
 
 describe('probeAiIndices', () => {
+  it('probes projected search targets using the destination and logs failures by logical id', async () => {
+    const target = { id: 'logical', dest: aiIndex('stored').dest };
+    msearch.mockResolvedValue({ responses: [ok({ timed_out: true })] });
+
+    const result = await probeAiIndices({ ...params, aiIndices: [target] });
+
+    expect(msearch.mock.calls[0][0].searches[0].index).toBe(target.dest.value);
+    expect(result[0].aiIndex).toEqual(target);
+    expect(logger.debug).toHaveBeenCalledWith("AI index 'logical' is not readable: timed out");
+  });
+
   it('tells privilege refusals apart from unavailability', async () => {
     msearch.mockResolvedValue({
       responses: [
@@ -70,6 +80,124 @@ describe('probeAiIndices', () => {
       { id: 'slow', failure: { reason: 'timed out', privilege: false } },
       { id: 'degraded', failure: { reason: '1 shard(s) failed', privilege: false } },
     ]);
+  });
+
+  it('marks not-yet-created indices as missing and existing readable ones as not', async () => {
+    msearch.mockResolvedValue({
+      responses: [
+        ok(),
+        failed(404, 'index_not_found_exception', 'no such index [ai-index-idx-missing]'),
+      ],
+    });
+
+    const result = await probeAiIndices({
+      ...params,
+      aiIndices: ['readable', 'missing'].map((id) => aiIndex(id)),
+    });
+
+    expect(
+      result.map(({ aiIndex: { id }, failure, missing }) => ({ id, failure, missing }))
+    ).toEqual([
+      { id: 'readable', failure: undefined, missing: undefined },
+      { id: 'missing', failure: undefined, missing: true },
+    ]);
+    expect(result[0]).not.toHaveProperty('missing');
+    expect(logger.debug).not.toHaveBeenCalled();
+  });
+
+  it('marks per-item, wrapped shard-rejection, and shard-level 429 failures as throttled', async () => {
+    msearch.mockResolvedValue({
+      responses: [
+        failed(429, 'es_rejected_execution_exception', 'too many requests'),
+        {
+          status: 500,
+          error: {
+            type: 'search_phase_execution_exception',
+            reason: 'partial shards failure',
+            failed_shards: [
+              {
+                shard: 0,
+                reason: {
+                  type: 'search_phase_execution_exception',
+                  caused_by: {
+                    type: 'es_rejected_execution_exception',
+                    reason: 'rejected execution',
+                  },
+                },
+              },
+            ],
+          },
+        },
+        {
+          status: 503,
+          error: {
+            type: 'search_phase_execution_exception',
+            reason: 'all shards failed',
+            root_cause: [
+              { type: 'es_rejected_execution_exception', reason: 'queue capacity reached' },
+            ],
+          },
+        },
+        ok({
+          _shards: {
+            ...shards,
+            total: 2,
+            successful: 1,
+            failed: 1,
+            failures: [
+              {
+                status: 'TOO_MANY_REQUESTS',
+                reason: { type: 'es_rejected_execution_exception', reason: 'overloaded' },
+              },
+            ],
+          },
+        }),
+        failed(403, 'security_exception', 'unauthorized'),
+        {
+          status: 500,
+          error: {
+            type: 'search_phase_execution_exception',
+            reason: 'all shards failed',
+            failed_shards: [{ shard: 0, reason: { type: 'script_exception', reason: 'bad' } }],
+          },
+        },
+      ],
+    });
+
+    const result = await probeAiIndices({
+      ...params,
+      aiIndices: [
+        'rejected',
+        'wrapped-failed-shard',
+        'wrapped-root-cause',
+        'shard-throttled',
+        'forbidden',
+        'other-phase-error',
+      ].map((id) => aiIndex(id)),
+    });
+
+    expect(result.map(({ aiIndex: { id }, failure }) => ({ id, failure }))).toEqual([
+      {
+        id: 'rejected',
+        failure: { reason: 'too many requests', privilege: false, throttled: true },
+      },
+      {
+        id: 'wrapped-failed-shard',
+        failure: { reason: 'partial shards failure', privilege: false, throttled: true },
+      },
+      {
+        id: 'wrapped-root-cause',
+        failure: { reason: 'all shards failed', privilege: false, throttled: true },
+      },
+      {
+        id: 'shard-throttled',
+        failure: { reason: '1 shard(s) failed', privilege: false, throttled: true },
+      },
+      { id: 'forbidden', failure: { reason: 'unauthorized', privilege: true } },
+      { id: 'other-phase-error', failure: { reason: 'all shards failed', privilege: false } },
+    ]);
+    expect(result[4].failure).not.toHaveProperty('throttled');
+    expect(result[5].failure).not.toHaveProperty('throttled');
   });
 });
 
@@ -112,14 +240,21 @@ describe('filterReadableAiIndices', () => {
       ],
     });
 
-    const result = await filterReadableAiIndices({
+    const readable = aiIndex('readable');
+    const missing = { ...aiIndex('missing'), description: 'Registered before its first write' };
+    const result: AiIndexItem[] = await filterReadableAiIndices({
       ...params,
-      aiIndices: ['readable', 'missing', 'forbidden', 'closed', 'slow', 'degraded'].map((id) =>
-        aiIndex(id)
-      ),
+      aiIndices: [
+        readable,
+        missing,
+        aiIndex('forbidden'),
+        aiIndex('closed'),
+        aiIndex('slow'),
+        aiIndex('degraded'),
+      ],
     });
 
-    expect(result.map(({ id }) => id)).toEqual(['readable', 'missing']);
+    expect(result).toEqual([readable, missing]);
     expect(logger.debug.mock.calls.map(([message]) => message)).toEqual([
       "AI index 'forbidden' is not readable: unauthorized for user",
       "AI index 'closed' is not readable: index_closed_exception",

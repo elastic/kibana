@@ -22,6 +22,7 @@ export const createMockWorkflowApi = (): MockWorkflowApi =>
     bulkCreateWorkflows: jest.fn(),
     bulkDeleteWorkflows: jest.fn(),
     mgetWorkflows: jest.fn(),
+    getTriggerQuotaUsage: jest.fn(),
     checkWorkflowIdConflicts: jest.fn(),
 
     cloneWorkflow: jest.fn(),
@@ -49,10 +50,13 @@ export const createMockWorkflowApi = (): MockWorkflowApi =>
     getConfig: jest.fn(),
     getReadableWorkflowIds: jest.fn(),
     searchTriggerEvents: jest.fn(),
+    getLinkedRules: jest.fn(),
     restoreWorkflowVersion: jest.fn(),
 
     getCatalog: jest.fn(),
     getTemplate: jest.fn(),
     getLibraryHealth: jest.fn(),
     installTemplate: jest.fn(),
-  } as unknown as MockWorkflowApi);
+    installTemplateFromYaml: jest.fn(),
+    createWorkflowFromTemplateRemix: jest.fn(),
+  }) as unknown as MockWorkflowApi;

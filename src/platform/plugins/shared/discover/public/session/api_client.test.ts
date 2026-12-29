@@ -10,6 +10,8 @@
 import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import {
+  DISCOVER_SESSION_API_BASE_PATH,
+  DISCOVER_SESSION_API_VERSION,
   DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
   DISCOVER_SESSION_INTERNAL_API_VERSION,
 } from '../../common/constants';
@@ -68,6 +70,57 @@ describe('Discover session API client', () => {
     expect(http.put).toHaveBeenCalledWith(`${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/session-id`, {
       version: DISCOVER_SESSION_INTERNAL_API_VERSION,
       body: JSON.stringify(data),
+    });
+  });
+
+  it('deletes a session with the expected path and API version', async () => {
+    const http = httpServiceMock.createStartContract();
+    const client = createDiscoverSessionClient(http);
+    http.delete.mockResolvedValue(undefined);
+
+    await expect(client.delete('session-id')).resolves.toBeUndefined();
+    expect(http.delete).toHaveBeenCalledWith(
+      `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/session-id`,
+      { version: DISCOVER_SESSION_INTERNAL_API_VERSION }
+    );
+  });
+
+  it('searches sessions through the public route', async () => {
+    const http = httpServiceMock.createStartContract();
+    const client = createDiscoverSessionClient(http);
+    const searchResponse = { data: [], meta: { page: 1, per_page: 50, total: 0 } };
+    http.get.mockResolvedValue(searchResponse);
+
+    await expect(client.search({ query: 'logs*', tags: ['tag-1'], perPage: 50 })).resolves.toBe(
+      searchResponse
+    );
+    expect(http.get).toHaveBeenCalledWith(DISCOVER_SESSION_API_BASE_PATH, {
+      version: DISCOVER_SESSION_API_VERSION,
+      query: { query: 'logs*', tags: ['tag-1'], per_page: 50 },
+    });
+
+    await client.search({});
+    expect(http.get).toHaveBeenLastCalledWith(DISCOVER_SESSION_API_BASE_PATH, {
+      version: DISCOVER_SESSION_API_VERSION,
+      query: {},
+    });
+  });
+
+  it('uses the server error message when delete fails', async () => {
+    const http = httpServiceMock.createStartContract();
+    const client = createDiscoverSessionClient(http);
+    http.delete.mockRejectedValue(
+      createHttpFetchError(
+        'Not Found',
+        'Error',
+        new Request('http://localhost'),
+        new Response(undefined, { status: 404, statusText: 'Not Found' }),
+        { message: 'A Discover session with ID [session-id] was not found.', statusCode: 404 }
+      )
+    );
+
+    await expect(client.delete('session-id')).rejects.toMatchObject({
+      message: 'A Discover session with ID [session-id] was not found.',
     });
   });
 

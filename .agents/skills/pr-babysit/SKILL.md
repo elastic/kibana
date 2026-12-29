@@ -17,7 +17,7 @@ The loop acts on these signals:
 
 Comments from humans are out of scope. Don't reply to them, resolve them, or change code because of them. List any new ones in the final report.
 
-This skill commits, pushes, replies to and resolves threads without asking. The user opted into this by invoking it. Every other GitHub rule in the `kbn-github` skill still applies.
+This skill commits, pushes, replies to and resolves threads without asking. The user opted into this by invoking it. Every other GitHub rule in the `kbn-pr` skill still applies.
 
 ## Helper script
 
@@ -166,7 +166,7 @@ Then read the round's full diff (`git diff`) the way Libra would, using the revi
 Run scoped checks on what changed, as described in `AGENTS.md`:
 
 - Jest for each affected package, including any test that failed in CI.
-- `node scripts/eslint --fix` on the changed files.
+- `node scripts/lint --fix` on the changed files, then `node scripts/oxfmt` on them.
 - A type check for each affected `tsconfig.json`.
 - If any `.md` docs changed, look for wording problems the Vale docs check would flag.
 

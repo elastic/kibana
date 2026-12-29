@@ -9,7 +9,7 @@ import { i18n } from '@kbn/i18n';
 
 export const QUEUE_PAGE_INFO = Object.freeze({
   pageTitle: i18n.translate('xpack.alertzero.queue.pageTitle', {
-    defaultMessage: 'AlertZero - Proposals queue',
+    defaultMessage: 'Proposed actions',
   }),
   assignSuccess: i18n.translate('xpack.alertzero.queue.assignSuccess', {
     defaultMessage: 'Assignees updated',
@@ -45,8 +45,8 @@ export const IDLE_HEADER = {
   greeting: i18n.translate('xpack.alertzero.queue.idleHeader.greeting', {
     defaultMessage: 'Your Watches are running.',
   }),
-  title: i18n.translate('xpack.alertzero.queue.idleHeader.title', {
-    defaultMessage: 'No actions need you',
+  title: i18n.translate('xpack.alertzero.queue.idleHeader.noApprovalsTitle', {
+    defaultMessage: 'No actions need your approval',
   }),
   subtitle: ({
     watchCount,

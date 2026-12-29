@@ -15,10 +15,11 @@ export interface UseAutomationRowMenuItemsParams {
   editHref: string;
   isReadOnly: boolean;
   isBusy: boolean;
-  canRun: boolean;
-  isRunDisabled: boolean;
+  /** Whether the row can be deleted: it is not a managed automation. Defaults to `!isReadOnly`. */
+  canDelete?: boolean;
+  /** Offered when set: the row runs on a schedule the user may change. */
+  onChangeSchedule?: () => void;
   onCloseMenu: () => void;
-  onRun: () => void;
   onPreview: () => void;
   onDelete: () => void;
 }
@@ -27,34 +28,29 @@ export const useAutomationRowMenuItems = ({
   editHref,
   isReadOnly,
   isBusy,
-  canRun,
-  isRunDisabled,
+  canDelete = !isReadOnly,
+  onChangeSchedule,
   onCloseMenu,
-  onRun,
   onPreview,
   onDelete,
 }: UseAutomationRowMenuItemsParams): React.ReactElement[] => {
   return useMemo(() => {
     const items: React.ReactElement[] = [];
 
-    if (canRun) {
+    if (onChangeSchedule) {
       items.push(
         <EuiContextMenuItem
-          key="run"
-          icon="play"
-          disabled={isRunDisabled}
-          data-test-subj="contextRunAutomationButton"
-          {...getEbtProps({
-            element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageAutomationsPanel,
-            action: CONTEXT_ENGINE_UI_EBT.action.automations.RUN_WORKFLOW,
-          })}
+          key="schedule"
+          icon="clock"
+          disabled={isBusy}
+          data-test-subj="contextChangeScheduleButton"
           onClick={() => {
             onCloseMenu();
-            onRun();
+            onChangeSchedule();
           }}
         >
-          {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runAction', {
-            defaultMessage: 'Run',
+          {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.changeScheduleAction', {
+            defaultMessage: 'Change schedule',
           })}
         </EuiContextMenuItem>
       );
@@ -97,7 +93,11 @@ export const useAutomationRowMenuItems = ({
           {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.editAction', {
             defaultMessage: 'Open in Workflows',
           })}
-        </EuiContextMenuItem>,
+        </EuiContextMenuItem>
+      );
+    }
+    if (canDelete) {
+      items.push(
         <EuiContextMenuItem
           key="delete"
           icon="trash"
@@ -120,15 +120,5 @@ export const useAutomationRowMenuItems = ({
     }
 
     return items;
-  }, [
-    canRun,
-    editHref,
-    isBusy,
-    isReadOnly,
-    isRunDisabled,
-    onCloseMenu,
-    onDelete,
-    onPreview,
-    onRun,
-  ]);
+  }, [canDelete, editHref, isBusy, isReadOnly, onChangeSchedule, onCloseMenu, onDelete, onPreview]);
 };

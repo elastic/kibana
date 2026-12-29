@@ -8,6 +8,7 @@
 export * from './impl/schemas';
 export * from './constants';
 export { goldenClusterPrivileges } from './golden_cluster_privileges';
+export { resolveJudgeModelIds } from './impl/judge_models';
 export {
   buildExperimentFilterQuery,
   buildExampleScoresQuery,
@@ -46,9 +47,33 @@ export {
   resolveDirection,
   isImproved,
   PARAMETRIC_UPGRADE_MIN_PAIRS,
+  buildRegressionReport,
+  DEFAULT_REGRESSION_REPORT_CONFIG,
 } from './impl/statistics';
-export type { PairedScore } from './impl/statistics';
+export type {
+  PairedScore,
+  GateVerdict,
+  GateResult,
+  RegressionReportConfig,
+  RegressionReportThresholds,
+  RegressionReport,
+} from './impl/statistics';
 export {
   DEFAULT_JUDGE_SCORE_DIRECTION,
   getJudgeScoreDirection,
 } from './impl/judge_score_direction';
+export {
+  buildEstimatedCostQuery,
+  describeEstimatedCostPriceSource,
+  getEstimatedCostColumns,
+  parseEstimatedCostUsage,
+  summarizeEstimatedCost,
+} from './impl/estimated_cost';
+export type {
+  EstimatedCostCacheColumns,
+  EstimatedCostColumns,
+  EstimatedCostFieldCapsClient,
+  EstimatedCostEsqlTable,
+  EstimatedCostModelUsage,
+  EstimatedCostSummary,
+} from './impl/estimated_cost';
