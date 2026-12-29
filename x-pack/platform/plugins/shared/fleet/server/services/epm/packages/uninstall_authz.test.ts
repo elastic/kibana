@@ -331,7 +331,6 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
 
   describe('dependency closure', () => {
     it('includes dependency spaces when dep would be removed', async () => {
-
       const depInstallation = makeInstallation({
         name: 'dep-pkg',
         installed_kibana_space_id: 'dep-space',
