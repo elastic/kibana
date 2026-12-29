@@ -21,6 +21,7 @@ import {
   EuiPanel,
   EuiSpacer,
   EuiTabbedContent,
+  EuiText,
   euiDragDropReorder,
 } from '@elastic/eui';
 import {
@@ -101,40 +102,29 @@ const buildSortFields = (columns: PlaygroundState['table']['columns']): SortFiel
 // =============================================================================
 
 const { Column, Action } = ContentListTable;
-const { Filters } = ContentListToolbar;
 
-/**
- * Derive all preview values from the current playground state.
- *
- * Returns a flat set of values consumed by the `PlaygroundBuilder`:
- * - `providerProps` — spread onto `ContentListProvider`.
- * - `toolbarElement` / `columns` — the live child elements.
- * - `consumerJsx` — a lightweight element tree (without EUI layout wrappers)
- *   used solely for JSX serialization via {@link toJsx}.
- */
-const usePreview = (
-  state: PlaygroundState,
-  openContentEditor?: (item: ContentListItem) => void
-) => {
-  const { provider, features, item: itemConfig, table, toolbar, data } = state;
+const usePreview = (state: PlaygroundState, openContentEditor: (item: ContentListItem) => void) => {
+  const { provider, features, table, data } = state;
+  const { getHref } = state.item;
+  const actionTypes = new Set(
+    table.columns.find(({ type }) => type === 'actions')?.actions.map(({ type }) => type)
+  );
+  const hasEditAction = actionTypes.has('edit');
+  const hasDeleteAction = actionTypes.has('delete');
+  const hasContentEditorAction = actionTypes.has('contentEditor');
+  const hasExportAction = actionTypes.has('export');
 
   const labels = useMemo(
     () => ({ entity: provider.entity, entityPlural: provider.entityPlural }),
     [provider.entity, provider.entityPlural]
   );
 
-  const sortFields = useMemo(() => buildSortFields(state.table.columns), [state.table.columns]);
+  const sortFields = useMemo(() => buildSortFields(table.columns), [table.columns]);
 
-  // Feature toggles are master switches: the service and provider feature
-  // are only enabled when the toggle is on. Columns and filters for a
-  // disabled feature render silently empty.
   const hasTags = features.tags;
   const hasStarred = features.starred;
   const hasUserProfiles = features.userProfiles;
 
-  // Memoized before `dataSource` so both the provider and findItems share the same
-  // in-memory favorites set — starring an item is immediately reflected when the
-  // `starred` filter is toggled.
   const favoritesClient = useMemo(
     () => (hasStarred ? createMockFavoritesClient() : undefined),
     [hasStarred]
@@ -170,17 +160,14 @@ const usePreview = (
       userProfiles: hasUserProfiles
         ? createMockUserProfileFacetProvider(mockItems)
         : (false as const),
-      // Mirrors how `ContentListClientProvider` wires `useContentEditorOpen()`.
-      ...(features.contentEditor && openContentEditor
-        ? { contentEditor: { open: openContentEditor } }
-        : {}),
+      ...(hasContentEditorAction ? { contentEditor: { open: openContentEditor } } : {}),
     }),
     [
       features.sorting,
       features.pagination,
       features.initialPageSize,
       features.search,
-      features.contentEditor,
+      hasContentEditorAction,
       sortFields,
       hasTags,
       hasStarred,
@@ -190,30 +177,17 @@ const usePreview = (
     ]
   );
 
-  // Whether the user added a custom `<Action id="export">` to any
-  // `Column.Actions`. The provider should only advertise an `export`
-  // handler when the JSX actually declares the action — otherwise the
-  // playground would always emit a non-empty `actions` map even with
-  // every toggle off.
-  const hasExportAction = useMemo(
-    () =>
-      table.columns.some(
-        (col) => col.type === 'actions' && col.actions.some((act) => act.type === 'export')
-      ),
-    [table.columns]
-  );
-
   const providerItemConfig = useMemo(() => {
     const config: Record<string, unknown> = {};
     const actions: Record<string, unknown> = {};
 
-    if (itemConfig.getHref) {
+    if (getHref) {
       config.getHref = (i: ContentListItem) => `#/${provider.entity}/${i.id}`;
     }
-    if (itemConfig.onEdit) {
+    if (hasEditAction) {
       actions.edit = { onItemAction: (i: ContentListItem) => alert(`Edit: ${i.title}`) };
     }
-    if (itemConfig.onDelete) {
+    if (hasDeleteAction) {
       actions.delete = {
         onBulkAction: async () => {
           await new Promise((resolve) => setTimeout(resolve, 300));
@@ -231,7 +205,7 @@ const usePreview = (
     }
 
     return Object.keys(config).length > 0 ? config : undefined;
-  }, [itemConfig, provider.entity, hasExportAction]);
+  }, [getHref, provider.entity, hasEditAction, hasDeleteAction, hasExportAction]);
 
   const columns = useMemo(
     () =>
@@ -291,38 +265,6 @@ const usePreview = (
     [table.columns]
   );
 
-  const toolbarElement = useMemo(() => {
-    // Always render explicit Filters children so the toolbar shows exactly what
-    // the user has configured. Falling back to framework defaults would include
-    // the starred filter whenever supports.starred is true, even if the user
-    // hasn't added Filters.Starred.
-    const filterParts =
-      toolbar.filters.length > 0
-        ? toolbar.filters.map((f) => {
-            switch (f.type) {
-              case 'starred':
-                return <Filters.Starred key={f.instanceId} />;
-              case 'sort':
-                return <Filters.Sort key={f.instanceId} />;
-              case 'tags':
-                return <Filters.Tags key={f.instanceId} />;
-              case 'createdBy':
-                return <Filters.CreatedBy key={f.instanceId} />;
-              default:
-                return null;
-            }
-          })
-        : [<Filters.Sort key="sort" />];
-
-    return (
-      <ContentListToolbar>
-        <Filters>{filterParts}</Filters>
-      </ContentListToolbar>
-    );
-  }, [toolbar.filters]);
-
-  const tableTitle = `${provider.entityPlural} table`;
-
   const services = useMemo(() => {
     const s: Record<string, unknown> = {};
     if (hasTags) {
@@ -369,40 +311,41 @@ const usePreview = (
     ]
   );
 
+  const tableTitle = `${provider.entityPlural} table`;
+  const tableSection = useMemo(
+    () =>
+      columns.length > 0 ? (
+        <>
+          <ContentListTable title={tableTitle}>{columns}</ContentListTable>
+          <ContentListFooter />
+        </>
+      ) : null,
+    [columns, tableTitle]
+  );
+
   const consumerJsx = useMemo(
     () => (
       <ContentListProvider id="playground" {...providerProps}>
         <ContentList emptyState={<ContentListEmptyState />}>
-          {toolbarElement}
-          <ContentListTable title={tableTitle}>{columns}</ContentListTable>
-          <ContentListFooter />
+          <ContentListToolbar />
+          {tableSection}
         </ContentList>
       </ContentListProvider>
     ),
-    [providerProps, toolbarElement, tableTitle, columns]
+    [providerProps, tableSection]
   );
 
-  return { providerProps, toolbarElement, columns, tableTitle, consumerJsx };
+  return { providerProps, tableSection, consumerJsx };
 };
 
 // =============================================================================
 // PlaygroundBuilder
 // =============================================================================
 
-/**
- * Interactive visual builder for the Content List playground.
- *
- * Renders a side-by-side layout with a JSX-tree-shaped builder (left) and a
- * live preview with generated JSX output (right). Columns and toolbar filters
- * can be reordered via drag-and-drop and added from a component palette.
- */
 export const PlaygroundBuilder = () => {
   const [state, dispatch] = useReducer(playgroundReducer, INITIAL_STATE);
   const { open: openContentEditor, flyout } = useContentEditorFlyout();
-  const { providerProps, toolbarElement, columns, tableTitle, consumerJsx } = usePreview(
-    state,
-    openContentEditor
-  );
+  const { providerProps, tableSection, consumerJsx } = usePreview(state, openContentEditor);
 
   const stateKey = JSON.stringify(state);
   const actionsCol = state.table.columns.find((c) => c.type === 'actions');
@@ -419,35 +362,18 @@ export const PlaygroundBuilder = () => {
       if (source.droppableId === 'columns') {
         const reordered = euiDragDropReorder(state.table.columns, source.index, destination.index);
         dispatch({ type: 'REORDER_COLUMNS', columns: reordered });
-      } else if (source.droppableId === 'filters') {
-        const reordered = euiDragDropReorder(
-          state.toolbar.filters,
-          source.index,
-          destination.index
-        );
-        dispatch({ type: 'REORDER_FILTERS', filters: reordered });
       } else if (source.droppableId === 'actions' && actionsCol) {
         const reordered = euiDragDropReorder(actionsCol.actions, source.index, destination.index);
         dispatch({ type: 'REORDER_ACTIONS', actions: reordered });
       }
     },
-    [state.table.columns, state.toolbar.filters, actionsCol]
+    [state.table.columns, actionsCol]
   );
 
   const jsx = useMemo(() => toJsx(consumerJsx), [consumerJsx]);
 
   const tabs = useMemo<EuiTabbedContentTab[]>(
     () => [
-      {
-        id: 'about',
-        name: 'About',
-        content: (
-          <>
-            <EuiSpacer size="m" />
-            <EuiMarkdownFormat textSize="s">{INSTRUCTIONS_MD}</EuiMarkdownFormat>
-          </>
-        ),
-      },
       {
         id: 'preview',
         name: 'Preview',
@@ -456,9 +382,10 @@ export const PlaygroundBuilder = () => {
             <EuiSpacer size="m" />
             <ContentListProvider key={stateKey} id="playground" {...providerProps}>
               <ContentList emptyState={<ContentListEmptyState />}>
-                {toolbarElement}
-                <ContentListTable title={tableTitle}>{columns}</ContentListTable>
-                <ContentListFooter />
+                <ContentListToolbar />
+                {tableSection ?? (
+                  <EuiText size="s">Select a column or row action to show the table.</EuiText>
+                )}
               </ContentList>
             </ContentListProvider>
             {flyout}
@@ -469,8 +396,18 @@ export const PlaygroundBuilder = () => {
           </>
         ),
       },
+      {
+        id: 'about',
+        name: 'About',
+        content: (
+          <>
+            <EuiSpacer size="m" />
+            <EuiMarkdownFormat textSize="s">{INSTRUCTIONS_MD}</EuiMarkdownFormat>
+          </>
+        ),
+      },
     ],
-    [stateKey, providerProps, toolbarElement, tableTitle, columns, jsx, flyout]
+    [stateKey, providerProps, tableSection, jsx, flyout]
   );
 
   return (

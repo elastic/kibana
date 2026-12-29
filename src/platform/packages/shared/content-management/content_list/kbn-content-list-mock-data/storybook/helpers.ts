@@ -10,8 +10,6 @@
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import type { FavoritesClientPublic } from '@kbn/content-management-favorites-public';
 import { MOCK_DASHBOARDS, type DashboardMockItem } from './dashboards';
-import { MOCK_MAPS, type MapMockItem } from './maps';
-import { MOCK_FILES, type FileMockItem } from './files';
 import { MOCK_VISUALIZATIONS, type VisualizationMockItem } from './visualizations';
 import { MOCK_USER_PROFILES } from './user_profiles';
 import { mockFavoritesClient } from './services';
@@ -40,11 +38,7 @@ export const extractTagIds = (
 /**
  * Generic mock item type
  */
-export type MockContentItem =
-  | DashboardMockItem
-  | MapMockItem
-  | FileMockItem
-  | VisualizationMockItem;
+export type MockContentItem = DashboardMockItem | VisualizationMockItem;
 
 /**
  * Configuration for creating a mock findItems function
@@ -195,20 +189,6 @@ export function createMockFindItems<T extends UserContentCommonSchema>(
  */
 export const mockFindDashboards = createMockFindItems({
   items: MOCK_DASHBOARDS,
-});
-
-/**
- * Pre-configured mock findItems for maps
- */
-export const mockFindMaps = createMockFindItems({
-  items: MOCK_MAPS,
-});
-
-/**
- * Pre-configured mock findItems for files
- */
-export const mockFindFiles = createMockFindItems({
-  items: MOCK_FILES,
 });
 
 /**

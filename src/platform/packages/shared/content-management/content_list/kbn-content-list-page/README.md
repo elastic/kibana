@@ -54,4 +54,4 @@ The application owns the tabs, routing, and error UI. In this case, `AppHeader` 
 - Errors are rethrown to the nearest error boundary. Key it by `activeTabId` so switching tabs clears the error.
 - `aria-label` takes precedence over `aria-labelledby`, so only one naming attribute is ever rendered.
 
-See the **Content List / Tabbed Listing** story for a working example.
+See the **Content List / Layouts / Tabbed listing** story for a working example.

@@ -18,7 +18,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiIconTip,
   EuiInlineEditText,
   EuiPanel,
   EuiSpacer,
@@ -61,10 +60,6 @@ export interface ColumnCardProps {
   column: ActiveColumn;
   dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
   onUpdate: (instanceId: string, props: Record<string, unknown>) => void;
-  onRemove: (instanceId: string) => void;
-  onRemoveAction?: (instanceId: string) => void;
-  /** Optional warning message shown as a tooltip with a warning icon. */
-  warning?: string;
 }
 
 // =============================================================================
@@ -130,14 +125,7 @@ const JsxLabel = ({ name }: { name: string }) => {
  * Styled after the [EUI drag-and-drop examples](https://eui.elastic.co/docs/components/display/drag-and-drop/)
  * with a custom drag handle, component label, and expandable prop editors.
  */
-export const ColumnCard = ({
-  column,
-  dragHandleProps,
-  onUpdate,
-  onRemove,
-  onRemoveAction,
-  warning,
-}: ColumnCardProps) => {
+export const ColumnCard = ({ column, dragHandleProps, onUpdate }: ColumnCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const definition = COLUMN_DEFINITIONS.find((d) => d.type === column.type);
@@ -166,12 +154,6 @@ export const ColumnCard = ({
           <JsxLabel name={label} />
         </EuiFlexItem>
 
-        {warning && (
-          <EuiFlexItem grow={false}>
-            <EuiIconTip type="warning" size="m" color="warning" content={warning} />
-          </EuiFlexItem>
-        )}
-
         {hasProps && (
           <EuiFlexItem grow={false}>
             <EuiToolTip content={isExpanded ? 'Collapse' : 'Expand'} disableScreenReaderOutput>
@@ -184,18 +166,6 @@ export const ColumnCard = ({
             </EuiToolTip>
           </EuiFlexItem>
         )}
-
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={`Remove ${label}`} disableScreenReaderOutput>
-            <EuiButtonIcon
-              iconType="cross"
-              size="xs"
-              color="danger"
-              aria-label={`Remove ${label}`}
-              onClick={() => onRemove(column.instanceId)}
-            />
-          </EuiToolTip>
-        </EuiFlexItem>
       </EuiFlexGroup>
 
       {isExpanded && hasProps && (
@@ -234,7 +204,6 @@ export const ColumnCard = ({
                       <DraggableCard
                         label={actDef?.label ?? act.type}
                         dragHandleProps={provided.dragHandleProps}
-                        onRemove={() => onRemoveAction?.(act.instanceId)}
                       />
                     )}
                   </EuiDraggable>
@@ -248,21 +217,12 @@ export const ColumnCard = ({
   );
 };
 
-// =============================================================================
-// DraggableCard — shared card for actions and filters.
-// =============================================================================
-
-export interface DraggableCardProps {
+interface DraggableCardProps {
   label: string;
   dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
-  onRemove: () => void;
 }
 
-/**
- * A lightweight draggable card used for both action items inside
- * `Column.Actions` and toolbar filter items.
- */
-export const DraggableCard = ({ label, dragHandleProps, onRemove }: DraggableCardProps) => (
+const DraggableCard = ({ label, dragHandleProps }: DraggableCardProps) => (
   <EuiPanel paddingSize="s" hasBorder hasShadow={false}>
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
       <EuiFlexItem grow={false}>
@@ -273,18 +233,6 @@ export const DraggableCard = ({ label, dragHandleProps, onRemove }: DraggableCar
 
       <EuiFlexItem>
         <JsxLabel name={label} />
-      </EuiFlexItem>
-
-      <EuiFlexItem grow={false}>
-        <EuiToolTip content={`Remove ${label}`} disableScreenReaderOutput>
-          <EuiButtonIcon
-            iconType="cross"
-            size="xs"
-            color="danger"
-            aria-label={`Remove ${label}`}
-            onClick={onRemove}
-          />
-        </EuiToolTip>
       </EuiFlexItem>
     </EuiFlexGroup>
   </EuiPanel>

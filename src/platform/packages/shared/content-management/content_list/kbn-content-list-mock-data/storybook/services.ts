@@ -12,7 +12,7 @@ import type { ContentManagementTagsServices, ParsedQuery, Tag } from '@kbn/conte
 import type { FavoritesClientPublic } from '@kbn/content-management-favorites-public';
 import { MOCK_TAGS } from './tags';
 
-const INITIAL_FAVORITE_IDS = ['dashboard-001', 'dashboard-003', 'vis-001', 'map-001'];
+const INITIAL_FAVORITE_IDS = ['dashboard-001', 'dashboard-003', 'vis-001'];
 
 /**
  * Creates a stateful mock favorites client implementing the full

@@ -20,7 +20,7 @@ Mock data and utilities for testing content management UI components in Storyboo
 
 This package provides realistic mock data for content management components, enabling Storybook story development and component testing without requiring a running Kibana backend. It includes:
 
-- **Mock content items**: Dashboards, visualizations, maps, files, and tags that mirror real Kibana saved object structures.
+- **Mock content items**: Dashboards, visualizations, and tags that mirror real Kibana saved object structures.
 - **Mock `findItems` implementations**: Ready-to-use async functions with filtering, sorting, and pagination.
 - **User profile mocks**: Simulated user data for testing creator/updater display.
 
@@ -43,11 +43,7 @@ const MyStory = () => (
 );
 ```
 
-To view the content management stories:
-
-```bash
-pnpm storybook content_management
-```
+See [Content List Storybook](../kbn-content-list/README.md#storybook) to run the examples.
 
 ## Usage
 
@@ -56,12 +52,7 @@ pnpm storybook content_management
 The simplest approach is to use the pre-configured mock functions. These include filtering, sorting, and pagination out of the box:
 
 ```typescript
-import {
-  mockFindDashboards,
-  mockFindMaps,
-  mockFindFiles,
-  mockFindVisualizations,
-} from '@kbn/content-list-mock-data';
+import { mockFindDashboards, mockFindVisualizations } from '@kbn/content-list-mock-data';
 
 // Each function accepts the standard findItems parameters
 const result = await mockFindDashboards({
@@ -82,13 +73,7 @@ const result = await mockFindDashboards({
 For simpler scenarios or custom implementations, import the raw data arrays directly:
 
 ```typescript
-import {
-  MOCK_DASHBOARDS,
-  MOCK_VISUALIZATIONS,
-  MOCK_MAPS,
-  MOCK_FILES,
-  MOCK_TAGS,
-} from '@kbn/content-list-mock-data';
+import { MOCK_DASHBOARDS, MOCK_VISUALIZATIONS, MOCK_TAGS } from '@kbn/content-list-mock-data';
 
 // Use directly in tests or custom implementations
 console.log(MOCK_DASHBOARDS.length); // 10 dashboard items
@@ -148,8 +133,6 @@ const profile = MOCK_USER_PROFILES_MAP['u_jane_doe'];
 |--------|------|-------------|
 | `MOCK_DASHBOARDS` | `DashboardMockItem[]` | 10 dashboard items, tuned to span the name-cell permutation matrix (short/long title × empty/short/long description × no/few/many tags) so stories exercise both narrow and wide-viewport layouts. |
 | `MOCK_VISUALIZATIONS` | `VisualizationMockItem[]` | 8 visualization items covering the name-cell permutation matrix (title × description × tag count) and a variety of `visType`s (Lens, Pie, Table, Area, Metric, Tag Cloud, Vega, Line+error). |
-| `MOCK_MAPS` | `MapMockItem[]` | 5 map items spanning the name-cell permutation matrix (title × description × tag count) within the smaller fixture size — covers sparse-favorited, rich, description-wrap, long-title-only, and most-sparse rows. |
-| `MOCK_FILES` | `FileMockItem[]` | 6 file items spanning the name-cell `title × description` matrix (the Files Management story does not render tags inline), with realistic short/long filenames and short/long/missing descriptions. |
 | `MOCK_TAGS` | `MockTag[]` | 8 tags including both user-created and managed (Fleet) tags. |
 | `MOCK_USERS` | `readonly string[]` | Array of mock user IDs used across content items. |
 | `MOCK_USER_PROFILES` | `UserProfile[]` | User profile objects corresponding to `MOCK_USERS`. |
@@ -160,8 +143,6 @@ const profile = MOCK_USER_PROFILES_MAP['u_jane_doe'];
 | Export | Description |
 |--------|-------------|
 | `mockFindDashboards` | Pre-configured `findItems` for dashboards with status support. |
-| `mockFindMaps` | Pre-configured `findItems` for maps with status support. |
-| `mockFindFiles` | Pre-configured `findItems` for files with status support. |
 | `mockFindVisualizations` | Pre-configured `findItems` for visualizations with status support. |
 | `createMockFindItems<T>(config)` | Factory to create custom `findItems` from any item array. |
 | `createSimpleMockFindItems(delay?)` | Simplified factory using built-in dashboard data. |
@@ -178,8 +159,6 @@ const profile = MOCK_USER_PROFILES_MAP['u_jane_doe'];
 |--------|-------------|
 | `DashboardMockItem` | Dashboard item type extending `UserContentCommonSchema`. |
 | `VisualizationMockItem` | Visualization item type with `visType` attribute. |
-| `MapMockItem` | Map item type extending `UserContentCommonSchema`. |
-| `FileMockItem` | File item type with size, extension, and mimeType attributes. |
 | `MockTag` | Tag type with id, name, description, color, and managed flag. |
 | `MockContentItem` | Union type of all mock item types. |
 | `MockFindItemsConfig<T>` | Configuration interface for `createMockFindItems`. |

@@ -46,3 +46,11 @@ the list region directly:
   <ContentListFooter />
 </ContentList>
 ```
+
+## Storybook
+
+Run the shared Content Management Storybook from the Kibana repo root, then open **Content List** in the sidebar.
+
+```bash
+pnpm storybook content_management
+```
