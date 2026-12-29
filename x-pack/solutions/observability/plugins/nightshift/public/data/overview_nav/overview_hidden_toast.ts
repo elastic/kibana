@@ -10,9 +10,6 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 
-/** Long enough to notice on a page the user opened for something else. */
-const TOAST_LIFETIME_MS = 30_000;
-
 /** Tells the user Overview moved under More, and how to show it again. */
 export const showOverviewHiddenToast = ({
   coreStart,
@@ -30,7 +27,9 @@ export const showOverviewHiddenToast = ({
       defaultMessage:
         "Elastic nightshift is where you'll find problems and investigations. To show Overview again, go to More, then Customize navigation.",
     }),
-    toastLifeTimeMs: TOAST_LIFETIME_MS,
+    // Stays until closed: enabling Nightshift takes minutes, and a user who walked away would
+    // otherwise come back to Overview gone with nothing saying where.
+    toastLifeTimeMs: Infinity,
     'data-test-subj': 'nightshiftOverviewHiddenToast',
     actionProps: {
       primary: {
