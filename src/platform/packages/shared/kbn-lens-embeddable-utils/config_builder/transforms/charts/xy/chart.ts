@@ -495,11 +495,11 @@ function buildXYLayerAPI(
   const apiLayers: XYLayer[] = [];
   for (const visLayer of visualization.layers) {
     if (visLayer.layerType === 'referenceLine') {
-      if (!visLayer.accessors?.length) {
-        continue;
-      }
       const datasourceLayer = layers[visLayer.layerId];
-      if (isTextBasedLayer(datasourceLayer) || isFormBasedLayer(datasourceLayer)) {
+      if (
+        datasourceLayer &&
+        (isTextBasedLayer(datasourceLayer) || isFormBasedLayer(datasourceLayer))
+      ) {
         const referenceLayer = buildAPIReferenceLinesLayer(
           visLayer,
           datasourceLayer,
@@ -508,7 +508,7 @@ function buildXYLayerAPI(
           references,
           adhocReferences
         );
-        if (referenceLayer.thresholds.length > 0) {
+        if (referenceLayer) {
           apiLayers.push(referenceLayer);
         }
       }
@@ -532,9 +532,15 @@ function buildXYLayerAPI(
       }
     }
     if (visLayer.layerType === 'annotations') {
-      apiLayers.push(
-        buildAPIAnnotationsLayer(visLayer, adHocDataViews, references, adhocReferences)
+      const annotationLayer = buildAPIAnnotationsLayer(
+        visLayer,
+        adHocDataViews,
+        references,
+        adhocReferences
       );
+      if (annotationLayer) {
+        apiLayers.push(annotationLayer);
+      }
     }
   }
   return apiLayers;

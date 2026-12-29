@@ -304,17 +304,17 @@ function convertReferenceLineLayerToAPI(
   visualization: XYReferenceLineLayerConfig,
   layer: Omit<FormBasedLayer, 'indexPatternId'>,
   resolveAxisId: ResolveAxisId
-): Omit<ReferenceLineLayerTypeNoESQL, 'type' | 'data_source'>;
+): Omit<ReferenceLineLayerTypeNoESQL, 'type' | 'data_source'> | undefined;
 function convertReferenceLineLayerToAPI(
   visualization: XYReferenceLineLayerConfig,
   layer: TextBasedLayer,
   resolveAxisId: ResolveAxisId
-): Omit<ReferenceLineLayerTypeESQL, 'type' | 'data_source'>;
+): Omit<ReferenceLineLayerTypeESQL, 'type' | 'data_source'> | undefined;
 function convertReferenceLineLayerToAPI(
   visualization: XYReferenceLineLayerConfig,
   layer: Omit<FormBasedLayer, 'indexPatternId'> | TextBasedLayer,
   resolveAxisId: ResolveAxisId
-): Omit<ReferenceLineLayerType, 'type' | 'data_source'> {
+): Omit<ReferenceLineLayerType, 'type' | 'data_source'> | undefined {
   const yConfigMap = new Map(visualization.yConfig?.map((y) => [y.forAccessor, y]));
   const thresholds = (visualization.accessors
     ?.map((accessor): ReferenceLineDef | undefined => {
@@ -355,6 +355,10 @@ function convertReferenceLineLayerToAPI(
     })
     .filter(nonNullable) ?? []) satisfies ReferenceLineDef[];
 
+  if (thresholds.length === 0) {
+    return undefined;
+  }
+
   return {
     ...generateApiLayer(layer),
     // cannot really workout why satisfies works above and not here
@@ -369,7 +373,11 @@ export function buildAPIReferenceLinesLayer(
   resolveAxisId: ResolveAxisId,
   references: SavedObjectReference[],
   adhocReferences?: SavedObjectReference[]
-): ReferenceLineLayerType {
+): ReferenceLineLayerType | undefined {
+  if (!visualization.accessors?.length) {
+    return undefined;
+  }
+
   const dataSource = buildDataSourceState(
     layer,
     visualization.layerId,
@@ -379,10 +387,14 @@ export function buildAPIReferenceLinesLayer(
   );
   if (isTextBasedLayer(layer)) {
     if (isEsqlTableTypeDataSource(dataSource)) {
+      const converted = convertReferenceLineLayerToAPI(visualization, layer, resolveAxisId);
+      if (!converted) {
+        return undefined;
+      }
       return {
         type: 'reference_lines',
         data_source: dataSource,
-        ...convertReferenceLineLayerToAPI(visualization, layer, resolveAxisId),
+        ...converted,
       };
     }
     throw new Error('Text based layers can only be used with ESQL or Table datasets');
@@ -390,10 +402,14 @@ export function buildAPIReferenceLinesLayer(
   if (isEsqlTableTypeDataSource(dataSource)) {
     throw new Error('Form based layers cannot be used with ESQL or Table datasets');
   }
+  const converted = convertReferenceLineLayerToAPI(visualization, layer, resolveAxisId);
+  if (!converted) {
+    return undefined;
+  }
   return {
     type: 'reference_lines',
     data_source: dataSource,
-    ...convertReferenceLineLayerToAPI(visualization, layer, resolveAxisId),
+    ...converted,
   };
 }
 
@@ -483,7 +499,7 @@ export function buildAPIAnnotationsLayer(
   adHocDataViews: Record<string, unknown>,
   references: SavedObjectReference[],
   adhocReferences?: SavedObjectReference[]
-): AnnotationLayerType {
+): AnnotationLayerType | undefined {
   if (isRuntimeByReferenceAnnotationsLayer(layer)) {
     return {
       type: 'annotation_group',
@@ -504,6 +520,10 @@ export function buildAPIAnnotationsLayer(
       type: 'annotation_group',
       group_id: annotationGroupId,
     };
+  }
+
+  if (layer.annotations.length === 0) {
+    return undefined;
   }
 
   // XY annotation layers resolve their data view exactly like data layers, except

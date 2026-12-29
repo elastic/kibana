@@ -230,6 +230,22 @@ describe('XY', () => {
         });
       }
 
+      it('omits an empty by-value annotation layer from the serialized chart', () => {
+        const builder = new LensConfigBuilder(undefined, true);
+        const attributes = cloneDeep(annotationXY);
+        const { layers } = attributes.state.visualization as XYVisualizationState;
+        const layer = layers.find(({ layerType }) => layerType === 'annotations');
+        if (!layer || !('annotations' in layer) || !layer.annotations?.length) {
+          throw new Error('Expected a populated by-value annotation layer');
+        }
+        layer.annotations.splice(0);
+
+        const api = builder.toAPIFormat(attributes);
+        expect(api).toHaveProperty('layers.length', layers.length - 1);
+        const parsed = xyConfigSchema.parse(api);
+        expect(parsed.layers.some(({ type }) => type === 'annotations')).toBe(false);
+      });
+
       // Regression test for https://github.com/elastic/kibana/issues/268821
       // A by-value annotation layer must round-trip its data view reference under
       // the `xy-visualization-layer-` name, matching the layer id in the rebuilt
