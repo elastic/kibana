@@ -132,3 +132,5 @@ export type {
   PortabilityReasonCode,
   PortabilityState,
 } from './src/portability/portability_codes';
+export { portConnectors } from './src/portability/port_connectors';
+export type { PortabilityResult, PortConnectorsOptions } from './src/portability/port_connectors';

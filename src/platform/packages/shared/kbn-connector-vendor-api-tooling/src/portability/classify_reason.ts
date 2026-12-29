@@ -63,7 +63,7 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
   ],
   [/it keeps making requests/, 'pagination'],
   [
-    /requires a Gmail write scope|requires delegated authentication|requires a userId when using app-only|not supported with bot token auth|urlscan\.io requires an API key/,
+    /requires a Gmail write scope|requires delegated authentication|requires a userId when using app-only|not supported with bot token auth|needs a connector created with|urlscan\.io requires an API key/,
     'auth_check_message',
   ],
   [

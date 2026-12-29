@@ -1,0 +1,392 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { stringify } from 'yaml';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { errorMessage } from '../emulator/schema/error_message';
+import { checkDeclarativeSpec } from './check_declarative_spec';
+import { classifyReason } from './classify_reason';
+import type { PortConfig } from './connector_config';
+import { fail } from './not_portable';
+import type { PortedAction } from './port_action';
+import { Placeholders } from './placeholders';
+import type { RecordedActions, Skipped } from './record_actions';
+import { recordActions } from './record_actions';
+import { runHandler } from './run_handler';
+import type { DeclarativeSchema } from './schema_to_declarative';
+import type { AuthRewrite } from './secret_auth';
+import { withoutSecretAuth } from './secret_auth';
+import type { AuthEntry } from './usable_auth';
+import { authTypeOf, usableAuth } from './usable_auth';
+import type { DeclarativeRequest } from './to_request';
+import { toRequest } from './to_request';
+
+/** What the port found out about one connector. */
+export interface ConnectorPort {
+  /** The actions the declarative format can express. */
+  readonly actions: Record<string, PortedAction>;
+  /** The actions it can't, with the reason. */
+  readonly skippedActions: Record<string, Skipped>;
+  /** Set when the connector as a whole is left out, which counts against each action not listed above. */
+  readonly skipped?: Skipped;
+}
+
+interface DeclarativeTest {
+  description?: string;
+  request: DeclarativeRequest;
+}
+
+type Config = Record<string, DeclarativeSchema | Record<string, unknown>>;
+
+const refused = (message: string): Skipped => ({
+  reason: `Kibana's parser refuses it: ${message.replace(/^Declarative connector definition is invalid: /, '')}`,
+});
+
+const connectorUrlOf = (
+  config: PortConfig,
+  baseUrlField: string | undefined,
+  used: string
+): Config => {
+  const properties: Config = {};
+  const configMeta = { validate: { allowedHosts: true } };
+  const sourceProperties = config.schema.properties;
+  if (used.includes('config.baseUrl')) {
+    if (baseUrlField) {
+      properties.baseUrl = {
+        ...sourceProperties[baseUrlField],
+        format: 'uri',
+        meta: { ...configMeta },
+      };
+    } else if (config.originTemplate) {
+      const shape = config.originTemplate.replace(/\{\{ config\.([A-Za-z0-9_]+) \}\}/g, '<$1>');
+      properties.baseUrl = {
+        type: 'string',
+        format: 'uri',
+        description: `API URL, ${shape}`,
+        meta: configMeta,
+      };
+    } else if (config.derivedOrigin) {
+      properties.baseUrl = {
+        type: 'string',
+        format: 'uri',
+        default: config.derivedOrigin,
+        description: `API URL for your ${(config.derivedFields ?? []).join(' and ')}`,
+        meta: configMeta,
+      };
+    }
+  }
+  return properties;
+};
+
+/** The spec's config: the base URL, and the fields the requests use. */
+const buildConfig = (
+  config: PortConfig,
+  baseUrlField: string | undefined,
+  test: DeclarativeTest | undefined,
+  actions: Record<string, PortedAction>
+): Record<string, unknown> => {
+  const used = JSON.stringify([
+    test,
+    ...Object.values(actions).map(({ declarative }) => declarative.request),
+  ]);
+  const properties = connectorUrlOf(config, baseUrlField, used);
+  for (const [name, property] of Object.entries(config.schema.properties)) {
+    if (
+      name !== baseUrlField &&
+      name !== 'baseUrl' &&
+      (used.includes(`config.${name} `) || used.includes(`config.${name}?`))
+    ) {
+      properties[name] = property;
+    }
+  }
+  const baseUrl = properties.baseUrl as { default?: unknown } | undefined;
+  const required = (config.schema.required ?? [])
+    .map((name) => (name === baseUrlField ? 'baseUrl' : name))
+    .concat(baseUrl && baseUrl.default === undefined ? ['baseUrl'] : [])
+    .filter((name, index, all) => name in properties && all.indexOf(name) === index);
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties,
+    ...(required.length > 0 && { required }),
+  };
+};
+
+const withStaticHeaders = (
+  request: DeclarativeRequest,
+  staticHeaders: Record<string, string>
+): DeclarativeRequest => {
+  let headers = request.headers;
+  for (const [header, value] of Object.entries(staticHeaders)) {
+    headers = { ...headers, [header]: value };
+  }
+  return headers ? { ...request, headers } : request;
+};
+
+/** A test that calls the first read action that needs no input. */
+const fallbackTest = (actions: Record<string, PortedAction>): DeclarativeTest | undefined => {
+  const fallback = Object.entries(actions).find(
+    ([, { declarative }]) =>
+      declarative.scope === 'read' && !JSON.stringify(declarative.request).includes('input.')
+  );
+  if (!fallback) {
+    return undefined;
+  }
+  const request = structuredClone(fallback[1].declarative.request);
+  delete request.response;
+  return { description: `Calls ${fallback[0]}.`, request };
+};
+
+/** The spec's test request: the connector's own test handler, or the first read action that needs no input. */
+const buildTest = async (
+  spec: ConnectorSpec,
+  config: PortConfig,
+  authType: string,
+  rewrite: AuthRewrite | undefined,
+  baseUrlField: string | undefined,
+  staticHeaders: Record<string, string>,
+  actions: Record<string, PortedAction>
+): Promise<DeclarativeTest | undefined> => {
+  if (!spec.test?.handler) {
+    return fallbackTest(actions);
+  }
+  try {
+    const recorded = await runHandler(spec.test.handler as never, {
+      input: undefined,
+      config: structuredClone(config.values),
+      authType,
+    });
+    let { call } = recorded;
+    if (recorded.ownAuth) {
+      const rewritten = withoutSecretAuth(call);
+      if (!rewritten || JSON.stringify(rewritten.auth) !== JSON.stringify(rewrite)) {
+        return fail('it applies auth itself', 'custom_auth');
+      }
+      call = rewritten.call;
+    }
+    const context = { placeholders: new Placeholders(), objects: [] };
+    for (const [token, templatePath] of config.tokens) {
+      context.placeholders.byToken.set(token, templatePath);
+    }
+    config.currentBaseField = undefined;
+    const run = { ...recorded, call };
+    const { request } = toRequest({ full: run, minimal: run, flipped: [] }, context, config);
+    if (config.currentBaseField && baseUrlField && config.currentBaseField !== baseUrlField) {
+      fail('it starts from another config URL', 'multiple_urls');
+    }
+    return {
+      ...(spec.test.description && { description: spec.test.description }),
+      request: withStaticHeaders(request, staticHeaders),
+    };
+  } catch {
+    return fallbackTest(actions);
+  }
+};
+
+interface SpecDocument {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly version: string;
+  readonly metadata: Record<string, unknown>;
+  readonly config: Record<string, unknown>;
+  readonly auth: { readonly types: AuthEntry[] };
+  readonly actions: Record<string, unknown>;
+  readonly test: DeclarativeTest | undefined;
+}
+
+const documentOf = (
+  spec: ConnectorSpec,
+  config: PortConfig,
+  baseUrlField: string | undefined,
+  auth: AuthEntry[],
+  test: DeclarativeTest | undefined,
+  actions: Record<string, PortedAction>
+): SpecDocument => {
+  const { metadata } = spec;
+  const features = (metadata.supportedFeatureIds ?? []).filter((feature) =>
+    ['workflows', 'agentBuilder'].includes(feature)
+  );
+  return {
+    schemaVersion: 1,
+    id: metadata.id,
+    version: '1.0',
+    metadata: {
+      displayName: metadata.displayName,
+      description: metadata.description,
+      ...(metadata.docsUrl && { docsUrl: metadata.docsUrl }),
+      minimumLicense: metadata.minimumLicense ?? 'enterprise',
+      ...(metadata.isTechnicalPreview !== undefined && {
+        isTechnicalPreview: metadata.isTechnicalPreview,
+      }),
+      supportedFeatureIds: features.length === 0 ? ['workflows'] : features,
+    },
+    config: buildConfig(config, baseUrlField, test, actions),
+    auth: { types: auth },
+    actions: Object.fromEntries(
+      Object.entries(actions).map(([name, { declarative }]) => [name, declarative])
+    ),
+    test,
+  };
+};
+
+/** The YAML of a declarative spec, which Kibana's own parser reads. */
+export const specYaml = (document: object): string =>
+  stringify(document, { lineWidth: 0 }).replace(/^version: "1.0"$/m, 'version: 1.0');
+
+const authTypesOf = (spec: ConnectorSpec): string =>
+  (spec.auth?.types ?? [])
+    .map((type) => (typeof type === 'string' ? type : type.type))
+    .join(', ') || 'none';
+
+/**
+ * Records every action of a connector and builds its declarative spec, leaving out the actions the
+ * format can't express, or Kibana's parser refuses, with the reason.
+ */
+export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort> => {
+  const auth = usableAuth(spec);
+  if (auth.length === 0) {
+    return {
+      actions: {},
+      skippedActions: {},
+      skipped: { reason: `no auth type a declarative spec can use (${authTypesOf(spec)})` },
+    };
+  }
+  const authIds = auth.map(authTypeOf);
+  const staticHeaders = Object.fromEntries(
+    Object.entries(spec.auth?.headers ?? {}).map(([key, value]) => [key, String(value)])
+  );
+
+  // Handlers that check their inputs' or config's shape may refuse the placeholders; those actions
+  // are recorded again with digit strings.
+  let recorded: RecordedActions = await recordActions(spec, authIds, staticHeaders, false);
+  const refusedNames = Object.keys(recorded.skippedActions).filter((name) =>
+    /throws with these inputs|recording failed/.test(recorded.skippedActions[name].reason)
+  );
+  if (refusedNames.length > 0) {
+    const again = await recordActions(spec, authIds, staticHeaders, true);
+    if (Object.keys(recorded.actions).length === 0 && Object.keys(again.actions).length > 0) {
+      recorded = again;
+    } else {
+      const actions = { ...recorded.actions };
+      const skippedActions = { ...recorded.skippedActions };
+      for (const name of refusedNames.filter((candidate) => again.actions[candidate])) {
+        actions[name] = again.actions[name];
+        delete skippedActions[name];
+      }
+      recorded = { config: recorded.config, actions, skippedActions };
+    }
+  }
+  const { config } = recorded;
+  const actions = { ...recorded.actions };
+  const skippedActions = { ...recorded.skippedActions };
+
+  // Handlers that send a key as is: their auth becomes api_key_query or api_key_header, and an
+  // action that needs another auth is left out.
+  const rewrites = [
+    ...new Set(
+      Object.values(actions)
+        .map(({ authRewrite }) => authRewrite && JSON.stringify(authRewrite))
+        .filter((rewrite): rewrite is string => Boolean(rewrite))
+    ),
+  ];
+  let rewrite: AuthRewrite | undefined;
+  if (rewrites.length > 0) {
+    rewrite = JSON.parse(rewrites[0]) as AuthRewrite;
+    for (const [name, { authRewrite }] of Object.entries(actions)) {
+      if (JSON.stringify(authRewrite) !== rewrites[0]) {
+        skippedActions[name] = {
+          reason: `it needs other auth than the actions that send the key as ${rewrite.type} (${JSON.stringify(rewrite.defaults)})`,
+          code: 'custom_auth',
+        };
+        delete actions[name];
+      }
+    }
+  }
+  const ownAuthTypes = new Set(Object.values(actions).flatMap(({ ownAuth }) => ownAuth));
+  const keptAuth: AuthEntry[] = rewrite
+    ? [{ ...rewrite, defaults: { ...rewrite.defaults } }]
+    : auth.filter((entry) => !ownAuthTypes.has(authTypeOf(entry)));
+  if (keptAuth.length === 0 && Object.keys(actions).length > 0) {
+    return {
+      actions,
+      skippedActions,
+      skipped: { reason: 'every auth type is one its handlers apply themselves' },
+    };
+  }
+  // One base URL: the config URL most actions start from; the others' actions are left out.
+  const byField = new Map<string, number>();
+  for (const { baseUrlField: field } of Object.values(actions)) {
+    if (field) {
+      byField.set(field, (byField.get(field) ?? 0) + 1);
+    }
+  }
+  const [baseUrlField] = [...byField.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+  for (const [name, { baseUrlField: field }] of Object.entries(actions)) {
+    if (field && field !== baseUrlField) {
+      skippedActions[name] = {
+        reason: `it starts from config.${field}, and a declarative spec has one base URL (config.${baseUrlField})`,
+        code: 'multiple_urls',
+      };
+      delete actions[name];
+    }
+  }
+
+  let test = await buildTest(
+    spec,
+    config,
+    authIds[0],
+    rewrite,
+    baseUrlField,
+    staticHeaders,
+    actions
+  );
+
+  // Kibana's parser has the last word: an action it refuses is left out, with its reason.
+  for (;;) {
+    if (Object.keys(actions).length === 0) {
+      return { actions, skippedActions, skipped: { reason: 'no action is portable' } };
+    }
+    if (!test) {
+      return {
+        actions,
+        skippedActions,
+        skipped: {
+          reason:
+            "no test request: the test handler isn't portable, and every read action needs an input",
+          code: 'no_test_request',
+        },
+      };
+    }
+    const check = checkDeclarativeSpec(
+      specYaml(documentOf(spec, config, baseUrlField, keptAuth, test, actions))
+    );
+    if (check.valid) {
+      return { actions, skippedActions };
+    }
+    const { error } = check;
+    const name = /Action "([^"]+)"/.exec(error)?.[1] ?? /actions\.([^.\s:]+)\./.exec(error)?.[1];
+    if (name === 'test' || /(^|, )test\./.test(error)) {
+      test = fallbackTest(actions);
+      continue;
+    }
+    if (!name || !actions[name]) {
+      throw new Error(error);
+    }
+    const skip = refused(error);
+    skippedActions[name] = { ...skip, code: classifyReason(skip.reason) };
+    delete actions[name];
+  }
+};
+
+/** Throws away what a failed port left, as a connector that couldn't be ported at all. */
+export const failedPort = (error: unknown): ConnectorPort => ({
+  actions: {},
+  skippedActions: {},
+  skipped: { reason: `the port failed: ${errorMessage(error).split('\n')[0]}` },
+});
