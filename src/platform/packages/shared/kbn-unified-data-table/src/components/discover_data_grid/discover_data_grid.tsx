@@ -336,6 +336,7 @@ export const DiscoverDataGrid = ({
               isDetails={isDetails}
               isExpanded={isExpanded}
               closePopover={closePopover}
+              hasPopoverCloseButton
               isExpandable={isExpandable}
               isCompressed={isCompressed}
               {...cellProps}

@@ -314,10 +314,6 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
       flex: '1 1 auto',
       minInlineSize: 0,
       overflowWrap: 'anywhere',
-      // Hide the adjacent grid control when the renderer supplies its own close button.
-      '&:has([data-grid-details-close]) + *': {
-        display: 'none',
-      },
     }),
     // Stays at the bottom of the panel while the content scrolls under it.
     footer: css({

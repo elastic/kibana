@@ -330,9 +330,19 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     renderGrid({
       columns: ['_source'],
       externalCustomRenderers: {
-        _source: ({ row, isDetails, isExpandable, isExpanded, closePopover }) =>
+        _source: ({
+          row,
+          isDetails,
+          isExpandable,
+          isExpanded,
+          closePopover,
+          hasPopoverCloseButton,
+        }) =>
           isDetails ? (
-            <button onClick={closePopover}>Filter {row.id}</button>
+            <>
+              {!hasPopoverCloseButton && <button onClick={closePopover}>Close cell details</button>}
+              <button onClick={closePopover}>Filter {row.id}</button>
+            </>
           ) : (
             <span>{[row.id, isExpandable, isExpanded].join(' ')}</span>
           ),
@@ -344,6 +354,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     await userEvent.keyboard('{Enter}');
     const details = within(await screen.findByRole('dialog', { name: 'Cell details' }));
     expect(cell).toHaveAccessibleName('bergen true true');
+    expect(details.getByRole('button', { name: 'Close cell details' })).toBeVisible();
     await userEvent.click(details.getByRole('button', { name: 'Filter bergen' }));
     expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
     await waitFor(() => expect(cell).toHaveFocus());

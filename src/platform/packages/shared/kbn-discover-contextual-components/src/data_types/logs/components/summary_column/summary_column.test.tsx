@@ -282,6 +282,21 @@ describe('SummaryColumn', () => {
 });
 
 describe('SummaryCellPopover', () => {
+  it('provides a close button by default', async () => {
+    const closePopover = jest.fn();
+    renderSummary(getBaseRecord(), { isDetails: true, closePopover });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close popover' }));
+    expect(closePopover).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits its close button when the grid provides one', () => {
+    renderSummary(getBaseRecord(), { isDetails: true, hasPopoverCloseButton: true });
+
+    expect(screen.getByTestId('codeBlock')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Close popover' })).not.toBeInTheDocument();
+  });
+
   it('should render message value', async () => {
     const message = 'This is a message';
     render(<SummaryCellPopover {...getSummaryProps(getBaseRecord({ message }))} />);
