@@ -400,7 +400,7 @@ describe('NightshiftInvestigationsClient.start()', () => {
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
 
-  it('validates and forwards a custom connector using its canonical id', async () => {
+  it('validates and forwards a custom connector using its canonical id, with its reasoning level', async () => {
     mockManagement.getWorkflow.mockResolvedValue(mockWorkflow);
     mockManagement.runWorkflow.mockResolvedValue('exec-123');
     getConnectorById.mockResolvedValue({ connectorId: 'canonical-model' });
@@ -410,13 +410,14 @@ describe('NightshiftInvestigationsClient.start()', () => {
       subject: { type: 'significant_event', id: 'event-1' },
       trigger_type: 'manual',
       connector_id: 'legacy-alias',
+      reasoning_level: 'low',
     });
 
     expect(getConnectorById).toHaveBeenCalledWith('legacy-alias', mockRequest);
     expect(mockManagement.runWorkflow).toHaveBeenCalledWith(
       expect.anything(),
       SPACE_ID,
-      expect.objectContaining({ connector_id: 'canonical-model' }),
+      expect.objectContaining({ connector_id: 'canonical-model', reasoning_level: 'low' }),
       expect.anything(),
       'nightshift-investigations'
     );

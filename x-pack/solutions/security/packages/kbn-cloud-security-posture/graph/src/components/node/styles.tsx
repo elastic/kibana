@@ -32,10 +32,47 @@ import { GRAPH_ENTITY_NODE_BUTTON_ID } from '../test_ids';
 export const ENTITY_NODE_TOTAL_HEIGHT = 360;
 
 /**
+ * The total height Dagre reserves for an entity node whose card shows the AI summary panel
+ * (origin entity with a persisted summary). Taller than `ENTITY_NODE_TOTAL_HEIGHT` because the
+ * panel sits between the header and the metadata rows.
+ *
+ * Calculation: the AI summary panel adds up to ~168px to a single entity card
+ *   (2 × 12px margin + 2 × 8px padding + 2 × 1px border + title ~18px + 4px gap
+ *    + 5 clamped lines × 16px + 8px gap + "View full summary" link ~16px;
+ *    16px is the line height of the xs font size the panel text uses),
+ * which brings the card to roughly 416px. `ENTITY_NODE_TOTAL_HEIGHT + 160` = 520px, already a
+ * multiple of GRID_SIZE×2=20, still covers it and keeps the slack around the card (hover toolbar
+ * above it) that the regular reservation has.
+ *
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT = 520;
+
+/**
+ * The extra height Dagre reserves for an entity node whose card shows the risk score section
+ * (origin entity or origin event actor with a risk score), on top of the reservation above.
+ *
+ * Calculation: the section adds up to ~73px to a single entity card
+ *   (1px border-top + 8px top padding + "Risk score" label ~16px + score title ~36px
+ *    + 12px bottom padding; the level badge and change sit beside the score),
+ * rounded up to 80px, a multiple of GRID_SIZE×2=20.
+ *
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT = 80;
+
+/**
  * The width of an entity card node in the graph, in pixels.
  * Must be a multiple of `GRID_SIZE * 2`.
  */
 export const NODE_WIDTH = 300;
+
+/**
+ * Width of a single-entity card whose risk score section also shows the risk score change,
+ * so the score, level badge and change fit on one line.
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH = 360;
 
 /**
  * The visual height of the entity card node body (header + metadata rows).

@@ -63,8 +63,8 @@ export const toSessionsApplication = (
     source: APPLICATION_SOURCE.otel,
     applicationType: APPLICATION_TYPE.web,
     environments: bucketKeys(environments),
-    pageLoads: { count: pageLoads.value },
-    sessions: { count: startedSessions.doc_count },
+    pageLoads: { count: Math.round(pageLoads.value) },
+    sessions: { count: Math.round(startedSessions.weight.value) },
     webVitals: toWebVitals({
       lcp: toSummedVitalAggregation(lcp, p75s?.lcp),
       inp: toSummedVitalAggregation(inp, p75s?.inp),
@@ -78,8 +78,14 @@ export const toSessionsApplication = (
       samples: toExperienceSamples(ratings),
       ...rated.threshold,
     },
-    jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
-    httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),
+    jsErrors: {
+      count: Math.round(jsErrors.value),
+      perPageLoad: ratio(jsErrors.value, pageLoads.value),
+    },
+    httpRequests: {
+      ...toHttpRequests(Math.round(httpRequests.value), Math.round(failedHttpRequests.value)),
+      failedRatio: ratio(failedHttpRequests.value, httpRequests.value),
+    },
     lastSeen: toLastSeen(lastSeen.value),
   };
 };
@@ -90,5 +96,5 @@ export const toSessionsTimeSeries = (
 ): TimeSeriesPoint[] =>
   (aggregations?.startedInRange.pageLoadsOverTime.buckets ?? []).map(({ key, pageLoads }) => ({
     timestamp: key,
-    count: pageLoads.value,
+    count: Math.round(pageLoads.value),
   }));

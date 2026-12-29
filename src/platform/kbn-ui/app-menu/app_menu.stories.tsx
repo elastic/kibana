@@ -33,7 +33,7 @@ const meta: Meta<AppMenuWrapperProps> = {
   decorators: [
     (Story) => {
       return (
-        <EuiPageTemplate>
+        <EuiPageTemplate minHeight={0}>
           <Story />
         </EuiPageTemplate>
       );
@@ -239,6 +239,8 @@ const dashboardEditModeConfig: AppMenuConfig = {
  */
 export const DashboardEditModeConfig: Story = {
   name: 'Dashboard edit mode',
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 48 } },
   args: {
     config: dashboardEditModeConfig,
   },
@@ -444,6 +446,8 @@ export const StandaloneSwitch: Story = {
 
 export const SwitchWithItems: Story = {
   name: 'Switch with items and primary action',
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 48 } },
   render: (args) => <InteractiveSwitchWrapper {...args} />,
   args: {
     config: {
@@ -748,6 +752,7 @@ export const ItemDescriptions: Story = {
 
 export const Loading: Story = {
   name: 'Loading skeleton',
+  tags: ['embeddable'],
   render: () => (
     <EuiHeader>
       <EuiFlexGroup justifyContent="flexEnd" alignItems="center">
@@ -756,6 +761,7 @@ export const Loading: Story = {
     </EuiHeader>
   ),
   parameters: {
+    embeddable: { height: 48 },
     docs: {
       description: {
         story:

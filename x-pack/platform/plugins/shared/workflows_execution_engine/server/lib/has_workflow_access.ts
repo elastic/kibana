@@ -8,7 +8,7 @@
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { logEntityAccessControl } from '@kbn/entity-access-control';
 import { getWorkflowPermissions } from '@kbn/workflows';
-import type { WorkflowAccessSubject } from '@kbn/workflows';
+import type { EsWorkflowExecution, WorkflowAccessSubject } from '@kbn/workflows';
 import { getWorkflowOriginalRequest } from '../service_account_execution';
 
 interface WorkflowAccessContext {
@@ -81,3 +81,26 @@ export const hasWorkflowAccess = async (
   core: Pick<CoreStart, 'userProfile' | 'security'>,
   options: WorkflowAccessOptions
 ): Promise<boolean> => (await resolveWorkflowAccess(workflow, request, core, options)).allowed;
+
+/**
+ * Re-checks a run's access with the profile admitted when it started. Runs created before that
+ * profile was stored fall back to the request's profile.
+ */
+export const hasExecutionAccess = async (
+  workflow: WorkflowAccessSubject,
+  { admittedProfileUid }: Pick<EsWorkflowExecution, 'admittedProfileUid'>,
+  request: KibanaRequest,
+  core: Pick<CoreStart, 'userProfile' | 'security'>,
+  options: WorkflowAccessOptions
+): Promise<boolean> => {
+  if (!admittedProfileUid) {
+    return hasWorkflowAccess(workflow, request, core, options);
+  }
+  const { id, spaceId, operation = 'execute' } = options;
+  return checkWorkflowAccess(
+    workflow,
+    admittedProfileUid,
+    { core, request: getWorkflowOriginalRequest(request), id, spaceId },
+    operation
+  );
+};

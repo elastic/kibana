@@ -38,13 +38,14 @@ const actions = {
   cardId: 'card-id',
 };
 
-const FlowProbe = ({ data }: { data: DiscoveryNodeData }) => {
+const FlowProbe = ({ data, selected }: { data: DiscoveryNodeData; selected?: boolean }) => {
   const { onNodeMouseEnter, onNodeMouseLeave } = useHoverCardFlowHandlers();
   const node: DiscoveryFlowNode = {
     id: 'node-id',
     type: 'diamond',
     position: { x: 0, y: 0 },
     data,
+    selected,
   };
   return (
     <div
@@ -88,6 +89,23 @@ describe('useHoverCardFlowHandlers', () => {
 
   it.each([{ isContainer: true }, { isDimmed: true }])('does not show a card for %p', (state) => {
     renderWithActions(<FlowProbe data={nodeData(state)} />);
+
+    fireEvent.mouseEnter(screen.getByTestId('flowProbe'));
+
+    expect(actions.show).not.toHaveBeenCalled();
+  });
+
+  it('shows the card for a dimmed KI dot when not selected', () => {
+    renderWithActions(<FlowProbe data={nodeData({ level: 'ki', isDimmed: true })} />);
+    const probe = screen.getByTestId('flowProbe');
+
+    fireEvent.mouseEnter(probe);
+
+    expect(actions.show).toHaveBeenCalledWith('node-id', probe);
+  });
+
+  it('does not show the card for a selected KI dot', () => {
+    renderWithActions(<FlowProbe data={nodeData({ level: 'ki' })} selected />);
 
     fireEvent.mouseEnter(screen.getByTestId('flowProbe'));
 
