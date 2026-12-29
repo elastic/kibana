@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
+
 import {
   buildDataQualityTotalDocCountEsql,
   buildDataQualityDegradedDocCountEsql,
@@ -17,16 +19,24 @@ import {
 const SPECIAL_STREAM =
   'logs-cloud_asset_inventory.asset_inventory-orchestrator_gcp_kubernetes_engine_(gke)_cluster-default';
 
+// The failure in #306971 was a query Elasticsearch refused to parse, so every generated query is
+// parsed here instead of only being checked for substrings.
+const expectParses = (query: string) => {
+  expect(Parser.parse(query).errors).toEqual([]);
+};
+
 describe('stream_overview_esql', () => {
   describe('stream names with special characters', () => {
     it('quotes the stream name in the total doc count query', () => {
-      expect(buildDataQualityTotalDocCountEsql(SPECIAL_STREAM)).toContain(`"${SPECIAL_STREAM}"`);
+      const query = buildDataQualityTotalDocCountEsql(SPECIAL_STREAM);
+      expect(query).toContain(`"${SPECIAL_STREAM}"`);
+      expectParses(query);
     });
 
     it('quotes the stream name in the ingest histogram query', () => {
-      expect(buildStreamIngestHistogramEsql(SPECIAL_STREAM, 300000)).toContain(
-        `FROM "${SPECIAL_STREAM}"`
-      );
+      const query = buildStreamIngestHistogramEsql(SPECIAL_STREAM, 300000);
+      expect(query).toContain(`FROM "${SPECIAL_STREAM}"`);
+      expectParses(query);
     });
 
     it('quotes the stream name in the degraded and ignored fields queries', () => {
@@ -35,30 +45,32 @@ describe('stream_overview_esql', () => {
       const degradedQuery = buildDataQualityDegradedDocCountEsql(SPECIAL_STREAM);
       expect(degradedQuery).toContain(`"${SPECIAL_STREAM}"`);
       expect(degradedQuery).toContain('METADATA _ignored');
-      expect(buildDataQualityIgnoredFieldsCountEsql(SPECIAL_STREAM)).toContain(
-        `"${SPECIAL_STREAM}" METADATA _ignored`
-      );
+      expectParses(degradedQuery);
+
+      const ignoredFieldsQuery = buildDataQualityIgnoredFieldsCountEsql(SPECIAL_STREAM);
+      expect(ignoredFieldsQuery).toContain(`"${SPECIAL_STREAM}" METADATA _ignored`);
+      expectParses(ignoredFieldsQuery);
     });
 
     it('quotes the failure store selector in the top failure reasons query', () => {
-      expect(buildTopFailureReasonsEsql(SPECIAL_STREAM)).toContain(
-        `FROM "${SPECIAL_STREAM}::failures"`
-      );
+      const query = buildTopFailureReasonsEsql(SPECIAL_STREAM);
+      expect(query).toContain(`FROM "${SPECIAL_STREAM}::failures"`);
+      expectParses(query);
     });
 
     it('quotes every index of a comma-separated source list', () => {
       const source = `${SPECIAL_STREAM},${SPECIAL_STREAM}::failures`;
-      expect(buildStreamIngestHistogramEsql(source, 300000)).toContain(
-        `FROM "${SPECIAL_STREAM}", "${SPECIAL_STREAM}::failures"`
-      );
+      const query = buildStreamIngestHistogramEsql(source, 300000);
+      expect(query).toContain(`FROM "${SPECIAL_STREAM}", "${SPECIAL_STREAM}::failures"`);
+      expectParses(query);
     });
   });
 
   describe('plain index patterns', () => {
     it('keeps wildcard patterns working', () => {
-      expect(buildDataQualityTotalDocCountEsql('logs-*')).toBe(
-        'FROM "logs-*" | STATS doc_count = COUNT(*)'
-      );
+      const query = buildDataQualityTotalDocCountEsql('logs-*');
+      expect(query).toBe('FROM "logs-*" | STATS doc_count = COUNT(*)');
+      expectParses(query);
     });
   });
 
