@@ -96,7 +96,7 @@ export interface RunAttachmentsReconciliationResult {
  * double the in-flight count. Sequential keeps the per-walk concurrency
  * at one across the whole tick.
  *
- * Filter is the cases-surface mutable shape (`updated_at > lastRunAt
+ * Filter is the mutable shape (`updated_at > lastRunAt
  * OR (updated_at IS MISSING AND created_at > lastRunAt)`), not the
  * activity-surface immutable shape. Attachments are mutable (patch
  * supported), and freshly-created attachments arrive with
@@ -134,8 +134,7 @@ export async function runAttachmentsReconciliation({
   for (const { type: soType, label } of SOURCE_TYPES) {
     const fieldPrefix = `${soType}.attributes`;
 
-    // Same shape as the cases-surface filter — see runner.ts for the
-    // full rationale on the OR-NULL branch.
+    // See the function comment for why the OR-NULL branch exists.
     const filter = lastRunAt
       ? nodeBuilder.or([
           nodeBuilder.range(`${fieldPrefix}.updated_at`, 'gt', lastRunAt),

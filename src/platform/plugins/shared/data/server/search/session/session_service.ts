@@ -54,11 +54,6 @@ export interface SearchSessionStatusDependencies extends SearchSessionDependenci
   asCurrentUserElasticsearchClient: ElasticsearchClient;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-interface SetupDependencies {}
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-interface StartDependencies {}
-
 /**
  * Used to batch requests that add searches into the session saved object
  */
@@ -89,7 +84,7 @@ export class SearchSessionService implements ISearchSessionService {
     this.sessionConfig = this.config.search.sessions;
   }
 
-  public setup(core: CoreSetup, deps: SetupDependencies) {
+  public setup(core: CoreSetup) {
     this.setupCompleted = true;
     registerSearchSessionEBTManagerAnalytics(core);
     this.searchSessionEBTManager = new SearchSessionEBTManager(
@@ -98,7 +93,7 @@ export class SearchSessionService implements ISearchSessionService {
     );
   }
 
-  public start(core: CoreStart, deps: StartDependencies) {
+  public start() {
     if (!this.setupCompleted)
       throw new Error('SearchSessionService setup() must be called before start()');
   }

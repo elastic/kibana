@@ -6,7 +6,17 @@
  */
 
 import { listAgentConnectors } from './agent_connectors';
-import { createPackageConnectorSpecProvider } from './connector_spec_provider';
+import { createConnectorSpecProvider, type ConnectorSpecInfo } from './connector_spec_provider';
+
+const buildSummary = (id: string, displayName: string): ConnectorSpecInfo => ({
+  id,
+  displayName,
+  description: `${displayName} connector`,
+  isTechnicalPreview: false,
+  authTypeIds: ['api_key_header'],
+  isEarsExperimental: false,
+  actions: [{ name: 'listThings', description: 'List things', isTool: true, scope: 'read' }],
+});
 
 describe('agent connectors', () => {
   const buildClient = (
@@ -31,7 +41,17 @@ describe('agent connectors', () => {
     isOutboundActionsEnabled: false,
   };
 
-  const specProvider = createPackageConnectorSpecProvider();
+  const catalogConnector = { id: 'catalog', name: 'Catalog one', actionTypeId: '.catalog-only' };
+
+  const specProvider = createConnectorSpecProvider({
+    actionsStart: {
+      listTypes: () => [
+        { id: '.slack2', specSummary: buildSummary('.slack2', 'Slack') },
+        { id: '.catalog-only', specSummary: buildSummary('.catalog-only', 'Catalog only') },
+        { id: '.stack' },
+      ],
+    },
+  });
 
   describe('listAgentConnectors', () => {
     it('lists a connector with outbound on', async () => {
@@ -46,6 +66,23 @@ describe('agent connectors', () => {
       });
 
       expect(result.map(({ id }) => id)).toEqual(['on']);
+    });
+
+    it('lists a connector whose type only exists in the actions plugin', async () => {
+      const result = await listAgentConnectors(buildClient([onConnector, catalogConnector]), {
+        specProvider,
+      });
+
+      expect(result.map(({ id }) => id)).toEqual(['on', 'catalog']);
+    });
+
+    it('does not list a connector whose type has no spec', async () => {
+      const result = await listAgentConnectors(
+        buildClient([{ id: 'legacy', name: 'Legacy', actionTypeId: '.stack' }]),
+        { specProvider }
+      );
+
+      expect(result).toEqual([]);
     });
   });
 });

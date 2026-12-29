@@ -8,8 +8,11 @@
 import { FIND_MAX_RESULT_WINDOW, MAX_PER_PAGE, MAX_SEARCH_LENGTH } from './constants';
 import {
   createExternalSourceDataSchema,
+  externalSourceIdSchema,
   externalSourceResponseSchema,
   findExternalSourcesRequestSchema,
+  listExternalSourceTypesResponseSchema,
+  putExternalSourceDataSchema,
   updateExternalSourceDataSchema,
 } from './external_source_data_schema';
 
@@ -57,8 +60,19 @@ describe('createExternalSourceDataSchema', () => {
     ],
     ['an unknown field', { ...validCreateData, enabled: true }],
     ['an id with invalid characters', { ...validCreateData, id: 'not valid!' }],
+    ['an id that starts with an underscore', { ...validCreateData, id: '_types' }],
   ])('rejects %s', (_, data) => {
     expect(createExternalSourceDataSchema.safeParse(data).success).toBe(false);
+  });
+});
+
+describe('externalSourceIdSchema', () => {
+  it.each(['external-source-1', 'datadog_prod', 'a_'])('accepts %s', (id) => {
+    expect(externalSourceIdSchema.safeParse(id).success).toBe(true);
+  });
+
+  it.each(['_types', '_', '__x'])('rejects %s', (id) => {
+    expect(externalSourceIdSchema.safeParse(id).success).toBe(false);
   });
 });
 
@@ -179,5 +193,87 @@ describe('findExternalSourcesRequestSchema', () => {
         per_page: 100,
       }).success
     ).toBe(false);
+  });
+});
+
+describe('putExternalSourceDataSchema', () => {
+  it('accepts a full external source without an id', () => {
+    expect(putExternalSourceDataSchema.safeParse(validCreateData).success).toBe(true);
+  });
+
+  it.each([
+    ['an id in the body', { ...validCreateData, id: 'external-source-1' }],
+    ['a connector id', { ...validCreateData, connector_id: 'connector-1' }],
+    ['a missing type', { ...validCreateData, type: undefined }],
+    ['routing tags on a signal external source', { ...validCreateData, kind: 'signal' }],
+  ])('rejects %s', (_, data) => {
+    expect(putExternalSourceDataSchema.safeParse(data).success).toBe(false);
+  });
+});
+
+describe('listExternalSourceTypesResponseSchema', () => {
+  const passingChecks = {
+    connector_type_registered: true,
+    enabled_in_config: true,
+    enabled_in_license: true,
+  };
+  const availableType = {
+    type: 'datadog',
+    connector_type_id: '.datadog',
+    available: true,
+    minimum_license_required: 'enterprise',
+    checks: passingChecks,
+  };
+  const toBody = (item: unknown) => ({ inbound_events_enabled: true, types: [item] });
+
+  it.each([
+    ['an available type', toBody(availableType)],
+    [
+      'a type unavailable by license',
+      toBody({
+        ...availableType,
+        available: false,
+        checks: { ...passingChecks, enabled_in_license: false },
+      }),
+    ],
+    [
+      'an unregistered type without a minimum license',
+      toBody({
+        type: 'datadog',
+        connector_type_id: '.datadog',
+        available: false,
+        checks: {
+          connector_type_registered: false,
+          enabled_in_config: false,
+          enabled_in_license: false,
+        },
+      }),
+    ],
+    [
+      'inbound events disabled',
+      { inbound_events_enabled: false, types: [{ ...availableType, available: false }] },
+    ],
+    ['no types', { inbound_events_enabled: true, types: [] }],
+  ])('accepts %s', (_, body) => {
+    expect(listExternalSourceTypesResponseSchema.safeParse(body).success).toBe(true);
+  });
+
+  it.each([
+    ['a missing inbound events flag', { types: [availableType] }],
+    ['an unknown type', toBody({ ...availableType, type: 'pagerduty' })],
+    ['a missing connector type id', toBody({ ...availableType, connector_type_id: undefined })],
+    ['missing checks', toBody({ ...availableType, checks: undefined })],
+    [
+      'a missing check',
+      toBody({ ...availableType, checks: { ...passingChecks, enabled_in_license: undefined } }),
+    ],
+    ['an unknown license', toBody({ ...availableType, minimum_license_required: 'diamond' })],
+    [
+      'a license rank instead of a name',
+      toBody({ ...availableType, minimum_license_required: '50' }),
+    ],
+    ['a numeric license rank', toBody({ ...availableType, minimum_license_required: 50 })],
+  ])('rejects %s', (_, body) => {
+    expect(listExternalSourceTypesResponseSchema.safeParse(body).success).toBe(false);
   });
 });

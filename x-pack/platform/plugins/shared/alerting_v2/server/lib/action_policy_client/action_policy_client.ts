@@ -342,7 +342,7 @@ export class ActionPolicyClient {
         id: parsed.id,
       }));
     } catch (e) {
-      this.markApiKeysForInvalidation(attributes.apiKey, false, parsed.id);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser, parsed.id);
       if (SavedObjectsErrorHelpers.isConflictError(e)) {
         const conflictId = parsed.id ?? 'unknown';
         throw Boom.conflict(getActionPolicyAlreadyExistsMessage(conflictId), {
@@ -438,7 +438,7 @@ export class ActionPolicyClient {
         version: existingVersion,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false, params.id);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser, params.id);
       throw e;
     }
 
@@ -597,7 +597,7 @@ export class ActionPolicyClient {
         version,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false, id);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser, id);
       throw e;
     }
 
@@ -1064,7 +1064,7 @@ export class ActionPolicyClient {
         version: existingVersion,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false, id);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser, id);
       throw e;
     }
 

@@ -151,10 +151,10 @@ const isAskedOfEveryPanel = (
 /**
  * Gradient area fills, xy legends outside at the bottom with a visibility set,
  * pie legends left to Lens, metrics that color the value, not the background,
- * and tables with at most one decorated column, none of them grouped by and
- * none left without a color, which leaves the colors to Lens's defaults. A
- * table whose decorations the prompt asks for is scored by Dashboard Panel
- * Edits instead.
+ * and at most one decorated table column, a badge with a color. A categorical
+ * color mapping needs explicit values, and a decorated grouping uses one or
+ * absolute steps. Panel Edits checks which column
+ * to decorate and which colors to use, including the fallback.
  */
 export const dashboardChartStylingEvaluator = createRuleEvaluator(
   DASHBOARD_CHART_STYLING_EVALUATOR_NAME,

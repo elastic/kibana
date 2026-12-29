@@ -17,6 +17,12 @@ import { TestProviders } from '../../../../common/mock';
 import { useGetAgentStatus } from '../../../../management/hooks/agents/use_get_agent_status';
 import { createTelemetryServiceMock } from '../../../../common/lib/telemetry/telemetry_service.mock';
 import { OpenFlyoutLink } from '../../../shared/components/open_flyout_link';
+import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataView } from '@kbn/data-views-plugin/public';
+import {
+  FLYOUT_FORMATTED_LINK_TEST_ID,
+  FLYOUT_FORMATTED_VALUE_TEST_ID,
+} from '../../../shared/components/flyout_formatted_value';
 
 jest.mock('../../../../management/hooks');
 jest.mock('../../../../management/hooks/agents/use_get_agent_status');
@@ -168,5 +174,143 @@ describe('<HighlightedFieldsCell />', () => {
     //  Click the toggle button again and check that the rest of the elements has been hidden
     fireEvent.click(getToggleButton()!);
     expect(getDisplayedValues().length).toBe(2);
+  });
+
+  describe('field formatters', () => {
+    const hit = {
+      id: '1',
+      raw: {},
+      flattened: { 'network.bytes': [1024, 2048], 'event.url': 'https://example.com/incident/1' },
+    } as unknown as DataTableRecord;
+
+    it('should render the data view formatter output with the raw values', () => {
+      const convertToReact = jest.fn((value: number) => `${value / 1024}KB`);
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'bytes' }, convertToReact }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      const { getAllByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['1024', '2048']}
+            field="network.bytes"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      const formatted = getAllByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID);
+      expect(formatted[0]).toHaveTextContent('1KB');
+      expect(formatted[1]).toHaveTextContent('2KB');
+    });
+
+    it('should render event.url as a link with a url formatter of link type', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      const { getByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['https://example.com/incident/1']}
+            field="event.url"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(getByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).toHaveAttribute(
+        'href',
+        'https://example.com/incident/1'
+      );
+    });
+
+    it('should render event.url as plain text without a formatter', () => {
+      const { queryByTestId, getByText } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['https://example.com/incident/1']}
+            field="event.url"
+            hit={hit}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).not.toBeInTheDocument();
+      expect(getByText('https://example.com/incident/1')).toBeInTheDocument();
+    });
+
+    it('should apply a text formatter to a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'string' },
+          param: () => 'lower',
+          convertToReact: () => 'alice',
+        }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      const { getByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['Alice']}
+            field="user.name"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
+    });
+
+    it('should ignore a url formatter on a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      const { getByTestId, queryByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['Alice']}
+            field="user.name"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toHaveTextContent('Alice');
+    });
+
+    it('should render a basic cell when the formatter is blocked', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'custom' } }),
+      } as unknown as DataView;
+
+      const { getByTestId, queryByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['1024']}
+            field="network.bytes"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toHaveTextContent('1024');
+    });
   });
 });

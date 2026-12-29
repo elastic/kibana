@@ -23,7 +23,15 @@ const {
 
 const EMPTY_USAGE = {
   topPages: [],
-  breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
+  breakdowns: {
+    pageLoads: 0,
+    browsers: [],
+    operatingSystems: [],
+    devices: [],
+    countries: [],
+    regions: [],
+    cities: [],
+  },
   hasCountryVitals: false,
   topClicks: [],
   totalClicks: 0,
@@ -32,6 +40,7 @@ const EMPTY_USAGE = {
   frustratedPages: [],
   // Without data the breakdowns come from the events, not the session summaries.
   summariesQuery: null,
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
 };
 
 /** `withSegments` also reads the countries and the vitals of every breakdown row, as the Overview does. */

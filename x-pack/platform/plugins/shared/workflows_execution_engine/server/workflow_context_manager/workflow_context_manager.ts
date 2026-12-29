@@ -38,7 +38,6 @@ import {
   type CallKibanaApiParams,
   type CallKibanaApiResult,
 } from '../lib/call_kibana_api';
-import { findReferencedSecretNames } from '../secrets/find_referenced_secret_names';
 import { evaluateCondition } from '../step/evaluate_condition';
 import type { WorkflowTemplatingEngine } from '../templating_engine';
 import { buildStepExecutionId, isTemplateExpression } from '../utils';
@@ -327,11 +326,6 @@ export class WorkflowContextManager {
       ...this.getRenderingContext(obj),
       ...additionalContext,
     });
-  }
-
-  /** Returns the names written as `secrets.<name>` in the templates of a value. */
-  public getReferencedSecretNames(template: unknown): string[] {
-    return findReferencedSecretNames({ template, templatingEngine: this.templateEngine });
   }
 
   public renderValueWithContext<T>(

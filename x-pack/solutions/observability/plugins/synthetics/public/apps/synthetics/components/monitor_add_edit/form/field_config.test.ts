@@ -6,7 +6,11 @@
  */
 
 import { ConfigKey, HttpAuthMethod, MonitorTypeEnum } from '../types';
-import { FIELD, KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY } from './field_config';
+import {
+  CRON_PRIVATE_LOCATIONS_ONLY,
+  FIELD,
+  KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY,
+} from './field_config';
 
 jest.mock('../../../../../utils/kibana_service', () => ({
   kibanaService: { coreStart: { docLinks: { links: {} } } },
@@ -92,6 +96,30 @@ describe('FIELD locations validation for Kerberos and NTLM', () => {
   );
 });
 
+describe('FIELD locations validation for cron schedules', () => {
+  const managedLocation = { id: 'eu-west-1', label: 'EU West', isServiceManaged: true };
+  const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+
+  it.each([
+    ['0 9 * * *', [privateLocation, managedLocation], CRON_PRIVATE_LOCATIONS_ONLY],
+    ['0 9 * * *', [privateLocation], true],
+    // `null` is a cron schedule turned off in the form, `undefined` a monitor that never had one.
+    [null, [managedLocation], true],
+    [undefined, [managedLocation], true],
+  ])('with cron %j and locations %j returns %j', (cron, locations, expected) => {
+    const rules = FIELD()[ConfigKey.LOCATIONS]?.validation?.([
+      MonitorTypeEnum.HTTP,
+      HttpAuthMethod.NONE,
+      true,
+      cron,
+    ])?.validate;
+    if (!rules || typeof rules === 'function' || !rules.privateLocationsForCron) {
+      throw new Error('Expected a privateLocationsForCron validator on the locations field');
+    }
+    expect(rules.privateLocationsForCron(locations, {} as never)).toBe(expected);
+  });
+});
+
 describe('FIELD Kerberos realm', () => {
   // Uncontrolled fields only show their error text through `errors[fieldKey]`, which does not
   // resolve a nested key such as `kerberos.realm`, so the field must be controlled.
@@ -106,5 +134,27 @@ describe('FIELD Kerberos realm', () => {
   ])('with the monitor enabled=%s, required rule is %s', (isEnabled, required) => {
     const rules = FIELD()['kerberos.realm']?.validation?.([HttpAuthMethod.KERBEROS, isEnabled]);
     expect(rules).toMatchObject({ required });
+  });
+});
+
+describe('FIELD timeout validation', () => {
+  const validTimeout = (schedule: Record<string, string>, value: number) => {
+    const validate = FIELD()[ConfigKey.TIMEOUT]?.validation?.([schedule])?.validate;
+    if (!validate || typeof validate === 'function' || !validate.validTimeout) {
+      throw new Error('Expected a validTimeout validator on the timeout field');
+    }
+    return validate.validTimeout(value, {} as never);
+  };
+
+  it('rejects a timeout longer than the frequency', () => {
+    expect(validTimeout({ number: '3', unit: 'm' }, 300)).toBe(
+      'Timeout must be less than the monitor frequency.'
+    );
+  });
+
+  it('does not compare against the fallback frequency of a cron schedule', () => {
+    expect(validTimeout({ number: '3', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' }, 300)).toBe(
+      true
+    );
   });
 });
