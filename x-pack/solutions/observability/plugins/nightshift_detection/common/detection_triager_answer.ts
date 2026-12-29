@@ -38,16 +38,30 @@ export const TRIAGER_SEVERITIES: readonly Severity[] = [...SEVERITY_OPTIONS].rev
 
 export const IMPACT_ROLES = ['origin', 'affected', 'unknown'] as const;
 
-/** Starts the ref set of one read of a source or a sample: `logs-` and six hex digits of its query hash. */
+/** Starts the ref set of one read of a source or a sample: this prefix and the query's hash. */
 export const LOGS_REF_SET_PREFIX = 'logs-';
+
+/** Hex digits of the query hash that name a `logs-` ref set. */
+export const LOGS_REF_HASH_LENGTH = 6;
+
+/** What an evidence item's summary numbers: its patterns or its example lines. */
+export const EVIDENCE_REF_KINDS = ['pattern', 'example'] as const;
+
+export type EvidenceRefKind = (typeof EVIDENCE_REF_KINDS)[number];
 
 /**
  * A row or pattern the triager cites: `<set>#<index>`, the index 1-based, as a grounding tool
- * returned it, such as `E1-pattern#2` or `logs-1a2b3c#2`. The groups capture the set and
- * the index; neither takes a leading zero, so `E01-pattern#1` cannot stand in for `E1-pattern#1`.
+ * returned it, such as `E1-pattern#2` or `logs-1a2b3c#2`. The groups capture the set and the
+ * index; neither takes a leading zero, so `E01-pattern#1` cannot stand in for `E1-pattern#1`.
+ * Built from the constants above, which are also what creates a ref, so the two cannot drift.
  */
-export const ROW_REF_PATTERN =
-  /^(E[1-9][0-9]*-(?:pattern|example)|logs-[0-9a-f]{6})#([1-9][0-9]*)$/;
+export const ROW_REF_PATTERN = new RegExp(
+  `^(E[1-9][0-9]*-(?:${EVIDENCE_REF_KINDS.join('|')})|${LOGS_REF_SET_PREFIX}[0-9a-f]{${LOGS_REF_HASH_LENGTH}})#([1-9][0-9]*)$`
+);
+
+/** Whether a ref belongs to a `logs-` set, which any case of a batch may cite. */
+export const isLogsRef = (ref: string): boolean =>
+  ROW_REF_PATTERN.test(ref) && ref.startsWith(LOGS_REF_SET_PREFIX);
 
 const rowRefsSchema = lazySchema(() =>
   z.array(z.string().regex(ROW_REF_PATTERN)).max(TRIAGER_ANSWER_LIMITS.max_row_refs)

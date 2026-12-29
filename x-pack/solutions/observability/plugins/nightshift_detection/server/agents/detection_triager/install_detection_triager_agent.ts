@@ -18,7 +18,7 @@ import {
 } from '.';
 
 /**
- * Installs the system-owned, user-editable triager agent profile in the space. Idempotent: it does
+ * Installs the shared, system-owned triager agent profile in the space. Idempotent: it does
  * not overwrite an existing agent or a user's later edits.
  */
 export const installDetectionTriagerAgent = async ({
@@ -48,7 +48,7 @@ export const installDetectionTriagerAgent = async ({
       description: DETECTION_TRIAGER_AGENT_DESCRIPTION,
       labels: ['observability', 'nightshift', 'detection'],
       avatar_symbol: 'DT',
-      access_control: { access_mode: AgentAccessControlMode.Public },
+      access_control: { access_mode: AgentAccessControlMode.Shared },
       configuration: {
         tools: [],
         skill_ids: [],
