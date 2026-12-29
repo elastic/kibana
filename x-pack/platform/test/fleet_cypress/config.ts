@@ -42,7 +42,6 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
 
         // add feature flags here
         `--xpack.fleet.experimentalFeatures=${JSON.stringify({
-          enableSloTemplates: false,
           installIntegrationsKnowledge: false,
         })}`,
         `--feature_flags.overrides.fleet.enableSentinelPolicyVersion=true`,

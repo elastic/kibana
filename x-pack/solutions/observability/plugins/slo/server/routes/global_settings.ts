@@ -54,7 +54,7 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
     spaceIsolated: false,
     access: 'public',
     summary: 'Update the global SLO settings',
-    description: `${GLOBAL_ADMIN_DESCRIPTION} To update \`sliRetention\`, you must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed. A change of \`sliIndexRounding\` applies to SLI data from the next UTC day, or from the start of the pending segment of \`sliIndexRounding.schedule\` when there is one.`,
+    description: `${GLOBAL_ADMIN_DESCRIPTION} To update \`sliRetention\`, you must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed. A change of \`sliIndexRounding\` applies to SLI data from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or from the start of the pending segment of \`sliIndexRounding.schedule\` when it starts at least 5 minutes later.`,
     operationId: 'updateSloGlobalSettingsOp',
     availability: AVAILABILITY,
     oasOperationObject: () => path.join(__dirname, 'examples/put_global_settings.yaml'),
@@ -68,7 +68,15 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => putSLOGlobalSettingsResponseSchema },
   },
-  handler: async ({ request, logger, params, plugins, config, getScopedClients }) => {
+  handler: async ({
+    request,
+    logger,
+    params,
+    plugins,
+    config,
+    getScopedClients,
+    resourceInstallState,
+  }) => {
     await assertSloGlobalAdmin({
       authz: plugins.security.setup.authz,
       request,
@@ -78,6 +86,7 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
 
     return updateGlobalSettings({
       repository: globalSettingsRepository,
+      resourceInstallState,
       taskManager: await plugins.taskManager.start(),
       logger,
       override: config.sliRetention,
