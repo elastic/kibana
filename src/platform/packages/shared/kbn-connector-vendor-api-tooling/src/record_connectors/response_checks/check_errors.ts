@@ -14,7 +14,7 @@ import type { ResponseHandlingFinding } from './response_findings';
 import { operationLabel, sameOperation } from '../../shared/common/matched_operation';
 import { JSON_HEADERS } from '../../emulator/contract/json_headers';
 import { isOperation } from './checked_action';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 // Statuses every operation is answered with, declared by its spec or not: a request the vendor
 // refuses (400), unauthenticated (401), throttled (429) or fails to handle (500) is a failure,

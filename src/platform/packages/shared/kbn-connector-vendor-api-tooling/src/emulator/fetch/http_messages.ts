@@ -15,7 +15,7 @@ import {
   toParameterRecord,
 } from '../contract/http_fields';
 import { JSON_HEADERS } from '../contract/json_headers';
-import { errorMessage } from '../schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 /** `METHOD origin/path`, without the query string: how calls name the request that made them. */
 export const describeRequest = (method: string, url: URL): string =>

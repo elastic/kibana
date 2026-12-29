@@ -12,7 +12,7 @@ import { load } from 'cheerio';
 import { escapeRegExp } from 'lodash';
 import { MS_PATHS_EXTENSION } from '../../../../emulator/contract/extensions';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { textOf } from '../infer_schema';
+import { textOf } from '../../page_text';
 import type { QualysOperation } from './qualys_operations';
 import { QUALYS_OPERATIONS } from './qualys_operations';
 import type { XmlSampleShape } from './xml_sample_schema';

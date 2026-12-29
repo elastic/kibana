@@ -15,7 +15,7 @@ import type { ContractOperation, OperationParameter } from './operation';
 import type { Violation } from '../schema/types';
 import { validateContent } from './validate_content';
 import { isJsonMediaType } from './http_fields';
-import { errorMessage } from '../schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 export interface RequestInput extends ParameterInput {
   /** Parsed JSON, or the raw text for other media types. */

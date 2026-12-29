@@ -12,7 +12,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { ManifestSource, VendorApiManifest } from './manifest';
 import { parseManifest } from './manifest';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 export const MANIFEST = 'manifest.json';
 export const FIXTURES = 'fixtures.json';

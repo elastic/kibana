@@ -23,7 +23,7 @@ import { readMessages, transportErrorResponse } from '../protocols/mcp/mcp_proto
 import { isRecord } from '../schema/schema_walk';
 import { checkFixtures, MAX_FIXTURES, MAX_RESPONSES } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
-import { plural } from '../schema/plural';
+import { plural } from '../../utils/plural';
 
 /** A request the MCP control server received, e.g. to log it. */
 export type McpControlRequest =

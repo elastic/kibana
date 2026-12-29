@@ -20,7 +20,7 @@ import type { Addition } from './new_in_vendor_api';
 import { newInVendorApi } from './new_in_vendor_api';
 import type { DriftConclusions } from './drift_conclusions';
 import { cell, code, link, listed } from './issue_markdown';
-import { plural } from '../../../emulator/schema/plural';
+import { plural } from '../../../utils/plural';
 
 // The rows the "New in the vendor API" table shows, at most.
 const MAX_ADDITION_ROWS = 40;

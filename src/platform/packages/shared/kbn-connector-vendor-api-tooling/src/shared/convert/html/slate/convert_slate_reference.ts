@@ -10,7 +10,8 @@
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { inferSchema, parseJson, textOf } from '../infer_schema';
+import { inferSchema } from '../infer_schema';
+import { parseJson, textOf } from '../../page_text';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import { addOperation, assertHasOperations, formSchemaOf } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';

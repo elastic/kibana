@@ -40,7 +40,7 @@ import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_source
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
 import type { VendorSpecs } from '../src/shared/spec/load_vendor_specs';
 import { loadVendorSpecs } from '../src/shared/spec/load_vendor_specs';
-import { plural } from '../src/emulator/schema/plural';
+import { plural } from '../src/utils/plural';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');

@@ -11,7 +11,7 @@
 
 import type { ConnectorDrift, SpecChange } from '../../drift_types';
 import { cell, code } from './issue_markdown';
-import { plural } from '../../../emulator/schema/plural';
+import { plural } from '../../../utils/plural';
 
 const MAX_SPEC_CHANGE_ROWS = 60;
 const KIND_ORDER: readonly SpecChange['kind'][] = ['breaking', 'deprecation', 'non-breaking'];

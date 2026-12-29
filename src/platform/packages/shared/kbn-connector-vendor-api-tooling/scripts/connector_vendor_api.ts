@@ -37,7 +37,7 @@ import {
   surfaceDrift,
 } from '../src/drift_checking/handle_detected_drift/surface_drift';
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
-import { errorMessage } from '../src/emulator/schema/error_message';
+import { errorMessage } from '../src/utils/error_message';
 import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
 import { fetchText, fetchTextWith } from '../src/shared/spec/fetch_text';
 

@@ -15,7 +15,7 @@ import type {
   OpenRpcDocument,
   OpenRpcMethod,
 } from '../../../../emulator/protocols/jsonrpc/openrpc';
-import { onOneLine, textOf } from '../../html/infer_schema';
+import { onOneLine, textOf } from '../../page_text';
 
 /** A fetched page of Zabbix's API reference, such as `.../reference/host/get`. */
 export interface ZabbixReferencePage {

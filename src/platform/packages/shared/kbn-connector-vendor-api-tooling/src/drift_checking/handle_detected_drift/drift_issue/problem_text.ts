@@ -14,7 +14,7 @@
  */
 
 import { code } from './issue_markdown';
-import { plural } from '../../../emulator/schema/plural';
+import { plural } from '../../../utils/plural';
 
 /** The issues a recorded reason links to, as `[#123](url)`. */
 export const issueLinksOf = (reason: string): string[] =>

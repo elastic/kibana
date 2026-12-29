@@ -10,7 +10,7 @@
 import type { McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
 import { mapConcurrently } from './map_concurrently';
 import { parseSpecText } from './parse_spec_text';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
 /** Whether a document describes one MCP tool, as `tools/list` and per-tool documents both hold. */

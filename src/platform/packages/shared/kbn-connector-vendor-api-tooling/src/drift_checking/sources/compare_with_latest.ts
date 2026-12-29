@@ -41,7 +41,7 @@ import {
 } from '../../shared/common/vendor_api_files';
 import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 import { serverUrls } from '../spec_diff/locate_operation';
 
 /**

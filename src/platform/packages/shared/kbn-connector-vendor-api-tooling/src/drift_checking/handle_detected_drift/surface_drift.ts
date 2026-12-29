@@ -20,7 +20,7 @@ import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from '.
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_pr/refresh_pr';
 import type { VendorApiLog } from '../../shared/common/vendor_api_files';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 import { refreshOutcomeOf } from '../actions/review_drift';
 
 export interface DriftIssue {

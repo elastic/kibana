@@ -10,7 +10,7 @@
 import type { ConnectorCoverageDocument } from '../record_connectors/connector_coverage/connector_coverage';
 import type { VendorApiManifest } from '../shared/common/manifest';
 import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './drift_types';
-import { plural } from '../emulator/schema/plural';
+import { plural } from '../utils/plural';
 
 /** How much of a recorded connector the drift check covers. */
 export interface DriftCoverage {

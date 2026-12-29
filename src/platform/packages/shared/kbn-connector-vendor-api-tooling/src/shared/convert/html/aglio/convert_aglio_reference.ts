@@ -11,7 +11,8 @@ import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { OpenApiDocument } from '../../../../emulator/schema/types';
 import type { ParameterType } from '../infer_schema';
-import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
+import { inferSchema, parameterTypeOf, toLiteral } from '../infer_schema';
+import { parseJson, textOf } from '../../page_text';
 import { addOperation, assertHasOperations, REFERENCE_METHODS } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';
 

@@ -25,7 +25,7 @@ import { removedCallsOf } from '../../actions/review_drift';
 import { capitalized, code, listed } from './issue_markdown';
 import { firstProblem, issueLinksOf, problemText } from './problem_text';
 import type { ReviewItem } from './review_item';
-import { plural } from '../../../emulator/schema/plural';
+import { plural } from '../../../utils/plural';
 
 /** How an action sorts in the table: what needs attention first, then what doesn't. */
 export type Rank = 'fails' | 'attention' | 'passes' | 'not-checked';

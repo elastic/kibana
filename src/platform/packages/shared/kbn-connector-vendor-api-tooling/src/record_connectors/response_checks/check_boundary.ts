@@ -10,7 +10,7 @@
 import type { ActionUnderCheck } from './checked_action';
 import type { ResponseHandlingFinding } from './response_findings';
 import { MAX_REQUESTS } from './checked_action';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 export const checkBoundary = async ({
   action,

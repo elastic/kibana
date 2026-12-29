@@ -16,7 +16,7 @@ import type {
 import { isAbstractType, isLeafType, isListType, isNonNullType } from 'graphql';
 import type { Violation } from '../../schema/types';
 import { isRecord } from '../../schema/schema_walk';
-import { errorMessage } from '../../schema/error_message';
+import { errorMessage } from '../../../utils/error_message';
 
 /**
  * The object type a stored value of an abstract type is: the one its `__typename` names, else

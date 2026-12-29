@@ -21,7 +21,7 @@ import type { ChangeArea, ChangePart, ListPart } from './change_parts';
 import { changeAreas } from './refresh_changes';
 import { areaLines, countChanges, partLines } from './change_parts';
 import { DEFAULT_NAMES_SHOWN } from './change_entry';
-import { plural } from '../../../emulator/schema/plural';
+import { plural } from '../../../utils/plural';
 
 // GitHub rejects a pull request description over 65,536 characters. A Microsoft Graph connector
 // alone can report thousands of changes, each naming a schema path of up to 2.7 KB.

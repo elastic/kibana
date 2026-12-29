@@ -9,10 +9,11 @@
 
 import { load } from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
-import { errorMessage } from '../../../../emulator/schema/error_message';
+import { errorMessage } from '../../../../utils/error_message';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { inferSchema, parseJson } from '../infer_schema';
+import { inferSchema } from '../infer_schema';
+import { parseJson } from '../../page_text';
 import type { TenableScOperation } from './tenable_sc_operations';
 import { TENABLE_SC_OPERATIONS } from './tenable_sc_operations';
 import { assertHasOperations } from '../reference_operations';
