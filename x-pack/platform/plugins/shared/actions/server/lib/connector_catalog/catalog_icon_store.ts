@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-/** In-memory SVG bytes of the catalog connector icons, keyed by connector type id. */
 export interface CatalogIconStore {
   /** Replaces every stored icon with the given ones.
    * Each load should replace the previous icon set. Otherwise an icon dropped from the manifest would keep being served.
