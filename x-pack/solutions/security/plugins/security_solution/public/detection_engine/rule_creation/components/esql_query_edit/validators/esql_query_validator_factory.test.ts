@@ -109,6 +109,24 @@ describe('esqlQueryValidator', () => {
     });
   });
 
+  describe('queries with the EQL source command', () => {
+    it('validates the query as written, without injecting metadata', async () => {
+      const eqlQuery =
+        'EQL test* "sequence by host.name [any where true] [any where true]" METADATA _id';
+      fetchEsqlQueryColumnsMock.mockResolvedValue([{ id: '_id' }, { id: '_sequence' }]);
+
+      await expect(
+        createValidator()({
+          value: createEsqlQueryFieldValue(eqlQuery),
+        } as EsqlQueryValidatorArgs)
+      ).resolves.toBeUndefined();
+
+      expect(fetchEsqlQueryColumnsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ esqlQuery: eqlQuery })
+      );
+    });
+  });
+
   describe('_id column validation for aggregating queries', () => {
     it('succeeds when _id is absent for aggregating query', () => {
       return expect(

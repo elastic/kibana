@@ -200,3 +200,19 @@ export const setEqlSourceQuerySize = (query: string, size: number): string => {
     command.rest ? ` ${command.rest}` : ''
   }`;
 };
+
+/**
+ * true if the query runs an EQL sequence (or sample) query through the `EQL` source command. Such
+ * a query returns several rows for each match, and the ES|QL rule type builds a shell alert and
+ * building-block alerts from them.
+ */
+export const isEqlSequenceSourceQuery = (query: string | undefined): boolean => {
+  const eqlQuery = parseEqlSourceQuery(query)?.eqlQuery;
+  if (eqlQuery == null) {
+    return false;
+  }
+
+  const withoutComments = eqlQuery.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+
+  return /^\s*(sequence|sample)\b/i.test(withoutComments);
+};
