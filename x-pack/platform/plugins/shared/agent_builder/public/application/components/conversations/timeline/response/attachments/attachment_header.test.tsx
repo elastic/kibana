@@ -43,7 +43,10 @@ const renderHeader = (props: Partial<React.ComponentProps<typeof AttachmentHeade
   );
 
 /** Resolves a color token to the form jsdom reports for the given style property. */
-const normalize = (color: string, property: 'color' | 'borderColor' = 'borderColor') => {
+const normalize = (
+  color: string,
+  property: 'color' | 'borderColor' | 'backgroundColor' = 'borderColor'
+) => {
   const element = document.createElement('div');
   element.style[property] = color;
   return element.style[property];
@@ -52,6 +55,11 @@ const normalize = (color: string, property: 'color' | 'borderColor' = 'borderCol
 const getDividerColor = (container: HTMLElement) => {
   const header = container.querySelector('.euiSplitPanel__inner');
   return header ? getComputedStyle(header).borderBottomColor : undefined;
+};
+
+const getBackgroundColor = (container: HTMLElement) => {
+  const header = container.querySelector('.euiSplitPanel__inner');
+  return header ? getComputedStyle(header).backgroundColor : undefined;
 };
 
 describe('AttachmentHeader', () => {
@@ -140,5 +148,29 @@ describe('AttachmentHeader', () => {
     renderHeader({ actionButtons: [], previewBadgeState: 'previewing' });
 
     expect(screen.getByText("You're previewing this")).toBeInTheDocument();
+  });
+
+  it('uses the plain background inline, so it stands out on the recessed conversation', () => {
+    const { container } = renderHeader();
+
+    expect(getBackgroundColor(container)).toBe(
+      normalize(colors.backgroundBasePlain, 'backgroundColor')
+    );
+  });
+
+  it('uses the plain background in the canvas flyout', () => {
+    const { container } = renderHeader({ isCanvas: true });
+
+    expect(getBackgroundColor(container)).toBe(
+      normalize(colors.backgroundBasePlain, 'backgroundColor')
+    );
+  });
+
+  it('keeps the tinted background of a color variant', () => {
+    const { container } = renderHeader({ color: 'danger' });
+
+    expect(getBackgroundColor(container)).not.toBe(
+      normalize(colors.backgroundBasePlain, 'backgroundColor')
+    );
   });
 });

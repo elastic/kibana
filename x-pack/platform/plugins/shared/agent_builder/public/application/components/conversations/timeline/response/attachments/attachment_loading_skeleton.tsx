@@ -47,7 +47,7 @@ export const AttachmentLoadingSkeleton: React.FC = () => {
   return (
     <AttachmentCard>
       <div ref={setMeasureElement} style={{ width: '100%' }}>
-        <EuiSplitPanel.Inner color="subdued" css={headerStyles} paddingSize="none">
+        <EuiSplitPanel.Inner color="plain" css={headerStyles} paddingSize="none">
           <EuiFlexGroup
             responsive={false}
             justifyContent="spaceBetween"
