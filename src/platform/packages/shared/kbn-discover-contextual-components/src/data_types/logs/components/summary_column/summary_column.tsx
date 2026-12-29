@@ -16,7 +16,6 @@ import {
   EuiText,
   EuiTitle,
   EuiToolTip,
-  useEuiTheme,
 } from '@elastic/eui';
 import { JsonCodeEditor } from '@kbn/unified-doc-viewer-plugin/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
@@ -148,11 +147,6 @@ export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
     isTracesSummary,
   } = props;
 
-  const { euiTheme } = useEuiTheme();
-  const firstHeadingCss = hasPopoverCloseButton
-    ? undefined
-    : { paddingInlineEnd: euiTheme.size.xl };
-
   const filterAndClosePopover: AllSummaryColumnProps['onFilter'] = useMemo(() => {
     if (!onFilter) return undefined;
 
@@ -230,14 +224,14 @@ export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
       )}
       {shouldRenderResource && (
         <EuiFlexGroup direction="column" gutterSize="s">
-          <EuiTitle size="xxs" css={firstHeadingCss}>
+          <EuiTitle size="xxs">
             <span>{isTraceDoc ? traceLabel : resourceLabel}</span>
           </EuiTitle>
           <Resource fields={resourceFields} onFilter={filterAndClosePopover} />
         </EuiFlexGroup>
       )}
       <EuiFlexGroup direction="column" gutterSize="s">
-        <EuiTitle size="xxs" css={shouldRenderResource ? undefined : firstHeadingCss}>
+        <EuiTitle size="xxs">
           <span>{contentLabel}</span>
         </EuiTitle>
         {shouldRenderContent && (
