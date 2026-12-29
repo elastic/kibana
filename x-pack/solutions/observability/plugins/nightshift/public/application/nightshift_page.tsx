@@ -25,6 +25,7 @@ import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
 import { getNightshiftPageBackground } from '../common/page_background';
 import {
   DETECTION_PAGE_TITLE,
+  INVESTIGATIONS_PAGE_TITLE,
   KNOWLEDGE_PAGE_TITLE,
   NightshiftAppHeader,
   SETTINGS_PAGE_TITLE,
@@ -68,6 +69,8 @@ const getExecutionContextPage = (pathname: string, canUseAutomationsPage: boolea
       return withTab(SETTINGS_TAB_IDS);
     case 'sources':
       return 'sources';
+    case 'investigations':
+      return 'investigations';
     case 'automations':
       return canUseAutomationsPage ? 'automations' : 'landing';
     default:
@@ -98,6 +101,14 @@ const AutomationsPage = dynamic(
       default: Page,
     })),
   { fallback: getCenteredLoadingFallback('nightshiftPageLazyLoading') }
+);
+
+const InvestigationsPage = dynamic(
+  () =>
+    import('../pages/investigations/page').then(({ InvestigationsPage: Page }) => ({
+      default: Page,
+    })),
+  { fallback: getPageSectionLoadingFallback('nightshiftInvestigationsPageLazyLoading') }
 );
 
 const CustomContextFlyout = dynamic(() =>
@@ -209,6 +220,8 @@ export function NightshiftPage(): React.ReactElement | null {
   const isKnowledgePage = pathname === '/knowledge' || pathname.startsWith('/knowledge/');
   const isSourcesPage = pathname === '/sources' || pathname.startsWith('/sources/');
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
+  const isInvestigationsPage =
+    pathname === '/investigations' || pathname.startsWith('/investigations/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
   const canUseAutomationsPage = canUseAutomations && pathname.startsWith('/automations');
   const settingsTab: SettingsTabId =
@@ -279,7 +292,9 @@ export function NightshiftPage(): React.ReactElement | null {
   // Starting an investigation only needs the investigations client, so the action and its modal
   // don't depend on what the landing list renders.
   const canStartInvestigation =
-    canManage && isLandingContent && nightshiftInvestigations?.investigationsClient != null;
+    canManage &&
+    (isLandingContent || isInvestigationsPage) &&
+    nightshiftInvestigations?.investigationsClient != null;
 
   // Nightshift only works as its service account, so a space that is not set up shows the setup
   // step instead of the app. A failed status read (e.g. missing privileges) does not block it.
@@ -322,6 +337,13 @@ export function NightshiftPage(): React.ReactElement | null {
               : []),
           ]
         : []),
+      ...(isInvestigationsPage
+        ? [
+            {
+              text: INVESTIGATIONS_PAGE_TITLE,
+            },
+          ]
+        : []),
       ...(isSettingsPage ? [{ text: SETTINGS_PAGE_TITLE }] : []),
       ...(isKnowledgePage ? [{ text: KNOWLEDGE_PAGE_TITLE }] : []),
       ...(isSourcesPage ? [{ text: SOURCES_PAGE_TITLE }] : []),
@@ -356,7 +378,7 @@ export function NightshiftPage(): React.ReactElement | null {
     return null;
   }
 
-  const isDetectionWorkspaceFixedHeight = isDetectionPage && !isMobile;
+  const isFixedHeightWorkspace = (isDetectionPage || isInvestigationsPage) && !isMobile;
   const pageBackground = getNightshiftPageBackground(euiTheme.colors);
   const pageBackgroundCss = css`
     background: ${pageBackground};
@@ -398,7 +420,7 @@ export function NightshiftPage(): React.ReactElement | null {
       data-test-subj="nightshiftPage"
       restrictWidth={false}
       css={
-        isDetectionWorkspaceFixedHeight
+        isFixedHeightWorkspace
           ? css`
               height: 100%;
               min-height: 0;
@@ -411,7 +433,7 @@ export function NightshiftPage(): React.ReactElement | null {
         css: css`
           background: ${pageBackground};
           ${
-            isDetectionWorkspaceFixedHeight
+            isFixedHeightWorkspace
               ? `
             min-height: 0;
             overflow: hidden;
@@ -419,7 +441,7 @@ export function NightshiftPage(): React.ReactElement | null {
               : ''
           }
         `,
-        ...(isDetectionWorkspaceFixedHeight
+        ...(isFixedHeightWorkspace
           ? {
               contentProps: {
                 css: css`
@@ -444,6 +466,13 @@ export function NightshiftPage(): React.ReactElement | null {
             />
           </Route>
         </Routes>
+      ) : isInvestigationsPage ? (
+        <InvestigationsPage
+          headerProps={{
+            ...settingsHeaderProps,
+            onStartInvestigationClick: canStartInvestigation ? toggleStartInvestigation : undefined,
+          }}
+        />
       ) : isDetectionPage ? (
         <Routes>
           <Route path="/detections/:tab?">

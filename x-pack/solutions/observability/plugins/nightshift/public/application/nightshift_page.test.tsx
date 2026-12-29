@@ -280,6 +280,20 @@ describe('NightshiftPage', () => {
       expect(screen.queryByTestId('startInvestigationPanelStub')).not.toBeInTheDocument();
     });
 
+    it('shows the action on the Investigations page', async () => {
+      withInvestigationsClient({
+        [NIGHTSHIFT_UI_PRIVILEGES.show]: true,
+        [NIGHTSHIFT_UI_PRIVILEGES.manage]: true,
+      });
+      renderPage('/investigations');
+
+      expect(await screen.findByTestId('nightshiftInvestigationsPage')).toBeInTheDocument();
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
+        'Investigations'
+      );
+      expect(screen.getByTestId('o11yNightshiftAppStartInvestigationButton')).toBeInTheDocument();
+    });
+
     it('hides the action without the Nightshift manage privilege', async () => {
       withInvestigationsClient({ [NIGHTSHIFT_UI_PRIVILEGES.show]: true });
       renderPage();
