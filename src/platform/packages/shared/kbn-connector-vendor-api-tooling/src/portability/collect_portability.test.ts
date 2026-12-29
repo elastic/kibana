@@ -55,4 +55,18 @@ describe('collectPortability', () => {
       }
     }
   }, 120_000);
+
+  it('moves a response type to chained requests when the action calls several operations', async () => {
+    const documents = await collectPortability({ connectorIds: ['mattermost'] });
+    const listTeams = documents.find(({ action }) => action === 'listTeams');
+
+    expect(listTeams).toMatchObject({
+      state: 'not_portable',
+      code: 'chained_requests',
+      blocker: 'never',
+      emulator_operations: 2,
+      vendor_spec: 'tracked',
+    });
+    expect(listTeams?.reason).toContain('it calls 2 operations');
+  }, 300_000);
 });

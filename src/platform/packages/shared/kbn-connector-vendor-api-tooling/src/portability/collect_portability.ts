@@ -13,6 +13,8 @@ import { readManifest } from '../shared/common/vendor_api_files';
 import type { PortabilityReasonCode } from './portability_codes';
 import { PORTABILITY_CODES } from './portability_codes';
 import type { PortConnectorsOptions } from './port_connectors';
+import type { EmulatorEvidence } from './emulator_evidence';
+import { confirmedCode, gatherEmulatorEvidence, needsEmulatorEvidence } from './emulator_evidence';
 import { portConnectors } from './port_connectors';
 import type { VendorSpecStatus } from './vendor_spec_facts';
 import { vendorSpecFactsOf } from './vendor_spec_facts';
@@ -31,6 +33,12 @@ export interface PortabilityDocument {
    * unlock it, or \`never\`. \`null\` for a portable action.
    */
   readonly blocker: string | null;
+  /**
+   * How many distinct vendor operations the action called when it ran against the connector's
+   * vendor spec, for an action whose code rested on a handler failing on a placeholder response;
+   * `null` for the others.
+   */
+  readonly emulator_operations: number | null;
   readonly vendor_spec: VendorSpecStatus;
   readonly exemption_api_type: string | null;
   readonly exemption_reason: string | null;
@@ -43,25 +51,61 @@ export const collectPortability = async (
 ): Promise<PortabilityDocument[]> => {
   const exemptions = readExemptions();
   const results = await portConnectors(options);
-  const directories = new Map(
-    (await listConnectors()).map(({ connector, directory }) => [connector.metadata.id, directory])
+  const found = new Map(
+    (await listConnectors()).map((entry) => [entry.connector.metadata.id, entry])
   );
   const manifests = new Map<string, Awaited<ReturnType<typeof readManifest>>>();
-  for (const [id, directory] of directories) {
+  for (const [id, { directory }] of found) {
     manifests.set(id, await readManifest(directory));
   }
-  return results.map(({ connector, action, state, code, reason }): PortabilityDocument => {
-    const facts = vendorSpecFactsOf(action, {
+  const factsOf = ({ connector, action }: { connector: string; action: string }) =>
+    vendorSpecFactsOf(action, {
       manifest: manifests.get(connector),
       exemption: exemptions[connector],
     });
+
+  // A code that rests on a handler failing on a placeholder response is checked against a run with
+  // the vendor spec's realistic ones, where the connector has one.
+  const toCheck = Object.entries(
+    Object.groupBy(
+      results.filter(
+        (result) => needsEmulatorEvidence(result) && factsOf(result).status === 'tracked'
+      ),
+      ({ connector }) => connector
+    )
+  );
+  const evidence = new Map<string, EmulatorEvidence>();
+  for (const [id, checked] of toCheck) {
+    const entry = found.get(id);
+    const gathered =
+      entry &&
+      (await gatherEmulatorEvidence({
+        connector: entry.connector,
+        directory: entry.directory,
+        actions: (checked ?? []).map(({ action }) => action),
+      }));
+    for (const [action, gatheredEvidence] of Object.entries(gathered ?? {})) {
+      evidence.set(`${id} ${action}`, gatheredEvidence);
+    }
+  }
+
+  return results.map((result): PortabilityDocument => {
+    const { connector, action, state, reason } = result;
+    const facts = factsOf(result);
+    const seen = evidence.get(`${connector} ${action}`);
+    const code = confirmedCode(result.code, seen);
+    const reclassified = code !== result.code;
     return {
       connector_id: connector,
       action,
       state,
       code,
-      reason,
+      reason:
+        reclassified && seen
+          ? `${reason}; run against the vendor's spec it calls ${seen.operations} operations`
+          : reason,
       blocker: code === null ? null : PORTABILITY_CODES[code].blocker,
+      emulator_operations: seen?.operations ?? null,
       vendor_spec: facts.status,
       exemption_api_type: facts.exemptionApiType,
       exemption_reason: facts.exemptionReason,
