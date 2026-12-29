@@ -28,4 +28,9 @@ const config = createPlaywrightEvalsConfig({
 // pass where the first attempt failed.
 config.retries = 0;
 
+// CI gives a whole run 30 minutes by default, far less than this suite takes. An explicit value wins.
+if (!process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS) {
+  config.globalTimeout = 0;
+}
+
 export default config;

@@ -387,7 +387,7 @@ interface RuleTuningExample extends Example {
 
 evaluate.describe(
   'Rule Tuning Workflow — tuning decision accuracy',
-  { tag: [...tags.serverless.security.complete, ...tags.serverless.security.ease] },
+  { tag: tags.serverless.security.complete },
   () => {
     // Setup probe. A trace cluster that never received Agent Builder spans silently degrades
     // every trace-based evaluator to N/A, and N/A is not a failure — the suite would still
@@ -596,8 +596,9 @@ evaluate.describe(
       const score = async (output: object, ruleType = 'query') =>
         (await validProposal.evaluate?.({ output, metadata: { ruleType } } as never))?.score;
 
-      for (const { complete, change, ruleType } of VALID_PROPOSAL_CONTROLS) {
-        expect(await score(complete)).toBe(1);
+      for (const control of VALID_PROPOSAL_CONTROLS) {
+        const { complete, completeRuleType, change, ruleType = completeRuleType } = control;
+        expect(await score(complete, completeRuleType)).toBe(1);
         expect(await score({ ...complete, ...change }, ruleType)).toBe(0);
       }
 

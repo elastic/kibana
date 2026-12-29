@@ -64,6 +64,10 @@ const labelCounts = () => {
   return counts;
 };
 
+// Playwright throws when it is evaluated twice, and each config load uses a fresh module registry.
+let mockPlaywright: unknown;
+jest.mock('@playwright/test', () => (mockPlaywright ??= jest.requireActual('@playwright/test')));
+
 describe('rule-tuning eval budget', () => {
   it('gives the single evaluate() test enough wall clock for every fixture and repetition', () => {
     const fixtures = countFixtures();
@@ -78,7 +82,7 @@ describe('rule-tuning eval budget', () => {
     expect(configuredTimeoutMs() - requiredMs).toBeGreaterThanOrEqual(20 * 60_000);
   });
 
-  it('does not let Playwright repeat the hours-long test on CI', () => {
+  const loadConfigOnCi = (globalTimeoutSeconds?: string) => {
     // The config builds one project per connector, so it needs one to resolve.
     const connectors = { c1: { name: 'C1', actionTypeId: '.gen-ai', config: {}, secrets: {} } };
     const env = {
@@ -86,14 +90,19 @@ describe('rule-tuning eval budget', () => {
       EVAL_CONNECTOR_ID: 'c1',
       KIBANA_TESTING_AI_CONNECTORS: Buffer.from(JSON.stringify(connectors)).toString('base64'),
     };
-    const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+    const keys = [...Object.keys(env), 'PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS'];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     Object.assign(process.env, env);
+    delete process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS;
+    if (globalTimeoutSeconds) {
+      process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS = globalTimeoutSeconds;
+    }
+    let config: { retries?: number; globalTimeout?: number } = {};
     try {
       jest.isolateModules(() => {
         // A lone default export can be transpiled to `module.exports` itself.
         const loaded = jest.requireActual('../playwright.config');
-        const config = loaded.default ?? loaded;
-        expect(config.retries).toBe(0);
+        config = loaded.default ?? loaded;
       });
     } finally {
       for (const [key, value] of Object.entries(previous)) {
@@ -101,6 +110,19 @@ describe('rule-tuning eval budget', () => {
         else process.env[key] = value;
       }
     }
+    return config;
+  };
+
+  it('does not let Playwright repeat the hours-long test on CI', () => {
+    expect(loadConfigOnCi().retries).toBe(0);
+  });
+
+  it('does not let the CI run deadline cut the hours-long test off', () => {
+    expect(loadConfigOnCi().globalTimeout).toBe(0);
+  });
+
+  it('keeps a run deadline that was set explicitly', () => {
+    expect(loadConfigOnCi('600').globalTimeout).toBe(600_000);
   });
 
   it('fits the test timeout, the reserve and stack setup inside the CI step', () => {

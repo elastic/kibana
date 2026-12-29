@@ -23,7 +23,7 @@ jest.mock('./evaluate', () => ({
     { describe: (_name: string, _options: unknown, body: () => void) => body(), beforeAll() {} }
   ),
 }));
-jest.mock('@kbn/scout', () => ({ tags: { serverless: { security: { complete: [], ease: [] } } } }));
+jest.mock('@kbn/scout', () => ({ tags: { serverless: { security: { complete: [] } } } }));
 jest.mock('@kbn/scout/api', () => ({ expect: jest.fn() }));
 jest.mock('@kbn/evals', () => ({
   selectEvaluators: (evaluators: Array<{ name: string }>) =>
