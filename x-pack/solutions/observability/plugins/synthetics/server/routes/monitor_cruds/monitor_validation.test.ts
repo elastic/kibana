@@ -254,6 +254,98 @@ describe('validateMonitor', () => {
       });
     });
 
+    describe('cron schedules', () => {
+      const privateLocation = {
+        id: 'pl-1',
+        label: 'Private',
+        isServiceManaged: false,
+        agentPolicyId: 'policy-1',
+      };
+      const withCron = (schedule: Record<string, unknown>, locations: unknown[]) =>
+        ({
+          ...testICMPFields,
+          locations,
+          schedule: { number: '1', unit: ScheduleUnit.MINUTES, ...schedule },
+        }) as unknown as MonitorFields;
+
+      it('when the time zone is unknown', () => {
+        const result = validateMonitor(
+          withCron({ cron: '0 9 * * *', timezone: 'Mars/Olympus' }, [privateLocation]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          reason: 'Monitor schedule is invalid',
+          details: expect.stringContaining('Unknown time zone'),
+        });
+      });
+
+      it('when the cron expression is invalid', () => {
+        const result = validateMonitor(withCron({ cron: '0 9 * *' }, [privateLocation]), 'default');
+        expect(result).toMatchObject({
+          valid: false,
+          reason: 'Monitor schedule is invalid',
+          details: expect.stringContaining('5 fields'),
+        });
+      });
+
+      it('when the expression cannot run in the time zone', () => {
+        const result = validateMonitor(
+          withCron({ cron: '* 9 * * *', timezone: 'Asia/Kolkata' }, [privateLocation]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          details: expect.stringContaining('cannot run in Asia/Kolkata'),
+        });
+      });
+
+      it.each([
+        ['a null cron', { cron: null }],
+        ['a numeric cron', { cron: 5 }],
+        ['a numeric time zone', { cron: '0 9 * * *', timezone: 5 }],
+      ])('when the schedule has %s', (_, schedule) => {
+        expect(validateMonitor(withCron(schedule, [privateLocation]), 'default')).toMatchObject({
+          valid: false,
+          details: 'schedule.cron and schedule.timezone must be strings.',
+        });
+      });
+
+      it.each([
+        ['cron', { cron: `${'0,'.repeat(60)}0 9 * * *` }],
+        ['time zone', { cron: '0 9 * * *', timezone: 'A'.repeat(65) }],
+      ])('when the %s is too long', (_, schedule) => {
+        expect(validateMonitor(withCron(schedule, [privateLocation]), 'default')).toMatchObject({
+          valid: false,
+          reason: 'Monitor schedule is invalid',
+          details:
+            'schedule.cron can have at most 100 characters and schedule.timezone at most 64.',
+        });
+      });
+
+      it('when a time zone is sent without a cron expression', () => {
+        const result = validateMonitor(
+          withCron({ timezone: 'Asia/Kolkata' }, [privateLocation]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          details: 'schedule.timezone can only be used together with schedule.cron.',
+        });
+      });
+
+      it('when a location is Elastic managed', () => {
+        const result = validateMonitor(
+          withCron({ cron: '*/5 * * * *' }, [...testICMPFields.locations]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          details: 'Cron schedules are only supported on private locations.',
+        });
+      });
+    });
+
     it(`when timeout is not valid`, () => {
       const result = validateMonitor(
         {
@@ -364,6 +456,54 @@ describe('validateMonitor', () => {
         details: '',
         payload: testMonitor,
       });
+    });
+
+    it('when a private location monitor has a cron schedule', () => {
+      const testMonitor = {
+        ...testICMPFields,
+        locations: [{ id: 'pl-1', label: 'Private', isServiceManaged: false }],
+        schedule: {
+          number: '1',
+          unit: ScheduleUnit.MINUTES,
+          cron: ' 0  9 * * * ',
+          unknownKey: 'dropped',
+          timezone: 'Asia/Kolkata',
+        },
+      } as unknown as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({ valid: true });
+      // The cadence is derived from the cron expression, whatever number and unit were sent.
+      expect(testMonitor.schedule).toEqual({
+        number: '1440',
+        unit: ScheduleUnit.MINUTES,
+        cron: '0 9 * * *',
+        timezone: 'Asia/Kolkata',
+      });
+    });
+
+    it('stores the time zone of a cron schedule as the IANA database spells it', () => {
+      const testMonitor = {
+        ...testICMPFields,
+        locations: [{ id: 'pl-1', label: 'Private', isServiceManaged: false }],
+        schedule: {
+          number: '1',
+          unit: ScheduleUnit.MINUTES,
+          cron: '0 9 * * *',
+          timezone: 'asia/KOLKATA',
+        },
+      } as unknown as MonitorFields;
+      expect(validateMonitor(testMonitor, 'default')).toMatchObject({ valid: true });
+      expect(testMonitor.schedule).toMatchObject({ timezone: 'Asia/Kolkata' });
+    });
+
+    it('when a cron schedule has no time zone it is UTC', () => {
+      const testMonitor = {
+        ...testICMPFields,
+        locations: [{ id: 'pl-1', label: 'Private', isServiceManaged: false }],
+        schedule: { number: '1', unit: ScheduleUnit.MINUTES, cron: '*/5 * * * *' },
+      } as unknown as MonitorFields;
+      expect(validateMonitor(testMonitor, 'default')).toMatchObject({ valid: true });
+      expect(testMonitor.schedule).toMatchObject({ number: '5', timezone: 'UTC' });
     });
 
     it('when payload is a correct ICMP monitor', () => {

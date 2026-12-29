@@ -253,13 +253,16 @@ const clickRowAction = async (name: string, testId: string) => {
 };
 
 /** Rejects saving to `path` as taken, while other posts, such as simulations, still succeed. */
+const createNameInUseError = () =>
+  createFetchError({
+    response: new Response(null, { status: 409 }),
+    body: { message: 'taken', attributes: { code: 'name_in_use' } },
+  });
+
 const rejectNameInUse = (http: ReturnType<typeof createHttp>, path: string) =>
   http.post.mockImplementation(async (calledPath: unknown) => {
     if (calledPath === path) {
-      throw createFetchError({
-        response: new Response(null, { status: 409 }),
-        body: { message: 'taken', attributes: { code: 'name_in_use' } },
-      });
+      throw createNameInUseError();
     }
     return { storageSizes: {}, outrankedByRuleNames: {} };
   });
@@ -1118,6 +1121,142 @@ describe('SearchBoostPage', () => {
         '2 indices'
       );
       expect(within(flyout).getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
+    });
+
+    describe('saving changes to a profile in use', () => {
+      const editCatalogFast = async (http = createHttp()) => {
+        const page = renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+        await userEvent.click(await screen.findByTestId('searchBoostDetailsEditProfile'));
+        const maxBoost = await screen.findByTestId('searchBoostProfileFlyoutMaxBoost-indices');
+        await userEvent.clear(maxBoost);
+        await userEvent.type(maxBoost, '10');
+        await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutSave-saveChanges'));
+        return page;
+      };
+
+      it('lists what the changes affect, and goes back to the changes on Cancel', async () => {
+        const { http } = await editCatalogFast();
+
+        const modal = await screen.findByTestId('searchBoostUpdateProfileModal');
+        expect(
+          within(modal).getByRole('heading', { name: 'Update boost profile "catalog-fast"?' })
+        ).toBeInTheDocument();
+        expect(within(modal).getAllByTestId('searchBoostUpdateProfileModalTableRow')).toHaveLength(
+          2
+        );
+
+        await userEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.queryByTestId('searchBoostUpdateProfileModal')).not.toBeInTheDocument();
+        expect(screen.getByTestId('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(10);
+        expect(http.put).not.toHaveBeenCalled();
+      });
+
+      it('saves the changes over the profile on Save', async () => {
+        const { http } = await editCatalogFast();
+
+        const modal = await screen.findByTestId('searchBoostUpdateProfileModal');
+        await userEvent.click(within(modal).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+          expect(screen.queryByTestId('searchBoostProfileFlyout')).not.toBeInTheDocument()
+        );
+        expect(http.put).toHaveBeenCalledWith(
+          '/internal/search_boost/profiles/catalog-fast',
+          expect.objectContaining({ body: expect.stringContaining('"max_boost":10') })
+        );
+        expect(http.post).not.toHaveBeenCalledWith(PROFILES_API_PATH, expect.anything());
+      });
+
+      it('saves the changes as a new profile, leaving the original as it was', async () => {
+        const { http, services } = await editCatalogFast();
+
+        const modal = await screen.findByTestId('searchBoostUpdateProfileModal');
+        await userEvent.click(within(modal).getByTestId('searchBoostUpdateProfileSaveAsNew'));
+        expect(screen.getByTestId('searchBoostSaveAsNewName')).toHaveValue('catalog-fast-copy');
+        await userEvent.click(
+          within(screen.getByTestId('searchBoostUpdateProfileModal')).getByRole('button', {
+            name: 'Save',
+          })
+        );
+
+        await waitFor(() =>
+          expect(screen.queryByTestId('searchBoostProfileFlyout')).not.toBeInTheDocument()
+        );
+        expect(getPostedBody(http, PROFILES_API_PATH)).toEqual({
+          name: 'catalog-fast-copy',
+          type: 'indices',
+          min_boost: 2,
+          max_boost: 10,
+          prewarm: true,
+          pinned: false,
+        });
+        expect(http.put).not.toHaveBeenCalled();
+        expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+          title: 'Saved boost profile "catalog-fast-copy"',
+          text: 'No boost rules use it yet.',
+        });
+      });
+
+      it('keeps the new name and shows the Elasticsearch error when it is taken', async () => {
+        const http = createHttp();
+        const post = http.post.getMockImplementation();
+        // Another session creates the profile first, so the lists that load again include it.
+        http.post.mockImplementation(async (...args) => {
+          const result = await post?.(...args);
+          const [path]: unknown[] = args;
+          if (path === PROFILES_API_PATH) {
+            throw createNameInUseError();
+          }
+          return result;
+        });
+        const getProfileListRequests = () =>
+          http.get.mock.calls.filter(([path]: unknown[]) => path === PROFILES_API_PATH).length;
+        await editCatalogFast(http);
+
+        await userEvent.click(await screen.findByTestId('searchBoostUpdateProfileSaveAsNew'));
+        const requestsBeforeSave = getProfileListRequests();
+        await userEvent.click(
+          within(screen.getByTestId('searchBoostUpdateProfileModal')).getByRole('button', {
+            name: 'Save',
+          })
+        );
+
+        await waitFor(() => expect(getProfileListRequests()).toBeGreaterThan(requestsBeforeSave));
+        expect(screen.getByTestId('searchBoostSaveAsNewName')).toHaveValue('catalog-fast-copy');
+        expect(
+          screen.getByText('A boost profile with this name already exists.')
+        ).toBeInTheDocument();
+        expect(screen.getByTestId('searchBoostProfileFlyout')).toBeInTheDocument();
+      });
+
+      it('saves directly a data streams profile left as it was', async () => {
+        const http = createHttp({ profiles: VALID_DATA_STREAMS_PROFILES });
+        renderPage({ http, initialPath: '/profiles/logs-recent-week', canEdit: true });
+
+        await userEvent.click(await screen.findByTestId('searchBoostDetailsEditProfile'));
+        await userEvent.click(
+          await screen.findByTestId('searchBoostProfileFlyoutSave-saveChanges')
+        );
+
+        await waitFor(() =>
+          expect(http.put).toHaveBeenCalledWith(
+            '/internal/search_boost/profiles/logs-recent-week',
+            expect.anything()
+          )
+        );
+        expect(screen.queryByTestId('searchBoostUpdateProfileModal')).not.toBeInTheDocument();
+      });
+
+      it('saves directly when the rules using the profile apply to nothing', async () => {
+        const rules = mockRules.map((rule) =>
+          rule.boost_profile === 'catalog-fast' ? { ...rule, matches: [] } : rule
+        );
+        const { http } = await editCatalogFast(createHttp({ rules }));
+
+        await waitFor(() => expect(http.put).toHaveBeenCalled());
+        expect(screen.queryByTestId('searchBoostUpdateProfileModal')).not.toBeInTheDocument();
+      });
     });
 
     it('edits a rule from its details page', async () => {

@@ -27,6 +27,8 @@ import {
  */
 const TEST_GENERATION_SOURCE = 'test-producer';
 
+const index = '.alerts-security.attack.discovery.alerts-default';
+
 describe('Transform attack discoveries to alert documents', () => {
   describe('transformToBaseAlertDocument', () => {
     const { attackDiscoveries, generationUuid, ...alertsParams } =
@@ -41,6 +43,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it(`returns the expected ${ALERT_ATTACK_DISCOVERY_ALERT_IDS} field`, () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: attackDiscoveries[0],
@@ -55,6 +58,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it(`returns an empty array for ${ALERT_ATTACK_DISCOVERY_ALERT_IDS} if no alertIds are provided`, () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: {
@@ -70,6 +74,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it(`returns the expected ${ALERT_ATTACK_DISCOVERY_ALERTS_CONTEXT_COUNT} field`, () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: attackDiscoveries[0],
@@ -84,6 +89,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it(`returns the expected ${ALERT_RISK_SCORE}`, () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: attackDiscoveries[0],
@@ -96,6 +102,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it(`returns the expected ${ALERT_ATTACK_DISCOVERY_DETAILS_MARKDOWN_WITH_REPLACEMENTS}`, () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: attackDiscoveries[0],
@@ -114,6 +121,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it('handles undefined entitySummaryMarkdown correctly', () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: {
@@ -131,6 +139,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it(`returns the expected ${ALERT_ATTACK_DISCOVERY_REPLACEMENTS}`, () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: attackDiscoveries[0],
@@ -150,6 +159,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     it('handles empty replacements correctly', () => {
       const baseAlertDocument = transformToBaseAlertDocument({
+        index,
         alertDocId,
         alertInstanceId,
         attackDiscovery: attackDiscoveries[0],
@@ -163,35 +173,53 @@ describe('Transform attack discoveries to alert documents', () => {
       expect(baseAlertDocument[ALERT_ATTACK_DISCOVERY_REPLACEMENTS]).toBeUndefined();
     });
 
-    it(`returns the expected ${ALERT_URL}`, () => {
-      const result = transformToBaseAlertDocument({
-        alertDocId,
-        alertInstanceId,
-        attackDiscovery: attackDiscoveries[0],
-        alertsParams,
-        publicBaseUrl: 'http://jest.com/test',
-        spaceId: 'very-nice-space',
+    describe(ALERT_URL, () => {
+      const timestamp = '2023-10-12T10:00:00.000Z';
+      const encodedQuery = `?index=${index}&timestamp=2023-10-12T10%3A00%3A00.000Z`;
+
+      const getUrl = (params: { publicBaseUrl?: string; spaceId: string; timestamp?: string }) =>
+        transformToBaseAlertDocument({
+          alertDocId,
+          alertInstanceId,
+          attackDiscovery: attackDiscoveries[0],
+          alertsParams,
+          index,
+          ...params,
+        })[ALERT_URL];
+
+      it('is undefined when `publicBaseUrl` is not provided', () => {
+        expect(getUrl({ spaceId: 'default', timestamp })).toBeUndefined();
       });
 
-      expect(result[ALERT_URL]).toEqual(
-        'http://jest.com/test/s/very-nice-space/app/security/attack_discovery?id=test-alert-id'
-      );
-    });
-
-    it(`returns the expected ${ALERT_URL} with timestamp`, () => {
-      const result = transformToBaseAlertDocument({
-        alertDocId,
-        alertInstanceId,
-        attackDiscovery: attackDiscoveries[0],
-        alertsParams,
-        publicBaseUrl: 'http://jest.com/test',
-        spaceId: 'very-nice-space',
-        timestamp: '2023-10-12T10:00:00.000Z',
+      it('points to the attack details redirect route with the index of the attack and the timestamp', () => {
+        expect(
+          getUrl({ publicBaseUrl: 'http://jest.com/test', spaceId: 'very-nice-space', timestamp })
+        ).toEqual(
+          `http://jest.com/test/s/very-nice-space/app/security/attacks/redirect/test-alert-id${encodedQuery}`
+        );
       });
 
-      expect(result[ALERT_URL]).toEqual(
-        'http://jest.com/test/s/very-nice-space/app/security/attack_discovery?id=test-alert-id&timestamp=2023-10-12T10%3A00%3A00.000Z'
-      );
+      it('omits the timestamp when it is not provided', () => {
+        expect(
+          getUrl({ publicBaseUrl: 'http://jest.com/test', spaceId: 'very-nice-space' })
+        ).toEqual(
+          `http://jest.com/test/s/very-nice-space/app/security/attacks/redirect/test-alert-id?index=${index}`
+        );
+      });
+
+      it('does not prefix the default space', () => {
+        expect(getUrl({ publicBaseUrl: 'http://jest.com', spaceId: 'default', timestamp })).toEqual(
+          `http://jest.com/app/security/attacks/redirect/test-alert-id${encodedQuery}`
+        );
+      });
+
+      it('keeps the server base path of the deployment', () => {
+        expect(
+          getUrl({ publicBaseUrl: 'https://example.com/kibana', spaceId: 'default', timestamp })
+        ).toEqual(
+          `https://example.com/kibana/app/security/attacks/redirect/test-alert-id${encodedQuery}`
+        );
+      });
     });
   });
 
@@ -201,6 +229,7 @@ describe('Transform attack discoveries to alert documents', () => {
 
     const transform = (generationSource?: string) =>
       transformToBaseAlertDocument({
+        index,
         alertDocId: 'test-alert-id',
         alertInstanceId: 'test-alert-instance-id',
         attackDiscovery: attackDiscoveries[0],
