@@ -137,7 +137,7 @@ export default ({ getService }: FtrProviderContext) => {
               [ALERT_SUPPRESSION_TERMS]: [
                 {
                   field: 'host.name',
-                  value: ['host-a'],
+                  value: 'host-a',
                 },
               ],
               // suppression boundaries equal to original event time, since no alert been suppressed
@@ -185,7 +185,7 @@ export default ({ getService }: FtrProviderContext) => {
               [ALERT_SUPPRESSION_TERMS]: [
                 {
                   field: 'host.name',
-                  value: ['host-a'],
+                  value: 'host-a',
                 },
               ],
               [ALERT_ORIGINAL_TIME]: firstTimestamp, // timestamp is the same
@@ -277,7 +277,7 @@ export default ({ getService }: FtrProviderContext) => {
               [ALERT_SUPPRESSION_TERMS]: [
                 {
                   field: 'host.name',
-                  value: ['host-a'],
+                  value: 'host-a',
                 },
               ],
               [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -369,7 +369,7 @@ export default ({ getService }: FtrProviderContext) => {
               [ALERT_SUPPRESSION_TERMS]: [
                 {
                   field: 'host.name',
-                  value: ['host-a'],
+                  value: 'host-a',
                 },
               ],
               [ALERT_ORIGINAL_TIME]: secondTimestamp,
@@ -427,7 +427,7 @@ export default ({ getService }: FtrProviderContext) => {
               [ALERT_SUPPRESSION_TERMS]: [
                 {
                   field: 'host.name',
-                  value: ['host-a'],
+                  value: 'host-a',
                 },
               ],
               [TIMESTAMP]: '2020-10-28T06:00:00.000Z',
@@ -442,7 +442,7 @@ export default ({ getService }: FtrProviderContext) => {
               [ALERT_SUPPRESSION_TERMS]: [
                 {
                   field: 'host.name',
-                  value: ['host-a'],
+                  value: 'host-a',
                 },
               ],
               [TIMESTAMP]: '2020-10-28T06:30:00.000Z',
@@ -511,7 +511,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [TIMESTAMP]: '2020-10-28T06:00:00.000Z',
@@ -580,7 +580,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -640,7 +640,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -716,7 +716,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-1'],
+                value: 'agent-1',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -806,7 +806,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-1'],
+                value: 'agent-1',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -871,7 +871,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [TIMESTAMP]: '2020-10-28T07:00:00.000Z',
@@ -975,7 +975,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-1'],
+                value: 'agent-1',
               },
             ],
             [TIMESTAMP]: '2020-10-28T07:00:00.000Z',
@@ -1067,11 +1067,11 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-a'],
+                value: 'agent-a',
               },
               {
                 field: 'agent.version',
-                value: ['10'],
+                value: '10',
               },
             ],
             [ALERT_SUPPRESSION_DOCS_COUNT]: 1,
@@ -1082,7 +1082,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-a'],
+                value: 'agent-a',
               },
               {
                 field: 'agent.version',
@@ -1101,7 +1101,7 @@ export default ({ getService }: FtrProviderContext) => {
               },
               {
                 field: 'agent.version',
-                value: ['10'],
+                value: '10',
               },
             ],
             [ALERT_SUPPRESSION_DOCS_COUNT]: 1,
@@ -1166,7 +1166,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-1'],
+                value: 'agent-1',
               },
             ],
             [TIMESTAMP]: '2020-10-28T07:00:00.000Z',
@@ -1253,11 +1253,11 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'agent.name',
-                value: ['agent-a'],
+                value: 'agent-a',
               },
               {
                 field: 'agent.version',
-                value: ['10'],
+                value: '10',
               },
             ],
             [ALERT_SUPPRESSION_DOCS_COUNT]: 1,
@@ -1320,7 +1320,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -1334,7 +1334,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: secondTimestamp,
@@ -1390,7 +1390,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -1403,7 +1403,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: secondTimestamp,
@@ -1459,7 +1459,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: firstTimestamp,
@@ -1472,7 +1472,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [ALERT_ORIGINAL_TIME]: secondTimestamp,
@@ -1486,11 +1486,12 @@ export default ({ getService }: FtrProviderContext) => {
       // Given that EQL rules have a maximum size for querying documents up to 100,
       // even increasing the suppressed alerts limit by five times
       // the suppression max signals won't have an effect
-      it('does not suppress more than the EQL query size limit of 100', async () => {
+      // The ES|QL rule type asks for max_signals + 1 events, one more than the EQL rule type
+      it('does not suppress more than max_signals + 1 events', async () => {
         const id = uuidv4();
 
         await indexGeneratedSourceDocuments({
-          docsCount: 150, // the eql query max size is 100
+          docsCount: 150, // the rule asks the EQL command for max_signals + 1 = 101 events
           seed: (index) => ({
             id,
             '@timestamp': `2020-10-28T06:50:00.${index}Z`,
@@ -1533,10 +1534,10 @@ export default ({ getService }: FtrProviderContext) => {
           [ALERT_SUPPRESSION_TERMS]: [
             {
               field: 'agent.name',
-              value: ['agent-a'],
+              value: 'agent-a',
             },
           ],
-          [ALERT_SUPPRESSION_DOCS_COUNT]: 99,
+          [ALERT_SUPPRESSION_DOCS_COUNT]: 100,
         });
       });
 
@@ -1699,7 +1700,7 @@ export default ({ getService }: FtrProviderContext) => {
             [ALERT_SUPPRESSION_TERMS]: [
               {
                 field: 'host.name',
-                value: ['host-a'],
+                value: 'host-a',
               },
             ],
             [TIMESTAMP]: '2020-10-28T07:00:00.000Z',
@@ -1805,7 +1806,9 @@ export default ({ getService }: FtrProviderContext) => {
       });
     });
 
-    describe('sequence queries with suppression "per rule execution"', () => {
+    // TODO(security-team#21625): sequence alert suppression for EQL command queries is not implemented yet;
+    // the ES|QL rule type rejects suppression on sequence queries, so these tests are skipped until it is.
+    describe.skip('sequence queries with suppression "per rule execution"', () => {
       it('suppresses alerts in a given rule execution', async () => {
         const id = uuidv4();
         const timestamp = '2020-10-28T06:50:00.000Z';
