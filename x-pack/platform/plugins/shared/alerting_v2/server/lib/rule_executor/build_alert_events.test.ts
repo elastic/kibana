@@ -1035,9 +1035,9 @@ describe('resolveRuleEventId', () => {
 
   it('gives a stable value the same id while the episode holds one status', () => {
     const previousState = { last_episode_phase_started_at: null };
-    expect(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState)).toBe(
+    expect(
       resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState)
-    );
+    ).toBe(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState));
   });
 
   it('gives a stable value a new id when the episode changes status (pending → active)', () => {
