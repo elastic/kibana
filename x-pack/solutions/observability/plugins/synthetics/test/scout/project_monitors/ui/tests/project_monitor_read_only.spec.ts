@@ -81,7 +81,11 @@ test.describe('ProjectMonitorReadOnly', { tag: tags.stateful.classic }, () => {
     await test.step('delete monitor', async () => {
       await pageObjects.syntheticsApp.navigateToEditMonitor(monitorName);
       await pageObjects.syntheticsApp.deleteMonitorFromEditPage();
-      await expect(page.getByText(`Deleted "${monitorName}" monitor successfully.`)).toBeVisible();
+      await expect(
+        page.testSubj
+          .locator('globalToastList')
+          .getByText(`Deleted "${monitorName}" monitor successfully.`)
+      ).toBeVisible();
     });
   });
 });

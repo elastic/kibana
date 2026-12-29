@@ -78,7 +78,9 @@ test.describe('AddMonitor', { tag: tags.stateful.classic }, () => {
         await expect(page.getByText(locationLabel)).toBeVisible();
         await pageObjects.syntheticsApp.findEditMonitorConfiguration(config.monitorEditDetails);
         await page.testSubj.click('syntheticsMonitorConfigSubmitButton');
-        await expect(page.getByText('Monitor updated successfully.')).toBeVisible({
+        await expect(
+          page.testSubj.locator('globalToastList').getByText('Monitor updated successfully.')
+        ).toBeVisible({
           timeout: 20_000,
         });
       });
