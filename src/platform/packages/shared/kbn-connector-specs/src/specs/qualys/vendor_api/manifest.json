@@ -38,6 +38,7 @@
     "getScanResults": [
       {
         "method": "get",
+        "pagination": "none",
         "path": "/api/3.0/fo/scan/?action=fetch",
         "source": "docs"
       }
