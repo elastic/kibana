@@ -142,6 +142,28 @@ describe('createTriagerAgentRunner', () => {
     });
   });
 
+  it('counts a withheld attachment and accepts a successful retry', async () => {
+    const read = (data: string) => ({
+      type: 'tool_call',
+      tool_id: attachmentTools.read,
+      results: [{ type: 'other', data: { type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data } }],
+    });
+    const withheld = read('Detection case access or plan verification failed.');
+    const failed = setup(of(roundEvent({ steps: [withheld] })));
+    expect(await failed.run()).toMatchObject({
+      status: 'error',
+      groundingFailed: true,
+      tools: { attempts: 1, failures: 1 },
+      usage: { promptTokens: 10 },
+    });
+
+    const recovered = setup(of(roundEvent({ steps: [withheld, read(JSON.stringify(batchData))] })));
+    expect(await recovered.run()).toMatchObject({
+      status: 'completed',
+      tools: { attempts: 2, failures: 1 },
+    });
+  });
+
   it('is an error when the start is refused, the stream errors or no round completes', async () => {
     expect(await setup(new Error('forbidden')).run()).toMatchObject({
       status: 'error',

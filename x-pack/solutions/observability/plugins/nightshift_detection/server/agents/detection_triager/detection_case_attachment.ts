@@ -20,7 +20,7 @@ import {
   TRIAGER_BATCH_MAX,
   getTriagerBatchOutputSchema,
 } from '../../../common/detection_triager_answer';
-import { getInvalidCaseOriginMessage } from '../../lib/error_messages';
+import { DETECTION_GROUNDING_FAILURE, getInvalidCaseOriginMessage } from '../../lib/error_messages';
 import type { HistoryRead } from '../../lib/grounding/types';
 import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
@@ -239,7 +239,7 @@ export const createDetectionCaseAttachmentType = ({
         .groundBatch({ request, spaceId, ...parsed.data })
         .catch(() => undefined);
       if (!summaries) {
-        return { type: 'text', value: 'Detection case access or plan verification failed.' };
+        return { type: 'text', value: DETECTION_GROUNDING_FAILURE };
       }
       return {
         type: 'text',

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { DETECTION_GROUNDING_FAILURE } from '../../error_messages';
 import type { FallbackReason, TriagerResult } from '../../../../common/detection_triage';
 import { isLogsRef } from '../../../../common/detection_triager_answer';
 import type { ActivityRecord } from '../../../../common/activity';
@@ -306,6 +307,17 @@ export const runTriager = async (
       }
     );
     if (output.status !== 'completed') {
+      // A rejected evidence plan is specific to this batch, not an agent outage.
+      if (output.status === 'error' && output.groundingFailed) {
+        batch.forEach(({ caseId }) =>
+          useTemplate(
+            caseId,
+            'agent_error',
+            `${DETECTION_GROUNDING_FAILURE} Check the Kibana server log.`
+          )
+        );
+        continue;
+      }
       breaker.recordFailure({ spaceId, now: now() });
       templateAll(batch, output.status === 'timeout' ? 'timeout' : 'agent_error');
       continue;

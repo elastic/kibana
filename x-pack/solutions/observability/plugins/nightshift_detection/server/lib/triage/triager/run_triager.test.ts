@@ -233,6 +233,33 @@ describe('runTriager', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('explains withheld evidence without opening the circuit for unrelated batches', async () => {
+    const rejected = Array.from({ length: CIRCUIT_FAILURE_THRESHOLD }, (_, i) =>
+      triageCandidate(`x${i}`)
+    );
+    const { deps, activity } = setup({
+      outputs: [
+        ...rejected.map(() => ({
+          status: 'error' as const,
+          groundingFailed: true,
+          message: 'private detail',
+        })),
+        completed([answerFor('a')]),
+      ],
+    });
+
+    const results = await runTriager(
+      params([...rejected, a].map((candidate) => [candidate])),
+      deps
+    );
+
+    expect(results[0].reason).toBe('agent_error');
+    expect(results.at(-1)?.answer).toBeDefined();
+    const fallback = activity.recorded.find((entry) => entry.action === 'template_fallback');
+    expect(fallback?.message).toContain('access or plan verification failed');
+    expect(fallback?.message).not.toContain('private detail');
+  });
+
   it('gives invalid_answer to a case with no answer or an answer that does not hold', async () => {
     const { deps } = setup({
       outputs: [completed([answerFor('b', { join_event_id: 'a-later-case' })])],
