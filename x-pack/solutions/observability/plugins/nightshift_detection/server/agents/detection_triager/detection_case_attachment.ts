@@ -20,8 +20,13 @@ import {
   TRIAGER_BATCH_MAX,
   getTriagerBatchOutputSchema,
 } from '../../../common/detection_triager_answer';
-import { DETECTION_GROUNDING_FAILURE, getInvalidCaseOriginMessage } from '../../lib/error_messages';
+import {
+  DETECTION_GROUNDING_FAILURE,
+  DETECTION_PLAN_MISMATCH,
+  getInvalidCaseOriginMessage,
+} from '../../lib/error_messages';
 import type { HistoryRead } from '../../lib/grounding/types';
+import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismatch_error';
 import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import type { CaseEvidence, JudgeCase } from '../../lib/judge_case/judge_case_types';
@@ -237,9 +242,13 @@ export const createDetectionCaseAttachmentType = ({
       if (!parsed.success) return { type: 'text', value: 'Invalid detection batch.' };
       const summaries = await getBuilder()
         .groundBatch({ request, spaceId, ...parsed.data })
-        .catch(() => undefined);
-      if (!summaries) {
-        return { type: 'text', value: DETECTION_GROUNDING_FAILURE };
+        .catch((error: unknown) =>
+          error instanceof EvidencePlanMismatchError
+            ? DETECTION_PLAN_MISMATCH
+            : DETECTION_GROUNDING_FAILURE
+        );
+      if (typeof summaries === 'string') {
+        return { type: 'text', value: summaries };
       }
       return {
         type: 'text',

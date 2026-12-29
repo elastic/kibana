@@ -307,8 +307,11 @@ export const runTriager = async (
       }
     );
     if (output.status !== 'completed') {
-      // A rejected evidence plan is specific to this batch, not an agent outage.
-      if (output.status === 'error' && output.groundingFailed) {
+      // Only a verified plan mismatch is specific to the batch.
+      if (output.status !== 'error' || output.groundingFailure !== 'plan_mismatch') {
+        breaker.recordFailure({ spaceId, now: now() });
+      }
+      if (output.status === 'error' && output.groundingFailure) {
         batch.forEach(({ caseId }) =>
           useTemplate(
             caseId,
@@ -316,10 +319,9 @@ export const runTriager = async (
             `${DETECTION_GROUNDING_FAILURE} Check the Kibana server log.`
           )
         );
-        continue;
+      } else {
+        templateAll(batch, output.status === 'timeout' ? 'timeout' : 'agent_error');
       }
-      breaker.recordFailure({ spaceId, now: now() });
-      templateAll(batch, output.status === 'timeout' ? 'timeout' : 'agent_error');
       continue;
     }
     breaker.recordSuccess(spaceId);

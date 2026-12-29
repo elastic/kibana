@@ -22,6 +22,7 @@ import { memoizeDependencyMap } from '../dependency_map/memoize_dependency_map';
 import { AccountScope } from '../engine/account_scope';
 import type { AccountScopeContainer } from '../engine/account_scope';
 import { KnowledgeIndicators, Sources } from '../engine/tokens';
+import { EvidencePlanMismatchError } from '../errors/evidence_plan_mismatch_error';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getErrorMessage } from '../errors/get_error_message';
 import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
@@ -262,12 +263,6 @@ const matchesTrustedEvidence = (item: PlannedEvidence, expectedEvidence: CaseEvi
   isEqual(item.series, expectedEvidence.series) &&
   isEqual(item.history, expectedEvidence.history);
 
-const planMismatch = () =>
-  new EngineHttpError(
-    getInvalidBatchMessage({ reason: 'The evidence plan no longer matches its input' }),
-    400
-  );
-
 /**
  * Builds the triager's cases for a batch of detections and answers their dependency lookups, for a caller
  * that holds the Nightshift manage privilege in the space. The space's knowledge indicators and
@@ -346,7 +341,7 @@ export class DetectionCaseBuilder {
                 to: bucketStart + 1,
               });
               const reading = readings.get(getSeriesKey(ref))?.[0];
-              if (!reading) throw planMismatch();
+              if (!reading) throw new EvidencePlanMismatchError();
               const wrapped = wrapReading({
                 reading,
                 spaceId,
@@ -354,7 +349,8 @@ export class DetectionCaseBuilder {
                 strategyVersion,
                 scheduledMinute: reading.bucket_end,
               });
-              if (wrapped.dropped || wrapped.signal.group_hash !== caseId) throw planMismatch();
+              if (wrapped.dropped || wrapped.signal.group_hash !== caseId)
+                throw new EvidencePlanMismatchError();
               return [
                 caseId,
                 buildCase({ kind: 'new_event', signal: wrapped.signal }).case.evidence[0],
@@ -392,13 +388,13 @@ export class DetectionCaseBuilder {
     } of cases) {
       const [own, ...members] = evidence;
       const trusted = expected.get(id);
-      if (!trusted || !own) throw planMismatch();
+      if (!trusted || !own) throw new EvidencePlanMismatchError();
       if (
         !matchesTrustedEvidence(own, trusted) ||
         (own.same_as && !matchesOriginal(own)) ||
         members.some((item) => item.series || item.history || !matchesOriginal(item))
       ) {
-        throw planMismatch();
+        throw new EvidencePlanMismatchError();
       }
       if (!own.same_as) earlier.set(id, trusted);
     }

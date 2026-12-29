@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 
+export const DETECTION_PLAN_MISMATCH = 'Detection case evidence plan mismatch.';
 export const DETECTION_GROUNDING_FAILURE = 'Detection case access or plan verification failed.';
 
 const RETRY_STATUS_CODE = 500;

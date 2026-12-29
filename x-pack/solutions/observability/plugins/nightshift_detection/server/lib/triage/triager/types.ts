@@ -87,7 +87,7 @@ export interface InstructionsVersion {
 export type AgentRunOutput = (
   | { status: 'completed'; answers: unknown; toolSteps: ToolStepSummary[] }
   | { status: 'timeout' }
-  | { status: 'error'; message: string; groundingFailed?: boolean }
+  | { status: 'error'; message: string; groundingFailure?: 'plan_mismatch' | 'unavailable' }
 ) & { instructionsVersion?: InstructionsVersion; usage?: TriagerUsage; tools?: TriagerToolUsage };
 
 /** Runs the triager agent on a batch; the one place that calls Agent Builder. */

@@ -15,6 +15,7 @@ import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import { DependencyMap } from '../dependency_map/tokens';
 import type { AccountScope } from '../engine/account_scope';
 import { KnowledgeIndicators, Sources } from '../engine/tokens';
+import { EvidencePlanMismatchError } from '../errors/evidence_plan_mismatch_error';
 import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
 import type { DetectionAccountService } from '../service_account/detection_account';
 import { summarizeLogs } from '../grounding/summarize/summarize_logs';
@@ -254,7 +255,7 @@ describe('DetectionCaseBuilder', () => {
       ])
     );
 
-    await expect(builder.groundBatch(params)).rejects.toThrow(/evidence plan/);
+    await expect(builder.groundBatch(params)).rejects.toThrow(EvidencePlanMismatchError);
     expect(read).not.toHaveBeenCalled();
   });
 

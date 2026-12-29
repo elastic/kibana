@@ -12,6 +12,7 @@ import type {
 } from '@kbn/agent-builder-server/attachments';
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../common/detection_case';
 import { TRIAGER_ANSWER_LIMITS, TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
+import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismatch_error';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import {
   attachmentsOf,
@@ -148,16 +149,22 @@ describe('detection case attachment', () => {
     expect(alias).toHaveProperty('same_as.evidence_id', item.id);
   });
 
-  it('returns no executable plans when authorization fails', async () => {
+  it.each([
+    {
+      error: new Error('forbidden'),
+      expected: 'Detection case access or plan verification failed.',
+    },
+    { error: new EvidencePlanMismatchError(), expected: 'Detection case evidence plan mismatch.' },
+  ])('withholds executable plans on $expected', async ({ error, expected }) => {
     const { attachmentType, request, groundBatch } = setup();
-    groundBatch.mockRejectedValue(new Error('forbidden'));
+    groundBatch.mockRejectedValue(error);
     const formatted = await attachmentType.format(
       { id: 'batch', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data: detectionBatchData() },
       { request, spaceId: 'space-1' }
     );
     expect(await formatted.getRepresentation?.()).toEqual({
       type: 'text',
-      value: 'Detection case access or plan verification failed.',
+      value: expected,
     });
   });
 

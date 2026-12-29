@@ -25,7 +25,7 @@ import {
   getTriagerBatchOutputSchema,
   ROW_REF_PATTERN,
 } from '../../../../common/detection_triager_answer';
-import { DETECTION_GROUNDING_FAILURE } from '../../error_messages';
+import { DETECTION_GROUNDING_FAILURE, DETECTION_PLAN_MISMATCH } from '../../error_messages';
 import { getErrorMessage } from '../../errors/get_error_message';
 import type { DetectionBatchData } from '../../judge_case/detection_case_builder';
 import type {
@@ -77,17 +77,18 @@ const getScopedCaseId = (params: unknown): string | undefined => {
   return typeof detectionId === 'string' ? detectionId : undefined;
 };
 
-const getAttachmentEvidence = (result: unknown): ToolStepSummary[] => {
+const getAttachmentText = (result: unknown): string | undefined => {
   const data = isRecord(result) ? result.data : undefined;
-  if (
-    !isRecord(data) ||
-    data.type !== NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE ||
-    typeof data.data !== 'string'
-  ) {
-    return [];
-  }
+  return isRecord(data) &&
+    data.type === NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE &&
+    typeof data.data === 'string'
+    ? data.data
+    : undefined;
+};
+
+const getAttachmentEvidence = (text: string): ToolStepSummary[] => {
   try {
-    const batch: unknown = JSON.parse(data.data);
+    const batch: unknown = JSON.parse(text);
     if (!isRecord(batch) || !Array.isArray(batch.cases)) {
       return [];
     }
@@ -206,20 +207,23 @@ export const createTriagerAgentRunner = ({
         shorterHistoryAttempts: 0,
       };
       const toolSteps: ToolStepSummary[] = [];
-      let groundingFailed = false;
+      let groundingFailure: 'plan_mismatch' | 'unavailable' | undefined;
       for (const { tool_id: toolId, params, results } of calls) {
         // Attachment reads wrap a withheld batch in an ordinary text result.
-        const withheld =
-          toolId === attachmentTools.read &&
-          results.some(
-            ({ data }) =>
-              isRecord(data) &&
-              data.type === NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE &&
-              data.data === DETECTION_GROUNDING_FAILURE
-          );
-        groundingFailed ||= withheld;
+        let withheld = false;
         if (toolId === attachmentTools.read) {
-          toolSteps.push(...results.flatMap(getAttachmentEvidence));
+          for (const result of results) {
+            const text = getAttachmentText(result);
+            if (text === DETECTION_GROUNDING_FAILURE) {
+              groundingFailure = 'unavailable';
+              withheld = true;
+            } else if (text === DETECTION_PLAN_MISMATCH) {
+              groundingFailure ??= 'plan_mismatch';
+              withheld = true;
+            } else if (text) {
+              toolSteps.push(...getAttachmentEvidence(text));
+            }
+          }
         } else {
           toolSteps.push({
             toolId,
@@ -259,11 +263,11 @@ export const createTriagerAgentRunner = ({
         lastCallInputTokens: modelUsage.last_call_input_tokens,
       };
       // A later successful read can recover the same batch.
-      if (groundingFailed && !toolSteps.some(({ toolId }) => toolId === attachmentTools.read)) {
+      if (groundingFailure && !toolSteps.some(({ toolId }) => toolId === attachmentTools.read)) {
         return {
           status: 'error',
           message: DETECTION_GROUNDING_FAILURE,
-          groundingFailed,
+          groundingFailure,
           usage,
           tools,
         };

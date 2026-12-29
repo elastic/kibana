@@ -233,32 +233,39 @@ describe('runTriager', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('explains withheld evidence without opening the circuit for unrelated batches', async () => {
-    const rejected = Array.from({ length: CIRCUIT_FAILURE_THRESHOLD }, (_, i) =>
-      triageCandidate(`x${i}`)
-    );
-    const { deps, activity } = setup({
-      outputs: [
-        ...rejected.map(() => ({
-          status: 'error' as const,
-          groundingFailed: true,
-          message: 'private detail',
-        })),
-        completed([answerFor('a')]),
-      ],
-    });
+  it.each(['plan_mismatch', 'unavailable'] as const)(
+    'reports withheld evidence and applies the breaker policy for %s',
+    async (groundingFailure) => {
+      const rejected = Array.from({ length: CIRCUIT_FAILURE_THRESHOLD }, (_, i) =>
+        triageCandidate(`x${i}`)
+      );
+      const { deps, activity } = setup({
+        outputs: [
+          ...rejected.map(() => ({
+            status: 'error' as const,
+            groundingFailure,
+            message: 'private detail',
+          })),
+          completed([answerFor('a')]),
+        ],
+      });
 
-    const results = await runTriager(
-      params([...rejected, a].map((candidate) => [candidate])),
-      deps
-    );
+      const results = await runTriager(
+        params([...rejected, a].map((candidate) => [candidate])),
+        deps
+      );
 
-    expect(results[0].reason).toBe('agent_error');
-    expect(results.at(-1)?.answer).toBeDefined();
-    const fallback = activity.recorded.find((entry) => entry.action === 'template_fallback');
-    expect(fallback?.message).toContain('access or plan verification failed');
-    expect(fallback?.message).not.toContain('private detail');
-  });
+      expect(results[0].reason).toBe('agent_error');
+      if (groundingFailure === 'plan_mismatch') {
+        expect(results.at(-1)?.answer).toBeDefined();
+      } else {
+        expect(results.at(-1)?.reason).toBe('circuit_open');
+      }
+      const fallback = activity.recorded.find((entry) => entry.action === 'template_fallback');
+      expect(fallback?.message).toContain('access or plan verification failed');
+      expect(fallback?.message).not.toContain('private detail');
+    }
+  );
 
   it('gives invalid_answer to a case with no answer or an answer that does not hold', async () => {
     const { deps } = setup({
