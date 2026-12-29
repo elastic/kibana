@@ -180,7 +180,7 @@ export class CommentsClient {
   /** The updated comment, or undefined when there is none by the id. Written back only if still as read, so that concurrent replies append rather than overwrite. */
   public async update(id: string, patch: CommentPatch): Promise<Comment | undefined> {
     for (let attempt = 0; ; attempt++) {
-      const current = await ifStored(() => this.comments.get({ id, seq_no_primary_term: true }));
+      const current = await ifStored(() => this.comments.get({ id }));
       if (!current?._source) {
         return undefined;
       }

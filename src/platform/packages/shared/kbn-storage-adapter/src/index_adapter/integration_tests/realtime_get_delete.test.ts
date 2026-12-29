@@ -1,0 +1,215 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+/**
+ * `get` and `delete` must address a document by `_id` without depending on a refresh.
+ *
+ * The index gets `refresh_interval: 30s`, so a search can't see a fresh write for up to 30s.
+ * An explicit interval also turns off search-idle refresh-on-search, which would otherwise make
+ * a search look realtime on a quiet test cluster. Every write below uses `refresh: false`, the
+ * same state another caller sees while a concurrent `wait_for` write is still in flight.
+ */
+
+import { createTestServers, type TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
+import type { Logger } from '@kbn/core/server';
+import type { Client } from '@elastic/elasticsearch';
+import { isResponseError } from '@kbn/es-errors';
+import type { SimpleIStorageClient } from '../../..';
+import { StorageIndexAdapter, type StorageSettings } from '../../..';
+import * as getSchemaVersionModule from '../../get_schema_version';
+
+const TEST_INDEX_NAME = 'test_realtime_get_delete';
+
+const createLoggerMock = (): jest.Mocked<Logger> => {
+  const logger = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    get: jest.fn(),
+  } as unknown as jest.Mocked<Logger>;
+  logger.get.mockReturnValue(logger);
+  return logger;
+};
+
+const storageSettings = {
+  name: TEST_INDEX_NAME,
+  schema: { properties: { foo: { type: 'keyword' } } },
+} satisfies StorageSettings;
+
+const statusOf = (error: unknown) => (isResponseError(error) ? error.statusCode : undefined);
+
+describe('StorageIndexAdapter get and delete with a slow refresh', () => {
+  let esServer: TestElasticsearchUtils;
+  let esClient: Client;
+  let client: SimpleIStorageClient<typeof storageSettings>;
+
+  const isSearchable = async (id: string) => {
+    const response = await esClient.search({
+      index: TEST_INDEX_NAME,
+      query: { ids: { values: [id] } },
+    });
+    return response.hits.hits.length > 0;
+  };
+
+  const existsRealtime = async (id: string) =>
+    (await esClient.get({ index: TEST_INDEX_NAME, id }, { ignore: [404] })).found;
+
+  beforeAll(async () => {
+    const { startES } = createTestServers({
+      adjustTimeout: jest.setTimeout,
+      settings: { kbn: { cliArgs: { oss: false } } },
+    });
+    esServer = await startES();
+    jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('current_version');
+    esClient = esServer.es.getClient();
+    client = new StorageIndexAdapter(esClient, createLoggerMock(), storageSettings).getClient();
+
+    // Create the index through the adapter, then slow its refresh down.
+    await client.index({ id: 'bootstrap', document: { foo: 'bootstrap' } });
+    await esClient.indices.putSettings({
+      index: TEST_INDEX_NAME,
+      settings: { index: { refresh_interval: '30s' } },
+    });
+  });
+
+  afterAll(async () => {
+    await client?.clean();
+    await esServer?.stop();
+  });
+
+  it('get finds an unrefreshed write and returns its version', async () => {
+    const written = await client.index({ id: 'get1', document: { foo: 'bar' }, refresh: false });
+
+    expect(await isSearchable('get1')).toBe(false);
+
+    const response = await client.get({ id: 'get1' });
+    expect(response).toMatchObject({
+      _id: 'get1',
+      found: true,
+      _source: { foo: 'bar' },
+      _seq_no: written._seq_no,
+      _primary_term: written._primary_term,
+    });
+  });
+
+  it('get still throws a 404 for a missing document', async () => {
+    const error = await client.get({ id: 'missing' }).catch((e) => e);
+    expect(statusOf(error)).toBe(404);
+  });
+
+  it('a versioned write based on get succeeds before the refresh', async () => {
+    await client.index({ id: 'occ1', document: { foo: 'v1' }, refresh: false });
+
+    const current = await client.get({ id: 'occ1' });
+    await client.index({
+      id: 'occ1',
+      document: { foo: 'v2' },
+      if_seq_no: current._seq_no,
+      if_primary_term: current._primary_term,
+      refresh: false,
+    });
+
+    expect((await client.get({ id: 'occ1' }))._source).toEqual({ foo: 'v2' });
+  });
+
+  it('delete removes an unrefreshed document', async () => {
+    await client.index({ id: 'del1', document: { foo: 'bar' }, refresh: false });
+    expect(await isSearchable('del1')).toBe(false);
+
+    const response = await client.delete({ id: 'del1', refresh: false });
+
+    expect(response).toEqual({ acknowledged: true, result: 'deleted' });
+    expect(await existsRealtime('del1')).toBe(false);
+  });
+
+  it('delete returns not_found for a missing document', async () => {
+    expect(await client.delete({ id: 'missing', refresh: false })).toEqual({
+      acknowledged: true,
+      result: 'not_found',
+    });
+  });
+
+  it('a versioned delete fails with 409 on a stale version and succeeds on the current one', async () => {
+    await client.index({ id: 'del2', document: { foo: 'v1' }, refresh: false });
+    const stale = await client.get({ id: 'del2' });
+    await client.index({ id: 'del2', document: { foo: 'v2' }, refresh: false });
+
+    const error = await client
+      .delete({
+        id: 'del2',
+        if_seq_no: stale._seq_no,
+        if_primary_term: stale._primary_term,
+        refresh: false,
+      })
+      .catch((e) => e);
+    expect(statusOf(error)).toBe(409);
+    expect(await existsRealtime('del2')).toBe(true);
+
+    const current = await client.get({ id: 'del2' });
+    expect(
+      await client.delete({
+        id: 'del2',
+        if_seq_no: current._seq_no,
+        if_primary_term: current._primary_term,
+        refresh: false,
+      })
+    ).toEqual({ acknowledged: true, result: 'deleted' });
+    expect(await existsRealtime('del2')).toBe(false);
+  });
+
+  it('a versioned bulk delete fails the item with 409 on a stale version', async () => {
+    await client.index({ id: 'bulk1', document: { foo: 'v1' }, refresh: false });
+    const stale = await client.get({ id: 'bulk1' });
+    await client.index({ id: 'bulk1', document: { foo: 'v2' }, refresh: false });
+
+    const staleResponse = await client.bulk({
+      operations: [
+        {
+          delete: { _id: 'bulk1', if_seq_no: stale._seq_no, if_primary_term: stale._primary_term },
+        },
+      ],
+      refresh: false,
+    });
+    expect(staleResponse.errors).toBe(true);
+    expect(staleResponse.items[0].delete?.status).toBe(409);
+    expect(await existsRealtime('bulk1')).toBe(true);
+
+    const current = await client.get({ id: 'bulk1' });
+    const currentResponse = await client.bulk({
+      operations: [
+        {
+          delete: {
+            _id: 'bulk1',
+            if_seq_no: current._seq_no,
+            if_primary_term: current._primary_term,
+          },
+        },
+      ],
+      refresh: false,
+    });
+    expect(currentResponse.errors).toBe(false);
+    expect(await existsRealtime('bulk1')).toBe(false);
+  });
+
+  it('delete and get on a store that was never written create no index', async () => {
+    const unused = new StorageIndexAdapter(esClient, createLoggerMock(), {
+      name: 'test_never_written',
+      schema: { properties: { foo: { type: 'keyword' } } },
+    }).getClient();
+
+    expect(await unused.delete({ id: 'x' })).toEqual({ acknowledged: true, result: 'not_found' });
+    expect(statusOf(await unused.get({ id: 'x' }).catch((e) => e))).toBe(404);
+    const resolved = await esClient.indices.resolveIndex({
+      name: 'test_never_written*',
+      expand_wildcards: 'all',
+    });
+    expect([...resolved.indices, ...resolved.aliases]).toEqual([]);
+  });
+});

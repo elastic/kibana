@@ -16,7 +16,6 @@ import type {
   IndicesIndexTemplate,
   IndicesPutIndexTemplateIndexTemplateMapping,
   MappingProperty,
-  SearchHit,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
@@ -87,6 +86,34 @@ function catchConflictError(error: Error) {
 
 function isNotFoundError(error: Error): error is errors.ResponseError & { statusCode: 404 } {
   return isResponseError(error) && error.statusCode === 404;
+}
+
+/**
+ * The error `get` throws for a missing document or index. It keeps the shape the search-based
+ * `get` threw before, so callers that check the status or the body keep working.
+ */
+function createNotFoundError() {
+  return new errors.ResponseError({
+    meta: {
+      aborted: false,
+      attempts: 1,
+      connection: null,
+      context: null,
+      name: 'resource_not_found_exception',
+      request: {} as unknown as DiagnosticResult['meta']['request'],
+    },
+    warnings: [],
+    body: 'resource_not_found_exception',
+    statusCode: 404,
+  });
+}
+
+function assertOccPair(ifSeqNo: unknown, ifPrimaryTerm: unknown, operation: string) {
+  if ((ifSeqNo != null) !== (ifPrimaryTerm != null)) {
+    throw new Error(
+      `${operation} OCC requires both if_seq_no and if_primary_term to be set together`
+    );
+  }
 }
 
 // ES|QL signals a missing index as a 400 `verification_exception` with
@@ -184,6 +211,7 @@ export class StorageIndexAdapter<
   private readonly logger: Logger;
   private updateMappingsPromise: Promise<void> | undefined;
   private serverlessCheck: Promise<boolean | undefined> | undefined;
+  private reportedMultipleIndices = false;
   private isServerless: boolean | undefined;
 
   constructor(
@@ -318,11 +346,32 @@ export class StorageIndexAdapter<
       throw error;
     });
 
+    this.checkSingleBackingIndex(Object.keys(indices));
+
     const writeIndex = Object.entries(indices).find(
       ([, state]) => state.aliases?.[aliasName]?.is_write_index === true
     );
 
     return writeIndex ? { name: writeIndex[0], state: writeIndex[1] } : undefined;
+  }
+
+  /**
+   * `get` and `delete` address a document by `_id` through the alias, which only works while the
+   * alias resolves to exactly 1 index. The adapter never rolls over, so more than 1 index means
+   * something outside the adapter changed the alias. `get` then fails on its own; this names the
+   * indices so the cause is clear.
+   */
+  private checkSingleBackingIndex(indexNames: string[]) {
+    if (indexNames.length <= 1 || this.reportedMultipleIndices) {
+      return;
+    }
+    this.reportedMultipleIndices = true;
+    this.logger.error(
+      `Storage alias [${getAliasName(this.storage.name)}] resolves to ${
+        indexNames.length
+      } indices [${indexNames.sort().join(', ')}], but it must resolve to exactly 1. ` +
+        `Reads and deletes by id (get, delete) will fail until only 1 index remains behind the alias.`
+    );
   }
 
   private async getExistingIndices() {
@@ -565,6 +614,19 @@ export class StorageIndexAdapter<
         ];
       }
 
+      if ('delete' in operation) {
+        const { _id: id, if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm } = operation.delete;
+        assertOccPair(ifSeqNo, ifPrimaryTerm, 'Bulk delete');
+        return [
+          {
+            delete: {
+              _id: id,
+              ...(ifSeqNo != null ? { if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm } : {}),
+            },
+          },
+        ];
+      }
+
       if ('create' in operation) {
         return [
           {
@@ -644,103 +706,84 @@ export class StorageIndexAdapter<
     };
   };
 
+  /**
+   * Deletes by `_id` directly, so an unrefreshed document is deleted too. The write index is
+   * resolved first: a delete must never target a missing alias, because Elasticsearch could then
+   * auto-create a concrete index under the alias name.
+   */
   private delete: StorageClientDelete = async (
-    { id, refresh = 'wait_for', ...request },
+    { id, refresh = 'wait_for', if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm, ...request },
     transportOptions
   ): Promise<StorageClientDeleteResponse> => {
+    assertOccPair(ifSeqNo, ifPrimaryTerm, 'Delete');
     this.logger.debug(`Deleting document with id ${id}`);
-    const searchResponse = await this.search({
-      track_total_hits: false,
-      size: 1,
-      query: {
-        bool: {
-          filter: [
-            {
-              term: {
-                _id: id,
-              },
-            },
-          ],
-        },
-      },
-    });
 
-    const document = searchResponse.hits.hits[0];
+    const writeIndex = await this.getCurrentWriteIndex();
+    if (!writeIndex) {
+      return { acknowledged: true, result: 'not_found' };
+    }
 
-    if (document) {
+    try {
       await wrapEsCall(
         this.esClient.delete(
           {
             ...request,
             refresh,
             id,
-            index: document._index,
+            index: writeIndex.name,
+            ...(ifSeqNo != null ? { if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm } : {}),
           },
           ...optionalTransportArgs(transportOptions)
         )
       );
-
-      return { acknowledged: true, result: 'deleted' };
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return { acknowledged: true, result: 'not_found' };
+      }
+      throw error;
     }
 
-    return { acknowledged: true, result: 'not_found' };
+    return { acknowledged: true, result: 'deleted' };
   };
 
+  /**
+   * A realtime GET by `_id` through the alias. It sees a document as soon as it is written, and it
+   * returns `_seq_no` and `_primary_term` for versioned writes. A missing document or index throws
+   * the same 404 `ResponseError` as before, so `isNotFoundError` checks keep working.
+   */
   private get: StorageClientGet<TApplicationType> = async (
     { id, ...request },
     transportOptions
   ) => {
-    const response = await this.search(
-      {
-        track_total_hits: false,
-        size: 1,
-        terminate_after: 1,
-        query: {
-          bool: {
-            filter: [
-              {
-                term: {
-                  _id: id,
-                },
-              },
-            ],
+    return this.ensureMappingsBeforeReading(async () => {
+      const response = await wrapEsCall(
+        this.esClient.get<TApplicationType>(
+          {
+            ...request,
+            id,
+            index: getAliasName(this.storage.name),
           },
-        },
-        ...request,
-      },
-      transportOptions
-    );
-
-    const hit: SearchHit = response.hits.hits[0];
-
-    if (!hit) {
-      throw new errors.ResponseError({
-        meta: {
-          aborted: false,
-          attempts: 1,
-          connection: null,
-          context: null,
-          name: 'resource_not_found_exception',
-          request: {} as unknown as DiagnosticResult['meta']['request'],
-        },
-        warnings: [],
-        body: 'resource_not_found_exception',
-        statusCode: 404,
+          ...optionalTransportArgs(transportOptions)
+        )
+      ).catch((error) => {
+        if (isNotFoundError(error)) {
+          throw createNotFoundError();
+        }
+        throw error;
       });
-    }
 
-    return {
-      _id: hit._id!,
-      _index: hit._index,
-      found: true,
-      _source: this.maybeMigrateSource(hit._source),
-      _ignored: hit._ignored,
-      _primary_term: hit._primary_term,
-      _routing: hit._routing,
-      _seq_no: hit._seq_no,
-      _version: hit._version,
-      fields: hit.fields,
-    };
+      if (!response.found) {
+        throw createNotFoundError();
+      }
+
+      return {
+        ...response,
+        found: true as const,
+        _seq_no: response._seq_no!,
+        _primary_term: response._primary_term!,
+        _source: this.maybeMigrateSource(response._source),
+      };
+    });
   };
 
   private maybeMigrateSource = (_source: unknown): TApplicationType => {

@@ -66,16 +66,19 @@ export type StorageClientSearchResponse<
  * Optimistic concurrency metadata for bulk `index` actions.
  * elasticsearch requires `if_seq_no` and `if_primary_term` together — omit both for unconditional writes.
  */
-export type StorageClientBulkIndexOccMetadata =
+export type StorageClientBulkOccMetadata =
   | { if_seq_no?: never; if_primary_term?: never }
   | { if_seq_no: number; if_primary_term: number };
+
+/** @deprecated Use {@link StorageClientBulkOccMetadata}. It applies to bulk `delete` too. */
+export type StorageClientBulkIndexOccMetadata = StorageClientBulkOccMetadata;
 
 export type StorageClientBulkOperation<TDocument extends { _id?: string }> =
   | {
       index: {
         document: Omit<TDocument, '_id'>;
         _id?: string;
-      } & StorageClientBulkIndexOccMetadata;
+      } & StorageClientBulkOccMetadata;
     }
   | {
       /**
@@ -84,7 +87,14 @@ export type StorageClientBulkOperation<TDocument extends { _id?: string }> =
        */
       create: { document: Omit<TDocument, '_id'>; _id?: string };
     }
-  | { delete: { _id: string } };
+  | {
+      /**
+       * ES bulk `delete` action. Pass `if_seq_no` + `if_primary_term` (from `get` or a search
+       * with `seq_no_primary_term: true`) to delete only if the document is still the version
+       * you read; a stale version fails the item with a 409.
+       */
+      delete: { _id: string } & StorageClientBulkOccMetadata;
+    };
 
 export interface StorageClientBulkOptions {
   /**
@@ -103,6 +113,11 @@ export type StorageClientBulkRequest<TDocument extends { _id?: string }> = Omit<
 } & StorageClientBulkOptions;
 export type StorageClientBulkResponse = BulkResponse;
 
+/**
+ * Deletes a document by `_id` directly (not search-then-delete), so it also removes a document
+ * that was written but not yet refreshed. Pass `if_seq_no` + `if_primary_term` together to delete
+ * only if the document is still the version you read; a stale version throws a 409.
+ */
 export type StorageClientDeleteRequest = Omit<DeleteRequest, 'index'>;
 
 export interface StorageClientDeleteResponse {
@@ -122,8 +137,26 @@ export type StorageClientIndexRequest<TDocument = unknown> = Omit<
 
 export type StorageClientIndexResponse = IndexResponse;
 
-export type StorageClientGetRequest = Omit<GetRequest & SearchRequest, 'index'>;
-export type StorageClientGetResponse<TDocument extends { _id?: string }> = GetResponse<TDocument>;
+/**
+ * A realtime GET by `_id` through the storage alias. It sees a document as soon as it is
+ * written, without waiting for a refresh. Only source filtering is supported besides `id`.
+ */
+export type StorageClientGetRequest = Pick<
+  GetRequest,
+  'id' | '_source' | '_source_excludes' | '_source_includes'
+>;
+
+/**
+ * The document found by `get`. `_seq_no` and `_primary_term` are always set, so the result can
+ * drive a versioned write (`if_seq_no` + `if_primary_term`). A missing document throws a 404
+ * `ResponseError` instead of returning `found: false`.
+ */
+export type StorageClientGetResponse<TDocument extends { _id?: string }> =
+  GetResponse<TDocument> & {
+    found: true;
+    _seq_no: number;
+    _primary_term: number;
+  };
 
 export type StorageClientSearch<TDocumentType = never> = <
   TSearchRequest extends StorageClientSearchRequest,
