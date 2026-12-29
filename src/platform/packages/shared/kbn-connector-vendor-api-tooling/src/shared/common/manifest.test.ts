@@ -160,7 +160,9 @@ describe('Markdown reference sources', () => {
   it('rejects pages on other sources, and an empty list of pages', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
-    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
+    ).toThrow(
+      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it'
+    );
     expect(() =>
       parseManifest(
         withSource({ format: 'brave-markdown', url: 'https://x.com/llms.txt', pages: [] })
@@ -188,12 +190,29 @@ describe('HTML reference sources', () => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
 
-  it('takes no pages, which only Markdown references have', () => {
+  it('takes no pages, which only Markdown and Qualys references have', () => {
     expect(() =>
       parseManifest(
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
-    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
+    ).toThrow(
+      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it'
+    );
+  });
+
+  it('takes the pages of the operations of a Qualys reference', () => {
+    const { docs } = parseManifest(
+      withSource({
+        format: 'qualys-reference-html',
+        url: 'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/',
+        pages: ['qapi-scan/vm_scans/list_vm_scans.htm'],
+      })
+    ).sources;
+
+    expect(docs).toMatchObject({
+      format: 'qualys-reference-html',
+      pages: ['qapi-scan/vm_scans/list_vm_scans.htm'],
+    });
   });
 });
 
