@@ -77,6 +77,11 @@ describe('Inference Schema', () => {
       ).toThrow();
     });
 
+    it('rejects maxTokens above the output token limit', () => {
+      expect(() => ConfigSchema.parse({ ...validConfig, maxTokens: 10_000_001 })).toThrow();
+      expect(() => ConfigSchema.parse({ ...validConfig, maxTokens: 10_000_000 })).not.toThrow();
+    });
+
     it('coerces numeric values', () => {
       const result = ConfigSchema.parse({
         ...validConfig,

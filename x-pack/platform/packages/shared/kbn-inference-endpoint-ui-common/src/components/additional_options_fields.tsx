@@ -23,6 +23,7 @@ import {
   useFormContext,
 } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { MAX_OUTPUT_TOKENS } from '@kbn/inference-common';
 
 import * as LABELS from '../translations';
 import { CHAT_COMPLETION_TASK_TYPE, DEFAULT_TASK_TYPE } from '../constants';
@@ -243,7 +244,7 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
                 validator: ({ value, path }) => {
                   if (value !== undefined && value !== null && value !== '') {
                     const numValue = Number(value);
-                    if (!Number.isInteger(numValue) || numValue < 1) {
+                    if (!Number.isInteger(numValue) || numValue < 1 || numValue > MAX_OUTPUT_TOKENS) {
                       return {
                         code: 'ERR_FIELD_INVALID',
                         path,
@@ -252,7 +253,7 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
                     }
                   }
                 },
-                isBlocking: false,
+                isBlocking: true,
               },
             ],
           }}
@@ -299,6 +300,7 @@ export const AdditionalOptionsFields: React.FC<AdditionalOptionsFieldsProps> = (
                 >
                   <EuiFieldNumber
                     min={1}
+                    max={MAX_OUTPUT_TOKENS}
                     step={1}
                     fullWidth
                     data-test-subj={'maxTokensSettingsNumber'}

@@ -16,14 +16,21 @@ import { createInferenceRequestAbortedError } from '@kbn/inference-common';
 import { createTokenLimitReachedError } from '../../../../common/chat_complete/errors';
 import { tokenCountFromOpenAI, chunkFromCompletionResponse } from './from_openai';
 
-export function processOpenAIResponse(): OperatorFunction<
+/**
+ * @param capRequested when true, a `length` finish reason means our own output-token cap was hit
+ * and the response fails. Without a cap the provider default applies, and a truncated answer is
+ * returned as before.
+ */
+export function processOpenAIResponse({
+  capRequested = false,
+}: { capRequested?: boolean } = {}): OperatorFunction<
   OpenAI.ChatCompletion,
   ChatCompletionChunkEvent | ChatCompletionTokenCountEvent
 > {
   return (source: Observable<OpenAI.ChatCompletion>) => {
     return source.pipe(
       mergeMap((response): Observable<ChatCompletionChunkEvent | ChatCompletionTokenCountEvent> => {
-        if (response.choices?.[0]?.finish_reason === 'length') {
+        if (capRequested && response.choices?.[0]?.finish_reason === 'length') {
           throw createTokenLimitReachedError();
         }
         const events: Array<ChatCompletionChunkEvent | ChatCompletionTokenCountEvent> = [];

@@ -157,6 +157,21 @@ describe('AdditionalOptionsFields', () => {
       expect(screen.getByTestId('maxTokensSettingsNumber')).toHaveValue(2048);
     });
 
+    it('should cap the input at the output token limit', async () => {
+      render(
+        <MockFormProvider>
+          <AdditionalOptionsFields
+            config={{ ...mockConfig, maxTokens: 10_000_001 }}
+            allowMaxTokens={true}
+            selectedTaskType={CHAT_COMPLETION_TASK_TYPE}
+            taskTypeOptions={chatCompletionTaskTypeOptions}
+          />
+        </MockFormProvider>
+      );
+
+      expect(screen.getByTestId('maxTokensSettingsNumber')).toHaveAttribute('max', '10000000');
+    });
+
     it('should hide maxTokens field when allowMaxTokens is false', () => {
       render(
         <MockFormProvider>

@@ -150,7 +150,7 @@ export const openAIAdapter: InferenceConnectorAdapter = {
         handleConnectorDataResponse({
           parseData: (data) => data as OpenAI.ChatCompletion,
         }),
-        processOpenAIResponse(),
+        processOpenAIResponse({ capRequested: Object.keys(outputTokenLimit).length > 0 }),
         emitTokenCountEstimateIfMissing({ request, logger }),
         useSimulatedFunctionCalling ? parseInlineFunctionCalls({ logger }) : passThrough
       );

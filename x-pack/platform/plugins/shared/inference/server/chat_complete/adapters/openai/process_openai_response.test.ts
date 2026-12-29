@@ -29,10 +29,19 @@ const completion = (
   }) as OpenAI.ChatCompletion;
 
 describe('processOpenAIResponse', () => {
-  it('throws when the completion was cut off by the token limit', async () => {
+  it('throws when a requested cap cut the completion off', async () => {
     await expect(
-      lastValueFrom(of(completion('length', '')).pipe(processOpenAIResponse(), toArray()))
+      lastValueFrom(
+        of(completion('length', '')).pipe(processOpenAIResponse({ capRequested: true }), toArray())
+      )
     ).rejects.toThrow('Token limit reached');
+  });
+
+  it('returns the truncated message when no cap was requested', async () => {
+    const events = await lastValueFrom(
+      of(completion('length', 'partial')).pipe(processOpenAIResponse(), toArray())
+    );
+    expect(events[0]).toEqual(expect.objectContaining({ content: 'partial' }));
   });
 
   it('returns the message when the model stopped normally', async () => {

@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { MAX_OUTPUT_TOKENS } from '@kbn/inference-common';
 import type { EisTaskType } from './types/types';
 
 export const getRequiredMessage = (field: string) => {
@@ -345,6 +346,7 @@ export const TEMPERATURE_VALIDATION_MESSAGE = i18n.translate(
 export const MAX_TOKENS_VALIDATION_MESSAGE = i18n.translate(
   'xpack.inferenceEndpointUICommon.components.maxTokensValidationMessage',
   {
-    defaultMessage: 'Max tokens must be a positive integer.',
+    defaultMessage: 'Max tokens must be a positive integer up to {max}.',
+    values: { max: MAX_OUTPUT_TOKENS },
   }
 );

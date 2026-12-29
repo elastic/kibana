@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { z, lazySchema } from '@kbn/zod/v4';
+import { MAX_OUTPUT_TOKENS } from '../constants';
 export const TelemetryMetadataSchema = lazySchema(() =>
   z
     .object({
@@ -27,7 +28,7 @@ export const ConfigSchema = lazySchema(() =>
       contextWindowLength: z.coerce.number().optional(),
       headers: z.record(z.string(), z.string()).optional(),
       temperature: z.coerce.number().optional(),
-      maxTokens: z.coerce.number().int().positive().optional(),
+      maxTokens: z.coerce.number().int().positive().max(MAX_OUTPUT_TOKENS).optional(),
     })
     .strict()
 );

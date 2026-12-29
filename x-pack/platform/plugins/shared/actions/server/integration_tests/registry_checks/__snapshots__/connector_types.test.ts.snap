@@ -1640,7 +1640,7 @@ Object {
     },
     "maxTokens": Object {
       "exclusiveMinimum": 0,
-      "maximum": 9007199254740991,
+      "maximum": 10000000,
       "type": "integer",
     },
     "provider": Object {
