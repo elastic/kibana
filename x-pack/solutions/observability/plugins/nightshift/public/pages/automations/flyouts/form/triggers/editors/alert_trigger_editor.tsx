@@ -6,14 +6,7 @@
  */
 
 import React from 'react';
-import {
-  EuiBadge,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { TriggerFormValues } from '../../automation_form_values';
 import { PillPopover } from '../pills/pill_popover';
@@ -45,11 +38,13 @@ export const AlertTriggerEditor = ({
   const supportedSeverities = getSupportedAlertSeverities(trigger, completeCatalog);
   const severityError = getAlertSeverityError(trigger, completeCatalog);
   const { ruleNamePattern, ruleNames, ruleTags } = trigger;
+  const showSeverity = !readOnly || trigger.severities.length > 0;
   const canPickRules = allowsRuleSelection(trigger);
   const savedRuleFilters = [ruleNamePattern.trim(), ...ruleNames, ...ruleTags].filter(Boolean);
-  const showSeverity = !readOnly || trigger.severities.length > 0;
-  const rulesLabel =
-    ruleNamePattern.trim() && ruleNames.length === 0 && ruleTags.length === 0
+  const showRules = canPickRules || savedRuleFilters.length > 0;
+  const rulesLabel = !canPickRules
+    ? savedRuleFilters.join(', ')
+    : ruleNamePattern.trim() && ruleNames.length === 0 && ruleTags.length === 0
       ? ruleNamePattern.trim()
       : rulePillLabel(catalog, { ruleNames, ruleTags });
 
@@ -80,7 +75,7 @@ export const AlertTriggerEditor = ({
     <EuiBadge>{rulesLabel}</EuiBadge>
   ) : (
     <PillPopover
-      ariaLabel={triggerLabels.anyRule}
+      ariaLabel={canPickRules ? triggerLabels.anyRule : rulesLabel}
       label={rulesLabel}
       testSubject="automationRulePicker"
     >
@@ -99,7 +94,7 @@ export const AlertTriggerEditor = ({
           </EuiText>
         ),
         text: (chunks) => <EuiText size="s">{chunks}</EuiText>,
-        hasRules: String(canPickRules),
+        hasRules: String(showRules),
         source,
         rules,
         active: <EuiBadge>{triggerLabels.active}</EuiBadge>,
@@ -129,33 +124,6 @@ export const AlertTriggerEditor = ({
               </EuiFlexGroup>
             )}
           </Sentence>
-          {!canPickRules && savedRuleFilters.length > 0 && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiText size="xs">
-                <FormattedMessage
-                  id="xpack.nightshift.automations.flyout.savedRuleFiltersDescription"
-                  defaultMessage="This trigger still applies saved rule filters: {filters}"
-                  values={{ filters: savedRuleFilters.join(', ') }}
-                />
-              </EuiText>
-              {!readOnly && (
-                <EuiButtonEmpty
-                  data-test-subj="nightshiftAlertTriggerEditorClearSavedRuleFiltersButton"
-                  size="xs"
-                  flush="left"
-                  onClick={() =>
-                    onChange({ ...trigger, ruleNamePattern: '', ruleNames: [], ruleTags: [] })
-                  }
-                >
-                  <FormattedMessage
-                    id="xpack.nightshift.automations.flyout.clearSavedRuleFiltersButtonLabel"
-                    defaultMessage="Clear saved rule filters"
-                  />
-                </EuiButtonEmpty>
-              )}
-            </>
-          )}
           {severityError && (
             <>
               <EuiSpacer size="s" />

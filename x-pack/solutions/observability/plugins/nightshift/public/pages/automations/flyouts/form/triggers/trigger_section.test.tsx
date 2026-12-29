@@ -185,42 +185,56 @@ describe('AutomationTriggerSection', () => {
     'hides the rule picker for the source %s',
     (source) => {
       render(
-        <TriggerSection initialTrigger={{ ...legacyPatternTrigger, alertSources: [source] }} />
+        <TriggerSection
+          initialTrigger={{ ...legacyPatternTrigger, alertSources: [source], ruleNamePattern: '' }}
+        />
       );
       expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
     }
   );
 
-  it.each([false, true])(
-    'shows saved rule filters for ruleless sources (readOnly: %s)',
-    (readOnly) => {
+  it.each([
+    { ruleNamePattern: 'cpu', ruleNames: [], ruleTags: [], label: 'cpu' },
+    { ruleNamePattern: '', ruleNames: ['Disk full'], ruleTags: [], label: 'Disk full' },
+    { ruleNamePattern: '', ruleNames: [], ruleTags: ['unknown-tag'], label: 'unknown-tag' },
+  ])(
+    'clears saved filters for a ruleless source using the rule picker ($label)',
+    async ({ label, ...filters }) => {
       render(
         <TriggerSection
           initialTrigger={{
             ...legacyPatternTrigger,
             alertSources: ['elastic.significant_events'],
-            ruleNames: ['Disk full'],
-            ruleTags: ['infra'],
+            ...filters,
           }}
-          readOnly={readOnly}
         />
       );
 
-      expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
-      expect(
-        screen.getByText('This trigger still applies saved rule filters: cpu, Disk full, infra')
-      ).toBeInTheDocument();
-      const clearButton = screen.queryByRole('button', { name: 'Clear saved rule filters' });
-      if (readOnly) {
-        expect(clearButton).not.toBeInTheDocument();
-        return;
-      }
-
-      fireEvent.click(screen.getByRole('button', { name: 'Clear saved rule filters' }));
+      const rules = screen.getByTestId('automationRulePicker');
+      expect(rules).toHaveTextContent(label);
+      fireEvent.click(rules);
+      fireEvent.click(await screen.findByTestId('automationRuleClear'));
       expect(lastTrigger()).toMatchObject({ ruleNamePattern: '', ruleNames: [], ruleTags: [] });
-      expect(clearButton).not.toBeInTheDocument();
+      expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
     }
   );
+
+  it('shows saved rule filters for ruleless sources in read-only details', () => {
+    render(
+      <TriggerSection
+        initialTrigger={{
+          ...legacyPatternTrigger,
+          alertSources: ['elastic.significant_events'],
+          ruleNames: ['Disk full'],
+          ruleTags: ['infra'],
+        }}
+        readOnly
+      />
+    );
+
+    expect(screen.getByText('cpu, Disk full, infra')).toBeInTheDocument();
+    expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
+  });
 
   it('clears rule filters when switching to Significant events', async () => {
     render(<TriggerSection initialTrigger={legacyPatternTrigger} />);
