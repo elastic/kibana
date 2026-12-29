@@ -72,7 +72,11 @@ describe('AlertTriggerEditor', () => {
     const ruleType = await screen.findByRole('option', { name: /SLO burn rate/ });
     expect(ruleType).toHaveAttribute('data-ebt-action', 'selectAutomationRuleType');
     expect(ruleType).toHaveAttribute('data-ebt-detail', 'slo.rules.burnRate');
-    expect(screen.getByTestId('automationAlertRuleTypes')).not.toHaveAttribute('data-ebt-action');
+    // The picker button reports opening the filter, not a selection.
+    expect(screen.getByTestId('automationAlertRuleTypes')).toHaveAttribute(
+      'data-ebt-action',
+      'openAutomationTriggerFilter'
+    );
 
     fireEvent.click(screen.getByTestId('automationAlertActionGroups'));
     const actionGroup = await screen.findByRole('option', { name: /Critical/ });
