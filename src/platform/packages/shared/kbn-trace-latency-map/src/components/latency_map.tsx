@@ -246,7 +246,11 @@ function LatencyMapView({
     settledWidth,
     operationsEnabled ? LAYOUT.bandLabelsWidth : 0
   );
-  const mapSource = getMapSource(source, { unit, selectionCondition, mapFilters });
+  // A host loader reads the time range and `contextKey` of the source as given: the ES|QL
+  // clauses of the unit, selection and map filters mean nothing to it, so they stay out.
+  const mapSource = loader
+    ? source
+    : getMapSource(source, { unit, selectionCondition, mapFilters });
   const { grid, stats, timeGrid, sampling, operations, isLoading, isEmpty, error, loadedSource } =
     useLatencyGrid({
       source: mapSource,
