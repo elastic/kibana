@@ -306,6 +306,17 @@ export const AGENT_MAPPINGS = {
     updated_at: {
       type: 'date',
     },
+    upgrade: {
+      properties: {
+        rollbacks: {
+          properties: {
+            valid_until: {
+              type: 'date',
+            },
+          },
+        },
+      },
+    },
     upgrade_started_at: {
       type: 'date',
     },

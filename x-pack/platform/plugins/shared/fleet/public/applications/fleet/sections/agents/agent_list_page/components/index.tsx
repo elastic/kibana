@@ -15,3 +15,6 @@ export { AgentActivityFlyout } from './agent_activity_flyout';
 export { AgentMigrateFlyout } from './migrate_agent_flyout';
 export { ChangeAgentPrivilegeLevelFlyout } from './change_agent_privilege_level_flyout';
 export { ScheduledActionsBadge } from './scheduled_actions_badge';
+export { AgentListViewToggle } from './agent_list_view_toggle';
+export { AgentVersionGroupedView } from './version_grouped_view';
+export { FleetInsightsPanel } from './fleet_insights_panel';

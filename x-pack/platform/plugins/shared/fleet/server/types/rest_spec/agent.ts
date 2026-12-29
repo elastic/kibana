@@ -119,6 +119,13 @@ export const GetAgentsRequestSchema = {
         defaultValue: false,
         meta: { description: 'When true, return a summary of agent statuses in the response' },
       }),
+      getVersionSummary: schema.boolean({
+        defaultValue: false,
+        meta: {
+          description:
+            'When true, return the number of agents per agent version, with a status breakdown for each version',
+        },
+      }),
       sortField: schema.maybe(
         schema.querySortField.warn({
           label: 'fleet.agents.sortField',
@@ -467,6 +474,18 @@ export const GetAgentsResponseSchema = ListResponseSchema(AgentResponseSchema).e
   pit: schema.maybe(schema.string()),
   nextSearchAfter: schema.maybe(schema.string()),
   statusSummary: schema.maybe(schema.recordOf(AgentStatusSchema, schema.number())),
+  versionSummary: schema.maybe(
+    schema.arrayOf(
+      schema.object({
+        version: schema.string(),
+        total: schema.number(),
+        statusSummary: schema.recordOf(AgentStatusSchema, schema.number()),
+      }),
+      { maxSize: 1000 }
+    )
+  ),
+  versionSummaryOtherAgents: schema.maybe(schema.number()),
+  agentPolicyIds: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
 });
 
 export const GetAgentResponseSchema = schema.object({

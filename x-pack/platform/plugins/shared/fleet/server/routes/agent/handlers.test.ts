@@ -19,6 +19,7 @@ import {
 } from '../../services/agents/status';
 import { agentPolicyService } from '../../services/agent_policy';
 import { fetchAndAssignAgentMetrics } from '../../services/agents/agent_metrics';
+import { isAgentListOverviewEnabled } from '../../services/utils/agent_list_overview';
 import { throwIfAgentInAgentlessPolicy } from '../../services/agents/hosted_agent';
 import { getPackageInfo } from '../../services/epm/packages';
 
@@ -50,6 +51,10 @@ jest.mock('../../services/app_context', () => {
     },
   };
 });
+
+jest.mock('../../services/utils/agent_list_overview', () => ({
+  isAgentListOverviewEnabled: jest.fn().mockResolvedValue(false),
+}));
 
 jest.mock('../../services/spaces/helpers', () => ({
   isSpaceAwarenessEnabled: jest.fn().mockReturnValue(true),
@@ -145,6 +150,76 @@ describe('Handlers', () => {
           page: 1,
           perPage: 20,
         },
+      });
+    });
+
+    describe('getVersionSummary', () => {
+      const versionAggregation = {
+        versionSummary: {
+          sum_other_doc_count: 3,
+          buckets: [
+            { key: '9.2.1', doc_count: 2, status: { buckets: [{ key: 'online', doc_count: 2 }] } },
+          ],
+        },
+        versionSummaryPolicies: { buckets: [{ key: 'policy-a', doc_count: 2 }] },
+      };
+
+      beforeEach(() => {
+        mockAgentClient.asCurrentUser.listAgents.mockResolvedValue({
+          agents: [],
+          total: 2,
+          page: 1,
+          perPage: 0,
+          aggregations: versionAggregation,
+        });
+      });
+
+      it('returns the version summary when the overview is enabled', async () => {
+        (isAgentListOverviewEnabled as jest.Mock).mockResolvedValue(true);
+
+        await getAgentsHandler(
+          mockContext,
+          { query: { perPage: 0, getVersionSummary: true } } as any,
+          mockResponse
+        );
+
+        expect(mockAgentClient.asCurrentUser.listAgents).toHaveBeenCalledWith(
+          expect.objectContaining({
+            aggregations: expect.objectContaining({ versionSummary: expect.any(Object) }),
+          })
+        );
+        const { body } = mockResponse.ok.mock.calls[0][0];
+        expect(body.versionSummary).toEqual([
+          expect.objectContaining({ version: '9.2.1', total: 2 }),
+        ]);
+        expect(body.versionSummaryOtherAgents).toBe(3);
+        expect(body.agentPolicyIds).toEqual(['policy-a']);
+      });
+
+      it('ignores the parameter when the overview is disabled', async () => {
+        (isAgentListOverviewEnabled as jest.Mock).mockResolvedValue(false);
+
+        await getAgentsHandler(
+          mockContext,
+          { query: { perPage: 0, getVersionSummary: true } } as any,
+          mockResponse
+        );
+
+        expect(mockAgentClient.asCurrentUser.listAgents).toHaveBeenCalledWith(
+          expect.not.objectContaining({ aggregations: expect.anything() })
+        );
+        const { body } = mockResponse.ok.mock.calls[0][0];
+        expect(body).not.toHaveProperty('versionSummary');
+        expect(body).not.toHaveProperty('versionSummaryOtherAgents');
+        expect(body).not.toHaveProperty('agentPolicyIds');
+      });
+
+      it('does not check the flag when the summary is not requested', async () => {
+        (isAgentListOverviewEnabled as jest.Mock).mockClear();
+
+        await getAgentsHandler(mockContext, { query: { perPage: 0 } } as any, mockResponse);
+
+        expect(isAgentListOverviewEnabled).not.toHaveBeenCalled();
       });
     });
 

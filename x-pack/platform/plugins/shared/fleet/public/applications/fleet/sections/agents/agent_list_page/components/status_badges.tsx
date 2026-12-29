@@ -25,7 +25,7 @@ export const AgentStatusBadges: React.FC<{
   agentStatus: { [k in SimplifiedAgentStatus]: number };
 }> = memo(({ agentStatus }) => {
   return (
-    <EuiFlexGroup gutterSize="m">
+    <EuiFlexGroup gutterSize="m" data-test-subj="agentStatusLegend">
       {AGENT_STATUSES.map((status) => (
         <EuiFlexItem key={status} grow={false}>
           <AgentStatusBadge status={status} count={agentStatus[status] || 0} />

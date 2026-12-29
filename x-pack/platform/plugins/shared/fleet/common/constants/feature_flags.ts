@@ -34,3 +34,11 @@ export const ENABLE_SENTINEL_POLICY_VERSION_FLAG = 'fleet.enableSentinelPolicyVe
  * Remove this flag when the new catalogue becomes the default and the old browse page is removed.
  */
 export const ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG = 'fleet.enablePortableAddIntegrations';
+
+/**
+ * LaunchDarkly flag that gates the agent list overview: the "By version" view, the fleet insights
+ * panel, and the `getVersionSummary` parameter of `GET /api/fleet/agents`. Fallback is false.
+ *
+ * Remove this flag when the overview ships for all deployments.
+ */
+export const ENABLE_AGENT_LIST_OVERVIEW_FLAG = 'fleet.enableAgentListOverview';

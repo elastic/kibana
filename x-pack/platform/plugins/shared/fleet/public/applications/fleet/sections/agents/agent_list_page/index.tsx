@@ -6,7 +6,7 @@
  */
 import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { differenceBy, isEqual } from 'lodash';
-import { EuiSpacer, EuiPortal } from '@elastic/eui';
+import { EuiSpacer, EuiPortal, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 
 import { isStuckInUpdating } from '../../../../../../common/services/agent_status';
 import { FLEET_SERVER_PACKAGE } from '../../../../../../common';
@@ -24,6 +24,7 @@ import {
   useStartServices,
   useFlyoutContext,
   useFleetServerStandalone,
+  useAgentListOverview,
 } from '../../../hooks';
 import { AgentEnrollmentFlyout, UninstallCommandFlyout } from '../../../components';
 import { policyHasFleetServer } from '../../../services';
@@ -52,6 +53,9 @@ import type { SelectionMode } from './components/types';
 
 import {
   AgentListTable,
+  AgentListViewToggle,
+  AgentVersionGroupedView,
+  FleetInsightsPanel,
   AgentSoftLimitCallout,
   AgentTableHeader,
   SearchAndFilterBar,
@@ -63,9 +67,14 @@ import {
 } from './components';
 import { AddCollectorFlyout } from './components/add_collector_flyout';
 import { useAgentSoftLimit, useMissingEncryptionKeyCallout, useFetchAgentsData } from './hooks';
+import { combineKuery } from './utils/group_agent_versions';
+import type { InsightAction, InsightTileId } from './utils/insight_signals';
+import type { InsightListState } from './utils/insight_selection';
+import { isInsightApplied, resolveInsightClick } from './utils/insight_selection';
 
 export const AgentListPage: React.FunctionComponent<{}> = () => {
   const { cloud } = useStartServices();
+  const { isAgentListOverviewEnabled } = useAgentListOverview();
   useBreadcrumbs('agent_list');
 
   // Table and search states
@@ -127,6 +136,18 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     managedAgentsOnCurrentPage,
     showUpgradeable,
     setShowUpgradeable,
+    viewMode,
+    setViewMode,
+    showAgentsInList,
+    insightsCollapsed,
+    setInsightsCollapsed,
+    behindLatestOnly,
+    selectedInsight,
+    setBehindLatestOnly,
+    showByVersion,
+    showInactive,
+    showAgentless,
+    search,
     setSearch,
     selectedAgentPolicies,
     setSelectedAgentPolicies,
@@ -141,6 +162,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     page,
     pageSizeOptions,
     kuery,
+    kueryWithoutStatus,
     draftKuery,
     setDraftKuery,
     fetchData,
@@ -168,6 +190,44 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     setDraftKuery('');
     clearFiltersFromSession();
   }, [setDraftKuery, clearFiltersFromSession]);
+
+  // The "By version" view loads no page of agents with the list request, so it takes the policy
+  // names from the list of all policies.
+  const allAgentPoliciesIndexedById = useMemo(
+    () => Object.fromEntries(allAgentPolicies.map((policy) => [policy.id, policy])),
+    [allAgentPolicies]
+  );
+
+  const onShowVersionInList = useCallback(
+    (versionKuery: string) => showAgentsInList({ search: combineKuery(search, versionKuery) }),
+    [showAgentsInList, search]
+  );
+
+  // The tile whose action is applied: one at a time, clicking another one replaces it
+  const insightListState: InsightListState = useMemo(
+    () => ({ viewMode, behindLatestOnly, search, selectedStatus }),
+    [viewMode, behindLatestOnly, search, selectedStatus]
+  );
+  const activeInsightId = isInsightApplied(selectedInsight, insightListState)
+    ? selectedInsight?.id
+    : undefined;
+
+  const onInsightAction = useCallback(
+    (action: InsightAction, tileId: InsightTileId) => {
+      const result = resolveInsightClick({ id: tileId, action }, selectedInsight, insightListState);
+      const filters = {
+        search: result.search,
+        selectedStatus: result.selectedStatus,
+        selectedInsight: result.selected,
+      };
+      if (result.view === 'byVersion') {
+        showByVersion(result.behindLatestOnly ?? true, filters);
+      } else {
+        showAgentsInList(filters);
+      }
+    },
+    [showByVersion, showAgentsInList, selectedInsight, insightListState]
+  );
 
   // `agentPoliciesIndexedById` is keyed by base policy id; resolve with suffix stripped so that
   // agents on a version-specific variant (`my-policy#9.2`) look up correctly.
@@ -634,47 +694,98 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
         selectionHasFleetServer={selectionHasFleetServer}
       />
       <EuiSpacer size="m" />
-      {/* Agent total, bulk actions and status bar */}
-      <AgentTableHeader
-        totalAgents={nAgentsInTable}
-        totalManagedAgents={totalManagedAgentIds.length || 0}
-        agentStatus={agentsStatus}
-        selectableAgents={agentsOnCurrentPage?.filter(isAgentSelectable).length || 0}
-        managedAgentsOnCurrentPage={managedAgentsOnCurrentPage}
-        selectionMode={selectionMode}
-        setSelectionMode={setSelectionMode}
-        selectedAgents={selectedAgents}
-        setSelectedAgents={(newAgents: Agent[]) => {
-          setSelectedAgents(newAgents);
-          setSelectionMode('manual');
-        }}
-        clearFilters={clearFilters}
-        isUsingFilter={isUsingFilter}
-      />
-      <EuiSpacer size="s" />
-      {/* Agent list table */}
-      <AgentListTable
-        agents={agentsOnCurrentPage}
-        sortField={sort.field}
-        sortOrder={sort.direction}
-        isLoading={isLoading}
-        agentPoliciesIndexedById={agentPoliciesIndexedById}
-        renderActions={renderActions}
-        onSelectionChange={onSelectionChange}
-        selected={selectedAgents}
-        showUpgradeable={showUpgradeable}
-        onTableChange={onTableChange}
-        pagination={{
-          currentPage: page.index + 1, // Convert from 0-based to 1-based
-          pageSize: page.size,
-        }}
-        pageSizeOptions={pageSizeOptions}
-        totalAgents={Math.min(nAgentsInTable, SO_SEARCH_LIMIT)}
-        isUsingFilter={isUsingFilter}
-        setEnrollmentFlyoutState={setEnrollmentFlyoutState}
-        clearFilters={clearFilters}
-        queryHasChanged={queryHasChanged}
-      />
+      {isAgentListOverviewEnabled && (
+        <>
+          <FleetInsightsPanel
+            kuery={kuery}
+            statusFreeKuery={kueryWithoutStatus}
+            showInactive={showInactive}
+            showAgentless={showAgentless}
+            agentPolicies={allAgentPolicies}
+            isCollapsed={insightsCollapsed}
+            onToggleCollapsed={() => setInsightsCollapsed(!insightsCollapsed)}
+            onAction={onInsightAction}
+            selectedTileId={activeInsightId}
+            isUsingFilter={isUsingFilter}
+            onResetFilters={clearFilters}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {/* In the list, the toggle shares the row of the number of agents */}
+      {isAgentListOverviewEnabled && viewMode === 'byVersion' && (
+        <>
+          <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <AgentListViewToggle viewMode={viewMode} onChange={setViewMode} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {viewMode === 'byVersion' ? (
+        <AgentVersionGroupedView
+          kuery={kuery}
+          showInactive={showInactive}
+          showAgentless={showAgentless}
+          showUpgradeable={showUpgradeable}
+          agentPoliciesIndexedById={allAgentPoliciesIndexedById}
+          onShowInList={onShowVersionInList}
+          onViewAgentActivity={onClickAgentActivity}
+          behindLatestOnly={behindLatestOnly}
+          onBehindLatestOnlyChange={setBehindLatestOnly}
+        />
+      ) : (
+        <>
+          {/* Agent total, bulk actions and status bar */}
+          <AgentTableHeader
+            totalAgents={nAgentsInTable}
+            totalManagedAgents={totalManagedAgentIds.length || 0}
+            agentStatus={agentsStatus}
+            selectableAgents={agentsOnCurrentPage?.filter(isAgentSelectable).length || 0}
+            managedAgentsOnCurrentPage={managedAgentsOnCurrentPage}
+            selectionMode={selectionMode}
+            setSelectionMode={setSelectionMode}
+            selectedAgents={selectedAgents}
+            setSelectedAgents={(newAgents: Agent[]) => {
+              setSelectedAgents(newAgents);
+              setSelectionMode('manual');
+            }}
+            clearFilters={clearFilters}
+            isUsingFilter={isUsingFilter}
+            hideStatusLegend={isAgentListOverviewEnabled}
+            endContent={
+              isAgentListOverviewEnabled ? (
+                <AgentListViewToggle viewMode={viewMode} onChange={setViewMode} />
+              ) : undefined
+            }
+          />
+          <EuiSpacer size="s" />
+          {/* Agent list table */}
+          <AgentListTable
+            agents={agentsOnCurrentPage}
+            sortField={sort.field}
+            sortOrder={sort.direction}
+            isLoading={isLoading}
+            agentPoliciesIndexedById={agentPoliciesIndexedById}
+            renderActions={renderActions}
+            onSelectionChange={onSelectionChange}
+            selected={selectedAgents}
+            showUpgradeable={showUpgradeable}
+            onTableChange={onTableChange}
+            pagination={{
+              currentPage: page.index + 1, // Convert from 0-based to 1-based
+              pageSize: page.size,
+            }}
+            pageSizeOptions={pageSizeOptions}
+            totalAgents={Math.min(nAgentsInTable, SO_SEARCH_LIMIT)}
+            isUsingFilter={isUsingFilter}
+            setEnrollmentFlyoutState={setEnrollmentFlyoutState}
+            clearFilters={clearFilters}
+            queryHasChanged={queryHasChanged}
+          />
+        </>
+      )}
       <EuiSpacer size="l" />
     </>
   );

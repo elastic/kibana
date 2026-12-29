@@ -44,6 +44,124 @@ describe('useSessionAgentListState', () => {
     });
   });
 
+  describe('viewMode', () => {
+    it('defaults to the list view', () => {
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.viewMode).toBe('list');
+    });
+
+    it('falls back to the list view for a stored session that has no view mode', () => {
+      const { viewMode: _viewMode, ...storedState } = defaultAgentListState;
+      mockSessionState.mockReturnValue(storedState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.viewMode).toBe('list');
+    });
+
+    it('updates the view mode and keeps it when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, viewMode: 'byVersion' });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.viewMode).toBe('byVersion');
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ viewMode: 'byVersion' })
+      );
+    });
+  });
+
+  describe('selectedInsight', () => {
+    const selectedInsight = {
+      id: 'upgradeProblems' as const,
+      action: { type: 'kuery' as const, kuery: '(a)' },
+    };
+
+    it('has none by default, also for a stored session that has no value', () => {
+      mockSessionState.mockReturnValue(defaultAgentListState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.selectedInsight).toBeUndefined();
+    });
+
+    it('is the stored one', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, selectedInsight });
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.selectedInsight).toEqual(selectedInsight);
+    });
+
+    it('is forgotten when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, selectedInsight });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ selectedInsight: undefined })
+      );
+    });
+  });
+
+  describe('behindLatestOnly', () => {
+    it('is off by default, also for a stored session that has no value', () => {
+      const { behindLatestOnly: _behindOnly, ...storedState } = defaultAgentListState;
+      mockSessionState.mockReturnValue(storedState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.behindLatestOnly).toBe(false);
+    });
+
+    it('is kept when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, behindLatestOnly: true });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ behindLatestOnly: true })
+      );
+    });
+  });
+
+  describe('insightsCollapsed', () => {
+    it('is expanded by default, also for a stored session that has no value', () => {
+      const { insightsCollapsed: _collapsed, ...storedState } = defaultAgentListState;
+      mockSessionState.mockReturnValue(storedState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.insightsCollapsed).toBe(false);
+    });
+
+    it('keeps the collapsed state when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, insightsCollapsed: true });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.insightsCollapsed).toBe(true);
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ insightsCollapsed: true })
+      );
+    });
+  });
+
   describe('updateTableState', () => {
     it('should update search state', () => {
       const { result } = renderHook(() => useSessionAgentListState());
@@ -346,6 +464,9 @@ describe('useSessionAgentListState', () => {
       const result = defaultAgentListState;
 
       expect(result).toEqual({
+        viewMode: 'list',
+        insightsCollapsed: false,
+        behindLatestOnly: false,
         search: '',
         selectedAgentPolicies: [],
         selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
