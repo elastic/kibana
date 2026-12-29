@@ -12186,8 +12186,50 @@ describe('Package policy service', () => {
         );
 
         const celInput = result.inputs.find((i) => i.type === 'cel');
-        // Limited packages should have inputs disabled regardless of migration
+        // A new input with a different effective name stays disabled.
         expect(celInput?.enabled).toBe(false);
+      });
+
+      it.each([true, false])(
+        'preserves enabled=%s when replacing the matched input in a limited package',
+        (enabled) => {
+          const packageInfo = makeCelPackageInfo({ name: 'httpjson' });
+          packageInfo.policy_templates![0].multiple = false;
+          const result = updatePackageInputs(
+            makeBasePolicy({ enabled }),
+            packageInfo,
+            makeCelInputsOverride({ name: 'httpjson', enabled: !enabled }),
+            false
+          );
+
+          expect(result.inputs).toMatchObject([{ type: 'cel', enabled }]);
+        }
+      );
+
+      it('reads renamed input vars from the selected old stream without changing the base', () => {
+        const base = makeBasePolicy({ vars: { tags: { type: 'text', value: 'input-tag' } } });
+        const expectedBase = makeBasePolicy({
+          vars: { tags: { type: 'text', value: 'input-tag' } },
+        });
+        const packageInfo = makeCelPackageInfo({
+          name: 'httpjson',
+          vars: [
+            {
+              name: 'label',
+              type: 'text',
+              migrate_from: { scope: 'stream', stream: 'httpjson_log', name: 'tags' },
+            },
+          ],
+        });
+        const overrides = makeCelInputsOverride({
+          name: 'httpjson',
+          vars: { label: { type: 'text', value: 'default' } },
+        });
+
+        const result = updatePackageInputs(base, packageInfo, overrides, false);
+
+        expect(result.inputs.find((i) => i.type === 'cel')?.vars?.label.value).toBe('httpjson-tag');
+        expect(base).toEqual(expectedBase);
       });
 
       it('removes the old input from inputs even when it has no policy_template set', () => {

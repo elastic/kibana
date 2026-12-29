@@ -84,7 +84,10 @@ export function applyInputLevelMigration(
   // 'tenant_id'), alias the old value under the new name so deepMergeVars can find it.
   // Only alias when the new name is not already present — direct mapping wins over a rename.
   if (varDefs && varDefs.length > 0) {
-    const renameMap = buildVarRenameMap(varDefs);
+    applyVarScopeMigration({ ...originalInputToMigrate, vars: oldVars }, varDefs, undefined);
+    const renameMap = buildVarRenameMap(
+      varDefs.filter((v) => normalizeVarMigrateFrom(v.migrate_from)?.scope !== 'stream')
+    );
     for (const [newName, oldName] of Object.entries(renameMap)) {
       if (oldVars[oldName] != null && !(newName in oldVars)) {
         oldVars[newName] = oldVars[oldName];
@@ -286,7 +289,7 @@ export function applyStreamLevelMigration(
 }
 
 /**
- * Carries var values across scopes (input ↔ stream) for same-input-type upgrades when the new
+ * Carries var values across scopes (input ↔ stream) during upgrades when the new
  * schema declares `migrate_from.scope`. Seeds the value into `originalInput` in place so the
  * subsequent `deepMergeVars` + `removeStaleVars` cycle propagates and cleans up automatically.
  *

@@ -5060,6 +5060,7 @@ export function updatePackageInputs(
 
     // A shared effective name does not imply compatible settings across types.
     // Keep the source in basePackagePolicy for explicit migrate_from declarations.
+    const matchedInput = originalInput;
     if (originalInput && updateType && originalInput.type !== updateType) {
       inputs.splice(inputs.indexOf(originalInput), 1);
       originalInput = undefined;
@@ -5082,8 +5083,8 @@ export function updatePackageInputs(
         registryStreams
       );
 
-      // Do not enable new inputs for limited packages
-      if (limitedPackage) {
+      // A migrated replacement of the matched input is not a new input.
+      if (limitedPackage && (!matchedInput || matchedInput !== originalInputToMigrate)) {
         update.enabled = false;
       }
       inputs.push(update as NewPackagePolicyInput);
