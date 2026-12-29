@@ -27,7 +27,8 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 
 To use the ThreatConnect connector, you need:
 
-* An Enterprise subscription.
+* On {{serverless-full}}, a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+* On {{stack}} deployments or clusters, an [Enterprise subscription](https://www.elastic.co/subscriptions).
 * A ThreatConnect instance with the REST API v3. The connector was tested with ThreatConnect 8.1.0 (cloud). Dedicated and on-premises instances use the same REST API v3.
 * Organization Administrator access in ThreatConnect, to create the API user and its token. The API user needs a role in each owner (Organization, Community, or Source) that the connector reads or changes.
 * For the case actions, case management enabled for your Organization with the **Enable Workflow** permission.
@@ -92,7 +93,7 @@ The ThreatConnect connector exposes the following actions. Every ThreatConnect I
     * An empty `data` list means that no active indicator matched.
 
 `listIndicators`
-:   Lists active indicators, filtered by `type`, `tag`, `owner`, and a ThreatConnect Query Language (TQL) expression in `tql` (for example `rating > 3 AND confidence > 70`). The connector combines the filters with `AND`. Sort with `sorting` (for example `dateAdded DESC`). Returns one page: see [Behavior of the actions](#threatconnect-action-behavior).
+:   Lists active indicators, filtered by `type`, `tag`, `owner`, and a ThreatConnect Query Language (TQL) expression in `tql` (for example `rating > 3 AND confidence > 70`). The connector combines the filters with `AND`. To list inactive indicators instead, include `indicatorActive EQ false` in `tql`. Sort with `sorting` (for example `dateAdded DESC`). Returns one page: see [Behavior of the actions](#threatconnect-action-behavior).
 
 `createIndicator`
 :   Creates an indicator of one of these types: `Address`, `EmailAddress`, `File`, `Host`, `URL`, `ASN`, `CIDR`, `Email Subject`, `Hashtag`, `Mutex`, `Registry Key`, `User Agent`, or `IT Asset`. Your instance must have the type enabled. Otherwise, ThreatConnect answers `400 Invalid Indicator Type`. Not available to agents.
