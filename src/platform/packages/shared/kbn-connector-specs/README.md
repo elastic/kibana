@@ -323,7 +323,6 @@ test: {
     return {};
   },
   description?: string,
-  scope?: 'read' | 'write' | 'destroy', // defaults to 'read'; use 'write' if the test sends a message
   enabled?: boolean, // requires throw-on-failure handler contract below
 }
 ```
@@ -332,6 +331,9 @@ Test handler contract: **throw on failure**; do not return an `{ ok }` flag. A r
 return value (including `{}` or optional data) is treated as success. Set `enabled: true` only
 after migrating the handler to this contract. An inbound-only spec (events, no actions) keeps
 `enabled: false`: Test is an outbound call.
+
+The contract test treats the connection test as a read. If it sends a `POST`, for example a test message
+to a webhook, list that request in the `queries` of `_test` in `vendor_api/fixtures.json`.
 
 ### Policies (Optional)
 
