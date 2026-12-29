@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { SearchInferenceEndpointsPluginStart } from '../types';
+import type { InferenceManagementPluginStart } from '../types';
 
 /**
  * Drops blank entries from a `connector-id-by-feature` value. A string and a list
@@ -52,7 +52,7 @@ export const resolveFeatureIdFromFeatures = async ({
 }: {
   featureIds: readonly string[];
   request: KibanaRequest;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
   hasExplicitConnector: boolean;
   conflictMessage: string;
 }): Promise<string | undefined> => {

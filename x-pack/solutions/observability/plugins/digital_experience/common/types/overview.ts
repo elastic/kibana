@@ -150,7 +150,10 @@ export interface EntryPage {
    * path of its URL without one, or in a summary written before routes were kept.
    */
   page: string;
+  /** Extrapolated for session sampling. */
   sessions: number;
+  /** The sessions recorded, which the minimum sample sizes are for. */
+  recordedSessions: number;
   /** The share of these sessions that left without visiting another page, from 0 to 1. */
   bounceRate: number;
 }

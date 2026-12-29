@@ -14,14 +14,15 @@ Use the Cisco Secure Access connector to look up destination lists, activity rep
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data.
 
 ::::{note}
-Six actions change data in Secure Access, so they aren't available to agents: `addDestination`, `removeDestination`, `createDestinationList`, `deleteDestinationList`, `disconnectVpnUser`, and `revokeDeviceTrust`. You can still run them in workflows, including a workflow that an agent starts, or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way when the API key has write scopes. To keep these actions from running, enable only the read actions on the connector, or give the API key read-only scopes.
+Six actions change data in Secure Access, so they aren't available to agents: `addDestination`, `removeDestination`, `createDestinationList`, `deleteDestinationList`, `disconnectVpnUser`, and `revokeDeviceTrust`. You can still run them in workflows, including a workflow that an agent starts, or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way when the API key has write scopes. To keep these actions from running, enable only the read actions on the connector, or give the API key read-only scopes.
 ::::
 
 ## Prerequisites [cisco-secure-access-prerequisites]
 
 Before you create a Cisco Secure Access connector:
 
-- You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need a Cisco Secure Access organization and a dashboard account with the **Full Admin** role, which can add API keys under **Admin** → **API Keys**.
 - You need a Cisco Secure Access API key. The connector accepts only the Secure Access token URLs, so API keys of a Cisco Umbrella-only subscription aren't supported.
 

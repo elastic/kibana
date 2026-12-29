@@ -20,9 +20,9 @@ import React from 'react';
 import type { UnitSignal } from '../../../services/unit_pipeline';
 import type { LocatedDiagnostics } from '../../../services/unit_preview/preview_node';
 import {
-  SAMPLE_FAILURE_KIND,
-  type SampleDiagnostic,
-} from '../../../services/unit_preview_client/sample_failure';
+  PREVIEW_FAILURE_KIND,
+  type PreviewDiagnostic,
+} from '../../../services/unit_preview_client/preview_failure';
 import { ROUTING_SIGNAL_LABELS } from '../../stream_routing_flyout/signal_labels';
 import { SAMPLE_EMPTY_REASON } from './state_management/unit_sample_machine';
 
@@ -35,7 +35,7 @@ export const SAMPLE_EMPTY_VIEW = {
   /** A signal the preview cannot show yet. */
   unsupported: 'unsupported',
   ...SAMPLE_EMPTY_REASON,
-  ...SAMPLE_FAILURE_KIND,
+  ...PREVIEW_FAILURE_KIND,
 } as const;
 
 export type SampleEmptyView =
@@ -121,13 +121,14 @@ const describeElsewhere = ({
   });
 };
 
-function DiagnosticList({
+/** The diagnostics of a draft that does not compile, under a title. Nothing when there are none. */
+export function DiagnosticList({
   title,
   diagnostics,
   testSubj,
 }: {
   title: string;
-  diagnostics: SampleDiagnostic[];
+  diagnostics: PreviewDiagnostic[];
   testSubj: string;
 }) {
   if (diagnostics.length === 0) {

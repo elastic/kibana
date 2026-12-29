@@ -5,14 +5,7 @@
  * 2.0.
  */
 
-import type {
-  FlameElementEvent,
-  HeatmapElementEvent,
-  MetricElementEvent,
-  PartitionElementEvent,
-  WordCloudElementEvent,
-  XYChartElementEvent,
-} from '@elastic/charts';
+import type { ElementClickListener } from '@elastic/charts';
 import { firstNonNullValue } from '../../../../../../../common/endpoint/models/ecs_safety_helpers';
 
 import type { RawBucket } from '../types';
@@ -42,14 +35,7 @@ interface GetGroupByFieldsResult {
 }
 
 export const getGroupByFieldsOnClick = (
-  elements: Array<
-    | FlameElementEvent
-    | HeatmapElementEvent
-    | MetricElementEvent
-    | PartitionElementEvent
-    | WordCloudElementEvent
-    | XYChartElementEvent
-  >
+  elements: Parameters<ElementClickListener>[0]
 ): GetGroupByFieldsResult => {
   const flattened = elements.flat(2);
 

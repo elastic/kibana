@@ -40,6 +40,14 @@ import type {
 } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { ApdexThresholdPopover } from './apdex_threshold_popover';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import {
+  ERROR_FREE_PAGE_NOTE,
+  ERROR_FREE_URL_TEXT_NOTE,
+  JS_ERRORS_URL_TEXT_NOTE,
+  REQUESTS_NOTE,
+  SESSIONS_PAGE_NOTE,
+} from '../../../../utils/page_filter_notes';
 
 type Kpi = Exclude<
   keyof ApplicationOverviewKpisResponse,
@@ -115,12 +123,22 @@ const failedHttpHint = (failedCount: number, count: number) =>
     values: { failedCount, count },
   });
 
-const errorFreeSessionsHint = (sessionsWithErrors: number) =>
-  i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsTooltip', {
+const ERROR_FREE_UNKNOWN_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.errorFreeSessionsUnknownTooltip',
+  {
     defaultMessage:
-      'The share of the sessions without a JS error or a failed HTTP request. {sessionsWithErrors, plural, one {# session} other {# sessions}} had one.',
-    values: { sessionsWithErrors },
-  });
+      'The share of the sessions without a JS error or a failed HTTP request. It is not known with URL contains: JS errors carry no URL.',
+  }
+);
+
+const errorFreeSessionsHint = (sessionsWithErrors: number | null) =>
+  sessionsWithErrors === null
+    ? ERROR_FREE_UNKNOWN_HINT
+    : i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsTooltip', {
+        defaultMessage:
+          'The share of the sessions without a JS error or a failed HTTP request. {sessionsWithErrors, plural, one {# session} other {# sessions}} had one.',
+        values: { sessionsWithErrors },
+      });
 
 type KpiPanel = Pick<
   ComparedKpiPanelProps,
@@ -141,9 +159,12 @@ const kpiPanels = ({
   formatNumber,
   formatDecimal,
   formatKpiPercent,
+  hasUrlText,
 }: {
   percentile: OverviewPercentile;
   counts: KpiCounts;
+  /** URL text is set, which the sessions with an error can't be told for. */
+  hasUrlText: boolean;
   formatNumber: (value: number) => string;
   formatDecimal: (value: number, decimals: number) => string;
   formatKpiPercent: (share: number) => string;
@@ -177,7 +198,7 @@ const kpiPanels = ({
     title: i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsLabel', {
       defaultMessage: 'Error-free sessions',
     }),
-    tooltip: errorFreeSessionsHint(counts.sessionsWithErrors),
+    tooltip: errorFreeSessionsHint(hasUrlText ? null : counts.sessionsWithErrors),
     formatValue: formatKpiPercent,
     changeUnit: 'percentagePoints',
     higherIsBetter: true,
@@ -342,12 +363,34 @@ export function OverviewKpis({
   const canEditThreshold = canSetApdexThreshold(application.capabilities);
   const { formatNumber, formatDecimal, formatKpiPercent } = useFormatters();
   const counts = kpis?.counts ?? NO_COUNTS;
+  const { hasPageFilter, hasUrlText } = usePageFilterScope();
+  /** What a page filter does to a tile, when it doesn't simply narrow it. */
+  const scopeNoteOf = (kpi: string): string | undefined => {
+    switch (kpi) {
+      case 'sessions':
+        return hasPageFilter ? SESSIONS_PAGE_NOTE : undefined;
+      case 'errorFreeSessions':
+        return hasUrlText
+          ? ERROR_FREE_URL_TEXT_NOTE
+          : hasPageFilter
+            ? ERROR_FREE_PAGE_NOTE
+            : undefined;
+      case 'jsErrors':
+        return hasUrlText ? JS_ERRORS_URL_TEXT_NOTE : undefined;
+      case 'failedHttpRequests':
+      case 'requestLatency':
+        return hasPageFilter ? REQUESTS_NOTE : undefined;
+      default:
+        return undefined;
+    }
+  };
   const panels = kpiPanels({
     percentile,
     counts,
     formatNumber,
     formatDecimal,
     formatKpiPercent,
+    hasUrlText,
   });
 
   return (
@@ -381,15 +424,23 @@ export function OverviewKpis({
                 )
               }
               footer={
-                apdexThreshold &&
-                kpis && (
+                (!apdexThreshold && scopeNoteOf(kpi) && (
+                  <EuiText
+                    size="xs"
+                    color="subdued"
+                    data-test-subj={`${panel['data-test-subj']}ScopeNote`}
+                  >
+                    {scopeNoteOf(kpi)}
+                  </EuiText>
+                )) ||
+                (apdexThreshold && kpis && (
                   <SessionApdexFooter
                     experienceScore={kpis.experienceScore.value}
                     apdexThreshold={apdexThreshold}
                     counts={counts}
                     hasPageFilterOrQuery={hasPageFilterOrQuery}
                   />
-                )
+                ))
               }
               alertAction={
                 alertPrefill && (
