@@ -34,6 +34,7 @@ const KI_URI_PATTERN = /^([^:]+):\/\/(.+)$/;
 
 export const KI_URI_SCHEME_WORKFLOW = 'workflow';
 export const KI_URI_SCHEME_TOOL = 'tool';
+export const KI_URI_SCHEME_SESSION = 'session';
 
 /** Splits URIs such as `workflow://id` or `tool://platform.foo.bar`. */
 export const parseKiUri = (uri: string): ParsedKiUri | undefined => {

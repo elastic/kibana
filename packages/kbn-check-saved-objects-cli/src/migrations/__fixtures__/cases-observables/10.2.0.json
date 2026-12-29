@@ -1,0 +1,80 @@
+{
+  "10.1.0": [
+    {
+      "owner": "securitySolution",
+      "type_key": "observable-type-hostname",
+      "value": "svc-71.abcorp-cdn.net",
+      "description": "Fixture observable for model version checks",
+      "source_attachment_ids": [
+        "alert-1"
+      ],
+      "created_at": "2026-12-18T00:00:00.000Z",
+      "created_by": {
+        "username": "elastic",
+        "full_name": null,
+        "email": null,
+        "profile_uid": "uid-1"
+      },
+      "updated_at": null,
+      "updated_by": null
+    },
+    {
+      "owner": "observability",
+      "type_key": "observable-type-ipv4",
+      "value": "10.0.0.8",
+      "description": null,
+      "source_attachment_ids": [],
+      "created_at": "2026-12-18T00:00:00.000Z",
+      "created_by": {
+        "username": "elastic",
+        "full_name": "Elastic",
+        "email": "test@elastic.co"
+      },
+      "updated_at": "2026-12-18T01:00:00.000Z",
+      "updated_by": {
+        "username": "elastic",
+        "full_name": "Elastic",
+        "email": "test@elastic.co"
+      }
+    }
+  ],
+  "10.2.0": [
+    {
+      "owner": "securitySolution",
+      "type_key": "observable-type-hostname",
+      "value": "svc-71.abcorp-cdn.net",
+      "description": "Fixture observable for model version checks",
+      "source_attachment_ids": [
+        "alert-1"
+      ],
+      "created_at": "2026-12-18T00:00:00.000Z",
+      "created_by": {
+        "username": "elastic",
+        "full_name": null,
+        "email": null,
+        "profile_uid": "uid-1"
+      },
+      "updated_at": null,
+      "updated_by": null
+    },
+    {
+      "owner": "observability",
+      "type_key": "observable-type-ipv4",
+      "value": "10.0.0.8",
+      "description": null,
+      "source_attachment_ids": [],
+      "created_at": "2026-12-18T00:00:00.000Z",
+      "created_by": {
+        "username": "elastic",
+        "full_name": "Elastic",
+        "email": "test@elastic.co"
+      },
+      "updated_at": "2026-12-18T01:00:00.000Z",
+      "updated_by": {
+        "username": "elastic",
+        "full_name": "Elastic",
+        "email": "test@elastic.co"
+      }
+    }
+  ]
+}

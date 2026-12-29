@@ -43,7 +43,8 @@ const UPLOAD_FILE_CONTENT = 'scout';
 /**
  * Minimal bodies that pass each route's schema, so the request reaches the endpoint authz check.
  * `runscript` and `cancel` need an explicit `agent_type`: their `parameters` schema is chosen from
- * it, and the field's default does not apply there.
+ * it, and the field's default does not apply there. `memory-dump` needs it too: its route handler
+ * reports the command as disabled for any other agent type, a missing one included.
  */
 const REQUEST_TEMPLATES: Readonly<Record<ResponseActionsApiCommandNames, RequestTemplate>> = {
   isolate: { path: ISOLATE_HOST_ROUTE_V2, extraBody: {} },
@@ -63,7 +64,10 @@ const REQUEST_TEMPLATES: Readonly<Record<ResponseActionsApiCommandNames, Request
     path: CANCEL_ROUTE,
     extraBody: { agent_type: 'endpoint', parameters: { id: 'scout-action-id' } },
   },
-  'memory-dump': { path: MEMORY_DUMP_ROUTE, extraBody: { parameters: { type: 'kernel' } } },
+  'memory-dump': {
+    path: MEMORY_DUMP_ROUTE,
+    extraBody: { agent_type: 'endpoint', parameters: { type: 'kernel' } },
+  },
 };
 
 /**

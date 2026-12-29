@@ -35,7 +35,7 @@ export type UpdateParamsFnType = <K extends keyof RangeColumnParams>(
   value: RangeColumnParams[K]
 ) => void;
 
-export const isRangeWithin = (range: RangeType): boolean => range.from <= range.to;
+const isRangeWithin = (range: RangeType): boolean => range.from <= range.to;
 const isFullRange = (range: RangeTypeLens): range is FullRangeTypeLens =>
   isValidNumber(range.from) && isValidNumber(range.to);
 export const isValidRange = (range: RangeTypeLens): boolean => {

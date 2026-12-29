@@ -68,9 +68,9 @@ describe('validateSourceQuery', () => {
       expectRejected(esql, 'only ::data is supported');
     });
 
-    it('a first command that is not FROM or TS', () => {
-      expectRejected('ROW a = 1', 'must start with FROM or TS');
-      expectRejected('SHOW INFO', 'must start with FROM or TS');
+    it('a first command that is not FROM', () => {
+      expectRejected('ROW a = 1', 'must start with FROM');
+      expectRejected('SHOW INFO', 'must start with FROM');
     });
 
     it.each([
@@ -145,8 +145,6 @@ describe('source type', () => {
     expectType('FROM logs.otel.queries-test', 'logs');
     expectType('FROM traces-apm*', 'traces');
     expectType('FROM metrics-system.cpu-*', 'metrics');
-    expectType('TS metrics-*', 'metrics');
-    expectType('TS my-tsdb-*', 'metrics');
     expectType('FROM my-a-*, my-b-*', 'unknown');
     expectType('FROM apm-*', 'unknown');
     expectType('FROM metrics-logstash.node-*', 'metrics');
@@ -154,7 +152,6 @@ describe('source type', () => {
     expectType('FROM remote:logs-*', 'logs');
     expectType('FROM *:logs-*, cluster:filebeat-*', 'logs');
     expectType('FROM remote:metrics-logstash.node-*', 'metrics');
-    expectType('TS remote:my-tsdb-*', 'metrics');
     expectType('FROM logs-*, -remote:*', 'logs');
     expectType('FROM "logs-*,-remote:*"', 'logs');
     expectType('FROM logs-*, cluster:-traces-*', 'logs');
@@ -182,7 +179,6 @@ describe('source type', () => {
     expectTypeError('FROM logs-*, traces-*', 'mixes logs (logs-*) and traces (traces-*)');
     expectTypeError('FROM logs-*, my-app-*', 'mixes logs (logs-*) and unknown (my-app-*)');
     expectTypeError('FROM traces-apm*, apm-*', 'mixes traces (traces-apm*) and unknown (apm-*)');
-    expectTypeError('TS logs-*', 'mixes logs (logs-*) and metrics (TS)');
     expectTypeError(
       'FROM remote:logs-*, other:traces-*',
       'mixes logs (remote:logs-*) and traces (other:traces-*)'
@@ -192,14 +188,22 @@ describe('source type', () => {
   it('rejects one index that matches more than one type', () => {
     expectTypeError('FROM logs-traces-*', 'matches more than one kind of data (logs, traces)');
     expectTypeError('FROM metrics-logs-*', 'matches more than one kind of data (logs, metrics)');
-    expectTypeError('TS logs-traces-*', 'matches more than one kind of data (logs, traces)');
   });
 });
 
 describe('analyzeSourceQuery', () => {
+  it.each(['TS metrics-*', 'ts metrics-* | WHERE host.name == "a"'])(
+    'rejects the TS source %s with a message that points to FROM',
+    (esql) => {
+      expect(analyzeSourceQuery({ esql })).toEqual({
+        error: "Metrics sources can't use TS yet. Use FROM instead.",
+      });
+    }
+  );
+
   it('returns the structural error without classifying', () => {
     expect(analyzeSourceQuery({ esql: 'ROW a = 1' })).toEqual({
-      error: expect.stringContaining('must start with FROM or TS'),
+      error: expect.stringContaining('must start with FROM'),
     });
   });
 });

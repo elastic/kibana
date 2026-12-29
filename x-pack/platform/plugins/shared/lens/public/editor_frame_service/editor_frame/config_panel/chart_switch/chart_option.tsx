@@ -51,7 +51,7 @@ export const ChartOption = ({
   );
 };
 
-export const getDataLossWarning = (dataLoss: 'nothing' | 'layers' | 'everything' | 'columns') => {
+const getDataLossWarning = (dataLoss: 'nothing' | 'layers' | 'everything' | 'columns') => {
   if (dataLoss === 'nothing') {
     return;
   }

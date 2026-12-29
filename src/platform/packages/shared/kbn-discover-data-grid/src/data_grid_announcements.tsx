@@ -17,8 +17,15 @@ interface DataGridAnnouncements {
   readonly liveRegion: React.ReactElement;
   readonly contentEntryHint: React.ReactElement;
   readonly contentEntryHintId: string;
+  readonly detailsEntryHint: React.ReactElement;
+  readonly detailsEntryHintId: string;
+  readonly activationHint: React.ReactElement;
+  readonly activationHintId: string;
+  /** Announces a consumer's message, such as the result of a control cell's action. */
+  readonly announce: (message: string) => void;
   readonly announceCopySuccess: () => void;
   readonly announceCopyFailure: () => void;
+  readonly announceCopyNoValue: () => void;
   readonly announceCommandFailure: (reason: DataGridCommandFailureReason) => void;
   readonly announceRowsBecameEmpty: () => void;
   readonly announceCellContentEntered: () => void;
@@ -33,6 +40,8 @@ const ANNOUNCEMENT_TIMEOUT_MS = 2000;
 
 export const useDataGridAnnouncements = (): DataGridAnnouncements => {
   const contentEntryHintId = useId();
+  const detailsEntryHintId = useId();
+  const activationHintId = useId();
   const [announcement, setAnnouncement] = useState<AnnouncementEvent>();
   const announce = useCallback((message: string) => {
     setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -59,6 +68,13 @@ export const useDataGridAnnouncements = (): DataGridAnnouncements => {
     announce(
       i18n.translate('discoverDataGrid.accessibility.copyFailureErrorMessage', {
         defaultMessage: 'Cell value could not be copied.',
+      })
+    );
+  }, [announce]);
+  const announceCopyNoValue = useCallback(() => {
+    announce(
+      i18n.translate('discoverDataGrid.accessibility.copyNoValueDescription', {
+        defaultMessage: 'This cell has no value to copy.',
       })
     );
   }, [announce]);
@@ -123,8 +139,26 @@ export const useDataGridAnnouncements = (): DataGridAnnouncements => {
       </span>
     ),
     contentEntryHintId,
+    detailsEntryHint: (
+      <span id={detailsEntryHintId} hidden>
+        {i18n.translate('discoverDataGrid.accessibility.cellDetailsEntryDescription', {
+          defaultMessage: 'Press the Enter key to expand this cell.',
+        })}
+      </span>
+    ),
+    detailsEntryHintId,
+    activationHint: (
+      <span id={activationHintId} hidden>
+        {i18n.translate('discoverDataGrid.accessibility.cellActivationDescription', {
+          defaultMessage: 'Press the Enter key to activate this cell.',
+        })}
+      </span>
+    ),
+    activationHintId,
+    announce,
     announceCopySuccess,
     announceCopyFailure,
+    announceCopyNoValue,
     announceCommandFailure,
     announceRowsBecameEmpty,
     announceCellContentEntered,

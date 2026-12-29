@@ -11,7 +11,7 @@ import type {
   GetAllConnectorTypesResponseV1 as GetAllConnectorTypesResponse,
 } from '@kbn/actions-plugin/common/routes/connector/response';
 import { useQuery } from '@kbn/react-query';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
 
@@ -37,7 +37,15 @@ export interface UseDataConnectorsResult {
 }
 
 /**
- * Lists the connectors whose type declares the `contextEngine` feature id.
+ * A connector with outbound actions off cannot run, so it is not a data source. The field is
+ * read with an `in` check because the connector response type does not include it yet. The API
+ * change that returns it should add it to that type, and this check can then read it directly.
+ */
+const isOutboundActionsOff = (connector: object): boolean =>
+  'is_outbound_actions_enabled' in connector && connector.is_outbound_actions_enabled === false;
+
+/**
+ * Lists the connectors whose type declares the `contextEngine` feature id and that can run actions.
  */
 export const useDataConnectors = ({
   enabled = true,
@@ -80,33 +88,53 @@ export const useDataConnectors = ({
     enabled,
   });
 
-  const connectors = useMemo<DataConnector[]>(
+  const dataConnectorResponses = useMemo(
     () =>
-      (connectorsResponse ?? [])
-        .filter((connector) => typeNameById.has(connector.connector_type_id))
-        .map((connector) => ({
-          id: connector.id,
-          name: connector.name || connector.id,
-          actionTypeId: connector.connector_type_id,
-          actionTypeName:
-            typeNameById.get(connector.connector_type_id) ?? connector.connector_type_id,
-        })),
+      (connectorsResponse ?? []).filter((connector) =>
+        typeNameById.has(connector.connector_type_id)
+      ),
     [connectorsResponse, typeNameById]
   );
 
+  const toDataConnector = useCallback(
+    (connector: (typeof dataConnectorResponses)[number]): DataConnector => ({
+      id: connector.id,
+      name: connector.name || connector.id,
+      actionTypeId: connector.connector_type_id,
+      actionTypeName: typeNameById.get(connector.connector_type_id) ?? connector.connector_type_id,
+    }),
+    [typeNameById]
+  );
+
+  // The options a user can pick from. A connector with outbound off is left out.
+  const connectors = useMemo<DataConnector[]>(
+    () =>
+      dataConnectorResponses
+        .filter((connector) => !isOutboundActionsOff(connector))
+        .map(toDataConnector),
+    [dataConnectorResponses, toDataConnector]
+  );
+
+  // Names and types stay available for every connector, so a source that is already attached to
+  // a connector that later turns outbound off still shows its name and type.
+  const allConnectors = useMemo<DataConnector[]>(
+    () => dataConnectorResponses.map(toDataConnector),
+    [dataConnectorResponses, toDataConnector]
+  );
+
   const connectorNameById = useMemo(
-    () => new Map(connectors.map((connector) => [connector.id, connector.name])),
-    [connectors]
+    () => new Map(allConnectors.map((connector) => [connector.id, connector.name])),
+    [allConnectors]
   );
 
   const connectorActionTypeById = useMemo(
-    () => new Map(connectors.map((connector) => [connector.id, connector.actionTypeId])),
-    [connectors]
+    () => new Map(allConnectors.map((connector) => [connector.id, connector.actionTypeId])),
+    [allConnectors]
   );
 
   const connectorTypeNameById = useMemo(
-    () => new Map(connectors.map((connector) => [connector.id, connector.actionTypeName])),
-    [connectors]
+    () => new Map(allConnectors.map((connector) => [connector.id, connector.actionTypeName])),
+    [allConnectors]
   );
 
   const isLoading = enabled && (isTypesLoading || isConnectorsLoading);

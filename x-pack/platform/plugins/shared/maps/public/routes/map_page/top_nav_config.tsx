@@ -27,7 +27,7 @@ import {
   getSavedObjectsTagging,
 } from '../../kibana_services';
 import type { SavedMap } from './saved_map';
-import { hasLibraryItemWithTitle } from '../../content_management';
+import { hasLibraryItemWithTitle } from '../../library/has_library_item_with_title';
 import { unsavedChangesTitle, unsavedChangesWarning } from './saved_map';
 
 export function getMapsAppHeaderBack({

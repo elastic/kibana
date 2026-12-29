@@ -12,7 +12,8 @@
     },
     "mappings": {
       "_meta": {
-        "version": "2.0.0"
+        "latestMappingsVersion": 1,
+        "mappingsVersion": 1
       },
       "dynamic_templates": [
         {
@@ -43,7 +44,6 @@
               "*gen_ai.agent.description"
             ],
             "mapping": {
-              "doc_values": false,
               "index": false,
               "type": "keyword"
             }
@@ -53,7 +53,6 @@
           "ecs_non_indexed_long": {
             "path_match": "*.x509.public_key_exponent",
             "mapping": {
-              "doc_values": false,
               "index": false,
               "type": "long"
             }
@@ -129,6 +128,7 @@
               "*.name",
               "*.working_directory",
               "*.full_name",
+              "*.display_name",
               "*file.path",
               "*file.target_path",
               "*os.full",
@@ -168,7 +168,8 @@
               "*.indicator.first_seen",
               "*.indicator.last_seen",
               "*.indicator.modified_at",
-              "*threat.enrichments.matched.occurred"
+              "*threat.enrichments.matched.occurred",
+              "*.lifecycle.last_activity"
             ],
             "unmatch_mapping_type": "object",
             "mapping": {
@@ -216,25 +217,17 @@
             "path_match": [
               "*structured_data",
               "*exports",
-              "*imports"
+              "*imports",
+              "*gen_ai.system_instructions",
+              "*gen_ai.input.messages",
+              "*gen_ai.output.messages",
+              "*gen_ai.tool.definitions",
+              "*gen_ai.tool.call.arguments",
+              "*gen_ai.tool.call.result"
             ],
             "match_mapping_type": "object",
             "mapping": {
               "type": "flattened"
-            }
-          }
-        },
-        {
-          "ecs_gen_ai_integers": {
-            "path_match": [
-              "*gen_ai.request.max_tokens",
-              "*gen_ai.usage.input_tokens",
-              "*gen_ai.usage.output_tokens",
-              "*gen_ai.request.choice.count",
-              "*gen_ai.request.seed"
-            ],
-            "mapping": {
-              "type": "integer"
             }
           }
         },
@@ -274,18 +267,6 @@
               "type": "keyword"
             }
           }
-        },
-        {
-          "entity_metrics": {
-            "path_match": "entity.metrics.*",
-            "match_mapping_type": [
-              "long",
-              "double"
-            ],
-            "mapping": {
-              "type": "{dynamic_type}"
-            }
-          }
         }
       ],
       "date_detection": false,
@@ -293,9 +274,43 @@
         "@timestamp": {
           "type": "date"
         },
+        "agent": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            },
+            "type": {
+              "type": "keyword"
+            }
+          }
+        },
         "asset": {
           "properties": {
+            "business_unit": {
+              "type": "keyword"
+            },
             "criticality": {
+              "type": "keyword"
+            },
+            "environment": {
+              "type": "keyword"
+            },
+            "id": {
+              "type": "keyword"
+            },
+            "model": {
+              "type": "keyword"
+            },
+            "name": {
+              "type": "keyword"
+            },
+            "owner": {
+              "type": "keyword"
+            },
+            "serial_number": {
+              "type": "keyword"
+            },
+            "vendor": {
               "type": "keyword"
             }
           }
@@ -357,155 +372,381 @@
             }
           }
         },
+        "data_stream": {
+          "properties": {
+            "dataset": {
+              "type": "keyword"
+            }
+          }
+        },
+        "endpoint": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            }
+          }
+        },
         "entity": {
           "properties": {
             "EngineMetadata": {
               "properties": {
                 "Type": {
-                  "type": "keyword",
-                  "ignore_above": 1024
+                  "type": "keyword"
+                },
+                "UntypedId": {
+                  "type": "keyword"
                 }
               }
             },
-            "definition_id": {
-              "type": "keyword",
-              "ignore_above": 1024
-            },
-            "definition_version": {
-              "type": "keyword",
-              "ignore_above": 1024
-            },
-            "display_name": {
-              "type": "text",
-              "fields": {
-                "keyword": {
-                  "type": "keyword",
-                  "ignore_above": 1024
+            "attributes": {
+              "properties": {
+                "asset": {
+                  "type": "boolean"
+                },
+                "known_redirects": {
+                  "type": "keyword"
+                },
+                "managed": {
+                  "type": "boolean"
+                },
+                "mfa_enabled": {
+                  "type": "boolean"
+                },
+                "oauth_consent_restriction": {
+                  "type": "keyword"
+                },
+                "permissions": {
+                  "type": "keyword"
+                },
+                "storage_class": {
+                  "type": "keyword"
+                },
+                "watchlists": {
+                  "type": "keyword"
                 }
               }
             },
-            "id": {
-              "type": "keyword",
-              "fields": {
-                "text": {
-                  "type": "match_only_text"
+            "behaviors": {
+              "properties": {
+                "anomaly_job_ids": {
+                  "type": "keyword"
+                },
+                "rule_names": {
+                  "type": "keyword"
                 }
               }
             },
-            "identity_fields": {
+            "confidence": {
               "type": "keyword"
             },
-            "last_seen_timestamp": {
-              "type": "date"
+            "id": {
+              "type": "keyword"
+            },
+            "lifecycle": {
+              "properties": {
+                "first_seen": {
+                  "type": "date"
+                },
+                "last_activity": {
+                  "type": "date"
+                },
+                "last_seen": {
+                  "type": "date"
+                }
+              }
             },
             "name": {
               "type": "keyword"
             },
-            "risk": {
-              "properties": {
-                "calculated_level": {
-                  "type": "keyword"
-                },
-                "calculated_score": {
-                  "type": "float"
-                },
-                "calculated_score_norm": {
-                  "type": "float"
-                }
-              }
-            },
-            "schema_version": {
-              "type": "keyword",
-              "ignore_above": 1024
-            },
-            "source": {
-              "type": "keyword"
-            },
-            "sub_type": {
-              "type": "keyword"
-            },
-            "type": {
-              "type": "keyword"
-            },
-            "url": {
+            "namespace": {
               "type": "keyword"
             },
             "relationships": {
               "properties": {
                 "accesses_frequently": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
                 "accesses_infrequently": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
                 "administers": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
                 "communicates_with": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
                 "depends_on": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
                 "owns": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
                 "owns_inferred": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
@@ -527,32 +768,51 @@
                         }
                       }
                     }
-                }
+                  }
                 },
                 "supervises": {
                   "properties": {
-                    "raw_identifiers": {
-                      "type": "object",
-                      "dynamic": true
-                    },
                     "ids": {
                       "type": "keyword"
+                    },
+                    "raw_identifiers": {
+                      "properties": {
+                        "host": {
+                          "properties": {
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "service": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        },
+                        "user": {
+                          "properties": {
+                            "email": {
+                              "type": "keyword"
+                            },
+                            "id": {
+                              "type": "keyword"
+                            },
+                            "name": {
+                              "type": "keyword"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }
               }
-            }
-          }
-        },
-        "event": {
-          "properties": {
-            "ingested": {
-              "type": "date"
-            }
-          }
-        },
-        "generic": {
-          "properties": {
+            },
             "risk": {
               "properties": {
                 "calculated_level": {
@@ -565,6 +825,43 @@
                   "type": "float"
                 }
               }
+            },
+            "source": {
+              "type": "keyword"
+            },
+            "sub_type": {
+              "type": "keyword"
+            },
+            "type": {
+              "type": "keyword"
+            },
+            "url": {
+              "type": "keyword"
+            }
+          }
+        },
+        "event": {
+          "properties": {
+            "category": {
+              "type": "keyword"
+            },
+            "dataset": {
+              "type": "keyword"
+            },
+            "ingested": {
+              "type": "date"
+            },
+            "kind": {
+              "type": "keyword"
+            },
+            "module": {
+              "type": "keyword"
+            },
+            "outcome": {
+              "type": "keyword"
+            },
+            "type": {
+              "type": "keyword"
             }
           }
         },
@@ -583,7 +880,8 @@
             "cpu": {
               "properties": {
                 "usage": {
-                  "type": "keyword"
+                  "type": "scaled_float",
+                  "scaling_factor": 1000
                 }
               }
             },
@@ -592,14 +890,14 @@
                 "read": {
                   "properties": {
                     "bytes": {
-                      "type": "keyword"
+                      "type": "long"
                     }
                   }
                 },
                 "write": {
                   "properties": {
                     "bytes": {
-                      "type": "keyword"
+                      "type": "long"
                     }
                   }
                 }
@@ -607,6 +905,47 @@
             },
             "domain": {
               "type": "keyword"
+            },
+            "entity": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "geo": {
+              "properties": {
+                "city_name": {
+                  "type": "keyword"
+                },
+                "continent_code": {
+                  "type": "keyword"
+                },
+                "continent_name": {
+                  "type": "keyword"
+                },
+                "country_iso_code": {
+                  "type": "keyword"
+                },
+                "country_name": {
+                  "type": "keyword"
+                },
+                "name": {
+                  "type": "keyword"
+                },
+                "postal_code": {
+                  "type": "keyword"
+                },
+                "region_iso_code": {
+                  "type": "keyword"
+                },
+                "region_name": {
+                  "type": "keyword"
+                },
+                "timezone": {
+                  "type": "keyword"
+                }
+              }
             },
             "hostname": {
               "type": "keyword"
@@ -628,22 +967,52 @@
                 "egress": {
                   "properties": {
                     "bytes": {
-                      "type": "keyword"
+                      "type": "long"
                     },
                     "packets": {
-                      "type": "keyword"
+                      "type": "long"
                     }
                   }
                 },
                 "ingress": {
                   "properties": {
                     "bytes": {
-                      "type": "keyword"
+                      "type": "long"
                     },
                     "packets": {
-                      "type": "keyword"
+                      "type": "long"
                     }
                   }
+                }
+              }
+            },
+            "os": {
+              "properties": {
+                "family": {
+                  "type": "keyword"
+                },
+                "full": {
+                  "type": "keyword"
+                },
+                "kernel": {
+                  "type": "keyword"
+                },
+                "name": {
+                  "type": "keyword",
+                  "fields": {
+                    "text": {
+                      "type": "match_only_text"
+                    }
+                  }
+                },
+                "platform": {
+                  "type": "keyword"
+                },
+                "type": {
+                  "type": "keyword"
+                },
+                "version": {
+                  "type": "keyword"
                 }
               }
             },
@@ -654,7 +1023,7 @@
               "type": "keyword"
             },
             "uptime": {
-              "type": "keyword"
+              "type": "long"
             }
           }
         },
@@ -697,7 +1066,7 @@
                   "type": "keyword"
                 },
                 "ip": {
-                  "type": "keyword"
+                  "type": "ip"
                 },
                 "label": {
                   "type": "keyword"
@@ -724,10 +1093,48 @@
         },
         "service": {
           "properties": {
+            "address": {
+              "type": "keyword"
+            },
+            "entity": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "environment": {
+              "type": "keyword"
+            },
+            "ephemeral_id": {
+              "type": "keyword"
+            },
             "id": {
               "type": "keyword"
             },
             "name": {
+              "type": "keyword"
+            },
+            "node": {
+              "properties": {
+                "name": {
+                  "type": "keyword"
+                },
+                "role": {
+                  "type": "keyword"
+                },
+                "roles": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "state": {
+              "type": "keyword"
+            },
+            "type": {
+              "type": "keyword"
+            },
+            "version": {
               "type": "keyword"
             }
           }
@@ -744,11 +1151,31 @@
             "email": {
               "type": "keyword"
             },
+            "entity": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                }
+              }
+            },
             "full_name": {
               "type": "keyword",
               "fields": {
                 "text": {
                   "type": "match_only_text"
+                }
+              }
+            },
+            "group": {
+              "properties": {
+                "domain": {
+                  "type": "keyword"
+                },
+                "id": {
+                  "type": "keyword"
+                },
+                "name": {
+                  "type": "keyword"
                 }
               }
             },
@@ -759,12 +1186,7 @@
               "type": "keyword"
             },
             "name": {
-              "type": "keyword",
-              "fields": {
-                "text": {
-                  "type": "match_only_text"
-                }
-              }
+              "type": "keyword"
             },
             "roles": {
               "type": "keyword"

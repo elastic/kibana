@@ -75,22 +75,18 @@ interface Props {
   history: WorkflowExecutionHistoryModel[];
 }
 
-export const WorkflowTriggersAndSteps = ({ triggers, steps, history }: Props) => {
+export const WorkflowTriggersAndSteps = React.memo(({ triggers, steps, history }: Props) => {
   const { euiTheme } = useEuiTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const getFormattedDateTime = useGetFormattedDateTime();
 
-  const getNextExecution = useCallback(
-    (triggerType: string) => {
-      if (triggerType !== 'scheduled') {
-        return undefined;
-      }
-      const nextExecutionTime = getWorkflowNextExecutionTime(triggers, history);
-      return nextExecutionTime ? getFormattedDateTime(nextExecutionTime) : undefined;
-    },
-    [triggers, history, getFormattedDateTime]
-  );
+  // The RRule evaluation walks from `dtstart`, so it runs only when a tooltip opens: not on render,
+  // not on selection changes, and never from a cached value that has since elapsed.
+  const getNextExecution = useCallback(() => {
+    const nextExecutionTime = getWorkflowNextExecutionTime(triggers, history);
+    return nextExecutionTime ? getFormattedDateTime(nextExecutionTime) : undefined;
+  }, [triggers, history, getFormattedDateTime]);
 
   const uniqueStepBaseTypes = useMemo(() => {
     const allSteps = collectAllSteps(steps);
@@ -163,7 +159,7 @@ export const WorkflowTriggersAndSteps = ({ triggers, steps, history }: Props) =>
           <EuiFlexItem grow={false}>
             <TriggerIcon
               triggerType={firstTrigger.type}
-              nextExecution={getNextExecution(firstTrigger.type)}
+              getNextExecution={firstTrigger.type === 'scheduled' ? getNextExecution : undefined}
             />
           </EuiFlexItem>
         )}
@@ -184,7 +180,7 @@ export const WorkflowTriggersAndSteps = ({ triggers, steps, history }: Props) =>
                   <EuiFlexItem grow={false}>
                     <TriggerIcon
                       triggerType={trigger.type}
-                      nextExecution={getNextExecution(trigger.type)}
+                      getNextExecution={trigger.type === 'scheduled' ? getNextExecution : undefined}
                       showLabelInTooltip={false}
                     />
                   </EuiFlexItem>
@@ -237,4 +233,5 @@ export const WorkflowTriggersAndSteps = ({ triggers, steps, history }: Props) =>
       </EuiFlexGroup>
     </div>
   );
-};
+});
+WorkflowTriggersAndSteps.displayName = 'WorkflowTriggersAndSteps';

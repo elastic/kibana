@@ -7,11 +7,9 @@
 
 import React, { createContext, useContext, useCallback, useMemo, useRef, useState } from 'react';
 import useSessionStorage from 'react-use/lib/useSessionStorage';
-import type {
-  AwsStaticKeyCredentials,
-  CloudOnboardingDeploymentAuthMethod,
-  IacRenderedTemplate,
-} from '../..';
+import type { AwsStaticKeyCredentials } from '../../components/cloud_connector/aws_connect_setup/aws_static_keys_form';
+import type { CloudOnboardingDeploymentAuthMethod } from '../../../common/types/models/cloud_onboarding_deployment';
+import type { IacRenderedTemplate } from '../../components/cloud_connector/components/iac_key_check';
 
 import type { AwsServiceMatrixEntry, DataFormat, DeploymentMethod } from './aws_service_matrix';
 import { applyDeploymentMethodView } from './aws_service_matrix';

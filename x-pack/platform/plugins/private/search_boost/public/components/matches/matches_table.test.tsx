@@ -116,6 +116,13 @@ describe('MatchesTable', () => {
     await waitFor(() => expect(getMatchNames()).toEqual(['d', 'a', 'b', 'c']));
   });
 
+  it('shows "—" for a data stream whose retention could not be read', async () => {
+    renderTable({ type: 'data_streams', matches: [{ ...toMatch('a'), storageSizeInBytes: 2048 }] });
+
+    await waitFor(() => expect(getMatchNames()).toEqual(['a']));
+    expect(screen.getByRole('link', { name: 'a' }).closest('tr')).toHaveTextContent('—');
+  });
+
   it('has no data retention column for indices', async () => {
     renderTable();
 

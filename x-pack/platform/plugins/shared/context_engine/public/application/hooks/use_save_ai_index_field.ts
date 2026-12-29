@@ -89,8 +89,13 @@ export const useSaveAiIndexField = <TValue>({
   >({
     mutationFn: ({ aiIndex, value }) =>
       putAiIndex(http, { aiIndexId: aiIndex.id, properties: buildProperties(aiIndex, value) }),
-    onSuccess: ({ warnings }) => {
+    onSuccess: ({ warnings }, { aiIndex }) => {
       queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.list() });
+      // The automations table reads the run settings, which a changed automation, source or trace
+      // can change.
+      queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.runSettings(aiIndex.id),
+      });
       if (warningTitle && warnings && warnings.length > 0) {
         notifications.toasts.addWarning({ title: warningTitle, text: describeWarnings(warnings) });
       }

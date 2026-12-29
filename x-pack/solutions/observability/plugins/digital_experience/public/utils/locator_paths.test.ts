@@ -35,6 +35,11 @@ const routerLinks: Record<ApplicationTabId, (serviceName: string) => string> = {
       path: { serviceName },
       query: { source: 'otel' },
     }),
+  journeys: (serviceName) =>
+    digitalExperienceRouter.link('/{serviceName}/journeys', {
+      path: { serviceName },
+      query: { source: 'otel' },
+    }),
   reports: (serviceName) =>
     digitalExperienceRouter.link('/{serviceName}/reports', {
       path: { serviceName },
@@ -42,6 +47,11 @@ const routerLinks: Record<ApplicationTabId, (serviceName: string) => string> = {
     }),
   crashes: (serviceName) =>
     digitalExperienceRouter.link('/{serviceName}/crashes', {
+      path: { serviceName },
+      query: { source: 'otel' },
+    }),
+  alerts: (serviceName) =>
+    digitalExperienceRouter.link('/{serviceName}/alerts', {
       path: { serviceName },
       query: { source: 'otel' },
     }),

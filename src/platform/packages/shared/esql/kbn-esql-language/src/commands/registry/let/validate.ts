@@ -57,7 +57,7 @@ export const validate = (
 
   messages.push(...validateForwardReferences(namedSubquery, namedSubqueries, declaredBefore));
 
-  // Elasticsearch rejects an unused LET, but a repeated name is reported first.
+  // Elasticsearch warns about an unused LET, but a repeated name is reported first.
   const isRepeated = namedSubqueries.some(
     (other) => other !== namedSubquery && other.name === name
   );

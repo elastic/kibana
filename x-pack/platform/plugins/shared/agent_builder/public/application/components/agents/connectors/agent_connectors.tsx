@@ -83,6 +83,7 @@ export const AgentConnectors = ({ agentId }: AgentConnectorsProps) => {
         ? actionTypeRegistry.get(c.actionTypeId)
         : null;
       return (
+        (c.typeDisplayName ?? '').toLowerCase().includes(lower) ||
         (actionType?.actionTypeTitle ?? '').toLowerCase().includes(lower) ||
         (actionType?.selectMessage ?? '').toLowerCase().includes(lower)
       );
@@ -256,7 +257,9 @@ export const AgentConnectors = ({ agentId }: AgentConnectorsProps) => {
       {isLibraryOpen && (
         <ConnectorLibraryPanel
           onClose={closeLibrary}
-          allConnectors={allConnectors}
+          allConnectors={allConnectors.filter(
+            ({ id, chatCallable }) => chatCallable || activeConnectorIdSet.has(id)
+          )}
           activeConnectorIdSet={activeConnectorIdSet}
           onToggle={(connector, isActive) => (isActive ? assign(connector) : unassign(connector))}
         />

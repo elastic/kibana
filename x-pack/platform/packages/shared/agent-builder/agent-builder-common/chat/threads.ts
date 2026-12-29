@@ -5,48 +5,20 @@
  * 2.0.
  */
 
-import {
-  TimelineEventType,
-  isExecutionTerminalEvent,
-  isSteerMessageEvent,
-  pendingPromptRequest,
-} from './timeline_events';
+import { TimelineEventType, isExecutionTerminalEvent } from './timeline_events';
 import type { ConversationEvent } from './timeline_events';
 
-/** A thread never starts paused: no cut whose copy ends in a prompt nobody answered. */
-const unlessPaused = (events: ReadonlyArray<ConversationEvent>, cut: number): number | undefined =>
-  pendingPromptRequest(events.slice(0, cut)) ? undefined : cut;
-
-/**
- * How many events a thread starting at `eventId` copies: it cuts just before a user message, or
- * just after the end of a run (completed, failed or aborted). Undefined when a thread cannot start
- * there: a steer sent into a running round, a cut that would copy a round paused on a prompt, any
- * other event or an unknown id.
- */
-export const threadCutAt = (
-  events: ReadonlyArray<ConversationEvent>,
-  eventId: string
-): number | undefined => {
-  const index = events.findIndex((event) => event.id === eventId);
-  const event = events[index];
-
-  if (!event || isSteerMessageEvent(event)) {
-    return undefined;
+/** Whether a thread can start at this event: an agent response or a failed run, copied with everything before it. */
+export const canStartThreadAt = (event: ConversationEvent): boolean => {
+  if (!isExecutionTerminalEvent(event)) {
+    return false;
   }
 
-  if (event.type === TimelineEventType.userMessage) {
-    return unlessPaused(events, index);
+  if (event.type === TimelineEventType.executionFailed) {
+    return true;
   }
 
-  if (isExecutionTerminalEvent(event)) {
-    return unlessPaused(events, index + 1);
-  }
-
-  return undefined;
+  return (
+    event.type === TimelineEventType.executionTerminated && event.data.outcome.type === 'responded'
+  );
 };
-
-/** Whether a thread can start at this event, for showing the thread action on it. */
-export const canStartThreadAt = (
-  events: ReadonlyArray<ConversationEvent>,
-  eventId: string
-): boolean => threadCutAt(events, eventId) !== undefined;

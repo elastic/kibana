@@ -91,7 +91,8 @@ describe('ORCA check_prediction port', () => {
     ).toEqual({ missing: ['missing'] });
   });
 
-  // Ties the pinned Golden release to the rubrics parity was checked on: bump the pin with this run.
+  // Ties the pinned GCS rubric release to the rubrics parity was checked on: bump the pin with
+  // this run.
   (realRubricsFixture ? it : it.skip)('was checked on the pinned rubric release', () => {
     expect(getOrcaRubricsHash(rubricsById)).toBe(ORCA_RUBRICS_RELEASE.sha256);
   });

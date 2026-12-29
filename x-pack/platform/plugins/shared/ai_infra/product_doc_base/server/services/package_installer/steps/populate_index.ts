@@ -5,13 +5,31 @@
  * 2.0.
  */
 
+import { createDecipheriv, createHash } from 'crypto';
+import { promisify } from 'util';
+import { gunzip } from 'zlib';
 import type { BulkRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { isArtifactContentFilePath } from '@kbn/product-doc-common';
+import {
+  isArtifactContentFilePath,
+  isEncryptedArtifactContentFilePath,
+} from '@kbn/product-doc-common';
 import { internalElserInferenceId } from '../../../../common/consts';
 import type { ZipArchive } from '../utils/zip_archive';
 import { isLegacySemanticTextVersion } from '../utils';
+
+const gunzipAsync = promisify(gunzip);
+
+// Obfuscation only, not security: Security Labs content is encrypted so antivirus software does
+// not flag the malware research it contains. Must match the security-labs-artifact-builder.
+const contentCipherAlgorithm = 'aes-256-ecb';
+const contentCipherKey = createHash('sha256').update('ELASTIC').digest();
+
+export const decryptContentFile = async (encrypted: Buffer): Promise<Buffer> => {
+  const decipher = createDecipheriv(contentCipherAlgorithm, contentCipherKey, null);
+  return gunzipAsync(Buffer.concat([decipher.update(encrypted), decipher.final()]));
+};
 
 export const populateIndex = async ({
   esClient,
@@ -32,12 +50,17 @@ export const populateIndex = async ({
 
   const legacySemanticText = isLegacySemanticTextVersion(manifestVersion);
 
-  const contentEntries = archive.getEntryPaths().filter(isArtifactContentFilePath);
+  const contentEntries = archive
+    .getEntryPaths()
+    .filter((path) => isArtifactContentFilePath(path) || isEncryptedArtifactContentFilePath(path));
 
   for (let i = 0; i < contentEntries.length; i++) {
     const entryPath = contentEntries[i];
     log.debug(`Indexing content for entry ${entryPath}`);
-    const contentBuffer = await archive.getEntryContent(entryPath);
+    const entryContent = await archive.getEntryContent(entryPath);
+    const contentBuffer = isEncryptedArtifactContentFilePath(entryPath)
+      ? await decryptContentFile(entryContent)
+      : entryContent;
     await indexContentFile({
       indexName,
       esClient,

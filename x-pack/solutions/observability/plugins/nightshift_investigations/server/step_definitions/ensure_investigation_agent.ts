@@ -6,8 +6,6 @@
  */
 
 import pRetry, { AbortError } from 'p-retry';
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
@@ -15,6 +13,7 @@ import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../agents/investigation';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
 import { NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID } from '../agents/decision_tree_reinforcement';
 import { installDecisionTreeReinforcementAgent } from '../lib/install_decision_tree_reinforcement_agent';
+import { ensureInvestigationAgentStepCommonDefinition } from '../../common/workflows/steps/ensure_investigation_agent';
 
 /** Which agent a workflow wants installed. */
 const AGENT_INSTALLERS = {
@@ -39,23 +38,7 @@ export const ensureInvestigationAgentStepDefinition = ({
   getAgentAvailability: () => AgentAvailabilityConfig;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.ensureInvestigationAgent',
-    label: 'Ensure Nightshift Investigation Agent',
-    category: StepCategory.Ai,
-    description:
-      'Installs an investigation agent in the space this workflow runs in, so any caller can start an investigation without installing it first. Idempotent: an existing agent is left untouched.',
-    inputSchema: z.object({
-      agent_id: z
-        .enum([NIGHTSHIFT_INVESTIGATION_AGENT_ID, NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID])
-        .optional()
-        .describe(
-          `Which investigation agent to install. Defaults to ${NIGHTSHIFT_INVESTIGATION_AGENT_ID}.`
-        ),
-    }),
-    outputSchema: z.object({
-      space_id: z.string().describe('The space the investigation agent was ensured in'),
-      agent_id: z.string().describe('The agent that was ensured'),
-    }),
+    ...ensureInvestigationAgentStepCommonDefinition,
     handler: async (context) => {
       const agentBuilder = getAgentBuilder();
       if (!agentBuilder) {

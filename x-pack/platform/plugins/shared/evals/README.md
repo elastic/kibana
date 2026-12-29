@@ -101,6 +101,8 @@ Run evaluation suites via the `@kbn/evals` CLI to populate the scores and traces
 
 The `@kbn/evals` CLI sends scores via `POST /internal/evals/scores` rather than writing directly to Elasticsearch. The plugin validates the payload and persists documents to the `.evaluation-scores` data stream.
 
+By default each write waits for the next index refresh (`refresh=wait_for`), so its scores are searchable as soon as the request returns. The CLI sends `refresh=false` instead and calls `POST /internal/evals/scores/_refresh` once each experiment ends. A Kibana without that route ignores `refresh=false` and waits on every write, so a remote Kibana only gets the faster writes once it runs a build that has the route.
+
 For a shared "golden cluster", set `EVAL_KBN_URL` (and optionally `EVAL_KBN_API_KEY`) to route score ingestion and dataset operations to a remote Kibana instance.
 
 ## Workflow-based experiment execution
@@ -223,6 +225,8 @@ All routes are internal (`elastic-api-version: 1`). Read routes require the `rea
   | `/internal/evals/evaluators/_validate`            | Report whether a trace carries the evidence each evaluator declares   |
   | `/internal/evals/traces/_resolve_instrumentation` | Probe which instrumentation profiles a trace matches                  |
 
+  Besides the `correctness` and `groundedness` judges, Kibana ships code evaluators that read metrics from the trace: `latency`, `input_tokens`, `output_tokens`, `tool_calls` and `estimated_cost_usd`. `estimated_cost_usd` shares its query and pricing with the `@kbn/evals` cost evaluator, pricing at Elastic Inference Service list prices from the live catalog at `cloud.elastic.co`, refreshed daily, or the bundled snapshot when the catalog can't be read. Rather than report an understated cost, it returns `unavailable`, with the reason in its explanation, when it can't price every model in the trace, when the trace didn't finish indexing in time, or when the trace has no token usage it can read. Partial query results return an `error`.
+
 - **Scores** — bulk ingestion of evaluation score documents
 - **Examples** — per-example score history across experiments
 - **Traces** — span retrieval for a given trace ID
@@ -244,6 +248,7 @@ const results = await evals.evaluate?.({
 ```
 
 - Evaluators are resolved in `spaceId` when given, otherwise in the request's space.
+- `interactionId`, when given, is sent as the `X-Elastic-Inference-Interaction-Id` header on every judge model call, so the caller can attribute judge spend to the run it scored.
 - Traces are read as the request's current user, and judges call their connector on behalf of the request. Whenever a trace is read, that identity needs read access to `traces-*` and `logs-*`. For a workflow step, it is the identity behind the step's fake request.
 - Invalid input, an unknown evaluator, a trace that is not ready, or missing privileges to read the trace throws `EvaluationExecutionError`. A failing evaluator does not throw; it is returned as an `error` result next to the others.
 - A caller with read access to only some of the matching indices gets no privilege error, because Elasticsearch narrows wildcard searches to the indices it can read. Its trace can then look not ready instead (see [Reading normalized trace evidence](#reading-normalized-trace-evidence)).
@@ -272,7 +277,7 @@ const results = await evals.evaluate?.({
 
 - The round uses the same normalized shape evaluators read from a trace (see [Reading normalized trace evidence](#reading-normalized-trace-evidence)), with up to 200 tool calls. Every evaluator receives it, including the built-in and user-defined judges.
 - `reference_data` (optional) carries everything else the selected evaluators read: ground truth, or other inputs such as a transcript or a decision tree. An evaluator that declares a `referenceDataSchema` receives only what its schema accepts, and a mismatch is refused before any evaluator runs. Content isn't length-capped, so a judge is responsible for keeping its prompt within its model's context window.
-- Evaluators that read the trace itself, such as `latency`, `input_tokens`, `output_tokens` and `tool_calls`, return an `error` result for evidence, without failing the others.
+- Evaluators that read the trace itself, such as `latency`, `input_tokens`, `output_tokens`, `tool_calls` and `estimated_cost_usd`, return an `error` result for evidence, without failing the others.
 - Passing both `subject` and `evidence` throws `EvaluationExecutionError`.
 
 ## Dataset tags and maturity

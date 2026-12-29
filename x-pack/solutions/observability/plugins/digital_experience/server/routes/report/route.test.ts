@@ -9,6 +9,7 @@ import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ScorecardReport } from '../../../common/types/scorecard';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
 import { asDrawn, contentOfPage } from '../../lib/report/pdf/pdf_test_helpers';
 import {
@@ -18,11 +19,13 @@ import {
 } from './route';
 
 jest.mock('../../lib/report/get_scorecard_report');
+jest.mock('../../lib/helpers/get_summaries_reach_for');
 
 const mockedReport = jest.mocked(getScorecardReport);
 
 const START = '2021-01-18T12:00:00.000Z';
 const END = '2021-01-18T14:00:00.000Z';
+const summaries = { from: 0, summarizedFrom: 0, until: Date.parse(END), lagThresholdMs: 300000 };
 
 const REPORT = {
   serviceName: 'shop',
@@ -69,6 +72,8 @@ const runHandler = (
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: jest.fn(),
+    isCrossProjectSearch: () => false,
   });
 };
 
@@ -76,7 +81,16 @@ describe('GET /internal/digital_experience/applications/{serviceName}/report/sco
   beforeEach(() => {
     jest.clearAllMocks();
     mockedReport.mockResolvedValue(REPORT);
+    jest.mocked(getSummariesReachFor).mockResolvedValue(summaries);
   });
+
+  it.each([APPLICATION_SCORECARD_ENDPOINT, APPLICATION_SCORECARD_PDF_ENDPOINT])(
+    'passes the available summary coverage to %s',
+    async (endpoint) => {
+      await runHandler(endpoint, { start: START, end: END });
+      expect(mockedReport).toHaveBeenCalledWith(expect.objectContaining({ summaries }));
+    }
+  );
 
   it('answers with the scorecard of the application over the requested range', async () => {
     const encodedFilters = encodeOverviewFilters({

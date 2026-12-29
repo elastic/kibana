@@ -143,6 +143,32 @@ describe('buildRegressionReport', () => {
     expect(report.verdict).toBe('pass');
   });
 
+  it('reports excluded evaluators without letting them warn or fail', () => {
+    const report = buildRegressionReport(
+      [
+        // 100% significant collapse on an excluded evaluator: reported, never gated.
+        slice({
+          evaluatorName: 'HitRate@10',
+          baseline: { mean: 0.9, used: 20, missing: 0, stability: null },
+          target: { mean: 0, used: 20, missing: 0, stability: null },
+          pValue: 0.0001,
+        }),
+        // A gated evaluator in the same run still fails as usual.
+        slice({ target: { mean: 0.6, used: 30, missing: 0, stability: null }, pValue: 0.01 }),
+      ],
+      { ...DEFAULT_REGRESSION_REPORT_CONFIG, excludeEvaluators: ['HitRate@10'] }
+    );
+
+    expect(report.verdict).toBe('fail');
+    expect(report.regressions.map(({ evaluatorName }) => evaluatorName)).toEqual(['Factuality']);
+    const excluded = report.results.find((r) => r.evaluatorName === 'HitRate@10');
+    expect(excluded?.verdict).toBe('pass');
+    expect(excluded?.reason).toBe('excluded from gating (reported only)');
+    // Exclusion forces the verdict only: the measured change stays on the result so the
+    // report can still say what the excluded metric did (here a 100% collapse).
+    expect(excluded?.relativeChange).toBeCloseTo(1, 10);
+  });
+
   it('applies per-evaluator overrides on top of the defaults', () => {
     const report = buildRegressionReport(
       [

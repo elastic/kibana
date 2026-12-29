@@ -182,7 +182,7 @@ export const AddIntegrationFlyout: React.FunctionComponent<{
           <EuiFlyoutBody>
             <>
               <CreatePackagePolicySinglePage
-                from="policy"
+                returnTarget="agent-policy"
                 queryParamsPolicyId={agentPolicy.id}
                 prerelease={prerelease}
                 pkgLabel={selectedOptions[0]?.label}

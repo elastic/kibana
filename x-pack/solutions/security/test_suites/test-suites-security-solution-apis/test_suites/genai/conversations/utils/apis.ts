@@ -51,10 +51,7 @@ const configureTest = ({
     .set('kbn-xsrf', 'true')
     .set(ELASTIC_HTTP_VERSION_HEADER, internal ? API_VERSIONS.internal.v1 : API_VERSIONS.public.v1)
     .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  if (user) {
-    configuredTest.auth(user.username, user.password);
-  }
-  return configuredTest;
+  return user ? configuredTest.auth(user.username, user.password) : configuredTest;
 };
 
 export const getConversationsApis = ({

@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import type { RegistryVarGroup, RegistryVarsEntry } from '../../../../../common';
-import { GENERIC_DATASET_NAME } from '../../../../../common';
+import type { RegistryVarGroup } from '../../../../../common/types/models/package_spec';
+import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
+import { GENERIC_DATASET_NAME } from '../../../../../common/constants/epm';
 import {
   getVarsControlledByVarGroups,
   isVarRequiredByVarGroup,

@@ -6,7 +6,7 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
-import type { KibanaAssetReference } from '../../../../../common';
+import type { KibanaAssetReference } from '../../../../../common/types/models/epm';
 
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: jest.fn(),

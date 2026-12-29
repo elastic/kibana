@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/version/",
+        "source": "v1"
+      }
+    ],
     "applyResource": [
       {
         "method": "patch",
@@ -156,7 +163,7 @@
   "sources": {
     "v1": {
       "apiVersion": "unversioned",
-      "fetchedAt": "2026-11-23T11:12:57.897Z",
+      "fetchedAt": "2026-12-03T14:57:42.714Z",
       "format": "swagger",
       "url": "https://raw.githubusercontent.com/kubernetes/kubernetes/master/api/openapi-spec/swagger.json"
     }

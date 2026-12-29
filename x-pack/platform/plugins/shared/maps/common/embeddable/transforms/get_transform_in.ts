@@ -6,7 +6,7 @@
  */
 
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/server';
 import type { MapByReferenceState, MapByValueState, MapEmbeddableState } from '../types';
 import type { StoredMapEmbeddableState } from './types';
 import { MAP_SAVED_OBJECT_TYPE } from '../../constants';
@@ -17,7 +17,7 @@ export const MAP_SAVED_OBJECT_REF_NAME = 'savedObjectRef';
 export function getTransformIn(transformDrilldownsIn: DrilldownTransforms['transformIn']) {
   function transformIn(state: MapEmbeddableState): {
     state: StoredMapEmbeddableState;
-    references: Reference[];
+    references: SavedObjectReference[];
   } {
     const { state: storedState, references: drilldownReferences } = transformDrilldownsIn(state);
 

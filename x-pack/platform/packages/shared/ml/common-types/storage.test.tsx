@@ -10,7 +10,7 @@ import React from 'react';
 
 import { renderHook, act } from '@testing-library/react';
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { StorageContextProvider, useStorage } from '@kbn/ml-local-storage';
 
 import { ML_STORAGE_KEYS } from './storage';

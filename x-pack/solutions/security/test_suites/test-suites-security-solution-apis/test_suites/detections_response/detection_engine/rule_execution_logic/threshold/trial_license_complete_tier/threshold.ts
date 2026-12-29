@@ -53,6 +53,7 @@ export default ({ getService }: FtrProviderContext) => {
   const esArchiver = getService('esArchiver');
   const es = getService('es');
   const log = getService('log');
+  const kibanaServer = getService('kibanaServer');
   // TODO: add a new service for loading archiver files similar to "getService('es')"
   const config = getService('config');
   const isServerless = config.get('serverless');
@@ -802,6 +803,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: [],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
       });
 
       it('should only include documents from specified namespaces when filter is configured', async () => {
@@ -841,6 +843,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: ['namespace1', 'namespace2'],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
 
         const rule: ThresholdRuleCreateProps = {
           ...getThresholdRuleForAlertTesting(['ecs_compliant']),

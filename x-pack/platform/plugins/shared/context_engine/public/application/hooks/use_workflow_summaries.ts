@@ -14,6 +14,7 @@ export interface WorkflowSummary {
   id: string;
   name?: string;
   enabled?: boolean;
+  managed?: boolean;
   definition?: WorkflowYaml | null;
 }
 
@@ -40,7 +41,8 @@ export const useWorkflowSummaries = (workflowIds: readonly string[]) => {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['context_engine', 'workflow_summaries', ids],
-    queryFn: () => api.mgetWorkflows({ ids, source: ['id', 'name', 'enabled', 'definition'] }),
+    queryFn: () =>
+      api.mgetWorkflows({ ids, source: ['id', 'name', 'enabled', 'managed', 'definition'] }),
     enabled: ids.length > 0,
     // Editing the automations changes the query key, which would otherwise drop the resolved summaries.
     keepPreviousData: true,
@@ -57,6 +59,7 @@ export const useWorkflowSummaries = (workflowIds: readonly string[]) => {
         id: workflow.id,
         name: workflow.name,
         enabled: workflow.enabled,
+        managed: workflow.managed,
         definition: workflow.definition,
       });
     }

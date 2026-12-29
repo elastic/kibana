@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { debounce } from 'lodash';
 import {
   EuiCallOut,
@@ -18,6 +18,7 @@ import {
   EuiLink,
   EuiTitle,
   useIsWithinMaxBreakpoint,
+  useResizeObserver,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import type { EuiBasicTableColumn } from '@elastic/eui';
@@ -34,6 +35,10 @@ import type { ColumnId } from './get_columns';
 
 export type { TransactionGroup, TransactionGroupInteraction, TransactionsTableHeaderAction };
 export type { ColumnId };
+
+// The three metric columns take 13em each with sparklines, which leaves too little room for the
+// name when the table sits in a narrow container such as a flyout.
+const MIN_WIDTH_FOR_SPARKLINES = 680;
 
 interface TransactionsTableProps {
   items: TransactionGroup[];
@@ -99,7 +104,11 @@ export function TransactionsTable({
   useEffect(() => () => debouncedSearchQueryChange.current.cancel(), []);
 
   const isWithinLBreakpoint = useIsWithinMaxBreakpoint('l');
-  const resolvedShowSparklines = showSparklinesProp ?? !isWithinLBreakpoint;
+  const [tableContainer, setTableContainer] = useState<HTMLDivElement | null>(null);
+  const { width: containerWidth } = useResizeObserver(tableContainer);
+  // A width of 0 means the container is not measured yet, so only the breakpoint decides.
+  const fitsSparklines = containerWidth === 0 || containerWidth >= MIN_WIDTH_FOR_SPARKLINES;
+  const resolvedShowSparklines = showSparklinesProp ?? (!isWithinLBreakpoint && fitsSparklines);
 
   const resolvedColumns = useMemo(() => {
     const builtIn = getBuiltInColumns({
@@ -198,35 +207,37 @@ export function TransactionsTable({
       )}
 
       <EuiFlexItem>
-        {errorMessage ? (
-          <EuiCallOut announceOnMount size="s" color="danger" title={errorMessage} />
-        ) : (
-          <EuiInMemoryTable
-            tableCaption={title}
-            items={items}
-            columns={resolvedColumns}
-            loading={isLoading}
-            noItemsMessage={
-              isLoading
-                ? i18n.translate('apmUiShared.transactionsTable.loading', {
-                    defaultMessage: 'Loading...',
-                  })
-                : i18n.translate('apmUiShared.transactionsTable.noResults', {
-                    defaultMessage: 'No transactions found',
-                  })
-            }
-            pagination={{
-              initialPageSize: 10,
-              showPerPageOptions: true,
-              pageSizeOptions: [10, 25, 50],
-            }}
-            sorting={{ sort: { field: 'latency' as keyof TransactionGroup, direction: 'desc' } }}
-            search={{
-              box: { incremental: true },
-              onChange: onSearchChange,
-            }}
-          />
-        )}
+        <div ref={setTableContainer}>
+          {errorMessage ? (
+            <EuiCallOut announceOnMount size="s" color="danger" title={errorMessage} />
+          ) : (
+            <EuiInMemoryTable
+              tableCaption={title}
+              items={items}
+              columns={resolvedColumns}
+              loading={isLoading}
+              noItemsMessage={
+                isLoading
+                  ? i18n.translate('apmUiShared.transactionsTable.loading', {
+                      defaultMessage: 'Loading...',
+                    })
+                  : i18n.translate('apmUiShared.transactionsTable.noResults', {
+                      defaultMessage: 'No transactions found',
+                    })
+              }
+              pagination={{
+                initialPageSize: 10,
+                showPerPageOptions: true,
+                pageSizeOptions: [10, 25, 50],
+              }}
+              sorting={{ sort: { field: 'latency' as keyof TransactionGroup, direction: 'desc' } }}
+              search={{
+                box: { incremental: true },
+                onChange: onSearchChange,
+              }}
+            />
+          )}
+        </div>
       </EuiFlexItem>
     </EuiFlexGroup>
   );

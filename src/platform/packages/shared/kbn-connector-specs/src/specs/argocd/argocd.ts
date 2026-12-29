@@ -426,7 +426,7 @@ export const ArgocdConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {
@@ -455,7 +455,7 @@ export const ArgocdConnector: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.argocd.auth.bearerWithTls.caHelpText', {
                 defaultMessage:
-                  'Paste the PEM-encoded certificate authority used to verify the Argo CD server. Leave empty to rely on the system trust store or to disable verification.',
+                  'Upload the PEM-encoded certificate authority used to verify the Argo CD server. Leave empty to rely on the system trust store or to disable verification.',
               }),
             },
             verificationMode: {

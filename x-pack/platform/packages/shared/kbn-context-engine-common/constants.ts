@@ -8,7 +8,9 @@
 export const RECALL_AI_INDEX_PREFIX = 'ai_index:';
 export const MAX_RECALL_QUERY_LENGTH = 4096;
 export const MIN_RECALL_TOKEN_BUDGET = 1000;
+export const DEFAULT_RECALL_TOKEN_BUDGET = 6000;
 export const MAX_RECALL_TOKEN_BUDGET = 25000;
+export const MAX_RECALL_SESSION_IDS = 100;
 
 /** Max length of a session memory id and of a session id. */
 export const MAX_MEMORY_ID_LENGTH = 256;

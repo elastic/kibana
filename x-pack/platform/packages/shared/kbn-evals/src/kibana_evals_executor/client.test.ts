@@ -288,6 +288,92 @@ describe('KibanaEvalsClient', () => {
     expect(task).not.toHaveBeenCalled();
   });
 
+  describe('onExperimentComplete', () => {
+    const evaluator: Evaluator = {
+      name: 'placeholder',
+      kind: 'CODE',
+      direction: 'neutral',
+      evaluate: async () => ({ score: 1 }),
+    };
+    const dataset: EvaluationDataset = {
+      name: 'ds',
+      description: 'desc',
+      examples: [0, 1, 2].map((q) => ({ input: { q } })),
+    };
+
+    it('runs after every evaluation is reported and before runExperiment resolves', async () => {
+      const events: string[] = [];
+      const client = createClient({
+        onEvaluationComplete: async ({ exampleId }) => {
+          events.push(`evaluation:${exampleId}`);
+        },
+        onExperimentComplete: async () => {
+          events.push('complete');
+        },
+      });
+
+      await client.runExperiment({ datasets: [dataset], task: async () => ({}) }, [evaluator]);
+      events.push('resolved');
+
+      expect(events.slice(0, 3).sort()).toEqual(['evaluation:0', 'evaluation:1', 'evaluation:2']);
+      expect(events.slice(3)).toEqual(['complete', 'resolved']);
+    });
+
+    it('runs the hook and rejects as soon as a job fails, without waiting for the others', async () => {
+      const events: string[] = [];
+      let releaseOtherTasks: () => void = () => {};
+      const otherTasksReleased = new Promise<void>((resolve) => {
+        releaseOtherTasks = resolve;
+      });
+      const client = createClient({
+        concurrency: 3,
+        onEvaluationComplete: async ({ exampleId }) => {
+          events.push(`evaluation:${exampleId}`);
+        },
+        onExperimentComplete: async () => {
+          events.push('complete');
+        },
+      });
+
+      try {
+        await expect(
+          client.runExperiment(
+            {
+              datasets: [dataset],
+              task: async ({ input }) => {
+                if (input?.q === 0) {
+                  throw new Error('task failed');
+                }
+                await otherTasksReleased;
+                return {};
+              },
+            },
+            [evaluator]
+          )
+        ).rejects.toThrow('task failed');
+
+        expect(events).toEqual(['complete']);
+      } finally {
+        // Let the blocked jobs finish here rather than during the next test.
+        releaseOtherTasks();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    });
+
+    it('still settles the experiment when the hook throws', async () => {
+      const client = createClient({
+        onExperimentComplete: async () => {
+          throw new Error('hook failed');
+        },
+      });
+
+      await expect(
+        client.runExperiment({ datasets: [dataset], task: async () => ({}) }, [evaluator])
+      ).resolves.toHaveLength(1);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('hook failed'));
+    });
+  });
+
   it('gives slices of one execution their own experiments over the same stored examples', async () => {
     const upsertDataset = jest.fn().mockResolvedValue('stored-dataset-id');
     const onEvaluationComplete = jest.fn();

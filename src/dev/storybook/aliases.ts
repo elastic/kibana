@@ -39,7 +39,6 @@ export const storybookAliases = {
   esql_editor: 'src/platform/packages/private/kbn-esql-editor/.storybook',
   esql_resource_browser: 'src/platform/packages/shared/kbn-esql-resource-browser-storybook-config',
   event_stacktrace: 'x-pack/platform/packages/shared/kbn-event-stacktrace/.storybook',
-  expandable_flyout: 'x-pack/solutions/security/packages/expandable-flyout/.storybook',
   expression_metric_vis:
     'src/platform/plugins/shared/chart_expressions/expression_legacy_metric/.storybook',
   expression_partition_vis:
@@ -75,6 +74,8 @@ export const storybookAliases = {
   security: 'x-pack/platform/packages/shared/security/form_components/.storybook',
   security_solution: 'x-pack/solutions/security/plugins/security_solution/.storybook',
   security_solution_packages: 'x-pack/solutions/security/packages/storybook/config',
+  session_replay_player:
+    'x-pack/solutions/observability/packages/kbn-session-replay-player/.storybook',
   shared_ux: 'src/platform/packages/private/shared-ux/storybook/config',
   streams_app: 'x-pack/platform/plugins/shared/streams_app/.storybook',
   subscription_status: 'x-pack/platform/plugins/private/subscription_status/.storybook',

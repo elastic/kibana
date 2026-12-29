@@ -10,6 +10,9 @@
 /** Frozen as part of the Dashboard REST API (`panels[].type`). */
 export const VEGA_EMBEDDABLE_TYPE = 'vega';
 
+/** Legacy Visualize vis type name, stored as `savedVis.type` in legacy Vega visualizations. */
+export const VEGA_VIS_NAME = 'vega';
+
 /** The most filters a library item or a panel can store. */
 export const VEGA_MAX_FILTERS = 100;
 

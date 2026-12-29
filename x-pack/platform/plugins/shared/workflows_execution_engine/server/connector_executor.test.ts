@@ -88,6 +88,7 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: input,
         signal: abortController.signal,
+        source: asWorkflowExecutionSource({ workflowId: 'workflow-1', executionId: 'execution-1' }),
       });
       expect(result).toEqual(expectedResult);
     });
@@ -126,6 +127,7 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: input,
         signal: abortController.signal,
+        source: asWorkflowExecutionSource({ workflowId: 'workflow-1', executionId: 'execution-1' }),
       });
       expect(result).toEqual(expectedResult);
     });
@@ -142,6 +144,86 @@ describe('ConnectorExecutor', () => {
           abortController,
         })
       ).rejects.toThrow('Connector non-existent not found');
+    });
+
+    it('should execute when the connector type matches the step type with a leading dot', async () => {
+      const connectorId = 'slack-connector-id';
+      mockActionsClient.get.mockResolvedValue({
+        id: connectorId,
+        name: 'slack-connector',
+        actionTypeId: '.slack',
+      } as ConnectorWithExtraFindData);
+      mockActionsClient.execute.mockResolvedValue({ status: 'ok', actionId: connectorId });
+
+      await connectorExecutor.execute({
+        connectorType: 'slack',
+        connectorNameOrId: connectorId,
+        input: { message: 'hello' },
+        abortController,
+      });
+
+      expect(mockActionsClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: connectorId })
+      );
+    });
+
+    it('should not execute when the connector type does not match the step type', async () => {
+      mockActionsClient.get.mockResolvedValue({
+        id: 'server-log-id',
+        name: 'server-log',
+        actionTypeId: '.server-log',
+      } as ConnectorWithExtraFindData);
+
+      await expect(
+        connectorExecutor.execute({
+          connectorType: 'slack',
+          connectorNameOrId: 'server-log-id',
+          input: { message: 'hello' },
+          abortController,
+        })
+      ).rejects.toThrow(
+        'Connector server-log-id has type ".server-log", but the step expects type "slack"'
+      );
+      expect(mockActionsClient.execute).not.toHaveBeenCalled();
+    });
+
+    it('should prefer the connector of the step type when several connectors share a name', async () => {
+      mockActionsClient.get.mockRejectedValue(new Error('Connector not found'));
+      mockActionsClient.getAll.mockResolvedValue([
+        { id: 'webhook-id', name: 'notify', actionTypeId: '.webhook' },
+        { id: 'slack-id', name: 'notify', actionTypeId: '.slack' },
+      ] as ConnectorWithExtraFindData[]);
+      mockActionsClient.execute.mockResolvedValue({ status: 'ok', actionId: 'slack-id' });
+
+      await connectorExecutor.execute({
+        connectorType: 'slack',
+        connectorNameOrId: 'notify',
+        input: { message: 'hello' },
+        abortController,
+      });
+
+      expect(mockActionsClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: 'slack-id' })
+      );
+    });
+
+    it('should not execute when a connector resolved by name has a different type', async () => {
+      mockActionsClient.get.mockRejectedValue(new Error('Connector not found'));
+      mockActionsClient.getAll.mockResolvedValue([
+        { id: 'webhook-id', name: 'my-webhook', actionTypeId: '.webhook' },
+      ] as ConnectorWithExtraFindData[]);
+
+      await expect(
+        connectorExecutor.execute({
+          connectorType: 'slack',
+          connectorNameOrId: 'my-webhook',
+          input: { message: 'hello' },
+          abortController,
+        })
+      ).rejects.toThrow(
+        'Connector my-webhook has type ".webhook", but the step expects type "slack"'
+      );
+      expect(mockActionsClient.execute).not.toHaveBeenCalled();
     });
 
     it('should pass abort signal to actions client', async () => {
@@ -166,6 +248,7 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: input,
         signal: testAbortController.signal,
+        source: asWorkflowExecutionSource({ workflowId: 'workflow-1', executionId: 'execution-1' }),
       });
     });
 
@@ -214,7 +297,7 @@ describe('ConnectorExecutor', () => {
       });
     });
 
-    it('should not set notification source for non-email connectors', async () => {
+    it('should execute non-email connectors with the workflow source and no metadata', async () => {
       const connectorId = 'slack-connector-id';
       const expectedResult: ActionTypeExecutorResult<unknown> = {
         status: 'ok',
@@ -240,7 +323,13 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: { text: 'hi' },
         signal: abortController.signal,
+        source: asWorkflowExecutionSource({
+          workflowId: 'workflow-1',
+          executionId: 'execution-1',
+        }),
       });
+      // Only the mcp connector reads `meta`; nothing else should forward run or user details.
+      expect(mockActionsClient.execute.mock.calls[0][0].source?.meta).toBeUndefined();
     });
 
     it('should execute mcp connectors with the workflow source', async () => {

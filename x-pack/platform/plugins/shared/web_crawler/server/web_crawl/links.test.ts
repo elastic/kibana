@@ -13,6 +13,7 @@ import {
   getUrlFields,
   isSameSitePage,
   iterateLinkTargets,
+  iterateLinks,
   normalizeFileExtensions,
   normalizeUrl,
 } from './links';
@@ -105,11 +106,25 @@ describe('normalizeUrl', () => {
   });
 });
 
+describe('normalizeUrl fragments and credentials', () => {
+  it.each([
+    ['https://example.com/docs#', 'https://example.com/docs'],
+    ['https://example.com/docs?#', 'https://example.com/docs?'],
+    ['https://example.com/docs?page=2#top', 'https://example.com/docs?page=2'],
+    ['https://user@example.com/docs', 'https://example.com/docs'],
+    ['https://:secret@example.com/docs#top', 'https://example.com/docs'],
+  ])('normalizes %s to %s', (rawUrl, expected) => {
+    expect(normalizeUrl(rawUrl)).toBe(expected);
+  });
+});
+
 describe('getUrlFields', () => {
   it('returns the host, the path and the first three directories', () => {
     expect(getUrlFields('https://WWW.Example.com:8443/Docs/guide/intro/install?tab=1#top')).toEqual(
       {
+        url_scheme: 'https',
         url_host: 'www.example.com',
+        url_port: 8443,
         url_path: '/Docs/guide/intro/install',
         url_path_dir1: 'Docs',
         url_path_dir2: 'guide',
@@ -119,9 +134,16 @@ describe('getUrlFields', () => {
   });
 
   it('leaves the directories that the path does not have undefined', () => {
-    expect(getUrlFields(`${ORIGIN}/`)).toEqual({ url_host: 'example.com', url_path: '/' });
-    expect(getUrlFields(`${ORIGIN}//docs//guide/`)).toEqual({
+    expect(getUrlFields(`${ORIGIN}/`)).toEqual({
+      url_scheme: 'https',
       url_host: 'example.com',
+      url_port: 443,
+      url_path: '/',
+    });
+    expect(getUrlFields(`${ORIGIN}//docs//guide/`)).toEqual({
+      url_scheme: 'https',
+      url_host: 'example.com',
+      url_port: 443,
       url_path: '//docs//guide/',
       url_path_dir1: 'docs',
       url_path_dir2: 'guide',
@@ -368,5 +390,61 @@ describe('extractLinks', () => {
 
     expect(links).toEqual([]);
     expect(elapsedMs).toBeLessThan(2000);
+  });
+});
+
+describe('iterateLinkTargets without images', () => {
+  const targetsOf = (markdown: string) => [...iterateLinkTargets(markdown, { skipImages: true })];
+
+  it('skips images and keeps the links around them', () => {
+    expect(
+      targetsOf(
+        '![logo](/logo.png) [docs](/docs) [![badge](/badge.svg)](/status) [a [nested] label](/b)'
+      )
+    ).toEqual(['/docs', '/status', '/b']);
+  });
+
+  it('keeps a link whose label starts further back than it looks', () => {
+    expect(targetsOf(`[${'a'.repeat(2000)}](/far)`)).toEqual(['/far']);
+  });
+});
+
+describe('getUrlFields ports', () => {
+  it.each([
+    ['http://example.com/', 'http', 80],
+    ['https://example.com/', 'https', 443],
+    ['http://example.com:8080/', 'http', 8080],
+  ])('reads the scheme and port of %s', (url, scheme, port) => {
+    expect(getUrlFields(url)).toEqual(
+      expect.objectContaining({ url_scheme: scheme, url_port: port })
+    );
+  });
+});
+
+describe('iterateLinks', () => {
+  it('yields each same-site page link once', () => {
+    const targets = ['/a', '/a#section', 'https://other.com/b', '/logo.png', '/c'];
+
+    expect([...iterateLinks(targets, PAGE_URL)]).toEqual([
+      'https://example.com/a',
+      'https://example.com/c',
+    ]);
+  });
+
+  it('does not read the targets past the link its caller stops at', () => {
+    let readCount = 0;
+    const targets = (function* () {
+      for (const target of ['/a', '/b', '/c']) {
+        readCount++;
+        yield target;
+      }
+    })();
+
+    for (const link of iterateLinks(targets, PAGE_URL)) {
+      expect(link).toBe('https://example.com/a');
+      break;
+    }
+
+    expect(readCount).toBe(1);
   });
 });

@@ -5,26 +5,28 @@
  * 2.0.
  */
 
-import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
-import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { getEndpointArtifactsApiService, globalSetupHook } from '@kbn/scout-security';
 import { setupFleetForEndpoint } from '../../../../../common/endpoint/data_loaders/setup_fleet_for_endpoint';
+import {
+  ARTIFACT_TAB_CASES,
+  getEndpointArtifactListDefinition,
+} from '../fixtures/artifact_tabs_test_data';
 import { seedEndpointFieldCapsDocs } from '../fixtures/seed_endpoint_field_caps';
 
 globalSetupHook(
   'Prepare Fleet for EDR artifact policy-tab tests',
   async ({ kbnClient, esClient, log }) => {
-    // The blocklist specs share the agnostic `endpoint_blocklists` list and
-    // create items through the API, which 404s until the list exists. Create
-    // it once here: two workers racing the create POST can both pass the
-    // route's existence check and leave duplicate list containers.
-    log.debug('[setup] ensuring the endpoint_blocklists exception list exists');
-    await getEndpointArtifactsApiService({ kbnClient, esClient, log }).ensureList({
-      listId: ENDPOINT_ARTIFACT_LISTS.blocklists.id,
-      name: ENDPOINT_ARTIFACT_LISTS.blocklists.name,
-      description: ENDPOINT_ARTIFACT_LISTS.blocklists.description,
-      type: ExceptionListTypeEnum.ENDPOINT_BLOCKLISTS,
-    });
+    // Item-scoped suites share each agnostic artifact list across spec files
+    // and create items through the API, which 404s until the list exists.
+    // Create every list once here: two workers racing the create POST can
+    // both pass the route's existence check and leave duplicate list
+    // containers.
+    const endpointArtifacts = getEndpointArtifactsApiService({ kbnClient, esClient, log });
+    for (const { listId, listType } of ARTIFACT_TAB_CASES) {
+      const { name, description } = getEndpointArtifactListDefinition(listId);
+      log.debug(`[setup] ensuring the ${listId} exception list exists`);
+      await endpointArtifacts.ensureList({ listId, name, description, type: listType });
+    }
     log.debug(
       '[setup] initializing Fleet and installing the endpoint package in the default space'
     );

@@ -13,7 +13,8 @@ jest.mock('./service_fields_form', () => ({ ServiceFieldsForm: () => null }));
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: () => ({ services: { docLinks: undefined } }),
 }));
-jest.mock('../../../..', () => ({
+jest.mock('../../../../components/namespace_combo_box', () => ({
+  ...jest.requireActual('../../../../components/namespace_combo_box'),
   NamespaceComboBox: ({
     namespace,
     placeholder,

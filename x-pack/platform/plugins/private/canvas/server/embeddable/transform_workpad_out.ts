@@ -49,7 +49,8 @@ const extractMapCenterFromAst = (
 
 export function transformWorkpadOut(
   workpad: WorkpadAttributes,
-  references: SavedObjectReference[] = []
+  references: SavedObjectReference[] = [],
+  migratePanelTypes: boolean = false
 ): WorkpadAttributes {
   const pages = workpad.pages.map((page) => {
     const elements = page.elements.map((element) => {
@@ -143,12 +144,19 @@ export function transformWorkpadOut(
             );
           }
 
+          let transformedConfig = embeddableConfig;
           if (transforms?.transformOut) {
-            const transformedConfig = transforms.transformOut(
-              embeddableConfig,
-              referencesForElement
-            );
+            transformedConfig = transforms.transformOut(embeddableConfig, referencesForElement);
             fn.arguments.config[0] = encode(transformedConfig);
+          }
+
+          const replacement = migratePanelTypes
+            ? transforms?.getReplacementPanel?.(transformedConfig)
+            : undefined;
+          if (replacement) {
+            fn.arguments.type[0] = replacement.type;
+            // By-value configs migrated by Canvas carry the embeddable type, so keep it in sync
+            fn.arguments.config[0] = encode({ ...replacement.config, type: replacement.type });
           }
         } catch (error) {
           logger.warn(

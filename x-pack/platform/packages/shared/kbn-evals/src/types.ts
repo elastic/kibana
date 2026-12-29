@@ -18,7 +18,10 @@ import type {
 } from './utils/reporting/report_table';
 import type { EvalsClient, EvaluatorStats } from './utils/evals_client';
 import type { EvaluatorApiClient } from './utils/evaluator_api_client';
-import type { AgentBuilderClient } from './utils/agent_builder_client';
+import type {
+  AgentBuilderClient,
+  AgentBuilderExecutionsClient,
+} from './utils/agent_builder_client';
 
 export interface EvaluationDataset<TExample extends Example = Example> {
   name: string;
@@ -225,6 +228,17 @@ export interface ExperimentStartEvent {
 export type OnExperimentStart = (event: ExperimentStartEvent) => Promise<void>;
 
 /**
+ * Emitted by the executor client when an experiment ends, before `runExperiment` resolves or
+ * rejects. On success every evaluation has been reported by then; when a job fails, jobs still
+ * running may report after it.
+ */
+export interface ExperimentCompleteEvent {
+  experimentId: string;
+}
+
+export type OnExperimentComplete = (event: ExperimentCompleteEvent) => Promise<void>;
+
+/**
  * Emitted by the executor client after each evaluator completes for a single
  * example+repetition. Consumers (e.g. the Playwright fixture) can use this to
  * incrementally export score documents to Elasticsearch so that results survive
@@ -273,7 +287,7 @@ export interface WorkerExecutionIdRef {
 
 export interface EvaluationSpecificWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  agentBuilderClient: AgentBuilderClient;
+  agentBuilderClient: AgentBuilderClient & AgentBuilderExecutionsClient;
   evalsClient: EvalsClient;
   evaluatorClient: EvaluatorApiClient;
   /**
@@ -304,7 +318,7 @@ export interface EvaluationSpecificWorkerFixtures {
 
 export interface EvaluationWorkerFixtures extends ScoutWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  agentBuilderClient: AgentBuilderClient;
+  agentBuilderClient: AgentBuilderClient & AgentBuilderExecutionsClient;
   /**
    * Executor client used to run experiments.
    */

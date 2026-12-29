@@ -24,18 +24,5 @@ steps:
       filters: '{{ consts.filters }}'
       kuery: '{{ consts.kuery }}'
       lookback_days: __LOOKBACK_DAYS__
+      only_on_regression: __ONLY_ON_REGRESSION__
       time_zone: __TIME_ZONE__
-  - name: scorecard_pdf
-    type: digital-experience.renderScorecardPdf
-    with:
-      report: ${{ steps.scorecard.output.report }}
-      time_zone: __TIME_ZONE__
-  - name: send_email
-    type: email
-    connector-id: __CONNECTOR_ID__
-    with:
-      to: __RECIPIENTS__
-      subject: '{{ consts.email_subject }}'
-      message: '{{ steps.scorecard.output.summary }}'
-      attachments:
-        - ${{ steps.scorecard_pdf.output }}

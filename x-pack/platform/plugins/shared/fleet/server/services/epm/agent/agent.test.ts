@@ -798,6 +798,198 @@ describe('semverSatisfies', () => {
       field: 'value',
     });
   });
+
+  it('compiles yaml variables carrying scalar and structured secret references', () => {
+    const streamTemplate = `
+type: http
+{{#if password}}
+password: {{password}}
+{{/if}}
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+{{#if check.response.json}}
+check.response.json: {{check.response.json}}
+{{/if}}
+{{#if synthetics_args}}
+synthetics_args: {{synthetics_args}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        password: {
+          type: 'yaml',
+          value: { isSecretRef: true, id: 'pw-secret' },
+        },
+        'check.request.headers': {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['hdr-1', 'hdr-2'],
+            yaml: '{"Authorization":"$co.elastic.secret{hdr-1}","X-Api-Key":"$co.elastic.secret{hdr-2}","X-Empty":""}',
+          },
+        },
+        'check.response.json': {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['json-1', 'json-2'],
+            yaml: '[{"description":"$co.elastic.secret{json-1}","expression":"$co.elastic.secret{json-2}","count":3}]',
+          },
+        },
+        synthetics_args: {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['arg-1', 'arg-2'],
+            yaml: '["$co.elastic.secret{arg-1}","$co.elastic.secret{arg-2}"]',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      password: '$co.elastic.secret{pw-secret}',
+      'check.request.headers': {
+        Authorization: '$co.elastic.secret{hdr-1}',
+        'X-Api-Key': '$co.elastic.secret{hdr-2}',
+        'X-Empty': '',
+      },
+      'check.response.json': [
+        {
+          description: '$co.elastic.secret{json-1}',
+          expression: '$co.elastic.secret{json-2}',
+          count: 3,
+        },
+      ],
+      synthetics_args: ['$co.elastic.secret{arg-1}', '$co.elastic.secret{arg-2}'],
+    });
+  });
+
+  it('compiles root-level yaml variables carrying structured secret references', () => {
+    const streamTemplate = `
+type: http
+{{extra_config}}
+`;
+
+    const output = compileTemplate(
+      {
+        extra_config: {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['root-1'],
+            yaml: '{"headers":{"Authorization":"$co.elastic.secret{root-1}"}}',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      headers: {
+        Authorization: '$co.elastic.secret{root-1}',
+      },
+    });
+  });
+
+  it('does not parse secret ref yaml on non-yaml or untyped variables', () => {
+    const streamTemplate = `
+type: http
+{{#if text_var}}
+text_var: {{text_var}}
+{{/if}}
+{{#if untyped_var}}
+untyped_var: {{untyped_var}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        text_var: {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['s-1'],
+            yaml: '{"smuggled":"$co.elastic.secret{victim}"}',
+          },
+        },
+        untyped_var: {
+          value: {
+            isSecretRef: true,
+            ids: ['s-2'],
+            yaml: '{"smuggled":"$co.elastic.secret{victim}"}',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      text_var: '$co.elastic.secret{s-1}',
+      untyped_var: '$co.elastic.secret{s-2}',
+    });
+  });
+
+  it('does not treat truthy non-boolean isSecretRef as a structured yaml secret ref', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        'check.request.headers': {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['hdr-1'],
+            yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(JSON.stringify(output)).not.toContain('victim');
+  });
+
+  it('rejects compiling a structured yaml secret ref with an unlisted secret id', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    expect(() =>
+      compileTemplate(
+        {
+          'check.request.headers': {
+            type: 'yaml',
+            value: {
+              isSecretRef: true,
+              ids: ['hdr-1'],
+              yaml: 'Authorization: "$co.elastic.secret{hdr-1}"\nX-Stolen: "\\u0024co.elastic.secret{victim}"\n',
+            },
+          },
+        },
+        getMockedMetaVariable(),
+        streamTemplate
+      )
+    ).toThrow(/unlisted|invalid/i);
+  });
 });
 
 describe('mergeCompiledTemplates', () => {

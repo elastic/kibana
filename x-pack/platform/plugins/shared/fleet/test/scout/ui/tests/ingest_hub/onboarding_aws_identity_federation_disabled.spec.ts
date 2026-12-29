@@ -7,7 +7,7 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../../common';
+import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../../common/constants/cloud_connector';
 import { test } from '../../fixtures';
 import {
   MOCK_AWS_PACKAGE_IDENTITY_FEDERATION_SUPPORTED,

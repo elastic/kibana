@@ -42,7 +42,7 @@ spaceTest.describe(
 
     spaceTest.beforeEach(async ({ browserAuth }) => {
       // Has file_operations_all, which the download link requires. Same default as Cypress.
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     spaceTest.afterAll(async ({ esClient, config }) => {

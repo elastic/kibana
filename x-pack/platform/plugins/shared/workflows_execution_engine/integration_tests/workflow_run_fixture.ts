@@ -12,6 +12,7 @@ import type { EsWorkflowExecution, WorkflowYaml } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { StepExecutionRepositoryMock, WorkflowExecutionRepositoryMock } from './mocks';
 import { ScopedActionsClientMock, UnsecuredActionsClientMock } from './mocks/actions_plugin_mock';
+import { InMemoryExecutionsIoClient } from './mocks/executions_io_client.mock';
 import { TaskManagerMock } from './mocks/task_manager.mock';
 import type { WorkflowsExecutionEngineConfig } from '../server/config';
 import { resumeWorkflow } from '../server/execution_functions';
@@ -59,6 +60,9 @@ export class WorkflowRunFixture {
   public readonly fakeKibanaRequest = {} as KibanaRequest;
   public readonly workflowExecutionRepositoryMock = new WorkflowExecutionRepositoryMock();
   public readonly stepExecutionRepositoryMock = new StepExecutionRepositoryMock();
+  public readonly executionsIoClient = new InMemoryExecutionsIoClient(
+    this.stepExecutionRepositoryMock
+  );
   private readonly workflowExecutionRepository = this
     .workflowExecutionRepositoryMock as unknown as WorkflowExecutionRepository;
   private readonly stepExecutionRepository = this
@@ -104,49 +108,81 @@ export class WorkflowRunFixture {
 
     this.dependencies.actions = this.actionsClientMock;
     this.dependencies.taskManager = this.taskManagerMock;
+    this.bindIoClient();
+  }
+
+  private bindIoClient(): void {
+    this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient = this
+      .executionsIoClient as typeof this.workflowsExecutionEngineMock.__internalStorage.executionsIoDataClient;
   }
 
   public runWorkflow({
     workflowYaml,
     inputs,
     event,
+    isTestRun = false,
+    debug,
     workflowId = 'fake_foreach_id',
     triggeredBy = 'system',
     executionId = 'fake_workflow_execution_id',
+    effectiveIdentity,
+    concurrencyGroupKey,
   }: {
     workflowYaml: string;
     inputs?: Record<string, unknown>;
     event?: Record<string, unknown>;
+    isTestRun?: boolean;
+    debug?: {
+      enabled: boolean;
+      breakpoints?: string[];
+    };
     /** The id the execution runs under, which steps read from their context. */
     workflowId?: string;
     /** How the execution was started, which steps read from their context. */
     triggeredBy?: string;
     /** The execution's id, which steps read from their context. */
     executionId?: string;
+    /** The identity the execution runs as, which templates read as `execution.effectiveIdentity`. */
+    effectiveIdentity?: EsWorkflowExecution['effectiveIdentity'];
+    /** The evaluated concurrency group the execution was admitted into. */
+    concurrencyGroupKey?: string;
   }) {
     // clean up before running workflow
     this.cleanup();
+    this.bindIoClient();
     this.executionId = executionId;
     const workflowDefinition = YAML.parseDocument(workflowYaml).toJSON() as WorkflowYaml;
     const workflowExecution: Partial<EsWorkflowExecution> = {
       id: executionId,
       spaceId: this.spaceId,
       workflowId,
-      isTestRun: false,
+      isTestRun,
       workflowDefinition,
       context: {
         inputs,
         event,
+        ...(debug ? { debug } : {}),
       },
       status: ExecutionStatus.PENDING,
       createdAt: new Date().toISOString(),
       createdBy: 'system',
       triggeredBy, // <-- new field for scheduled workflows
+      ...(effectiveIdentity ? { effectiveIdentity } : {}),
+      ...(concurrencyGroupKey ? { concurrencyGroupKey } : {}),
     };
     this.workflowExecutionRepositoryMock.workflowExecutions.set(
       executionId,
       workflowExecution as EsWorkflowExecution
     );
+    if (effectiveIdentity) {
+      // A service account identity runs through a request Core mints for its binding, which
+      // the fixture stands in for with its own.
+      const { serviceAccounts } = this.dependencies.coreStart.security;
+      jest.mocked(serviceAccounts.isEnabled).mockReturnValue(true);
+      jest
+        .mocked(serviceAccounts.withScopedRequestForWorkload)
+        .mockImplementation(async (_params, execute) => execute(this.fakeKibanaRequest));
+    }
     return runWorkflow({
       workflowRunId: executionId,
       spaceId: this.spaceId,
@@ -195,6 +231,7 @@ export class WorkflowRunFixture {
   }
 
   public resumeWorkflow() {
+    this.bindIoClient();
     return resumeWorkflow({
       workflowRunId: this.executionId,
       spaceId: this.spaceId,
@@ -221,6 +258,7 @@ export class WorkflowRunFixture {
   }) {
     // clean up before running workflow
     this.cleanup();
+    this.bindIoClient();
     this.executionId = 'fake_workflow_execution_id';
     const workflowDefinition = YAML.parseDocument(workflowYaml).toJSON() as WorkflowYaml;
     const workflowExecution: Partial<EsWorkflowExecution> = {
@@ -257,9 +295,128 @@ export class WorkflowRunFixture {
     });
   }
 
+  /**
+   * Starts an execution under an explicit id, for suites that drive more than one
+   * workflow in the same engine — a `workflow.execute` chain, where the parent
+   * reads its child back out of the same repository.
+   *
+   * Unlike `runWorkflow`, this does NOT clear the repositories: every execution in
+   * a chain shares them, and clearing would delete the parent the child is about
+   * to be read back into.
+   */
+  public runExecution({
+    executionId,
+    workflowYaml,
+    workflowId,
+    inputs,
+    event,
+    parent,
+  }: {
+    executionId: string;
+    workflowYaml: string;
+    workflowId?: string;
+    inputs?: Record<string, unknown>;
+    event?: Record<string, unknown>;
+    parent?: {
+      workflowId: string;
+      executionId: string;
+      stepId: string;
+      invocation: 'sync' | 'async';
+    };
+  }) {
+    const workflowDefinition = YAML.parseDocument(workflowYaml).toJSON() as WorkflowYaml;
+    const workflowExecution: Partial<EsWorkflowExecution> = {
+      id: executionId,
+      spaceId: this.spaceId,
+      workflowId: workflowId ?? 'fake_workflow_id',
+      isTestRun: false,
+      // Managed, so a `workflow.execute` step resolving a managed target takes the
+      // `includeGlobal` + `managedFilter: 'all'` path the shipped workflows take.
+      managed: true,
+      workflowDefinition,
+      context: {
+        inputs,
+        event,
+        ...(parent
+          ? {
+              parentWorkflowId: parent.workflowId,
+              parentWorkflowExecutionId: parent.executionId,
+              parentStepId: parent.stepId,
+              parentWorkflowInvocation: parent.invocation,
+            }
+          : {}),
+      },
+      status: ExecutionStatus.PENDING,
+      createdAt: new Date().toISOString(),
+      createdBy: 'system',
+      triggeredBy: parent ? 'workflow-step' : 'system',
+    };
+    this.workflowExecutionRepositoryMock.workflowExecutions.set(
+      executionId,
+      workflowExecution as EsWorkflowExecution
+    );
+    return this.runExecutionById(executionId);
+  }
+
+  /** Resumes an execution started by `runExecution`, at its current cursor. */
+  public resumeExecution(executionId: string) {
+    return this.resumeExecutionById(executionId);
+  }
+
+  /**
+   * Runs an execution row that already exists in the repository — the seam a
+   * `workflow.execute` chain needs: the sync strategy's mocked `executeWorkflow`
+   * inserts the child's PENDING row itself (mirroring what the real plugin's
+   * `executeWorkflow` does before task manager schedules `workflow:run`), and
+   * a driver loop calls this to actually run it, exactly as that scheduled task
+   * would.
+   */
+  public runExistingExecution(executionId: string) {
+    return this.runExecutionById(executionId);
+  }
+
+  public getExecution(executionId: string): EsWorkflowExecution | undefined {
+    return this.workflowExecutionRepositoryMock.workflowExecutions.get(executionId);
+  }
+
+  private runExecutionById(executionId: string) {
+    this.bindIoClient();
+    return runWorkflow({
+      workflowRunId: executionId,
+      spaceId: this.spaceId,
+      signal: this.taskAbortController.signal,
+      dependencies: this.dependencies,
+      logger: this.loggerMock,
+      config: this.configMock,
+      fakeRequest: this.fakeKibanaRequest,
+      workflowsExecutionEngine: this.workflowsExecutionEngineMock,
+      internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionMock,
+      workflowExecutionRepository: this.workflowExecutionRepository,
+      stepExecutionRepository: this.stepExecutionRepository,
+    });
+  }
+
+  private resumeExecutionById(executionId: string) {
+    this.bindIoClient();
+    return resumeWorkflow({
+      workflowRunId: executionId,
+      spaceId: this.spaceId,
+      signal: this.taskAbortController.signal,
+      logger: this.loggerMock,
+      config: this.configMock,
+      fakeRequest: this.fakeKibanaRequest,
+      dependencies: this.dependencies,
+      workflowsExecutionEngine: this.workflowsExecutionEngineMock,
+      internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionMock,
+      workflowExecutionRepository: this.workflowExecutionRepository,
+      stepExecutionRepository: this.stepExecutionRepository,
+    });
+  }
+
   private cleanup() {
     jest.clearAllMocks();
     this.workflowExecutionRepositoryMock.workflowExecutions.clear();
     this.stepExecutionRepositoryMock.stepExecutions.clear();
+    this.executionsIoClient.clear();
   }
 }

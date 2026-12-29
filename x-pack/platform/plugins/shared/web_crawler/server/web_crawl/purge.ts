@@ -49,7 +49,7 @@ export const purgeStaleDocuments = async ({
         bool: {
           filter: [
             { term: { crawl_scope: crawlScope } },
-            { range: { crawled_at: { lt: startedAt } } },
+            { range: { last_crawled_at: { lt: startedAt } } },
             { range: { depth: { lte: maxDepth } } },
             { terms: { url_host: hosts } },
             ...(includePaths.length > 0

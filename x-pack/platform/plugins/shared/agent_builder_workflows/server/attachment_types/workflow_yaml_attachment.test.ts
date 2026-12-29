@@ -132,6 +132,59 @@ describe('workflow_yaml_attachment', () => {
       }
     });
 
+    describe('managed workflows', () => {
+      const managedWorkflow = {
+        id: 'workflow-1',
+        yaml: 'name: Managed',
+        name: 'Managed',
+        managed: true,
+        lastUpdatedAt: '2025-02-01T00:00:00.000Z',
+      };
+      const createSecurity = (canReadManaged: boolean) =>
+        ({
+          authz: {
+            actions: { api: { get: (action: string) => `api:${action}` } },
+            checkPrivilegesWithRequest: () => ({
+              atSpace: async (_spaceId: string, { kibana }: { kibana: string[] }) => ({
+                hasAllRequested:
+                  canReadManaged ||
+                  !kibana.includes(`api:${WorkflowsManagementApiActions.readManaged}`),
+              }),
+            }),
+          },
+        }) as unknown as SecurityPluginStart;
+      const context = () => ({
+        spaceId: 'default',
+        request: httpServerMock.createKibanaRequest(),
+      });
+
+      it('resolves a managed workflow only with the managed read privilege', async () => {
+        const getWorkflow = jest.fn().mockResolvedValue(managedWorkflow);
+
+        await expect(
+          registerAndCapture({ getWorkflow }, createSecurity(false)).resolve(
+            'workflow-1',
+            context()
+          )
+        ).resolves.toBeUndefined();
+        await expect(
+          registerAndCapture({ getWorkflow }, createSecurity(true)).resolve('workflow-1', context())
+        ).resolves.toEqual({ yaml: 'name: Managed', workflowId: 'workflow-1', name: 'Managed' });
+      });
+
+      it('reports a changed managed workflow as stale only with the managed read privilege', async () => {
+        const getWorkflow = jest.fn().mockResolvedValue(managedWorkflow);
+        const attachment = createWorkflowAttachment('name: Old');
+
+        await expect(
+          registerAndCapture({ getWorkflow }, createSecurity(false)).isStale(attachment, context())
+        ).resolves.toBe(false);
+        await expect(
+          registerAndCapture({ getWorkflow }, createSecurity(true)).isStale(attachment, context())
+        ).resolves.toBe(true);
+      });
+    });
+
     it('does not fetch the workflow for a stale check when read access is denied', async () => {
       const security = {
         authz: {

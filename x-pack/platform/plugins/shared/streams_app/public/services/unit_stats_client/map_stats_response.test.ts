@@ -7,9 +7,13 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { streamsUnitStatsResponseSchema } from '@kbn/streams-schema';
-import { STATS_FIXTURE_RESPONSES } from './fixture_unit_stats_client';
+import { NO_REQUESTS, STATS_FIXTURE_RESPONSES } from './fixture_unit_stats_client';
 import type { StatsFixtureScenario } from './fixture_unit_stats_client';
-import { EMPTY_DESTINATION_FAILED, mapStatsResponse } from './map_stats_response';
+import {
+  EMPTY_DESTINATION_FAILED,
+  EMPTY_SOURCE_STATS,
+  mapStatsResponse,
+} from './map_stats_response';
 
 const destination = (id: string): StreamsUnit.StatsComponentRef => ({ kind: 'destination', id });
 const processor = (id: string): StreamsUnit.StatsComponentRef => ({ kind: 'processor', id });
@@ -66,9 +70,12 @@ describe('mapStatsResponse', () => {
 
     expect(result.sources['otlp-input']).toEqual({
       status: 'ready',
-      stats: { acceptedRate: 3700 },
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
     });
-    expect(result.sources['idle-input']).toEqual({ status: 'ready', stats: { acceptedRate: 0 } });
+    expect(result.sources['idle-input']).toEqual({
+      status: 'ready',
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 0 },
+    });
   });
 
   it('classifies a source with a null rate as no data', () => {
@@ -76,7 +83,135 @@ describe('mapStatsResponse', () => {
 
     expect(result.sources['otlp-input']).toEqual({
       status: 'noData',
-      stats: { acceptedRate: null },
+      stats: EMPTY_SOURCE_STATS,
+    });
+  });
+
+  it('maps the requests of a source, with its classes and failed statuses', () => {
+    const result = map('sourceFailures', [source('prw-input')]);
+
+    expect(result.sources['prw-input']).toEqual({
+      status: 'ready',
+      stats: {
+        acceptedRate: 120,
+        requests: {
+          rate: 2,
+          failed: {
+            total: { rate: 0.34, unit: '{request}', percentage: 17 },
+            authentication: { rate: 0.04, unit: '{request}', percentage: 2 },
+            authorization: { rate: 0, unit: '{request}', percentage: 0 },
+            throttled: { rate: 0.2, unit: '{request}', percentage: 10 },
+            breakdown: [
+              { statusCode: 429, rate: 0.2, unit: '{request}', percentage: 10 },
+              { statusCode: 400, rate: 0.1, unit: '{request}', percentage: 5 },
+              { statusCode: 401, rate: 0.04, unit: '{request}', percentage: 2 },
+            ],
+          },
+          series: {
+            bucketMs: 300000,
+            unit: '{request}',
+            window: STATS_FIXTURE_RESPONSES.sourceFailures.meta.window,
+            points: [
+              {
+                start: '2026-10-27T12:00:00.000Z',
+                total: 600,
+                failed: 72,
+                authentication: 12,
+                authorization: 0,
+                throttled: 40,
+              },
+              {
+                start: '2026-10-27T12:05:00.000Z',
+                total: 600,
+                failed: 102,
+                authentication: 12,
+                authorization: 0,
+                throttled: 60,
+              },
+              {
+                start: '2026-10-27T12:10:00.000Z',
+                total: 600,
+                failed: 132,
+                authentication: 12,
+                authorization: 0,
+                throttled: 80,
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  it('treats a source that only has requests as data, so one that refuses everything is not idle', () => {
+    const response = STATS_FIXTURE_RESPONSES.sourceFailures;
+    const { events, ...refusing } = response.components.sources['otlp-input'];
+    const onlyRequests = {
+      ...response,
+      components: {
+        ...response.components,
+        sources: {
+          'otlp-input': {
+            ...refusing,
+            events: { accepted: { rate: { ...events.accepted.rate, value: null } } },
+          },
+        },
+      },
+    };
+
+    const result = mapStatsResponse(onlyRequests, [source('otlp-input')]);
+
+    expect(result.sources['otlp-input'].status).toBe('ready');
+  });
+
+  it('is ready with the error when the rates failed and the series loaded', () => {
+    const response = STATS_FIXTURE_RESPONSES.sourceFailures;
+    const error = { code: 'error', reason: 'The source requests query failed.' };
+    const point = {
+      start: '2026-10-27T12:00:00.000Z',
+      total: 5,
+      failed: 5,
+      authentication: 5,
+      authorization: 0,
+      throttled: 0,
+    };
+    const seriesOnly = {
+      ...response,
+      components: {
+        ...response.components,
+        sources: {
+          'otlp-input': {
+            error,
+            events: { accepted: { rate: { value: null, unit: '{item}', time_unit: 's' } } },
+            requests: {
+              ...NO_REQUESTS,
+              series: { bucket_ms: 60000, unit: '{request}', points: [point] },
+            },
+          },
+        },
+      },
+    };
+
+    const result = mapStatsResponse(seriesOnly, [source('otlp-input')]);
+
+    expect(result.sources['otlp-input']).toMatchObject({ status: 'ready', error });
+  });
+
+  it('maps a source result without requests, from an older server, as no requests', () => {
+    const response = STATS_FIXTURE_RESPONSES.data;
+    const olderServer = {
+      ...response,
+      components: {
+        ...response.components,
+        sources: { 'otlp-input': { events: response.components.sources['otlp-input'].events } },
+      },
+    };
+
+    const result = mapStatsResponse(olderServer, [source('otlp-input')]);
+
+    expect(result.sources['otlp-input']).toEqual({
+      status: 'ready',
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
     });
   });
 
@@ -369,7 +504,7 @@ describe('mapStatsResponse', () => {
     });
     expect(result.sources['missing-source']).toEqual({
       status: 'noData',
-      stats: { acceptedRate: null },
+      stats: EMPTY_SOURCE_STATS,
     });
   });
 

@@ -16,8 +16,7 @@ import {
   THREAT_INTELLIGENCE_ENRICHMENTS_REFRESH_BUTTON_TEST_ID,
 } from './test_ids';
 
-// Failing: See https://github.com/elastic/kibana/issues/306935
-describe.skip('EnrichmentRangePicker', () => {
+describe('EnrichmentRangePicker', () => {
   const setRangeSpy = jest.fn();
 
   const rangePickerProps = {

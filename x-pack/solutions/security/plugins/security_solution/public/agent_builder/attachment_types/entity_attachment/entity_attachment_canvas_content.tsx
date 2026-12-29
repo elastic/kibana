@@ -28,7 +28,7 @@ export interface EntityAttachmentCanvasContentProps extends AttachmentRenderProp
 
 /**
  * Canvas (Preview) view for single-entity `security.entity` attachments. Mounts the full
- * Security expandable-flyout overview inside `SecurityReduxEmbeddedProvider` so the same hooks
+ * Security entity flyout overview inside `SecurityReduxEmbeddedProvider` so the same hooks
  * (`useGlobalTime`, `useRiskScore`, `useObservedHost`, sourcerer, …) that power the in-app flyout
  * work on the Agent Builder canvas surface.
  *
@@ -46,7 +46,6 @@ export const EntityAttachmentCanvasContent: React.FC<EntityAttachmentCanvasConte
 }) => {
   const parsed = normaliseEntityAttachment(attachment);
   const watchlistsEnabled = experimentalFeatures.entityAnalyticsWatchlistEnabled;
-  const privmonModifierEnabled = experimentalFeatures.enableRiskScorePrivmonModifier;
 
   if (!parsed || !parsed.isSingle) {
     return (
@@ -58,7 +57,6 @@ export const EntityAttachmentCanvasContent: React.FC<EntityAttachmentCanvasConte
               riskStats={parsed.riskStats}
               resolutionRiskStats={parsed.resolutionRiskStats}
               watchlistsEnabled={watchlistsEnabled}
-              privmonModifierEnabled={privmonModifierEnabled}
             />
           ) : null}
         </QueryClientProvider>
@@ -76,7 +74,6 @@ export const EntityAttachmentCanvasContent: React.FC<EntityAttachmentCanvasConte
             riskStats={parsed.riskStats}
             resolutionRiskStats={parsed.resolutionRiskStats}
             watchlistsEnabled={watchlistsEnabled}
-            privmonModifierEnabled={privmonModifierEnabled}
           />
         </QueryClientProvider>
       </EuiPanel>

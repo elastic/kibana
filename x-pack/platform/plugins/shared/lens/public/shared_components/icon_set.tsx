@@ -61,5 +61,71 @@ export const metricIconsSet: IconSet<AvailableMetricIcon> = [
         defaultMessage: 'Map Pin',
       }),
     },
+    {
+      value: 'article',
+      label: i18n.translate('xpack.lens.metric.iconSelect.articleLabel', {
+        defaultMessage: 'Article',
+      }),
+    },
+    {
+      value: 'branch',
+      label: i18n.translate('xpack.lens.metric.iconSelect.branchLabel', {
+        defaultMessage: 'Branch',
+      }),
+    },
+    {
+      value: 'calendar',
+      label: i18n.translate('xpack.lens.metric.iconSelect.calendarLabel', {
+        defaultMessage: 'Calendar',
+      }),
+    },
+    {
+      value: 'document',
+      label: i18n.translate('xpack.lens.metric.iconSelect.documentLabel', {
+        defaultMessage: 'Document',
+      }),
+    },
+    {
+      value: 'documents',
+      label: i18n.translate('xpack.lens.metric.iconSelect.documentsLabel', {
+        defaultMessage: 'Documents',
+      }),
+    },
+    {
+      value: 'money',
+      label: i18n.translate('xpack.lens.metric.iconSelect.moneyLabel', {
+        defaultMessage: 'Money',
+      }),
+    },
+    {
+      value: 'payment',
+      label: i18n.translate('xpack.lens.metric.iconSelect.paymentLabel', {
+        defaultMessage: 'Payment',
+      }),
+    },
+    {
+      value: 'productAgent',
+      label: i18n.translate('xpack.lens.metric.iconSelect.productAgentLabel', {
+        defaultMessage: 'AI agent',
+      }),
+    },
+    {
+      value: 'server',
+      label: i18n.translate('xpack.lens.metric.iconSelect.serverLabel', {
+        defaultMessage: 'Server',
+      }),
+    },
+    {
+      value: 'user',
+      label: i18n.translate('xpack.lens.metric.iconSelect.userLabel', {
+        defaultMessage: 'User',
+      }),
+    },
+    {
+      value: 'users',
+      label: i18n.translate('xpack.lens.metric.iconSelect.usersLabel', {
+        defaultMessage: 'Users',
+      }),
+    },
   ] as const),
 ].sort(iconSortCriteria);

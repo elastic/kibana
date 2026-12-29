@@ -9,11 +9,23 @@ import { renderHook } from '@testing-library/react';
 
 jest.mock('../../onboarding_flow_context', () => ({ useOnboardingFlow: jest.fn() }));
 jest.mock('@kbn/react-query', () => ({ useQuery: jest.fn() }));
-jest.mock('../../../..', () => ({
+jest.mock('../../../../components/agentless_status_details_flyout/component_alert_level', () => ({
+  ...jest.requireActual(
+    '../../../../components/agentless_status_details_flyout/component_alert_level'
+  ),
   getComponentAlertLevel: jest.fn(),
   getPackagePolicyUnitSummary: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/agents', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agents'),
   sendGetAgentIncomingData: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_agents_for_policy_ids', () => ({
+  ...jest.requireActual('../../../../hooks/use_agents_for_policy_ids'),
   useAgentsForPolicyIds: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/agent_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agent_policy'),
   useBulkGetAgentPoliciesQuery: jest.fn(),
 }));
 
@@ -21,10 +33,10 @@ import { useQuery } from '@kbn/react-query';
 import {
   getComponentAlertLevel,
   getPackagePolicyUnitSummary,
-  sendGetAgentIncomingData,
-  useAgentsForPolicyIds,
-  useBulkGetAgentPoliciesQuery,
-} from '../../../..';
+} from '../../../../components/agentless_status_details_flyout/component_alert_level';
+import { sendGetAgentIncomingData } from '../../../../hooks/use_request/agents';
+import { useAgentsForPolicyIds } from '../../../../hooks/use_agents_for_policy_ids';
+import { useBulkGetAgentPoliciesQuery } from '../../../../hooks/use_request/agent_policy';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { NOT_RUNNING_GRACE_MS, OTEL_NOT_RUNNING_GRACE_MS } from './agent_detection';

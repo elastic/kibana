@@ -7,9 +7,10 @@
 
 import React from 'react';
 import { EuiHorizontalRule, EuiSpacer } from '@elastic/eui';
-import type { BoostProfile, BoostRuleListItem } from '../../../../common/types';
+import type { BoostPeriodSizes, BoostProfile, BoostRuleListItem } from '../../../../common/types';
 import type { LinkProps } from '../../../types';
-import { BoostTimeline } from '../../boost_timeline';
+import { getUsage } from '../../usage';
+import { BoostTimelineSection } from '../boost_timeline_section';
 import { DetailsColumns } from '../details_columns';
 import { DetailsSection } from '../details_section';
 import { LoadingState } from '../../page_states';
@@ -19,8 +20,8 @@ import { ProfileSettings } from './profile_settings';
 import { ProfileUsage } from './profile_usage';
 import {
   BACK_TO_PROFILES_LABEL,
-  BOOST_TIMELINE_TITLE,
   PROFILE_NOT_FOUND_TITLE,
+  PROFILE_PERIOD_SIZES_CAPTION,
   PROFILE_RULES_TITLE,
 } from '../../../translations';
 
@@ -29,6 +30,7 @@ export interface ProfileDetailsPageProps {
   profile?: BoostProfile;
   /** The boost rules that use the profile. Must keep its identity between renders. */
   rules: BoostRuleListItem[];
+  periodSizes?: BoostPeriodSizes;
   isLoading?: boolean;
   /** Links to the "Boost profiles" tab. */
   backLinkProps: LinkProps;
@@ -48,6 +50,7 @@ export interface ProfileDetailsPageProps {
 export const ProfileDetailsPage = ({
   profile,
   rules,
+  periodSizes,
   isLoading = false,
   backLinkProps,
   getRuleLinkProps,
@@ -85,9 +88,12 @@ export const ProfileDetailsPage = ({
       <EuiSpacer size="l" />
       {profile.type === 'data_streams' && (
         <>
-          <DetailsSection title={BOOST_TIMELINE_TITLE}>
-            <BoostTimeline profile={profile} />
-          </DetailsSection>
+          <BoostTimelineSection
+            profile={profile}
+            hasDataStreams={getUsage(rules.flatMap(({ matches }) => matches)).appliesTo > 0}
+            periodSizes={periodSizes}
+            noDataStreamsCaption={PROFILE_PERIOD_SIZES_CAPTION}
+          />
           <EuiHorizontalRule margin="l" />
         </>
       )}

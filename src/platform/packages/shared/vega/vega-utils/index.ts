@@ -13,4 +13,12 @@ export {
   specFromEditor,
   getEsqlQueriesFromSpec,
   toHjsonSpec,
+  specFromText,
 } from './spec';
+export { getLegacyVegaReplacementPanel } from './get_legacy_vega_replacement_panel';
+export type {
+  LegacyVegaReplacementPanelResult,
+  LegacyVegaSavedVis,
+  VegaReplacementPanelConfig,
+  VegaPanelSettings,
+} from './get_legacy_vega_replacement_panel';

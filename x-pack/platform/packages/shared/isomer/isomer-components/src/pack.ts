@@ -6,7 +6,7 @@
  */
 
 import { definePrimitivePack } from '@elastic/isomer-sdk';
-import { ISOMER_STYLE_COLLECTOR, isomerStyleAdapter } from '@kbn/isomer-theme';
+import { isomerPackDistillery } from '@kbn/isomer-theme';
 import type {
   ActionsNode,
   CodeNode,
@@ -68,8 +68,7 @@ export type ComponentsNode =
 export const componentsPack = definePrimitivePack({
   id: 'components',
   primitives: componentsPrimitives,
-  styleAdapter: isomerStyleAdapter,
-  styleCollector: ISOMER_STYLE_COLLECTOR,
+  distillery: isomerPackDistillery,
   enhancements: [codeCopyEnhancement, tableSortEnhancement],
   authoring: {
     groups: [

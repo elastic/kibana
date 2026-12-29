@@ -33,7 +33,29 @@ export function isDotPrefixedSource(sourceName: string): boolean {
   });
 }
 
-export interface ValidateSourcesOptions {
+/** The name a source is looked up under, or undefined when it is never reported as unknown. */
+const getCheckedSourceName = (source: ESQLSource): string | undefined => {
+  if (source.sourceType !== 'index') return undefined;
+
+  const sourceName = source.prefix ? source.name : source.index?.valueUnquoted;
+  if (!sourceName || hasWildcard(sourceName) || isDotPrefixedSource(sourceName)) return undefined;
+
+  return sourceName;
+};
+
+/** Returns the names that {@link validateSources} looks up for the given sources. */
+export const getSourceNamesToCheck = (sources: ESQLSource[]): string[] =>
+  sources.flatMap((source) => {
+    const sourceName = getCheckedSourceName(source);
+    if (!sourceName) return [];
+
+    return sourceName
+      .split(',')
+      .map((part) => removeSourceNameQuotes(cleanIndex(part)))
+      .filter((part) => part && !part.startsWith('-'));
+  });
+
+interface ValidateSourcesOptions {
   /** When true, use "Unknown data source" error (e.g. for FROM). When false, use "Unknown index" (e.g. for TS). */
   useGenericDataSourceError?: boolean;
 }
@@ -56,20 +78,11 @@ export function validateSources(
       return messages;
     }
 
-    if (source.sourceType === 'index') {
-      const index = source.index;
-      const sourceName = source.prefix ? source.name : index?.valueUnquoted;
-      if (!sourceName) continue;
-
-      if (
-        !sourceExists(sourceName, sourcesMap) &&
-        !hasWildcard(sourceName) &&
-        !isDotPrefixedSource(sourceName)
-      ) {
-        messages.push(
-          useGenericDataSourceError ? errors.unknownDataSource(source) : errors.unknownIndex(source)
-        );
-      }
+    const sourceName = getCheckedSourceName(source);
+    if (sourceName && !sourceExists(sourceName, sourcesMap)) {
+      messages.push(
+        useGenericDataSourceError ? errors.unknownDataSource(source) : errors.unknownIndex(source)
+      );
     }
   }
 

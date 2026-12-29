@@ -83,8 +83,12 @@ describe('rule_details_route', () => {
 
   it('render a loader while fetching data', async () => {
     const rule = mockRule();
+    const { resolveRule } = mockApis();
+    resolveRule.mockReturnValueOnce(new Promise(() => {}));
 
-    renderWithIntl(<RuleDetailsRoute {...mockRouterProps(rule)} {...mockApis()} />);
+    renderWithIntl(
+      <RuleDetailsRoute {...mockRouterProps(rule)} {...{ ...mockApis(), resolveRule }} />
+    );
 
     expect(await screen.findByRole('progressbar')).toBeInTheDocument();
   });
@@ -221,6 +225,50 @@ describe('rule_details_route', () => {
       expect.any(Object)
     );
   });
+
+  it('shows a permission prompt if the user is not authorized to read the rule', async () => {
+    await setup();
+    const rule = mockRule();
+    const { resolveRule } = mockApis();
+    resolveRule.mockRejectedValueOnce(
+      mockHttpFetchError(403, 'Unauthorized by "consumer" to get ".noop" rule')
+    );
+
+    renderWithIntl(
+      <RuleDetailsRoute {...mockRouterProps(rule)} {...{ ...mockApis(), resolveRule }} />
+    );
+
+    expect(await screen.findByTestId('ruleDetailsForbiddenPrompt')).toBeInTheDocument();
+    expect(screen.getByText("You don't have permission to view this rule")).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('shows a not found prompt if the rule does not exist', async () => {
+    await setup();
+    const rule = mockRule();
+    const { resolveRule } = mockApis();
+    resolveRule.mockRejectedValueOnce(mockHttpFetchError(404, 'Saved object not found'));
+
+    renderWithIntl(
+      <RuleDetailsRoute {...mockRouterProps(rule)} {...{ ...mockApis(), resolveRule }} />
+    );
+
+    expect(await screen.findByTestId('ruleDetailsNotFoundPrompt')).toBeInTheDocument();
+  });
+
+  it('shows an error prompt with the error message for other errors', async () => {
+    await setup();
+    const rule = mockRule();
+    const { resolveRule } = mockApis();
+    resolveRule.mockRejectedValueOnce(new Error('OMG'));
+
+    renderWithIntl(
+      <RuleDetailsRoute {...mockRouterProps(rule)} {...{ ...mockApis(), resolveRule }} />
+    );
+
+    expect(await screen.findByTestId('ruleDetailsErrorPrompt')).toBeInTheDocument();
+    expect(screen.getByText('OMG')).toBeInTheDocument();
+  });
 });
 
 describe('getRuleData useEffect handler', () => {
@@ -346,6 +394,60 @@ describe('getRuleData useEffect handler', () => {
     expect(toastNotifications.addDanger).toHaveBeenCalledWith({
       title: 'Unable to load rule: OMG',
     });
+  });
+
+  it.each([403, 404])(
+    'sets the load error without a toast if fetching the rule fails with %s',
+    async (statusCode) => {
+      const rule = mockRule();
+      const { loadRuleTypes, loadActionTypes, resolveRule } = mockApis();
+      const { setRule, setRuleType, setActionTypes } = mockStateSetter();
+      const mockSetLoadError = jest.fn();
+      const mockError = mockHttpFetchError(statusCode, 'Nope');
+      resolveRule.mockRejectedValueOnce(mockError);
+
+      const toastNotifications = {
+        addDanger: jest.fn(),
+      } as unknown as ToastsApi;
+      await getRuleData(
+        rule.id,
+        loadRuleTypes,
+        resolveRule,
+        loadActionTypes,
+        setRule,
+        setRuleType,
+        setActionTypes,
+        toastNotifications,
+        mockSetLoadError
+      );
+
+      expect(mockSetLoadError).toHaveBeenCalledWith(mockError);
+      expect(toastNotifications.addDanger).not.toHaveBeenCalled();
+    }
+  );
+
+  it('clears the load error after a successful fetch', async () => {
+    const rule = mockRule();
+    const { loadRuleTypes, loadActionTypes, resolveRule } = mockApis();
+    const { setRule, setRuleType, setActionTypes } = mockStateSetter();
+    const mockSetLoadError = jest.fn();
+    resolveRule.mockResolvedValueOnce(rule);
+    loadRuleTypes.mockResolvedValueOnce([{ id: rule.ruleTypeId, name: 'type name' }]);
+    loadActionTypes.mockResolvedValueOnce([]);
+
+    await getRuleData(
+      rule.id,
+      loadRuleTypes,
+      resolveRule,
+      loadActionTypes,
+      setRule,
+      setRuleType,
+      setActionTypes,
+      { addDanger: jest.fn() },
+      mockSetLoadError
+    );
+
+    expect(mockSetLoadError).toHaveBeenCalledWith(null);
   });
 
   it('displays an error if the rule type isnt loaded', async () => {
@@ -559,6 +661,15 @@ function mockApis() {
     loadActionTypes: jest.fn(),
     resolveRule: jest.fn(),
   };
+}
+
+function mockHttpFetchError(status: number, message: string) {
+  return Object.assign(new Error(message), {
+    name: 'HttpFetchError',
+    request: {},
+    response: { status },
+    body: { statusCode: status, message },
+  });
 }
 
 function mockStateSetter() {

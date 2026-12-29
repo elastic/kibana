@@ -49,7 +49,7 @@ spaceTest.describe(
     spaceTest.beforeEach(async ({ browserAuth }) => {
       // `siemV5.all` does not include response-action sub-features, so platform_engineer
       // never renders Respond. This role has those privileges and can open cases.
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     spaceTest.afterAll(async () => {

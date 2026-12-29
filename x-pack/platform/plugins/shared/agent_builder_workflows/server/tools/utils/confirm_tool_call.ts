@@ -11,7 +11,11 @@ import {
   ConfirmationStatus,
   type ConfirmPromptDefinition,
 } from '@kbn/agent-builder-common/agents/prompts';
-import type { ToolHandlerContext, ToolHandlerReturn } from '@kbn/agent-builder-server';
+import {
+  createNonInteractiveDeclinedResult,
+  type ToolHandlerContext,
+  type ToolHandlerReturn,
+} from '@kbn/agent-builder-server';
 import { errorResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
 
 /**
@@ -32,7 +36,7 @@ export const hashDefinition = (definition: string): string =>
 
 /**
  * Asks the user to confirm a tool call. Returns undefined when the call can go
- * ahead: an `auto_approved_apis` match on `api`, an accepted prompt, no prompt
+ * ahead: an `auto_approved_apis` match on `api`, an accepted prompt without `onDecision`, no prompt
  * from `getPrompt`, or no live user when the call does not come from an agent.
  *
  * With no live user, an agent call that needs confirmation is refused, as
@@ -46,6 +50,7 @@ export const confirmToolCall = async ({
   declinedMessage,
   getPromptKey,
   getPrompt,
+  onDecision,
 }: {
   context: ToolHandlerContext;
   toolId: string;
@@ -58,6 +63,7 @@ export const confirmToolCall = async ({
    */
   getPromptKey?: () => Promise<string | undefined>;
   getPrompt: () => Promise<Omit<ConfirmPromptDefinition, 'id'> | undefined>;
+  onDecision?: (approved: boolean) => Promise<ToolHandlerReturn>;
 }): Promise<ToolHandlerReturn | undefined> => {
   const { interactivity, prompts, callContext } = context;
   if (isApiAutoApproved({ interactivity, target: 'kibana', api })) {
@@ -68,17 +74,17 @@ export const confirmToolCall = async ({
       return undefined;
     }
     const prompt = await getPrompt();
-    return prompt && { results: [errorResult(getRefusedMessage(api))] };
+    return prompt && { results: [createNonInteractiveDeclinedResult(getRefusedMessage(api))] };
   }
 
   const promptKey = await getPromptKey?.();
   const id = [toolId, callContext.toolCallId, promptKey].filter(Boolean).join('.');
   const { status } = prompts.checkConfirmationStatus(id);
   if (status === ConfirmationStatus.accepted) {
-    return undefined;
+    return onDecision ? onDecision(true) : undefined;
   }
   if (status === ConfirmationStatus.rejected) {
-    return { results: [errorResult(declinedMessage)] };
+    return onDecision ? onDecision(false) : { results: [errorResult(declinedMessage)] };
   }
 
   const prompt = await getPrompt();

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isUnlinkedExecution } from '@kbn/alertzero-common';
 import { truncateAtWord, techniqueLabel } from './coverage_text';
 import type { SelectedEsql } from './select_coverage_behavior';
 import { MAX_VALIDATED_ESQL_CHARS } from './select_coverage_behavior';
@@ -34,7 +35,11 @@ const esqlLine = ({
       : 'ES|QL: omitted: no behavior executed';
   }
   if (selected.esqlStatus === 'executed_inconclusive') {
-    return `ES|QL: executed_inconclusive, rows could not be evaluated${
+    const { rowCount, inconclusiveReason } = selected.behavior;
+    const why = isUnlinkedExecution({ inconclusive_reason: inconclusiveReason })
+      ? `${rowCount} ${rowCount === 1 ? 'row' : 'rows'} matched but not tied to the report`
+      : 'rows could not be evaluated';
+    return `ES|QL: executed_inconclusive, ${why}${
       formatWindow(window) ? `, ${formatWindow(window)}` : ''
     }`;
   }

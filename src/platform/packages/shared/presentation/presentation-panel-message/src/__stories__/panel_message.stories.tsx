@@ -59,7 +59,7 @@ const DESIGN_STATES: readonly DesignState[] = [
     props: {
       severity: 'warning',
       title: 'Field not found',
-      body: "Elasticsearch couldn't find host.name. Check that your data includes it, that you have access to it, and that the query uses the right name.",
+      body: 'This panel expects the host.name field. Check that the data source includes it and that the panel uses the right field.',
       onViewDetails: action('View details'),
       primaryAction: { label: 'Edit visualization', onClick: logAction('Edit visualization') },
     },
@@ -135,6 +135,7 @@ const DESIGN_STATES: readonly DesignState[] = [
       severity: 'warning',
       title: 'Memory limit reached',
       body: 'Elasticsearch stopped this query to avoid running out of memory. Try a shorter time range or more specific filters, or try again later.',
+      onViewDetails: action('View details'),
       primaryAction: { label: 'Refresh dashboard', onClick: logAction('Refresh dashboard') },
     },
   },

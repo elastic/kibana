@@ -18,10 +18,10 @@ import {
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
   EVENT_WEB_VITAL,
-  OTEL_LOGS_INDEX,
   WEB_VITAL_VALUE,
 } from '../../../common/otel_data';
 import { SOURCE_URL_TEMPLATE_FIELD } from '../../../common/otel_source_fields';
+import { pageOfUrl } from '../../../common/page_url';
 import type { ScorecardWorstPage } from '../../../common/types/scorecard';
 import {
   ASSESSED_CORE_WEB_VITALS,
@@ -31,10 +31,18 @@ import {
 import type { ApplicationSearchParams } from '../../routes/application_tab_route';
 import type { PercentilesAggregation } from '../helpers/aggregations';
 import { getP75, p75Of } from '../helpers/aggregations';
-import { documentFilters, filterRuntimeMappings, pageLoadFilters } from '../otel/overview_filters';
+import type { PickerEnvironmentAggregations } from '../otel/environments';
+import {
+  documentFilters,
+  filterOptionsAggs,
+  filterRuntimeMappings,
+  pageLoadFilters,
+  type FilterOptionsAggregations,
+} from '../otel/overview_filters';
 import {
   inEnvironmentFilter,
   otelSearchDefaults,
+  pickerEnvironmentAggs,
   serviceDocuments,
   webVitalNameFilter,
 } from '../otel/queries';
@@ -65,6 +73,11 @@ const goodLimits = () => ({
   cls: Math.fround(CORE_WEB_VITAL_THRESHOLDS[CORE_WEB_VITAL.cls].good),
 });
 
+export interface EventPickers {
+  environments?: boolean;
+  options?: 'all' | 'pageUrl';
+}
+
 /**
  * The pages that fail the Core Web Vitals, found by the search itself so that none is missed for
  * being outside the most loaded ones: each route of the application with its page loads and the
@@ -78,11 +91,15 @@ export const worstPagesSearch = ({
   environment,
   filters = {},
   kuery,
-}: ApplicationSearchParams) => {
+  indices,
+  pickers = {},
+}: ApplicationSearchParams & { pickers?: EventPickers }) => {
   const docFilters = documentFilters(filters);
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
-    ...(docFilters.length > 0 ? { runtime_mappings: filterRuntimeMappings() } : {}),
+    ...otelSearchDefaults(indices.logs),
+    ...(docFilters.length > 0 || pickers.options
+      ? { runtime_mappings: filterRuntimeMappings() }
+      : {}),
     query: {
       bool: {
         filter: [
@@ -100,6 +117,14 @@ export const worstPagesSearch = ({
       },
     },
     aggs: {
+      ...(pickers.environments ? pickerEnvironmentAggs() : {}),
+      ...(pickers.options
+        ? filterOptionsAggs(
+            filters,
+            environment,
+            pickers.options === 'pageUrl' ? ['pageUrl'] : undefined
+          )
+        : {}),
       inEnvironment: {
         filter: inEnvironmentFilter(environment, docFilters),
         aggs: {
@@ -169,9 +194,11 @@ interface PageBucket {
 }
 
 /** The aggregations of `worstPagesSearch`. */
-export interface WorstPagesAggregations {
+export interface WorstPagesAggregations extends Partial<FilterOptionsAggregations> {
   inEnvironment?: { pages?: { buckets: PageBucket[] } };
 }
+
+export type WorstPagesWithEnvironments = WorstPagesAggregations & PickerEnvironmentAggregations;
 
 /** The worst pages of a `worstPagesSearch` response: each with the vitals that are not good. */
 export const toWorstPages = (aggregations?: WorstPagesAggregations): ScorecardWorstPage[] =>
@@ -179,7 +206,8 @@ export const toWorstPages = (aggregations?: WorstPagesAggregations): ScorecardWo
     .map(({ key, loads, lcp, inp, cls, jsErrors }) => {
       const p75s = { lcp: getP75(lcp.value), inp: getP75(inp.value), cls: getP75(cls.value) };
       return {
-        page: String(key),
+        // A route has no query string; one an app reports in its template is cut, as the page filter does.
+        page: pageOfUrl(String(key)),
         pageLoads: loads.doc_count,
         lcpP75Ms: p75s.lcp,
         inpP75Ms: p75s.inp,
@@ -193,5 +221,8 @@ export const toWorstPages = (aggregations?: WorstPagesAggregations): ScorecardWo
       };
     })
     // A page too long for the schema of the report is not a route, so it has no vitals anyway.
-    .filter(({ failing, page }) => failing.length > 0 && page.length <= MAX_WORST_PAGE_LENGTH)
+    .filter(
+      ({ failing, page }) =>
+        failing.length > 0 && page.length > 0 && page.length <= MAX_WORST_PAGE_LENGTH
+    )
     .slice(0, MAX_WORST_PAGES);

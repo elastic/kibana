@@ -6,6 +6,7 @@
  */
 
 import type {
+  MappingProperty,
   MappingTypeMapping,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
@@ -180,6 +181,21 @@ const threatReportsTemplate = {
                 type: { type: 'keyword' as const },
                 value: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
                 context: { type: 'text' as const, index: false },
+              },
+            },
+            // Technologies the report is about, written once by enrich. Null or absent means
+            // not assessed; an empty array means assessed and none named. Hunt reads `kind` to
+            // tell a device from software that may run on a monitored host. Elasticsearch does
+            // not index an empty array, so `exists` cannot tell those two apart: read `_source`.
+            technologies: {
+              type: 'nested' as const,
+              properties: {
+                vendor: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                product: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                kind: { type: 'keyword' as const },
+                demoted_from: { type: 'keyword' as const },
+                platforms: { type: 'keyword' as const },
+                evidence_quote: { type: 'text' as const, index: false },
               },
             },
             threat_actors: { type: 'keyword' as const },
@@ -370,6 +386,12 @@ const threatReportsTemplate = {
             // writer retires the report once it reaches its bound, and candidate selection
             // ranks reports by it so a retry only takes a slot no new report wants.
             hunt_retry_count: { type: 'integer' as const },
+            // Why the technology gate skipped the hunt (`last_hunt_status: not_applicable`): the
+            // reason, a bounded note of what it checked, and the gate version that decided, so a
+            // fix to the gate can make an older skip count as unhunted. A real hunt clears them.
+            hunt_skip_reason: { type: 'keyword' as const },
+            hunt_skip_detail: { type: 'keyword' as const },
+            hunt_skip_version: { type: 'integer' as const },
             // rank_score * a boost derived from hunt feedback. Reserved mapping
             // only: no writer or reader exists yet, Hunt Watch's writer owns it.
             corroborated_rank_score: { type: 'float' as const },
@@ -977,8 +999,9 @@ const migrateExistingPublishedAtMapping = async (
 
 /**
  * `evidence.hunted_technique_ids`, `evidence.pending_technique_ids`,
- * `evidence.coverage_pending` and `evidence.hunt_retry_count`, the hunt coverage ledger, for
- * clusters whose reports index predates them. `evidence` is already `nested`, so the fragment
+ * `evidence.coverage_pending` and `evidence.hunt_retry_count`, the hunt coverage ledger, and
+ * `evidence.hunt_skip_reason`, `hunt_skip_detail` and `hunt_skip_version`, the technology gate's
+ * skip record, for clusters whose reports index predates them. `evidence` is already `nested`, so the fragment
  * declares it nested: an omitted `type` defaults to `object`, which Elasticsearch refuses to merge
  * into a nested field. An index without `evidence` is left to the stale-index check, since the
  * v30 object-to-nested change cannot be applied in place.
@@ -1009,7 +1032,10 @@ const migrateExistingHuntLedgerMapping = async (
         (!evidenceProps.hunted_technique_ids ||
           !evidenceProps.pending_technique_ids ||
           !evidenceProps.coverage_pending ||
-          !evidenceProps.hunt_retry_count)
+          !evidenceProps.hunt_retry_count ||
+          !evidenceProps.hunt_skip_reason ||
+          !evidenceProps.hunt_skip_detail ||
+          !evidenceProps.hunt_skip_version)
       ) {
         await esClient.indices.putMapping({
           index: indexName,
@@ -1021,6 +1047,9 @@ const migrateExistingHuntLedgerMapping = async (
                 pending_technique_ids: { type: 'keyword' },
                 coverage_pending: { type: 'boolean' },
                 hunt_retry_count: { type: 'integer' },
+                hunt_skip_reason: { type: 'keyword' },
+                hunt_skip_detail: { type: 'keyword' },
+                hunt_skip_version: { type: 'integer' },
               },
             },
           },
@@ -1706,6 +1735,8 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'content.article_url', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'content.published_at' },
   { path: 'extracted.artifacts' },
+  { path: 'extracted.technologies' },
+  { path: 'extracted.technologies.demoted_from' },
   { path: 'extracted.core.model_id' },
   { path: 'extracted.core.context_mode' },
   { path: 'extracted.core.context_coverage' },
@@ -1746,6 +1777,9 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'evidence.pending_technique_ids' },
   { path: 'evidence.coverage_pending' },
   { path: 'evidence.hunt_retry_count' },
+  { path: 'evidence.hunt_skip_reason' },
+  { path: 'evidence.hunt_skip_detail' },
+  { path: 'evidence.hunt_skip_version' },
   { path: 'extracted.iocs.value', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'extracted.iocs.defanged', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'extracted.iocs.reference', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
@@ -1790,6 +1824,76 @@ const getMappedField = (
     node = next.properties;
   }
   return undefined;
+};
+
+/**
+ * Report mappings added after the template first shipped. The definition is read from
+ * `threatReportsTemplate`, so a migrated index cannot differ from a new one.
+ */
+const ADDITIVE_REPORT_MAPPINGS = [
+  'extracted.technologies',
+  // A leaf added after the parent, for an index created before it existed.
+  'extracted.technologies.demoted_from',
+] as const;
+
+/**
+ * Wraps `definition` in its ancestors. Each ancestor keeps the `type` the template gives it,
+ * because an omitted type defaults to `object` and Elasticsearch rejects that against a
+ * `nested` field that already exists.
+ */
+const nestUnderPath = (
+  path: string,
+  definition: Record<string, unknown>,
+  templateMappings: MappingTypeMapping
+): Record<string, MappingProperty> => {
+  const segments = path.split('.');
+  return segments.reduceRight<Record<string, unknown>>((inner, segment, index) => {
+    if (index === segments.length - 1) return { [segment]: definition };
+    const ancestor = getMappedField(templateMappings, segments.slice(0, index + 1).join('.'));
+    return {
+      [segment]: {
+        ...(ancestor?.type ? { type: ancestor.type } : {}),
+        properties: inner,
+      },
+    };
+  }, {}) as Record<string, MappingProperty>;
+};
+
+const migrateAdditiveReportMappings = async (
+  esClient: ElasticsearchClient,
+  reportIndices: readonly string[],
+  logger: Logger
+): Promise<void> => {
+  const log = logger.get('additive-report-mappings-migration');
+  const templateMappings = threatReportsTemplate.template.mappings as MappingTypeMapping;
+
+  for (const indexName of reportIndices) {
+    try {
+      const { [indexName]: indexMappings } = await esClient.indices.getMapping({
+        index: indexName,
+      });
+      const patched: string[] = [];
+      for (const path of ADDITIVE_REPORT_MAPPINGS) {
+        const definition = getMappedField(templateMappings, path);
+        // A path under one just patched is already there: the parent's definition included it.
+        const coveredByParent = patched.some((done) => path.startsWith(`${done}.`));
+        if (!coveredByParent && definition && !getMappedField(indexMappings?.mappings, path)) {
+          patched.push(path);
+          await esClient.indices.putMapping({
+            index: indexName,
+            properties: nestUnderPath(path, definition, templateMappings),
+          });
+          log.info(`Migrated ${path} mappings on ${indexName}`);
+        }
+      }
+    } catch (err) {
+      log.error(
+        `Failed to migrate additive report mappings on ${indexName}: ${(err as Error).message}. ` +
+          `Fields that enrich writes will be rejected by dynamic: strict until the mapping is ` +
+          `updated.`
+      );
+    }
+  }
 };
 
 /** Returns a description of what is wrong with a required mapping, or undefined. */
@@ -1954,6 +2058,7 @@ export const installIndexTemplates = async ({
   await migrateExistingIndicatorKeywordBounds(esClient, log);
   await migrateExistingReportKeywordBounds(esClient, reportIndices, log);
   await migrateExistingVulnerabilityMappings(esClient, reportIndices, log);
+  await migrateAdditiveReportMappings(esClient, reportIndices, log);
   await backfillKevRankScore(esClient, reportIndices, log);
   await migrateExistingContentScrubbedMapping(esClient, reportIndices, log);
   await migrateExistingCoreEnrichmentMappings(esClient, reportIndices, log);

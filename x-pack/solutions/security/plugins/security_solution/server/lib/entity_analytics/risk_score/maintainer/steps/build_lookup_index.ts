@@ -6,7 +6,11 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { BulkOperationContainer, BulkResponse } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  BulkOperationContainer,
+  BulkResponse,
+  SortResults,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import { MAX_ENTITY_SEARCH_PAGE_SIZE } from '../../constants';
@@ -191,16 +195,16 @@ const fetchNextEntityStorePage = async ({
 }: {
   crudClient: EntityUpdateClient;
   entityTypes: EntityType[];
-  searchAfter: Array<string | number> | undefined;
+  searchAfter: SortResults | undefined;
 }) =>
-  crudClient.listEntities({
+  crudClient.listEntityRiskInputs({
     filter: [
       { terms: { 'entity.EngineMetadata.Type': entityTypes } },
       { exists: { field: 'entity.relationships.resolution.resolved_to' } },
     ],
     size: LOOKUP_BUILD_PAGE_SIZE,
     searchAfter,
-    source: ['entity.id', 'entity.relationships.resolution.resolved_to'],
+    sort: [{ 'entity.id': 'asc' }],
   });
 
 export const buildLookupIndex = async ({
@@ -229,8 +233,8 @@ export const buildLookupIndex = async ({
   let pagesProcessed = 0;
   let bulkBatches = 0;
   let lookupRowsFailed = 0;
-  let searchAfter: Array<string | number> | undefined;
-  let previousSearchAfter: Array<string | number> | undefined;
+  let searchAfter: SortResults | undefined;
+  let previousSearchAfter: SortResults | undefined;
   const failureReasons = new Map<string, number>();
   const startedAtMs = Date.now();
 
@@ -259,7 +263,7 @@ export const buildLookupIndex = async ({
       JSON.stringify(searchAfter) === JSON.stringify(previousSearchAfter)
     ) {
       logger.error(
-        'listEntities returned the same searchAfter cursor twice; aborting pagination to prevent infinite loop'
+        'listEntityRiskInputs returned the same searchAfter cursor twice; aborting pagination to prevent infinite loop'
       );
       break;
     }

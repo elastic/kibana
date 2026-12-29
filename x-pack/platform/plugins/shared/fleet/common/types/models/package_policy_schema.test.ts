@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE } from '../../constants/package_policy';
+
 import {
   CreatePackagePolicyRequestBodySchema,
   SimplifiedPackagePolicyBaseSchema,
@@ -39,6 +41,27 @@ describe('SimplifiedVarsSchema', () => {
   it('should accept string values longer than 10,000 characters inside arrays', () => {
     const value = 'a'.repeat(26500);
     expect(SimplifiedVarsSchema.validate({ myVar: [value] }).myVar).toEqual([value]);
+  });
+
+  it('should accept string arrays with more than 100 items', () => {
+    const value = Array.from({ length: 103 }, (_, i) => `/var/log/app-${i}.log`);
+    expect(SimplifiedVarsSchema.validate({ paths: value }).paths).toEqual(value);
+  });
+
+  it('should accept string arrays up to the maximum size', () => {
+    const value = Array.from(
+      { length: PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE },
+      (_, i) => `/var/log/app-${i}.log`
+    );
+    expect(SimplifiedVarsSchema.validate({ paths: value }).paths).toEqual(value);
+  });
+
+  it('should reject string arrays above the maximum size', () => {
+    const value = Array.from(
+      { length: PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE + 1 },
+      (_, i) => `/var/log/app-${i}.log`
+    );
+    expect(() => SimplifiedVarsSchema.validate({ paths: value })).toThrow();
   });
 
   it('should still reject oversized variable names', () => {

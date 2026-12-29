@@ -19,7 +19,7 @@ export function setupEmbeddable(
   getFilterMigrations: () => MigrateFunctionsObject,
   getDataViewMigrations: () => MigrateFunctionsObject
 ) {
-  embeddable.registerEmbeddableFactory({
+  embeddable.registerLegacyPersistableState({
     id: MAP_SAVED_OBJECT_TYPE,
     migrations: () => {
       return mergeMigrationFunctionMaps(

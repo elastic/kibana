@@ -18,5 +18,6 @@ export default function loadTests({ loadTestFile, getService }: FtrProviderConte
 
     loadTestFile(require.resolve('./managed_bulk_output'));
     loadTestFile(require.resolve('./managed_otlp_output'));
+    loadTestFile(require.resolve('./otlp_system_monitoring'));
   });
 }

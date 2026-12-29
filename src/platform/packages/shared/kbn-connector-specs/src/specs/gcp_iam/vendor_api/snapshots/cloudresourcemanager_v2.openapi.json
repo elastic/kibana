@@ -181,21 +181,7 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -209,21 +195,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -238,14 +217,29 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "uploadType",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
               "type": "string"
             }
           },
@@ -262,8 +256,14 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -316,21 +316,7 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -344,21 +330,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -373,14 +352,29 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "uploadType",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
               "type": "string"
             }
           },
@@ -397,8 +391,14 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -446,21 +446,7 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -474,21 +460,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -503,14 +482,29 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "uploadType",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
               "type": "string"
             }
           },
@@ -527,8 +521,14 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }

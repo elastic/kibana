@@ -36,6 +36,7 @@ import {
   APP_ID,
   DATA_STREAM_NAMESPACES_DEFAULT_SETTING,
   DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING,
+  DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING,
   DEFAULT_ALERT_TAGS_KEY,
   DEFAULT_ALERT_TAGS_VALUE,
   DEFAULT_ANOMALY_SCORE,
@@ -43,6 +44,7 @@ import {
   DEFAULT_APP_TIME_RANGE,
   DEFAULT_DETECTIONS_CLOSE_REASONS_KEY,
   DEFAULT_DETECTIONS_CLOSE_REASONS_VALUE,
+  DEFAULT_FIELD_FORMATS_VERSION_KEY,
   DEFAULT_FROM,
   DEFAULT_INDEX_KEY,
   DEFAULT_INDEX_PATTERN,
@@ -597,6 +599,24 @@ export const initUiSettings = (
         { maxSize: Object.values(gapReasonType).length }
       ),
     },
+    [DEFAULT_FIELD_FORMATS_VERSION_KEY]: {
+      name: i18n.translate('xpack.securitySolution.uiSettings.defaultFieldFormatsVersionLabel', {
+        defaultMessage: 'Default field formats version',
+      }),
+      description: i18n.translate(
+        'xpack.securitySolution.uiSettings.defaultFieldFormatsVersionDescription',
+        {
+          defaultMessage:
+            'Latest version of default field formatters added to the Security solution default data view.',
+        }
+      ),
+      type: 'number',
+      value: 0,
+      requiresPageReload: false,
+      readonly: true,
+      readonlyMode: 'strict',
+      schema: schema.number({ min: 0 }),
+    },
     ...(experimentalFeatures.automaticTroubleshootingUniversalSkill && {
       [DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING]: {
         name: i18n.translate(
@@ -610,6 +630,30 @@ export const initUiSettings = (
           {
             defaultMessage:
               'Makes the Automatic Troubleshooting universal skill available in Agent Builder. Controlled by a feature flag.',
+          }
+        ),
+        type: 'boolean',
+        value: true,
+        readonly: true,
+        readonlyMode: 'ui',
+        category: [APP_ID],
+        schema: schema.boolean(),
+        solutionViews: ['classic', 'security'],
+      },
+    }),
+    ...(experimentalFeatures.elasticDefendPolicyManagementUniversalSkill && {
+      [DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING]: {
+        name: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendPolicyManagementUniversalSkillLabel',
+          {
+            defaultMessage: 'Elastic Defend Policy Management universal skill',
+          }
+        ),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendPolicyManagementUniversalSkillDescription',
+          {
+            defaultMessage:
+              'Makes the Elastic Defend Policy Management universal skill available in Agent Builder. Controlled by a feature flag.',
           }
         ),
         type: 'boolean',

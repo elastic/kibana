@@ -77,6 +77,24 @@ export const WaitingForData: Story = {
   args: { scenario: 'noData', data: OTLP },
 };
 
+export const Rejecting: Story = {
+  args: { scenario: 'sourceFailures', data: OTLP },
+};
+
+export const LiveWithFailures: Story = {
+  args: {
+    scenario: 'sourceFailures',
+    data: {
+      title: 'prw-input',
+      subtitle: 'Prometheus Remote Write',
+      sourceId: 'prw-input',
+      sourceType: 'prometheus_remote_write',
+      iconType: 'logoPrometheus',
+      signals: ['metrics'],
+    },
+  },
+};
+
 /** A name too long for the card: it is cut to one line, with the full name on hover. */
 export const LongName: Story = {
   args: {

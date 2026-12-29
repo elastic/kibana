@@ -84,6 +84,7 @@ export default ({ getService }: FtrProviderContext) => {
   const es = getService('es');
   const log = getService('log');
   const retry = getService('retry');
+  const kibanaServer = getService('kibanaServer');
   const entityStoreV2 = EntityStoreV2EnrichmentSetup(getService);
 
   // TODO: add a new service for loading archiver files similar to "getService('es')"
@@ -1297,6 +1298,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: [],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
       });
 
       it('should only include documents from specified namespaces when filter is configured', async () => {
@@ -1347,6 +1349,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: ['namespace1', 'namespace2'],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
 
         const rule: EqlRuleCreateProps = {
           ...getEqlRuleForAlertTesting(['ecs_compliant']),

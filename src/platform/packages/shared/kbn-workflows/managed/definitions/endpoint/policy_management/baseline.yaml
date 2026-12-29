@@ -1,0 +1,20 @@
+version: '1'
+name: 'Elastic Defend: policy management baseline'
+description: >-
+  Read an Elastic Defend deployment baseline. Internal: reached only by id through execute_workflow.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        preset:
+          description: Supported deployment baseline.
+          type: string
+          enum: [EDRComplete, NGAV, EDREssential, DataCollection]
+      required: [preset]
+      additionalProperties: false
+steps:
+  - name: baseline
+    type: security.getEndpointPolicyBaseline
+    with:
+      preset: "${{ inputs.preset }}"

@@ -21,8 +21,12 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 
-import { pagePathGetters, useGetPackageInfoByKeyQuery } from '../../../..';
-import type { EsAssetReference, KibanaAssetReference } from '../../../../../common';
+import { pagePathGetters } from '../../../../constants/page_paths';
+import { useGetPackageInfoByKeyQuery } from '../../../../hooks/use_request/epm';
+import type {
+  EsAssetReference,
+  KibanaAssetReference,
+} from '../../../../../common/types/models/epm';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import { useReconciledServiceSettings } from '../service_settings_step/use_reconciled_service_settings';
 import { useServiceDataDetection } from './use_service_data_detection';

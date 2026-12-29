@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "resources",
+            "totalPath": "meta.pagination.total"
+          },
+          "style": "offset"
+        },
+        "path": "/devices/queries/devices/v1",
+        "source": "falcon"
+      }
+    ],
     "addCaseTags": [
       {
         "method": "post",

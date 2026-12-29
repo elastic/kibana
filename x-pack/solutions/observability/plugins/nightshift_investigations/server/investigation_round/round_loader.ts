@@ -5,52 +5,11 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { ConversationRoundStep, ToolCallStep, ToolResult } from '@kbn/agent-builder-common';
 import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
-import { toolCallsSchema, toolResultsSchema } from '../step_definitions/tool_calls_schema';
-
-const MAX_ROUND_TEXT_LENGTH = 65_536;
-
-/**
- * Shared Zod input schema for post-execution optimizer steps that inspect a completed
- * Nightshift investigation round (`wikiOptimize`, `memoryOptimize`, `decisionTreePrepare`,
- * `decisionTreeReinforce`).
- */
-export const investigationRoundInputsSchema = {
-  prompt: z
-    .string()
-    .max(MAX_ROUND_TEXT_LENGTH)
-    .describe('The user message that started the round.'),
-  response: z
-    .string()
-    .max(MAX_ROUND_TEXT_LENGTH)
-    .describe("The assistant's final response for the round."),
-  conversation_id: z.string().max(1024).optional().describe('Conversation the round belongs to.'),
-  round_id: z
-    .string()
-    .max(1024)
-    .optional()
-    .describe(
-      'Id or positional/semantic alias (e.g. "0", "-1", "1st", "first", "last", "investigation_start") of the completed round.'
-    ),
-  round_index: z
-    .number()
-    .int()
-    .optional()
-    .describe(
-      'Zero-based sequence index of the round in the conversation (supports negative offsets such as -1 for latest).'
-    ),
-  tool_calls: toolCallsSchema.describe(
-    'Investigator tool calls from this round. Shows the optimizer what the investigator queried.'
-  ),
-  tool_results: toolResultsSchema.describe(
-    'Results of the investigator tool calls, keyed by tool_call_id. Shows the optimizer what each query returned.'
-  ),
-};
 
 export type InvestigationTranscriptStep =
   | { kind: 'reasoning'; text: string }

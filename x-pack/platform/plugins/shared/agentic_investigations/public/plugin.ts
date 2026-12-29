@@ -9,6 +9,7 @@ import React from 'react';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { createFlyoutGroupedAttachmentsRegistry } from '@kbn/agentic-investigations-common';
 import { registerEscalationConversationEventUiDefinitions } from './escalations/conversation_events';
+import { createOpenInChat } from './hooks/use_open_in_chat';
 import { registerInvestigationConversationEventUiDefinitions } from './investigations/conversation_events';
 import { registerImpactAttachmentTypes } from './impact/attachments';
 import type { AlertSubjectSnapshot } from '../common/subjects/subject';
@@ -27,7 +28,9 @@ import type {
   AgenticInvestigationsPublicSetupDependencies,
   AgenticInvestigationsPublicStartDependencies,
   ImpactEntityOpener,
+  InvestigationOverviewCallout,
   AlertFlyoutRegistration,
+  ViaFlyoutRegistration,
 } from './types';
 
 const LazyInvestigationCardComponent = React.lazy(async () => {
@@ -61,6 +64,8 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   private readonly groupedAttachments = createFlyoutGroupedAttachmentsRegistry();
   private impactEntityOpener: ImpactEntityOpener | undefined;
   private readonly alertFlyouts = new Map<string, AlertFlyoutRegistration>();
+  private readonly viaFlyouts = new Map<string, ViaFlyoutRegistration>();
+  private readonly overviewCallouts = new Map<string, InvestigationOverviewCallout>();
 
   constructor(context: PluginInitializerContext<AgenticInvestigationsPublicConfig>) {
     this.escalationsEnabled = context.config.get().escalations.enabled;
@@ -78,6 +83,9 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       registerAlertFlyout: (source, registration) => {
         this.alertFlyouts.set(source, registration);
       },
+      registerViaFlyout: (locatorId, registration) => {
+        this.viaFlyouts.set(locatorId, registration);
+      },
     };
   }
 
@@ -93,13 +101,19 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
         ? registration.Component
         : undefined;
     };
+    const getViaFlyout = (locatorId: string) => {
+      const registration = this.viaFlyouts.get(locatorId);
+      return registration && (registration.canOpen?.() ?? true)
+        ? registration.Component
+        : undefined;
+    };
     if (agentBuilder) {
       registerImpactAttachmentTypes(agentBuilder, () => this.impactEntityOpener);
       registerInvestigationConversationEventUiDefinitions(agentBuilder.conversationEvents);
       if (this.escalationsEnabled) {
         registerEscalationConversationEventUiDefinitions({
           conversationEvents: agentBuilder.conversationEvents,
-          application: core.application,
+          openInChat: createOpenInChat({ application: core.application, agentBuilder }),
         });
       }
       registerSubjectAttachmentTypes(agentBuilder, {
@@ -114,16 +128,18 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
         unifiedDocViewer: startDeps.unifiedDocViewer,
         charts: startDeps.charts,
         getAlertFlyout,
+        getViaFlyout,
       });
       registerHypothesesAttachmentTypes(agentBuilder);
       registerTemplate({
         core,
-        startDeps: { ...startDeps, agentBuilder, getAlertFlyout },
+        startDeps: { ...startDeps, agentBuilder, getAlertFlyout, getViaFlyout },
         // Escalations are AlertZero-only for now: without them there is no escalation template,
         // and the investigation template has no escalate action.
         escalationsEnabled: this.escalationsEnabled,
         groupedAttachments: this.groupedAttachments,
         getImpactEntityOpener: () => this.impactEntityOpener,
+        getOverviewCallout: (agentId) => this.overviewCallouts.get(agentId),
         templates: this.escalationsEnabled
           ? [investigationTemplate, escalationTemplate]
           : [investigationTemplate],
@@ -133,6 +149,14 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       registerImpactEntityOpener: (opener) => {
         this.impactEntityOpener = opener;
       },
+      registerInvestigationOverviewCallout: (agentId, callout) => {
+        this.overviewCallouts.set(agentId, callout);
+        return () => {
+          if (this.overviewCallouts.get(agentId) === callout) {
+            this.overviewCallouts.delete(agentId);
+          }
+        };
+      },
       InvestigationCard: LazyInvestigationCard,
     };
   }
@@ -140,5 +164,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   stop() {
     this.impactEntityOpener = undefined;
     this.alertFlyouts.clear();
+    this.viaFlyouts.clear();
+    this.overviewCallouts.clear();
   }
 }

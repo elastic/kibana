@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import type { RegistryVarsEntry } from '../../../../../common';
+import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
 import { I18nProvider } from '@kbn/i18n-react';
 
 jest.mock('../../onboarding_flow_context', () => ({ useOnboardingFlow: jest.fn() }));

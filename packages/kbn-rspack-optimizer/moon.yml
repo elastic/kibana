@@ -44,4 +44,7 @@ fileGroups:
   src:
     - src/**/*
     - '!target/**/*'
+  default:
+    - '**/*'
+    - '!limits.yml'
 tasks: {}

@@ -40,11 +40,6 @@ jest.mock('../../../../flyout_v2/shared/hooks/use_entity_from_store', () => ({
   }),
 }));
 
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: jest.fn(),
-  ExpandableFlyoutProvider: ({ children }: React.PropsWithChildren<{}>) => <>{children}</>,
-}));
-
 jest.mock('../../../../flyout_v2/use_flyout_api');
 
 const mockOpenFlyoutLink = jest.fn();

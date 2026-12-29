@@ -12,7 +12,7 @@ import { isEqual, isUndefined, omit, omitBy, pick } from 'lodash';
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
 import { DOC_VIEWER_SHAREABLE_STATE_MAX_LENGTH } from '@kbn/unified-doc-viewer';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { DiscoverServices } from '../../../../build_services';
 import type { DiscoverAppState, TabState } from '../redux';
 import { migrateLegacyQuery } from '../../../../../common/migrate_legacy_query';

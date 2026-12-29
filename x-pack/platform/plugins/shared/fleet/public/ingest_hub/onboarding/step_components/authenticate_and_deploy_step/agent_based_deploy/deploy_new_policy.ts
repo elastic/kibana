@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import {
-  sendCreateAgentPolicyWithPackagePolicies,
-  sendGetPackageInfoByKeyForRq,
-} from '../../../../..';
+import { sendCreateAgentPolicyWithPackagePolicies } from '../../../../../hooks/use_request/agent_policy';
+import { sendGetPackageInfoByKeyForRq } from '../../../../../hooks/use_request/epm';
 
 import type { DeployGroup } from '../deploy_groups';
 import { buildGroupPackagePolicy, mapPolicyIdsByName } from './package_policy_body';

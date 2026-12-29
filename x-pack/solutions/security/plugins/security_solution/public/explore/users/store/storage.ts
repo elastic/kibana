@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { UserAssetQuery, UserAssetTableType } from './model';
 export const LOCAL_STORAGE_KEY = 'securityUserFlyoutAssetTable';
 
