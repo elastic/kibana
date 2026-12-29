@@ -235,6 +235,65 @@ describe('getConnectorSpecAsJsonSchema', () => {
       });
     });
 
+    describe('when a pin has a higher loaded patch', () => {
+      const stamp = (spec: ConnectorSpec, specVersion: string): ConnectorSpec => ({
+        ...spec,
+        metadata: { ...spec.metadata, specVersion },
+      });
+      const patchedSpec = stamp(firstSpec, '1.5.1');
+
+      beforeEach(() => {
+        actionTypeRegistry.get.mockReturnValue(
+          getConnectorType({
+            id: catalogOnly.metadata.id,
+            spec: catalogOnly,
+            specs: new Map([
+              ['1.5', patchedSpec],
+              ['1.6', stamp(secondSpec, '1.6.0')],
+            ]),
+          })
+        );
+      });
+
+      it('serves the form schema of the spec stamped 1.5.1 and returns the pin 1.5', async () => {
+        const result = await getConnectorSpecAsJsonSchema({
+          context: createContext(),
+          id: catalogOnly.metadata.id,
+          specVersion: '1.5',
+          configurationUtilities: catalogConfigurationUtilities,
+        });
+
+        expect(result.metadata.specVersion).toBe('1.5');
+        expect(result.metadata).toEqual({ ...patchedSpec.metadata, specVersion: '1.5' });
+        expect(result.authTypeIds).toEqual(['api_key_header']);
+        expect(result.schema).toHaveProperty(['properties', 'config', 'properties', 'endpoint'], {
+          type: 'string',
+        });
+      });
+
+      it('serves the newest pin for selector "1"', async () => {
+        const result = await getConnectorSpecAsJsonSchema({
+          context: createContext(),
+          id: catalogOnly.metadata.id,
+          specVersion: '1',
+          configurationUtilities: catalogConfigurationUtilities,
+        });
+
+        expect(result.metadata.specVersion).toBe('1.6');
+      });
+
+      it('rejects the 3-part version 1.5.1', async () => {
+        await expect(
+          getConnectorSpecAsJsonSchema({
+            context: createContext(),
+            id: catalogOnly.metadata.id,
+            specVersion: '1.5.1',
+            configurationUtilities: catalogConfigurationUtilities,
+          })
+        ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      });
+    });
+
     it.each(['', 'latest', '1.3.0', '01', '3', '1.2'])(
       'rejects invalid or unavailable version %j without falling back',
       async (specVersion) => {

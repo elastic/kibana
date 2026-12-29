@@ -53,7 +53,7 @@ interface ReceivedRequest {
 
 interface ExecuteEventSource {
   event?: { outcome?: string };
-  kibana?: { saved_objects?: Array<{ id?: string }> };
+  kibana?: { saved_objects?: Array<{ id?: string }>; action?: { spec_version?: string } };
 }
 
 describe('Connector catalog at start', () => {
@@ -141,15 +141,26 @@ describe('Connector catalog at start', () => {
             'id: .abuseipdb',
             `id: ${CATALOG_TYPE_ID}`
           );
-          // Version 1.0 calls the v1 API so each version is visible in the mock API.
-          const yaml10 = yaml11
+          // Each stored version calls its own API path so the mock API shows which one ran.
+          // 1.0.0 is superseded by 1.0.1, so a connector pinned to 1.0 must never reach /api/v0/.
+          const yaml100 = yaml11
             .replace('version: 1.1.0', 'version: 1.0.0')
+            .replaceAll('/api/v2/', '/api/v0/');
+          const yaml101 = yaml11
+            .replace('version: 1.1.0', 'version: 1.0.1')
             .replaceAll('/api/v2/', '/api/v1/');
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
             version: '1.0.0',
-            yaml: yaml10,
+            yaml: yaml100,
             contentHash: 'sha256:abuseipdb-1.0.0',
+            catalogVersion: '2026.11.1',
+          });
+          await storage.createDefinition({
+            connectorId: CATALOG_TYPE_ID,
+            version: '1.0.1',
+            yaml: yaml101,
+            contentHash: 'sha256:abuseipdb-1.0.1',
             catalogVersion: '2026.11.1',
           });
           await storage.createDefinition({
@@ -163,6 +174,7 @@ describe('Connector catalog at start', () => {
             raw: JSON.stringify({
               connectors: [
                 { id: CATALOG_TYPE_ID, version: '1.0.0' },
+                { id: CATALOG_TYPE_ID, version: '1.0.1' },
                 { id: CATALOG_TYPE_ID, version: '1.1.0' },
               ],
             }),
@@ -193,7 +205,7 @@ describe('Connector catalog at start', () => {
     }
   });
 
-  it('registers one type for both stored versions and runs the unpinned connector on the newest', async () => {
+  it('registers one type for all stored versions and runs the unpinned connector on the newest', async () => {
     await actionsStart.whenCatalogReady();
 
     expect(actionsStart.getAllTypes().filter((id) => id === CATALOG_TYPE_ID)).toHaveLength(1);
@@ -221,7 +233,7 @@ describe('Connector catalog at start', () => {
     expect(receivedRequests.some(({ path }) => path === '/api/v1/check')).toBe(false);
   });
 
-  it('runs a connector pinned to an older version on that version through Task Manager', async () => {
+  it('runs a connector pinned to 1.0 on its highest patch 1.0.1 through Task Manager', async () => {
     await actionsStart.whenCatalogReady();
 
     const { port } = mockApi.address() as AddressInfo;
@@ -264,5 +276,37 @@ describe('Connector catalog at start', () => {
         method === 'GET' && path === '/api/v1/check' && headers.key === PINNED_CONNECTOR_KEY
     );
     expect(pinnedRequests.length).toBeGreaterThan(0);
+    // The superseded patch 1.0.0 is never built, so its path is never called.
+    expect(receivedRequests.some(({ path }) => path === '/api/v0/check')).toBe(false);
+
+    const [event] = await findSuccessfulExecuteEvents(pinnedConnectorId);
+    expect(event.kibana?.action?.spec_version).toBe('1.0.1');
+  });
+
+  it('pins the newest minor for a major selector and returns pins, never patch versions', async () => {
+    await actionsStart.whenCatalogReady();
+
+    const { port } = mockApi.address() as AddressInfo;
+    const createResponse = await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'Major selector catalog spec connector',
+        connector_type_id: CATALOG_TYPE_ID,
+        spec_version: '1',
+        config: { baseUrl: `http://127.0.0.1:${port}` },
+        secrets: { authType: 'api_key_header', Key: PINNED_CONNECTOR_KEY },
+      })
+      .expect(200);
+    expect(createResponse.body.spec_version).toBe('1.1');
+
+    const specResponse = await getSupertest(
+      kibanaServer.root,
+      'get',
+      `/internal/actions/connector_types/${CATALOG_TYPE_ID}/spec?version=1.0`
+    )
+      .set('kbn-xsrf', 'kibana')
+      .set('x-elastic-internal-origin', 'kibana')
+      .expect(200);
+    expect(specResponse.body.metadata.spec_version).toBe('1.0');
   });
 });

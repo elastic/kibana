@@ -799,6 +799,71 @@ describe('create()', () => {
       expect(postSaveHook).not.toHaveBeenCalled();
     });
 
+    describe('when a pin has a higher loaded patch', () => {
+      const stamp = (spec: ConnectorSpec, specVersion: string): ConnectorSpec => ({
+        ...spec,
+        metadata: { ...spec.metadata, specVersion },
+      });
+
+      beforeEach(() => {
+        jest.mocked(actionTypeRegistry.get).mockReturnValue({
+          ...registeredActionType,
+          specs: new Map([
+            ['1.5', stamp(firstSpec, '1.5.1')],
+            ['1.6', stamp(secondSpec, '1.6.0')],
+          ]),
+        });
+      });
+
+      test.each([undefined, '1'])('pins "1.6" for spec_version %s', async (requested) => {
+        const result = await create({
+          context: mockContext,
+          action: {
+            ...action,
+            config: { region: 'west' },
+            secrets: { authType: 'basic', username: 'user', password: 'secret' },
+            specVersion: requested,
+          },
+        });
+
+        expect(result.specVersion).toBe('1.6');
+        expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+          'action',
+          expect.objectContaining({ specVersion: '1.6' }),
+          { id: 'mock-saved-object-id' }
+        );
+      });
+
+      test('validates with the spec stamped 1.5.1 and stores the pin "1.5", not the patch', async () => {
+        const result = await create({
+          context: mockContext,
+          action: { ...action, specVersion: '1.5' },
+        });
+
+        expect(result.specVersion).toBe('1.5');
+        expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+          'action',
+          expect.objectContaining({
+            specVersion: '1.5',
+            config: { ...action.config, retries: 3, authType: 'api_key_header' },
+          }),
+          { id: 'mock-saved-object-id' }
+        );
+      });
+
+      test('rejects a 3-part spec_version', async () => {
+        await expect(
+          create({ context: mockContext, action: { ...action, specVersion: '1.5.1' } })
+        ).rejects.toMatchObject({
+          output: {
+            statusCode: 400,
+            payload: { message: expect.stringContaining('Invalid spec_version "1.5.1"') },
+          },
+        });
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      });
+    });
+
     test('runs custom config validation from the selected spec', async () => {
       configurationUtilities.ensureUriAllowed.mockImplementation(() => {
         throw new Error('Host is not allowed');

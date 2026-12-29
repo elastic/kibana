@@ -400,6 +400,133 @@ describe('loadCatalogConnectorTypes', () => {
     );
   });
 
+  describe('patch resolution', () => {
+    const ID = '.declarative-a';
+    const rowsFor = (versions: string[]) =>
+      createManifest(versions.map((version) => ({ id: ID, version })));
+    const definitionsFor = (versions: string[]) =>
+      versions.map((version) => createDefinition(ID, version));
+    const runningVersion = (pin: string) => registry.get(ID, pin).spec?.metadata.specVersion;
+
+    it('builds only the highest patch of each major.minor', async () => {
+      const versions = ['1.5.0', '1.5.1', '1.6.0'];
+      const storage = createStorage({
+        manifest: rowsFor(versions),
+        definitions: definitionsFor(versions),
+      });
+
+      await expect(load(storage)).resolves.toBe(1);
+
+      expect(storage.getDefinitions).toHaveBeenCalledTimes(1);
+      expect(storage.getDefinitions).toHaveBeenCalledWith(
+        [
+          { id: ID, version: '1.5.1' },
+          { id: ID, version: '1.6.0' },
+        ],
+        expect.anything()
+      );
+      expect(runningVersion('1.5')).toBe('1.5.1');
+      expect(runningVersion('1.6')).toBe('1.6.0');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['ascending', ['1.5.0', '1.5.1', '1.5.10', '1.5.9']],
+      ['descending', ['1.5.9', '1.5.10', '1.5.1', '1.5.0']],
+    ])('picks the highest patch by number when the rows are %s', async (_order, versions) => {
+      const storage = createStorage({
+        manifest: rowsFor(versions),
+        definitions: definitionsFor(versions),
+      });
+
+      await load(storage);
+
+      expect(storage.getDefinitions).toHaveBeenCalledWith(
+        [{ id: ID, version: '1.5.10' }],
+        expect.anything()
+      );
+      expect(runningVersion('1.5')).toBe('1.5.10');
+    });
+
+    it('keeps the highest patch separately for each connector id', async () => {
+      const storage = createStorage({
+        manifest: createManifest([
+          { id: '.declarative-a', version: '1.0.0' },
+          { id: '.declarative-b', version: '1.0.2' },
+          { id: '.declarative-a', version: '1.0.1' },
+          { id: '.declarative-b', version: '1.0.0' },
+        ]),
+        definitions: [
+          createDefinition('.declarative-a', '1.0.1'),
+          createDefinition('.declarative-b', '1.0.2'),
+        ],
+      });
+
+      await expect(load(storage)).resolves.toBe(2);
+
+      expect(storage.getDefinitions).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          { id: '.declarative-a', version: '1.0.1' },
+          { id: '.declarative-b', version: '1.0.2' },
+        ]),
+        expect.anything()
+      );
+      expect(registry.get('.declarative-a', '1.0').spec?.metadata.specVersion).toBe('1.0.1');
+      expect(registry.get('.declarative-b', '1.0').spec?.metadata.specVersion).toBe('1.0.2');
+    });
+
+    it('moves the pin to a higher patch added by a later load', async () => {
+      const first = ['1.5.0', '1.5.1', '1.6.0'];
+      await load(createStorage({ manifest: rowsFor(first), definitions: definitionsFor(first) }));
+      expect(runningVersion('1.5')).toBe('1.5.1');
+
+      const second = [...first, '1.5.2'];
+      await expect(
+        load(createStorage({ manifest: rowsFor(second), definitions: definitionsFor(second) }))
+      ).resolves.toBe(0);
+
+      expect(runningVersion('1.5')).toBe('1.5.2');
+      expect(runningVersion('1.6')).toBe('1.6.0');
+      expect(taskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not change an older pin when a later load adds a higher minor patch', async () => {
+      const first = ['1.5.0', '1.6.0'];
+      await load(createStorage({ manifest: rowsFor(first), definitions: definitionsFor(first) }));
+
+      const second = [...first, '1.6.1'];
+      await load(createStorage({ manifest: rowsFor(second), definitions: definitionsFor(second) }));
+
+      expect(runningVersion('1.5')).toBe('1.5.0');
+      expect(runningVersion('1.6')).toBe('1.6.1');
+    });
+
+    it('does not build a patch that is already loaded when the highest row is unchanged', async () => {
+      const versions = ['1.5.0', '1.5.1'];
+      await load(
+        createStorage({ manifest: rowsFor(versions), definitions: definitionsFor(versions) })
+      );
+      const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+        buildTypeFromStoredSpec(definition, actions)
+      );
+
+      await loadCatalogConnectorTypes({
+        storage: createStorage({
+          manifest: rowsFor(versions),
+          definitions: definitionsFor(versions),
+        }),
+        actionTypeRegistry: registry,
+        iconStore,
+        buildType,
+        logger,
+        signal: new AbortController().signal,
+      });
+
+      expect(buildType).not.toHaveBeenCalled();
+      expect(runningVersion('1.5')).toBe('1.5.1');
+    });
+  });
+
   it('skips a duplicate version row in the same load with a warning', async () => {
     const buildType = jest.fn((definition: StoredCatalogDefinition) =>
       buildTypeFromStoredSpec(definition, actions)

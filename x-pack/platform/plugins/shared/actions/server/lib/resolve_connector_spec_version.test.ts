@@ -232,6 +232,79 @@ describe('resolveConnectorSpecVersion', () => {
     }
   );
 
+  describe('with a pin that runs the highest loaded patch', () => {
+    const stamp = (spec: ConnectorSpec, specVersion: string): ConnectorSpec => ({
+      ...spec,
+      metadata: { ...spec.metadata, specVersion },
+    });
+    const patchedSpec = stamp(firstSpec, '1.5.1');
+    const newerSpec = stamp(secondSpec, '1.6.0');
+
+    beforeEach(() => {
+      actionType.specs = new Map([
+        ['1.5', patchedSpec],
+        ['1.6', newerSpec],
+      ]);
+    });
+
+    test.each([
+      ['1', '1.6', newerSpec],
+      [undefined, '1.6', newerSpec],
+      ['1.5', '1.5', patchedSpec],
+      ['1.6', '1.6', newerSpec],
+    ])(
+      'resolves %s to pin %s and the spec stamped with its highest patch',
+      (specVersion, expectedPin, expectedSpec) => {
+        const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
+          actionType,
+          specVersion,
+          configurationUtilities,
+        });
+
+        expect(resolvedSpecVersion).toBe(expectedPin);
+        expect(selectedSpec).toBe(expectedSpec);
+      }
+    );
+
+    test('never returns the patch version as the resolved version', () => {
+      const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
+        actionType,
+        specVersion: '1.5',
+        configurationUtilities,
+      });
+
+      expect(selectedSpec?.metadata.specVersion).toBe('1.5.1');
+      expect(resolvedSpecVersion).toBe('1.5');
+    });
+
+    test('rejects a 3-part spec_version as an invalid selector', () => {
+      expect(() =>
+        resolveConnectorSpecVersion({ actionType, specVersion: '1.5.1', configurationUtilities })
+      ).toThrow(
+        expect.objectContaining({
+          message: expect.stringContaining('Invalid spec_version "1.5.1"'),
+          output: expect.objectContaining({ statusCode: 400 }),
+        })
+      );
+    });
+
+    test('validates with the schema of the selected patch', () => {
+      const { actionTypeForValidation } = resolveConnectorSpecVersion({
+        actionType,
+        specVersion: '1.5',
+        configurationUtilities,
+      });
+
+      expect(
+        validateConfig(
+          actionTypeForValidation,
+          { endpoint: 'https://example.com' },
+          { configurationUtilities }
+        )
+      ).toEqual({ endpoint: 'https://example.com', retries: 3 });
+    });
+  });
+
   test('compares minors beyond the safe integer range without losing precision', () => {
     actionType.specs = new Map([
       ['1.999254740992', firstSpec],

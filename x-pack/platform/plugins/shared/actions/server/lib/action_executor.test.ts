@@ -48,6 +48,13 @@ import {
   connectorExecuteDuration,
 } from './connector_metrics';
 import { createMockInMemoryConnector } from '../application/connector/mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import { ActionTypeRegistry } from '../action_type_registry';
+import { actionsConfigMock } from '../actions_config.mock';
+import { inMemoryMetricsMock } from '../monitoring/in_memory_metrics.mock';
+import { licenseStateMock } from './license_state.mock';
+import { TaskRunnerFactory } from './task_runner_factory';
 
 const mockRateLimiterLog = jest.fn();
 const mockRateLimiterIsRateLimited = jest.fn().mockReturnValue(false);
@@ -3495,5 +3502,117 @@ describe('execute() - spec version dispatch', () => {
       );
       addSpy.mockRestore();
     });
+  });
+});
+
+describe('execute() - patch resolution with a real registry', () => {
+  const savedObjectWithPin = (specVersion?: string) => ({
+    ...connectorSavedObject,
+    attributes: { ...connectorSavedObject.attributes, ...(specVersion ? { specVersion } : {}) },
+  });
+
+  interface PatchProbe {
+    executor: jest.Mock;
+    validator: jest.Mock;
+  }
+
+  let realRegistry: ActionTypeRegistry;
+  let probes: Record<string, PatchProbe>;
+
+  const registerPatch = (version: string) => {
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    const validator = jest.fn();
+    probes[version] = { executor, validator };
+    realRegistry.registerNewVersion(
+      {
+        ...connectorType,
+        validate: {
+          config: { schema: z.object({}).passthrough(), customValidator: validator },
+          secrets: { schema: z.object({}).passthrough(), customValidator: validator },
+          params: { schema: z.object({}).passthrough(), customValidator: validator },
+        },
+        executor,
+        spec: { metadata: { id: 'test' } } as unknown as ConnectorType['spec'],
+      },
+      version
+    );
+  };
+
+  const loggedSpecVersions = () =>
+    eventLogger.logEvent.mock.calls.map(([event]) => ({
+      action: event?.event?.action,
+      specVersion: event?.kibana?.action?.spec_version,
+    }));
+
+  beforeEach(() => {
+    probes = {};
+    const actionsConfigUtils = actionsConfigMock.create();
+    const licenseState = licenseStateMock.create();
+    realRegistry = new ActionTypeRegistry({
+      licensing: licensingMock.createSetup(),
+      taskManager: taskManagerMock.createSetup(),
+      taskRunnerFactory: new TaskRunnerFactory(
+        new ActionExecutor({ isESOCanEncrypt: true, connectorRateLimiter }),
+        inMemoryMetricsMock.create()
+      ),
+      actionsConfigUtils,
+      licenseState,
+      inMemoryConnectors: [],
+    });
+    connectorTypeRegistry.get.mockImplementation((id, version, options) =>
+      realRegistry.get(id, version, options)
+    );
+    for (const version of ['1.5.0', '1.5.1', '1.6.0']) {
+      registerPatch(version);
+    }
+  });
+
+  test('validates and runs a connector pinned to 1.5 with the 1.5.1 type and logs 1.5.1', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.5')
+    );
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(result.status).toBe('ok');
+    expect(probes['1.5.1'].validator).toHaveBeenCalledTimes(3);
+    expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
+    for (const other of ['1.5.0', '1.6.0']) {
+      expect(probes[other].validator).not.toHaveBeenCalled();
+      expect(probes[other].executor).not.toHaveBeenCalled();
+    }
+    expect(loggedSpecVersions()).toEqual([
+      { action: 'execute-start', specVersion: '1.5.1' },
+      { action: 'execute', specVersion: '1.5.1' },
+    ]);
+  });
+
+  test('runs an unpinned connector with the newest 1.y type', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin()
+    );
+
+    await actionExecutor.execute(executeParams);
+
+    expect(probes['1.6.0'].executor).toHaveBeenCalledTimes(1);
+    expect(probes['1.5.1'].executor).not.toHaveBeenCalled();
+    expect(loggedSpecVersions()).toEqual([
+      { action: 'execute-start', specVersion: '1.6.0' },
+      { action: 'execute', specVersion: '1.6.0' },
+    ]);
+  });
+
+  test('runs a higher patch added after the first run with no saved object write', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(
+      savedObjectWithPin('1.5')
+    );
+    await actionExecutor.execute(executeParams);
+    expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
+
+    registerPatch('1.5.2');
+    await actionExecutor.execute(executeParams);
+
+    expect(probes['1.5.2'].executor).toHaveBeenCalledTimes(1);
+    expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,7 +12,7 @@ Syncs the connector catalog from an Elastic Package Registry (EPR) package. It d
 6. The actions plugin checks each icon against the hash its definition pins, and stores the catalog in `.kibana_connector_type_catalog`.
 7. At start, the load trusts the stored catalog, as Fleet trusts an installed package. Kibana starts when the sync fails. A sync at start that runs longer than 5 minutes is stopped, and the stored catalog loads as after a failure.
 
-A catalog update must never change a saved connector. Elastic does not upgrade a connector on the user's behalf, not even for a non-breaking change. The sync refuses a manifest, and writes nothing, when:
+A catalog update never changes which `major.minor` a saved connector uses. Elastic does not upgrade a connector on the user's behalf to a new minor, not even for a non-breaking change. The only change a connector sees is a new patch of its own `major.minor` (see below). The sync refuses a manifest, and writes nothing, when:
 
 - its `catalogVersion` is lower than the stored one. An older signed package cannot roll the catalog back.
 - it has the stored `catalogVersion` with other content.
@@ -20,7 +20,12 @@ A catalog update must never change a saved connector. Elastic does not upgrade a
 - it lists an `id@version` twice.
 - the stored manifest no longer parses, or its `catalogVersion` is not a semver version. A catalog that cannot be compared could hide a rollback.
 
-A package may list several versions of a connector id. The actions plugin registers every stored version on one versioned type per id, and each saved connector runs the version it is pinned to. A version that fails to build is marked unbuildable and does not affect the others.
+A package may list several versions of a connector id. A definition version has 3 parts, `major.minor.patch`. A saved connector is pinned to 2 parts, `major.minor`. The actions plugin registers one versioned type per id, with 1 entry per `major.minor`: the highest stored patch. The load builds only that patch, because a lower patch can never run.
+
+- A connector pinned to `1.5` runs the highest loaded `1.5.z`. It validates and runs with that patch. A new patch changes what the connector runs, and nothing is written to the saved object.
+- A new minor never changes what an older pin runs. `1.6.0` has no effect on a connector pinned to `1.5`.
+- The API, the saved object and the UI show the pin (`1.5`). The event log field `kibana.action.spec_version` holds the patch that ran (`1.5.1`).
+- A 2-part definition version is not valid in a package file name, a manifest row or a definition.
 
 ## Local development
 
@@ -35,7 +40,7 @@ node scripts/build_connector_catalog_package --specs <folder of declarative conn
 - The dev key is created once, in `data/connector_catalog/dev_key`. Only a Kibana whose `gpgKeyPath` points to it trusts it.
 - The script prints the settings to put in `config/kibana.dev.yml`: the folder backend, the folder, the dev key, and `includePrerelease`, because dev versions have a prerelease tag. Kibana syncs at start only when no catalog is stored, so to load a new build, restart Kibana on a clean Elasticsearch (`node scripts/es snapshot` starts with empty data by default).
 - A definition version has 3 parts (`1.1.0`). A stored catalog from before this rule has 2-part versions. The load skips those rows with a warning, so start from a clean Elasticsearch.
-- The update rules above apply in dev too. Once a spec is stored, changing it does not help: the same `id@version` with other content is refused, and so is removing it, and the sync keeps the old catalog. To try a changed spec, raise its `version` and keep the old file, start from a clean Elasticsearch so no catalog is stored, or give the connector a new id.
+- The update rules above apply in dev too. Once a spec is stored, changing it does not help: the same `id@version` with other content is refused, and so is removing it, and the sync keeps the old catalog. To try a changed spec, raise its `version` (a patch bump such as `1.1.0` to `1.1.1` changes what a connector pinned to `1.1` runs) and keep the old file, start from a clean Elasticsearch so no catalog is stored, or give the connector a new id.
 
 ## Settings
 

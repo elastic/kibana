@@ -9,7 +9,11 @@ import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import type { CatalogIconStore } from './catalog_icon_store';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
-import { isDefinitionVersion } from '../resolve_connector_spec_version';
+import {
+  compareDefinitionVersions,
+  isDefinitionVersion,
+  toSpecVersionPin,
+} from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
 import { parseSha256 } from './parse_catalog_manifest';
 import type {
@@ -86,6 +90,19 @@ const parseManifest = (raw: string, logger: Logger): ParsedManifest => {
   };
 };
 
+/** Keeps, for each connector id and major.minor, only the row with the highest patch. */
+const selectHighestPatchRows = (rows: CatalogDefinitionRef[]): CatalogDefinitionRef[] => {
+  const highest = new Map<string, CatalogDefinitionRef>();
+  for (const row of rows) {
+    const key = `${row.id}@${toSpecVersionPin(row.version)}`;
+    const current = highest.get(key);
+    if (!current || compareDefinitionVersions(row.version, current.version) > 0) {
+      highest.set(key, row);
+    }
+  }
+  return [...highest.values()];
+};
+
 const readIcons = async ({
   storage,
   iconHashes,
@@ -130,7 +147,8 @@ const readIcons = async ({
 };
 
 /**
- * Builds every stored catalog definition and registers each version on one versioned type per id.
+ * Builds the highest patch of each stored `major.minor` of a catalog definition and registers it on
+ * one versioned type per id. A lower patch never runs, so it is not built.
  * Versions that fail to build are marked unbuildable. Returns the count of newly registered type ids.
  */
 export const loadCatalogConnectorTypes = async ({
@@ -165,7 +183,7 @@ export const loadCatalogConnectorTypes = async ({
     return 0;
   }
 
-  const definitions = await storage.getDefinitions(rows, { signal });
+  const definitions = await storage.getDefinitions(selectHighestPatchRows(rows), { signal });
 
   let registered = 0;
   for (const definition of definitions) {
