@@ -25,9 +25,7 @@ export interface ExternalSourcesApiService {
     data: CreateExternalSourceData,
     options?: { spaceId?: string }
   ) => Promise<ExternalSourceResponse>;
-  /** Whether an external source saved object with this id exists. */
   exists: (id: string) => Promise<boolean>;
-  /** Rotates the ingest token of an external source's connector and returns the new token. */
   rotateIngestToken: (connectorId: string, options?: { spaceId?: string }) => Promise<string>;
   /**
    * Deletes the external sources in the default space and the connector each one references, plus

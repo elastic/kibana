@@ -29,24 +29,9 @@ export interface ExternalSourceEventClientsLender {
 const EXTERNAL_SOURCE_LOOKUP_PAGE_SIZE = 2;
 
 /**
- * Turns a connector event into an alert or signal event, for the external source that uses the
- * connector. The external source's `kind` picks which one, and its `type` picks the mapper.
- *
- * Bus events carry no request, so the work runs as the internal user in the event's space. That
- * is safe for two reasons:
- * - Creating, updating or deleting an external source needs the same privilege as writing alerts
- *   (`alerts.write`), and an external source exists in one space only. So an external source in a
- *   space means a user with alert write access in that space set it up to receive alerts.
- * - What is written is decided by fixed mapping code and the external source, not by anything in
- *   the event except the field values.
- *
- * An event for a connector with no external source is ignored, as connectors can also feed
- * workflows.
- *
- * Only spaces with the experimental features setting get this path. Events of other spaces are
- * ignored.
- *
- * `handle` never throws. The bus delivers at most once, so a failed event is logged and dropped.
+ * Writes a connector event as an alert or signal event for the external source that uses the connector.
+ * Runs as the internal user, since bus events carry no request. `handle` never throws: a failed event
+ * is logged and dropped.
  */
 @injectable()
 export class ExternalSourceEventSubscriber {
