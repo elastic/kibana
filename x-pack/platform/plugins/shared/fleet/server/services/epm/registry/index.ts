@@ -10,7 +10,6 @@ import { URL } from 'url';
 import mime from 'mime-types';
 import semverGte from 'semver/functions/gte';
 
-import type { Response } from 'node-fetch';
 import type { Logger } from '@kbn/logging';
 
 import type { ExtractedIntegrationFields } from '@kbn/fields-metadata-plugin/server';
@@ -39,7 +38,7 @@ import {
   unpackBufferToAssetsMap,
   getVerificationResult,
 } from '../archive';
-import { streamToBuffer, streamToString } from '../streams';
+import { streamToBuffer } from '../streams';
 import { appContextService } from '../..';
 import {
   PackageNotFoundError,
@@ -664,7 +663,7 @@ export async function getPackageArchiveSignatureOrUndefined({
   try {
     const res = await fetchFile(signaturePath);
 
-    if (res?.body) return streamToString(res.body);
+    if (res?.body) return await res.text();
     return undefined;
   } catch (e) {
     logger.error(`Error retrieving package signature at '${signaturePath}' : ${e}`);

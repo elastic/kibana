@@ -7,8 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import fetch from 'node-fetch';
-
 import type { IRouter } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import type {
@@ -46,7 +44,7 @@ export async function sendTelemetryOptInStatus(
 
   await Promise.all(
     optInStatusPayload.map(async ({ clusterUuid, stats }) => {
-      return await fetch(optInStatusUrl, {
+      const response = await fetch(optInStatusUrl, {
         method: 'post',
         body: typeof stats === 'string' ? stats : JSON.stringify(stats),
         headers: {
@@ -56,6 +54,8 @@ export async function sendTelemetryOptInStatus(
           'X-Elastic-Content-Encoding': PAYLOAD_CONTENT_ENCODING,
         },
       });
+      // An unread body keeps its connection busy until it's garbage-collected.
+      await response.body?.cancel().catch(() => {});
     })
   );
 }

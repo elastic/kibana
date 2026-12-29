@@ -8,12 +8,10 @@
  */
 
 import { capitalize, chain, memoize } from 'lodash';
-import type { AgentOptions } from 'https';
-import { Agent } from 'https';
+import type { ConnectionOptions } from 'tls';
 import { URL } from 'url';
 import type { Request, ResponseObject, ResponseToolkit } from '@hapi/hapi';
-import type { Response } from 'node-fetch';
-import nodeFetch from 'node-fetch';
+import { Agent } from 'undici';
 import type { Logger } from '@kbn/logging';
 import type { KibanaConfig } from '../kibana_config';
 
@@ -84,6 +82,8 @@ export class StatusHandler {
 
     try {
       const response = await this.fetch(host);
+      // An unread body keeps its connection busy until it's garbage-collected.
+      await response.body?.cancel().catch(() => {});
       const status = StatusHandler.isHealthy(response) ? 'healthy' : 'unhealthy';
       this.logger.debug(
         `${capitalize(status)} response from '${host}' with code ${response.status}`
@@ -126,8 +126,9 @@ export class StatusHandler {
     );
 
     try {
-      return await nodeFetch(url, {
-        agent: url.protocol === 'https:' ? this.getAgent() : undefined,
+      return await fetch(url, {
+        ...(url.protocol === 'https:' ? { dispatcher: this.getDispatcher() } : {}),
+        headers: extractCredentials(url),
         signal: controller.signal,
         redirect: 'manual',
       });
@@ -136,15 +137,15 @@ export class StatusHandler {
     }
   }
 
-  private getAgent = memoize(() => new Agent(this.getAgentConfig()));
+  private getDispatcher = memoize(() => new Agent({ connect: this.getTlsConfig() }));
 
-  private getAgentConfig() {
+  private getTlsConfig() {
     const {
       certificateAuthorities: ca,
       certificate: cert,
       verificationMode,
     } = this.kibanaConfig.ssl;
-    const options: AgentOptions = { ca, cert };
+    const options: ConnectionOptions = { ca, cert };
 
     switch (verificationMode) {
       case 'none':
@@ -165,6 +166,17 @@ export class StatusHandler {
     return options;
   }
 }
+
+// fetch rejects a URL with a user name and password, so they are sent as Basic authorization instead.
+const extractCredentials = (url: URL): Record<string, string> => {
+  if (!url.username && !url.password) {
+    return {};
+  }
+  const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
+  url.username = '';
+  url.password = '';
+  return { Authorization: `Basic ${Buffer.from(credentials).toString('base64')}` };
+};
 
 const appendStatusApiPath = (url: URL) => {
   url.pathname = `${url.pathname}/${statusApiPath}`.replace(/\/{2,}/g, '/');

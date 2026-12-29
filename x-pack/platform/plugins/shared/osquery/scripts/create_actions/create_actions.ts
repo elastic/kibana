@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import { ToolingLog } from '@kbn/tooling-log';
 import { v4 as uuidv4 } from 'uuid';
 import yargs from 'yargs';

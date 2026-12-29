@@ -8,13 +8,11 @@
  */
 
 /* eslint-disable dot-notation */
-jest.mock('node-fetch');
 jest.mock('fs/promises');
 import type { AWSResponse } from './aws';
 import { AWSCloudService } from './aws';
 
-// eslint-disable-next-line @kbn/compat/typescript-no-var-requires
-const fetchMock = require('node-fetch') as jest.Mock;
+const fetchMock = jest.spyOn(global, 'fetch') as unknown as jest.Mock;
 // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
 const { readFile } = require('fs/promises') as { readFile: jest.Mock };
 

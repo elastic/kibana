@@ -5,131 +5,56 @@
  * 2.0.
  */
 
-import { HttpProxyAgent } from 'http-proxy-agent';
-import { HttpsProxyAgent } from 'https-proxy-agent';
+import { ProxyAgent } from 'undici';
 
-import { getProxyAgent, getProxyAgentOptions } from './proxy';
+import { getProxyDispatcher, getProxyDispatcherOptions } from './proxy';
 
-describe('getProxyAgent', () => {
-  test('return HttpsProxyAgent for https proxy url', () => {
-    const agent = getProxyAgent({
-      proxyUrl: 'https://proxyhost',
-      targetUrl: 'https://targethost',
-    });
-    expect(agent instanceof HttpsProxyAgent).toBeTruthy();
+describe('getProxyDispatcher', () => {
+  test('returns a ProxyAgent for the proxy url', () => {
+    const dispatcher = getProxyDispatcher({ proxyUrl: 'https://proxyhost' });
+    expect(dispatcher instanceof ProxyAgent).toBeTruthy();
   });
 
-  test('return HttpProxyAgent for http proxy url', () => {
-    const agent = getProxyAgent({
-      proxyUrl: 'http://proxyhost',
-      targetUrl: 'http://targethost',
-    });
-    expect(agent instanceof HttpProxyAgent).toBeTruthy();
+  test('reuses the dispatcher for the same proxy settings', () => {
+    const settings = { proxyUrl: 'http://proxyhost:8080' };
+    expect(getProxyDispatcher(settings)).toBe(getProxyDispatcher({ ...settings }));
+    expect(getProxyDispatcher(settings)).not.toBe(
+      getProxyDispatcher({ ...settings, proxyRejectUnauthorizedCertificates: false })
+    );
   });
 });
 
-describe('getProxyAgentOptions', () => {
-  test('return url only for https', () => {
-    const httpsProxy = 'https://12.34.56.78:910';
-
-    const optionsA = getProxyAgentOptions({
-      proxyUrl: httpsProxy,
-      targetUrl: 'https://targethost',
-    });
-    expect(optionsA).toEqual({
-      headers: { Host: 'targethost' },
-      host: '12.34.56.78',
-      port: 910,
-      protocol: 'https:',
-      rejectUnauthorized: undefined,
-    });
-
-    const optionsB = getProxyAgentOptions({
-      proxyUrl: httpsProxy,
-      targetUrl: 'https://example.com/?a=b&c=d',
-    });
-    expect(optionsB).toEqual({
-      headers: { Host: 'example.com' },
-      host: '12.34.56.78',
-      port: 910,
-      protocol: 'https:',
-      rejectUnauthorized: undefined,
-    });
-
-    // given http value and https proxy
-    const optionsC = getProxyAgentOptions({
-      proxyUrl: httpsProxy,
-      targetUrl: 'http://example.com/?a=b&c=d',
-    });
-    expect(optionsC).toEqual({
-      headers: { Host: 'example.com' },
-      host: '12.34.56.78',
-      port: 910,
-      protocol: 'https:',
-      rejectUnauthorized: undefined,
+describe('getProxyDispatcherOptions', () => {
+  test('uses the proxy url as the uri', () => {
+    expect(getProxyDispatcherOptions({ proxyUrl: 'https://12.34.56.78:910' })).toEqual({
+      uri: 'https://12.34.56.78:910',
+      proxyTunnel: false,
+      proxyTls: { rejectUnauthorized: undefined },
     });
   });
-  describe('auth property', () => {
-    describe('present & correct if given username and password', () => {
-      test('proxy url is http', () => {
-        const httpProxyWithAuth = {
-          proxyUrl: 'http://user:pass@example.com:8080/p/a/t/h',
-          targetUrl: 'https://epr.elastic.co/',
-        };
-        expect(getProxyAgentOptions(httpProxyWithAuth)).toEqual({
-          username: 'user',
-          password: 'pass',
-          headers: { Host: 'epr.elastic.co' },
-          host: 'example.com',
-          port: 8080,
-          protocol: 'http:',
-          rejectUnauthorized: undefined,
-        });
-      });
-      test('proxy url is https', () => {
-        const httpsProxyWithAuth = {
-          proxyUrl: 'https://user:pass@example.com:8080/p/a/t/h',
-          targetUrl: 'https://epr.elastic.co/',
-        };
-        expect(getProxyAgentOptions(httpsProxyWithAuth)).toEqual({
-          username: 'user',
-          password: 'pass',
-          headers: { Host: 'epr.elastic.co' },
-          host: 'example.com',
-          port: 8080,
-          protocol: 'https:',
-          rejectUnauthorized: undefined,
-        });
-      });
-    });
 
-    describe('missing if not given username and password', () => {
-      test('proxy url is http', () => {
-        const httpProxyWithout = {
-          proxyUrl: 'http://example.com:8080/p/a/t/h',
-          targetUrl: 'https://epr.elastic.co/',
-        };
-        expect(getProxyAgentOptions(httpProxyWithout)).toEqual({
-          headers: { Host: 'epr.elastic.co' },
-          host: 'example.com',
-          port: 8080,
-          protocol: 'http:',
-          rejectUnauthorized: undefined,
-        });
-      });
-      test('proxy url is https', () => {
-        const httpsProxyWithoutAuth = {
-          proxyUrl: 'https://example.com:8080/p/a/t/h',
-          targetUrl: 'https://epr.elastic.co/',
-        };
-        expect(getProxyAgentOptions(httpsProxyWithoutAuth)).toEqual({
-          headers: { Host: 'epr.elastic.co' },
-          host: 'example.com',
-          port: 8080,
-          protocol: 'https:',
-          rejectUnauthorized: undefined,
-        });
-      });
+  test('keeps the credentials in the uri, so undici sends them as Proxy-Authorization', () => {
+    expect(
+      getProxyDispatcherOptions({ proxyUrl: 'http://user:pass@example.com:8080/p/a/t/h' })
+    ).toEqual({
+      uri: 'http://user:pass@example.com:8080/p/a/t/h',
+      proxyTunnel: false,
+      proxyTls: { rejectUnauthorized: undefined },
+    });
+  });
+
+  test('passes the proxy headers and the certificate verification setting', () => {
+    expect(
+      getProxyDispatcherOptions({
+        proxyUrl: 'https://example.com:8080',
+        proxyHeaders: { 'x-proxy': 'value' },
+        proxyRejectUnauthorizedCertificates: false,
+      })
+    ).toEqual({
+      uri: 'https://example.com:8080',
+      headers: { 'x-proxy': 'value' },
+      proxyTunnel: false,
+      proxyTls: { rejectUnauthorized: false },
     });
   });
 });

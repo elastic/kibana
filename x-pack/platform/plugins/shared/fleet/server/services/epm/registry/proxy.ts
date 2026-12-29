@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import { HttpProxyAgent } from 'http-proxy-agent';
-import { HttpsProxyAgent } from 'https-proxy-agent';
-import type { HttpsProxyAgentOptions } from 'https-proxy-agent';
+import { ProxyAgent } from 'undici';
 
 import { appContextService } from '../..';
 
@@ -17,39 +15,34 @@ export interface RegistryProxySettings {
   proxyRejectUnauthorizedCertificates?: boolean;
 }
 
-type ProxyAgent = HttpsProxyAgent<string> | HttpProxyAgent<string>;
-type GetProxyAgentParams = RegistryProxySettings & { targetUrl: string };
+const proxyDispatchers = new Map<string, ProxyAgent>();
 
 export function getRegistryProxyUrl(): string | undefined {
   const proxyUrl = appContextService.getConfig()?.registryProxyUrl;
   return proxyUrl;
 }
 
-export function getProxyAgent(options: GetProxyAgentParams): ProxyAgent {
-  const isHttps = options.targetUrl.startsWith('https:');
-  const agentOptions = getProxyAgentOptions(options);
-  const agent: ProxyAgent = isHttps
-    ? new HttpsProxyAgent(options.proxyUrl, agentOptions)
-    : new HttpProxyAgent(options.proxyUrl, agentOptions);
-
-  return agent;
+/**
+ * Returns a (cached) undici dispatcher that routes the registry requests through the proxy.
+ */
+export function getProxyDispatcher(options: RegistryProxySettings): ProxyAgent {
+  const cacheKey = JSON.stringify(options);
+  let dispatcher = proxyDispatchers.get(cacheKey);
+  if (!dispatcher) {
+    dispatcher = new ProxyAgent(getProxyDispatcherOptions(options));
+    proxyDispatchers.set(cacheKey, dispatcher);
+  }
+  return dispatcher;
 }
 
-export function getProxyAgentOptions(options: GetProxyAgentParams): HttpsProxyAgentOptions<string> {
-  const endpointParsed = new URL(options.targetUrl);
-  const proxyParsed = new URL(options.proxyUrl);
-
+export function getProxyDispatcherOptions(options: RegistryProxySettings): ProxyAgent.Options {
   return {
-    host: proxyParsed.hostname,
-    port: Number(proxyParsed.port),
-    protocol: proxyParsed.protocol,
-    ...(proxyParsed.username && { username: proxyParsed.username, password: proxyParsed.password }),
-    // The headers to send
-    headers: options.proxyHeaders || {
-      // the proxied URL's host is put in the header instead of the server's actual host
-      Host: endpointParsed.host,
-    },
+    // undici reads the proxy credentials from the URL and sends them as Proxy-Authorization
+    uri: options.proxyUrl,
+    ...(options.proxyHeaders && { headers: options.proxyHeaders }),
+    // forward plain HTTP requests to the proxy instead of tunneling them, HTTPS is always tunneled
+    proxyTunnel: false,
     // do not fail on invalid certs if value is false
-    rejectUnauthorized: options.proxyRejectUnauthorizedCertificates,
+    proxyTls: { rejectUnauthorized: options.proxyRejectUnauthorizedCertificates },
   };
 }

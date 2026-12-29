@@ -10,11 +10,12 @@ import Fs from 'fs/promises';
 import Path from 'path';
 import { createWriteStream } from 'fs';
 import { mkdtemp } from 'fs/promises';
+import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
+import type { ReadableStream as WebReadableStream } from 'stream/web';
 import { execSync } from 'child_process';
 import type { Argv } from 'yargs';
 import yargs from 'yargs';
-import fetch from 'node-fetch';
 import pLimit from 'p-limit';
 import { createHash } from 'crypto';
 import {
@@ -44,7 +45,7 @@ async function downloadFile(url: string, filePath: string): Promise<void> {
     throw new Error('Response body is null');
   }
 
-  await pipeline(res.body, writeStream);
+  await pipeline(Readable.fromWeb(res.body as WebReadableStream), writeStream);
 }
 
 function extractYamlCodeBlocks(content: string): string {

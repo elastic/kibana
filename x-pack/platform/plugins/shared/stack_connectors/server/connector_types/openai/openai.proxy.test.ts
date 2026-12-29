@@ -17,6 +17,8 @@ import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.moc
 import { OpenAIConnector } from './openai';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { ConnectorUsageCollector } from '@kbn/actions-plugin/server/types';
+import type OpenAI from 'openai';
+import { ProxyAgent } from 'undici';
 
 const logger = loggingSystemMock.createLogger();
 
@@ -102,17 +104,25 @@ describe('OpenAI with proxy config', () => {
     jest.clearAllMocks();
   });
 
-  it('verifies that the OpenAI client is initialized with the custom proxy HTTP agent', () => {
-    // @ts-ignore .openAI is private
-    const openAIClient = connector.openAI;
+  it('verifies that the OpenAI client sends its requests through the proxy', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ object: 'list', data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
 
-    // Verify the client was initialized with the custom agent configuration
-    expect(openAIClient).toBeDefined();
-    expect(openAIClient.httpAgent).toBeDefined();
-    expect(openAIClient.httpAgent.proxy).toBeDefined();
-    expect(openAIClient.httpAgent.proxy.host).toBe(`${PROXY_HOST}:1234`);
-    expect(openAIClient.httpAgent.proxy.hostname).toBe(PROXY_HOST);
-    expect(openAIClient.httpAgent.proxy.port).toBe('1234');
+    try {
+      const { openAI } = connector as unknown as { openAI: OpenAI };
+      await openAI.models.list();
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://api.openai.com/v1/models',
+        expect.objectContaining({ dispatcher: expect.any(ProxyAgent) })
+      );
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 
   it('verifies that requests use the configured HTTP agent', async () => {

@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import fetch from 'node-fetch';
 import pRetry from 'p-retry';
 
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -29,7 +28,16 @@ const getAvailableVersions = async (log: ToolingLog) => {
   log.info('Fetching Elastic Agent versions list');
 
   try {
-    const results = await pRetry(() => fetch(PRODUCT_VERSIONS_URL, options), { retries: 3 });
+    // p-retry doesn't retry TypeErrors, which is what fetch rejects with on network failures
+    const results = await pRetry(
+      () =>
+        fetch(PRODUCT_VERSIONS_URL, options).catch((error) => {
+          throw new Error(`Request to ${PRODUCT_VERSIONS_URL} failed: ${error.message}`, {
+            cause: error,
+          });
+        }),
+      { retries: 3 }
+    );
     const rawBody = await results.text();
 
     if (results.status >= 400) {

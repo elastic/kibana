@@ -4,8 +4,6 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import fetch from 'node-fetch';
-import type { RequestInit } from 'node-fetch';
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 
@@ -73,7 +71,11 @@ export const getRemoteSyncedIntegrationsInfoByOutputId = async (
       if (res) {
         errorMessage = `GET ${url} failed with status ${res.status}. ${error.message}`;
       } else {
-        errorMessage = `GET ${url} failed with error: ${error.message}`;
+        // fetch rejects network failures with a generic message, and the reason in the `cause`
+        const reason = error.cause?.message
+          ? `${error.message}: ${error.cause.message}`
+          : error.message;
+        errorMessage = `GET ${url} failed with error: ${reason}`;
       }
     }
 

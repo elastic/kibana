@@ -8,11 +8,9 @@
  */
 
 /* eslint-disable dot-notation */
-jest.mock('node-fetch');
 import { AzureCloudService } from './azure';
 
-// eslint-disable-next-line @kbn/compat/typescript-no-var-requires
-const fetchMock = require('node-fetch') as jest.Mock;
+const fetchMock = jest.spyOn(global, 'fetch') as unknown as jest.Mock;
 
 describe('AzureCloudService', () => {
   const azureCloudService = new AzureCloudService();

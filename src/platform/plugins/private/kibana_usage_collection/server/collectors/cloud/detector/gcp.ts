@@ -7,8 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Response } from 'node-fetch';
-import fetch from 'node-fetch';
 import { CloudService } from './cloud_service';
 import { CloudServiceResponse } from './cloud_response';
 
@@ -39,6 +37,19 @@ export class GCPCloudService extends CloudService {
           headers: { ...SERVICE_HEADERS },
           signal,
         });
+      })
+    );
+
+    // An unread body keeps its connection busy until it's garbage-collected.
+    await Promise.all(
+      settledResponses.map(async (settledResponse) => {
+        if (settledResponse.status === 'rejected') {
+          return;
+        }
+        const { value } = settledResponse;
+        if (!this.isValidResponse(settledResponse)) {
+          await value.body?.cancel().catch(() => {});
+        }
       })
     );
 

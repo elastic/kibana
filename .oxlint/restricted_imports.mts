@@ -158,6 +158,11 @@ const RESTRICTED_IMPORTS = [
     message: `Please, use fp-ts to avoid duplicating the package import`,
   },
   {
+    name: 'node-fetch',
+    message:
+      'Please use the global fetch instead. For proxy or TLS settings, pass an undici dispatcher.',
+  },
+  {
     name: 'rrweb',
     message:
       'rrweb is wrapped by @kbn/session-replay-player, the only package allowed to import it. Use that package instead.',

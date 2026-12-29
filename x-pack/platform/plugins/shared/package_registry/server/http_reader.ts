@@ -5,11 +5,8 @@
  * 2.0.
  */
 
-import { Agent as HttpsAgent } from 'https';
-import type { AgentOptions } from 'https';
-import { HttpProxyAgent } from 'http-proxy-agent';
-import { HttpsProxyAgent } from 'https-proxy-agent';
-import fetch from 'node-fetch';
+import type { ConnectionOptions } from 'tls';
+import { Agent, ProxyAgent } from 'undici';
 import { timeoutSignal } from '@kbn/std';
 import { redactUrl, redactUrlIn } from './redact_url';
 import type { RegistryReader } from './types';
@@ -31,28 +28,11 @@ export interface HttpReaderOptions {
   maxResponseBytes: number;
 }
 
-// The TLS options belong to the connection to the registry. They are not passed to the
-// HttpsProxyAgent constructor, which would apply them to an https proxy instead: a proxy is
-// checked against the default trust store, whatever the registry is. The connection to the registry
-// takes its TLS options from the request, so they are added to it here.
-class TlsHttpsProxyAgent extends HttpsProxyAgent<string> {
-  constructor(
-    proxyUrl: string,
-    private readonly tlsOptions: AgentOptions | undefined
-  ) {
-    super(proxyUrl);
-  }
-
-  connect(...[request, options]: Parameters<HttpsProxyAgent<string>['connect']>) {
-    return super.connect(request, { ...options, ...this.tlsOptions });
-  }
-}
-
 // Undefined when the Node defaults apply: the default trust store and full verification.
 const getTlsOptions = ({
   certificateAuthorities = [],
   verificationMode = 'full',
-}: HttpReaderTlsOptions = {}): AgentOptions | undefined => {
+}: HttpReaderTlsOptions = {}): ConnectionOptions | undefined => {
   if (certificateAuthorities.length === 0 && verificationMode === 'full') {
     return undefined;
   }
@@ -65,7 +45,7 @@ const getTlsOptions = ({
 };
 
 /**
- * The default reader: node-fetch, as Fleet's registry client, through `proxyUrl` when set, and
+ * The default reader: fetch, as Fleet's registry client, through `proxyUrl` when set, and
  * with the `tls` options for https registries.
  * Follows no redirect, and bounds the time and size of each response.
  */
@@ -75,25 +55,29 @@ export const createHttpReader = ({
   timeoutMs,
   maxResponseBytes,
 }: HttpReaderOptions): RegistryReader => {
-  const httpAgent = proxyUrl ? new HttpProxyAgent(proxyUrl) : undefined;
   const tlsOptions = getTlsOptions(tls);
-  const httpsAgent = proxyUrl
-    ? new TlsHttpsProxyAgent(proxyUrl, tlsOptions)
+  // Like Fleet's registry proxy: plain HTTP requests are forwarded, HTTPS ones are tunneled.
+  // The TLS options go to the registry at the end of the tunnel (`requestTls`), never to the proxy
+  // (`proxyTls`): a proxy is checked against the default trust store, whatever the registry is.
+  const dispatcher = proxyUrl
+    ? new ProxyAgent({ uri: proxyUrl, proxyTunnel: false, requestTls: tlsOptions })
     : tlsOptions
-      ? new HttpsAgent(tlsOptions)
+      ? new Agent({ connect: tlsOptions })
       : undefined;
 
   const read = async (url: string, signal: AbortSignal): Promise<Buffer> => {
-    const response = await fetch(url, {
-      agent: url.startsWith('https:') ? httpsAgent : httpAgent,
+    const { href, headers } = withoutCredentials(url);
+    const response = await fetch(href, {
+      headers,
       redirect: 'error',
-      size: maxResponseBytes,
       signal,
+      ...(dispatcher ? { dispatcher } : {}),
     });
     if (response.status !== 200) {
+      await response.body?.cancel();
       throw new Error(`HTTP ${response.status}`);
     }
-    return response.buffer();
+    return readBody(response, maxResponseBytes);
   };
 
   return async (url, { signal } = {}) => {
@@ -105,10 +89,50 @@ export const createHttpReader = ({
       if (deadline.aborted) {
         throw new Error(`Failed to read ${target}: no response after ${timeoutMs} ms`);
       }
-      // node-fetch errors name the URL, with any user name and password in it.
-      throw new Error(`Failed to read ${target}: ${redactUrlIn(error.message, url)}`);
+      // fetch rejects network failures with a generic message, and the reason in the `cause`
+      const reason = error.cause?.message
+        ? `${error.message}: ${error.cause.message}`
+        : error.message;
+      throw new Error(`Failed to read ${target}: ${redactUrlIn(reason, url)}`);
     } finally {
       deadline.dispose();
     }
   };
+};
+
+/**
+ * fetch rejects a URL with a user name and password, so they are sent as Basic authorization.
+ */
+const withoutCredentials = (url: string): { href: string; headers: Record<string, string> } => {
+  const parsed = new URL(url);
+  if (!parsed.username && !parsed.password) {
+    return { href: url, headers: {} };
+  }
+  const credentials = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(
+    parsed.password
+  )}`;
+  parsed.username = '';
+  parsed.password = '';
+  return {
+    href: parsed.href,
+    headers: { authorization: `Basic ${Buffer.from(credentials).toString('base64')}` },
+  };
+};
+
+const readBody = async (response: Response, maxBytes: number): Promise<Buffer> => {
+  if (!response.body) {
+    return Buffer.alloc(0);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    size += chunk.value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(`content size over limit: ${maxBytes}`);
+    }
+    chunks.push(chunk.value);
+  }
+  return Buffer.concat(chunks);
 };

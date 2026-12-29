@@ -6,6 +6,8 @@
  */
 
 import path from 'path';
+import { Readable } from 'stream';
+import type { ReadableStream as WebReadableStream } from 'stream/web';
 
 import type { TypeOf } from '@kbn/config-schema';
 import mime from 'mime-types';
@@ -156,7 +158,9 @@ export const getFileHandler: FleetRequestHandler<
     const body =
       resolved.mediaType === SVG_MEDIA_TYPE
         ? sanitize(resolved.mediaType, Buffer.from(await registryResponse.arrayBuffer()))
-        : registryResponse.body;
+        : registryResponse.body
+          ? Readable.fromWeb(registryResponse.body as WebReadableStream)
+          : undefined;
 
     return response.custom({
       body,

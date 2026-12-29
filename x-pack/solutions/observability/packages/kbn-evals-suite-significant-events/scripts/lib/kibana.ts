@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import type { ConnectionConfig } from './get_connection_config';
 
 export { readKibanaConfig, resolveKibanaUrl } from '@kbn/otel-demo';

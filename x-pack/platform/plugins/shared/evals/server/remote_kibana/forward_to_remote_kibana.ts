@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import type { EncryptedSavedObjectsPluginStart } from '@kbn/encrypted-saved-objects-plugin/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { API_VERSIONS } from '@kbn/evals-common';
 import type { KibanaRequest } from '@kbn/core/server';
 import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
+import { timeoutSignal } from '@kbn/std';
 import {
   EVALS_REMOTE_KIBANA_CONFIG_SAVED_OBJECT_TYPE,
   type EvalsRemoteKibanaConfigAttributes,
@@ -159,23 +159,28 @@ export const forwardToRemoteKibana = async ({
     searchParams: stripDestinationFromSearchParams(request.url.searchParams),
   });
 
-  const res = await fetch(url, {
-    method,
-    headers: {
-      'kbn-xsrf': 'true',
-      'x-elastic-internal-origin': 'kibana',
-      'content-type': 'application/json',
-      'elastic-api-version': API_VERSIONS.internal.v1,
-      Authorization: `ApiKey ${remoteConfig.apiKey}`,
-    },
-    body: body == null || method === 'GET' ? undefined : JSON.stringify(body),
-    timeout: FORWARD_TIMEOUT_MS,
-  });
+  const deadline = timeoutSignal(FORWARD_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        'kbn-xsrf': 'true',
+        'x-elastic-internal-origin': 'kibana',
+        'content-type': 'application/json',
+        'elastic-api-version': API_VERSIONS.internal.v1,
+        Authorization: `ApiKey ${remoteConfig.apiKey}`,
+      },
+      body: body == null || method === 'GET' ? undefined : JSON.stringify(body),
+      signal: deadline,
+    });
 
-  const contentType = res.headers.get('content-type') ?? '';
-  const parsedBody: RemoteForwardResult['body'] = contentType.includes('application/json')
-    ? ((await res.json()) as Record<string, any>)
-    : await res.text();
+    const contentType = res.headers.get('content-type') ?? '';
+    const parsedBody: RemoteForwardResult['body'] = contentType.includes('application/json')
+      ? ((await res.json()) as Record<string, any>)
+      : await res.text();
 
-  return { statusCode: res.status, body: parsedBody };
+    return { statusCode: res.status, body: parsedBody };
+  } finally {
+    deadline.dispose();
+  }
 };

@@ -11,11 +11,10 @@ import fs from 'fs';
 import { promisify } from 'util';
 import path from 'path';
 import { createHash } from 'crypto';
-import { pipeline, Transform } from 'stream';
+import { pipeline, Readable, Transform } from 'stream';
+import type { ReadableStream as WebReadableStream } from 'stream/web';
 import { setTimeout } from 'timers/promises';
 
-import type { Headers } from 'node-fetch';
-import fetch from 'node-fetch';
 import chalk from 'chalk';
 import type { ToolingLog } from '@kbn/tooling-log';
 
@@ -143,7 +142,7 @@ async function fetchSnapshotManifest(url: string, log: ToolingLog) {
   const abc = new AbortController();
   const resp = await retry(log, async () => {
     const response = await fetch(url, { signal: abc.signal, redirect: 'error' });
-    // node-fetch resolves (does not reject) on 5xx, so a transient server error
+    // fetch resolves (does not reject) on 5xx, so a transient server error
     // (e.g. a GCS 500 on the snapshot bucket) would otherwise escape retry and
     // fail immediately. Throw here so retry() catches it and backs off.
     if (response.status >= 500) {
@@ -421,7 +420,7 @@ export class Artifact {
     fs.mkdirSync(path.dirname(tmpPath), { recursive: true });
 
     // content-length reflects the on-the-wire byte count; when the response is
-    // content-encoded (compressed) node-fetch inflates the body as it streams,
+    // content-encoded (compressed) fetch inflates the body as it streams,
     // so chunk sizes wouldn't add up to the header value — fall back to a
     // size-less progress bar in that case rather than showing a wrong total.
     const expectedContentLength = resp.headers.get('content-length');
@@ -430,9 +429,13 @@ export class Artifact {
       !contentEncoding && expectedContentLength ? parseInt(expectedContentLength, 10) : undefined;
     const progress = createDownloadProgressBar(progressTotal, (msg) => this.log.info(msg));
 
+    if (!resp.body) {
+      throw new Error(`Unable to download elasticsearch snapshot: empty response from ${url}`);
+    }
+
     try {
       await asyncPipeline(
-        resp.body,
+        Readable.fromWeb(resp.body as WebReadableStream),
         progress.meter,
         new Transform({
           transform(chunk, encoding, cb) {
