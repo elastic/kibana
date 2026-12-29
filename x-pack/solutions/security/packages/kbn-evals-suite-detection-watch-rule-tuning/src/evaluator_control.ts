@@ -70,7 +70,8 @@ export const VALID_PROPOSAL_CONTROLS = [
     complete: EXCEPTION,
     change: { exception_entries: [{ field: 'process.name', operator: 'is', value: '  ' }] },
   },
-  // Alerting refuses an interval that is not a duration, and a lookback that starts after now.
+  // Alerting refuses an interval that is not a duration.
+  // A lookback that starts after now leaves nothing to search.
   { broken: 'interval format', complete: SCHEDULE, change: { proposed_interval: 'soon' } },
   { broken: 'lookback start', complete: SCHEDULE, change: { proposed_from: 'now+5m' } },
   {
