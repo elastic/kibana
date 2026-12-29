@@ -30,7 +30,10 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 
 import type { LicensingApiRequestHandlerContext } from '@kbn/licensing-plugin/server';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type {
+  TaskManagerSetupContract,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
 import type { SubscriptionAvailability } from '../common/availability';
 import type { AlertZeroAiIndexId } from './context_engine/ai_index_registry';
 
@@ -51,6 +54,17 @@ export type AlertZeroRequestHandlerContext = CustomRequestHandlerContext<{
  * declaring a reverse plugin dependency.
  */
 export type ThreatIntelSupplyWorkflowInstaller = (params: { spaceId: string }) => Promise<void>;
+
+/**
+ * Turns off the threat-intel supply workflows a space's Hunt turned on: its attribute workflow and,
+ * unless `keepShared`, the ingest and enrich workflows every space shares. Pushed from
+ * security_solution's `start()` because only the owning plugin can disable a managed workflow.
+ */
+export type ThreatIntelSupplyWorkflowDisabler = (params: {
+  spaceId: string;
+  /** True while Hunt is on in any space. */
+  keepShared: boolean;
+}) => Promise<void>;
 
 /**
  * Soft-enable contract. Always returned from `setup()` so optional consumers
@@ -79,6 +93,8 @@ export interface AlertZeroPluginStart {
   registerThreatIntelSupplyWorkflowInstaller: (
     installer: ThreatIntelSupplyWorkflowInstaller
   ) => void;
+  /** Registered the same way, so turning AlertZero off also turns off the supply workflows. */
+  registerThreatIntelSupplyWorkflowDisabler: (disabler: ThreatIntelSupplyWorkflowDisabler) => void;
   /**
    * False while a space-scoped AI index's template install is in flight, and after it fails, so
    * its writer does not auto-create the index from the base template. True for any other index.
@@ -89,6 +105,7 @@ export interface AlertZeroPluginStart {
 
 export interface AlertZeroSetupDependencies {
   features: FeaturesPluginSetup;
+  taskManager: TaskManagerSetupContract;
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
   workflowsManagement: WorkflowsServerPluginSetup;
   agentBuilder?: AgentBuilderPluginSetup;

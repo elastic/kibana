@@ -15,6 +15,7 @@ import {
 } from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import {
+  disableThreatIntelSupplyWorkflowsForSpace,
   ensureThreatIntelSupplyWorkflowsForSpace,
   installThreatIntelManagedWorkflows,
   reconcileThreatIntelAttributeWorkflows,
@@ -24,6 +25,7 @@ import {
 const createClient = () => ({
   install: jest.fn().mockResolvedValue(undefined),
   uninstall: jest.fn().mockResolvedValue(undefined),
+  disable: jest.fn().mockResolvedValue(true),
   ready: jest.fn().mockResolvedValue(undefined),
   // Defaults to "nothing installed"; tests that exercise the uninstall path
   // override this to report at least one TI instance as installed.
@@ -241,6 +243,40 @@ describe('threat intel managed workflow install', () => {
           managedWorkflowsClient: client as never,
         })
       ).rejects.toThrow('install denied');
+    });
+  });
+
+  describe('disableThreatIntelSupplyWorkflowsForSpace', () => {
+    const attributeCall = [
+      THREAT_INTEL_ATTRIBUTE_ALERTS_WORKFLOW_ID,
+      { spaceId: 'another', workflowIdSuffix: 'another' },
+    ];
+
+    it('disables the attribute workflow of the space and the shared supply workflows', async () => {
+      const client = createClient();
+
+      await disableThreatIntelSupplyWorkflowsForSpace({
+        managedWorkflowsClient: client as never,
+        spaceId: 'another',
+        keepShared: false,
+      });
+
+      expect(client.disable.mock.calls).toEqual([
+        attributeCall,
+        ...supplyWorkflowIds.map((id) => [id, { spaceId: DEFAULT_SPACE_ID }]),
+      ]);
+    });
+
+    it('disables only the attribute workflow while Hunt is on in another space', async () => {
+      const client = createClient();
+
+      await disableThreatIntelSupplyWorkflowsForSpace({
+        managedWorkflowsClient: client as never,
+        spaceId: 'another',
+        keepShared: true,
+      });
+
+      expect(client.disable.mock.calls).toEqual([attributeCall]);
     });
   });
 

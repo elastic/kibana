@@ -47,6 +47,7 @@ import type {
   AlertZeroPluginStart,
   AlertZeroSetupDependencies,
   AlertZeroStartDependencies,
+  ThreatIntelSupplyWorkflowDisabler,
   ThreatIntelSupplyWorkflowInstaller,
 } from './types';
 import { registerAlertZeroInferenceFeatures } from './inference_features';
@@ -59,6 +60,10 @@ import {
   installSpaceScopedIndexTemplates,
   type AiIndexWriteGates,
 } from './context_engine/write_gate';
+import {
+  registerDisableWorkersWhenOffTask,
+  scheduleDisableWorkersWhenOffTask,
+} from './managed_workflows/disable_workers_when_off_task';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
 import { installRegisteredWorkerForRequest } from './managed_workflows/worker_registry';
 import { WatchesService } from './services/watches/watches_service';
@@ -74,6 +79,7 @@ import {
   type WorkerServerContext,
 } from './workers';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
+import { makeIsAlertZeroConfirmedOff } from './lib/is_alertzero_confirmed_off';
 import { isSpaceSupported } from './lib/is_space_supported';
 import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertzero_access';
 import { agentType, ensureAgent, ensureAgentSafe, registerAgentType } from './agent';
@@ -147,6 +153,8 @@ export class AlertZeroPlugin implements Plugin<
    * May be unset when `ThreatIntelSupplyService` is constructed; that service reads it lazily.
    */
   private threatIntelSupplyWorkflowInstaller?: ThreatIntelSupplyWorkflowInstaller;
+  /** Set the same way, via `registerThreatIntelSupplyWorkflowDisabler`. */
+  private threatIntelSupplyWorkflowDisabler?: ThreatIntelSupplyWorkflowDisabler;
 
   /** Set in start from `xpack.security.serviceAccounts.enabled`. False until then. */
   private serviceAccountsEnabled = false;
@@ -191,6 +199,12 @@ export class AlertZeroPlugin implements Plugin<
     this.threatIntelSupplyWorkflowInstaller = installer;
   };
 
+  private readonly registerThreatIntelSupplyWorkflowDisabler = (
+    disabler: ThreatIntelSupplyWorkflowDisabler
+  ): void => {
+    this.threatIntelSupplyWorkflowDisabler = disabler;
+  };
+
   /** Unset when the config kill switch is off; every index is then writable. */
   private aiIndexWriteGates?: AiIndexWriteGates<AlertZeroAiIndexId>;
 
@@ -199,6 +213,7 @@ export class AlertZeroPlugin implements Plugin<
 
   private readonly alertZeroStartContract = (): AlertZeroPluginStart => ({
     registerThreatIntelSupplyWorkflowInstaller: this.registerThreatIntelSupplyWorkflowInstaller,
+    registerThreatIntelSupplyWorkflowDisabler: this.registerThreatIntelSupplyWorkflowDisabler,
     isAiIndexWritable: this.isAiIndexWritable,
   });
 
@@ -212,6 +227,7 @@ export class AlertZeroPlugin implements Plugin<
       cps,
       features,
       searchInferenceEndpoints,
+      taskManager,
       workflowsExtensions,
       workflowsManagement,
     }: AlertZeroSetupDependencies
@@ -233,6 +249,27 @@ export class AlertZeroPlugin implements Plugin<
 
     // Missing runtime dependencies must not make installed workflows eligible for orphan cleanup.
     registerOwner({ workflowsExtensions });
+    registerDisableWorkersWhenOffTask({
+      taskManager,
+      logger: this.logger.get('disableWorkersWhenOff'),
+      getDeps: async () => {
+        const managedWorkflows = await this.managedWorkflows;
+        return managedWorkflows && this.startFinished
+          ? {
+              managedWorkflows,
+              enumerateSpaceIds: () =>
+                enumerateSpaceIds(
+                  this.requireCoreStart().savedObjects.createInternalRepository(['space'])
+                ),
+              isAlertZeroOff: makeIsAlertZeroConfirmedOff(
+                this.requireCoreStart(),
+                this.kibanaVersion
+              ),
+              disableThreatIntelSupply: this.threatIntelSupplyWorkflowDisabler,
+            }
+          : undefined;
+      },
+    });
     if (contextEngine) {
       registerAiIndices({ contextEngine });
     }
@@ -479,6 +516,10 @@ export class AlertZeroPlugin implements Plugin<
 
     this.mitreDataClient = plugins.mitreAttack?.getMitreDataClient?.();
     this.startFinished = true;
+    void scheduleDisableWorkersWhenOffTask(
+      plugins.taskManager,
+      this.logger.get('disableWorkersWhenOff')
+    );
 
     return this.alertZeroStartContract();
   }

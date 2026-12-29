@@ -2035,7 +2035,10 @@ groups:
         description: |
           Turns on [AlertZero](docs-content://solutions/security/alertzero/index.md) in the space. AlertZero Workers triage alerts, hunt for threats, tune detection rules, and investigate attacks in the background, then bring you the proposed actions that need a person to decide.
 
-          AlertZero works in spaces that use the Security solution view and in spaces that use Classic navigation. After you turn on this setting, open **AlertZero** to select which Workers to run. Turning the setting off hides AlertZero in the space but doesn't turn off its Workers. For the requirements and steps, refer to [Set up AlertZero](docs-content://solutions/security/alertzero/set-up-alertzero.md).
+          AlertZero works in spaces that use the Security solution view and in spaces that use Classic navigation. After you turn on this setting, open **AlertZero** to select which Workers to run. For the requirements and steps, refer to [Set up AlertZero](docs-content://solutions/security/alertzero/set-up-alertzero.md).
+
+          * {applies_to}`stack: preview 9.6` Turning the setting off hides AlertZero in the space but doesn't turn off its Workers.
+          * {applies_to}`{stack: preview 9.7+, serverless: preview}` Turning the setting off hides AlertZero in the space and turns off its Workers within about five minutes. Runs in progress finish. Workers keep their settings but stay off when you turn the setting back on, until you turn each one on again.
         datatype: bool
         default: false
         applies_to:

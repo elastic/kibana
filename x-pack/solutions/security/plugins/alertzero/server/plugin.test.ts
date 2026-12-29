@@ -14,6 +14,7 @@ import {
   TEMPLATE_ID_INVESTIGATION,
 } from '@kbn/alertzero-common';
 import { loggerMock } from '@kbn/logging-mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { BehaviorSubject } from 'rxjs';
 import type { AlertZeroConfig } from './config';
 import { ALERTZERO_API_PRIVILEGE_READ, ALERTZERO_API_PRIVILEGE_WRITE } from '../common/constants';
@@ -81,6 +82,7 @@ const setupWithSteps = (
       features: { registerKibanaFeature: jest.fn() },
       workflowsExtensions,
       workflowsManagement: { management: {} },
+      taskManager: taskManagerMock.createSetup(),
     } as never
   );
 
@@ -102,11 +104,13 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         registerStepDefinition: jest.fn(),
       };
       const skills = { register: jest.fn() };
+      const taskManager = taskManagerMock.createSetup();
 
       const result = plugin.setup(
         coreSetup as never,
         {
           features,
+          taskManager,
           workflowsExtensions,
           workflowsManagement: undefined,
           agentBuilder: { skills },
@@ -118,6 +122,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         setServerlessTierAvailable: expect.any(Function),
       });
       expect(registerOwner).not.toHaveBeenCalled();
+      expect(taskManager.registerTaskDefinitions).not.toHaveBeenCalled();
       expect(skills.register).not.toHaveBeenCalled();
       expect(features.registerKibanaFeature).not.toHaveBeenCalled();
       expect(registerRoutes).not.toHaveBeenCalled();
@@ -233,6 +238,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           features: { registerKibanaFeature: jest.fn() },
           workflowsExtensions,
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           agentBuilder: {},
           proposals: {},
           agenticInvestigations: {},
@@ -270,6 +276,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           contextEngine,
         } as never
       );
@@ -307,6 +314,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           contextEngine: undefined,
         } as never
       );
@@ -331,6 +339,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           features,
           workflowsExtensions,
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder: {
@@ -386,6 +395,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder: {
@@ -425,6 +435,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
         } as never
       );
 
@@ -475,6 +486,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
         } as never
       );
 
@@ -500,6 +512,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           agentBuilder: {
             tools: { register: jest.fn() },
             skills: { register: jest.fn() },
@@ -526,6 +539,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           features: { registerKibanaFeature: jest.fn() },
           workflowsExtensions,
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder: {
@@ -643,6 +657,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder: {
@@ -674,6 +689,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder: {
@@ -716,6 +732,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           features,
           workflowsExtensions,
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder,
@@ -740,6 +757,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
               registerStepDefinition: jest.fn(),
             },
             workflowsManagement: { management: {} },
+            taskManager: taskManagerMock.createSetup(),
             proposals: {},
             agenticInvestigations: {},
             agentBuilder: {
@@ -845,6 +863,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             registerStepDefinition: jest.fn(),
           },
           workflowsManagement: { management: {} },
+          taskManager: taskManagerMock.createSetup(),
           proposals: {},
           agenticInvestigations: {},
           agentBuilder: {
@@ -876,6 +895,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         proposals: { getProposalsService: jest.fn().mockReturnValue({}) },
         agenticInvestigations: { getImpactClient: jest.fn() },
         inference: {},
+        taskManager: taskManagerMock.createStart(),
       } as never);
 
       expect(initializeManagedWorkflows).not.toHaveBeenCalled();
@@ -897,12 +917,34 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           getImpactClient: jest.fn(),
         },
         inference: {},
+        taskManager: taskManagerMock.createStart(),
       } as never);
 
       expect(initializeManagedWorkflows).toHaveBeenCalledWith(
         expect.objectContaining({
           workflowsExtensions,
         })
+      );
+    });
+
+    it('schedules the task that turns off Workers where AlertZero is off', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      const coreStart = coreMock.createStart();
+      jest.spyOn(coreStart.security.serviceAccounts, 'isEnabled').mockReturnValue(true);
+      const taskManager = taskManagerMock.createStart();
+
+      await plugin.start(coreStart, {
+        spaces: undefined,
+        agentBuilder: { agents: { ensure: jest.fn() } },
+        workflowsExtensions: { initManagedWorkflowsClient: jest.fn() },
+        proposals: { getProposalsService: jest.fn().mockReturnValue({}) },
+        agenticInvestigations: { getImpactClient: jest.fn() },
+        inference: {},
+        taskManager,
+      } as never);
+
+      expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ taskType: 'alertzero:disable_workers_when_off' })
       );
     });
 
@@ -929,6 +971,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         proposals: { getProposalsService: jest.fn().mockReturnValue({}) },
         agenticInvestigations: { getImpactClient: jest.fn() },
         inference: {},
+        taskManager: taskManagerMock.createStart(),
       } as never);
 
       if (serviceAccountsEnabled) {
@@ -955,6 +998,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           getImpactClient: jest.fn(),
         },
         inference: {},
+        taskManager: taskManagerMock.createStart(),
       } as never);
 
       expect(ensureAgentSafe).toHaveBeenCalledWith(

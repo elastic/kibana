@@ -197,7 +197,10 @@ import {
   initSecurityManagedWorkflowsClient,
 } from './workflows/managed_workflows';
 import { installSecurityManagedWorkflowsAndMarkReady } from './workflows/security_managed_workflows';
-import { ensureThreatIntelSupplyWorkflowsForSpace } from './workflows/threat_intel_workflow/install';
+import {
+  disableThreatIntelSupplyWorkflowsForSpace,
+  ensureThreatIntelSupplyWorkflowsForSpace,
+} from './workflows/threat_intel_workflow/install';
 import { SecuritySolutionEventBus } from './events/event_bus';
 import { registerSecurityWorkflowTriggers } from './workflows/triggers';
 import { registerSecurityWorkflowEventBridge } from './workflows/triggers/event_bridge';
@@ -1370,6 +1373,15 @@ export class Plugin implements ISecuritySolutionPlugin {
           `Installed threat intel supply workflows for space '${spaceId}' on Hunt ensure request`
         );
       });
+      plugins.alertzero.registerThreatIntelSupplyWorkflowDisabler(
+        async ({ spaceId, keepShared }) => {
+          await disableThreatIntelSupplyWorkflowsForSpace({
+            managedWorkflowsClient: await initSecurityManagedWorkflowsClient(workflowsExtensions),
+            spaceId,
+            keepShared,
+          });
+        }
+      );
     }
 
     return {};
