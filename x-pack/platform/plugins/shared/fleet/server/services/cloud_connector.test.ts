@@ -34,7 +34,12 @@ import type {
   CloudConnectorSecretReference,
 } from '../../common/types/models/cloud_connector';
 
-import { CloudConnectorGetListError, CloudConnectorNotFoundError } from '../errors';
+import {
+  CloudConnectorCreateError,
+  CloudConnectorDeleteError,
+  CloudConnectorGetListError,
+  CloudConnectorNotFoundError,
+} from '../errors';
 
 import { CloudConnectorService } from './cloud_connector';
 import { appContextService } from './app_context';
@@ -358,7 +363,8 @@ describe('CloudConnectorService', () => {
       );
 
       expect(mockLogger.error).toHaveBeenCalledWith(
-        'Failed to create cloud connector: Database error'
+        'Failed to create cloud connector: Database error',
+        expect.any(Error)
       );
     });
 
@@ -783,7 +789,7 @@ describe('CloudConnectorService', () => {
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         'Failed to get cloud connectors list',
-        'Database error'
+        expect.any(Error)
       );
     });
 
@@ -1051,7 +1057,7 @@ describe('CloudConnectorService', () => {
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         'Failed to get cloud connector',
-        'Saved object [cloud-connector/non-existent-id] not found'
+        expect.any(Error)
       );
     });
 
@@ -1396,7 +1402,31 @@ describe('CloudConnectorService', () => {
       ).rejects.toThrow('Failed to update cloud connector: Saved object not found');
 
       expect(mockLogger.error).toHaveBeenCalledWith(
-        'Failed to update cloud connector: Saved object not found'
+        'Failed to update cloud connector: Saved object not found',
+        expect.any(Error)
+      );
+    });
+
+    it('throws CloudConnectorNotFoundError when the saved object does not exist', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      await expect(
+        service.update(mockSoClient, 'deleted-id', { name: 'test' })
+      ).rejects.toBeInstanceOf(CloudConnectorNotFoundError);
+    });
+
+    it('does not include the stack trace in the error message', async () => {
+      mockSoClient.get.mockRejectedValue(new Error('Database error'));
+
+      await expect(
+        service.update(mockSoClient, 'cloud-connector-123', { name: 'test' })
+      ).rejects.toThrow(
+        new CloudConnectorCreateError('Failed to update cloud connector: Database error')
       );
     });
 
@@ -1868,7 +1898,7 @@ describe('CloudConnectorService', () => {
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         'Failed to delete cloud connector',
-        'Saved object not found'
+        expect.any(Error)
       );
     });
 
@@ -1910,7 +1940,30 @@ describe('CloudConnectorService', () => {
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         'Failed to delete cloud connector',
-        'Database delete failed'
+        expect.any(Error)
+      );
+    });
+
+    it('throws CloudConnectorNotFoundError when the saved object does not exist', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      await expect(service.delete(mockSoClient, mockEsClient, 'deleted-id')).rejects.toBeInstanceOf(
+        CloudConnectorNotFoundError
+      );
+    });
+
+    it('does not include the stack trace in the error message', async () => {
+      mockSoClient.get.mockRejectedValue(new Error('Database error'));
+
+      await expect(
+        service.delete(mockSoClient, mockEsClient, 'cloud-connector-123')
+      ).rejects.toThrow(
+        new CloudConnectorDeleteError('Failed to delete cloud connector: Database error')
       );
     });
   });

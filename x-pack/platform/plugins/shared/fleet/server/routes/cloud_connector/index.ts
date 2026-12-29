@@ -235,6 +235,10 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
               body: genericErrorResponse,
               description: 'A bad request.',
             },
+            404: {
+              body: notFoundResponse,
+              description: 'The cloud connector was not found.',
+            },
           },
         },
       },
@@ -284,6 +288,10 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             400: {
               body: genericErrorResponse,
               description: 'A bad request.',
+            },
+            404: {
+              body: notFoundResponse,
+              description: 'The cloud connector was not found.',
             },
           },
         },
@@ -383,6 +391,10 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             400: {
               body: genericErrorResponse,
               description: 'A bad request.',
+            },
+            404: {
+              body: notFoundResponse,
+              description: 'The cloud connector was not found.',
             },
           },
         },

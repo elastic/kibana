@@ -98,12 +98,9 @@ export function rethrowIfInstanceOrWrap<T extends new (message: string) => Error
   }
 
   // Otherwise, wrap it in the target error class
+  // The message can reach API responses, so it never includes the stack trace.
   const errorMessage = getErrorMessage(error);
-  const errorStack = error instanceof Error ? error.stack : undefined;
-
-  const wrappedMessage = message
-    ? `${message}: ${errorMessage}${errorStack ? `\n${errorStack}` : ''}`
-    : errorMessage;
+  const wrappedMessage = message ? `${message}: ${errorMessage}` : errorMessage;
 
   throw new ErrorClass(wrappedMessage);
 }

@@ -322,7 +322,7 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         packagePolicyCount: 0,
       };
     } catch (error) {
-      logger.error(`Failed to create cloud connector: ${getErrorMessage(error)}`);
+      logger.error(`Failed to create cloud connector: ${getErrorMessage(error)}`, error);
       rethrowIfInstanceOrWrap(
         error,
         CloudConnectorCreateError,
@@ -386,10 +386,8 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         ...(shouldComputeCounts && { packagePolicyCount: countMap.get(savedObject.id) || 0 }),
       }));
     } catch (error) {
-      logger.error('Failed to get cloud connectors list', error.message);
-      throw new CloudConnectorGetListError(
-        `Failed to get cloud connectors list: ${error.message}\n${error.stack}`
-      );
+      logger.error('Failed to get cloud connectors list', error);
+      throw new CloudConnectorGetListError(`Failed to get cloud connectors list: ${error.message}`);
     }
   }
 
@@ -423,10 +421,8 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         logger.debug(`Cloud connector ${cloudConnectorId} not found`);
         throw new CloudConnectorNotFoundError(cloudConnectorId);
       }
-      logger.error('Failed to get cloud connector', error.message);
-      throw new CloudConnectorGetListError(
-        `Failed to get cloud connector: ${error.message}\n${error.stack}`
-      );
+      logger.error('Failed to get cloud connector', error);
+      throw new CloudConnectorGetListError(`Failed to get cloud connector: ${error.message}`);
     }
   }
 
@@ -503,7 +499,10 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         packagePolicyCount,
       };
     } catch (error) {
-      logger.error(`Failed to update cloud connector: ${getErrorMessage(error)}`);
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        throw new CloudConnectorNotFoundError(cloudConnectorId);
+      }
+      logger.error(`Failed to update cloud connector: ${getErrorMessage(error)}`, error);
       rethrowIfInstanceOrWrap(error, CloudConnectorCreateError, 'Failed to update cloud connector');
     }
   }
@@ -577,16 +576,18 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         id: cloudConnectorId,
       };
     } catch (error) {
-      logger.error('Failed to delete cloud connector', error.message);
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        throw new CloudConnectorNotFoundError(cloudConnectorId);
+      }
+
+      logger.error('Failed to delete cloud connector', error);
 
       // Re-throw CloudConnectorDeleteError as-is to preserve the original error message
       if (error instanceof CloudConnectorDeleteError) {
         throw error;
       }
 
-      throw new CloudConnectorDeleteError(
-        `Failed to delete cloud connector: ${error.message}\n${error.stack}`
-      );
+      throw new CloudConnectorDeleteError(`Failed to delete cloud connector: ${error.message}`);
     }
   }
 

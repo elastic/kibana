@@ -1134,7 +1134,25 @@ describe('Cloud Connector API', () => {
       });
     });
 
-    it('should handle cloud connector not found during update', async () => {
+    it('answers 404 when the cloud connector does not exist', async () => {
+      mockCloudConnectorService.update.mockRejectedValue(
+        new CloudConnectorNotFoundError('non-existent-id')
+      );
+
+      const request = httpServerMock.createKibanaRequest({
+        params: { cloudConnectorId: 'non-existent-id' },
+        body: { name: 'updated-name' },
+      });
+
+      await updateCloudConnectorHandler(context, request, response);
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('non-existent-id') },
+      });
+      expect(response.customError).not.toHaveBeenCalled();
+    });
+
+    it('should return 400 when the update fails', async () => {
       const error = new Error('Failed to update cloud connector: Saved object not found');
       mockCloudConnectorService.update.mockRejectedValue(error);
 
@@ -1316,7 +1334,25 @@ describe('Cloud Connector API', () => {
       });
     });
 
-    it('should handle cloud connector not found during delete', async () => {
+    it('answers 404 when the cloud connector does not exist', async () => {
+      mockCloudConnectorService.delete.mockRejectedValue(
+        new CloudConnectorNotFoundError('non-existent-id')
+      );
+
+      const request = httpServerMock.createKibanaRequest({
+        params: { cloudConnectorId: 'non-existent-id' },
+        query: {},
+      });
+
+      await deleteCloudConnectorHandler(context, request, response);
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('non-existent-id') },
+      });
+      expect(response.customError).not.toHaveBeenCalled();
+    });
+
+    it('should return 400 when the delete fails', async () => {
       const error = new Error('Failed to delete cloud connector: Saved object not found');
       mockCloudConnectorService.delete.mockRejectedValue(error);
 
@@ -1487,6 +1523,34 @@ describe('Cloud Connector API', () => {
           summary: 'Verify a cloud connector IaC template key',
         })
       );
+    });
+
+    it('should register the public cloud connector routes as stable', () => {
+      const mockRouter = {
+        versioned: {
+          post: jest.fn().mockReturnThis(),
+          get: jest.fn().mockReturnThis(),
+          put: jest.fn().mockReturnThis(),
+          delete: jest.fn().mockReturnThis(),
+          addVersion: jest.fn().mockReturnThis(),
+        },
+      };
+
+      registerRoutes(mockRouter as any);
+
+      const publicRoutes = [
+        ...mockRouter.versioned.post.mock.calls,
+        ...mockRouter.versioned.get.mock.calls,
+        ...mockRouter.versioned.put.mock.calls,
+        ...mockRouter.versioned.delete.mock.calls,
+      ]
+        .map(([config]) => config)
+        .filter(({ access }) => access !== 'internal');
+
+      expect(publicRoutes).toHaveLength(6);
+      publicRoutes.forEach(({ options }) => {
+        expect(options.availability).toEqual({ since: '9.2.0', stability: 'stable' });
+      });
     });
   });
 
@@ -1789,7 +1853,25 @@ describe('Cloud Connector API', () => {
       });
     });
 
-    it('should return 400 when cloud connector does not exist', async () => {
+    it('answers 404 when the cloud connector does not exist', async () => {
+      mockCloudConnectorService.getById.mockRejectedValue(
+        new CloudConnectorNotFoundError('non-existent-id')
+      );
+
+      const request = httpServerMock.createKibanaRequest({
+        params: { cloudConnectorId: 'non-existent-id' },
+        query: {},
+      });
+
+      await getCloudConnectorUsageHandler(context, request, response);
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('non-existent-id') },
+      });
+      expect(response.customError).not.toHaveBeenCalled();
+    });
+
+    it('should return 400 when getting the cloud connector fails', async () => {
       const error = new Error('Cloud connector not found');
       mockCloudConnectorService.getById.mockRejectedValue(error);
 

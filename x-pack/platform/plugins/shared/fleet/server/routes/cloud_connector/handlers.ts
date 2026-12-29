@@ -214,6 +214,9 @@ export const updateCloudConnectorHandler: FleetRequestHandler<
     };
     return response.ok({ body });
   } catch (error) {
+    if (error instanceof CloudConnectorNotFoundError) {
+      return response.notFound({ body: { message: error.message } });
+    }
     logger.error(`Failed to update cloud connector ${cloudConnectorId}`, error);
     return response.customError({
       statusCode: 400,
@@ -252,6 +255,9 @@ export const deleteCloudConnectorHandler: FleetRequestHandler<
     };
     return response.ok({ body });
   } catch (error) {
+    if (error instanceof CloudConnectorNotFoundError) {
+      return response.notFound({ body: { message: error.message } });
+    }
     logger.error(`Failed to delete cloud connector ${cloudConnectorId}`, error);
 
     return response.customError({
@@ -329,6 +335,9 @@ export const getCloudConnectorUsageHandler: FleetRequestHandler<
     };
     return response.ok({ body });
   } catch (error) {
+    if (error instanceof CloudConnectorNotFoundError) {
+      return response.notFound({ body: { message: error.message } });
+    }
     logger.error(`Failed to get usage for cloud connector ${cloudConnectorId}`, error);
     return response.customError({
       statusCode: 400,
