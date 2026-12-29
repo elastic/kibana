@@ -629,7 +629,6 @@ export const PagerdutyConnector: ConnectorSpec = {
     description: i18n.translate('connectorSpecs.pagerduty.test.description', {
       defaultMessage: 'Verifies the PagerDuty connection.',
     }),
-    scope: 'write',
     handler: async (ctx) => {
       if (getConnectorAuthType(ctx) === INTEGRATION_KEY_AUTH_TYPE) {
         // PagerDuty ignores a resolve event that matches no open alert, so nobody is paged.

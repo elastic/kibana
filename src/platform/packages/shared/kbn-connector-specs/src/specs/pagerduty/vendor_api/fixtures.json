@@ -1,4 +1,7 @@
 {
+  "_test": {
+    "queries": [{ "method": "POST", "path": "/v2/enqueue" }]
+  },
   "callTool": {
     "input": {
       "name": "browse_users",
