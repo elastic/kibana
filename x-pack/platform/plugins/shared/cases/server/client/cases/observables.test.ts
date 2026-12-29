@@ -1747,6 +1747,20 @@ describe('observable write responses', () => {
     ]);
   });
 
+  it('bulkDeleteObservables reports the attachment totals of the case', async () => {
+    mockCaseService.getCase.mockResolvedValue(caseSOWithMultipleObservables);
+    mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockResolvedValueOnce(
+      new Map([[caseSO.id, { userComments: 2, alerts: 3, events: 1 }]])
+    );
+
+    const result = await bulkDeleteObservables(
+      { caseId: caseSO.id, observableIds: [mockObservable2.id] },
+      mockClientArgs
+    );
+
+    expect(result).toMatchObject({ totalComment: 2, totalAlerts: 3, totalEvents: 1 });
+  });
+
   /*
    * FAILURE SCENARIO: the preview search fails after an observable write is saved.
    * Symptom: the write succeeds and its response lists the case field's observables only.

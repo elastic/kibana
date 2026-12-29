@@ -189,6 +189,20 @@ const createObservablesUserAction = (
     },
   });
 
+/**
+ * The attachment totals of a case for a write response; observable writes do not change them.
+ * Read before the write, so a failed read cannot report a saved write as failed.
+ */
+const getAttachmentTotals = async (
+  caseId: string,
+  { services: { attachmentService } }: CasesClientArgs
+) => {
+  const stats = await attachmentService.getter.getCaseAttatchmentStats({ caseIds: [caseId] });
+  const { userComments = 0, alerts = 0, events = 0 } = stats.get(caseId) ?? {};
+
+  return { totalComment: userComments, totalAlerts: alerts, totalEvents: events };
+};
+
 /** Sets the stored total after a write to `cases-observables` objects, which leaves the case field as it is. */
 const setObservablesTotal = (
   retrievedCase: CaseSavedObjectTransformed,
@@ -383,6 +397,7 @@ export const addObservable = async (
 
     validateObservableValue(paramArgs.observable.typeKey, paramArgs.observable.value);
 
+    const totals = await getAttachmentTotals(caseId, clientArgs);
     const applied = await applyObservablesToCase(
       caseId,
       [paramArgs.observable],
@@ -395,7 +410,10 @@ export const addObservable = async (
         : Boom.badRequest(DUPLICATED_OBSERVABLES_MESSAGE);
     }
 
-    const flattenedCase = flattenCaseSavedObject({ savedObject: applied.caseWithPatch });
+    const flattenedCase = flattenCaseSavedObject({
+      savedObject: applied.caseWithPatch,
+      ...totals,
+    });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
       ignoreErrors: true,
     });
@@ -603,6 +621,8 @@ export const updateObservable = async (
     );
     const storeArgs = { observableId, patch: paramArgs.observable, retrievedCase, clientArgs };
 
+    const totals = await getAttachmentTotals(caseId, clientArgs);
+
     // An edited observable stays in the store that holds it.
     const { retrievedCase: latestCase, patchedCase: updatedCase } =
       originalObservable !== undefined
@@ -616,6 +636,7 @@ export const updateObservable = async (
         attributes: { ...latestCase.attributes, ...updatedCase?.attributes },
         references: latestCase.references,
       },
+      ...totals,
     });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
       ignoreErrors: true,
@@ -764,6 +785,7 @@ export const bulkAddObservables = async (
       )
     );
 
+    const totals = await getAttachmentTotals(paramArgs.caseId, clientArgs);
     const applied = await applyObservablesToCase(
       paramArgs.caseId,
       paramArgs.observables,
@@ -773,7 +795,10 @@ export const bulkAddObservables = async (
     if (applied.status === 'skipped') {
       throw Boom.badRequest(`Failed to add observable`);
     }
-    const flattenedCase = flattenCaseSavedObject({ savedObject: applied.caseWithPatch });
+    const flattenedCase = flattenCaseSavedObject({
+      savedObject: applied.caseWithPatch,
+      ...totals,
+    });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
       ignoreErrors: true,
     });
@@ -843,6 +868,8 @@ export const bulkDeleteObservables = async (
       .map(({ id }) => id)
       .filter((id) => idsToDelete.has(id))
   );
+
+  const totals = await getAttachmentTotals(retrievedCase.id, clientArgs);
 
   // Every id must be found in one of the stores before anything is deleted.
   const { found: typeObservables, missingIds } = await observableService.getter.getForCase(
@@ -946,6 +973,7 @@ export const bulkDeleteObservables = async (
       attributes: { ...latestCase.attributes, ...updatedCase?.attributes },
       references: latestCase.references,
     },
+    ...totals,
   });
   const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
     ignoreErrors: true,
