@@ -67,7 +67,11 @@ that changed the connector without rerunning the recording is the usual cause.
 ### Unreachable or `unknown`: a spec didn't load
 
 The vendor moved or stopped publishing the spec. Find the current URL on the vendor's docs or in its
-own repository (the source rules in `review-connector`'s "Vendor API Artifacts" apply), then move the
+own repository (the source rules in `review-connector`'s "Vendor API Artifacts" apply), searching in the
+order of "Find the vendor's specification" in `create-connector/SKILL.md`: a machine-readable spec, then an
+`llms.txt`, then the HTML reference with the format the source already uses or another existing converter.
+If a source's HTML format no longer reads the page, say so on the issue and offer the user a fix to the
+converter, rather than loosening the recording. Then move the
 source, keeping its name:
 
 ```bash
