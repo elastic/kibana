@@ -9,7 +9,7 @@ applies_to:
 
 # Keycloak connector [keycloak-action-type]
 
-The Keycloak connector investigates and contains the accounts of one Keycloak realm. It finds a user and reads their groups, sessions, credentials, and events. It also disables and enables a user, ends sessions, deletes a credential, and sets what a user has to do at the next sign-in. It uses the [Keycloak Admin REST API](https://www.keycloak.org/docs-api/latest/rest-api/index.html).
+The Keycloak connector helps you investigate the accounts of one Keycloak realm and contain the compromised ones. It finds a user and reads their groups, sessions, credentials, and events. It also disables and enables a user, ends sessions, deletes a credential, and sets what a user has to do at the next sign-in. It uses the [Keycloak Admin REST API](https://www.keycloak.org/docs-api/latest/rest-api/index.html).
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data.
 
@@ -41,7 +41,7 @@ The connector signs in with the service account of a Keycloak client. This servi
 
 With Keycloak 26.8.2 or later, the client also needs the `kc-admin-api` client scope as a default scope.
 
-For a connector that only reads, assign `view-users` and `view-events`. The `manage-users` role also lets the client change every other user of the realm. Assign it only if you need the actions that change a user.
+For a connector that only reads, assign `view-users` and `view-events`. The `manage-users` role lets the client change any user of the realm. Assign it only if you need the actions that change a user.
 
 The `query-users` role isn't enough. With this role alone, `listUsers` returns an empty list instead of an error.
 
@@ -49,13 +49,17 @@ The `query-users` role isn't enough. With this role alone, `listUsers` returns a
 
 Do these steps in the Keycloak admin console, in the realm whose users the connector manages. If you don't manage Keycloak, ask its administrator to do them.
 
-1. In **Clients**, select **Create client**. Turn on **Client authentication**, select **Service account roles**, clear **Standard flow**, which the connector doesn't use, and save the client.
+1. In **Clients**, select **Create client**. Turn on **Client authentication** and select **Service account roles**. Clear **Standard flow**, because the connector doesn't use it. Then save the client.
 2. On the **Client scopes** tab of the client, open the dedicated scope, whose name is the client ID followed by `-dedicated`. On its **Scope** tab, turn off **Full scope allowed**, as Keycloak recommends. Then select **Assign role** and add the `realm-management` [roles](#keycloak-required-permissions) that you need.
 3. On the **Service account roles** tab of the client, select **Assign role** and add the same roles. A role has no effect if you add it only to the dedicated scope or only to the service account.
 4. With Keycloak 26.8.2 or later, go back to the **Client scopes** tab, select **Add client scope**, and add `kc-admin-api` with the type **Default**. Without this scope, Keycloak refuses every request.
 5. On the **Credentials** tab, copy the client secret.
 
-You can also create the client in the `master` realm. The roles are then the ones of the client named after the realm that the connector manages, for example `my-realm-realm` for the realm `my-realm`.
+You can also create the client in the `master` realm. In that case, assign the roles of the client that is named after the realm you want to manage, for example `my-realm-realm` for the realm `my-realm`.
+
+### User events [keycloak-user-events]
+
+By default, a realm doesn't save its user events, and `searchEvents` then returns an empty list. To save them, go to the Keycloak admin console, in the realm whose users the connector manages. Open **Realm settings**, select the **Events** tab, turn on **Save events** in **User events settings**, and then select **Save**. Keycloak saves only the events that happen after that.
 
 ### Connector configuration [keycloak-connector-configuration]
 
@@ -68,7 +72,7 @@ Realm
 :   The name of the realm whose users the connector manages.
 
 Token URL
-:   The token endpoint of the realm where you created the client, for example `https://keycloak.example.com/realms/my-realm/protocol/openid-connect/token`. Use the same address as in **Keycloak URL**. Otherwise, Keycloak can refuse the token.
+:   The token endpoint of the realm where you created the client, for example `https://keycloak.example.com/realms/my-realm/protocol/openid-connect/token`. Start it with the same server address as **Keycloak URL**. Otherwise, Keycloak can refuse the token.
 
 Client ID
 :   The client ID of the Keycloak client.
@@ -77,6 +81,8 @@ Client secret
 :   The client secret of the same client.
 
 ### Connector networking configuration [keycloak-connector-networking-configuration]
+
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings.
 
 Enter the final address of the server, because the connector doesn't follow redirects.
 
@@ -90,13 +96,13 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 If the test or an action fails with one of these codes, check the following:
 
-* `401`: The `kc-admin-api` scope is missing or isn't a **Default** scope, or **Keycloak URL** and **Token URL** don't have the same address.
+* `401`: The `kc-admin-api` scope is missing or isn't a **Default** scope, or **Token URL** doesn't start with the same server address as **Keycloak URL**.
 * `403`: A role is missing, either in the service account or in the dedicated scope of the client.
 * `200`, for an action that changes a user: Another page, such as the sign-in page of a proxy, responded in place of Keycloak. Check **Keycloak URL** and the proxy between {{kib}} and Keycloak.
 
 ## Connector actions [keycloak-connector-actions]
 
-The connector has the following actions. You can run `disableUser`, `enableUser`, `revokeUserSessions`, `revokeSession`, `deleteUserCredential`, and `setRequiredActions` as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, but agents can't use them.
+The connector has the following actions. You can run the [actions that change a user](#keycloak-change-actions) as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, but agents can't use them.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the ones that change a user. A workflow can also run them, including a workflow that an agent starts.
@@ -109,12 +115,12 @@ To allow reads only, enable only the read actions on the connector, and don't gi
 ### Read actions [keycloak-read-actions]
 
 `listUsers`
-:   Find users. Required input: exactly one of `username`, `email`, and `search`. `username` and `email` match the whole value, in upper or lower case. `search` matches the start of the username, first name, last name, or email address, and accepts `*` as a wildcard, for example `*martin*`. Optional inputs: `limit` (20 by default) and `offset`. Returns `users`, each with the `id` that the other actions take, `username`, `firstName`, `lastName`, `email`, and `enabled`.
+:   Find users. Required input: exactly one of `username`, `email`, and `search`. `username` and `email` match the whole value and ignore case. `search` matches the start of the username, first name, last name, or email address, and accepts `*` as a wildcard, for example `*martin*`. Optional inputs: `limit` (20 by default) and `offset`. Returns `users`, each with the `id` that the other actions take, `username`, `firstName`, `lastName`, `email`, and `enabled`.
 
-    Several users can match a search. Compare the username before you act on one.
+    Several users can match a search. Compare the username or the email address before you act on one.
 
 `getUser`
-:   Get the full record of one user. Required input: `userId`. Returns, among others, `enabled`, `requiredActions`, `totp` (`true` when the user has a one-time password device), `notBefore`, and `attributes`. `notBefore` is a time in seconds: Keycloak refuses the tokens that it issued to the user before it. `enabled` stays `true` while the brute force protection locks the user.
+:   Get the full record of one user. Required input: `userId`. The record includes `enabled`, `requiredActions`, `totp` (`true` when the user has a one-time password device), `notBefore`, and `attributes`. `notBefore` is a time in seconds: Keycloak refuses the tokens that it issued to the user before it. `enabled` stays `true` while the brute force protection locks the user.
 
 `getUserGroups`
 :   List the groups that a user is a direct member of. Required input: `userId`. Optional inputs: `limit` (100 by default) and `offset`. Returns `groups`, each with `id`, `name`, and `path`.
@@ -172,10 +178,6 @@ Keycloak confirms a change without returning the user. These actions return the 
     * The new list replaces the old one. Read `requiredActions` with `getUser` first, and send the names to keep too. An empty list removes them all.
     * Keycloak ignores a name that it doesn't know, without an error.
     * This action doesn't protect an account whose password is stolen, because the person who knows the password can set the new one.
-
-## User events [keycloak-user-events]
-
-By default, a realm doesn't save its user events, and `searchEvents` then returns an empty list. To save them, open **Realm settings** in the Keycloak admin console, select the **Events** tab, and then turn on **Save events** in **User events settings**. Keycloak saves only the events that happen after that.
 
 ## Directory users [keycloak-directory-users]
 
@@ -248,9 +250,9 @@ To restore the account, run `enableUser` with the same `userId`.
 
 When `limit` or `offset` comes from a template, write it with `${{ }}` to keep it a number. With `{{ }}`, it becomes text, and the action fails with `expected number, received string`.
 
-For an ID, or for a text input such as `username`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead. `searchEvents` then runs without that filter and can return the events of other users.
+Use `{{ }}` for an ID or a text input such as `username`. If the template finds nothing, the action gets an empty value and refuses it. With `${{ }}`, the input is left out instead. `searchEvents` then runs without that filter and can return the events of other users.
 
 ## Usage notes [keycloak-usage-notes]
 
 * `disableUser`, `enableUser`, and `setRequiredActions` fail with `400` when the profile of the user lacks an attribute that the realm requires. The error names the attribute. `revokeUserSessions` still works for this user. Complete the profile in Keycloak, and then run the action again.
-* The end of a session in Keycloak doesn't always end the access to an application. An application that checks access tokens by itself can accept a token that it already has until the token expires.
+* Ending a session in Keycloak doesn't always end access to an application. An application that checks access tokens by itself can accept a token that it already has until the token expires.
