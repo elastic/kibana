@@ -632,8 +632,7 @@ describe('Handlers', () => {
         ],
       };
 
-      beforeEach(() => {
-      });
+      beforeEach(() => {});
 
       it('uses getIncomingDataByDataStreams with a namespace-scoped pattern for one agentless agent', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
@@ -1094,8 +1093,7 @@ describe('Handlers', () => {
         ],
       };
 
-      beforeEach(() => {
-      });
+      beforeEach(() => {});
 
       it('derives the dataset from the package policy and queries the namespaced .otel pattern', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(inputOtelPackageInfo);

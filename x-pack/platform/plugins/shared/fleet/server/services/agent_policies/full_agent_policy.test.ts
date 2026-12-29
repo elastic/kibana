@@ -2964,7 +2964,6 @@ describe('getFullAgentPolicy', () => {
     });
 
     it('keeps a reference whose placeholder appears only in otelcolConfig', async () => {
-
       mockAgentPolicy({
         package_policies: [
           {
