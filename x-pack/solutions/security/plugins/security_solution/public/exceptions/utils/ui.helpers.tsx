@@ -36,7 +36,7 @@ const ExceptionComment = ({ comment }: { comment: string }) => {
     offset = start + line.length;
     return [
       lead,
-      <EuiLink key={start} href={`${http.basePath.serverBasePath}${path}`}>
+      <EuiLink key={start} href={`${http?.basePath.serverBasePath ?? ''}${path}`}>
         {label}
       </EuiLink>,
     ];

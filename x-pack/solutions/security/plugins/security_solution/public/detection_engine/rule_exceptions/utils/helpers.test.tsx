@@ -7,6 +7,7 @@
 
 import type React from 'react';
 import { mount } from 'enzyme';
+import { render, screen } from '@testing-library/react';
 import moment from 'moment-timezone';
 
 import {
@@ -93,6 +94,22 @@ describe('Exception helpers', () => {
       const wrapper = mount<React.ReactElement>(result[0].timelineAvatar as React.ReactElement);
 
       expect(wrapper.text()).toEqual('SU');
+    });
+
+    test('links to the AlertZero investigation and proposal in a rule exception comment', () => {
+      const [payload] = getCommentsArrayMock();
+      const investigation = '/s/tuning-test/app/alertzero?selectedConversationId=investigation-1';
+      const proposal = `${investigation}&selectedProposalId=proposal-1`;
+      const [result] = getFormattedComments([
+        { ...payload, comment: `Investigation: ${investigation}\nProposal: ${proposal}` },
+      ]);
+      render(result.children as React.ReactElement);
+
+      expect(screen.getByRole('link', { name: 'Investigation' })).toHaveAttribute(
+        'href',
+        investigation
+      );
+      expect(screen.getByRole('link', { name: 'Proposal' })).toHaveAttribute('href', proposal);
     });
 
     test('it returns comment text', () => {
