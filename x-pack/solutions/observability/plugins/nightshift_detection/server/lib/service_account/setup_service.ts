@@ -14,6 +14,7 @@ import { getNightshiftRoleName, getNightshiftServiceAccountName } from '@kbn/nig
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import type {
+  DetectionEngineEnableBody,
   DetectionEngineEnableResponse,
   DetectionEngineServiceAccountStatus,
 } from '../../../common/service_account';
@@ -67,11 +68,10 @@ export class DetectionSetupService {
   public async enable({
     request,
     spaceId,
-    serviceAccountId,
-  }: {
+    ...params
+  }: DetectionEngineEnableBody & {
     request: KibanaRequest;
     spaceId: string;
-    serviceAccountId: string;
   }): Promise<DetectionEngineEnableResponse> {
     if (!this.account.isEnabled()) {
       throw new EngineHttpError(getServiceAccountsDisabledMessage(), 400);
@@ -90,7 +90,7 @@ export class DetectionSetupService {
     // account that lost the binding, which every tick refuses.
     const outcome = await this.setupLock.run({
       spaceId,
-      callback: () => this.setUpSpace({ request, spaceId, serviceAccountId }),
+      callback: () => this.setUpSpace({ request, spaceId, ...params }),
     });
 
     if (!outcome.ran) {
@@ -105,10 +105,10 @@ export class DetectionSetupService {
     request,
     spaceId,
     serviceAccountId,
-  }: {
+    bindReviewedTriagerProfile,
+  }: DetectionEngineEnableBody & {
     request: KibanaRequest;
     spaceId: string;
-    serviceAccountId: string;
   }): Promise<DetectionEngineEnableResponse> {
     // Bound first, so what the engine does outside workflow runs is tied to the account before
     // any workflow is. Binding again with another account rebinds the space.
@@ -158,10 +158,22 @@ export class DetectionSetupService {
       throw error;
     }
 
-    // The engine setup is complete even if the judge needs a separate profile repair.
-    await this.triager.bind({ request, spaceId, serviceAccountId });
-
-    return { spaceId, serviceAccountId };
+    try {
+      await this.triager.bind({ request, spaceId, serviceAccountId, bindReviewedTriagerProfile });
+      return { spaceId, serviceAccountId };
+    } catch (error) {
+      this.logger.warn(
+        `Could not bind the detection triager in space [${spaceId}]: ${String(error)}`
+      );
+      return {
+        spaceId,
+        serviceAccountId,
+        triagerBindingWarning:
+          error instanceof EngineHttpError
+            ? error.message
+            : 'Could not bind the detection triager. Check the Kibana server log and rerun setup.',
+      };
+    }
   }
 
   /** What the current user can see about the space's setup. */

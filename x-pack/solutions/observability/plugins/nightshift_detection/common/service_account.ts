@@ -13,12 +13,17 @@ export interface DetectionEngineEnableBody {
    * `ensureNightshiftServiceAccount`.
    */
   serviceAccountId: string;
+  /** The administrator has reviewed the existing triager profile and its access controls. */
+  bindReviewedTriagerProfile?: boolean;
 }
 
 /** Response of `POST /internal/nightshift/detection/service_account/_enable`. */
-export interface DetectionEngineEnableResponse extends DetectionEngineEnableBody {
+export interface DetectionEngineEnableResponse {
+  serviceAccountId: string;
   /** The space that was set up. */
   spaceId: string;
+  /** Why the optional triager profile could not be bound. The detection workflow is enabled. */
+  triagerBindingWarning?: string;
 }
 
 /** What `GET /internal/nightshift/detection/service_account` reports for the current space. */

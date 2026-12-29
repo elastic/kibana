@@ -6,7 +6,11 @@
  */
 
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import { AgentAccessControlMode, SYSTEM_USER_ID } from '@kbn/agent-builder-common';
+import {
+  AgentAccessControlMode,
+  createAgentNotFoundError,
+  SYSTEM_USER_ID,
+} from '@kbn/agent-builder-common';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { createNightshiftSpaceGate } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID } from '../../../common/constants';
@@ -22,35 +26,70 @@ const createInstaller = (ensure: jest.Mock) => {
 };
 
 describe('DetectionTriagerAgentInstaller', () => {
+  const profileNotFound = createAgentNotFoundError({ agentId: 'nightshift.detection-triager' });
+
   it.each([
     {
+      name: 'binds a stock shared profile',
       mode: AgentAccessControlMode.Shared,
       editor: SYSTEM_USER_ID,
-      existingAccount: undefined,
-      allowed: true,
+      expectedStatus: undefined,
     },
     {
+      name: 'refuses a public profile even after review',
       mode: AgentAccessControlMode.Public,
-      editor: SYSTEM_USER_ID,
-      existingAccount: undefined,
-      allowed: false,
+      editor: 'agent-editor',
+      reviewed: true,
+      expectedStatus: 409,
     },
     {
+      name: 'requires explicit review of a customized profile',
       mode: AgentAccessControlMode.Shared,
       editor: 'agent-editor',
-      existingAccount: undefined,
-      allowed: false,
+      expectedStatus: 409,
     },
     {
+      name: 'binds a reviewed shared profile',
+      mode: AgentAccessControlMode.Shared,
+      editor: 'agent-editor',
+      reviewed: true,
+      expectedStatus: undefined,
+    },
+    {
+      name: 'reports missing write access as a permission error',
+      mode: AgentAccessControlMode.Shared,
+      editor: SYSTEM_USER_ID,
+      bindingError: profileNotFound,
+      expectedStatus: 403,
+    },
+    {
+      name: 'accepts an existing binding',
       mode: AgentAccessControlMode.Public,
       editor: 'admin',
       existingAccount: 'detection-account',
-      allowed: true,
+      expectedStatus: undefined,
+    },
+    {
+      name: 'repairs a partial binding write even when the profile names the correct account',
+      mode: AgentAccessControlMode.Shared,
+      editor: 'admin',
+      existingAccount: 'detection-account',
+      workloadAccount: 'stale-account',
+      reviewed: true,
+      expectedStatus: undefined,
     },
   ])(
-    'checks $mode profiles last edited by $editor before binding',
-    async ({ mode, editor, existingAccount, allowed }) => {
-      let binding = existingAccount;
+    '$name',
+    async ({
+      mode,
+      editor,
+      existingAccount,
+      workloadAccount,
+      reviewed,
+      bindingError,
+      expectedStatus,
+    }) => {
+      let binding = workloadAccount ?? existingAccount;
       const installer = new DetectionTriagerAgentInstaller(createNightshiftSpaceGate());
       installer.set({
         agentBuilder: {
@@ -65,6 +104,7 @@ describe('DetectionTriagerAgentInstaller', () => {
                 access_control: { access_mode: mode, entries: [] },
               }),
               setServiceAccount: async (_id: string, serviceAccountId: string) => {
+                if (bindingError) throw bindingError;
                 binding = serviceAccountId;
               },
             }),
@@ -77,13 +117,14 @@ describe('DetectionTriagerAgentInstaller', () => {
         request: httpServerMock.createKibanaRequest(),
         spaceId: 'default',
         serviceAccountId: 'detection-account',
+        bindReviewedTriagerProfile: reviewed,
       });
 
-      if (allowed) {
+      if (expectedStatus === undefined) {
         await result;
         expect(binding).toBe('detection-account');
       } else {
-        await expect(result).rejects.toMatchObject({ statusCode: 409 });
+        await expect(result).rejects.toMatchObject({ statusCode: expectedStatus });
         expect(binding).toBeUndefined();
       }
     }

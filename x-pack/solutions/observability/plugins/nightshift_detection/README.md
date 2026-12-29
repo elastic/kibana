@@ -205,9 +205,13 @@ is not wired into the engine. Its caller, the triage step, builds a `CaseDetecti
   round reports them. Replay waits for Agent Builder to finish and cancels the execution if the
   request disconnects. The attachment states whether the evidence item has hourly history and
   whether its read timed out, so the judge can choose when to retry.
-- **Set up this space** binds a new shared profile. For an existing public or customized profile,
-  an administrator must review its configuration and bind it in Agent Builder first. Replay uses
-  the template until the profile is bound to the detection account.
+- **Set up this space** attempts to bind a new shared profile. If the judge cannot be bound,
+  engine setup succeeds and returns a `triagerBindingWarning`. Replay uses the template until the
+  profile is bound to the detection account.
+- To bind an existing profile, an Agent Builder administrator with `manage_security` and write
+  access reviews its instructions and tools, sets its access to **Shared**, and removes explicit
+  access grants. Then send `POST /internal/nightshift/detection/service_account/_enable` in the
+  same space with the current `serviceAccountId` and `bindReviewedTriagerProfile: true`.
 - Each attempted batch is recorded as `judge` / `call`. The run records `judge` /
   `template_fallback` for fallback cases and `cap` / `judge_call_cap` or `new_event_cap` for cap
   decisions. Validated answers record the effective and shipped instructions hashes.

@@ -41,6 +41,7 @@ export class EnableServiceAccountRoute extends BaseEngineRoute<DetectionEngineEn
     request: {
       body: schema.object({
         serviceAccountId: schema.string({ minLength: 1, maxLength: SERVICE_ACCOUNT_ID_MAX_LENGTH }),
+        bindReviewedTriagerProfile: schema.maybe(schema.boolean()),
       }),
     },
   };
@@ -57,7 +58,7 @@ export class EnableServiceAccountRoute extends BaseEngineRoute<DetectionEngineEn
     const result = await this.setup.enable({
       request: this.request,
       spaceId: this.getSpaceId(),
-      serviceAccountId: this.request.body.serviceAccountId,
+      ...this.request.body,
     });
 
     return this.ctx.response.ok({ body: result });
