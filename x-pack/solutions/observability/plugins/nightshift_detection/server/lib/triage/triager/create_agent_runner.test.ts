@@ -43,9 +43,18 @@ const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) 
   });
   const runner = createTriagerAgentRunner({
     agentBuilder: {
+      agents: {
+        getRegistry: async () => ({
+          get: async () => ({
+            service_account_id: 'kibana/nightshift_detection',
+            configuration: { tools: [] },
+          }),
+        }),
+      },
       execution: { executeAgent },
     } as never,
     request: httpServerMock.createKibanaRequest(),
+    expectedServiceAccountId: 'kibana/nightshift_detection',
     abortSignal,
     getBatchData: () => batchData,
     logger: loggingSystemMock.createLogger(),
@@ -54,7 +63,7 @@ const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) 
 };
 
 describe('createTriagerAgentRunner', () => {
-  it('runs the built-in triager on the prebuilt cases', async () => {
+  it('runs the bound triager on the prebuilt cases', async () => {
     const { executeAgent, run } = setup(of(roundEvent({})));
 
     await run();
@@ -63,7 +72,7 @@ describe('createTriagerAgentRunner', () => {
       expect.objectContaining({
         mode: 'standalone',
         params: expect.objectContaining({
-          agentId: 'platform.nightshift.detection-triager',
+          agentId: 'nightshift.detection-triager',
           structuredOutput: true,
           nextInput: expect.objectContaining({
             attachments: [

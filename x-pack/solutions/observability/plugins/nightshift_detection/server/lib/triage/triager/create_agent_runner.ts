@@ -14,21 +14,26 @@ import {
   isToolCallStep,
 } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import { mergeAgentConfiguration } from '@kbn/agent-builder-server/agents';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { TriagerToolUsage } from '../../../../common/triager_replay';
 import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../../../tools/detection_summarize_logs/tool';
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../../common/detection_case';
-import {
-  DETECTION_TRIAGER_REPLAY_AGENT_ID,
-  detectionTriagerAgentType,
-} from '../../../agents/detection_triager';
+import { detectionTriagerAgentType } from '../../../agents/detection_triager';
+import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '../../../../common/constants';
 import {
   getTriagerBatchOutputSchema,
   ROW_REF_PATTERN,
 } from '../../../../common/detection_triager_answer';
 import { getErrorMessage } from '../../errors/get_error_message';
 import type { DetectionBatchData } from '../../judge_case/detection_case_builder';
-import type { AgentRunOutput, ToolStepSummary, TriageCase, TriagerAgentRunner } from './types';
+import type {
+  AgentRunOutput,
+  InstructionsVersion,
+  ToolStepSummary,
+  TriageCase,
+  TriagerAgentRunner,
+} from './types';
 
 /** The message of the run; the cases and the answer's shape come from the attachment and the schema. */
 const TRIAGE_MESSAGE = 'Triage the attached cases and answer each one.';
@@ -101,9 +106,10 @@ const getAttachmentEvidence = (result: unknown): ToolStepSummary[] => {
 };
 
 export interface CreateTriagerAgentRunnerParams {
-  agentBuilder: Pick<AgentBuilderPluginStart, 'execution'>;
-  /** The request the run executes under: the space's detection service account. */
+  agentBuilder: Pick<AgentBuilderPluginStart, 'agents' | 'execution'>;
+  /** The caller authorizes the run. Agent Builder executes it as the bound detection account. */
   request: KibanaRequest;
+  expectedServiceAccountId: string;
   abortSignal?: AbortSignal;
   /** The connector the run uses; absent lets Agent Builder choose its default. */
   connectorId?: string;
@@ -113,7 +119,7 @@ export interface CreateTriagerAgentRunnerParams {
 
 /**
  * The one place that calls Agent Builder for the triager. A run is a standalone execution of the
- * built-in agent with the built cases as the case attachment and the batch answer schema as
+ * bound agent with the built cases as the case attachment and the batch answer schema as
  * its output. It never throws: a refused start, an errored stream, an interrupted round and a round
  * with no answer are `error`, and a run that outlasts `timeoutMs` is aborted and is `timeout`.
  *
@@ -122,6 +128,7 @@ export interface CreateTriagerAgentRunnerParams {
 export const createTriagerAgentRunner = ({
   agentBuilder,
   request,
+  expectedServiceAccountId,
   abortSignal,
   connectorId,
   getBatchData,
@@ -138,17 +145,31 @@ export const createTriagerAgentRunner = ({
     if (abortSignal?.aborted) return stoppedResult();
     const onCallerAbort = () => controller.abort(abortSignal?.reason);
     abortSignal?.addEventListener('abort', onCallerAbort, { once: true });
-    const instructionsVersion = {
-      effective: shippedInstructionsVersion,
-      shipped: shippedInstructionsVersion,
-    };
+    let instructionsVersion: InstructionsVersion | undefined;
     const execute = async (): Promise<AgentRunOutput> => {
+      const registry = await agentBuilder.agents.getRegistry({ request });
+      const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
+      if (signal.aborted) return stoppedResult();
+      if (agent.service_account_id !== expectedServiceAccountId) {
+        return {
+          status: 'error',
+          message: 'the triager binding does not match the detection account',
+        };
+      }
+      const effective = mergeAgentConfiguration(
+        detectionTriagerAgentType.baseConfiguration,
+        agent.configuration
+      );
+      instructionsVersion = {
+        effective: hashInstructions(effective.instructions ?? ''),
+        shipped: shippedInstructionsVersion,
+      };
       const { events$ } = await agentBuilder.execution.executeAgent({
         mode: AgentExecutionMode.standalone,
         request,
         abortSignal: signal,
         params: {
-          agentId: DETECTION_TRIAGER_REPLAY_AGENT_ID,
+          agentId: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
           connectorId,
           structuredOutput: true,
           outputSchema: getTriagerBatchOutputSchema(),
@@ -256,7 +277,7 @@ export const createTriagerAgentRunner = ({
           }, timeoutMs);
     try {
       const result = await Promise.race([execute(), stopped]);
-      return { ...result, instructionsVersion };
+      return instructionsVersion ? { ...result, instructionsVersion } : result;
     } catch (error) {
       logger.warn(`The triager run failed: ${getErrorMessage(error)}`);
       return { status: 'error', message: getErrorMessage(error), instructionsVersion };

@@ -41,7 +41,8 @@ event or another case of the batch, the severity, and the title, summary, hypoth
 impact. It is registered at setup and installed in the default space at start, only when the plugin
 is enabled (`xpack.nightshiftDetection.enabled`), so it never exists by default. Agent Builder is an
 optional dependency: without it the engine runs and the triager, its attachment type and its tools
-are not registered. An install does not overwrite a user's edits to the profile.
+are not registered. Installation preserves the saved profile. Detection setup binds the profile to
+the space's detection account, after which Agent Builder requires `manage_security` to edit it.
 
 It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
 on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
@@ -194,10 +195,9 @@ is not wired into the engine. Its caller, the triage step, builds a `CaseDetecti
 - The strategy's daily cap applies to the triager's answers. A template never joins, so the triage
   step enforces the cap on any new event it opens, template or not. A superseded candidate has no
   result: the triage step leaves it untriaged.
-- `createTriagerAgentRunner` is the one place that calls Agent Builder, as the request it is given,
-  which must be the space's detection service account. That execution uses the read-only built-in
-  agent with the shipped instructions and tools. Profile edits apply to interactive runs.
-  The adapter is temporary: the call will probably move
+- `createTriagerAgentRunner` dispatches the saved triager profile through Agent Builder. Agent Builder
+  checks the caller's permission to invoke bound agents and runs the judge as the space's detection
+  account. Replay checks the saved binding before dispatch. The adapter may move
   behind a workflow. The inspector's "Triage newest signals" button runs the whole path on the
   newest engine signals in the current space (`POST /internal/nightshift/detection/_triager_replay`).
   The attachment and answer validation use the same selected cases. Replay returns full answers
@@ -205,6 +205,9 @@ is not wired into the engine. Its caller, the triage step, builds a `CaseDetecti
   round reports them. Replay waits for Agent Builder to finish and cancels the execution if the
   request disconnects. The attachment states whether the evidence item has hourly history and
   whether its read timed out, so the judge can choose when to retry.
+- **Set up this space** binds a new shared profile. For an existing public or customized profile,
+  an administrator must review its configuration and bind it in Agent Builder first. Replay uses
+  the template until the profile is bound to the detection account.
 - Each attempted batch is recorded as `judge` / `call`. The run records `judge` /
   `template_fallback` for fallback cases and `cap` / `judge_call_cap` or `new_event_cap` for cap
   decisions. Validated answers record the effective and shipped instructions hashes.

@@ -6,13 +6,26 @@
  */
 
 import { inject, injectable } from 'inversify';
+import pRetry, { AbortError } from 'p-retry';
+import {
+  AgentAccessControlMode,
+  isAgentNotFoundError,
+  SYSTEM_USER_ID,
+} from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { NightshiftSpaceGate as NightshiftSpaceGateContract } from '@kbn/nightshift-shared';
 import { EngineHttpError } from '../../lib/errors/engine_http_error';
 import { getDetectionUnavailableMessage } from '../../lib/error_messages';
 import { NightshiftSpaceGate } from '../../lib/spaces/nightshift_space_gate';
 import { installDetectionTriagerAgent } from './install_detection_triager_agent';
+import {
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
+} from '../../../common/constants';
+
+const VISIBILITY_RETRY_OPTIONS = { retries: 9, factor: 1, minTimeout: 300 } as const;
 
 interface InstallerStart {
   agentBuilder: AgentBuilderPluginStart;
@@ -36,6 +49,47 @@ export class DetectionTriagerAgentInstaller {
 
   public set(start: InstallerStart): void {
     this.start = start;
+  }
+
+  /** Binds the saved profile using the setup administrator's Agent Builder permissions. */
+  public async bind({
+    request,
+    spaceId,
+    serviceAccountId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    serviceAccountId: string;
+  }): Promise<void> {
+    if (!this.start) return;
+
+    await this.ensure(spaceId);
+    const registry = await this.start.agentBuilder.agents.getRegistry({ request });
+    await pRetry(async () => {
+      try {
+        const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
+        if (agent.type !== NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID) {
+          throw new EngineHttpError('The detection triager profile has the wrong agent type.', 409);
+        }
+        // A legacy public profile may contain changes made by editors without manage_security.
+        const isStockSharedProfile =
+          agent.created_by?.username === SYSTEM_USER_ID &&
+          agent.created_by.id === undefined &&
+          agent.updated_by?.username === SYSTEM_USER_ID &&
+          agent.updated_by.id === undefined &&
+          agent.access_control?.access_mode === AgentAccessControlMode.Shared &&
+          agent.access_control.entries.length === 0;
+        if (agent.service_account_id !== serviceAccountId && !isStockSharedProfile) {
+          throw new EngineHttpError(
+            'Review the detection triager profile and bind it to the detection service account in Agent Builder, then run detection setup again.',
+            409
+          );
+        }
+        await registry.setServiceAccount(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, serviceAccountId);
+      } catch (error) {
+        throw isAgentNotFoundError(error) ? error : new AbortError(error);
+      }
+    }, VISIBILITY_RETRY_OPTIONS);
   }
 
   /**

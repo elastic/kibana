@@ -12,6 +12,7 @@ import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, PluginInitializer } from '@kbn/core-di-server';
 import { getNightshiftRoleName, getNightshiftServiceAccountName } from '@kbn/nightshift-shared';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import type {
   DetectionEngineEnableResponse,
   DetectionEngineServiceAccountStatus,
@@ -51,7 +52,9 @@ export class DetectionSetupService {
     private readonly elasticsearch: CoreStart['elasticsearch'],
     @inject(PluginStart<SpacesPluginStart>('spaces')) private readonly spaces: SpacesPluginStart,
     @inject(CoreLogger) private readonly logger: Logger,
-    @inject(PluginInitializer('env')) env: PluginInitializerContext['env']
+    @inject(PluginInitializer('env')) env: PluginInitializerContext['env'],
+    @inject(DetectionTriagerAgentInstaller)
+    private readonly triager: Pick<DetectionTriagerAgentInstaller, 'bind'>
   ) {
     this.role = getDetectionRoleName(env);
   }
@@ -154,6 +157,9 @@ export class DetectionSetupService {
 
       throw error;
     }
+
+    // The engine setup is complete even if the judge needs a separate profile repair.
+    await this.triager.bind({ request, spaceId, serviceAccountId });
 
     return { spaceId, serviceAccountId };
   }

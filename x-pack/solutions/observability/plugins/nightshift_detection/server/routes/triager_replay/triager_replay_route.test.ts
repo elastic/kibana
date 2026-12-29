@@ -8,7 +8,6 @@
 import { delay, of } from 'rxjs';
 import { ChatEventType } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import type { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import type { PluginInitializerContext } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { TriagerMode } from '../../../common/detection_triage';
@@ -23,6 +22,7 @@ import type { EngineRouteContext } from '../engine_route_context';
 import { TriagerReplayRoute } from './triager_replay_route';
 
 const SPACE = 'replay-evals';
+const ACCOUNT_ID = 'kibana/nightshift_detection';
 const bucketStart = Date.parse('2026-11-13T10:00:00.000Z');
 const example = wrapReading({
   reading: {
@@ -55,14 +55,14 @@ const setup = (mode: TriagerMode, agentBuilder?: AgentBuilderPluginStart) => {
   const readNewest = jest.fn().mockResolvedValue([signal]);
   const response = httpServerMock.createResponseFactory();
   const request = httpServerMock.createKibanaRequest();
+  const accountRequest = httpServerMock.createKibanaRequest();
   const account: Pick<
     DetectionAccountService,
     'assertServiceAccountActsForSpace' | 'asDetectionEngineAccount'
   > = {
     assertServiceAccountActsForSpace: async () => {},
-    asDetectionEngineAccount: async ({ fn }) => fn(request),
+    asDetectionEngineAccount: async ({ fn }) => fn(accountRequest, ACCOUNT_ID),
   };
-  const ensure = jest.fn().mockResolvedValue(undefined);
   const route = new TriagerReplayRoute(
     {
       response,
@@ -78,14 +78,13 @@ const setup = (mode: TriagerMode, agentBuilder?: AgentBuilderPluginStart) => {
         })
       ),
     } as unknown as AccountScope,
-    { ensure } as unknown as DetectionTriagerAgentInstaller,
     {
       get: () => configSchema.validate({ triager: { spaceModes: { [SPACE]: mode } } }),
     } as PluginInitializerContext['config'],
     agentBuilder,
     loggingSystemMock.createLogger()
   );
-  return { route, response, readNewest, ensure };
+  return { route, response, readNewest, request };
 };
 
 describe('TriagerReplayRoute', () => {
@@ -140,18 +139,16 @@ describe('TriagerReplayRoute', () => {
         },
       }).pipe(delay(61_000)),
     });
-    const getAgent = jest.fn(async (id: string) =>
-      id === 'platform.nightshift.detection-triager'
-        ? { readonly: true }
-        : { readonly: false, configuration: { instructions: 'edited' } }
-    );
-    const { route, response, ensure } = setup('judge', {
+    const getAgent = jest.fn().mockResolvedValue({
+      service_account_id: ACCOUNT_ID,
+      configuration: { instructions: 'edited', tools: [] },
+    });
+    const { route, response, request } = setup('judge', {
       agents: {
         getRegistry: async () => ({ get: getAgent }),
       },
       execution: { executeAgent },
     } as unknown as AgentBuilderPluginStart);
-    ensure.mockRejectedValueOnce(new Error('interactive profile unavailable'));
 
     jest.useFakeTimers();
     try {
@@ -167,8 +164,9 @@ describe('TriagerReplayRoute', () => {
 
     expect(executeAgent).toHaveBeenCalledWith(
       expect.objectContaining({
+        request,
         params: expect.objectContaining({
-          agentId: 'platform.nightshift.detection-triager',
+          agentId: 'nightshift.detection-triager',
           nextInput: expect.objectContaining({
             attachments: [
               expect.objectContaining({
@@ -190,8 +188,6 @@ describe('TriagerReplayRoute', () => {
         }),
       })
     );
-    expect(getAgent.mock.calls).toEqual([['platform.nightshift.detection-triager']]);
-    expect(ensure).toHaveBeenCalledWith(SPACE);
     expect(response.ok).toHaveBeenCalledWith({
       body: expect.objectContaining({
         calls: 1,
@@ -233,21 +229,28 @@ describe('TriagerReplayRoute', () => {
     });
   });
 
-  it('uses the template when no read-only replay agent can be resolved', async () => {
-    const executeAgent = jest.fn();
-    const { route, response } = setup('judge', {
-      agents: { getRegistry: async () => ({ get: async () => ({ readonly: false }) }) },
-      execution: { executeAgent },
-    } as unknown as AgentBuilderPluginStart);
+  it.each([undefined, 'different-account'])(
+    'uses the template for a profile bound to %s',
+    async (serviceAccountId) => {
+      const executeAgent = jest.fn();
+      const { route, response } = setup('judge', {
+        agents: {
+          getRegistry: async () => ({
+            get: async () => ({ service_account_id: serviceAccountId }),
+          }),
+        },
+        execution: { executeAgent },
+      } as unknown as AgentBuilderPluginStart);
 
-    await route.handle();
+      await route.handle();
 
-    expect(executeAgent).not.toHaveBeenCalled();
-    expect(response.ok).toHaveBeenCalledWith({
-      body: expect.objectContaining({
-        calls: 0,
-        results: [expect.objectContaining({ reason: 'agent_error' })],
-      }),
-    });
-  });
+      expect(executeAgent).not.toHaveBeenCalled();
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          calls: 0,
+          results: [expect.objectContaining({ reason: 'agent_error' })],
+        }),
+      });
+    }
+  );
 });

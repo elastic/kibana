@@ -9,7 +9,7 @@ import type { ContainerModuleLoadOptions } from 'inversify';
 import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import { Logger, OnSetup, OnStart, PluginSetup, PluginStart } from '@kbn/core-di';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import { registerDetectionTriagerAgents } from '../agents/detection_triager';
+import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
 import { createDetectionCaseAttachmentType } from '../agents/detection_triager/detection_case_attachment';
 import { DetectionTriagerAgentInstaller } from '../agents/detection_triager/detection_triager_agent_installer';
 import { AvailabilityService } from '../lib/availability/availability_service';
@@ -46,7 +46,7 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
         spaceGate: () => container.get(NightshiftSpaceGate),
         logger,
       });
-      registerDetectionTriagerAgents(agentBuilder, availability);
+      registerDetectionTriagerAgentType(agentBuilder);
       // Widened to the registry's `string, unknown` definition, as other attachment types are.
       agentBuilder.attachments.registerType(
         createDetectionCaseAttachmentType({ getBuilder }) as Parameters<

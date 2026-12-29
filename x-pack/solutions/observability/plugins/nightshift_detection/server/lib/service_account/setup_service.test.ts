@@ -115,7 +115,8 @@ function createSetup({
       elasticsearch,
       spaces,
       logger,
-      env
+      env,
+      { bind: jest.fn().mockResolvedValue(undefined) }
     ),
     bindWorkload,
     unbindWorkload,

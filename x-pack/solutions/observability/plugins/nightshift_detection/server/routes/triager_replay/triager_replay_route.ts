@@ -20,11 +20,9 @@ import { PluginInitializer, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import type { TriagerReplayResponse } from '../../../common/triager_replay';
 import { TRIAGER_REPLAY_PATH } from '../../../common/triager_replay';
-import { DETECTION_TRIAGER_REPLAY_AGENT_ID } from '../../agents/detection_triager';
-import { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
+import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '../../../common/constants';
 import type { NightshiftDetectionConfig } from '../../config';
 import { AccountScope } from '../../lib/engine/account_scope';
-import { getErrorMessage } from '../../lib/errors/get_error_message';
 import type { SignalEvidenceRef } from '../../lib/judge_case/detection_case_builder';
 import { replayCases } from '../../lib/judge_case/replay_cases';
 import { createCircuitBreaker } from '../../lib/triage/triager/circuit_breaker';
@@ -78,8 +76,6 @@ export class TriagerReplayRoute extends BaseEngineRoute {
     @inject(Request) request: KibanaRequest,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
     @inject(AccountScope) private readonly accountScope: AccountScope,
-    @inject(DetectionTriagerAgentInstaller)
-    private readonly installer: DetectionTriagerAgentInstaller,
     @inject(PluginInitializer('config'))
     private readonly config: PluginInitializerContext['config'],
     @inject(PluginStart<AgentBuilderPluginStart>('agentBuilder'))
@@ -99,7 +95,7 @@ export class TriagerReplayRoute extends BaseEngineRoute {
     const { agentBuilder } = this;
     return this.runAsAccount<TriagerReplayResponse>({
       account: this.account,
-      fn: ({ accountRequest, spaceId, abortSignal }) =>
+      fn: ({ accountRequest, accountId, spaceId, abortSignal }) =>
         this.accountScope.run({
           accountRequest,
           spaceId,
@@ -157,7 +153,8 @@ export class TriagerReplayRoute extends BaseEngineRoute {
               judge = {
                 runner: createTriagerAgentRunner({
                   agentBuilder,
-                  request: accountRequest,
+                  request: this.request,
+                  expectedServiceAccountId: accountId,
                   abortSignal,
                   logger: this.logger,
                   getBatchData: (batchCases) => {
@@ -179,19 +176,16 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                     };
                   },
                 }),
-                ensureAgent: async (id) => {
+                ensureAgent: async () => {
                   const registry = await agentBuilder.agents.getRegistry({
-                    request: accountRequest,
+                    request: this.request,
                   });
-                  const agent = await registry.get(DETECTION_TRIAGER_REPLAY_AGENT_ID);
-                  if (!agent.readonly) {
-                    throw new Error('The built-in detection triager is unavailable');
-                  }
-                  await this.installer.ensure(id).catch((error) => {
-                    this.logger.warn(
-                      `Could not install the interactive detection triager: ${getErrorMessage(error)}`
+                  const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
+                  if (agent.service_account_id !== accountId) {
+                    throw new Error(
+                      'The detection triager is not bound to the space’s detection account'
                     );
-                  });
+                  }
                 },
               };
             }
