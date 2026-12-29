@@ -82,7 +82,9 @@ The command keeps the source's format. When the new location is not the same kin
 `llms.txt` instead of an OpenAPI file, HTML instead of a spec, or another HTML converter), also set the
 format with `--format <name>=<format>` (`databricks-markdown`, `brave-markdown`, an HTML format, or
 `graphql`), and for an `llms.txt` limit the pages fetched with `--pages <name>=<prefix>` (repeatable).
-Moving to an OpenAPI document takes `--format <name>=openapi`. Check with `--inspect` that the source
+`--format` can't name `openapi`: a spec's format is read from the document. To move a Markdown or HTML
+source back to a spec, first change that source's `format` in `vendor_api/manifest.json` to `openapi`
+(and delete its `pages`), then run the command above. Check with `--inspect` that the source
 loads before recording. See "Converting vendor references" in the
 [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md).
 
