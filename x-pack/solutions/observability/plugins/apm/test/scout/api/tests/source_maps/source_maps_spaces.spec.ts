@@ -103,4 +103,32 @@ apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, ()
 
     expect(response).toHaveStatusCode(409);
   });
+
+  apiTest(
+    'replaces a source map from another space with privileges in that space',
+    async ({ apiClient, requestAuth }) => {
+      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole({
+        elasticsearch: { cluster: [], indices: [] },
+        kibana: [{ base: [], feature: { apm: ['all'] }, spaces: ['default', OTHER_SPACE_ID] }],
+      });
+      const bothSpacesHeaders = {
+        ...COMMON_HEADERS,
+        'elastic-api-version': '2023-10-31',
+        ...apiKeyHeader,
+      };
+      const { buffer, headers } = getSourceMapForm();
+      const response = await apiClient.post(`${OTHER_SPACE_PATH}${SOURCE_MAPS_API}`, {
+        headers: { ...bothSpacesHeaders, ...headers },
+        body: buffer,
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+
+      const deleteResponse = await apiClient.delete(
+        `${OTHER_SPACE_PATH}${SOURCE_MAPS_API}/${encodeURIComponent(response.body.id)}`,
+        { headers: bothSpacesHeaders }
+      );
+      expect(deleteResponse).toHaveStatusCode(200);
+    }
+  );
 });

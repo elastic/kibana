@@ -14,7 +14,7 @@ import {
   deleteFleetSourcemapArtifact,
   getArtifactMetadata,
   getCleanedBundleFilePath,
-  isSourceMapArtifactInAnotherSpace,
+  getSourceMapArtifactSpaceId,
   listSourceMapArtifacts,
   listSourceMapArtifactsMetadata,
 } from './source_maps';
@@ -344,25 +344,20 @@ describe('Source maps', () => {
     });
 
     it.each([
-      ['another space', { type: 'sourcemap:space-b' }, 'space-a', true],
-      ['the given space', { type: 'sourcemap:space-a' }, 'space-a', false],
-      ['no space, outside the default space', { type: 'sourcemap' }, 'space-a', true],
-      ['no space, in the default space', { type: 'sourcemap' }, 'default', false],
-      ['no artifact', undefined, 'space-a', false],
-    ])(
-      'checks if a source map with %s is in another space',
-      async (_, artifact, spaceId, expected) => {
-        const getArtifact = jest.fn().mockResolvedValue(artifact);
+      ['a space', { type: 'sourcemap:space-a' }, 'space-a'],
+      ['no space', { type: 'sourcemap' }, 'default'],
+      ['another type', { type: 'other' }, undefined],
+      ['no artifact', undefined, undefined],
+    ])('gets the space of a source map with %s', async (_, artifact, expected) => {
+      const getArtifact = jest.fn().mockResolvedValue(artifact);
 
-        expect(
-          await isSourceMapArtifactInAnotherSpace({
-            id: 'artifact-id',
-            fleetPluginStart: getFleetPluginStart({ getArtifact }),
-            spaceId,
-          })
-        ).toBe(expected);
-      }
-    );
+      expect(
+        await getSourceMapArtifactSpaceId({
+          id: 'artifact-id',
+          fleetPluginStart: getFleetPluginStart({ getArtifact }),
+        })
+      ).toBe(expected);
+    });
 
     it.each([
       ['the given space', { type: 'sourcemap:space-a' }, 'space-a'],

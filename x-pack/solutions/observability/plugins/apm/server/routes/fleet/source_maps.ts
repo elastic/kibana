@@ -34,8 +34,14 @@ const getSourceMapTypes = (spaceId: string) =>
     ? [SOURCE_MAP_TYPE, getSpaceSourceMapType(spaceId)]
     : [getSpaceSourceMapType(spaceId)];
 
-const isSourceMapInSpace = (artifact: Artifact | undefined, spaceId: string) =>
-  artifact?.type !== undefined && getSourceMapTypes(spaceId).includes(artifact.type);
+const getSourceMapSpaceId = (type = ''): string | undefined => {
+  if (type === SOURCE_MAP_TYPE) {
+    return DEFAULT_SPACE_ID;
+  }
+  return type.startsWith(`${SOURCE_MAP_TYPE}:`)
+    ? type.slice(SOURCE_MAP_TYPE.length + 1)
+    : undefined;
+};
 
 export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
   body: ApmSourceMapArtifactBody;
@@ -195,18 +201,16 @@ export async function createFleetSourceMapArtifact({
   return { ...artifact, type: SOURCE_MAP_TYPE };
 }
 
-export async function isSourceMapArtifactInAnotherSpace({
+export async function getSourceMapArtifactSpaceId({
   id,
   fleetPluginStart,
-  spaceId,
 }: {
   id: string;
   fleetPluginStart: FleetPluginStart;
-  spaceId: string;
-}): Promise<boolean> {
+}): Promise<string | undefined> {
   const artifact = await getApmArtifactClient(fleetPluginStart).getArtifact(id);
 
-  return artifact !== undefined && !isSourceMapInSpace(artifact, spaceId);
+  return getSourceMapSpaceId(artifact?.type);
 }
 
 export async function deleteFleetSourcemapArtifact({
@@ -221,7 +225,7 @@ export async function deleteFleetSourcemapArtifact({
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
   const artifact = await apmArtifactClient.getArtifact(id);
 
-  if (!isSourceMapInSpace(artifact, spaceId)) {
+  if (getSourceMapSpaceId(artifact?.type) !== spaceId) {
     throw Boom.notFound('Source map not found');
   }
 

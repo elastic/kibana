@@ -20,10 +20,11 @@ import {
   createFleetSourceMapArtifact,
   deleteFleetSourcemapArtifact,
   getCleanedBundleFilePath,
-  isSourceMapArtifactInAnotherSpace,
+  getSourceMapArtifactSpaceId,
   listSourceMapArtifacts,
   updateSourceMapsOnFleetPolicies,
 } from '../fleet/source_maps';
+import { canUploadSourceMapsInSpace } from './can_upload_source_maps_in_space';
 import { createApmSourceMap, getApmSourceMapFleetId } from './create_apm_source_map';
 import { deleteApmSourceMap } from './delete_apm_sourcemap';
 import { throwMappedSourceMapRouteError } from './map_source_map_route_error';
@@ -138,16 +139,20 @@ const uploadSourceMapRoute = createApmServerRoute({
           serviceName,
           serviceVersion,
         });
+        const existingSpaceId = existingFleetId
+          ? await getSourceMapArtifactSpaceId({ id: existingFleetId, fleetPluginStart })
+          : undefined;
         if (
-          existingFleetId &&
-          (await isSourceMapArtifactInAnotherSpace({
-            id: existingFleetId,
-            fleetPluginStart,
-            spaceId,
+          existingSpaceId &&
+          existingSpaceId !== spaceId &&
+          !(await canUploadSourceMapsInSpace({
+            authz: (await plugins.security?.start())?.authz,
+            request,
+            spaceId: existingSpaceId,
           }))
         ) {
           throw Boom.conflict(
-            'A source map for this service name, service version and bundle filepath exists in another space'
+            'A source map for this service name, service version and bundle filepath exists in another space. Delete it in that space, or upload with a user who can upload source maps in that space.'
           );
         }
 
