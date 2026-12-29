@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ServiceMapResponse } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
@@ -21,6 +20,7 @@ import {
   SERVICE_MAP_STATS_START_DATE,
   SERVICE_MAP_STATS_WORKER,
 } from '../../fixtures';
+import { disableServiceMapGrouping, removeServiceMapGroupingOverride } from '../../../shared';
 
 const STATS_QUERY = {
   start: SERVICE_MAP_STATS_START_DATE,
@@ -46,15 +46,19 @@ const getServicesWithStats = (body: ServiceMapResponse) =>
 // https://github.com/elastic/kibana/issues/300607
 apiTest.describe(
   'Service map stats with service map grouping disabled',
-  // Regular tags, unlike `service_map_stats.spec.ts`: the flag is off by default, so these tests
-  // don't override it and can run on every target, Cloud included
-  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
+  // Local servers only: the flag can only be pinned there (see `enableServiceMapGrouping`)
+  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
   () => {
     let headers: Record<string, string>;
 
-    apiTest.beforeAll(async ({ samlAuth }) => {
+    apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
+      await disableServiceMapGrouping(apiServices);
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
       headers = { ...COMMON_HEADERS, ...cookieHeader };
+    });
+
+    apiTest.afterAll(async ({ apiServices }) => {
+      await removeServiceMapGroupingOverride(apiServices);
     });
 
     apiTest('returns the services without stats', async ({ apiClient }) => {
