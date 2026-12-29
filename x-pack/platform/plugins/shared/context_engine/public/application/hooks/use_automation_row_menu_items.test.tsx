@@ -76,4 +76,25 @@ describe('useAutomationRowMenuItems', () => {
 
     expect(screen.getByTestId('contextRemoveAutomationButton')).toBeDisabled();
   });
+
+  it('offers Change schedule only when the row can be rescheduled', () => {
+    renderMenu();
+    expect(screen.queryByTestId('contextChangeScheduleButton')).not.toBeInTheDocument();
+  });
+
+  it('closes the menu and starts the schedule change when Change schedule is chosen', () => {
+    const params = renderMenu({ onChangeSchedule: jest.fn() });
+
+    fireEvent.click(screen.getByTestId('contextChangeScheduleButton'));
+
+    expect(params.onCloseMenu).toHaveBeenCalled();
+    expect(params.onChangeSchedule).toHaveBeenCalled();
+  });
+
+  it('leaves Delete out of a row that cannot be deleted, like a managed one', () => {
+    renderMenu({ canDelete: false });
+
+    expect(screen.getByTestId('contextOpenWorkflowButton')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextRemoveAutomationButton')).not.toBeInTheDocument();
+  });
 });

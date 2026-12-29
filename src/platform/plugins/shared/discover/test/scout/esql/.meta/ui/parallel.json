@@ -1,5 +1,5 @@
 {
-  "sha1": "a8ded364ab12de24ed4ffb24812a14b82cc42d37",
+  "sha1": "b830719a1e15a115e373ffca0a96876533e23707",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -317,7 +317,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_controls_panel_edit.spec.ts",
-        "line": 138,
+        "line": 135,
         "column": 11
       }
     },

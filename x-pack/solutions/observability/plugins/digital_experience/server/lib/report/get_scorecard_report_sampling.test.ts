@@ -48,7 +48,7 @@ describe('getScorecardReport with sampled sessions', () => {
     expect(sessions?.baseline).toBe(40);
     // Page loads: 30 / 0.5 + 20 / 1.
     expect(measures.find(({ id }) => id === 'pageLoads')?.value).toBe(80);
-    // The KPI row's current and previous periods and the baseline's four, each with its counts query.
-    expect(client.esql.query).toHaveBeenCalledTimes(12);
+    // One pair per period; the baseline already includes the previous period.
+    expect(client.esql.query).toHaveBeenCalledTimes(10);
   });
 });

@@ -154,10 +154,44 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [
+          'enabled',
+          'spaceId',
+          'owner_id',
+          'access_control',
+          'workflowUid',
+          'definition.settings.run_as',
+        ],
         allow_partial_search_results: false,
       })
     );
+  });
+
+  it('returns runAs from definition.settings.run_as when present and omits it when absent', async () => {
+    esClient.search.mockResolvedValue({
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: [
+          {
+            _id: 'wf-owner',
+            _source: {
+              enabled: true,
+              spaceId: 'default',
+              definition: { settings: { run_as: 'owner' } },
+            },
+          },
+          { _id: 'wf-legacy', _source: { enabled: true, spaceId: 'default' } },
+        ],
+      },
+    });
+
+    const result = await repository.getWorkflowExecutionStates([
+      { workflowId: 'wf-owner', spaceId: 'default' },
+      { workflowId: 'wf-legacy', spaceId: 'default' },
+    ]);
+
+    expect(result.get('default:wf-owner')?.runAs).toBe('owner');
+    expect(result.get('default:wf-legacy')).not.toHaveProperty('runAs');
   });
 
   it('returns workflowUid from the stored document and leaves it unset when the document has none', async () => {
@@ -209,7 +243,14 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
         index: WORKFLOW_INDEX_NAME,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [
+          'enabled',
+          'spaceId',
+          'owner_id',
+          'access_control',
+          'workflowUid',
+          'definition.settings.run_as',
+        ],
         size: 2,
         query: expect.objectContaining({
           bool: expect.objectContaining({
@@ -427,6 +468,27 @@ describe('WorkflowRepository.getWorkflow', () => {
     expect(wf).not.toBeNull();
     expect(wf!.createdAt.toISOString()).toBe('2024-01-02T03:04:05.000Z');
     expect(wf!.lastUpdatedAt.toISOString()).toBe('2024-06-07T08:09:10.000Z');
+  });
+
+  it('loads the immutable creator and activation from storage', async () => {
+    const identity = {
+      run_as_owner: { profile_uid: 'u_alice', username: 'alice', realm: 'native' },
+      run_as_activation_id: 'activation',
+    };
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.search.mockResolvedValueOnce({
+      _shards: { total: 1, successful: 1, failed: 0 },
+      timed_out: false,
+      took: 1,
+      hits: {
+        hits: [{ _index: 'workflows', _id: 'wf-1', _source: { ...baseSource, ...identity } }],
+      },
+    });
+    const repository = new WorkflowRepository({
+      esClient,
+      logger: loggingSystemMock.create().get(),
+    });
+    await expect(repository.getWorkflow('wf-1', 'default')).resolves.toMatchObject(identity);
   });
 
   it('maps managed workflow metadata when present', async () => {

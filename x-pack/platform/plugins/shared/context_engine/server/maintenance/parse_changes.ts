@@ -6,8 +6,8 @@
  */
 
 import type { z } from '@kbn/zod/v4';
+import { MAX_MAINTENANCE_REASON_LENGTH } from '../../common/step_types/gather_maintenance';
 import {
-  MAX_MAINTENANCE_REASON_LENGTH,
   maintenanceChangeSetSchema,
   maintenanceContradictionSchema,
   maintenanceMergeSchema,

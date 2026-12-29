@@ -25,7 +25,8 @@ const renderModal = (
   {
     unitDefinition = createDefaultUnit(),
     reservedUnitDefinition = unitDefinition,
-  }: { unitDefinition?: Unit; reservedUnitDefinition?: Unit } = {}
+    addsToMap,
+  }: { unitDefinition?: Unit; reservedUnitDefinition?: Unit; addsToMap?: boolean } = {}
 ) => {
   const createSource = jest.fn();
   render(
@@ -43,6 +44,7 @@ const renderModal = (
           isCreateFailed: false,
         }}
         onClose={jest.fn()}
+        addsToMap={addsToMap}
       />
     </I18nProvider>
   );
@@ -136,5 +138,11 @@ describe('CreateSourceModal', () => {
     expect(screen.getByText(NAME_REMOVED_UNSAVED)).toBeInTheDocument();
     expect(screen.queryByText(NAME_DUPLICATE)).not.toBeInTheDocument();
     expect(screen.getByTestId('streamsCreateSourceContinueButton')).toBeDisabled();
+  });
+
+  it('names the submit button "Add to map" when the source is added to the Map', () => {
+    renderModal(['otlp'], { addsToMap: true });
+
+    expect(screen.getByRole('button', { name: 'Add to map' })).toBeInTheDocument();
   });
 });

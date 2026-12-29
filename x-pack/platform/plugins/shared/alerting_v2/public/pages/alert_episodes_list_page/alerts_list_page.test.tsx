@@ -28,6 +28,7 @@ import {
   createEpisodeActions,
   type EpisodeActionContext,
 } from '@kbn/alerting-v2-episodes-ui/actions';
+import { DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS } from '@kbn/alerting-v2-episodes-ui/utils/episodes_table_config';
 
 const OPEN_IN_DISCOVER_EPISODE_ACTION_ID = 'ALERTING_V2_OPEN_EPISODE_IN_DISCOVER';
 
@@ -332,21 +333,10 @@ describe('AlertsListPage', () => {
 
   it('passes severity column and custom renderer to UnifiedDataTable', () => {
     const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
-    expect(lastCall?.columns).toEqual([
-      '@timestamp',
-      'episode.status',
-      'alerting_source',
-      'severity',
-      'rule.id',
-      'reason',
-      'duration',
-      'tags',
-      'rule_tags',
-      'assignees',
-      'suppressed',
-    ]);
+    expect(lastCall?.columns).toEqual(['@timestamp', ...DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS]);
     expect(lastCall?.externalCustomRenderers).toHaveProperty('severity');
     expect(typeof lastCall?.externalCustomRenderers?.severity).toBe('function');
+    expect(typeof lastCall?.externalCustomRenderers?.grouping).toBe('function');
   });
 
   it.each([
@@ -354,6 +344,7 @@ describe('AlertsListPage', () => {
     ['rule_tags', 'Rule tags'],
     ['suppressed', 'Suppressed'],
     ['reason', 'Reason'],
+    ['grouping', 'Grouping'],
   ])('labels the %s column %p and takes its sort control away', (columnId, label) => {
     const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
     const customize = lastCall?.customGridColumnsConfiguration?.[columnId];

@@ -48,7 +48,11 @@ import {
 } from '../../../../../../common/constants';
 import type { TabsUrlState } from '../../../../../../common/types';
 import { fromSavedObjectTabToDataView } from '../tab_mapping_utils';
-import { createInternalStateAsyncThunk, extractEsqlVariables } from '../utils';
+import {
+  createInternalStateAsyncThunk,
+  extractEsqlVariables,
+  normalizeControlPanels,
+} from '../utils';
 import { isNonEmptyEsqlQuery } from '../../utils/is_non_empty_esql_query';
 import { fetchData, updateAttributes } from './tab_state';
 import { initializeAndSync } from './tab_sync';
@@ -117,7 +121,9 @@ export const initializeSingleTab = createInternalStateAsyncThunk(
       tabInitialInternalState = cloneDeep(tabState.initialInternalState);
     }
 
-    const controlGroupState = esqlControls ?? tabState.attributes.controlGroupState;
+    // controls from the locator can come from old links, so they get the same normalization
+    const normalizedEsqlControls = esqlControls && normalizeControlPanels(esqlControls);
+    const controlGroupState = normalizedEsqlControls ?? tabState.attributes.controlGroupState;
     const initialEsqlVariables = extractEsqlVariables(controlGroupState ?? null);
 
     if (esqlControls) {
@@ -125,7 +131,7 @@ export const initializeSingleTab = createInternalStateAsyncThunk(
         updateAttributes({
           tabId,
           attributes: {
-            controlGroupState: esqlControls,
+            controlGroupState: normalizedEsqlControls,
           },
         })
       );

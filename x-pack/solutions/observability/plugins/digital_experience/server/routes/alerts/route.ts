@@ -18,8 +18,9 @@ import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
-import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
+import { codePointLength, MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   OVERVIEW_FILTER_MAX_LENGTHS,
   OVERVIEW_FILTER_NAMES,
@@ -30,20 +31,21 @@ import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
+  ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
-  ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
   ALERT_RULE_DELETE_ENDPOINT,
   ALERT_RULE_SET_ENABLED_ENDPOINT,
   ALERT_WEB_VITALS,
   MAX_ALERT_GROUPS,
-  MAX_ALERT_PREVIEW_LOOKBACK,
+  MAX_ALERT_LOOKBACK,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   TRAFFIC_DROP_METRICS,
   durationToMs,
   getAlertTemplateComparison,
   type ActiveAlertsResponse,
-  type AlertRulePreviewResponse,
+  type AlertHistoryResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
@@ -52,19 +54,20 @@ import {
 import {
   createAlertRule,
   deleteAlertRule,
+  getAlertHistory,
   getAlertRulesStatus,
   listActiveAlerts,
   listAlertRules,
-  previewAlertRule,
   setAlertRuleEnabled,
 } from '../../services/alerts/alerts_service';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 
 export {
   ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
+  ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
-  ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
   ALERT_RULE_DELETE_ENDPOINT,
   ALERT_RULE_SET_ENABLED_ENDPOINT,
@@ -127,7 +130,7 @@ const overviewFiltersSchema = () =>
     ) as Record<OverviewFilterName, ReturnType<typeof filterValuesSchema>>
   );
 
-const basePreviewShape = () => ({
+const baseRuleShape = () => ({
   serviceName: serviceNameParam(),
   environment: environmentParam().optional(),
   threshold: z.number().finite().nonnegative().optional(),
@@ -135,72 +138,44 @@ const basePreviewShape = () => ({
   every: scheduleEverySchema.optional(),
   lookback: durationSchema
     .refine(
-      (value) =>
-        (durationToMs(value) ?? Infinity) <= (durationToMs(MAX_ALERT_PREVIEW_LOOKBACK) ?? 0),
-      { message: `Lookback must be at most ${MAX_ALERT_PREVIEW_LOOKBACK}` }
+      (value) => (durationToMs(value) ?? Infinity) <= (durationToMs(MAX_ALERT_LOOKBACK) ?? 0),
+      { message: `Lookback must be at most ${MAX_ALERT_LOOKBACK}` }
     )
     .optional(),
   groupBy: z.array(z.enum(ALERT_GROUP_BY_FIELDS)).max(ALERT_GROUP_BY_FIELDS.length).optional(),
   maxGroups: z.number().int().min(1).max(MAX_ALERT_GROUPS).optional(),
 });
 
-const webPreviewShape = () => ({
-  ...basePreviewShape(),
-  filters: overviewFiltersSchema().optional(),
+// The release query scans beyond `MAX_ALERT_LOOKBACK`, so its schedule and lookback stay fixed.
+const releaseRegressionShape = () => ({
+  templateId: z.literal('release_regression'),
+  serviceName: serviceNameParam(),
+  environment: environmentParam().optional(),
+  metric: z.enum(RELEASE_REGRESSION_METRICS),
+  threshold: z.number().finite().positive().optional(),
 });
 
-const mobilePreviewShape = () => ({
-  ...basePreviewShape(),
-  osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
-  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
-});
+// In code points, as the mobile filters take a release: a code point is one or two UTF-16 units.
+const releaseParam = () =>
+  boundedString({ maxLength: MAX_RELEASE_LENGTH * 2 })
+    .min(1)
+    .refine((value) => codePointLength(value) <= MAX_RELEASE_LENGTH, {
+      message: `Release must be at most ${MAX_RELEASE_LENGTH} characters`,
+    });
 
-const alertRulePreviewBody = () =>
-  z.discriminatedUnion('templateId', [
-    z.object({
-      ...webPreviewShape(),
-      templateId: z.literal('web_vital'),
-      vital: z.enum(ALERT_WEB_VITALS).optional(),
-    }),
-    z.object({
-      ...webPreviewShape(),
-      templateId: z.literal('js_error_rate'),
-    }),
-    z.object({
-      ...webPreviewShape(),
-      templateId: z.literal('error_group_spike'),
-      errorType: boundedString({ maxLength: MAX_ERROR_TYPE_LENGTH }).optional(),
-      errorGroupId: boundedString({ maxLength: 64 })
-        .regex(/^[0-9a-f]{64}$/)
-        .optional(),
-    }),
-    z.object({
-      ...webPreviewShape(),
-      templateId: z.literal('traffic_drop'),
-      metric: z.enum(TRAFFIC_DROP_METRICS).optional(),
-    }),
-    z.object({
-      ...mobilePreviewShape(),
-      templateId: z.literal('mobile_crash_free_sessions'),
-      threshold: z.number().finite().min(0).max(1).optional(),
-    }),
-    z.object({
-      ...mobilePreviewShape(),
-      templateId: z.literal('mobile_freeze_rate'),
-      freezeKind: z.enum(MOBILE_FREEZE_KINDS).optional(),
-      threshold: z.number().finite().min(0).max(1).optional(),
-    }),
-  ]);
-
-const baseCreateShape = () => ({
-  ...basePreviewShape(),
+const createMetadataShape = () => ({
   name: displayName({ maxLength: MAX_NAME_LENGTH })
     .trim()
     .refine((value) => value.length > 0, { message: 'Name must not be blank' })
     .optional(),
-  recoveryThreshold: z.number().finite().nonnegative().optional(),
   routingTags: tagsSchema.optional(),
   enabled: z.boolean().optional(),
+});
+
+const baseCreateShape = () => ({
+  ...baseRuleShape(),
+  ...createMetadataShape(),
+  recoveryThreshold: z.number().finite().nonnegative().optional(),
 });
 
 const webCreateShape = () => ({
@@ -211,7 +186,7 @@ const webCreateShape = () => ({
 const mobileCreateShape = () => ({
   ...baseCreateShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
-  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
+  release: releaseParam().optional(),
 });
 
 const createAlertRuleBody = () =>
@@ -239,6 +214,10 @@ const createAlertRuleBody = () =>
         templateId: z.literal('traffic_drop'),
         metric: z.enum(TRAFFIC_DROP_METRICS).optional(),
       }),
+      z.strictObject({
+        ...releaseRegressionShape(),
+        ...createMetadataShape(),
+      }),
       z.object({
         ...mobileCreateShape(),
         templateId: z.literal('mobile_crash_free_sessions'),
@@ -254,7 +233,7 @@ const createAlertRuleBody = () =>
       }),
     ])
     .superRefine((data, ctx) => {
-      if (data.recoveryThreshold === undefined) {
+      if (data.templateId === 'release_regression' || data.recoveryThreshold === undefined) {
         return;
       }
       const defaults = getAlertTemplateDefaults(data.templateId, {
@@ -354,22 +333,26 @@ export const alertsRouteRepository = {
   }),
 
   ...createDigitalExperienceServerRoute({
-    endpoint: ALERT_RULES_PREVIEW_ENDPOINT,
+    endpoint: ALERT_RULES_HISTORY_ENDPOINT,
     options: OPTIONS,
     security: READ_SECURITY,
-    params: lazySchema(() => z.object({ body: alertRulePreviewBody() })),
-    handler: async ({
-      params,
-      request,
-      context,
-      getAlertsServices,
-    }): Promise<AlertRulePreviewResponse> => {
+    params: lazySchema(() =>
+      z.object({
+        query: z.object({
+          serviceName: serviceNameParam(),
+          environment: environmentParam().optional(),
+          isMobile: z.union([z.boolean(), z.stringbool()]),
+        }),
+      })
+    ),
+    handler: async ({ params, request, context }): Promise<AlertHistoryResponse> => {
       const { elasticsearch } = await context.core;
-      return previewAlertRule({
+      return getAlertHistory({
+        ...params.query,
         esClient: elasticsearch.client.asCurrentUser,
-        publicBaseUrl: (await getAlertsServices()).publicBaseUrl,
-        request,
-        input: params.body,
+        signal: getRequestAbortedSignal(request.events.aborted$),
+        // Saved alert templates don't include the space's remote clusters.
+        indices: LOCAL_INDICES,
       });
     },
   }),

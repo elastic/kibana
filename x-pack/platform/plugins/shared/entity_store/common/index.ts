@@ -146,6 +146,7 @@ export {
 export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
 export type {
   DynamicAttribute,
+  DefinitionCategory,
   DynamicDisplayLabel,
   DynamicMetric,
   DynamicMetricAgg,
@@ -153,6 +154,7 @@ export type {
   DynamicSource,
 } from './domain/definitions/dynamic';
 export {
+  DEFINITION_CATEGORIES,
   MAX_FIELD_PATH_LENGTH,
   METRIC_AGGS,
   METRIC_UNITS,
@@ -248,6 +250,8 @@ export {
   AI_SUMMARY_EVENT_ACTION,
   AI_SUMMARY_RESOLVED_GROUP_VARIANT_ID,
 } from './domain/entity_metadata/ai_summary_metadata';
+export { buildAiSummaryVariantFilter } from './domain/entity_metadata/ai_summary_query';
+export type { AiSummaryVariantMode } from './domain/entity_metadata/ai_summary_query';
 export type {
   AiSummaryMetadataDoc,
   AiSummaryHighlightItem,

@@ -8,8 +8,8 @@
 import type { RunSummary, StrategyRunSummary } from '../../../common/run_summary';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
 import { computeHealth, type HealthInputs } from './compute_health';
+import { MINUTE_MS } from '../../../common/time';
 
-const MINUTE_MS = 60_000;
 const NOW = Date.parse('2026-11-26T10:00:00.000Z');
 
 const DESCRIPTOR: DetectionStrategyDescriptor = {

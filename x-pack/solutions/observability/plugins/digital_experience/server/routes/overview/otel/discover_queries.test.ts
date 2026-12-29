@@ -103,6 +103,14 @@ describe('overviewDiscoverQueries', () => {
     expect(pageLoads).not.toContain('session.id');
   });
 
+  it('lists no page views for the error-free sessions under URL text, which the errors carry none of', () => {
+    const filters = { pageContains: [{ value: 'checkout', exclude: false }] };
+    const { sessions, errorFreeSessions } = overviewDiscoverQueries({ ...SCOPE, filters });
+
+    expect(sessions).toContain('browser.navigation_timing');
+    expect(errorFreeSessions).not.toContain('browser.navigation_timing');
+  });
+
   it('opens every request with a duration for the latency tile, whatever its outcome', () => {
     const { requestLatency } = overviewDiscoverQueries(SCOPE);
 

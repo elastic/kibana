@@ -7,11 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { render, screen } from '@testing-library/react';
+import { useEuiTheme } from '@elastic/eui';
+import { render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { WireInsertionControl } from './compute_wire_insertion_controls';
-import { WorkflowGraphEditOverlays } from './workflow_graph_edit_overlays';
+import {
+  WorkflowGraphEditOverlays,
+  WorkflowGraphEmptyAddTrigger,
+} from './workflow_graph_edit_overlays';
 
 const mockTerminalControl: WireInsertionControl = {
   id: 'terminal:a',
@@ -176,5 +180,24 @@ describe('WorkflowGraphEditOverlays wire hit size', () => {
 
     const scope = screen.getByTestId('workflowGraphWireHitScope');
     expect(scope).toContainElement(screen.getByTestId('workflowGraphWireControl-terminal'));
+  });
+});
+
+describe('WorkflowGraphEmptyAddTrigger', () => {
+  it('is a filled, solid-bordered button with the control radius, like the form controls around it', () => {
+    const { result } = renderHook(() => useEuiTheme());
+    const { euiTheme } = result.current;
+    render(
+      <I18nProvider>
+        <WorkflowGraphEmptyAddTrigger
+          edit={{ onInsert: jest.fn(), onEditStep: jest.fn(), onDeleteNode: jest.fn() }}
+        />
+      </I18nProvider>
+    );
+
+    const button = getComputedStyle(screen.getByTestId('workflowGraphEmptyAddTrigger'));
+    expect(button.borderTopStyle).toBe('solid');
+    expect(button.borderRadius).toBe(euiTheme.border.radius.control);
+    expect(button.backgroundColor).not.toBe('transparent');
   });
 });

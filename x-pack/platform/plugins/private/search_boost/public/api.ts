@@ -15,6 +15,7 @@ import {
   TARGETS_API_PATH,
 } from '../common/constants';
 import {
+  getDefaultRuleProfileApiPath,
   getProfileApiPath,
   getProfileDeletedRulesApiPath,
   getRuleApiPath,
@@ -131,7 +132,11 @@ export const deleteProfile = async (
   await http.delete(getProfileApiPath(name), { body: JSON.stringify(body) });
 };
 
-export const useBoostSimulation = (http: HttpStart, request: SimulateBoostRequest | undefined) =>
+export const useBoostSimulation = (
+  http: HttpStart,
+  request: SimulateBoostRequest | undefined,
+  { keepPreviousData = false }: { keepPreviousData?: boolean } = {}
+) =>
   useQuery<SimulateBoostResponse, BoostFetchError>({
     queryKey: BOOST_QUERY_KEYS.simulation(request),
     queryFn: ({ signal }) =>
@@ -140,6 +145,7 @@ export const useBoostSimulation = (http: HttpStart, request: SimulateBoostReques
         signal,
       }),
     enabled: request !== undefined,
+    keepPreviousData,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -168,4 +174,15 @@ export const saveRule = async (
     return;
   }
   await http.put(getRuleApiPath(name), { body: JSON.stringify(settings) });
+};
+
+/** Changes the profile a default rule uses. */
+export const saveDefaultRuleProfile = async (
+  http: HttpStart,
+  ruleName: string,
+  profileName: string
+): Promise<void> => {
+  await http.put(getDefaultRuleProfileApiPath(ruleName), {
+    body: JSON.stringify({ boost_profile: profileName }),
+  });
 };

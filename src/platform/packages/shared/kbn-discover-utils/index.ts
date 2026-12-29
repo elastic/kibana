@@ -8,6 +8,7 @@
  */
 
 export {
+  CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
   CONTEXT_DEFAULT_SIZE_SETTING,
   CONTEXT_STEP_SETTING,
   CONTEXT_TIE_BREAKER_FIELDS_SETTING,
@@ -37,6 +38,7 @@ export {
   buildDataTableRecordList,
   convertValueToString,
   convertSourceToString,
+  serializeCell,
   createLogsContextService,
   createApmContextService,
   fieldConstants,
@@ -123,6 +125,7 @@ export type {
   SimpleAggregation,
   LogDocument,
   ObservabilityIndexes,
+  CopyValueOptions,
 } from './src';
 
 export { apiPublishesDiscoverParams } from './src/publishes_discover_params';

@@ -116,4 +116,28 @@ steps:
 
     expect(result).toContain('enabled: false'); // Uses enabledValue, not workflow.enabled
   });
+
+  it('writes an empty description as an empty string and keeps the key', () => {
+    const yaml = 'name: Test\ndescription: Keep me\nsteps: []';
+    const result = updateWorkflowYamlFields(yaml, { description: '' });
+
+    expect(result).toBe('name: Test\ndescription: ""\nsteps: []');
+  });
+
+  it('writes an empty tags array when tags are cleared', () => {
+    const yaml = 'name: Test\ntags:\n  - alpha\nsteps: []';
+    const result = updateWorkflowYamlFields(yaml, { tags: [] });
+
+    expect(result).toMatch(/tags: \[\]/);
+    expect(result).not.toContain('alpha');
+    expect(result).toContain('name: Test');
+  });
+
+  it('clearing the description keeps the rest of the YAML byte for byte', () => {
+    const longMessage = 'word '.repeat(40).trim();
+    const rest = `name: Test\nsteps:\n    - name: a\n      type: console\n      with:\n          message: ${longMessage}\n`;
+    const yaml = `description: Keep me\n${rest}`;
+
+    expect(updateWorkflowYamlFields(yaml, { description: '' })).toBe(`description: ""\n${rest}`);
+  });
 });

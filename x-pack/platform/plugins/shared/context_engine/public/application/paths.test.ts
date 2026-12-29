@@ -9,9 +9,8 @@ import {
   getAiIndexDetailPath,
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
-  getKnowledgeDocumentPath,
+  getKnowledgeDocumentLocation,
   getAiIndexSettingsPath,
-  getAiIndexDreamingTemplatePath,
 } from './paths';
 
 describe('getAiIndexDetailPath', () => {
@@ -40,18 +39,11 @@ describe('getAiIndexSettingsPath', () => {
   });
 });
 
-describe('getAiIndexDreamingTemplatePath', () => {
-  it('builds the dreaming setup path', () => {
-    expect(getAiIndexDreamingTemplatePath('my-ai-index')).toBe(
-      '/ai_index/my-ai-index/dreaming_template'
-    );
-  });
-});
-
-describe('getKnowledgeDocumentPath', () => {
-  it('puts the backing index in the path', () => {
-    expect(getKnowledgeDocumentPath('my-ai-index', 'ai-index-idx-sample')).toBe(
-      '/ai_index/my-ai-index/knowledge_documents/ai-index-idx-sample'
-    );
+describe('getKnowledgeDocumentLocation', () => {
+  it('puts the document id in the doc query param of the tab path', () => {
+    expect(getKnowledgeDocumentLocation('my-ai-index', 'a/b c')).toEqual({
+      path: '/ai_index/my-ai-index/knowledge_documents',
+      params: { doc: 'a/b c' },
+    });
   });
 });

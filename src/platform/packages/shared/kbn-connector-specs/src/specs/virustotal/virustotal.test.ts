@@ -183,7 +183,7 @@ describe('VirusTotalConnector', () => {
       ).rejects.toThrow('Hash not found in VirusTotal database (HTTP 404)');
     });
 
-    it('should return error details for other HTTP errors when failOnError is false', async () => {
+    it('should throw other HTTP errors with their response, whatever failOnError says', async () => {
       const error: HttpError = new Error('Rate limit exceeded');
       error.response = {
         status: 429,
@@ -196,24 +196,16 @@ describe('VirusTotalConnector', () => {
       };
       mockClient.get.mockRejectedValue(error);
 
-      const result = (await VirusTotalConnector.actions.scanFileHash.handler(mockContext, {
+      const result = VirusTotalConnector.actions.scanFileHash.handler(mockContext, {
         hash: 'c34c444b4c345faea68984b75b7743271646c8008afbd036a9d3ec3838ee6fd2',
-      })) as {
-        id: null;
-        error: { status: number; message: string; details: unknown };
-      };
-
-      expect(result).toEqual({
-        id: null,
-        error: {
-          status: 429,
-          message: 'VirusTotal API request failed',
-          details: {
-            code: 'QuotaExceededError',
-            message: 'You have exceeded your API quota',
-          },
-        },
       });
+
+      // The HTTP error itself, so the executor reads its status and retry headers
+      await expect(result).rejects.toBe(error);
+      await expect(result).rejects.toThrow(
+        'VirusTotal API request failed (HTTP 429): QuotaExceededError: You have exceeded your API quota'
+      );
+      expect(error.response?.status).toBe(429);
     });
 
     it('should throw error for other HTTP errors when failOnError is true', async () => {
@@ -655,7 +647,7 @@ describe('VirusTotalConnector', () => {
       expect(result.id).toBe('file-analysis-id-def456');
     });
 
-    it('should return error details when submission fails and failOnError is false', async () => {
+    it('should throw when submission fails, though failOnError is false', async () => {
       const error: HttpError = new Error('File too large');
       error.response = {
         status: 413,
@@ -668,15 +660,13 @@ describe('VirusTotalConnector', () => {
       };
       mockClient.post.mockRejectedValue(error);
 
-      const result = (await VirusTotalConnector.actions.submitFile.handler(mockContext, {
-        file: 'dGVzdCBmaWxlIGNvbnRlbnQ=',
-      })) as {
-        id: null;
-        error: { status: number; message: string };
-      };
-
-      expect(result.error.status).toBe(413);
-      expect(result.error.message).toBe('VirusTotal file submission failed');
+      await expect(
+        VirusTotalConnector.actions.submitFile.handler(mockContext, {
+          file: 'dGVzdCBmaWxlIGNvbnRlbnQ=',
+        })
+      ).rejects.toThrow(
+        'VirusTotal file submission failed (HTTP 413): PayloadTooLargeError: File size exceeds limit'
+      );
     });
 
     it('should throw error when submission fails and failOnError is true', async () => {

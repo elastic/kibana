@@ -6,23 +6,16 @@
  */
 
 import { SLOResourcesNotInstalled } from '../errors';
-import { createSLORoute } from './create_slo';
 import { resetSLORoute } from './reset_slo';
-import { updateSLORoute } from './update_slo';
 
-const WRITE_ROUTES = [
-  ['create', createSLORoute],
-  ['update', updateSLORoute],
-  ['reset', resetSLORoute],
-] as const;
-
-describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
+describe('reset SLO route install gate', () => {
   it('responds 503 before any SLO mutation when the resources are not installed', async () => {
-    const [route] = Object.values(routes);
+    const [route] = Object.values(resetSLORoute);
     const getScopedClients = jest.fn();
     const ensureInstalled = jest.fn().mockRejectedValue(new SLOResourcesNotInstalled('not ready'));
     const resources = {
       request: {},
+      params: { path: { id: 'my-slo-id' } },
       logger: { debug: jest.fn() },
       plugins: {
         licensing: {

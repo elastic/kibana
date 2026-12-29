@@ -250,6 +250,43 @@
         },
         "type": "object"
       },
+      "Aspnet": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "format": "utf8",
+            "type": "string"
+          },
+          "build_version": {
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "exposures": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mvc_version": {
+            "type": "string"
+          },
+          "runtime_version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AsteriskManagerInterface": {
         "additionalProperties": false,
         "properties": {
@@ -3785,6 +3822,9 @@
           "argocd": {
             "$ref": "#/components/schemas/Argocd"
           },
+          "aspnet": {
+            "$ref": "#/components/schemas/Aspnet"
+          },
           "banner": {
             "format": "utf8",
             "type": "string"
@@ -3933,6 +3973,9 @@
         "properties": {
           "argocd": {
             "$ref": "#/components/schemas/Argocd"
+          },
+          "aspnet": {
+            "$ref": "#/components/schemas/Aspnet"
           },
           "banner": {
             "format": "utf8",
@@ -6318,17 +6361,119 @@
         },
         "type": "object"
       },
+      "Ike_GroupProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "",
+              "key_exchange",
+              "hybrid_key_exchange"
+            ],
+            "type": "string"
+          },
+          "offered": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "",
+              "accepted",
+              "refused",
+              "no_reply",
+              "error"
+            ],
+            "type": "string"
+          },
+          "selected": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Ike_Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "auth_method": {
+            "type": "string"
+          },
+          "encryption": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "integrity": {
+            "type": "string"
+          },
+          "key_length": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Ike_V1": {
         "additionalProperties": false,
         "properties": {
           "accepted_proposal": {
             "type": "boolean"
           },
+          "dh_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "group_probes": {
+            "items": {
+              "$ref": "#/components/schemas/Ike_GroupProbe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "notify_message_types": {
             "items": {
               "format": "int32",
               "minimum": 0,
               "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Ike_Selection"
+          },
+          "vendor_id_hex": {
+            "items": {
+              "format": "hex",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "vendor_id_names": {
+            "items": {
+              "type": "string"
             },
             "type": [
               "array",
@@ -6354,11 +6499,66 @@
           "accepted_proposal": {
             "type": "boolean"
           },
+          "dh_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "group_probes": {
+            "items": {
+              "$ref": "#/components/schemas/Ike_GroupProbe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "intermediate_exchange_supported": {
+            "type": "boolean"
+          },
           "notify_message_types": {
             "items": {
               "format": "int32",
               "minimum": 0,
               "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ppk_supported": {
+            "type": "boolean"
+          },
+          "pqc_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Ike_Selection"
+          },
+          "vendor_id_hex": {
+            "items": {
+              "format": "hex",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "vendor_id_names": {
+            "items": {
+              "type": "string"
             },
             "type": [
               "array",
@@ -9598,6 +9798,9 @@
             "format": "hex",
             "type": "string"
           },
+          "method": {
+            "type": "string"
+          },
           "mime_type": {
             "type": "string"
           },
@@ -9607,7 +9810,19 @@
           "port": {
             "type": "string"
           },
+          "protocol": {
+            "type": "string"
+          },
+          "redirect_to": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": "string"
+          },
           "scheme": {
+            "type": "string"
+          },
+          "server_ip": {
             "type": "string"
           },
           "sha1": {
@@ -9619,6 +9834,10 @@
             "type": "string"
           },
           "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status_code": {
             "format": "int32",
             "type": "integer"
           },
@@ -10814,6 +11033,27 @@
               "array",
               "null"
             ]
+          }
+        },
+        "type": "object"
+      },
+      "PackageURL": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -14668,7 +14908,7 @@
           },
           "software": {
             "items": {
-              "$ref": "#/components/schemas/Attribute"
+              "$ref": "#/components/schemas/SoftwareAttribute"
             },
             "type": [
               "array",
@@ -15985,6 +16225,81 @@
         },
         "type": "object"
       },
+      "SoftwareAttribute": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/CPE"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "cpe": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "life_cycle": {
+            "$ref": "#/components/schemas/CPE_LifeCycle"
+          },
+          "part": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "purl": {
+            "$ref": "#/components/schemas/PackageURL"
+          },
+          "source": {
+            "enum": [
+              "",
+              "censys",
+              "recog",
+              "wappalyzer",
+              "third_party",
+              "html_meta_extractor"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "update": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Spice": {
         "additionalProperties": false,
         "properties": {
@@ -17189,9 +17504,27 @@
           "cipher_selected": {
             "type": "string"
           },
+          "ecc_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "fingerprint_sha256": {
             "format": "hex",
             "type": "string"
+          },
+          "group_probes": {
+            "items": {
+              "$ref": "#/components/schemas/Tls_GroupProbe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "ja3s": {
             "format": "hex",
@@ -17259,6 +17592,34 @@
             "type": "string"
           },
           "subject_dn": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Tls_GroupProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "offered": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "",
+              "accepted",
+              "refused",
+              "error",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "selected": {
             "type": "string"
           }
         },
@@ -18189,7 +18550,7 @@
           },
           "software": {
             "items": {
-              "$ref": "#/components/schemas/Attribute"
+              "$ref": "#/components/schemas/SoftwareAttribute"
             },
             "type": [
               "array",

@@ -12,6 +12,8 @@ import type { ExperimentalFeatures } from '../../../../../common/experimental_fe
 import type { ProductFeaturesService } from '../../../../lib/product_features_service/product_features_service';
 import { IsolateHostStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
 import { ReleaseHostStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
+import { KillProcessStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/kill_process/kill_process_step_common';
+import { createKillProcessStepDefinition } from './kill_process/kill_process_step';
 import { createReleaseHostStepDefinition } from './release_host/release_host_step';
 import { createIsolateHostStepDefinition } from './isolate_host/isolate_host_step';
 
@@ -25,6 +27,11 @@ const RESPONSE_ACTION_STEPS = [
     id: ReleaseHostStepId,
     productFeature: ProductFeatureSecurityKey.endpointResponseActions,
     create: createReleaseHostStepDefinition,
+  },
+  {
+    id: KillProcessStepId,
+    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
+    create: createKillProcessStepDefinition,
   },
 ] as const;
 

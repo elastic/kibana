@@ -9,6 +9,7 @@ import React from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPanel,
@@ -22,7 +23,9 @@ import { i18n } from '@kbn/i18n';
 import { DragHandle, useDragHandle } from '../draggable_steps';
 import { ROUTING_SIGNAL_LABELS } from '../stream_routing_flyout/signal_labels';
 import { ProcessorContextMenu } from './processor_context_menu';
+import { hasStepResult, ProcessorStepResult } from './processor_step_result';
 import { describeProcessor, summarizeProcessor } from './processor_summary';
+import type { StepSummary } from '../../services/unit_preview/simulate_results';
 import type { ProcessingDiagnostic } from '../../services/unit_diagnostics';
 import type { ProcessingStep } from './state_management/processing_flyout_machine';
 
@@ -30,11 +33,17 @@ interface ProcessorCardProps {
   step: ProcessingStep;
   displayName: string;
   diagnostics: readonly ProcessingDiagnostic[];
+  /** What the preview says the processor did with the sampled records. */
+  result?: StepSummary;
   editable: boolean;
   /** False when Kibana has no definition it can edit the processor's type with. */
   hasEditableDefinition?: boolean;
   isFirst: boolean;
   isLast: boolean;
+  /** The preview shows the records as they leave this processor. */
+  isSelected?: boolean;
+  /** Selects the processor for the preview, or back to the last one. No toggle when not given. */
+  onSelect?: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
@@ -47,10 +56,13 @@ export function ProcessorCard({
   step,
   displayName,
   diagnostics,
+  result,
   editable,
   hasEditableDefinition = true,
   isFirst,
   isLast,
+  isSelected = false,
+  onSelect,
   onEdit,
   onDelete,
   onDuplicate,
@@ -62,6 +74,14 @@ export function ProcessorCard({
   const title = displayName.toUpperCase();
   const description = step.processor.description ?? summarizeProcessor(step.processor);
   const fullDescription = step.processor.description ?? describeProcessor(step.processor);
+  const selectLabel = isSelected
+    ? i18n.translate('xpack.streams.processingFlyout.card.viewOutputOn', {
+        defaultMessage:
+          'The preview shows the records as they leave this processor. Select to show them as they leave the last one.',
+      })
+    : i18n.translate('xpack.streams.processingFlyout.card.viewOutputOff', {
+        defaultMessage: 'Show the records as they leave this processor in the preview',
+      });
 
   return (
     <EuiFlexGroup gutterSize="s" responsive={false} direction="column">
@@ -169,6 +189,22 @@ export function ProcessorCard({
                   </EuiBadge>
                 </EuiFlexItem>
               ))}
+              {onSelect ? (
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip content={selectLabel} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      iconType="eye"
+                      size="xs"
+                      color={isSelected ? 'primary' : 'text'}
+                      display={isSelected ? 'base' : 'empty'}
+                      isSelected={isSelected}
+                      aria-label={selectLabel}
+                      onClick={onSelect}
+                      data-test-subj="streamsProcessingFlyoutStepViewOutput"
+                    />
+                  </EuiToolTip>
+                </EuiFlexItem>
+              ) : null}
               <EuiFlexItem grow={false}>
                 <ProcessorContextMenu
                   isDisabled={!editable}
@@ -224,6 +260,11 @@ export function ProcessorCard({
           </EuiToolTip>
         </EuiPanel>
       </EuiFlexItem>
+      {hasStepResult(result) ? (
+        <EuiFlexItem>
+          <ProcessorStepResult result={result} />
+        </EuiFlexItem>
+      ) : null}
     </EuiFlexGroup>
   );
 }

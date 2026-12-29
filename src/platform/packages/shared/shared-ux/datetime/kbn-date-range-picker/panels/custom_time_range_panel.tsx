@@ -7,15 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, {
-  useState,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  type FormEvent,
-  type MouseEvent,
-} from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react';
 
 import { css } from '@emotion/react';
 import moment from 'moment';
@@ -49,7 +41,14 @@ import {
   SubPanelHeading,
 } from '../date_range_picker_panel_ui';
 import { useDateRangePickerContext } from '../date_range_picker_context';
-import { dateMathToRelativeParts, applyTimePrecision } from '../format';
+import {
+  dateMathToRelativeParts,
+  applyTimePrecision,
+  formatDateExactly,
+  resolveDateFormat,
+  type ResolvedDateFormat,
+} from '../format';
+import { textToTimeRange } from '../parse';
 import type { DateString, DateType, DateOffset, TimeUnit } from '../types';
 import {
   DATE_TYPE_ABSOLUTE,
@@ -80,6 +79,9 @@ const UNIT_DIRECTION_OPTIONS = [
 /** Default date offset value to show on the relative selection part */
 const DEFAULT_RELATIVE: DateOffset = { count: -15, unit: 'm' };
 
+/** Whether `count` can be applied as a relative offset count: a whole number above zero. */
+const isApplicableCount = (count: number): boolean => Number.isInteger(count) && count > 0;
+
 interface DatePartState {
   type: DateType;
   relativeOffset: DateOffset;
@@ -94,10 +96,17 @@ interface DatePartPickerProps {
   error?: string;
 }
 
-/** Picker for one side of the range: tab group (Relative / Absolute / Now) plus conditional controls. */
+/**
+ * Picker for one side of the range: tab group (Relative / Absolute / Now) plus conditional controls.
+ * The relative count can be empty while typing. While it holds a count that can't be applied
+ * (empty, decimal or zero), the range uses the count the field had when it got focus, and the
+ * field shows that count again once it loses focus.
+ */
 const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerProps) => {
   const tabGroupId = useGeneratedHtmlId({ prefix: 'datePartTab' });
   const fonts = useEuiFontSize('xs');
+  const [countDraft, setCountDraft] = useState<string | null>(null);
+  const countOnFocusRef = useRef(Math.abs(state.relativeOffset.count));
 
   const sideLabel = side === 'start' ? 'Start' : 'End';
 
@@ -132,15 +141,27 @@ const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerP
     [state, onChange]
   );
 
+  const onCountFocus = useCallback(() => {
+    countOnFocusRef.current = Math.abs(state.relativeOffset.count);
+  }, [state.relativeOffset.count]);
+
   const onCountChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = Math.max(0, parseInt(e.target.value, 10) || 0);
+      const { value } = e.target;
+      setCountDraft(value);
+
+      const typedCount = Number(value);
+      const absCount = isApplicableCount(typedCount) ? typedCount : countOnFocusRef.current;
       const isFuture = state.relativeOffset.count >= 0;
-      const count = isFuture ? raw : -raw;
+      const count = isFuture ? absCount : -absCount;
+      if (count === state.relativeOffset.count) return;
+
       onChange({ ...state, relativeOffset: { ...state.relativeOffset, count } });
     },
     [state, onChange]
   );
+
+  const onCountBlur = useCallback(() => setCountDraft(null), []);
 
   const onUnitDirectionChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -186,9 +207,12 @@ const DatePartPicker = ({ label, side, state, onChange, error }: DatePartPickerP
               <EuiFlexItem grow={false} style={{ width: 80 }}>
                 <EuiFieldNumber
                   compressed
-                  value={Math.abs(state.relativeOffset.count)}
+                  value={countDraft ?? Math.abs(state.relativeOffset.count)}
+                  onFocus={onCountFocus}
                   onChange={onCountChange}
-                  min={0}
+                  onBlur={onCountBlur}
+                  min={1}
+                  step={1}
                   aria-label={customTimeRangePanelTexts.countAriaLabel}
                   data-test-subj={`dateRangePicker${sideLabel}RelativeCount`}
                 />
@@ -263,8 +287,7 @@ const ShorthandDisplay = ({ value, isDisabled }: ShorthandDisplayProps) => {
 
   const displayValue = isDisabled ? customTimeRangePanelTexts.notAvailable : value;
 
-  const copy = (event: MouseEvent) => {
-    event.preventDefault();
+  const copy = () => {
     copyToClipboard(displayValue);
     setIsCopied(true);
   };
@@ -301,6 +324,7 @@ const ShorthandDisplay = ({ value, isDisabled }: ShorthandDisplayProps) => {
             <EuiFormAppend
               iconLeft="copy"
               element="button"
+              type="button"
               onClick={copy}
               onBlur={() => setIsCopied(false)}
               disabled={isDisabled}
@@ -335,9 +359,11 @@ const isSameBounds = (a: SyncedBounds, b: SyncedBounds): boolean =>
  * Panel for specifying a custom absolute or relative time range.
  */
 export function CustomTimeRangePanel() {
-  const { timeRange, text, setText, applyRange, onPresetSave, settings } =
+  const { timeRange, text, setText, applyRange, onPresetSave, settings, transformOptions } =
     useDateRangePickerContext();
-  const absoluteFormat = applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
+  const customFormat = resolveDateFormat(transformOptions.dateFormat);
+  const absoluteFormat =
+    customFormat?.display ?? applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
   const formId = useGeneratedHtmlId({ prefix: 'customTimeRangeForm' });
   const saveCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });
   const [saveAsPreset, setSaveAsPreset] = useState(false);
@@ -346,10 +372,22 @@ export function CustomTimeRangePanel() {
   const hasAppliedRef = useRef(false);
 
   const [startState, setStartState] = useState<DatePartState>(() =>
-    deriveInitialState(timeRange.start, timeRange.startDate, timeRange.type[0], absoluteFormat)
+    deriveInitialState(
+      timeRange.start,
+      timeRange.startDate,
+      timeRange.type[0],
+      absoluteFormat,
+      customFormat
+    )
   );
   const [endState, setEndState] = useState<DatePartState>(() =>
-    deriveInitialState(timeRange.end, timeRange.endDate, timeRange.type[1], absoluteFormat)
+    deriveInitialState(
+      timeRange.end,
+      timeRange.endDate,
+      timeRange.type[1],
+      absoluteFormat,
+      customFormat
+    )
   );
 
   const startDateString = useMemo(() => datePartStateToDateString(startState), [startState]);
@@ -405,12 +443,24 @@ export function CustomTimeRangePanel() {
     syncedTextRef.current = text;
     syncedBoundsRef.current = bounds;
     setStartState(
-      deriveInitialState(timeRange.start, timeRange.startDate, timeRange.type[0], absoluteFormat)
+      deriveInitialState(
+        timeRange.start,
+        timeRange.startDate,
+        timeRange.type[0],
+        absoluteFormat,
+        customFormat
+      )
     );
     setEndState(
-      deriveInitialState(timeRange.end, timeRange.endDate, timeRange.type[1], absoluteFormat)
+      deriveInitialState(
+        timeRange.end,
+        timeRange.endDate,
+        timeRange.type[1],
+        absoluteFormat,
+        customFormat
+      )
     );
-  }, [text, timeRange, absoluteFormat]);
+  }, [text, timeRange, absoluteFormat, customFormat]);
 
   useEffect(() => {
     if (!isPanelDrivenChangeRef.current) return;
@@ -437,11 +487,27 @@ export function CustomTimeRangePanel() {
       e.preventDefault();
       hasAppliedRef.current = true;
       if (saveAsPreset && onPresetSave) {
-        onPresetSave({ start: startDateString, end: endDateString, label: inputText });
+        // Absolute bounds are saved as ISO: typed text only reads back while the same date format is set.
+        const { start, end } = textToTimeRange(inputText, transformOptions);
+        onPresetSave({
+          start: startState.type === DATE_TYPE_ABSOLUTE ? start : startDateString,
+          end: endState.type === DATE_TYPE_ABSOLUTE ? end : endDateString,
+          label: inputText,
+        });
       }
       applyRange(undefined, inputText);
     },
-    [applyRange, saveAsPreset, onPresetSave, startDateString, endDateString, inputText]
+    [
+      applyRange,
+      saveAsPreset,
+      onPresetSave,
+      transformOptions,
+      startState.type,
+      endState.type,
+      startDateString,
+      endDateString,
+      inputText,
+    ]
   );
 
   return (
@@ -505,12 +571,16 @@ export function CustomTimeRangePanel() {
 }
 CustomTimeRangePanel.PANEL_ID = 'custom-time-range-panel';
 
-/** Derives the initial state for one side (start or end) from the context time range. */
+/**
+ * Derives the initial state for one side (start or end) from the context time range. With a
+ * `customFormat`, an absolute date keeps the seconds and milliseconds its format doesn't show.
+ */
 function deriveInitialState(
   dateString: string,
   date: Date | null,
   dateType: DateType,
-  absoluteFormat: string = DEFAULT_DATE_FORMAT
+  absoluteFormat: string = DEFAULT_DATE_FORMAT,
+  customFormat?: ResolvedDateFormat
 ): DatePartState {
   const formatAbsolute = (d: Date | null) => moment(d ?? undefined).format(absoluteFormat);
 
@@ -538,13 +608,20 @@ function deriveInitialState(
   }
 
   const isValidDate = date != null && !isNaN(date.getTime());
+  if (!isValidDate) {
+    return {
+      type: DATE_TYPE_ABSOLUTE,
+      relativeOffset: DEFAULT_RELATIVE,
+      absoluteText: dateString || formatAbsolute(null),
+    };
+  }
 
   return {
     type: DATE_TYPE_ABSOLUTE,
     relativeOffset: DEFAULT_RELATIVE,
-    absoluteText: isValidDate
-      ? moment(date).format(absoluteFormat)
-      : dateString || formatAbsolute(null),
+    absoluteText: customFormat
+      ? formatDateExactly(date, customFormat)
+      : moment(date).format(absoluteFormat),
   };
 }
 

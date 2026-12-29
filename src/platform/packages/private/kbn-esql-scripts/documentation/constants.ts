@@ -10,8 +10,8 @@
 import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
 
-// Output directory for the generated files in the @kbn/language-documentation package
+// Output directory for the generated files in the @kbn/esql-editor package
 export const OUTPUT_DIR = path.join(
   REPO_ROOT,
-  'src/platform/packages/private/kbn-language-documentation/src/sections/generated'
+  'src/platform/packages/private/kbn-esql-editor/src/documentation/generated'
 );

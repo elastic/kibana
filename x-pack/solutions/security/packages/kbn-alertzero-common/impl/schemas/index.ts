@@ -74,6 +74,7 @@ export {
   HuntIocType,
   HuntScope,
   HuntScopeResolution,
+  HuntUnlinkedMatch,
   IndexScopeStatus,
   IndexScopeWindow,
 } from './components/hunt.gen';

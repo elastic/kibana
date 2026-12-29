@@ -166,7 +166,7 @@ describe('DateRangePickerControl', () => {
         <DateRangePicker
           {...defaultProps}
           defaultValue="last 20 minutes"
-          settings={{ roundRelativeTime: false, timePrecision: 'none' }}
+          settings={{ roundRelativeTime: false, timePrecision: 'm' }}
           presets={[
             {
               start: '2026-05-01T00:00:00.000Z',
@@ -1186,6 +1186,16 @@ describe('DateRangePickerControl', () => {
 
       advanceClockBy(5);
       rerenderPicker({ refreshEpoch: 1 });
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+    });
+
+    it('resolves the bounds against `displayNow` until it is cleared', () => {
+      advanceClockBy(5);
+      const { rerenderPicker } = renderPicker({ displayNow: initialNow.getTime() });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      rerenderPicker();
 
       expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
     });

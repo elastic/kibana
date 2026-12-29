@@ -10,6 +10,13 @@ import { MAX_ID_LENGTH, MAX_TITLE_LENGTH } from './significant_events/constants'
 
 export const MAX_TOPOLOGY_PROVENANCE = 20;
 
+/** The `entity` subtype of a logical service, as the feature extraction prompt names it. */
+export const TOPOLOGY_SERVICE_SUBTYPE = 'service';
+
+/** Whether a node subtype is the logical service one; a model writes it, so any case matches. */
+export const isTopologyServiceSubtype = (subtype: string | undefined): boolean =>
+  subtype?.toLowerCase() === TOPOLOGY_SERVICE_SUBTYPE;
+
 export const TOPOLOGY_NODE_TYPES = ['entity'] as const;
 export type TopologyNodeType = (typeof TOPOLOGY_NODE_TYPES)[number];
 
