@@ -61,7 +61,7 @@ const stagePolicyStatement = async (
 export const policyActions: ConnectorSpec['actions'] = {
   blockApplication: {
     // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
-    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    // commit of anyone, and a wrong application fails that commit for everyone.
     isTool: false,
     scope: 'destroy',
     description:
@@ -80,7 +80,7 @@ export const policyActions: ConnectorSpec['actions'] = {
 
   unblockApplication: {
     // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
-    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    // commit of anyone, and a wrong application fails that commit for everyone.
     isTool: false,
     scope: 'destroy',
     description:
@@ -99,11 +99,12 @@ export const policyActions: ConnectorSpec['actions'] = {
 
   disableSecurityPolicy: {
     // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
-    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    // commit of anyone, and suspending a deny policy can expose traffic that a lower permit policy
+    // then allows, while suspending a permit policy can cut traffic.
     isTool: false,
     scope: 'destroy',
     description:
-      'Stage a security policy as inactive. Suspending a deny policy can EXPOSE traffic that a lower permit policy then allows, and suspending a permit policy can cut traffic, so name the policy deliberately and tell the user what it protects before you call this. The device keeps the policy and only marks it inactive, so enableSecurityPolicy restores it unchanged. Policy name and both zones are required. Nothing changes until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
+      'Stage a security policy as inactive. Suspending a deny policy can EXPOSE traffic that a lower permit policy then allows, and suspending a permit policy can cut traffic, so name the policy deliberately. The device keeps the policy and only marks it inactive, so enableSecurityPolicy restores it unchanged. Policy name and both zones are required. Nothing changes until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
     input: DisableSecurityPolicyInputSchema,
     handler: async (ctx, input: DisableSecurityPolicyInput) =>
       stagePolicyStatement(ctx, 'disableSecurityPolicy', input, `deactivate ${policyPath(input)}`),
@@ -111,7 +112,7 @@ export const policyActions: ConnectorSpec['actions'] = {
 
   enableSecurityPolicy: {
     // Not an agent tool: the candidate is shared, so a staged policy change is published by the next
-    // commit of anyone, and a wrong application fails that commit for everyone (review round 7).
+    // commit of anyone, and reactivating a suspended policy brings back whatever it permits or denies.
     isTool: false,
     scope: 'destroy',
     description:

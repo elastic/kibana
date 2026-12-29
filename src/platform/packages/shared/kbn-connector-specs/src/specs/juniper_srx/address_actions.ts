@@ -78,7 +78,7 @@ export const addressActions: ConnectorSpec['actions'] = {
   },
 
   unblockIp: {
-    // Not an agent tool: lifting a block is left to workflows and operators (review round 7).
+    // Not an agent tool: lifting a block is left to workflows and operators.
     isTool: false,
     scope: 'destroy',
     description:
