@@ -28,16 +28,19 @@ interface StartServices {
 /** Enables scheduled discovery on the first source and disables it when the last source is deleted. */
 export const syncScheduledDiscovery = async ({
   event,
+  isDiscoveryEnabled,
   workflowService,
   maintenanceService,
   getStartServices,
   logger,
 }: {
   event: SourceChangeEvent;
+  /** With Discovery off, a space's first source no longer turns scheduled discovery on. */
+  isDiscoveryEnabled: boolean;
   workflowService?: SignificantEventsScheduledWorkflowsService;
   maintenanceService?: Pick<
     SignificantEventsMaintenanceService,
-    'getState' | 'clearScheduledDiscoveryRestore'
+    'getState' | 'clearScheduledDiscoveryRestore' | 'isDiscoveryRetired'
   >;
   getStartServices: () => Promise<StartServices>;
   logger: Logger;
@@ -69,7 +72,11 @@ export const syncScheduledDiscovery = async ({
     eventType: event.type,
     total,
   });
-  if (enabled === undefined) {
+  if (enabled === undefined || (enabled && !isDiscoveryEnabled)) {
+    return;
+  }
+  // Once Discovery is handed over to the engine in the space, a new first source doesn't bring it back.
+  if (enabled && (await maintenanceService?.isDiscoveryRetired({ request: event.request }))) {
     return;
   }
 
