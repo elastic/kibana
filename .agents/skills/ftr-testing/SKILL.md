@@ -139,7 +139,7 @@ Page objects encapsulate UI interactions for a specific page or feature area. Th
 const { common, dashboard, header } = getPageObjects(['common', 'dashboard', 'header']);
 
 await common.navigateToApp('dashboard');
-await header.waitUntilLoadingHasFinished();
+await header.waituntiloadingHasFinished();
 await dashboard.clickNewDashboard();
 ```
 
@@ -310,11 +310,11 @@ if (isServerless) {
 ### Waiting for page readiness
 
 ```ts
-await PageObjects.header.waitUntilLoadingHasFinished();
+await PageObjects.header.waituntiloadingHasFinished();
 await testSubjects.existOrFail('pageContent');
 ```
 
-`waitUntilLoadingHasFinished` waits for the global loading indicator to disappear. This is a very common FTR pattern but is restricted in Scout (where you should wait on content-specific ready signals instead).
+`waituntiloadingHasFinished` waits for the global loading indicator to disappear. This is a very common FTR pattern but is restricted in Scout (where you should wait on content-specific ready signals instead).
 
 ## Common pitfalls
 

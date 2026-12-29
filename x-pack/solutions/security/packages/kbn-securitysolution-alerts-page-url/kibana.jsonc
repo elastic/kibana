@@ -1,7 +1,0 @@
-{
-  "type": "shared-common",
-  "id": "@kbn/securitysolution-alerts-page-url",
-  "owner": "@elastic/security-solution",
-  "group": "security",
-  "visibility": "private"
-}
