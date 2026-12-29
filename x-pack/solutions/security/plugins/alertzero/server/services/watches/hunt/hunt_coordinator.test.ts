@@ -3470,6 +3470,11 @@ describe('huntCoordinator', () => {
       expect(result.tier2_skipped_reason).toBe('tier2_failed');
       expect(result.completeness).toBe('incomplete_retryable');
       expect(result.completed_successfully).toBe(false);
+      // With no technique ids to record, this reason is what makes the evidence write count the
+      // attempt toward the retry bound.
+      expect(result.retryable_reasons).toEqual(['generation_failed']);
+      expect(result.searched_technique_ids).toBeUndefined();
+      expect(result.pending_technique_ids).toBeUndefined();
     });
   });
 
@@ -3627,6 +3632,9 @@ describe('huntCoordinator', () => {
       expect(result.status).toBe('tier1_only');
       expect(result.tier2_skipped_reason).toBe('no_inference');
       expect(result.incomplete).toEqual([expect.objectContaining({ reason: 'generation_failed' })]);
+      expect(result.retryable_reasons).toEqual(['generation_failed']);
+      expect(result.searched_technique_ids).toBeUndefined();
+      expect(result.pending_technique_ids).toBeUndefined();
     });
 
     it('surfaces generation_failed on the tier2_only_skipped (no report text) path', async () => {
@@ -3645,6 +3653,9 @@ describe('huntCoordinator', () => {
       expect(result.status).toBe('tier2_only_skipped');
       expect(result.tier2_skipped_reason).toBe('no_report_text');
       expect(result.incomplete).toEqual([expect.objectContaining({ reason: 'generation_failed' })]);
+      expect(result.retryable_reasons).toEqual(['generation_failed']);
+      expect(result.searched_technique_ids).toBeUndefined();
+      expect(result.pending_technique_ids).toBeUndefined();
     });
 
     it('surfaces input_truncated as its own gap on the both-tiers path', async () => {

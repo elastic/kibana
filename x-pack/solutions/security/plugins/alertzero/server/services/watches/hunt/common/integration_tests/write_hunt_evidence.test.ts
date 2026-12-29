@@ -645,6 +645,111 @@ describe('writeHuntEvidence against Elasticsearch', () => {
     });
   });
 
+  // The coordinator reports a Behavior Hunt that threw, had no model, or had no report text as a
+  // `generation_failed` gap with no technique ids.
+  describe('a run where Behavior Hunt could not run and IOC Hunt found nothing', () => {
+    const behaviorHuntFailed = (runId: string) => ({
+      runId,
+      hasConfirmedHit: false,
+      completeness: 'incomplete_retryable' as const,
+      searchedTechniqueIds: [],
+      retryableReasons: ['generation_failed' as const],
+    });
+
+    it('counts each attempt and retires the report as incomplete at the bound', async () => {
+      const reportId = await newReport();
+
+      for (let run = 1; run < MAX_HUNT_RETRY_ATTEMPTS; run++) {
+        expect(await write(reportId, behaviorHuntFailed(`run-${run}`))).toEqual({
+          settledByCap: false,
+          keptHit: false,
+          recorded: true,
+        });
+        const stored = await element(reportId);
+        expect(stored).toEqual(
+          expect.objectContaining({
+            hunt_retry_count: run,
+            coverage_pending: true,
+            hunted_technique_ids: [],
+          })
+        );
+        expect(stored?.last_hunted_at).toBeUndefined();
+      }
+
+      const result = await write(reportId, behaviorHuntFailed('run-last'));
+
+      expect(result).toEqual({ settledByCap: true, keptHit: false, recorded: true });
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+          coverage_pending: false,
+          pending_technique_ids: [],
+          last_hunt_status: 'incomplete',
+          last_hunt_run_id: 'run-last',
+          last_hunted_at: expect.any(String),
+        })
+      );
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
+    });
+
+    it('adds to the count a continuation carries, and keeps its ledger and pending ids', async () => {
+      const reportId = await newReport();
+      await write(reportId, {
+        runId: 'run-progress',
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable',
+        searchedTechniqueIds: ['T1001'],
+        pendingTechniqueIds: ['T1002'],
+      });
+
+      await write(reportId, behaviorHuntFailed('run-failed'));
+
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          hunt_retry_count: 2,
+          coverage_pending: true,
+          hunted_technique_ids: ['T1001'],
+          pending_technique_ids: ['T1002'],
+        })
+      );
+    });
+
+    it('starts a fresh count on a settled report, like any other retryable run, keeping its result', async () => {
+      const settled: StoredElement = {
+        space_id: SPACE,
+        last_hunted_at: '2026-01-01T00:00:00.000Z',
+        last_hunt_status: 'clean',
+        last_hunt_run_id: 'run-settled',
+        last_hunt_event_hit_count: 0,
+        hunted_technique_ids: ['T1001'],
+        pending_technique_ids: [],
+        coverage_pending: false,
+        hunt_retry_count: 0,
+      };
+      const reportId = await newReport([settled]);
+
+      await write(reportId, behaviorHuntFailed('replay'));
+
+      expect(await element(reportId)).toEqual({
+        ...settled,
+        coverage_pending: true,
+        hunt_retry_count: 1,
+      });
+    });
+
+    it('leaves the report as it was when every retryable gap came from the environment', async () => {
+      const reportId = await newReport();
+
+      const result = await write(reportId, {
+        ...behaviorHuntFailed('run-outage'),
+        retryableReasons: ['index_unavailable'],
+      });
+
+      expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: false });
+      expect(await element(reportId)).toBeUndefined();
+    });
+  });
+
   describe('a continuation after a retryable hit', () => {
     const hitThenContinue = async (
       continuation: Pick<WriteHuntEvidenceParams, 'completeness' | 'replayedWholeReport'>
