@@ -806,6 +806,9 @@ describe('Actions Plugin', () => {
             contentHash,
           },
         ],
+        typeMetadata: {
+          [SPEC_TYPE_ID]: { icon: { contentHash: `sha256:${iconHash}` } },
+        },
       });
       const manifestDoc = {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
@@ -815,12 +818,7 @@ describe('Actions Plugin', () => {
         _primary_term: 1,
         _source: {
           type: 'manifest',
-          raw: JSON.stringify({
-            connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }],
-            typeMetadata: {
-              [SPEC_TYPE_ID]: { icon: { contentHash: `sha256:${iconHash}` } },
-            },
-          }),
+          raw:  manifestRaw
         },
       };
 
