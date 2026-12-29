@@ -124,6 +124,14 @@ apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, ()
       });
       expect(response).toHaveStatusCode(200);
 
+      const listResponse = await apiClient.get(SOURCE_MAPS_API, {
+        headers: defaultSpaceHeaders,
+        responseType: 'json',
+      });
+      expect(listResponse.body.artifacts.map(({ id }: { id: string }) => id)).not.toContain(
+        sourceMapId
+      );
+
       const deleteResponse = await apiClient.delete(
         `${OTHER_SPACE_PATH}${SOURCE_MAPS_API}/${encodeURIComponent(response.body.id)}`,
         { headers: bothSpacesHeaders }

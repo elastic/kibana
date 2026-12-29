@@ -188,6 +188,11 @@ const uploadSourceMapRoute = createApmServerRoute({
           serviceVersion,
         });
 
+        // a replaced source map of another space, or of all spaces, must not stay applied
+        if (existingFleetId && existingSpaceId !== undefined && existingFleetId !== artifact.id) {
+          await deleteFleetSourcemapArtifact({ id: existingFleetId, fleetPluginStart });
+        }
+
         // sync source map to fleet policy
         await updateSourceMapsOnFleetPolicies({
           coreStart,
