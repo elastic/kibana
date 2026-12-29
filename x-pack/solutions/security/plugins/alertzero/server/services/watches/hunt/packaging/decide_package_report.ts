@@ -378,12 +378,18 @@ const buildRecommendationProposal = ({
 });
 
 /**
- * One per Investigation and set of matched techniques. A rerun with other techniques opens its
- * own, because a pending recommendation's text is never revised.
+ * One per Investigation and set of matched techniques with how each was read. A rerun that reads a
+ * match differently opens its own, because a pending recommendation's text is never revised.
  */
 const buildMatchReviewSubjectKey = (conversationId: string, matches: UnconfirmedMatch[]): string =>
   uuidv5(
-    `${conversationId}|match_review|${[...new Set(matches.map(({ techniqueId }) => techniqueId))]
+    `${conversationId}|match_review|${[
+      ...new Set(
+        matches.map(
+          ({ techniqueId, suspectedSeverity }) => `${techniqueId}:${suspectedSeverity ?? 'review'}`
+        )
+      ),
+    ]
       .sort()
       .join(',')}`,
     PROPOSAL_SUBJECT_UUID_NAMESPACE

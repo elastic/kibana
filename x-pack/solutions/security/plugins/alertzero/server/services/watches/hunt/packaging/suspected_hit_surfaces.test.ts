@@ -377,7 +377,7 @@ describe('Defend isolation beside a Suspected hit', () => {
             'mintSuppression',
           ]),
           proposals: output.proposals.map((proposal) =>
-            pick(proposal, ['subjectKey', 'title', 'confidence', 'actionWorkflowId', 'hostName'])
+            pick(proposal, ['title', 'confidence', 'actionWorkflowId', 'hostName'])
           ),
         };
       };
