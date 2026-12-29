@@ -5052,6 +5052,13 @@ export function updatePackageInputs(
       originalInput = inputs.find((i) => getInputEffectiveName(i) === updateEffectiveId);
     }
 
+    // A shared effective name does not imply compatible settings across types.
+    // Keep the source in basePackagePolicy for explicit migrate_from declarations.
+    if (originalInput && updateType && originalInput.type !== updateType) {
+      inputs.splice(inputs.indexOf(originalInput), 1);
+      originalInput = undefined;
+    }
+
     // If there's no corresponding input on the original package policy, just
     // take the override value from the new package as-is. This case typically
     // occurs when inputs or package policy templates are added/removed between versions.
@@ -5083,18 +5090,6 @@ export function updatePackageInputs(
       }
       inputs.push(update as NewPackagePolicyInput);
       continue;
-    }
-
-    // A stable name can span a type change. Preserve the source type for later migrations.
-    if (
-      update.name &&
-      update.name === originalInput.name &&
-      updateType &&
-      updateType !== originalInput.type
-    ) {
-      const indexOfInput = inputs.indexOf(originalInput);
-      originalInput = { ...originalInput, type: updateType };
-      inputs[indexOfInput] = originalInput;
     }
 
     // For flags like this, we only want to override the original value if it was set

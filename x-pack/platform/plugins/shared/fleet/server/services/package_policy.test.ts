@@ -14879,8 +14879,8 @@ describe('Package policy service', () => {
         } as unknown as InputsOverride,
       ];
 
-      it('adopts the new type and resolves stream vars by the stable input name', () => {
-        const basePolicy = makeBasePolicy({ name: 'events', type: 'cel' });
+      it('resolves stream vars by name on a same-type input', () => {
+        const basePolicy = makeBasePolicy({ name: 'events' });
         const packageInfo = makePackageInfo(
           [{ name: 'region', type: 'text' }],
           [
@@ -14896,7 +14896,6 @@ describe('Package policy service', () => {
           packageToPackagePolicyInputs(packageInfo) as InputsOverride[]
         );
 
-        expect(basePolicy.inputs[0].type).toBe('cel');
         expect(result.inputs).toMatchObject([
           {
             name: 'events',
