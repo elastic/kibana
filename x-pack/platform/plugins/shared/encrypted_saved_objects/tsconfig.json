@@ -9,6 +9,7 @@
   ],
   "kbn_references": [
     "@kbn/config-schema",
+    "@kbn/zod",
     "@kbn/core",
     "@kbn/utility-types",
     "@kbn/core-saved-objects-server",

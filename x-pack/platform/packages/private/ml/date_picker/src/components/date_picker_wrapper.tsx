@@ -432,6 +432,9 @@ export const DatePickerWrapper: FC<DatePickerWrapperProps> = (props) => {
         <EuiFlexItem grow={false}>
           <EuiToolTip
             content={tooltipMessage ?? (isAutoRefreshOnlyMode ? refreshLabel : undefined)}
+            // Without a custom message the tooltip repeats the button's aria-label, so skip
+            // its aria-describedby to avoid screen readers announcing the name twice.
+            disableScreenReaderOutput={tooltipMessage === undefined}
           >
             {isAutoRefreshOnlyMode ? (
               <EuiButtonIcon

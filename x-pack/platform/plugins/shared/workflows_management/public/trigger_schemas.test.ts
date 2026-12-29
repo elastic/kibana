@@ -11,11 +11,11 @@ import { triggerSchemas } from './trigger_schemas';
 describe('triggerSchemas.getTriggerSchemaOptions', () => {
   const extensions = {} as WorkflowsExtensionsPublicPluginStart;
 
-  it('includes the page trigger only with workflowsManagement.pages.enabled', () => {
+  it('includes the form trigger only with workflowsManagement.forms.enabled', () => {
     triggerSchemas.initialize(extensions);
-    expect(triggerSchemas.getTriggerSchemaOptions()).toEqual({ includePageTrigger: false });
+    expect(triggerSchemas.getTriggerSchemaOptions()).toEqual({ includeFormTrigger: false });
 
-    triggerSchemas.initialize(extensions, { pagesEnabled: true });
-    expect(triggerSchemas.getTriggerSchemaOptions()).toEqual({ includePageTrigger: true });
+    triggerSchemas.initialize(extensions, { formsEnabled: true });
+    expect(triggerSchemas.getTriggerSchemaOptions()).toEqual({ includeFormTrigger: true });
   });
 });

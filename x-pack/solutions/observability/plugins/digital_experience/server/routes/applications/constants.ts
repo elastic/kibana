@@ -18,6 +18,10 @@ export const SESSIONS_SEARCH_SPAN_NAME = 'get_digital_experience_otel_applicatio
 export const SESSIONS_VITALS_SEARCH_SPAN_NAME =
   'get_digital_experience_otel_application_vitals_from_sessions';
 
+/** Name of the APM span that traces the search of the session ratings at the saved Apdex thresholds. */
+export const SAVED_EXPERIENCE_SEARCH_SPAN_NAME =
+  'get_digital_experience_otel_application_saved_experience_from_sessions';
+
 /** Maximum number of applications returned per source. */
 export const MAX_APPLICATIONS_PER_SOURCE = 1000;
 

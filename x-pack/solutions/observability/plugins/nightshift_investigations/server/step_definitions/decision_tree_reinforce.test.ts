@@ -442,4 +442,40 @@ describe('decisionTreeReinforceStepDefinition', () => {
       )
     ).rejects.toThrow('Agent Builder is not available');
   });
+
+  it('releases the reinforcement conversation sandbox after completion and ignores teardown errors', async () => {
+    const finish = jest.fn().mockResolvedValueOnce({ released: true });
+    const getSessionForSpace = jest.fn().mockReturnValue({ finish });
+
+    const output = await decisionTreeReinforceStepDefinition({
+      getAgentBuilder: () => agentBuilder,
+      getSandboxStart: () => ({
+        getSession: jest.fn(),
+        getSessionForSpace,
+      }),
+    }).handler(createContext({}));
+
+    expect(output.output?.conversation_id).toEqual(expect.any(String));
+    expect(getSessionForSpace).toHaveBeenCalledWith(
+      'space-1',
+      output.output?.conversation_id,
+      expect.objectContaining({
+        type: 'workflow_step',
+        stepType: 'nightshift.decisionTreeReinforce',
+      })
+    );
+    expect(finish).toHaveBeenCalledWith('reinforcement');
+
+    // A failing FinishSession must not fail the reinforcement step.
+    finish.mockRejectedValueOnce(new Error('7 PERMISSION_DENIED'));
+    await expect(
+      decisionTreeReinforceStepDefinition({
+        getAgentBuilder: () => agentBuilder,
+        getSandboxStart: () => ({
+          getSession: jest.fn(),
+          getSessionForSpace,
+        }),
+      }).handler(createContext({}))
+    ).resolves.toMatchObject({ output: { conversation_id: expect.any(String) } });
+  });
 });

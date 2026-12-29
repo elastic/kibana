@@ -13,6 +13,7 @@ import {
 } from '@kbn/actions-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
+import { asServiceAccountIdentity } from '@kbn/workflows';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 
 const stripLeadingDot = (type: string): string => type.replace(/^\./, '');
@@ -38,18 +39,21 @@ function getWorkflowConnectorExecutionSource(
         'co.elastic.kibana/user_profile_uid': executedByUser?.profileUid,
         'co.elastic.kibana/workflow_id': workflowId,
         'co.elastic.kibana/workflow_execution_id': id,
-        'co.elastic.kibana/run_as': effectiveIdentity?.id,
+        'co.elastic.kibana/run_as': asServiceAccountIdentity(effectiveIdentity)?.id,
       }
     );
   }
-  if (stripLeadingDot(actionTypeId) !== 'email') {
-    return undefined;
+  // Email keeps the notification source: the email connector only sends attachments from notifications.
+  if (stripLeadingDot(actionTypeId) === 'email') {
+    return asNotificationExecutionSource({
+      requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
+      connectorId: actionId,
+    });
   }
 
-  return asNotificationExecutionSource({
-    requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
-    connectorId: actionId,
-  });
+  // Without `meta`, so nothing is forwarded to the vendor. Marks the execution as coming from
+  // Workflows, which reports `connector.origin: workflow` instead of `none`.
+  return asWorkflowExecutionSource({ workflowId, executionId: id });
 }
 
 interface ResolvedConnector {

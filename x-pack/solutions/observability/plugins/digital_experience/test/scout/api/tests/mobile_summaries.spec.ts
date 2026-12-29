@@ -11,7 +11,13 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
 } from '../../../../common/sessions';
+import type {
+  MobileSessionDetailResponse,
+  MobileSessionListResponse,
+  MobileSessionsHistogramResponse,
+} from '../../../../common/mobile/sessions';
 import { MOBILE_FILTER_NAMES } from '../../../../common/mobile/mobile_filters';
+import type { ExperienceCounts } from '../../../../common/experience_score';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
   MobileAppStartsResponse,
@@ -23,7 +29,10 @@ import type {
   MobileFreezesResponse,
   MobileKpisResponse,
   MobileReleasesResponse,
+  MobileRenderingResponse,
+  MobileViewsResponse,
 } from '../../../../common/types/mobile';
+import type { MobileRequestFilterOptionsResponse } from '../../../../common/types/network';
 import { EXPECTED_CRASH_FINGERPRINTS } from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import {
   deleteMobileSummariesFixture,
@@ -44,6 +53,10 @@ import {
   SUMMARIES_IOS_CRASH_OS_VERSION,
   SUMMARIES_IOS_CRASH_SESSION,
   SUMMARIES_SERVICES,
+  SUMMARIES_VIEWS_APP,
+  SUMMARIES_VIEWS_CART_LOADS,
+  SUMMARIES_VIEWS_CHECKOUT_LOADS,
+  SUMMARIES_VIEWS_SCREEN,
 } from '../../common/fixtures/mobile_data';
 import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -60,7 +73,13 @@ const {
   mobileFreezeRatesPath,
   mobileFreezesPath,
   mobileKpisPath,
+  mobileNetworkFilterOptionsPath,
   mobileReleasesPath,
+  mobileRenderingPath,
+  mobileSessionDetailPath,
+  mobileSessionsHistogramPath,
+  mobileSessionsPath,
+  mobileViewsPath,
   withQuery,
 } = testData;
 
@@ -186,6 +205,8 @@ apiTest.describe(
           crashFreeUsers: { value: SUMMARIES_EXPECTED.crashFreeUsers },
           coldStart: SUMMARIES_EXPECTED.coldStart,
           warmStart: SUMMARIES_EXPECTED.warmStart,
+          failedHttpRequests: { value: SUMMARIES_EXPECTED.failedHttpRequests },
+          requestLatency: { value: SUMMARIES_EXPECTED.requestLatency },
           platforms: SUMMARIES_EXPECTED.platforms,
           environments: SUMMARIES_EXPECTED.environments,
         });
@@ -660,6 +681,8 @@ apiTest.describe(
             { key: 'cell', count: 1 },
           ],
           country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+          // Only the views app sends screens
+          screen: [],
         });
         // The releases of the iOS crashes, whatever the release filter, and the OS of the 2.0.0 ones
         expect(filterOptions.release).toStrictEqual([{ key: '1.0.0', count: 1 }]);
@@ -936,6 +959,121 @@ apiTest.describe(
       return response.body as ApplicationsResponse;
     };
 
+    const getViewsResponse = async <TResponse>(
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      path: string
+    ) => {
+      const response = await apiClient.get(path, {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as TResponse;
+    };
+
+    apiTest(
+      'ranks the screens and the rendering of their visits from the raw events',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = rangeQuery(1);
+
+        const views = await getViewsResponse<MobileViewsResponse>(
+          apiClient,
+          cookieHeader,
+          mobileViewsPath(SUMMARIES_VIEWS_APP, query)
+        );
+        expect(views).toStrictEqual({
+          byUsage: [
+            { screen: SUMMARIES_VIEWS_SCREEN, loads: SUMMARIES_VIEWS_CHECKOUT_LOADS, users: 1 },
+            { screen: 'Cart', loads: SUMMARIES_VIEWS_CART_LOADS, users: 1 },
+          ],
+          byErrors: [
+            {
+              screen: SUMMARIES_VIEWS_SCREEN,
+              errors: 2,
+              loads: SUMMARIES_VIEWS_CHECKOUT_LOADS,
+              errorRate: 2 / SUMMARIES_VIEWS_CHECKOUT_LOADS,
+            },
+          ],
+          // Cart has too few loads to be ranked
+          slowest: [
+            {
+              screen: SUMMARIES_VIEWS_SCREEN,
+              loads: SUMMARIES_VIEWS_CHECKOUT_LOADS,
+              averageLoadTimeMs: 1500,
+            },
+          ],
+          crashes: [{ screen: SUMMARIES_VIEWS_SCREEN, crashes: 1 }],
+          isPartial: false,
+          failedTables: [],
+        });
+
+        const { points, isPartial } = await getViewsResponse<MobileRenderingResponse>(
+          apiClient,
+          cookieHeader,
+          mobileRenderingPath(SUMMARIES_VIEWS_APP, query)
+        );
+        // Three visits of 600 frames, 30 of them slow each, and one visit with 2 frozen frames, which
+        // are over 16 ms too
+        expect(points.filter(({ visits }) => visits > 0)).toStrictEqual([
+          expect.objectContaining({
+            visits: 3,
+            frozenVisitRate: 1 / 3,
+            slowFrameRate: (3 * 30 + 2) / (3 * 600),
+          }),
+        ]);
+        expect(isPartial).toBe(false);
+      }
+    );
+
+    apiTest(
+      'filters by a screen: the sessions that showed it and the crash groups on it',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = rangeQuery(1);
+        const sessionsOn = async (screen: string) =>
+          (
+            await getKpis(
+              apiClient,
+              cookieHeader,
+              { ...query, filters: mobileFilters({ screen: [screen] }) },
+              SUMMARIES_VIEWS_APP
+            )
+          ).sessions.value;
+        const crashGroupsOn = async (filters: string) =>
+          (
+            await getCrashGroups(
+              apiClient,
+              cookieHeader,
+              { ...query, filters },
+              SUMMARIES_VIEWS_APP
+            )
+          ).crashGroups.length;
+
+        const options = await getFilterOptions(apiClient, cookieHeader, query, SUMMARIES_VIEWS_APP);
+        expect(options.screen.map(({ key }) => key).sort()).toStrictEqual([
+          'Cart',
+          SUMMARIES_VIEWS_SCREEN,
+        ]);
+        expect(await sessionsOn(SUMMARIES_VIEWS_SCREEN)).toBe(1);
+        expect(await sessionsOn('Cart')).toBe(1);
+        expect(await crashGroupsOn(mobileFilters({ screen: [SUMMARIES_VIEWS_SCREEN] }))).toBe(1);
+        expect(await crashGroupsOn(mobileFilters({ screen: ['Cart'] }))).toBe(0);
+        expect(await crashGroupsOn(mobileFilters({}, { screen: [SUMMARIES_VIEWS_SCREEN] }))).toBe(
+          0
+        );
+
+        // The Network tab lists the screens of its requests; this app makes none
+        const network = await getViewsResponse<MobileRequestFilterOptionsResponse>(
+          apiClient,
+          cookieHeader,
+          mobileNetworkFilterOptionsPath(SUMMARIES_VIEWS_APP, query)
+        );
+        expect(network.options.screen).toStrictEqual([]);
+      }
+    );
+
     apiTest(
       'lists the mobile application of the last 24 hours from the summaries',
       async ({ apiClient, samlAuth }) => {
@@ -975,6 +1113,101 @@ apiTest.describe(
           sessions: { count: SUMMARIES_EXPECTED.sessions },
           crashFreeSessions: { value: SUMMARIES_EXPECTED.crashFreeSessions, previous: null },
         });
+      }
+    );
+
+    apiTest(
+      'lists mobile sessions, filters by crashes, returns histogram buckets, and loads a session timeline',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const range = rangeQuery(20);
+        const requestOptions = {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          responseType: 'json' as const,
+        };
+
+        const listRes = await apiClient.get(
+          mobileSessionsPath(SUMMARIES_APP, range),
+          requestOptions
+        );
+        expect(listRes).toHaveStatusCode(200);
+        const list = listRes.body as MobileSessionListResponse;
+        expect(list.total).toBe(SUMMARIES_EXPECTED.sessions);
+        expect(list.kpis.totalSessions).toBe(SUMMARIES_EXPECTED.sessions);
+        expect(list.kpis.totalUsers).toBeGreaterThan(0);
+
+        // Every session has a rating, whether the background-only sessions the list hides by
+        // default are in it or not. The counts are not compared with the Overview's here: it gives
+        // none for a range the summaries don't reach the start of yet, as these don't.
+        const countsOf = ({ good, tolerating, frustrated }: ExperienceCounts) =>
+          good + tolerating + frustrated;
+        expect(countsOf(list.kpis.experienceCounts)).toBe(list.kpis.totalSessions);
+        const withBackgroundRes = await apiClient.get(
+          mobileSessionsPath(SUMMARIES_APP, { ...range, includeBackground: 'true' }),
+          requestOptions
+        );
+        expect(withBackgroundRes).toHaveStatusCode(200);
+        const withBackground = withBackgroundRes.body as MobileSessionListResponse;
+        expect(countsOf(withBackground.kpis.experienceCounts)).toBe(
+          withBackground.kpis.totalSessions
+        );
+        expect(withBackground.kpis.totalSessions).toBeGreaterThanOrEqual(list.kpis.totalSessions);
+
+        for (const experience of ['good', 'tolerating', 'frustrated'] as const) {
+          const ratedRes = await apiClient.get(
+            mobileSessionsPath(SUMMARIES_APP, { ...range, experience }),
+            requestOptions
+          );
+          expect(ratedRes).toHaveStatusCode(200);
+          const rated = ratedRes.body as MobileSessionListResponse;
+          expect(rated.total).toBe(list.kpis.experienceCounts[experience]);
+          expect(rated.sessions.every((session) => session.experience === experience)).toBe(true);
+          // The counts of the ratings stay those of the scope while one is picked.
+          expect(rated.kpis.experienceCounts).toStrictEqual(list.kpis.experienceCounts);
+
+          // The chart counts the sessions of the rating too, as the list does.
+          const ratedHistogramRes = await apiClient.get(
+            mobileSessionsHistogramPath(SUMMARIES_APP, { ...range, experience }),
+            requestOptions
+          );
+          expect(ratedHistogramRes).toHaveStatusCode(200);
+          const ratedHistogram = ratedHistogramRes.body as MobileSessionsHistogramResponse;
+          expect(ratedHistogram.buckets.reduce((sum, { sessions }) => sum + sessions, 0)).toBe(
+            rated.total
+          );
+        }
+
+        const crashedRes = await apiClient.get(
+          mobileSessionsPath(SUMMARIES_APP, { ...range, withCrashes: 'true' }),
+          requestOptions
+        );
+        expect(crashedRes).toHaveStatusCode(200);
+        const crashed = crashedRes.body as MobileSessionListResponse;
+        expect(crashed.sessions.length).toBeGreaterThan(0);
+        expect(crashed.sessions.every(({ crashCount }) => crashCount > 0)).toBe(true);
+
+        const histogramRes = await apiClient.get(
+          mobileSessionsHistogramPath(SUMMARIES_APP, range),
+          requestOptions
+        );
+        expect(histogramRes).toHaveStatusCode(200);
+        const histogram = histogramRes.body as MobileSessionsHistogramResponse;
+        expect(histogram.buckets.length).toBeGreaterThan(0);
+
+        const detailRes = await apiClient.get(
+          mobileSessionDetailPath(SUMMARIES_APP, SUMMARIES_IOS_CRASH_SESSION),
+          requestOptions
+        );
+        expect(detailRes).toHaveStatusCode(200);
+        const detail = detailRes.body as MobileSessionDetailResponse;
+        expect(detail.session.sessionId).toBe(SUMMARIES_IOS_CRASH_SESSION.toLowerCase());
+        expect(detail.counts.crash).toBeGreaterThan(0);
+
+        const missingRes = await apiClient.get(
+          mobileSessionDetailPath(SUMMARIES_APP, 'non-existent-session-id'),
+          requestOptions
+        );
+        expect(missingRes).toHaveStatusCode(404);
       }
     );
 

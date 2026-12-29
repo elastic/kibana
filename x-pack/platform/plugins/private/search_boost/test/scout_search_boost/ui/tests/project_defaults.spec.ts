@@ -7,17 +7,18 @@
 
 import type { EsClient } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { isDefaultRule } from '../../../../common/rules';
 import type { BoostProfile, BoostProfileType, BoostRule } from '../../../../common/types';
 import { getLabeledProfileMessage } from '../../../../public/translations';
-import { getBoostTestData } from '../../common/boost_test_data';
-import { SEARCH_BOOST_READ_ROLE } from '../../common/roles';
+import { deleteBoostItems, getBoostTestData } from '../../common/boost_test_data';
+import { getDefaultRule } from '../../common/elasticsearch';
+import { SEARCH_BOOST_MANAGE_ROLE, SEARCH_BOOST_READ_ROLE } from '../../common/roles';
 import { test } from '../fixtures';
 
 const testData = getBoostTestData('scout-ui-defaults');
 // No rule of this suite matches this index until the test adds `coveringRule`.
 const uncoveredIndex = `${testData.namespace}-uncovered`;
 const coveringRule = `${testData.namespace}-covering`;
+const createdProfile = `${testData.namespace}-created`;
 
 const removeCoverageTestData = async (esClient: EsClient) => {
   await esClient.transport.request(
@@ -36,24 +37,30 @@ type ExplainBoostResponse = Record<string, { matches: Array<{ name: string }> }>
 const getDefaultRules = async (
   esClient: EsClient
 ): Promise<Record<BoostProfileType, BoostRule>> => {
-  // Both responses key each profile or rule by its name.
-  const [profiles, rules] = await Promise.all([
-    esClient.transport.request<Record<string, Pick<BoostProfile, 'type'>>>({
-      method: 'GET',
-      path: '/_boost/profile',
-    }),
-    esClient.transport.request<Record<string, BoostRule>>({ method: 'GET', path: '/_boost/rule' }),
+  const [indices, dataStreams] = await Promise.all([
+    getDefaultRule(esClient, 'indices'),
+    getDefaultRule(esClient, 'data_streams'),
   ]);
-  const getDefaultRule = (type: BoostProfileType) => {
-    const defaultRule = Object.values(rules).find(
-      (rule) => isDefaultRule(rule) && profiles[rule.boost_profile]?.type === type
-    );
-    if (!defaultRule) {
-      throw new Error(`Elasticsearch returned no default rule for ${type}`);
-    }
-    return defaultRule;
-  };
-  return { indices: getDefaultRule('indices'), data_streams: getDefaultRule('data_streams') };
+  return { indices, data_streams: dataStreams };
+};
+
+/**
+ * An Elastic-managed indices profile that the flyout shows as a card. Which ones Elasticsearch has
+ * depends on the project.
+ */
+const getManagedIndicesProfile = async (esClient: EsClient): Promise<string> => {
+  // The response keys each profile by its name.
+  const profiles = await esClient.transport.request<
+    Record<string, Pick<BoostProfile, 'is_builtin' | 'type'>>
+  >({ method: 'GET', path: '/_boost/profile' });
+  const managed = Object.entries(profiles).find(([name, { is_builtin: isBuiltin, type }]) => {
+    const message = getLabeledProfileMessage(name);
+    return isBuiltin && type === 'indices' && Boolean(message?.label && message.description);
+  });
+  if (!managed) {
+    throw new Error('Elasticsearch returned no Elastic-managed indices profile with a card');
+  }
+  return managed[0];
 };
 
 /** What a card shows as its profile: the profile's label, or its name when it has none. */
@@ -79,10 +86,16 @@ const getAppliedRuleName = async (esClient: EsClient, target: string) => {
 };
 
 test.describe('Search boost project defaults', { tag: ['@local-serverless-vectordb'] }, () => {
+  // Restored after the suite, which changes it.
+  let originalIndicesDefault: BoostRule;
+  let managedIndicesProfile: string;
+
   test.beforeAll(async ({ esClient }) => {
     await removeCoverageTestData(esClient);
     await testData.setUp(esClient);
     await esClient.indices.create({ index: uncoveredIndex, settings: { 'index.hidden': true } });
+    originalIndicesDefault = (await getDefaultRules(esClient)).indices;
+    managedIndicesProfile = await getManagedIndicesProfile(esClient);
   });
 
   test.beforeEach(async ({ browserAuth }) => {
@@ -90,6 +103,20 @@ test.describe('Search boost project defaults', { tag: ['@local-serverless-vector
   });
 
   test.afterAll(async ({ esClient }) => {
+    if (originalIndicesDefault) {
+      const {
+        name,
+        index_pattern: indexPattern,
+        boost_profile: profileName,
+        priority,
+      } = originalIndicesDefault;
+      await esClient.transport.request({
+        method: 'PUT',
+        path: `/_boost/rule/${name}`,
+        body: { index_pattern: indexPattern, boost_profile: profileName, priority },
+      });
+    }
+    await deleteBoostItems(esClient, { profiles: [createdProfile] });
     await removeCoverageTestData(esClient);
     await testData.tearDown(esClient);
   });
@@ -154,6 +181,68 @@ test.describe('Search boost project defaults', { tag: ['@local-serverless-vector
         .getByTestId('searchBoostMatchesPopoverOutrankedIcon')
         .hover();
       await expect(page.getByRole('tooltip')).toContainText(coveringRule);
+    });
+  });
+
+  test('changes a project default', async ({ browserAuth, esClient, page, pageObjects }) => {
+    const { searchBoost, toasts } = pageObjects;
+    const flyout = searchBoost.projectDefaultFlyout('indices');
+    const customRadio = flyout.getByRole('radio', { name: 'Custom boost profile' });
+    const customSelect = flyout.getByTestId('searchBoostProjectDefaultCustomSelect');
+    await browserAuth.loginWithCustomRole(SEARCH_BOOST_MANAGE_ROLE);
+    await searchBoost.gotoTab('rules');
+
+    await test.step('creates a profile from the flyout and selects it', async () => {
+      await page.getByTestId('searchBoostEditProjectDefault-indices').click();
+      await flyout.getByTestId('searchBoostProjectDefaultCreateProfile').click();
+      await expect(
+        flyout.getByRole('heading', { name: 'Create boost profile for the indices default' })
+      ).toBeVisible();
+      await flyout.getByTestId('searchBoostProfileFlyoutName').fill(createdProfile);
+      await flyout.getByTestId('searchBoostProfileFlyoutSave-saveAndUseAsDefault').click();
+
+      await toasts.waitForToastWithText(`Saved boost profile "${createdProfile}"`);
+      await expect(customRadio).toBeChecked();
+      await expect(customSelect).toHaveText(createdProfile);
+      // The default changes only on "Save changes".
+      await expect(searchBoost.projectDefaultValue('indices')).toHaveText(
+        getProfileTitle(originalIndicesDefault)
+      );
+    });
+
+    await test.step('has no accessibility violations in the flyout', async () => {
+      const { violations } = await page.checkA11y({
+        include: ['[data-test-subj="searchBoostProjectDefaultFlyout-indices"]'],
+      });
+      expect(violations).toStrictEqual([]);
+    });
+
+    await test.step('saves a custom profile, which the card then shows', async () => {
+      await searchBoost.selectProjectDefaultCustomProfile('indices', testData.indicesProfile);
+      await flyout.getByTestId('searchBoostProjectDefaultSave').click();
+
+      await toasts.waitForToastWithText('Saved the project default for indices');
+      await expect(flyout).toBeHidden();
+      await expect(searchBoost.projectDefaultValue('indices')).toHaveText(testData.indicesProfile);
+      await expect(searchBoost.projectDefaultCard('indices')).toContainText(
+        'Using a selected custom boost profile.'
+      );
+    });
+
+    await test.step("opens the flyout from the default rule's Edit rule", async () => {
+      await searchBoost.gotoDetails('rules', originalIndicesDefault.name);
+      await page.getByTestId('searchBoostDetailsEditRule').click();
+      await expect(flyout).toBeVisible();
+      await expect(customSelect).toHaveText(testData.indicesProfile);
+    });
+
+    await test.step('saves an Elastic-managed profile', async () => {
+      await flyout.getByTestId(`searchBoostProjectDefaultOption-${managedIndicesProfile}`).click();
+      await flyout.getByTestId('searchBoostProjectDefaultSave').click();
+
+      await toasts.waitForToastWithText('Saved the project default for indices');
+      await expect(flyout).toBeHidden();
+      expect((await getDefaultRules(esClient)).indices.boost_profile).toBe(managedIndicesProfile);
     });
   });
 });

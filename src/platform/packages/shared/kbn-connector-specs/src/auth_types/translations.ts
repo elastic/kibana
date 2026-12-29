@@ -79,6 +79,21 @@ export const BEARER_AUTH_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const WEBHOOK_AUTH_LABEL = i18n.translate('connectorSpecs.webhookAuth.label', {
+  defaultMessage: 'Webhook URL',
+});
+
+export const WEBHOOK_URL_LABEL = i18n.translate('connectorSpecs.webhookAuth.url.label', {
+  defaultMessage: 'Webhook URL',
+});
+
+export const WEBHOOK_URL_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.webhookAuth.url.invalidMessage',
+  {
+    defaultMessage: 'Enter a valid webhook URL',
+  }
+);
+
 export const NO_AUTH_LABEL = i18n.translate('connectorSpecs.authType.noAuth.label', {
   defaultMessage: 'None',
 });
@@ -308,6 +323,41 @@ export const AZURE_SHARED_KEY_ACCOUNT_KEY_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const CORTEX_XDR_ADVANCED_KEY_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.label',
+  {
+    defaultMessage: 'Cortex XDR Advanced API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.label',
+  {
+    defaultMessage: 'API key ID',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.requiredMessage',
+  {
+    defaultMessage: 'Enter the API key ID.',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.label',
+  {
+    defaultMessage: 'API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.requiredMessage',
+  {
+    defaultMessage: 'Enter the Advanced API key.',
+  }
+);
+
 export const AWS_CREDENTIALS_LABEL = i18n.translate('connectorSpecs.awsCredentials.label', {
   defaultMessage: 'AWS Credentials',
 });
@@ -482,6 +532,13 @@ export const API_KEY_HEADER_WITH_TLS_AUTH_LABEL = i18n.translate(
   'connectorSpecs.apiKeyHeaderWithTlsAuth.label',
   {
     defaultMessage: 'API key header (with TLS)',
+  }
+);
+
+export const API_KEY_HEADER_WITH_TLS_AUTH_HEADER_FIELD_LABEL = i18n.translate(
+  'connectorSpecs.apiKeyHeaderWithTlsAuth.headerField.label',
+  {
+    defaultMessage: 'API key header name',
   }
 );
 

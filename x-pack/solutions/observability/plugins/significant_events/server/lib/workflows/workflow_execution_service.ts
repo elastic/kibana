@@ -18,6 +18,7 @@ import {
   SignificantEventsWorkflowStatus,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
+import { WorkflowNotFoundError } from './workflow_not_found_error';
 
 export interface WorkflowExecutionQueryParams {
   size?: number;
@@ -191,7 +192,7 @@ export class WorkflowExecutionService<TInput extends object = {}> {
       .getWorkflow(this.workflowId, this.workflowSpaceId);
 
     if (!workflow || !workflow.definition) {
-      throw new Error(`Workflow ${this.workflowId} not found`);
+      throw new WorkflowNotFoundError(this.workflowId);
     }
 
     return this.managementApi.runWorkflow(

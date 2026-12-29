@@ -8,6 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { groupBy, orderBy, sortBy } from 'lodash';
 import { partitionFilterValues } from '../../../common/filter_values';
+import { isRolloutAfter } from '../../../common/release_markers';
 import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
@@ -16,7 +17,6 @@ import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
   OTHER_RELEASE_KEY,
-  RELEASE_MARKER_MIN_GAP_MS,
   TOP_RELEASES,
   type OtherReleaseStatsRow,
   type ReleaseFirstSeenRow,
@@ -81,8 +81,8 @@ const compareReleases = (a: string, b: string): number =>
   a.localeCompare(b, undefined, { numeric: true });
 
 /**
- * The `releases` first seen in `[start, end)`, more than `RELEASE_MARKER_MIN_GAP_MS` after the
- * application's first session, that are above every numeric release first seen before them.
+ * The `releases` first seen in `[start, end)`, a rollout after the application's first session
+ * (`isRolloutAfter`), that are above every numeric release first seen before them.
  */
 const releaseMarkers = (
   rows: readonly ReleaseFirstSeenRow[],
@@ -102,7 +102,7 @@ const releaseMarkers = (
     NUMERIC_RELEASE.test(release) &&
     firstSeen >= start &&
     firstSeen < end &&
-    firstSeen - appFirstSeen > RELEASE_MARKER_MIN_GAP_MS &&
+    isRolloutAfter(firstSeen, appFirstSeen) &&
     seen.every(
       (earlier) =>
         earlier.firstSeen >= firstSeen ||

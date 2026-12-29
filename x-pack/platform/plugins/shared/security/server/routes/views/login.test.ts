@@ -7,7 +7,6 @@
 
 import { URL } from 'url';
 
-import { Type } from '@kbn/config-schema';
 import type {
   HttpResources,
   HttpResourcesRequestHandler,
@@ -16,6 +15,7 @@ import type {
 } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpResourcesMock, httpServerMock } from '@kbn/core/server/mocks';
+import type { ZodType } from '@kbn/zod';
 
 import { defineLoginRoutes } from './login';
 import type { SecurityLicense } from '../../../common';
@@ -63,28 +63,29 @@ describe('Login view routes', () => {
 
       expect(routeConfig.validate).toEqual({
         body: undefined,
-        query: expect.any(Type),
+        query: expect.objectContaining({ parse: expect.any(Function) }),
         params: undefined,
       });
 
-      const queryValidator = (routeConfig.validate as any).query as Type<any>;
-      expect(queryValidator.validate({})).toEqual({});
+      const queryValidator = (routeConfig.validate as any).query as ZodType;
+      expect(queryValidator.parse(undefined)).toEqual({});
+      expect(queryValidator.parse({})).toEqual({});
 
-      expect(queryValidator.validate({ next: 'some-next' })).toEqual({ next: 'some-next' });
-      expect(queryValidator.validate({ msg: 'some-msg' })).toEqual({ msg: 'some-msg' });
-      expect(queryValidator.validate({ next: 'some-next', msg: 'some-msg', unknown: 1 })).toEqual({
+      expect(queryValidator.parse({ next: 'some-next' })).toEqual({ next: 'some-next' });
+      expect(queryValidator.parse({ msg: 'some-msg' })).toEqual({ msg: 'some-msg' });
+      expect(queryValidator.parse({ next: 'some-next', msg: 'some-msg', unknown: 1 })).toEqual({
         next: 'some-next',
         msg: 'some-msg',
         unknown: 1,
       });
 
-      expect(() => queryValidator.validate({ next: 1 })).toThrowErrorMatchingInlineSnapshot(
-        `"[next]: expected value of type [string] but got [number]"`
-      );
-
-      expect(() => queryValidator.validate({ msg: 1 })).toThrowErrorMatchingInlineSnapshot(
-        `"[msg]: expected value of type [string] but got [number]"`
-      );
+      expect(queryValidator.parse({ next: '', msg: '' })).toEqual({ next: '', msg: '' });
+      const longQuery = { next: 'x'.repeat(2049), msg: 'x'.repeat(4097) };
+      expect(queryValidator.parse(longQuery)).toEqual(longQuery);
+      expect(queryValidator.safeParse({ next: 1 }).success).toBe(false);
+      expect(queryValidator.safeParse({ msg: 1 }).success).toBe(false);
+      expect(queryValidator.safeParse({ next: null }).success).toBe(false);
+      expect(queryValidator.safeParse({ msg: ['a', 'b'] }).success).toBe(false);
     });
 
     it('redirects user to the root page if they are authenticated or login is disabled.', async () => {

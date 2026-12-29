@@ -54,6 +54,23 @@ export interface FiltersParamState<TName extends string> {
   hasActiveFilters: boolean;
 }
 
+/** Preserve compact URL metadata when removing values would otherwise exceed the length limit. */
+export const resolveFiltersParam = <TName extends string>(
+  codec: FiltersParamCodec<TName>,
+  { filters, param }: Pick<FiltersParamState<TName>, 'filters' | 'param'>,
+  nextFilters: FilterSelection<TName>
+) => {
+  const encoded = codec.encode(nextFilters);
+  const next =
+    encoded !== undefined &&
+    encoded.length > FILTERS_PARAM_MAX_LENGTH &&
+    param !== undefined &&
+    takesValuesOff(filters, nextFilters)
+      ? codec.keep(param, nextFilters)
+      : encoded;
+  return { param: next, isValid: next === undefined || codec.issue(next) === undefined };
+};
+
 /**
  * A page's filters from the URL's `paramKey` param (Kibana filters as rison, see
  * `filters_param.ts`), as the values they select and as the param the routes take, and setters that
@@ -88,19 +105,18 @@ export const useFiltersParam = <TName extends string>(
    */
   const setFilters = useCallback(
     (patch: FilterSelection<TName>) => {
-      const nextFilters = { ...filters, ...patch };
-      const encoded = codec.encode(nextFilters);
-      if (encoded === codec.encode(filters)) {
+      const { param: next, isValid } = resolveFiltersParam(
+        codec,
+        { filters, param },
+        {
+          ...filters,
+          ...patch,
+        }
+      );
+      if (next === param) {
         return;
       }
-      const next =
-        encoded !== undefined &&
-        codec.issue(encoded) !== undefined &&
-        raw !== undefined &&
-        takesValuesOff(filters, patch)
-          ? codec.keep(raw, nextFilters)
-          : encoded;
-      if (next !== undefined && codec.issue(next) !== undefined) {
+      if (!isValid) {
         const hasTooManyValues = Object.values<FilterValue[] | undefined>(patch).some(
           (values) => (values?.length ?? 0) > FILTER_VALUE_CAP
         );
@@ -112,7 +128,7 @@ export const useFiltersParam = <TName extends string>(
       }
       updateUrlQuery({ [paramKey]: next });
     },
-    [codec, filters, paramKey, raw, toasts, updateUrlQuery]
+    [codec, filters, param, paramKey, toasts, updateUrlQuery]
   );
 
   const setFilter = useCallback(

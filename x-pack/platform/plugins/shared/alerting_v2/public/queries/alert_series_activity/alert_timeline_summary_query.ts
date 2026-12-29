@@ -10,7 +10,7 @@ import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import type { AlertTimelineSummary } from '@kbn/alerting-v2-episodes-ui/alert_timeline';
 
 export interface AlertTimelineSummaryEsqlRow {
-  episodes_started: number;
+  alerts_started: number;
   recovered: number;
   still_open: number;
   median_duration_ms: number | null;
@@ -38,9 +38,9 @@ export const buildAlertTimelineSummaryQuery = ({
     .pipe`EVAL duration_ms = DATE_DIFF("millisecond", first_ts, last_ts)`
     .pipe`EVAL is_recovered_int = CASE(last_status == "inactive", 1, 0)`
     .pipe`EVAL recovered_duration_ms = CASE(last_status == "inactive", duration_ms, NULL)`
-    .pipe`STATS episodes_started = COUNT(*), recovered = SUM(is_recovered_int), median_duration_ms = PERCENTILE(recovered_duration_ms, 50)`
-    .pipe`EVAL still_open = episodes_started - recovered`.keep(
-    'episodes_started',
+    .pipe`STATS alerts_started = COUNT(*), recovered = SUM(is_recovered_int), median_duration_ms = PERCENTILE(recovered_duration_ms, 50)`
+    .pipe`EVAL still_open = alerts_started - recovered`.keep(
+    'alerts_started',
     'recovered',
     'still_open',
     'median_duration_ms'
@@ -59,7 +59,7 @@ export const parseAlertTimelineSummaryRow = (
 ): AlertTimelineSummary => {
   if (!row) return EMPTY_SUMMARY;
   return {
-    episodesStarted: row.episodes_started ?? 0,
+    episodesStarted: row.alerts_started ?? 0,
     recovered: row.recovered ?? 0,
     stillOpen: row.still_open ?? 0,
     medianDurationMs: row.median_duration_ms ?? 0,

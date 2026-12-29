@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { LensAttributes, XYConfigESQL } from '@kbn/lens-embeddable-utils';
 import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { SESSIONS_TREND_COLUMNS } from '../../../../../common/sessions_trend_esql';
@@ -14,15 +15,18 @@ import { keepPartialTimeBuckets } from './vital_trend_lens';
 export const sessionsTrendConfig = ({
   title,
   query,
+  scope,
   color,
 }: {
   /** The chart's title, which Inspect and Open in Discover show too. */
   title: string;
   query: string;
+  scope?: estypes.QueryDslQueryContainer;
   color: string;
 }): XYConfigESQL => ({
   type: 'xy',
   title,
+  ...(scope ? { filters: [{ type: 'dsl' as const, dsl: { query: scope } }] } : {}),
   // The panel names the metric and the time range speaks for itself.
   axis: { x: { title: { visible: false } }, y: { title: { visible: false } } },
   layers: [

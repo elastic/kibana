@@ -29,7 +29,7 @@ import {
 } from './uiam_service';
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../common/constants';
 import { ConfigSchema } from '../config';
-import { getErrorStatusCode } from '../errors';
+import { getErrorStatusCode, InvalidGrantError } from '../errors';
 import { securityTelemetry } from '../otel/instrumentation';
 
 jest.mock('../otel/instrumentation', () => ({
@@ -749,6 +749,53 @@ describe('UiamService', () => {
         body: JSON.stringify({ refresh_token: 'old-refresh' }),
         dispatcher: AGENT_MOCK,
       });
+    });
+
+    it.each([
+      ['TOKEN_EXPIRED', UIAM_ERROR_CODES.TOKEN_EXPIRED],
+      ['TOKEN_INVALIDATED', UIAM_ERROR_CODES.TOKEN_INVALIDATED],
+      ['TOKEN_SESSION_MAX_DURATION_EXCEEDED', UIAM_ERROR_CODES.TOKEN_SESSION_MAX_DURATION_EXCEEDED],
+    ])('throws an `InvalidGrantError` if refresh fails with %s', async (_, code) => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        json: async () => ({
+          error: { code, type: 'AUTHENTICATION.TOKEN', message: 'Token is no longer valid' },
+        }),
+      });
+
+      const refresh = uiamService.refreshSessionTokens('old-refresh');
+      await expect(refresh).rejects.toBeInstanceOf(InvalidGrantError);
+      await expect(refresh).rejects.toThrow(
+        InvalidGrantError.expiredOrInvalidRefreshToken().message
+      );
+
+      expect(uiamServiceLogger.warn).toHaveBeenCalledTimes(1);
+      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
+    });
+
+    it('throws the UIAM error if refresh fails with a 401 for any other reason', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        json: async () => ({
+          error: {
+            code: '0x0E0AA3',
+            type: 'AUTHENTICATION.TOKEN',
+            message: 'Client authentication failed',
+          },
+        }),
+      });
+
+      const refresh = uiamService.refreshSessionTokens('old-refresh');
+      await expect(refresh).rejects.not.toBeInstanceOf(InvalidGrantError);
+      await expect(refresh).rejects.toThrow('Client authentication failed');
+      await expect(refresh.catch(getErrorStatusCode)).resolves.toBe(401);
+
+      expect(uiamServiceLogger.warn).not.toHaveBeenCalled();
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
     });
 
     describe('for requests that present the same refresh token', () => {

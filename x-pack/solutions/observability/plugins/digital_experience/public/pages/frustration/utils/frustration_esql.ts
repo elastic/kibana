@@ -10,6 +10,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import {
   BROWSER_SDK_LANGUAGE,
+  CLICK_EVENTS,
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
@@ -29,6 +30,7 @@ import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
 } from '../../../../common/otel_source_fields';
 import { esqlEnvironmentCondition, TIME_BUCKETS } from '../../../../common/esql_values';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
@@ -66,6 +68,8 @@ export const SIGNAL_TYPE_LABELS: Record<SignalType, string> = {
 };
 
 const TOP_VERSIONS = 10;
+/** Versions first seen last that join the busiest ones, so a canary release shows. */
+const NEWEST_VERSIONS = 3;
 const TOP_BROWSERS = 5;
 const TOP_DEVICES = 5;
 const ERROR_CLICK_ROWS = 20;
@@ -79,6 +83,7 @@ const COUNT_SESSIONS = `COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}, ${SESSION_COU
 const eventsList = (events: readonly string[]): string => events.map(escapeStringValue).join(', ');
 const eventList = eventsList(FRUSTRATION_EVENTS);
 const pageViewList = eventsList(PAGE_VIEW_EVENTS);
+const clickList = eventsList(CLICK_EVENTS);
 
 // One column per type, so a chart stacks them and each value of a dimension is one row.
 const TYPE_COLUMNS: ReadonlyArray<readonly [SignalType, FrustrationEvent]> = [
@@ -146,7 +151,11 @@ const sessionSummaries = ({ serviceName, environment, indices }: FrustrationQuer
  * server's usage reads them. The range comes first so that Lens takes `@timestamp` as the time
  * field: the Lens API has no other way to set it for ES|QL, and without one the range isn't applied.
  */
-const applicationEvents = ({ serviceName, environment, indices }: FrustrationQueryParams): string =>
+export const applicationEvents = ({
+  serviceName,
+  environment,
+  indices,
+}: Pick<FrustrationQueryParams, 'serviceName' | 'environment' | 'indices'>): string =>
   `${NULLIFY_UNMAPPED_FIELDS}
 FROM ${indices.logs}
 | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend
@@ -268,24 +277,39 @@ const TYPE_LABEL = `CASE(${TYPE_COLUMNS.map(
     )}`
 ).join(', ')})`;
 
+/** The signals of the row's type on its route, from the counts of each type the join adds. */
+const ROUTE_SIGNALS = `CASE(${TYPE_COLUMNS.map(([column], index) =>
+  index < TYPE_COLUMNS.length - 1
+    ? `type == ${escapeStringValue(SIGNAL_TYPE_LABELS[column])}, ${column}`
+    : column
+).join(', ')})`;
+
 /**
  * The elements with the most signals of the given types, by type and page, with their sessions and
- * their signals per view of the page, which can pass 1 as a view can have several.
+ * their signals per click, which can pass 1 as a click can have several. The ratio is of the
+ * element's signals of that type and its clicks, whatever the type of the signal, on the route of
+ * the page: a click event may carry only the route (`url.template`), not its URL, so a route is
+ * the page's route, else its path. Both counts are of the same pages, and the clicks are joined
+ * once, by route, which keeps the query light on an app with many more clicks than signals.
  */
 export const topActionsQuery = (
   params: FrustrationQueryParams,
   events: readonly FrustrationEvent[] = FRUSTRATION_EVENTS
 ): string =>
   `${applicationEvents(params)}
-  AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList([...events, ...PAGE_VIEW_EVENTS])})
-| EVAL ${PAGE_EVAL}
-| INLINE STATS views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${pageViewList}) BY page
+  AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList([...events, ...CLICK_EVENTS])})
+| EVAL ${PAGE_EVAL}, element = ${SOURCE_CSS_SELECTOR_FIELD},
+       route = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page),
+       type = ${TYPE_LABEL}
+| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}), ${COUNTS_BY_TYPE}
+    BY route, element
 | WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList(events)})
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION},
-        views = MAX(views)
-    BY type = ${TYPE_LABEL}, element = ${SOURCE_CSS_SELECTOR_FIELD}, page
-| EVAL per_view = CASE(views > 0, TO_DOUBLE(signals) / views)
+        clicks = MAX(clicks),
+        ${TYPE_COLUMNS.map(([column]) => `${column} = MAX(${column})`).join(', ')}
+    BY type, element, page
+| EVAL per_click = CASE(clicks > 0, TO_DOUBLE(${ROUTE_SIGNALS}) / clicks)
 | SORT signals DESC, page, element, type
 | LIMIT ${TOP_ACTIONS}`;
 
@@ -315,12 +339,17 @@ interface Dimension {
   eventsExpression: string;
   summaryField: string;
   top: number;
+  /**
+   * Also the values seen last (first seen in the range), so a new one with little traffic, e.g. a
+   * canary release, shows next to the busiest.
+   */
+  newest?: number;
   eventsPreEvals?: readonly string[];
 }
 
 const signalsByDimensionQuery = (
   params: FrustrationQueryParams,
-  { column, eventsExpression, summaryField, top, eventsPreEvals = [] }: Dimension
+  { column, eventsExpression, summaryField, top, newest = 0, eventsPreEvals = [] }: Dimension
 ): string => {
   const stats =
     params.sessionSource === 'summaries'
@@ -328,18 +357,30 @@ const signalsByDimensionQuery = (
   AND ${summaryField} IS NOT NULL
 | STATS ${SUMMARY_COUNTS_BY_TYPE},
         signals = SUM(${SUMMARY_FRUSTRATION_COUNT}),
-        sessions = COUNT(*)
+        sessions = COUNT(*),
+        first_seen = MIN(TO_DATETIME(start_time))
     BY ${column} = ${summaryField}`
       : `${sessionEvents(params)}
 | EVAL ${[...eventsPreEvals, `${column} = ${eventsExpression}`].join(', ')}
 | WHERE ${column} IS NOT NULL
 | STATS ${COUNTS_BY_TYPE},
         signals = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventList}),
-        sessions = ${COUNT_SESSIONS}
+        sessions = ${COUNT_SESSIONS},
+        first_seen = MIN(@timestamp)
     BY ${column}`;
+  // The busiest values and the newest ones, each value once
+  const rows =
+    newest > 0
+      ? `| FORK (SORT sessions DESC, ${column} | LIMIT ${top})
+       (SORT first_seen DESC, ${column} | LIMIT ${newest})
+| STATS ${TYPE_COLUMNS.map(([type]) => `${type} = MAX(${type})`).join(', ')},
+        signals = MAX(signals),
+        sessions = MAX(sessions)
+    BY ${column}`
+      : `| SORT sessions DESC, ${column}
+| LIMIT ${top}`;
   return `${stats}
-| SORT sessions DESC, ${column}
-| LIMIT ${top}
+${rows}
 | EVAL ${PER_SESSION_BY_TYPE}, per_session = TO_DOUBLE(signals) / sessions
 | SORT per_session DESC, ${column}`;
 };
@@ -351,6 +392,7 @@ export const signalsByVersionQuery = (params: FrustrationQueryParams): string =>
     eventsExpression: firstOf(SOURCE_APP_VERSION_FIELDS),
     summaryField: 'service.version',
     top: TOP_VERSIONS,
+    newest: NEWEST_VERSIONS,
   });
 
 /** The signals of each type of the most affected browsers. */

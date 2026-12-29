@@ -14,15 +14,20 @@ import {
   createSLO,
   createSLOWithTimeslicesBudgetingMethod,
 } from '../fixtures/slo';
-import { ApmTransactionDurationTransformGenerator } from './apm_transaction_duration';
+import { generateApmTransactionDurationTransform } from './apm_transaction_duration';
 
 const SPACE_ID = 'custom-space';
-const generator = new ApmTransactionDurationTransformGenerator(SPACE_ID, dataViewsService, false);
+const ctx = {
+  spaceId: SPACE_ID,
+  dataViewsService,
+  isServerless: false,
+  isCpsAvailable: false,
+};
 
 describe('APM Transaction Duration Transform Generator', () => {
   it('returns the expected transform params with every specified indicator params', async () => {
     const slo = createSLO({ id: 'irrelevant', indicator: createAPMTransactionDurationIndicator() });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -32,7 +37,7 @@ describe('APM Transaction Duration Transform Generator', () => {
       id: 'irrelevant',
       indicator: createAPMTransactionDurationIndicator(),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -47,7 +52,7 @@ describe('APM Transaction Duration Transform Generator', () => {
         timesliceWindow: twoMinute(),
       },
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -61,7 +66,7 @@ describe('APM Transaction Duration Transform Generator', () => {
         transactionType: ALL_VALUE,
       }),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -73,7 +78,7 @@ describe('APM Transaction Duration Transform Generator', () => {
         index,
       }),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.index).toEqual(index);
   });
@@ -85,7 +90,7 @@ describe('APM Transaction Duration Transform Generator', () => {
         filter,
       }),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -100,7 +105,7 @@ describe('APM Transaction Duration Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -116,7 +121,7 @@ describe('APM Transaction Duration Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -132,7 +137,7 @@ describe('APM Transaction Duration Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -148,7 +153,7 @@ describe('APM Transaction Duration Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -165,7 +170,7 @@ describe('APM Transaction Duration Transform Generator', () => {
       },
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionDurationTransform(slo, ctx);
 
     // @ts-ignore
     const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -180,12 +185,12 @@ describe('APM Transaction Duration Transform Generator', () => {
   });
 
   describe('project_routing', () => {
-    const cpsGenerator = new ApmTransactionDurationTransformGenerator(
-      SPACE_ID,
+    const cpsCtx = {
+      spaceId: SPACE_ID,
       dataViewsService,
-      true,
-      true
-    );
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -204,30 +209,33 @@ describe('APM Transaction Duration Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateApmTransactionDurationTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateApmTransactionDurationTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateApmTransactionDurationTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateApmTransactionDurationTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

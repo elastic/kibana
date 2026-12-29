@@ -12,6 +12,7 @@ import type { ToolingLog } from '@kbn/tooling-log';
 /** The chat completion request body the proxy hands to an interceptor. */
 type ProxyRequestBody = Parameters<Parameters<LlmProxy['intercept']>[0]['when']>[0];
 type ToolChoice = ProxyRequestBody['tool_choice'];
+type Tools = ProxyRequestBody['tools'];
 
 /** The forced tool call an Agent Builder agent makes for its structured answer. */
 const STRUCTURED_ANSWER_TOOL = 'structured_answer';
@@ -21,10 +22,18 @@ const STRUCTURED_ANSWER_TOOL = 'structured_answer';
  * the shape its schema needs.
  */
 type StructuredAnswerArgs = Record<string, unknown>;
+/**
+ * Returns the `structured_answer` arguments for an output schema with these top-level properties,
+ * or undefined when the test has no answer for it. A review can run several agents, and each one
+ * asks for its own schema.
+ */
+export type StructuredAnswerPicker = (
+  schemaProperties: readonly string[]
+) => StructuredAnswerArgs | undefined;
 /** Replies to the other forced calls of a review: the conversation title and the summary. */
 const FIXED_TOOL_ARGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  set_title: { title: 'Rule tuning review' },
-  investigation_summary: { summary: 'The rule tuning review proposed a change to the rule.' },
+  set_title: { title: 'Scripted review' },
+  investigation_summary: { summary: 'The review made a proposal.' },
 };
 /**
  * Interceptors kept registered at once. Agent Builder asks for a conversation title at the same
@@ -37,21 +46,46 @@ const forcedToolName = (toolChoice: ToolChoice): string | undefined =>
     ? toolChoice.function.name
     : undefined;
 
-const hasReply = (toolName: string): boolean =>
-  toolName === STRUCTURED_ANSWER_TOOL || FIXED_TOOL_ARGS[toolName] !== undefined;
+/** The top-level properties of the `structured_answer` tool's parameters. */
+const structuredAnswerSchemaProperties = (tools: Tools): string[] => {
+  const parameters = tools?.find(({ function: { name } }) => name === STRUCTURED_ANSWER_TOOL)
+    ?.function.parameters;
+  const properties =
+    typeof parameters === 'object' && parameters !== null && 'properties' in parameters
+      ? parameters.properties
+      : undefined;
+  return typeof properties === 'object' && properties !== null ? Object.keys(properties) : [];
+};
+
+/** The forced call and its arguments. The arguments are undefined when the model has no reply. */
+const forcedCall = (
+  { tool_choice: toolChoice, tools }: ProxyRequestBody,
+  pickStructuredAnswer: StructuredAnswerPicker
+): { toolName: string; args: Readonly<Record<string, unknown>> | undefined } | undefined => {
+  const toolName = forcedToolName(toolChoice);
+  if (!toolName) {
+    return undefined;
+  }
+  return {
+    toolName,
+    args:
+      toolName === STRUCTURED_ANSWER_TOOL
+        ? pickStructuredAnswer(structuredAnswerSchemaProperties(tools))
+        : FIXED_TOOL_ARGS[toolName],
+  };
+};
 
 /**
  * A plain text reply ends the agent's research phase, so the agent goes straight to its
  * structured answer. A forced call the model has no reply for also gets text.
  */
-const reply = (toolChoice: ToolChoice, structuredAnswer: StructuredAnswerArgs): LLMMessage => {
-  const toolName = forcedToolName(toolChoice);
-  if (toolName === STRUCTURED_ANSWER_TOOL) {
-    return createToolCallMessage(STRUCTURED_ANSWER_TOOL, structuredAnswer);
-  }
-  const fixedArgs = toolName ? FIXED_TOOL_ARGS[toolName] : undefined;
-  return fixedArgs && toolName
-    ? createToolCallMessage(toolName, fixedArgs)
+const reply = (
+  body: ProxyRequestBody,
+  pickStructuredAnswer: StructuredAnswerPicker
+): LLMMessage => {
+  const forced = forcedCall(body, pickStructuredAnswer);
+  return forced?.args
+    ? createToolCallMessage(forced.toolName, forced.args)
     : 'The investigation is complete.';
 };
 
@@ -65,15 +99,18 @@ export interface ScriptedModel {
   stop: () => void;
 }
 
-/** Answers every request to the LLM proxy until stopped, with `structuredAnswer` as the agent's answer. */
+/**
+ * Answers every request to the LLM proxy until stopped, with what `pickStructuredAnswer` returns
+ * as each agent's answer.
+ */
 export const startScriptedModel = ({
   proxy,
   log,
-  structuredAnswer,
+  pickStructuredAnswer,
 }: {
   proxy: LlmProxy;
   log: ToolingLog;
-  structuredAnswer: StructuredAnswerArgs;
+  pickStructuredAnswer: StructuredAnswerPicker;
 }): ScriptedModel => {
   let stopped = false;
   const answeredToolCalls: string[] = [];
@@ -91,17 +128,17 @@ export const startScriptedModel = ({
           name: 'scripted-model',
           // The proxy calls `responseMock` twice per request but `when` once, so the calls are
           // recorded here.
-          when: ({ tool_choice: toolChoice }) => {
+          when: (body) => {
             if (!waiting || stopped) {
               return false;
             }
-            const toolName = forcedToolName(toolChoice);
-            if (toolName) {
-              (hasReply(toolName) ? answeredToolCalls : unansweredToolCalls).push(toolName);
+            const forced = forcedCall(body, pickStructuredAnswer);
+            if (forced) {
+              (forced.args ? answeredToolCalls : unansweredToolCalls).push(forced.toolName);
             }
             return true;
           },
-          responseMock: ({ tool_choice: toolChoice }) => reply(toolChoice, structuredAnswer),
+          responseMock: (body) => reply(body, pickStructuredAnswer),
         })
         .completeAfterIntercept();
     } catch (err) {
@@ -139,7 +176,7 @@ const UNMATCHED_MESSAGE =
 
 export interface ScriptedReview {
   /** Starts the scripted model once the space points at the proxy, and returns what stops it. */
-  start: (structuredAnswer: StructuredAnswerArgs) => () => void;
+  start: (pickStructuredAnswer: StructuredAnswerPicker) => () => void;
   /** The started model. Throws before `start`. */
   model: () => ScriptedModel;
   /** Fails a wait as soon as a forced tool call goes unanswered, since that fails the review. */
@@ -164,8 +201,8 @@ export const scriptedReview = ({
     return started;
   };
   return {
-    start: (structuredAnswer) => {
-      started = startScriptedModel({ proxy, log, structuredAnswer });
+    start: (pickStructuredAnswer) => {
+      started = startScriptedModel({ proxy, log, pickStructuredAnswer });
       return () => started?.stop();
     },
     model,

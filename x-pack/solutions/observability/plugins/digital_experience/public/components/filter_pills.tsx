@@ -45,9 +45,48 @@ export const filterSelectionTexts = (label: string, values: readonly FilterValue
     return picked.length > 0 ? [filterPillText({ label, values: picked, exclude })] : [];
   });
 
-/** Texts of `filterSelectionTexts` as the lines of a tooltip, none without a text. */
-export const filterSelectionTooltip = (texts: readonly string[]): ReactNode =>
-  texts.length > 0 ? texts.map((text) => <div key={text}>{text}</div>) : undefined;
+export function FilterPill({
+  text,
+  exclude = false,
+  onRemove,
+  ebtElement,
+  'data-test-subj': testSubj,
+  children,
+}: {
+  text: string;
+  exclude?: boolean;
+  onRemove: () => void;
+  ebtElement: string;
+  'data-test-subj': string;
+  children?: ReactNode;
+}) {
+  return (
+    <EuiFlexItem grow={false} css={{ maxInlineSize: '100%' }}>
+      <EuiBadge
+        color={exclude ? 'danger' : 'hollow'}
+        iconType="cross"
+        iconSide="right"
+        iconOnClick={onRemove}
+        iconOnClickAriaLabel={i18n.translate(
+          'xpack.digitalExperience.filterPills.removePillLabel',
+          {
+            defaultMessage: 'Remove {filter}',
+            values: { filter: text },
+          }
+        )}
+        title={text}
+        css={css({ maxInlineSize: 'min(28em, 100%)' })}
+        data-test-subj={testSubj}
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+          element: ebtElement,
+        })}
+      >
+        {children ?? text}
+      </EuiBadge>
+    </EuiFlexItem>
+  );
+}
 
 /** The values of one filter shown on a pill: all included, or all excluded. */
 export interface FilterPillGroup<TName extends string> {
@@ -109,6 +148,8 @@ export function FilterPills<TName extends string>({
   setFilter,
   onClear,
   isSplit = false,
+  children,
+  showClear = false,
 }: {
   names: readonly TName[];
   labels: Readonly<Record<TName, string>>;
@@ -121,9 +162,12 @@ export function FilterPills<TName extends string>({
   setFilter: (name: TName, values: FilterValue[]) => void;
   onClear: () => void;
   isSplit?: boolean;
+  children?: ReactNode;
+  showClear?: boolean;
 }) {
   const pills = groupFilterPillsOf(names, filters, isSplit);
-  if (pills.length === 0) {
+  const canClear = pills.length > 0 || showClear;
+  if (!canClear && !children) {
     return null;
   }
 
@@ -146,51 +190,43 @@ export function FilterPills<TName extends string>({
         const hidden = values.length - PILL_VALUES_SHOWN;
         const testSubj = isSplit ? `${name}-${values[0]}` : `${name}${exclude ? '-excluded' : ''}`;
         return (
-          <EuiFlexItem grow={false} key={testSubj}>
-            <EuiBadge
-              color={exclude ? 'danger' : 'hollow'}
-              iconType="cross"
-              iconSide="right"
-              iconOnClick={() =>
-                setFilter(
-                  name,
-                  (filters[name] ?? []).filter(
-                    (item) => item.exclude !== exclude || !values.includes(item.value)
-                  )
+          <FilterPill
+            key={testSubj}
+            text={fullText}
+            exclude={exclude}
+            ebtElement={ebtElements[name]}
+            onRemove={() =>
+              setFilter(
+                name,
+                (filters[name] ?? []).filter(
+                  (item) => item.exclude !== exclude || !values.includes(item.value)
                 )
-              }
-              iconOnClickAriaLabel={i18n.translate(
-                'xpack.digitalExperience.filterPills.removePillLabel',
-                { defaultMessage: 'Remove {filter}', values: { filter: fullText } }
+              )
+            }
+            data-test-subj={`${testSubjPrefix}Pill-${testSubj}`}
+          >
+            {/* The preview gives way to a long value, never the count of the others. */}
+            <span css={pillTextCss}>
+              <span css={pillPreviewCss}>{preview}</span>
+              {hidden > 0 && (
+                <span css={{ flexShrink: 0 }} data-test-subj={`${testSubjPrefix}PillMore`}>
+                  {`+${hidden}`}
+                </span>
               )}
-              title={fullText}
-              css={css({ maxInlineSize: '28em' })}
-              data-test-subj={`${testSubjPrefix}Pill-${testSubj}`}
-              {...getEbtProps({
-                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                element: ebtElements[name],
-              })}
-            >
-              {/* The preview gives way to a long value, never the count of the others. */}
-              <span css={pillTextCss}>
-                <span css={pillPreviewCss}>{preview}</span>
-                {hidden > 0 && (
-                  <span css={{ flexShrink: 0 }} data-test-subj={`${testSubjPrefix}PillMore`}>
-                    {`+${hidden}`}
-                  </span>
-                )}
-              </span>
-            </EuiBadge>
-          </EuiFlexItem>
+            </span>
+          </FilterPill>
         );
       })}
-      <EuiFlexItem grow={false}>
-        <ClearFiltersButton
-          onClear={onClear}
-          ebtElement={clearEbtElement}
-          data-test-subj={`${testSubjPrefix}ClearFilters`}
-        />
-      </EuiFlexItem>
+      {children}
+      {canClear && (
+        <EuiFlexItem grow={false}>
+          <ClearFiltersButton
+            onClear={onClear}
+            ebtElement={clearEbtElement}
+            data-test-subj={`${testSubjPrefix}ClearFilters`}
+          />
+        </EuiFlexItem>
+      )}
     </EuiFlexGroup>
   );
 }

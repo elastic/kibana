@@ -18,6 +18,7 @@ import type { CreateMigrationItemInput } from '../../../../common/data/siem_migr
 import { SiemMigrationAuditLogger } from '../../../../common/api/util/audit';
 import { withLicense } from '../../../../common/api/util/with_license';
 import { withExistingMigration } from '../../../../common/api/util/with_existing_migration_id';
+import { collectStories } from '../../../../../../../common/siem_migrations/parsers/tines/parser';
 import { transformTinesStoryToOriginalWorkflow } from '../../../vendors/tines/transforms';
 import { authz } from '../../util/authz';
 
@@ -47,7 +48,7 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
       withLicense(
         withExistingMigration(async (context, req, res): Promise<IKibanaResponse> => {
           const { migration_id: migrationId } = req.params;
-          const stories = req.body;
+          const stories = req.body.flatMap(collectStories);
           if (stories.length === 0) {
             return res.noContent();
           }
