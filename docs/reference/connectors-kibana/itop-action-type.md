@@ -9,7 +9,7 @@ applies_to:
 
 # iTop connector [itop-action-type]
 
-The iTop connector creates, searches, reads, updates, assigns, resolves, and reopens tickets in Combodo iTop, and adds entries to their logs. It also reads the configuration items of iTop, to find who owns a machine and what depends on it. It uses the [REST/JSON API](https://www.itophub.io/wiki/page?id=latest:advancedtopics:rest_json) of iTop.
+The iTop connector creates, searches, reads, updates, assigns, resolves, and reopens tickets in Combodo iTop, and adds entries to their logs. It also reads the configuration items of iTop, such as servers and applications, to find who owns a machine and what depends on it. It uses the [REST/JSON API](https://www.itophub.io/wiki/page?id=latest:advancedtopics:rest_json) of iTop.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -48,7 +48,7 @@ These steps need an iTop administrator.
 2. In **Remote application**, enter a name for the connector. iTop shows this name in the history of the tickets that the connector changes.
 3. In **Scope**, select **REST/JSON**.
 4. In **Profiles**, add the [required profiles](#itop-required-permissions).
-5. Optional: to limit the connector to some organizations, add them in **Allowed Organizations**.
+5. Optional: To limit the connector to some organizations, add them in **Allowed Organizations**.
 6. Create the token. In the message that iTop shows, copy the value after `auth_token=`. iTop shows it only once.
 
 ### Connector configuration [itop-connector-configuration]
@@ -85,7 +85,7 @@ If the test fails, refer to [Troubleshooting](#itop-troubleshooting).
 
 The connector has the following actions. For the values of `class`, `status`, `urgency`, and `impact`, refer to [Ticket classes and states](#itop-ticket-classes).
 
-An ID is a text made of digits. In YAML, write it between quotes, for example `"12"`. Every action that returns an object gives its ID in `id`.
+IDs are strings of digits. In YAML, write them between quotes, for example `"12"`. Every action that returns an object gives its ID in `id`.
 
 ### Read actions [itop-read-actions]
 
@@ -198,7 +198,9 @@ For `urgency`, use a number from `1` (the highest) to `4` (the lowest). For `imp
 
 `searchTickets`, `searchReferenceData`, and `searchConfigurationItems` return one page per call. `page` starts at `1`, which is the default. `limit` is the number of items per page, from 1 to 100, and defaults to `20`. To read the next page, add 1 to `page`. Continue while `page` multiplied by `limit` is lower than `total`.
 
-If a response is too large for {{kib}}, use a lower `limit`.
+{{kib}} refuses a response over 1 MB by default. If a search returns too much, use a lower `limit`. `getTicket`, `getConfigurationItem`, and `getImpactedItems` have no `limit`. For these actions, raise the limit of the workflow step with `max-step-size`, for example `10mb`.
+
+{applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
 
 ### Avoid duplicates [itop-duplicates]
 
@@ -211,6 +213,8 @@ iTop can create a ticket or add a log entry even when the action ends with a tim
 ## Workflow example [itop-workflow-example]
 
 This workflow creates a ticket for an alert, or adds a private log entry when the alert already has a ticket. If that ticket is resolved, the workflow reopens it first. The search leaves out closed tickets. When the ticket of an alert is closed, the workflow creates a new one.
+
+The example uses the `Incident` class, which iTop has only with **ITIL Compliant Tickets Management**. If your iTop uses **Simple Ticket Management**, the installer default, make the changes listed after the example.
 
 The `concurrency` setting makes a second run for the same alert wait until the first one ends. The second run then finds the ticket.
 
@@ -234,7 +238,7 @@ triggers:
           type: string
         description:
           type: string
-      required: [alertId]
+      required: [alertId, organizationId, title, description]
 steps:
   - name: find_ticket
     type: itop.searchTickets
@@ -286,7 +290,7 @@ To find the `organizationId`, use `searchReferenceData` with the type `Organizat
 
 When `urgency`, `impact`, `limit`, or `page` comes from a template, write it with `${{ }}` to keep it a number. With `{{ }}`, it becomes text, and the action fails with `expected number, received string`.
 
-For an ID, or for a text input such as `text`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead. `searchTickets` then runs without that filter and can return tickets that have nothing to do with the alert. The same happens with an empty ID between parentheses, so this workflow doesn't start without an `alertId`.
+For an ID, or for a text input such as `text`, use `{{ }}`. If the template finds nothing, the text is empty and the action refuses it. `${{ }}` leaves the input out instead, which means that `searchTickets` runs without that filter and can return tickets that have nothing to do with the alert. In the example, an empty `alertId` would search for `()` and could match unrelated tickets. For this reason, the workflow requires an `alertId`.
 
 ## Usage notes [itop-usage-notes]
 
