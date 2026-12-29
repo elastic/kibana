@@ -355,6 +355,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
         proposals_prepared: 0,
         tier2_invoked: true,
         unlinked_matches: 0,
+        unlinked_matches_check_failed: '0',
+        unlinked_matches_suspected: 0,
       });
     });
 
@@ -432,6 +434,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_prepared: 3,
           tier2_invoked: true,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       ],
       [
@@ -460,6 +464,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_prepared: 0,
           tier2_invoked: false,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       ],
       [
@@ -489,6 +495,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_prepared: 0,
           tier2_invoked: undefined,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       ],
       [
@@ -517,6 +525,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_prepared: 0,
           tier2_invoked: undefined,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       ],
       [
@@ -544,6 +554,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_prepared: 0,
           tier2_invoked: undefined,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       ],
       [
@@ -562,6 +574,8 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_prepared: 0,
           tier2_invoked: undefined,
           unlinked_matches: 0,
+          unlinked_matches_check_failed: 0,
+          unlinked_matches_suspected: 0,
         },
       ],
     ])('renders %s', (_scenario, scenario, expected) => {
@@ -607,6 +621,55 @@ describe('Continuous Threat Hunt outcome reports', () => {
           inputs: { ...Object(context.inputs), coverageGaps: unlinkedGaps },
         })
       ).toEqual(expect.objectContaining({ unlinked_matches: expected }));
+    });
+
+    it('counts the Suspected hits and the failed checks for a packaging step that threw', () => {
+      const context = packagingContext({ hit: false, huntStatus: 'retired_incomplete' });
+      const checkedAs = (outcome: string, reasonCode: string) => ({
+        unlinked_match: { validation: { outcome, severity: 'low', reason_code: reasonCode } },
+      });
+      const countsOf = (behaviors?: object[]) => {
+        const {
+          unlinked_matches_check_failed: checkFailed,
+          unlinked_matches_suspected: suspected,
+        } = Object(
+          renderReport(stepNamed(fallbackSteps, 'report_report_completed_package_failed'), {
+            ...context,
+            inputs: { ...Object(context.inputs), behaviors },
+          })
+        );
+        return { checkFailed: Number(checkFailed), suspected: Number(suspected) };
+      };
+
+      expect(
+        countsOf([
+          checkedAs('suspected', 'attack'),
+          checkedAs('needs_review', 'check_failed'),
+          checkedAs('needs_review', 'not_validated'),
+          checkedAs('needs_review', 'read_as_routine'),
+          { execution: { executed: true, hit: true } },
+        ])
+      ).toEqual({ checkFailed: 2, suspected: 1 });
+      expect(countsOf()).toEqual({ checkFailed: 0, suspected: 0 });
+    });
+
+    it('sends how the model check of the flagged matches went for the packaged run', () => {
+      const packaged = {
+        coverage: { skipped: [], written: [] },
+        dismiss: false,
+        failedMatchChecks: 1,
+        proposals: [],
+        suspectedMatches: 2,
+        unconfirmedMatches: 4,
+      };
+
+      expect(renderReport(report, packagingContext({ hit: false, packaged }))).toEqual(
+        expect.objectContaining({
+          unlinked_matches: 4,
+          unlinked_matches_check_failed: 1,
+          unlinked_matches_suspected: 2,
+        })
+      );
     });
 
     it('counts no unlinked match when the Worker passes no coverage gaps', () => {
