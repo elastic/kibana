@@ -6,26 +6,14 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
-import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { InvestigationSeverityBucket } from '../../../common';
-import { InvestigationsHeatmap, toCellFilter, toHeatmapData } from './investigations_heatmap';
-
-interface MockSettingsProps {
-  onElementClick: (events: unknown[]) => void;
-}
-
-const mockSettingsProps = jest.fn<void, [MockSettingsProps]>();
-
-jest.mock('@elastic/charts', () => ({
-  ...jest.requireActual('@elastic/charts'),
-  Chart: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  Settings: (props: MockSettingsProps) => {
-    mockSettingsProps(props);
-    return null;
-  },
-  Heatmap: () => null,
-}));
+import {
+  InvestigationsHeatmap,
+  toCellFilter,
+  toHeatmapGrid,
+  toShadeIndex,
+} from './investigations_heatmap';
 
 const mockUseSeverityBuckets = jest.fn();
 
@@ -38,23 +26,24 @@ const counts = (critical: number, low = 0) => ({ low, medium: 0, high: 0, critic
 
 const RANGE_END = '2026-12-23T10:17:00.000Z';
 const buckets: InvestigationSeverityBucket[] = [
-  { start: '2026-12-21T10:17:00.000Z', counts: counts(2, 1) },
-  { start: '2026-12-21T11:17:00.000Z', counts: counts(0) },
+  { start: '2026-12-21T10:17:00.000Z', counts: counts(0, 1) },
+  { start: '2026-12-21T11:17:00.000Z', counts: counts(2) },
   { start: '2026-12-21T12:17:00.000Z', counts: counts(3) },
 ];
 
-describe('toHeatmapData', () => {
-  it('emits one cell per bucket and severity, keyed by the bucket start, in severity order', () => {
-    expect(toHeatmapData(buckets.slice(0, 2))).toEqual([
-      { x: buckets[0].start, y: 'critical', value: 2 },
-      { x: buckets[0].start, y: 'high', value: null },
-      { x: buckets[0].start, y: 'medium', value: null },
-      { x: buckets[0].start, y: 'low', value: 1 },
-      { x: buckets[1].start, y: 'critical', value: null },
-      { x: buckets[1].start, y: 'high', value: null },
-      { x: buckets[1].start, y: 'medium', value: null },
-      { x: buckets[1].start, y: 'low', value: null },
-    ]);
+describe('toHeatmapGrid', () => {
+  it('keeps each severity row in bucket order and reports the largest cell and the total', () => {
+    expect(toHeatmapGrid(buckets)).toEqual({
+      counts: { critical: [0, 2, 3], high: [0, 0, 0], medium: [0, 0, 0], low: [1, 0, 0] },
+      maxCount: 3,
+      total: 6,
+    });
+  });
+});
+
+describe('toShadeIndex', () => {
+  it('maps a count to its share of the largest cell', () => {
+    expect([1, 2, 3, 4].map((count) => toShadeIndex(count, 4, 4))).toEqual([0, 1, 2, 3]);
   });
 });
 
@@ -82,31 +71,24 @@ describe('InvestigationsHeatmap', () => {
     const onCellClick = jest.fn();
 
     render(
-      <KibanaContextProvider services={{ uiSettings: { get: () => 'UTC' } }}>
-        <InvestigationsHeatmap
-          filters={{
-            query: '',
-            statuses: [],
-            severities: [],
-            assignees: [],
-            createdAfter: buckets[0].start,
-            createdBefore: RANGE_END,
-          }}
-          onCellClick={onCellClick}
-        />
-      </KibanaContextProvider>
+      <InvestigationsHeatmap
+        filters={{
+          query: '',
+          statuses: [],
+          severities: [],
+          assignees: [],
+          createdAfter: buckets[0].start,
+          createdBefore: RANGE_END,
+        }}
+        onCellClick={onCellClick}
+      />
     );
 
-    const [[{ onElementClick }]] = mockSettingsProps.mock.calls;
-    onElementClick([
-      [
-        { yIndex: 0, datum: { x: buckets[1].start, y: 'high', value: 1, originalIndex: 5 } },
-        { specId: 'investigationsHeatmap', key: 'investigationsHeatmap' },
-      ],
-    ]);
+    const [firstCriticalCell] = screen.getAllByTestId('investigationsHeatmapCell');
+    fireEvent.click(firstCriticalCell);
 
     expect(onCellClick).toHaveBeenCalledWith({
-      severity: 'high',
+      severity: 'critical',
       createdAfter: '2026-12-21T11:17:00.000Z',
       createdBefore: '2026-12-21T12:16:59.999Z',
     });

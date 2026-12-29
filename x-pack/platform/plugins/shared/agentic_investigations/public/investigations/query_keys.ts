@@ -12,6 +12,6 @@ export const investigationQueryKeys = {
   detail: (id: string) => [...investigationQueryKeys.all, 'detail', id] as const,
   card: (id: string) => [...investigationQueryKeys.all, 'card', id] as const,
   privileges: () => [...investigationQueryKeys.all, 'privileges'] as const,
-  severityBuckets: (filters: InvestigationsHeatmapFilters) =>
-    [...investigationQueryKeys.all, 'severityBuckets', filters] as const,
+  severityBuckets: (filters: InvestigationsHeatmapFilters, columns: number) =>
+    [...investigationQueryKeys.all, 'severityBuckets', filters, columns] as const,
 };

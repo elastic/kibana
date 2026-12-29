@@ -19,8 +19,6 @@ import {
 import { MIN_SEVERITY_BUCKET_SECONDS } from '../../../common/investigations/constants';
 import { investigationQueryKeys } from '../query_keys';
 
-const MAX_HEATMAP_COLUMNS = 48;
-
 /** The investigations table filters the heatmap counts. */
 export interface InvestigationsHeatmapFilters {
   query: string;
@@ -32,16 +30,11 @@ export interface InvestigationsHeatmapFilters {
   createdBefore: string;
 }
 
-/** Maps the table filters to a severity buckets query with at most 48 buckets. */
-export const toSeverityBucketsQuery = ({
-  query,
-  statuses,
-  severities,
-  assignees,
-  entity,
-  createdAfter,
-  createdBefore,
-}: InvestigationsHeatmapFilters) => {
+/** Maps the table filters to a severity buckets query with at most `columns` buckets. */
+export const toSeverityBucketsQuery = (
+  { query, statuses, severities, assignees, entity, createdAfter, createdBefore }: InvestigationsHeatmapFilters,
+  columns: number
+) => {
   const rangeSeconds = (Date.parse(createdBefore) - Date.parse(createdAfter)) / 1000;
 
   return {
@@ -49,7 +42,7 @@ export const toSeverityBucketsQuery = ({
     created_before: createdBefore,
     bucket_size_seconds: Math.max(
       MIN_SEVERITY_BUCKET_SECONDS,
-      Math.ceil(rangeSeconds / MAX_HEATMAP_COLUMNS)
+      Math.ceil(rangeSeconds / columns)
     ),
     ...(query ? { query } : {}),
     ...(statuses.length ? { status: statuses } : {}),
@@ -59,18 +52,19 @@ export const toSeverityBucketsQuery = ({
   } satisfies SeverityBucketsQueryInput;
 };
 
-export const useSeverityBuckets = (filters: InvestigationsHeatmapFilters) => {
+export const useSeverityBuckets = (filters: InvestigationsHeatmapFilters, columns: number) => {
   const {
     services: { http },
   } = useKibana<CoreStart>();
 
   return useQuery({
-    queryKey: investigationQueryKeys.severityBuckets(filters),
+    queryKey: investigationQueryKeys.severityBuckets(filters, columns),
+    enabled: columns > 0,
     queryFn: ({ signal }) =>
       http.get<InvestigationSeverityBucketsResponse>(INVESTIGATIONS_SEVERITY_BUCKETS_URL, {
         version: AGENTIC_INVESTIGATIONS_API_VERSION,
         signal,
-        query: toSeverityBucketsQuery(filters),
+        query: toSeverityBucketsQuery(filters, columns),
       }),
   });
 };

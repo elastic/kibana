@@ -23,18 +23,21 @@ const noFilters = (rangeSeconds: number): InvestigationsHeatmapFilters => ({
 describe('toSeverityBucketsQuery', () => {
   it('maps every set filter and the range', () => {
     expect(
-      toSeverityBucketsQuery({
-        ...noFilters(3600),
-        query: 'disk',
-        statuses: ['open'],
-        severities: ['critical', 'none'],
-        assignees: ['u1', 'u2'],
-        entity: 'host-1',
-      })
+      toSeverityBucketsQuery(
+        {
+          ...noFilters(7200),
+          query: 'disk',
+          statuses: ['open'],
+          severities: ['critical', 'none'],
+          assignees: ['u1', 'u2'],
+          entity: 'host-1',
+        },
+        60
+      )
     ).toEqual({
-      created_after: before(3600),
+      created_after: before(7200),
       created_before: END,
-      bucket_size_seconds: 75,
+      bucket_size_seconds: 120,
       query: 'disk',
       status: ['open'],
       severity: ['critical', 'none'],
@@ -44,7 +47,7 @@ describe('toSeverityBucketsQuery', () => {
   });
 
   it('omits empty filters', () => {
-    expect(Object.keys(toSeverityBucketsQuery(noFilters(3600))).sort()).toEqual([
+    expect(Object.keys(toSeverityBucketsQuery(noFilters(3600), 60)).sort()).toEqual([
       'bucket_size_seconds',
       'created_after',
       'created_before',
@@ -56,7 +59,7 @@ describe('toSeverityBucketsQuery', () => {
     ['30 days', 30 * 86400],
   ])('builds a query the endpoint accepts for %s', (_label, rangeSeconds) => {
     expect(
-      severityBucketsQuerySchema.safeParse(toSeverityBucketsQuery(noFilters(rangeSeconds))).success
+      severityBucketsQuerySchema.safeParse(toSeverityBucketsQuery(noFilters(rangeSeconds), 60)).success
     ).toBe(true);
   });
 });

@@ -7,10 +7,10 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const HEATMAP_NAME = i18n.translate(
-  'xpack.agenticInvestigations.investigationsHeatmap.name',
+export const HEATMAP_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.investigationsHeatmap.title',
   {
-    defaultMessage: 'Investigations started',
+    defaultMessage: 'Investigations count',
   }
 );
 
@@ -21,9 +21,37 @@ export const HEATMAP_ERROR_TITLE = i18n.translate(
   }
 );
 
-export const HEATMAP_ARIA_LABEL = i18n.translate(
-  'xpack.agenticInvestigations.investigationsHeatmap.ariaLabel',
+export const LEGEND_LESS = i18n.translate(
+  'xpack.agenticInvestigations.investigationsHeatmap.legendLess',
   {
-    defaultMessage: 'Investigations started per time bucket and severity',
+    defaultMessage: 'Less',
   }
 );
+
+export const LEGEND_MORE = i18n.translate(
+  'xpack.agenticInvestigations.investigationsHeatmap.legendMore',
+  {
+    defaultMessage: 'More',
+  }
+);
+
+export const LEGEND_ARIA_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.investigationsHeatmap.legendAriaLabel',
+  {
+    defaultMessage: 'Fewer to more investigations',
+  }
+);
+
+export const heatmapAriaLabel = (total: number) =>
+  i18n.translate('xpack.agenticInvestigations.investigationsHeatmap.ariaLabel', {
+    defaultMessage:
+      '{total} investigations opened, by severity over the selected time range',
+    values: { total },
+  });
+
+export const cellCountLabel = (count: number) =>
+  i18n.translate('xpack.agenticInvestigations.investigationsHeatmap.cellCount', {
+    defaultMessage:
+      '{count, plural, =0 {No investigations} one {# investigation} other {# investigations}}',
+    values: { count },
+  });

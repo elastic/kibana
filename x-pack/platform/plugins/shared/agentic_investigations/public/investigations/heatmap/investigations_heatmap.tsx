@@ -5,54 +5,45 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
+import { css } from '@emotion/react';
+import moment from 'moment';
 import {
-  Chart,
-  type ElementClickListener,
-  Heatmap,
-  type HeatmapElementEvent,
-  type HeatmapStyle,
-  timeFormatter,
-  Predicate,
-  type RecursivePartial,
-  ScaleType,
-  Settings,
-} from '@elastic/charts';
-import { EuiFlexGroup, EuiLoadingChart, euiPaletteWarm } from '@elastic/eui';
-import { useElasticChartsTheme } from '@kbn/charts-theme';
-import type { CoreStart } from '@kbn/core/public';
+  EuiFlexGroup,
+  EuiLoadingChart,
+  EuiToolTip,
+  tint,
+  useEuiTheme,
+  useResizeObserver,
+} from '@elastic/eui';
 import { SEVERITY_LABELS } from '@kbn/agentic-investigations-common';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import { getTimeZone } from '@kbn/visualization-utils';
 import {
   INVESTIGATION_SEVERITIES,
-  isInvestigationSeverity,
   type InvestigationSeverity,
   type InvestigationSeverityBucket,
 } from '../../../common';
+import { type InvestigationsHeatmapFilters, useSeverityBuckets } from './use_severity_buckets';
 import {
-  type InvestigationsHeatmapFilters,
-  toSeverityBucketsQuery,
-  useSeverityBuckets,
-} from './use_severity_buckets';
-import { HEATMAP_ARIA_LABEL, HEATMAP_ERROR_TITLE, HEATMAP_NAME } from './translations';
+  HEATMAP_ERROR_TITLE,
+  HEATMAP_TITLE,
+  LEGEND_ARIA_LABEL,
+  LEGEND_LESS,
+  LEGEND_MORE,
+  cellCountLabel,
+  heatmapAriaLabel,
+} from './translations';
 
-const HEATMAP_HEIGHT = 200;
-const DAY_SECONDS = 86400;
+const GAP_PX = 3;
+const LABEL_COL_PX = 64;
+const TARGET_CELL_PX = 22;
+const MIN_COLUMNS = 6;
+const MAX_COLUMNS = 60;
+const TICK_COUNT = 5;
+const LOADING_HEIGHT_PX = 120;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TINT_AMOUNTS = [0.7, 0.45, 0.2];
 const SEVERITY_ROWS = [...INVESTIGATION_SEVERITIES].reverse();
-const [LOW_COLOR, MEDIUM_COLOR, HIGH_COLOR, TOP_COLOR] = euiPaletteWarm(4);
-const COUNT_BANDS = [
-  { start: 1, end: 2, color: LOW_COLOR },
-  { start: 2, end: 5, color: MEDIUM_COLOR },
-  { start: 5, end: 10, color: HIGH_COLOR },
-  { start: 10, end: Infinity, color: TOP_COLOR },
-];
-
-const heatmapStyle: RecursivePartial<HeatmapStyle> = {
-  brushTool: { visible: false },
-  cell: { maxWidth: 'fill', label: { visible: false } },
-};
 
 /** The table filter change for a clicked cell. */
 export interface HeatmapCellFilter {
@@ -61,17 +52,31 @@ export interface HeatmapCellFilter {
   createdBefore: string;
 }
 
-export interface HeatmapCell {
-  x: string;
-  y: InvestigationSeverity;
-  value: number | null;
+export interface HeatmapGrid {
+  counts: Record<InvestigationSeverity, number[]>;
+  maxCount: number;
+  total: number;
 }
 
-/** One cell per bucket and severity. A zero count is `null`, so the cell stays empty and unclickable. */
-export const toHeatmapData = (buckets: InvestigationSeverityBucket[]): HeatmapCell[] =>
-  buckets.flatMap(({ start, counts }) =>
-    SEVERITY_ROWS.map((severity) => ({ x: start, y: severity, value: counts[severity] || null }))
-  );
+/** Counts per severity row, in bucket order, plus the largest cell and the total. */
+export const toHeatmapGrid = (buckets: InvestigationSeverityBucket[]): HeatmapGrid => {
+  const counts = {
+    critical: buckets.map(({ counts: { critical } }) => critical),
+    high: buckets.map(({ counts: { high } }) => high),
+    medium: buckets.map(({ counts: { medium } }) => medium),
+    low: buckets.map(({ counts: { low } }) => low),
+  };
+  const values = Object.values(counts).flat();
+  return {
+    counts,
+    maxCount: Math.max(0, ...values),
+    total: values.reduce((sum, value) => sum + value, 0),
+  };
+};
+
+/** The ramp step for a non-zero count: the share of the largest cell, split into `steps` bands. */
+export const toShadeIndex = (count: number, maxCount: number, steps: number): number =>
+  Math.min(steps - 1, Math.max(0, Math.ceil((count / Math.max(maxCount, 1)) * steps) - 1));
 
 /**
  * The inclusive created range of a bucket: its start to 1 ms before the next bucket, or the
@@ -91,9 +96,15 @@ export const toCellFilter = (
   };
 };
 
-const isHeatmapElementEvent = (
-  event: Parameters<ElementClickListener>[0][number]
-): event is HeatmapElementEvent => Array.isArray(event) && 'yIndex' in event[0];
+const toColumns = (width: number) =>
+  width > 0
+    ? Math.min(
+        MAX_COLUMNS,
+        Math.max(MIN_COLUMNS, Math.floor((width - LABEL_COL_PX) / (TARGET_CELL_PX + GAP_PX)))
+      )
+    : 0;
+
+const toRamp = (color: string) => [...TINT_AMOUNTS.map((amount) => tint(color, amount)), color];
 
 interface InvestigationsHeatmapProps {
   filters: InvestigationsHeatmapFilters;
@@ -102,67 +113,216 @@ interface InvestigationsHeatmapProps {
 
 /** Investigations started per time bucket and severity, for the table filters. */
 export const InvestigationsHeatmap = ({ filters, onCellClick }: InvestigationsHeatmapProps) => {
-  const { data, isError } = useSeverityBuckets(filters);
-  const baseTheme = useElasticChartsTheme();
-  const { uiSettings } = useKibana<CoreStart>().services;
+  const { euiTheme } = useEuiTheme();
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
+  const { width } = useResizeObserver(wrapper, 'width');
+  const { data, isError } = useSeverityBuckets(filters, toColumns(Math.floor(width)));
 
-  if (isError && !data) {
-    return <KbnDangerCallout size="s" title={HEATMAP_ERROR_TITLE} />;
-  }
+  const { vis } = euiTheme.colors;
+  const ramps: Record<InvestigationSeverity, string[]> = {
+    critical: toRamp(vis.euiColorVisDanger0),
+    high: toRamp(vis.euiColorVisRisk0),
+    medium: toRamp(vis.euiColorVisWarning0),
+    low: toRamp(vis.euiColorVisNeutral0),
+  };
+  const emptyColor = euiTheme.colors.backgroundBaseHighlighted;
 
-  if (!data) {
-    return (
-      <EuiFlexGroup justifyContent="center" alignItems="center" css={{ height: HEATMAP_HEIGHT }}>
-        <EuiLoadingChart size="xl" />
-      </EuiFlexGroup>
+  const styles = {
+    panel: css`
+      border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
+      border-radius: ${euiTheme.size.m};
+      background: ${euiTheme.colors.emptyShade};
+      overflow: hidden;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    `,
+    header: css`
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: ${euiTheme.size.xs} ${euiTheme.size.m};
+      padding: ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.m};
+    `,
+    title: css`
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: ${euiTheme.font.weight.bold};
+      color: ${euiTheme.colors.textParagraph};
+    `,
+    legend: css`
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 12px;
+      line-height: 16px;
+      color: ${euiTheme.colors.textSubdued};
+      span:first-of-type {
+        margin-right: ${euiTheme.size.xs};
+      }
+      span:last-of-type {
+        margin-left: ${euiTheme.size.xs};
+      }
+    `,
+    swatch: css`
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+    `,
+    body: css`
+      padding: 0 ${euiTheme.size.base} ${euiTheme.size.base};
+      font-size: 11px;
+      line-height: 16px;
+      color: ${euiTheme.colors.textSubdued};
+    `,
+    row: css`
+      display: flex;
+      align-items: center;
+      gap: ${GAP_PX}px;
+      margin-bottom: ${GAP_PX}px;
+    `,
+    label: css`
+      width: ${LABEL_COL_PX - GAP_PX}px;
+      flex: none;
+    `,
+    cell: css`
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: none;
+      border-radius: 3px;
+    `,
+    ticks: css`
+      display: flex;
+      justify-content: space-between;
+      margin-left: ${LABEL_COL_PX}px;
+    `,
+  };
+
+  const renderBody = () => {
+    if (isError && !data) {
+      return <KbnDangerCallout size="s" title={HEATMAP_ERROR_TITLE} />;
+    }
+    if (!data) {
+      return (
+        <EuiFlexGroup
+          justifyContent="center"
+          alignItems="center"
+          css={{ height: LOADING_HEIGHT_PX }}
+        >
+          <EuiLoadingChart size="l" />
+        </EuiFlexGroup>
+      );
+    }
+
+    const { buckets } = data;
+    const { counts, maxCount, total } = toHeatmapGrid(buckets);
+    const startMs = Date.parse(filters.createdAfter);
+    const endMs = Date.parse(filters.createdBefore);
+    const spanMs = Math.max(1, endMs - startMs);
+    const spanDays = spanMs / DAY_MS;
+    const tickFormat = spanDays <= 2 ? 'HH:mm' : spanDays <= 60 ? 'MMM D' : 'MMM YYYY';
+    const slotFormat = spanDays <= 14 ? 'MMM D, HH:mm' : 'MMM D';
+    const ticks = Array.from({ length: TICK_COUNT }, (_, i) =>
+      moment(startMs + (spanMs * i) / (TICK_COUNT - 1)).format(tickFormat)
     );
-  }
+    const isFilteredOut = (severity: InvestigationSeverity) =>
+      filters.severities.length > 0 && !filters.severities.includes(severity);
+    const slotEnd = (index: number) =>
+      buckets[index + 1] ? Date.parse(buckets[index + 1].start) : endMs;
 
-  const { buckets } = data;
-  const { bucket_size_seconds: bucketSeconds } = toSeverityBucketsQuery(filters);
-  const formatTime = timeFormatter(bucketSeconds < DAY_SECONDS ? 'MM-DD HH:mm' : 'YYYY-MM-DD');
-  const timeZone = getTimeZone(uiSettings);
+    const renderCell = (severity: InvestigationSeverity, index: number) => {
+      const count = counts[severity][index];
+      if (isFilteredOut(severity)) {
+        return <div key={index} css={styles.cell} style={{ aspectRatio: '1', backgroundColor: emptyColor }} />;
+      }
+      const ramp = ramps[severity];
+      const color = count === 0 ? emptyColor : ramp[toShadeIndex(count, maxCount, ramp.length)];
+      const tooltip = (
+        <div style={{ minWidth: 140 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span css={styles.swatch} style={{ backgroundColor: ramp[ramp.length - 1] }} aria-hidden />
+            <strong>{SEVERITY_LABELS[severity]}</strong>
+          </div>
+          <div>{cellCountLabel(count)}</div>
+          <div style={{ opacity: 0.8 }}>
+            {moment(buckets[index].start).format(slotFormat)} –{' '}
+            {moment(slotEnd(index)).format(slotFormat)}
+          </div>
+        </div>
+      );
+      return (
+        <EuiToolTip
+          key={index}
+          content={tooltip}
+          position="top"
+          disableScreenReaderOutput
+          anchorProps={{ style: { display: 'block', aspectRatio: '1' } }}
+        >
+          {count === 0 ? (
+            <div css={styles.cell} style={{ backgroundColor: color }} data-count={count} />
+          ) : (
+            <button
+              type="button"
+              css={styles.cell}
+              style={{ backgroundColor: color, cursor: 'pointer' }}
+              aria-label={`${SEVERITY_LABELS[severity]}, ${cellCountLabel(count)}`}
+              data-count={count}
+              data-test-subj="investigationsHeatmapCell"
+              onClick={() =>
+                onCellClick(toCellFilter(buckets, index, severity, filters.createdBefore))
+              }
+            />
+          )}
+        </EuiToolTip>
+      );
+    };
 
-  const handleElementClick: ElementClickListener = ([event]) => {
-    if (!event || !isHeatmapElementEvent(event)) {
-      return;
-    }
-    const [{ datum }] = event;
-    const index = buckets.findIndex(({ start }) => start === datum.x);
-    if (index === -1 || !isInvestigationSeverity(datum.y)) {
-      return;
-    }
-    onCellClick(toCellFilter(buckets, index, datum.y, filters.createdBefore));
+    return (
+      <div role="img" aria-label={heatmapAriaLabel(total)} css={styles.body}>
+        {SEVERITY_ROWS.map((severity) => (
+          <div key={severity} css={styles.row}>
+            <div css={styles.label}>{SEVERITY_LABELS[severity]}</div>
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'grid',
+                gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
+                gap: GAP_PX,
+              }}
+            >
+              {buckets.map((_, index) => renderCell(severity, index))}
+            </div>
+          </div>
+        ))}
+        <div css={styles.ticks}>
+          {ticks.map((tick, index) => (
+            <span key={index}>{tick}</span>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div css={{ height: HEATMAP_HEIGHT }} data-test-subj="investigationsHeatmap">
-      <Chart>
-        <Settings
-          baseTheme={baseTheme}
-          theme={{ heatmap: heatmapStyle }}
-          ariaLabel={HEATMAP_ARIA_LABEL}
-          onElementClick={handleElementClick}
-        />
-        <Heatmap
-          id="investigationsHeatmap"
-          name={HEATMAP_NAME}
-          data={toHeatmapData(buckets)}
-          xAccessor="x"
-          yAccessor="y"
-          valueAccessor="value"
-          xScale={{ type: ScaleType.Ordinal, sort: Predicate.DataIndex }}
-          yScale={{ type: ScaleType.Ordinal, sort: Predicate.DataIndex }}
-          colorScale={{ type: 'bands', bands: COUNT_BANDS }}
-          xAxisLabelName=""
-          xAxisShowOverlappingLabels={false}
-          xAxisLabelFormatter={(value) => formatTime(Date.parse(String(value)), { timeZone })}
-          yAxisLabelName=""
-          yAxisLabelFormatter={(value) =>
-            isInvestigationSeverity(value) ? SEVERITY_LABELS[value] : String(value)
-          }
-        />
-      </Chart>
+    <div css={styles.panel} data-test-subj="investigationsHeatmap">
+      <div css={styles.header}>
+        <h3 css={styles.title}>{HEATMAP_TITLE}</h3>
+        <div css={styles.legend} aria-label={LEGEND_ARIA_LABEL}>
+          <span>{LEGEND_LESS}</span>
+          {ramps.critical.map((color) => (
+            <span key={color} css={styles.swatch} style={{ backgroundColor: color }} aria-hidden />
+          ))}
+          <span>{LEGEND_MORE}</span>
+        </div>
+      </div>
+      <div ref={setWrapper} style={{ width: '100%', minWidth: 0 }}>
+        {renderBody()}
+      </div>
     </div>
   );
 };
