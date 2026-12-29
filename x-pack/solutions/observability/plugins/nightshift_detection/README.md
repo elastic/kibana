@@ -49,6 +49,12 @@ on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, 
 case, each keyed by its `detection_id` and matching `common/detection_triager_answer.ts`. It writes
 nothing.
 
+The standalone `runTriage` step applies comparison, identity and join decisions in queue order. It
+records a decision before updating the event or publishing the complete signal, and resumes saved
+decisions before deciding new readings. The step takes judge and publisher implementations from its
+caller. The scheduled engine tick still uses the generator-only path while the live attachment and
+rollover-safe publisher are developed.
+
 ### The detection case attachment
 
 Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to

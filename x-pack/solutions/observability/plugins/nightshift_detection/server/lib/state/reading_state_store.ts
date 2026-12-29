@@ -184,10 +184,12 @@ export class ReadingStateStore<Decision extends object> {
     spaceId,
     limit,
     after,
+    phase,
   }: {
     spaceId: string;
     limit: number;
     after?: Array<string | number | boolean | null>;
+    phase?: 'pending' | 'decided';
   }): Promise<{
     readings: Array<{ id: string; reading: ReadingRecord<Decision> }>;
     after?: Array<string | number | boolean | null>;
@@ -209,7 +211,7 @@ export class ReadingStateStore<Decision extends object> {
         bool: {
           filter: [
             { term: { space_id: spaceId } },
-            { terms: { 'status.phase': ['pending', 'decided'] } },
+            { terms: { 'status.phase': phase ? [phase] : ['pending', 'decided'] } },
           ],
         },
       },
@@ -232,7 +234,8 @@ export class ReadingStateStore<Decision extends object> {
       if (!doc.found) return [];
       const { _source: reading } = doc;
       if (!reading) throw new Error(`Incomplete detection reading [${doc._id}]`);
-      return reading.space_id === spaceId && reading.status.phase !== 'published'
+      const status = reading.status.phase;
+      return reading.space_id === spaceId && (phase ? status === phase : status !== 'published')
         ? [{ id: doc._id, reading }]
         : [];
     });

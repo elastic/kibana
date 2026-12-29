@@ -42,6 +42,7 @@ export interface EngineEvent extends IdentityEvent {
   episode: EventEpisode;
   /** Retains closed windows and their membership when the event reopens with a new episode. */
   previous_episodes?: ClosedEpisode[];
+  last_reading_id?: string;
   title: string;
   summary: string;
   severity: AlertEventSeverity;
@@ -84,6 +85,25 @@ export class EventStore {
   private initialization?: Promise<void>;
 
   constructor(@inject(DetectionEngineSystemClient) private readonly client: ElasticsearchClient) {}
+
+  /** Reads the exact event to check whether a saved mutation has already been applied. */
+  public async readById(spaceId: string, eventId: string): Promise<StoredEvent | undefined> {
+    const id = getDocumentId(spaceId, eventId);
+    try {
+      const {
+        _source: event,
+        _seq_no: seqNo,
+        _primary_term: primaryTerm,
+      } = await this.client.get<EngineEvent>({ index: EVENTS_INDEX, id });
+      if (!event || seqNo === undefined || primaryTerm === undefined) {
+        throw new Error(`Incomplete working event [${id}]`);
+      }
+      return { event, version: { seqNo, primaryTerm } };
+    } catch (error) {
+      if (error instanceof errors.ResponseError && error.statusCode === 404) return undefined;
+      throw error;
+    }
+  }
 
   /** Loads the run's working set, including series history needed for baselines. */
   public async read({

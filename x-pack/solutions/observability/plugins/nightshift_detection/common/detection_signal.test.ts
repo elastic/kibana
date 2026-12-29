@@ -71,6 +71,20 @@ describe('detectionSignalSchema', () => {
     );
   });
 
+  it.each([
+    ['breached', { comparison: 'not_compared', outcome: 'new_event' }, true],
+    ['breached', { comparison: 'not_compared' }, false],
+    ['recovered', { comparison: 'not_compared' }, true],
+    ['no_data', { comparison: 'not_compared', outcome: 'joined' }, false],
+  ])('checks the completed triage shape for %s and %j', (status, triage, valid) => {
+    const result = detectionSignalSchema.safeParse({
+      ...SIGNAL,
+      status,
+      data: { ...SIGNAL.data, triage },
+    });
+    expect(result.success).toBe(valid);
+  });
+
   it('rejects an entity type outside the shared list', () => {
     const host = { ...SIGNAL, data: { ...SIGNAL.data, entity: { type: 'host', name: 'h-1' } } };
 
