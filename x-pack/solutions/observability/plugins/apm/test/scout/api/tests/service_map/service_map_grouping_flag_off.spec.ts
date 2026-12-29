@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ServiceMapResponse } from '@kbn/apm-types';
 import {
@@ -22,9 +23,8 @@ import { disableServiceMapGrouping, removeServiceMapGroupingOverride } from '../
 // Removed together with the service map grouping flag: https://github.com/elastic/kibana/issues/300607
 apiTest.describe(
   'Service map grouping with service map grouping disabled',
-  // Local servers only: Cloud serves the flag remotely, and it can only be overridden locally
-  // (see `disableServiceMapGrouping`)
-  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
+  // Runtime flag overrides work locally and on Elastic Cloud QA deployments.
+  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let headers: Record<string, string>;
 

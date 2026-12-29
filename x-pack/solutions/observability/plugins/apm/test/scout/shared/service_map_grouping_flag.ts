@@ -18,8 +18,7 @@ type CoreApiServices = Pick<ApiServicesFixture, 'core'>;
  * Turns the service map grouping feature flag on for the whole Kibana server.
  * Be mindful of using it in parallel suites where it might affect other tests, and always pair it with
  * `removeServiceMapGroupingOverride` in teardown to avoid polluting the environment for other suites when running in lanes.
- * Local servers only: `PUT /internal/core/_settings` needs `coreApp.allowDynamicConfigOverrides`, which Cloud
- * deployments don't set, so tag suites with the `@local-*` tags.
+ * Runtime overrides are supported on local Scout servers and Elastic Cloud QA deployments.
  */
 export const enableServiceMapGrouping = async ({ core }: CoreApiServices): Promise<void> => {
   await core.settings({
@@ -38,8 +37,7 @@ export const disableServiceMapGrouping = async ({ core }: CoreApiServices): Prom
 };
 
 /**
- * Removes the override added by `enableServiceMapGrouping` or `disableServiceMapGrouping`, so the
- * flag goes back to its default (off).
+ * Removes the runtime override so Kibana uses its configured or provider value again.
  */
 export const removeServiceMapGroupingOverride = async ({
   core,
