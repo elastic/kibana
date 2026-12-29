@@ -23,7 +23,7 @@ import {
   createCleanValidityEvaluator,
 } from './clean_validity';
 import type { HuntMetadata, HuntRunRecord } from './run_record';
-import { InvalidCell, type CoordinatorRun, type ReportClass } from '../types';
+import { InvalidCell, type BehaviourRun, type CoordinatorRun, type ReportClass } from '../types';
 import { sut, behNone, behExecNoHit, behExecHit, T2_FAILURES } from './sut_mirror';
 import {
   harnessIds,
@@ -628,7 +628,7 @@ describe('clean validity beside a behaviour match not tied to the report', () =>
       expected: output,
     });
   };
-  const untied = { executed: true, hit: false, reason: 'unlinked_to_report' };
+  const untied: BehaviourRun = { executed: true, hit: false, reason: 'unlinked_to_report' };
 
   it('is not scored when the data matched an executed behaviour', async () => {
     const result = await evaluate([untied, ...behExecNoHit]);
