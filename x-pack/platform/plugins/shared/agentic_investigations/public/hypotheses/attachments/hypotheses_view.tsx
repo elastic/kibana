@@ -177,7 +177,7 @@ const CHECK_OUTCOME_ICONS: Record<
 > = {
   supports: { type: 'check', color: 'success' },
   contradicts: { type: 'cross', color: 'danger' },
-  inconclusive: { type: 'dotInCircle', color: 'warning' },
+  inconclusive: { type: 'partial', color: 'warning' },
   not_tested: { type: 'minus', color: 'subdued' },
 };
 
