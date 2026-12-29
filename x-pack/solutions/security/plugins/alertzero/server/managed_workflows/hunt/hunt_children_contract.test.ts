@@ -29,7 +29,7 @@ import {
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from '@kbn/alertzero-common';
-import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/hunt_technique_limit';
+import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/workers/continuous_threat_hunt/hunt_technique_limit';
 import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
 
 interface NestedStep {

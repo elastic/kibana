@@ -49283,7 +49283,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental; added in 9.3.0
+      x-state: Generally available; added in 9.3.0
   /api/fleet/agents/{agentId}/reassign:
     post:
       description: |-
@@ -50681,7 +50681,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental; added in 9.3.0
+      x-state: Generally available; added in 9.3.0
   /api/fleet/agents/bulk_reassign:
     post:
       description: |-
