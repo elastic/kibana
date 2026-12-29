@@ -51001,6 +51001,18 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Delete cloud connector (supports force deletion)
       tags:
         - Fleet cloud connectors
@@ -51430,6 +51442,18 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Update cloud connector
       tags:
         - Fleet cloud connectors
@@ -51576,6 +51600,18 @@ paths:
                   - message
                   - attributes
           description: A bad request.
+        '404':
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector usage (package policies using the connector)
       tags:
         - Fleet cloud connectors
