@@ -6,6 +6,7 @@
  */
 
 import { parseDocument } from 'yaml';
+import { getManagedWorkflowDefinition } from '@kbn/workflows/managed';
 import {
   analyzeCalledWorkflows,
   analyzeDependents,
@@ -27,6 +28,21 @@ export interface WorkflowDependentsLookup {
   findUnindexedWorkflows: () => Promise<WorkflowLookupItem[]>;
   getWorkflowsByIds: (workflowIds: string[]) => Promise<WorkflowLookupItem[]>;
 }
+
+/**
+ * Whether unmanaged workflows can run a managed workflow. Read from the registered definition
+ * rather than the document, as the engine does.
+ */
+export const isCallableFromUnmanaged = ({
+  managed,
+  originManagedWorkflowId,
+}: {
+  managed?: boolean;
+  originManagedWorkflowId?: string | null;
+}): boolean =>
+  managed === true &&
+  !!originManagedWorkflowId &&
+  getManagedWorkflowDefinition(originManagedWorkflowId)?.callableFromUnmanaged === true;
 
 /** Parses draft YAML into the plain definition the analysis reads; null when it doesn't parse. */
 export const parseDraftDefinition = (yaml: string): unknown => {
@@ -97,6 +113,7 @@ export const analyzeWorkflowDependentsImpact = async ({
   draftDefinition,
   isDraftValid = true,
   managed = false,
+  callableFromUnmanaged = false,
   lookup,
 }: {
   workflowId: string;
@@ -106,6 +123,8 @@ export const analyzeWorkflowDependentsImpact = async ({
   isDraftValid?: boolean;
   /** Whether the workflow is managed, which decides what it can run and what can run it. */
   managed?: boolean;
+  /** Whether the managed workflow's definition lets unmanaged workflows run it too. */
+  callableFromUnmanaged?: boolean;
   lookup: WorkflowDependentsLookup;
 }): Promise<WorkflowDependentsImpactResponse> => {
   const [callers, calledWorkflows] = await Promise.all([
@@ -120,6 +139,7 @@ export const analyzeWorkflowDependentsImpact = async ({
       draftDefinition,
       isDraftValid,
       managed,
+      callableFromUnmanaged,
     }),
     calledWorkflows: analyzeCalledWorkflows({
       workflowId,

@@ -65,6 +65,11 @@ export interface SupportedRoles {
 }
 
 export interface GetCookieOptions {
+  /**
+   * Runs a new SAML handshake instead of returning the Kibana session cookie cached in memory. On
+   * Cloud the cached Cloud session token is still reused: it only buys a SAML assertion, and each
+   * handshake mints an independent Kibana session from it, so this costs no Elastic Cloud login.
+   */
   forceNewSession?: boolean;
   spaceId?: string;
   /**

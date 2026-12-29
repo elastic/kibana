@@ -104,6 +104,23 @@ describe('StatsQuery', () => {
           .mockResolvedValue({ aggregations: { ids: { buckets: [] } }, hits: { hits: [] } }),
       }) as unknown as jest.Mocked<AlertsClient>;
 
+    it('skips concrete indices the user cannot read, so an unreadable alerts index does not fail the whole search', async () => {
+      const query = new StatsQuery({
+        schema,
+        indexPatterns: ['logs-endpoint.events.process-*', '.alerts-security.alerts-default'],
+        timeRange: undefined,
+        isInternalRequest: false,
+        agentId: undefined,
+      });
+      const client = buildScopedClient();
+
+      await query.search(client, ['node-1'], undefined, false);
+
+      expect(client.asCurrentUser.search).toHaveBeenCalledWith(
+        expect.objectContaining({ ignore_unavailable: true })
+      );
+    });
+
     it('requests alerts without `_source` so large hit responses are not buffered', async () => {
       const query = new StatsQuery({
         schema,

@@ -10,13 +10,10 @@ export {
   type QueriesGetResponse,
   type QueryFeature,
   type QueryLink,
-  type QueryType,
   type SignificantEventType,
   type StreamQuery,
   CRITICAL_SEVERITY_THRESHOLD,
   HIGH_SEVERITY_THRESHOLD,
-  QUERY_TYPE_MATCH,
-  QUERY_TYPE_STATS,
   SIGNIFICANT_EVENT_TYPE_CONFIGURATION,
   SIGNIFICANT_EVENT_TYPE_ERROR,
   SIGNIFICANT_EVENT_TYPE_OPERATIONAL,
@@ -28,7 +25,6 @@ export {
   isExpirable,
   isExpired,
   queryFeatureSchema,
-  queryTypeSchema,
   significantEventTypeSchema,
   upsertStreamQueryRequestSchema,
 } from './src/queries';
@@ -89,6 +85,8 @@ export {
   MAX_TOPOLOGY_PROVENANCE,
   TOPOLOGY_EDGE_RESOLUTIONS,
   TOPOLOGY_NODE_TYPES,
+  TOPOLOGY_SERVICE_SUBTYPE,
+  isTopologyServiceSubtype,
   topologyEdgeSchema,
   topologyEdgeVariantSchema,
   topologyNodeSchema,
@@ -205,5 +203,12 @@ export {
 
 export { NightshiftModelBlockedError } from './src/nightshift_model_blocked_error';
 export { NightshiftModelNotFoundError } from './src/nightshift_model_not_found_error';
+export { NightshiftNoModelAvailableError } from './src/nightshift_no_model_available_error';
 
-export { NIGHTSHIFT_DEFAULT_MODELS, type NightshiftModelStep } from './src/nightshift_models';
+export {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
+  NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
+  NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
+  type NightshiftModelStep,
+} from './src/nightshift_models';

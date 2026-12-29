@@ -7,7 +7,7 @@
 import React from 'react';
 
 import { EuiLink } from '@elastic/eui';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 
 export const ConnectorViewIndexLink: React.FC<{
   indexName: string;
@@ -15,14 +15,14 @@ export const ConnectorViewIndexLink: React.FC<{
 }> = ({ indexName, target }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   return (
     <EuiLink
       data-test-subj="contentConnectorsConnectorViewIndexLinkLink"
       target={target ? '_blank' : undefined}
       external={target ?? false}
-      href={`${http?.basePath.prepend(
+      href={`${http.basePath.prepend(
         `/app/management/data/index_management/indices/index_details?indexName=${indexName}`
       )}`}
     >

@@ -14,6 +14,9 @@ import { pemCaTlsSchemaFields } from './pem_ca_tls_schema';
 
 export const KUBERNETES_AKS_AUTH_ID = 'kubernetes_aks';
 
+/** The Microsoft Entra ID token URL of the tenant `{tenantId}`. */
+export const AKS_TOKEN_URL = 'https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token';
+
 /**
  * The well-known application ID of the AKS server app in Microsoft Entra ID.
  * It is a first-party application with the same ID in every tenant; tokens
@@ -61,4 +64,5 @@ export type KubernetesAksAuthSchema = z.infer<typeof authSchema>;
 export const KubernetesAksAuth: AuthTypeDefinition = {
   id: KUBERNETES_AKS_AUTH_ID,
   schema: authSchema,
+  tokenRequests: () => ({ grants: [{ grantType: 'client_credentials' }], tokenUrl: AKS_TOKEN_URL }),
 };

@@ -36,6 +36,7 @@ import type {
   ToolProvider,
   WritableToolResultStore,
   WritableSkillsStore,
+  SkillLoadLog,
   AttachmentsService,
   PromptManager,
   ConversationStateManager,
@@ -205,11 +206,6 @@ export interface ExperimentalFeatures {
   bash: boolean;
   /** Whether the `discover_apis` tool is enabled. */
   apiDiscovery: boolean;
-  /**
-   * Whether dynamically loaded tools (skill and attachment-bound tools) are exposed through the
-   * `execute_dynamic_tool` meta-tool instead of being added to the native tool list.
-   */
-  dynamicTools: boolean;
 }
 
 /**
@@ -365,6 +361,10 @@ export interface AgentHandlerContext {
    */
   skillsStore: WritableSkillsStore;
   /**
+   * The skills loaded during the run, drained into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadLog;
+  /**
    * Attachment state manager to manage conversation attachments during execution.
    */
   attachmentStateManager: AttachmentStateManager;
@@ -415,6 +415,10 @@ export interface AgentHandlerContext {
    * Id of the parent execution that spawned this one, when applicable.
    */
   parentExecutionId?: string;
+  /**
+   * The conversation this one is a thread of, when it is a thread and its parent could be read.
+   */
+  parentConversation?: Conversation;
   /**
    * How this run relates to its conversation, see {@link ExecutionConversationAccess}.
    */

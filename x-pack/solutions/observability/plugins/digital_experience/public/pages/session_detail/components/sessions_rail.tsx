@@ -272,6 +272,7 @@ const RailItem = React.memo(function RailItem({
             compact
             serviceName={session.serviceName}
             sessionId={session.sessionId}
+            cluster={session.cluster}
             duration={duration}
             href={replayHref}
           />

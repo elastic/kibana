@@ -20,6 +20,7 @@ import {
 } from '../hooks';
 import { allowedExperimentalValues } from '../../common/experimental_features';
 import { ExperimentalFeaturesService } from '../services';
+import type { PackagePolicyReturnTarget } from '../services/package_policy_return_target';
 
 import { PackagePolicyActionsMenu } from './package_policy_actions_menu';
 
@@ -48,6 +49,8 @@ jest.mock('../hooks', () => {
           return '/mock/app/fleet/policies/some-uuid1/edit-integration/some-uuid2';
         } else if (page === 'integration_policy_edit') {
           return '/mock/app/integrations/edit-integration/some-uuid2';
+        } else if (page === 'integration_policy_copy') {
+          return '/mock/app/integrations/copy-integration/some-uuid2';
         } else {
           return '/mock/app';
         }
@@ -98,6 +101,7 @@ function renderMenu({
   onUpgraded,
   agent,
   onboardingEnabled = true,
+  returnTarget = 'agent-policy',
 }: {
   agentPolicies: AgentPolicy[];
   packagePolicy: InMemoryPackagePolicy;
@@ -106,6 +110,7 @@ function renderMenu({
   onUpgraded?: () => void;
   agent?: Agent;
   onboardingEnabled?: boolean;
+  returnTarget?: PackagePolicyReturnTarget;
 }) {
   const renderer = createIntegrationsTestRendererMock();
   // Read by useOnboardingInstanceUrl, which uses the renderer's services.
@@ -123,6 +128,7 @@ function renderMenu({
       defaultIsOpen={defaultIsOpen}
       onUpgraded={onUpgraded}
       agent={agent}
+      returnTarget={returnTarget}
       key="test1"
     />
   );
@@ -418,6 +424,28 @@ describe('PackagePolicyActionsMenu', () => {
     });
   });
 
+  it.each([
+    ['installed-integrations', '?from=installed-integrations'],
+    ['integration-policies', ''],
+  ] as const)(
+    'Should open Edit and Copy integration in Integrations when returning to %s',
+    async (returnTarget, query) => {
+      const agentPolicies = createMockAgentPolicies();
+      const packagePolicy = createMockPackagePolicy();
+      const { utils } = renderMenu({ agentPolicies, packagePolicy, returnTarget });
+      await waitFor(() => {
+        expect(utils.getByTestId('PackagePolicyActionsEditItem')).toHaveAttribute(
+          'href',
+          `/mock/app/integrations/edit-integration/some-uuid2${query}`
+        );
+        expect(utils.getByTestId('PackagePolicyActionsCopyItem')).toHaveAttribute(
+          'href',
+          `/mock/app/integrations/copy-integration/some-uuid2${query}`
+        );
+      });
+    }
+  );
+
   it('Should show Edit integration with correct href when an agentless agentPolicy is defined', async () => {
     const agentPolicies = createMockAgentPolicies({});
     const packagePolicy = createMockPackagePolicy({
@@ -435,7 +463,7 @@ describe('PackagePolicyActionsMenu', () => {
       // agentless API instead of the package-policy API.
       expect(editButton).toHaveAttribute(
         'href',
-        '/mock/app/integrations/edit-integration/some-uuid2?isAgentless=true'
+        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list&isAgentless=true'
       );
     });
   });
@@ -458,7 +486,7 @@ describe('PackagePolicyActionsMenu', () => {
       // back to the legacy package-policy APIs.
       expect(editButton).toHaveAttribute(
         'href',
-        '/mock/app/integrations/edit-integration/some-uuid2'
+        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list'
       );
     });
     jest.mocked(ExperimentalFeaturesService.get).mockRestore();

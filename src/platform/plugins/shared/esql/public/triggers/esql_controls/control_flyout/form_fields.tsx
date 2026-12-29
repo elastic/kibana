@@ -52,7 +52,7 @@ export function ControlLabel({
   return (
     <EuiFormRow
       label={i18n.translate('esql.flyout.label.label', {
-        defaultMessage: 'Label',
+        defaultMessage: 'Control label',
       })}
       labelAppend={
         <EuiText size="xs">

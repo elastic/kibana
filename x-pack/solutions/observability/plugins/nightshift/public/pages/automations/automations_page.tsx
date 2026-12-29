@@ -7,9 +7,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { EuiConfirmModal, EuiLoadingSpinner, EuiSpacer } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { useHistory, useParams } from 'react-router-dom';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import { RETRY_BUTTON_LABEL } from '../../common/messages';
 import { useKibana } from '../../hooks/use_kibana';
 import { useAllRelayAppBindings } from '../../data/relay_apps/use_relay_app_bindings';
@@ -325,6 +327,14 @@ export const AutomationsPage = (): React.ReactElement => {
           }}
           cancelButtonText={listLabels.cancel}
           confirmButtonText={listLabels.delete}
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_AUTOMATION_DELETE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_AUTOMATION_DELETE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
+          })}
           buttonColor="danger"
           isLoading={deleteAutomation.isLoading}
           aria-label={getDeleteConfirmTitle(automationToDelete.name)}

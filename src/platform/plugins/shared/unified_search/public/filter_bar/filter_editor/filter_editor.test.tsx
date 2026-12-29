@@ -14,7 +14,7 @@ import type { TestBed } from '@kbn/test-jest-helpers';
 import { registerTestBed } from '@kbn/test-jest-helpers';
 import { coreMock } from '@kbn/core/public/mocks';
 import { FilterStateStore } from '@kbn/es-query';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { createNestedDataView } from './lib/nested_data_view.mock';
 import type { FilterEditorProps } from '.';

@@ -10,12 +10,13 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { ConcreteTaskInstance, TaskInstance } from '@kbn/task-manager-plugin/server';
 
 import { ScheduleType } from '@kbn/reporting-server';
-import { EXPORT_TYPE_SINGLE } from '@kbn/reporting-common';
+import { EXPORT_TYPE_SINGLE, JOB_STATUS } from '@kbn/reporting-common';
 import type { ReportTaskParams } from '.';
 import { REPORTING_EXECUTE_TYPE } from '.';
 import { SavedReport } from '../store';
 import type { ReportProcessingFields } from '../store/store';
 import { errorLogger } from './error_logger';
+import { InterruptedReportError } from './interrupted_report_error';
 import { ReportAlreadyFinishedError } from './report_already_finished_error';
 import type { PrepareJobResults } from './run_report';
 import { RunReportTask } from './run_report';
@@ -45,6 +46,34 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
       throw new ReportAlreadyFinishedError(
         `Can not claim the report job: it is already ${report.status}!`
       );
+    }
+
+    if (newAttempt) {
+      const hasNoAttemptsLeft = report.attempts >= this.getMaxAttempts().maxTaskAttempts;
+      // An attempt that ends, however badly, moves the report out of processing or clears its
+      // expiration. One cut short by Kibana stopping does neither.
+      const wasInterrupted =
+        report.status === JOB_STATUS.PROCESSING && Boolean(report.process_expiration);
+      if (wasInterrupted) {
+        // Kibana can stop for a reason unrelated to the report, so an interrupted first attempt
+        // is retried. A second interruption is taken as caused by the report. Only the last
+        // attempt is known to have been interrupted, so an earlier error counts against it too.
+        const isFirstAttempt = report.attempts <= 1;
+        const isAbandoned =
+          hasNoAttemptsLeft ||
+          (!isFirstAttempt && (await this.isAbandonedWhenInterrupted(report.jobtype)));
+        if (isAbandoned) {
+          throw new InterruptedReportError(report);
+        }
+        this.logger.warn(
+          `Report ${report._id} did not record the outcome of attempt ${report.attempts}, most likely because Kibana stopped unexpectedly. It will be generated again.`,
+          { tags: [report._id] }
+        );
+      }
+      // Task Manager no longer enforces this limit, as it is allowed one attempt more.
+      if (hasNoAttemptsLeft) {
+        throw new Error(`Can not claim the report job: it has no attempts left!`);
+      }
     }
 
     const m = moment();
@@ -110,6 +139,14 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
       // Track report in UI
       this.opts.reporting.trackReport(jobId);
     } catch (failedToClaim) {
+      if (failedToClaim instanceof InterruptedReportError) {
+        this.logger.warn(
+          `${failedToClaim.message}, most likely because Kibana stopped unexpectedly. It will not be generated again.`,
+          { tags: [jobId] }
+        );
+        return { jobId, report: failedToClaim.report, task, isInterrupted: true };
+      }
+
       // error claiming report - log the error
       // could be version conflict, or too many attempts or no longer connected to ES
       errorLogger(this.logger, `Error in claiming ${jobId}`, failedToClaim);
@@ -134,7 +171,9 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
   public getTaskDefinition() {
     const queueTimeout = this.getQueueTimeoutAsInterval();
     const maxConcurrency = this.getMaxConcurrency();
-    const maxAttempts = this.getMaxAttempts().maxTaskAttempts;
+    // One more than a report gets. When Kibana stops during the last attempt, the extra run only
+    // marks the report as failed; without it the task is deleted and the report stays processing.
+    const maxAttempts = this.getMaxAttempts().maxTaskAttempts + 1;
 
     return {
       type: REPORTING_EXECUTE_TYPE,

@@ -8,6 +8,7 @@
 import expect from 'expect';
 import type { ReplaySubject } from 'rxjs';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { createCoreSetupMock } from '@kbn/core-lifecycle-browser-mocks/src/core_setup.mock';
@@ -192,6 +193,21 @@ describe('AutomaticImportSetupService', () => {
   });
 
   describe('approveIntegration', () => {
+    const withVersion = (getIntegration: jest.Mock) =>
+      jest.fn(async (integrationId: string) => ({
+        attributes: await getIntegration(integrationId),
+        version: 'integration-version',
+      }));
+    const completedDataStream = (dataStreamId: string) => ({
+      data_stream_id: dataStreamId,
+      job_info: { status: 'completed' },
+    });
+    const mockGetDataStream = () =>
+      jest.fn().mockImplementation(async (dataStreamId: string) => ({
+        attributes: { data_stream_id: dataStreamId, job_info: { status: 'completed' } },
+        version: `version-${dataStreamId}`,
+      }));
+
     it('should update integration status to approved and bump version (expectedVersion from request)', async () => {
       const mockGetIntegration = jest.fn().mockResolvedValue({
         integration_id: 'integration-123',
@@ -199,18 +215,19 @@ describe('AutomaticImportSetupService', () => {
         status: 'pending',
         metadata: { title: 't', description: 'd', version: '0.0.1' },
       });
-      const mockGetAllDataStreams = jest
-        .fn()
-        .mockResolvedValue([
-          { job_info: { status: 'completed' } },
-          { job_info: { status: 'completed' } },
-        ]);
+      const mockGetAllDataStreams = jest.fn().mockResolvedValue([
+        { data_stream_id: 'ds-1', job_info: { status: 'completed' } },
+        { data_stream_id: 'ds-2', job_info: { status: 'completed' } },
+      ]);
       const mockUpdateIntegration = jest.fn().mockResolvedValue({});
+      const mockUpdateApprovedFieldTypes = jest.fn().mockResolvedValue(undefined);
 
       asPrivate(service).savedObjectService = {
-        getIntegration: mockGetIntegration,
+        getIntegrationSavedObject: withVersion(mockGetIntegration),
         getAllDataStreams: mockGetAllDataStreams,
+        getDataStream: mockGetDataStream(),
         updateIntegration: mockUpdateIntegration,
+        updateDataStreamApprovedFieldTypes: mockUpdateApprovedFieldTypes,
       } as unknown as AutomaticImportSavedObjectService;
 
       await service.approveIntegration({
@@ -231,7 +248,11 @@ describe('AutomaticImportSetupService', () => {
       expect(updateData.last_updated_at).toEqual(expect.any(String));
       expect(updateData.status).toBe('approved');
       expect(updateData.metadata).toEqual(
-        expect.objectContaining({ version: '0.0.1', categories: ['observability'] })
+        expect.objectContaining({
+          version: '0.0.1',
+          categories: ['observability'],
+          last_approved_data_stream_ids: ['ds-1', 'ds-2'],
+        })
       );
 
       expect(updateData.changelog).toEqual([
@@ -241,10 +262,124 @@ describe('AutomaticImportSetupService', () => {
         },
       ]);
 
-      expect(mockUpdateIntegration.mock.calls[0]).toHaveLength(2);
+      expect(mockUpdateIntegration.mock.calls[0][2]).toEqual({ version: 'integration-version' });
+      expect(mockUpdateApprovedFieldTypes).toHaveBeenCalledWith(
+        'ds-1',
+        'integration-123',
+        [],
+        'version-ds-1'
+      );
+      expect(mockUpdateApprovedFieldTypes).toHaveBeenCalledWith(
+        'ds-2',
+        'integration-123',
+        [],
+        'version-ds-2'
+      );
+      expect(mockUpdateApprovedFieldTypes.mock.invocationCallOrder[1]).toBeLessThan(
+        mockUpdateIntegration.mock.invocationCallOrder[0]
+      );
     });
 
-    it('should prepend changelog entry on subsequent approvals', async () => {
+    it('does not approve a data stream whose reanalysis started after the first check', async () => {
+      const mockUpdateIntegration = jest.fn().mockResolvedValue({});
+      const mockUpdateApprovedFieldTypes = jest.fn();
+
+      asPrivate(service).savedObjectService = {
+        getIntegrationSavedObject: withVersion(
+          jest.fn().mockResolvedValue({
+            integration_id: 'integration-123',
+            status: 'completed',
+            metadata: { title: 't', version: '0.0.1' },
+          })
+        ),
+        getAllDataStreams: jest
+          .fn()
+          .mockResolvedValue([{ data_stream_id: 'ds-1', job_info: { status: 'completed' } }]),
+        getDataStream: jest.fn().mockResolvedValue({
+          attributes: { data_stream_id: 'ds-1', job_info: { status: 'pending' } },
+          version: 'reanalyzing-ds-1',
+        }),
+        updateIntegration: mockUpdateIntegration,
+        updateDataStreamApprovedFieldTypes: mockUpdateApprovedFieldTypes,
+      } as unknown as AutomaticImportSavedObjectService;
+
+      await expect(
+        service.approveIntegration({
+          integrationId: 'integration-123',
+          authenticatedUser: { username: 'approver-user' } as AuthenticatedUser,
+          version: '1.2.3',
+          categories: ['security'],
+        })
+      ).rejects.toThrow('until all data streams are completed');
+      expect(mockUpdateApprovedFieldTypes).not.toHaveBeenCalled();
+      expect(mockUpdateIntegration).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'a data stream changes after its stamp',
+        () => ({
+          getAllDataStreams: jest.fn().mockResolvedValue([completedDataStream('ds-1')]),
+          getDataStream: jest
+            .fn()
+            .mockResolvedValueOnce({
+              attributes: completedDataStream('ds-1'),
+              version: 'read-ds-1',
+            })
+            .mockResolvedValueOnce({
+              attributes: completedDataStream('ds-1'),
+              version: 'edited-ds-1',
+            }),
+          updateDataStreamApprovedFieldTypes: jest.fn().mockResolvedValue('stamped-ds-1'),
+        }),
+      ],
+      [
+        'a data stream changed since it was read',
+        () => ({
+          getAllDataStreams: jest
+            .fn()
+            .mockResolvedValue([completedDataStream('ds-1'), completedDataStream('ds-2')]),
+          getDataStream: mockGetDataStream(),
+          updateDataStreamApprovedFieldTypes: jest
+            .fn()
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(
+              SavedObjectsErrorHelpers.createConflictError('data_stream-config', 'ds-2')
+            ),
+        }),
+      ],
+    ])('leaves the integration unapproved with a conflict when %s', async (_, dataStreams) => {
+      const mockUpdateIntegration = jest.fn().mockResolvedValue({});
+
+      asPrivate(service).savedObjectService = {
+        getIntegrationSavedObject: withVersion(
+          jest.fn().mockResolvedValue({
+            integration_id: 'integration-123',
+            status: 'completed',
+            metadata: { title: 't', version: '0.0.1' },
+          })
+        ),
+        updateIntegration: mockUpdateIntegration,
+        ...dataStreams(),
+      } as unknown as AutomaticImportSavedObjectService;
+
+      const error = await service
+        .approveIntegration({
+          integrationId: 'integration-123',
+          authenticatedUser: { username: 'approver-user' } as AuthenticatedUser,
+          version: '1.2.3',
+          categories: ['security'],
+        })
+        .then(
+          () => undefined,
+          (err: Error) => err
+        );
+
+      expect(error && SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
+      expect(mockUpdateIntegration).not.toHaveBeenCalled();
+    });
+
+    it('should prepend changelog entry on subsequent approvals, naming an untitled integration by its id', async () => {
       const existingChangelog = [
         {
           version: '1.0.0',
@@ -255,18 +390,22 @@ describe('AutomaticImportSetupService', () => {
         integration_id: 'integration-123',
         created_by: 'creator',
         status: 'approved',
-        metadata: { title: 't', description: 'd', version: '1.0.0' },
+        metadata: { description: 'd', version: '1.0.0' },
         changelog: existingChangelog,
       });
-      const mockGetAllDataStreams = jest
-        .fn()
-        .mockResolvedValue([{ job_info: { status: 'completed' } }]);
+      const mockGetAllDataStreams = jest.fn().mockResolvedValue([
+        { data_stream_id: 'ds-1', job_info: { status: 'completed' } },
+        { data_stream_id: 'ds-2', job_info: { status: 'completed' } },
+      ]);
       const mockUpdateIntegration = jest.fn().mockResolvedValue({});
+      const mockUpdateApprovedFieldTypes = jest.fn().mockResolvedValue(undefined);
 
       asPrivate(service).savedObjectService = {
-        getIntegration: mockGetIntegration,
+        getIntegrationSavedObject: withVersion(mockGetIntegration),
         getAllDataStreams: mockGetAllDataStreams,
+        getDataStream: mockGetDataStream(),
         updateIntegration: mockUpdateIntegration,
+        updateDataStreamApprovedFieldTypes: mockUpdateApprovedFieldTypes,
       } as unknown as AutomaticImportSavedObjectService;
 
       await service.approveIntegration({
@@ -277,10 +416,11 @@ describe('AutomaticImportSetupService', () => {
       });
 
       const [updateData] = mockUpdateIntegration.mock.calls[0];
+      expect(updateData.metadata.last_approved_data_stream_ids).toEqual(['ds-1', 'ds-2']);
       expect(updateData.changelog).toHaveLength(2);
       expect(updateData.changelog[0]).toEqual({
         version: '1.1.0',
-        changes: [{ description: 'Updated t', type: 'enhancement', link: '' }],
+        changes: [{ description: 'Updated integration-123', type: 'enhancement', link: '' }],
       });
       expect(updateData.changelog[1]).toEqual(existingChangelog[0]);
     });
@@ -296,7 +436,7 @@ describe('AutomaticImportSetupService', () => {
       const mockUpdateIntegration = jest.fn().mockResolvedValue({});
 
       asPrivate(service).savedObjectService = {
-        getIntegration: mockGetIntegration,
+        getIntegrationSavedObject: withVersion(mockGetIntegration),
         getAllDataStreams: mockGetAllDataStreams,
         updateIntegration: mockUpdateIntegration,
       } as unknown as AutomaticImportSavedObjectService;
@@ -331,7 +471,7 @@ describe('AutomaticImportSetupService', () => {
       const mockUpdateIntegration = jest.fn();
 
       asPrivate(service).savedObjectService = {
-        getIntegration: mockGetIntegration,
+        getIntegrationSavedObject: withVersion(mockGetIntegration),
         getAllDataStreams: mockGetAllDataStreams,
         updateIntegration: mockUpdateIntegration,
       } as unknown as AutomaticImportSavedObjectService;
@@ -359,15 +499,17 @@ describe('AutomaticImportSetupService', () => {
       });
       const mockGetAllDataStreams = jest
         .fn()
-        .mockResolvedValue([{ job_info: { status: 'completed' } }]);
+        .mockResolvedValue([{ data_stream_id: 'ds-1', job_info: { status: 'completed' } }]);
       const mockUpdateIntegration = jest
         .fn()
         .mockRejectedValue(new Error('Failed to update integration'));
 
       asPrivate(service).savedObjectService = {
-        getIntegration: mockGetIntegration,
+        getIntegrationSavedObject: withVersion(mockGetIntegration),
         getAllDataStreams: mockGetAllDataStreams,
+        getDataStream: mockGetDataStream(),
         updateIntegration: mockUpdateIntegration,
+        updateDataStreamApprovedFieldTypes: jest.fn().mockResolvedValue(undefined),
       } as unknown as AutomaticImportSavedObjectService;
 
       await expect(
@@ -729,10 +871,17 @@ describe('AutomaticImportSetupService', () => {
   });
 
   describe('getDataStreamResults', () => {
+    const notApproved = {
+      getIntegration: jest.fn().mockResolvedValue({ metadata: {} }),
+      getAllDataStreams: jest.fn().mockResolvedValue([]),
+    };
+
     it('returns ingest_pipeline as JSON string and results when completed', async () => {
       const mockGetDataStream = jest.fn().mockResolvedValue({
+        version: 'WzEsMV0=',
         attributes: {
           job_info: { status: 'completed' },
+          approved_field_types: [],
           result: {
             ingest_pipeline: { processors: [] },
             pipeline_docs: [{ a: 1 }],
@@ -741,6 +890,7 @@ describe('AutomaticImportSetupService', () => {
       });
 
       asPrivate(service).savedObjectService = {
+        ...notApproved,
         getDataStream: mockGetDataStream,
       } as unknown as AutomaticImportSavedObjectService;
 
@@ -749,8 +899,39 @@ describe('AutomaticImportSetupService', () => {
       expect(res.results).toEqual([{ a: 1 }]);
     });
 
+    it('unwraps simulate and _source wrappers from pipeline_docs', async () => {
+      const mockGetDataStream = jest.fn().mockResolvedValue({
+        version: 'WzEsMV0=',
+        attributes: {
+          job_info: { status: 'completed' },
+          approved_field_types: [],
+          result: {
+            ingest_pipeline: { processors: [] },
+            pipeline_docs: [
+              { _source: { message: 'from-source' } },
+              { doc: { _id: '1', _source: { message: 'from-doc' } } },
+              { message: 'plain' },
+            ],
+          },
+        },
+      });
+
+      asPrivate(service).savedObjectService = {
+        ...notApproved,
+        getDataStream: mockGetDataStream,
+      } as unknown as AutomaticImportSavedObjectService;
+
+      const res = await service.getDataStreamResults('integration-1', 'ds-1');
+      expect(res.results).toEqual([
+        { message: 'from-source' },
+        { message: 'from-doc' },
+        { message: 'plain' },
+      ]);
+    });
+
     it('throws when data stream is not completed', async () => {
       const mockGetDataStream = jest.fn().mockResolvedValue({
+        version: 'WzEsMV0=',
         attributes: {
           job_info: { status: 'processing' },
           result: {},
@@ -768,6 +949,7 @@ describe('AutomaticImportSetupService', () => {
 
     it('throws when data stream is failed', async () => {
       const mockGetDataStream = jest.fn().mockResolvedValue({
+        version: 'WzEsMV0=',
         attributes: {
           job_info: { status: 'failed' },
           result: {},
@@ -785,20 +967,27 @@ describe('AutomaticImportSetupService', () => {
 
     it('returns empty pipeline and field_mapping when ingest pipeline is missing but completed', async () => {
       const mockGetDataStream = jest.fn().mockResolvedValue({
+        version: 'WzEsMV0=',
         attributes: {
           job_info: { status: 'completed' },
+          approved_field_types: [],
           result: { pipeline_docs: [{ a: 1 }] },
         },
       });
 
       asPrivate(service).savedObjectService = {
+        ...notApproved,
         getDataStream: mockGetDataStream,
       } as unknown as AutomaticImportSavedObjectService;
 
       await expect(service.getDataStreamResults('integration-1', 'ds-1')).resolves.toEqual({
         ingest_pipeline: {},
         field_mapping: [],
+        field_type_overrides: [],
+        approved_field_types: [],
+        data_stream_approved: false,
         results: [{ a: 1 }],
+        version: 'WzEsMV0=',
       });
     });
   });

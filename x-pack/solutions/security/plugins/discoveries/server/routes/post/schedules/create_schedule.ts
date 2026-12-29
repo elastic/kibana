@@ -11,7 +11,7 @@ import {
   ATTACK_DISCOVERY_API_ACTION_UPDATE_ATTACK_DISCOVERY_SCHEDULE,
 } from '@kbn/security-solution-features/actions';
 import { ALERTS_API_READ } from '@kbn/security-solution-features/constants';
-import { WorkflowsManagementApiActions } from '@kbn/workflows';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { CreateAttackDiscoveryScheduleRequestBody } from '@kbn/discoveries-schemas';
 import {
@@ -50,8 +50,7 @@ export const registerCreateScheduleRoute = (
             ATTACK_DISCOVERY_API_ACTION_ALL,
             ATTACK_DISCOVERY_API_ACTION_UPDATE_ATTACK_DISCOVERY_SCHEDULE,
             ALERTS_API_READ,
-            WorkflowsManagementApiActions.read,
-            WorkflowsManagementApiActions.execute,
+            ...WorkflowsManagementOperationPrivileges.execute,
           ],
         },
       },
@@ -74,7 +73,7 @@ export const registerCreateScheduleRoute = (
         try {
           const { pluginsStart } = await getStartServices();
 
-          const spaceId = getSpaceId({ request, spaces: pluginsStart.spaces?.spacesService });
+          const spaceId = getSpaceId({ request });
           // Reject a client-supplied alerts index that targets another space or
           // a cross-space wildcard so the persisted schedule is space-correct at
           // rest (a schedule's space never changes).

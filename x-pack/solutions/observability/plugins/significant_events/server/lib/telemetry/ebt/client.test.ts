@@ -17,6 +17,7 @@ import {
   NIGHTSHIFT_KNOWLEDGE_INDICATORS_QUERIES_GENERATED_EVENT_TYPE,
 } from './constants';
 import { CpsTelemetryContextProvider } from './cps_telemetry_context';
+import type { SignificantEventsMetrics } from '../otel_metrics';
 
 describe('EbtTelemetryClient', () => {
   let analyticsService: jest.Mocked<AnalyticsServiceSetup>;
@@ -256,6 +257,66 @@ describe('EbtTelemetryClient', () => {
           target_cluster_ids_complete: true,
         })
       );
+    });
+  });
+
+  describe('trackAgentToolEventsWrite onset metrics', () => {
+    const write = {
+      alert_source: 'significant_events',
+      success: true,
+      event_id: 'event-1',
+      written: true,
+      source_ids: ['source-1'],
+    };
+
+    const setup = () => {
+      const metrics = { recordEventOnset: jest.fn() };
+      client = new EbtTelemetryClient(
+        analyticsService,
+        new CpsTelemetryContextProvider({ cpsEnabled: false, getLinkedProjectIds: jest.fn() }),
+        loggerMock.create(),
+        metrics as unknown as SignificantEventsMetrics
+      );
+      return metrics;
+    };
+
+    it('records the onset of a new event', () => {
+      const metrics = setup();
+
+      client.trackAgentToolEventsWrite(
+        {
+          ...write,
+          onset_at: '2026-01-01T00:00:00.000Z',
+          onset_source: 'change_point',
+          onset_change_point_type: 'step_change',
+          detected_at: '2026-01-01T00:02:00.000Z',
+        },
+        request
+      );
+
+      expect(metrics.recordEventOnset).toHaveBeenCalledWith({
+        onsetAt: '2026-01-01T00:00:00.000Z',
+        detectedAt: '2026-01-01T00:02:00.000Z',
+        changePointType: 'step_change',
+        createdAt: expect.any(Number),
+      });
+    });
+
+    it('records nothing for a write without an onset or that was not written', () => {
+      const metrics = setup();
+
+      client.trackAgentToolEventsWrite(write, request);
+      client.trackAgentToolEventsWrite(
+        {
+          ...write,
+          written: false,
+          onset_at: '2026-01-01T00:00:00.000Z',
+          detected_at: '2026-01-01T00:02:00.000Z',
+        },
+        request
+      );
+
+      expect(metrics.recordEventOnset).not.toHaveBeenCalled();
     });
   });
 });

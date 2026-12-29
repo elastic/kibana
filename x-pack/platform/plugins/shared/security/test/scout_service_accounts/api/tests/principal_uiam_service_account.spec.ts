@@ -17,6 +17,7 @@ import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../../common/constants';
 import { apiTest, HEADERS } from '../fixtures';
 
 const PRINCIPAL_PATH = 'internal/service_accounts_test/_principal';
+const CURRENT_PROFILE_PATH = 'internal/test_endpoints/self_client/current_profile';
 
 // The local UIAM client certificate identifies an Elasticsearch (Search) project.
 apiTest.describe(
@@ -54,6 +55,22 @@ apiTest.describe(
           serviceAccountId: accountId,
         },
       });
+    });
+
+    apiTest('returns null for the current user profile', async ({ apiClient }) => {
+      const token = await exchangeUiamServiceAccountToken(accountId);
+
+      const response = await apiClient.get(CURRENT_PROFILE_PATH, {
+        headers: {
+          ...HEADERS,
+          Authorization: `Bearer ${token}`,
+          [ES_CLIENT_AUTHENTICATION_HEADER]: MOCK_IDP_GATEWAY_SHARED_SECRET,
+        },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body).toStrictEqual({ profileId: null, profileUid: null });
     });
   }
 );

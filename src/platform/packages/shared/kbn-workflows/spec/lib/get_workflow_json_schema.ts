@@ -8,6 +8,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import { omitWorkflowFormMeta } from './workflow_form_meta';
 import { getOrResolveObject } from '../../common/utils';
 import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '../builtin_workflow_input_definitions';
 
@@ -46,6 +47,7 @@ export function getWorkflowJsonSchema(zodSchema: z.ZodType): z.core.JSONSchema.J
       unrepresentable: 'any', // do not throw an error for unrepresentable types
       reused: 'ref', // using ref reduces the size of the schema 4x
       override: (ctx) => {
+        omitWorkflowFormMeta(ctx);
         filterRequiredFields(ctx);
         removeAdditionalPropertiesFromAllOfItems(ctx);
         setMarkdownDescriptionIfSyntaxDetected(ctx);

@@ -21,6 +21,8 @@ const TAG_VALUE_MAX_LENGTH = 256;
 // The patterns SSM's model gives MaxConcurrency and MaxErrors: a count or a percentage.
 const MAX_CONCURRENCY_PATTERN = /^([1-9][0-9]*|[1-9][0-9]%|[1-9]%|100%)$/;
 const MAX_ERRORS_PATTERN = /^([1-9][0-9]*|[0]|[1-9][0-9]%|[0-9]%|100%)$/;
+// The characters SSM's model allows in a target key, which is sent as tag:<key>.
+const TAG_KEY_PATTERN = /^[\p{L}\p{Z}\p{N}_.:/=\-@]*$/u;
 const RATE_CONTROL_MAX_LENGTH = 7;
 // The largest count that fits in RATE_CONTROL_MAX_LENGTH characters.
 const RATE_CONTROL_COUNT_MAX = 9_999_999;
@@ -33,7 +35,12 @@ const SendCommandToTargetsInputSchema = lazySchema(() =>
     tags: z
       .array(
         z.object({
-          key: z.string().min(1).max(TAG_KEY_MAX_LENGTH).describe('Tag key, e.g. Environment.'),
+          key: z
+            .string()
+            .min(1)
+            .max(TAG_KEY_MAX_LENGTH)
+            .regex(TAG_KEY_PATTERN)
+            .describe('Tag key, e.g. Environment.'),
           values: z
             .array(z.string().min(1).max(TAG_VALUE_MAX_LENGTH))
             .min(1)

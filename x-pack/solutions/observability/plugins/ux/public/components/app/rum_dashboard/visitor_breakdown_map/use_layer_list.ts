@@ -160,7 +160,7 @@ export function useLayerList() {
   const pageLoadDurationByCountryLayer: VectorLayerDescriptor = {
     joins: [
       {
-        leftField: 'iso2',
+        left_field: 'iso2',
         right: esTermSourceCountry,
       },
     ],
@@ -171,8 +171,8 @@ export function useLayerList() {
     } as EMSFileSourceDescriptor,
     style: getLayerStyle(TRANSACTION_DURATION_COUNTRY),
     id: 'e8d1d974-eed8-462f-be2c-f0004b7619b2',
-    minZoom: 0,
-    maxZoom: 24,
+    min_zoom: 0,
+    max_zoom: 24,
     alpha: 0.75,
     visible: true,
     type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -183,7 +183,7 @@ export function useLayerList() {
   const pageLoadDurationByAdminRegionLayer: VectorLayerDescriptor = {
     joins: [
       {
-        leftField: 'region_iso_code',
+        left_field: 'region_iso_code',
         right: esTermSourceRegion,
       },
     ],
@@ -194,8 +194,8 @@ export function useLayerList() {
     } as EMSFileSourceDescriptor,
     style: getLayerStyle(TRANSACTION_DURATION_REGION),
     id: '0e936d41-8765-41c9-97f0-05e166391366',
-    minZoom: 3,
-    maxZoom: 24,
+    min_zoom: 3,
+    max_zoom: 24,
     alpha: 0.75,
     visible: true,
     type: LAYER_TYPE.GEOJSON_VECTOR,

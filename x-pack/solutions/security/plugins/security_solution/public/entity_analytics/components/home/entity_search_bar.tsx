@@ -6,35 +6,12 @@
  */
 
 import React, { useCallback } from 'react';
-import { EuiButtonGroup, EuiFlexItem } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import { EuiFlexItem } from '@elastic/eui';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { SiemSearchBar } from '../../../common/components/search_bar';
 import { InputsModelId } from '../../../common/store/inputs/constants';
-import { TIME_RANGE_OPTIONS, type TimeRange } from './queries/time_range';
-
-const TIME_RANGE_LEGEND = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.home.timeRange.legend',
-  { defaultMessage: 'Time range' }
-);
-
-const TIME_RANGE_BUTTON_LABELS: Record<TimeRange, string> = {
-  '24h': i18n.translate(
-    'xpack.securitySolution.entityAnalytics.home.timeRange.last24hButtonLabel',
-    {
-      defaultMessage: 'Last 24h',
-    }
-  ),
-  '7d': i18n.translate('xpack.securitySolution.entityAnalytics.home.timeRange.last7dButtonLabel', {
-    defaultMessage: 'Last 7d',
-  }),
-  '30d': i18n.translate(
-    'xpack.securitySolution.entityAnalytics.home.timeRange.last30dButtonLabel',
-    {
-      defaultMessage: 'Last 30d',
-    }
-  ),
-};
+import type { TimeRange } from './queries/time_range';
+import { TimeRangeSelector } from './time_range_selector';
 
 interface Props {
   dataView: DataView;
@@ -48,17 +25,7 @@ export const EntitySearchBar: React.FC<Props> = ({ dataView, timeRange, onTimeRa
   const renderTimeRange = useCallback(
     () => (
       <EuiFlexItem grow={false}>
-        <EuiButtonGroup
-          legend={TIME_RANGE_LEGEND}
-          options={TIME_RANGE_OPTIONS.map((v) => ({
-            id: v,
-            label: TIME_RANGE_BUTTON_LABELS[v],
-            'data-test-subj': `eaTimeRange-${v}`,
-          }))}
-          idSelected={timeRange}
-          onChange={(id) => onTimeRangeChange(id as TimeRange)}
-          buttonSize="compressed"
-        />
+        <TimeRangeSelector timeRange={timeRange} onTimeRangeChange={onTimeRangeChange} />
       </EuiFlexItem>
     ),
     [timeRange, onTimeRangeChange]

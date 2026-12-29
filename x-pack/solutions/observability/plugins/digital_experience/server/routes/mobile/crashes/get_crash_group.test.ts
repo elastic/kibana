@@ -13,6 +13,7 @@ import {
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getCrashGroup } from './get_crash_group';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -94,18 +95,83 @@ describe('getCrashGroup', () => {
       return esqlResponse(isEvents(query) ? EVENTS : []);
     });
     const requests = () => client.esql.query.mock.calls.map(([request]) => request);
-    return { esClient, requests };
+    return { client, esClient, requests };
   };
 
   const getDetail = (esClient: ReturnType<typeof setup>['esClient'], kind?: 'freezes') =>
     getCrashGroup({
       esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iOS' },
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
       fingerprint: FINGERPRINT,
       start: START,
       end: END,
       kind,
     });
+
+  describe('with remote clusters searched', () => {
+    const REMOTE = resolveIndices(['eu-west', 'us-east']);
+    const rawQueries = (requests: ReturnType<typeof setup>['requests']) =>
+      requests()
+        .map(({ query }) => query as string)
+        .filter((query) => query.includes('logs-*.otel-*'));
+
+    it("reads the group's summaries on every cluster, and the crash and its events on the cluster of its summary alone", async () => {
+      const { esClient, requests } = setup({
+        latestSummary: [
+          {
+            ...LATEST_SUMMARY,
+            _index: 'eu-west:digital-experience-sessions-crashes-mobile-2-2026.12',
+          },
+        ],
+      });
+
+      await getCrashGroup({
+        esClient,
+        indices: REMOTE,
+        filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
+        fingerprint: FINGERPRINT,
+        start: START,
+        end: END,
+      });
+
+      const summaries = requests().filter(({ query }) =>
+        (query as string).includes(MOBILE_CRASH_GROUPS_READ_PATTERN)
+      );
+      expect(summaries.length).toBeGreaterThan(0);
+      summaries.forEach(({ query }) =>
+        expect(query).toContain(
+          `${MOBILE_CRASH_GROUPS_READ_PATTERN}, eu-west:${MOBILE_CRASH_GROUPS_READ_PATTERN}, us-east:${MOBILE_CRASH_GROUPS_READ_PATTERN}`
+        )
+      );
+      const raw = rawQueries(requests);
+      expect(raw.length).toBeGreaterThan(0);
+      raw.forEach((query) => {
+        expect(query).toContain('eu-west:logs-*.otel-*');
+        expect(query).not.toContain('us-east:');
+        expect(query).not.toMatch(/FROM logs-\*\.otel-\*/);
+      });
+    });
+
+    it("reads a crash of this cluster's own from this cluster alone", async () => {
+      const { esClient, requests } = setup({
+        latestSummary: [
+          { ...LATEST_SUMMARY, _index: 'digital-experience-sessions-crashes-mobile-2-2026.12' },
+        ],
+      });
+
+      await getCrashGroup({
+        esClient,
+        indices: REMOTE,
+        filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
+        fingerprint: FINGERPRINT,
+        start: START,
+        end: END,
+      });
+
+      rawQueries(requests).forEach((query) => expect(query).not.toContain('eu-west:'));
+    });
+  });
 
   it("returns the breakdowns from the group's summaries, the latest crash and its session's events", async () => {
     const { esClient, requests } = setup({}, (query) =>
@@ -173,7 +239,7 @@ describe('getCrashGroup', () => {
     expect(breakdownRequests.map(({ query }) => /BY value = (\S+)/.exec(query)?.[1])).toEqual([
       'release',
       '`os.version`',
-      '`device.model`',
+      '`device.model_name`',
     ]);
   });
 
@@ -309,6 +375,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: 'ingest-fingerprint',
       start: START,
@@ -327,7 +394,14 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.5.0' },
+      indices: LOCAL_INDICES,
+      filters: {
+        serviceName: 'ride-ios',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '8.5.0', exclude: false }],
+        },
+      },
       fingerprint: FINGERPRINT,
       start: START,
       end: END,
@@ -337,7 +411,117 @@ describe('getCrashGroup', () => {
     const [summaryRequest] = requests().filter(({ query }) => isLatestSummary(query));
     const filters = JSON.stringify(summaryRequest.filter);
     expect(filters).toContain('{"term":{"service.name":"ride-ios"}}');
-    expect(filters).toContain('{"term":{"os.name":"iOS"}}');
-    expect(filters).toContain('{"term":{"release":"8.5.0"}}');
+    expect(filters).toContain('{"terms":{"os.name":["iOS"]}}');
+    expect(filters).toContain('{"terms":{"release":["8.5.0"]}}');
+  });
+
+  it('includes replay context when the crashed session has a replay recording', async () => {
+    const { client, esClient } = setup();
+    const replayStartMs = Date.parse(CRASH_TIME) - 12_000;
+    client.search.mockResolvedValue({
+      body: {
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        timed_out: false,
+        hits: {
+          hits: [
+            {
+              _index: 'logs-rum.replay.otel-default',
+              fields: { '@timestamp': [new Date(replayStartMs).toISOString()] },
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const detail = await getCrashGroup({
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'trailmap-android' },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+    });
+
+    expect(detail.replay).toEqual({ offsetMs: 12_000, cluster: undefined });
+  });
+
+  it('matches iOS next-launch crashes with uppercase session IDs against replay start time', async () => {
+    const { client, esClient } = setup();
+    const replayStartMs = Date.parse(CRASH_TIME) - 25_000;
+    client.search.mockResolvedValue({
+      body: {
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        timed_out: false,
+        hits: {
+          hits: [
+            {
+              _index: 'logs-rum.replay.otel-default',
+              fields: { '@timestamp': [new Date(replayStartMs).toISOString()] },
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const detail = await getCrashGroup({
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+    });
+
+    expect(detail.replay).toEqual({ offsetMs: 25_000, cluster: undefined });
+    const searchReq = client.search.mock.calls[0]?.[0];
+    const queryJson = JSON.stringify(searchReq?.query);
+    expect(queryJson).toContain('"resource.attributes.service.name":"ride-ios"');
+    expect(queryJson).toContain(`"lte":"${CRASH_TIME}"`);
+    expect(queryJson).toContain('"attributes.session.id":["DF831C22-A367","df831c22-a367"]');
+  });
+
+  it('includes replay context for React Native mobile crashes', async () => {
+    const { client, esClient } = setup();
+    const replayStartMs = Date.parse(CRASH_TIME) - 18_500;
+    client.search.mockResolvedValue({
+      body: {
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        timed_out: false,
+        hits: {
+          hits: [
+            {
+              _index: 'logs-rum.replay.otel-default',
+              fields: { '@timestamp': [new Date(replayStartMs).toISOString()] },
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const detail = await getCrashGroup({
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'shop-mobile' },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+    });
+
+    expect(detail.replay).toEqual({ offsetMs: 18_500, cluster: undefined });
+  });
+
+  it('returns the originating remote cluster on latestCrash when summary comes from CCS', async () => {
+    const { esClient } = setup({
+      latestSummary: [
+        {
+          ...LATEST_SUMMARY,
+          _index: 'eu-west:digital-experience-crashes-mobile-1-2021.01.18',
+        },
+      ],
+    });
+
+    const detail = await getDetail(esClient);
+
+    expect(detail.latestCrash?.cluster).toBe('eu-west');
   });
 });

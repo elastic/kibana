@@ -27,25 +27,26 @@ interface InferenceSettings {
   data?: { features?: Array<{ feature_id: string }> };
 }
 
-/** Points the space's AlertZero models at an inference endpoint or connector. */
+/** Points the given AlertZero model features of the space at an inference endpoint or connector. */
 export const pinModelToEndpoint = async ({
   apiClient,
   headers,
   spaceId,
   endpointId,
-}: SpaceArgs & { endpointId: string }): Promise<void> => {
-  // The diagnosis runs on the balanced feature. The parent feature is pinned too, so enabling the
-  // worker is not blocked for lack of a model.
+  featureIds = [ALERTZERO_BALANCED_INFERENCE_FEATURE_ID],
+}: SpaceArgs & {
+  endpointId: string;
+  /** The features the review's agent steps run on. Defaults to the balanced one. */
+  featureIds?: readonly string[];
+}): Promise<void> => {
+  // The parent feature is pinned too, so enabling the worker is not blocked for lack of a model.
   const settingsUrl = spaceUrl(SEARCH_INFERENCE_SETTINGS_PATH, spaceId);
   const current = await apiClient.get<InferenceSettings>(settingsUrl, {
     headers: { ...headers, ...INTERNAL_V1_HEADERS },
     responseType: 'json',
   });
   expectStatus('Read the inference settings', current);
-  const pinned = new Set<string>([
-    ALERTZERO_INFERENCE_PARENT_FEATURE_ID,
-    ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
-  ]);
+  const pinned = new Set<string>([ALERTZERO_INFERENCE_PARENT_FEATURE_ID, ...featureIds]);
   const features = (current.body.data?.features ?? []).filter(
     ({ feature_id: featureId }) => !pinned.has(featureId)
   );
@@ -65,13 +66,20 @@ export const pinModelToEndpoint = async ({
   expectStatus('Pin the AlertZero features to the model', put);
 };
 
-/** Points the space's AlertZero models at the LLM proxy and returns the connector id. */
+/**
+ * Points the given AlertZero model features of the space at the LLM proxy and returns the
+ * connector id. Defaults to the balanced feature, which the rule tuning diagnosis runs on.
+ */
 export const pinModelToProxy = async ({
   apiClient,
   headers,
   spaceId,
   proxyPort,
-}: SpaceArgs & { proxyPort: number }): Promise<string> => {
+  featureIds = [ALERTZERO_BALANCED_INFERENCE_FEATURE_ID],
+}: SpaceArgs & {
+  proxyPort: number;
+  featureIds?: readonly string[];
+}): Promise<string> => {
   const connector = await apiClient.post<{ id: string }>(
     spaceUrl('api/actions/connector', spaceId),
     {
@@ -91,7 +99,7 @@ export const pinModelToProxy = async ({
   );
   expectStatus('Create the proxy connector', connector);
   const { id: connectorId } = connector.body;
-  await pinModelToEndpoint({ apiClient, headers, spaceId, endpointId: connectorId });
+  await pinModelToEndpoint({ apiClient, headers, spaceId, endpointId: connectorId, featureIds });
   return connectorId;
 };
 

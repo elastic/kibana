@@ -10,7 +10,7 @@
 import { createHashHistory } from 'history';
 import { filter, firstValueFrom } from 'rxjs';
 import { cpsServiceMock, resetCpsMock } from '@kbn/cps/public/__mocks__';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { DashboardCreationOptions } from '../types';
 import { setStubKibanaServices } from '../../services/mocks';

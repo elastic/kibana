@@ -8,6 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import { NGSIEM_SEARCH_ID_PATTERN, NGSIEM_SEARCH_PATH, SCOPES } from './constants';
 import { falconRequest } from './client';
 import type {
@@ -28,9 +29,6 @@ export const ngSiemJobPath = (id: string): string => {
   }
   return `${NGSIEM_SEARCH_PATH}/${encodeURIComponent(id)}`;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const ngSiemActions: ConnectorSpec['actions'] = {
   startNgSiemSearch: {

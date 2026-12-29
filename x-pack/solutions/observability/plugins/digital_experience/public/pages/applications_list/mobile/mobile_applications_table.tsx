@@ -19,6 +19,9 @@ import type {
   ComparedValue,
   MobileApplicationSummary,
 } from '../../../../common/types/applications';
+import { ExperienceScoreExplanation } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
+import { experienceSessions } from '../../../../common/experience_score';
 import { PlatformBadges } from '../../../components/platform_badges';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { APPLICATIONS_LIST_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -42,7 +45,8 @@ import {
   metricColumnPreset,
   timeColumnPreset,
 } from '../../../utils/column_presets';
-import { renderLastSeen } from '../components/render_last_seen';
+import { ApplicationAlerts } from '../components/application_alerts';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 
@@ -58,6 +62,9 @@ const columnNames = {
   }),
   crashFree: i18n.translate('xpack.digitalExperience.applications.mobile.crashFreeColumn', {
     defaultMessage: 'Crash-free sessions',
+  }),
+  sessionApdex: i18n.translate('xpack.digitalExperience.applications.mobile.sessionApdexColumn', {
+    defaultMessage: 'Session Apdex',
   }),
   errorRate: i18n.translate('xpack.digitalExperience.applications.mobile.errorRateColumn', {
     defaultMessage: 'Error rate',
@@ -82,6 +89,28 @@ const renderCrashFree = (formatters: Formatters) => (compared: ComparedValue) =>
   );
 };
 
+const renderExperienceScore =
+  (formatters: Formatters) =>
+  (compared: ComparedValue, { experienceCounts }: MobileApplicationSummary) => {
+    const { value } = compared;
+    if (value === null) {
+      return (
+        <span data-test-subj="digitalExperienceMobileExperienceScore">{NOT_ENOUGH_DATA_LABEL}</span>
+      );
+    }
+    const change = formatChange(compared, 'score', formatters);
+    return (
+      <span data-test-subj="digitalExperienceMobileExperienceScore">
+        <ExperienceScore
+          score={value}
+          samples={experienceSessions(experienceCounts)}
+          data-test-subj="digitalExperienceMobileExperienceScoreValue"
+        />
+        {change && ` (${change.label})`}
+      </span>
+    );
+  };
+
 /** The mobile applications, with the columns that suit them; sorted by ingest. */
 export function MobileApplicationsTable({
   items,
@@ -89,6 +118,7 @@ export function MobileApplicationsTable({
   isLoading,
   noItemsMessage,
   ingest,
+  activeAlertCounts,
 }: {
   items: MobileApplicationSummary[];
   searchTerm: string;
@@ -97,6 +127,8 @@ export function MobileApplicationsTable({
   noItemsMessage: ReactNode;
   /** The rows' ingest, which loads apart from them. */
   ingest: IngestColumnState;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -144,6 +176,12 @@ export function MobileApplicationsTable({
                 platforms={platforms}
               />
             </EuiFlexItem>
+            <ApplicationAlerts
+              serviceName={serviceName}
+              platforms={platforms}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           </EuiFlexGroup>
         ),
       },
@@ -188,6 +226,15 @@ export function MobileApplicationsTable({
         render: renderCrashFree(formatters),
       },
       {
+        field: 'experienceScore',
+        name: columnNames.sessionApdex,
+        nameTooltip: { content: <ExperienceScoreExplanation applicationType="mobile" /> },
+        // `null` sorts last in both directions.
+        sortable: ({ experienceScore }: MobileApplicationSummary) => experienceScore.value,
+        ...metricColumnPreset<MobileApplicationSummary>(),
+        render: renderExperienceScore(formatters),
+      },
+      {
         field: 'errorRate',
         name: columnNames.errorRate,
         nameTooltip: { content: MOBILE_ERROR_RATE_DESCRIPTION },
@@ -209,7 +256,16 @@ export function MobileApplicationsTable({
         render: renderLastSeen(formatters),
       },
     ],
-    [application, router, listQuery, searchTerm, formatters, formatNumber, ingest]
+    [
+      application,
+      router,
+      listQuery,
+      searchTerm,
+      formatters,
+      formatNumber,
+      ingest,
+      activeAlertCounts,
+    ]
   );
 
   return (

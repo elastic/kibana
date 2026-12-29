@@ -14,6 +14,7 @@ servers:
 paths:
   /api/ml/saved_objects/sync:
     get:
+      x-space-isolated: false
       summary: Sync saved objects in the default space
       description: >
         Synchronizes Kibana saved objects for machine learning jobs and trained models in the default space.

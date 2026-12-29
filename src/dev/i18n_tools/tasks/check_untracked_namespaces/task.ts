@@ -10,6 +10,7 @@
 import { PRESET_TIMER } from 'listr2';
 import type { TaskSignature } from '../../types';
 import { ErrorReporter } from '../../utils/error_reporter';
+import { getUntrackedCheckSkips } from '../verify_rc_files/i18n_config';
 import {
   extractUntrackedMessages,
   reportUntrackedExtraction,
@@ -38,7 +39,10 @@ export const checkUntrackedNamespacesTask: TaskSignature<TaskOptions> = (
       {
         title: `Checking Untracked Messages not defined in .i18nrc namespaces`,
         task: async () => {
-          const ignoredDirs = [...Object.values(config.paths).flat(), ...config.exclude];
+          const ignoredDirs = [
+            ...Object.values(config.paths).flat(),
+            ...getUntrackedCheckSkips(config),
+          ];
 
           for (const rootPath of rootPaths) {
             parent.title = `Checking untracked messages inside "${rootPath}"`;
