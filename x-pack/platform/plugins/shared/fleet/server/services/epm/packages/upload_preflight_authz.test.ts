@@ -1653,9 +1653,7 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
           installation: {
             attributes: {
               installed_kibana_space_id: mockSpaceId,
-              installed_kibana: [
-                { id: 'old-alert', type: 'alerting_rule_template', version: 1 },
-              ],
+              installed_kibana: [{ id: 'old-alert', type: 'alerting_rule_template', version: 1 }],
               additional_spaces_installed_kibana: {},
             },
           },
