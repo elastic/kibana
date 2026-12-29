@@ -80,6 +80,11 @@ const SEVERITY_RANK: Record<InvestigationSeverity, number> = {
 
 type ConversationSummary = ConversationWithoutRoundsWithPermissions;
 
+interface CandidatesRead {
+  candidates: ConversationSummary[];
+  truncated: boolean;
+}
+
 export interface InvestigationsQueryServiceDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
   getSpaceId: (request: KibanaRequest) => string;
@@ -210,8 +215,8 @@ export class InvestigationsQueryService {
   /**
    * Counts per `bucket_size_seconds` bucket from `created_after`, by `created_at`. The last bucket
    * ends at `created_before`. Counts read at most {@link MAX_INVESTIGATION_CANDIDATES} rated
-   * investigations, the newest by `created_at` (by `updated_at` when `in_progress` is true), so a
-   * wider range undercounts its oldest buckets and `truncated` is true.
+   * investigations, the newest by `created_at`, so a wider range undercounts its oldest buckets and
+   * `truncated` is true.
    */
   async severityBuckets(
     request: KibanaRequest,
@@ -235,14 +240,13 @@ export class InvestigationsQueryService {
 
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
-    const sortField = query.in_progress === true ? 'updated_at' : 'created_at';
     const { candidates, truncated } = await this.findCandidates({
       request,
       client,
       spaceId,
       filters: { ...query, severity: ratedSeverities },
-      searchSort: { field: sortField, order: 'desc' },
-      compare: compareConversations(sortField, 'desc'),
+      searchSort: { field: 'created_at', order: 'desc' },
+      compare: compareConversations('created_at', 'desc'),
     });
 
     for (const conversation of candidates) {
@@ -318,14 +322,8 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<{
-    candidates: ConversationSummary[];
-    inProgressIds?: Set<string>;
-    truncated: boolean;
-  }> {
-    const candidates = await this.readCandidates({ spaceId, filters, ...rest });
-    // ponytail: exactly MAX_INVESTIGATION_CANDIDATES matches also reads as truncated; read one extra candidate if that matters
-    const truncated = candidates.length === MAX_INVESTIGATION_CANDIDATES;
+  }): Promise<CandidatesRead & { inProgressIds?: Set<string> }> {
+    const { candidates, truncated } = await this.readCandidates({ spaceId, filters, ...rest });
     if (filters.in_progress === undefined) {
       return { candidates, truncated };
     }
@@ -359,22 +357,24 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<ConversationSummary[]> {
+  }): Promise<CandidatesRead> {
     const matches = (conversation: ConversationSummary) => matchesFilters(conversation, filters);
 
-    const ids = await this.findCandidateIds(spaceId, filters);
-    if (ids === undefined) {
+    const found = await this.findCandidateIds(spaceId, filters);
+    if (found === undefined) {
       return this.searchCandidates({ client, filters, searchSort, matches });
     }
+    const { ids, truncated } = found;
     if (ids.length === 0) {
-      return [];
+      return { candidates: [], truncated };
     }
 
     const readable = await bulkGetReadableConversations(client, ids);
-    return [...readable.values()]
-      .filter(matches)
-      .sort(compare)
-      .slice(0, MAX_INVESTIGATION_CANDIDATES);
+    const matching = [...readable.values()].filter(matches);
+    return {
+      candidates: matching.sort(compare).slice(0, MAX_INVESTIGATION_CANDIDATES),
+      truncated: truncated || matching.length > MAX_INVESTIGATION_CANDIDATES,
+    };
   }
 
   /**
@@ -393,32 +393,33 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     matches: (conversation: ConversationSummary) => boolean;
-  }): Promise<ConversationSummary[]> {
+  }): Promise<CandidatesRead> {
     const filter = buildSearchFilter(filters);
     const candidates: ConversationSummary[] = [];
+    // ponytail: exactly MAX_INVESTIGATION_CANDIDATES matches, or a search that ends on the last page of the window, also reads as truncated; read one extra result if that matters
     for (let page = 1; page <= MAX_CANDIDATE_SEARCH_PAGES; page++) {
       const { results } = await retryWhileShardUnavailable(() =>
         client.search({ filter, sort: searchSort, page, perPage: MAX_INVESTIGATION_CANDIDATES })
       );
       candidates.push(...results.filter(matches));
-      if (
-        candidates.length >= MAX_INVESTIGATION_CANDIDATES ||
-        results.length < MAX_INVESTIGATION_CANDIDATES
-      ) {
-        break;
+      if (candidates.length >= MAX_INVESTIGATION_CANDIDATES) {
+        return { candidates: candidates.slice(0, MAX_INVESTIGATION_CANDIDATES), truncated: true };
+      }
+      if (results.length < MAX_INVESTIGATION_CANDIDATES) {
+        return { candidates, truncated: false };
       }
     }
-    return candidates.slice(0, MAX_INVESTIGATION_CANDIDATES);
+    return { candidates, truncated: true };
   }
 
   /**
-   * Candidate ids from the side indexes, intersected. Undefined when no such filter is set, so
-   * candidates come from a conversation search instead.
+   * Candidate ids from the side indexes, intersected, and whether a side index hit its id cap.
+   * Undefined when no such filter is set, so candidates come from a conversation search instead.
    */
   private async findCandidateIds(
     spaceId: string,
     filters: InvestigationFilters
-  ): Promise<string[] | undefined> {
+  ): Promise<{ ids: string[]; truncated: boolean } | undefined> {
     const sets: string[][] = [];
 
     if (filters.id) {
@@ -471,13 +472,17 @@ export class InvestigationsQueryService {
       return undefined;
     }
     const [first, ...rest] = sets;
-    return rest.reduce(
+    const ids = rest.reduce(
       (intersection, next) => {
         const keep = new Set(next);
         return intersection.filter((id) => keep.has(id));
       },
       [...new Set(first)]
     );
+    const truncated = sets.some(
+      ({ length }) => length >= MAX_INVESTIGATION_CANDIDATE_CONVERSATION_IDS
+    );
+    return { ids, truncated };
   }
 
   private async hydrate({

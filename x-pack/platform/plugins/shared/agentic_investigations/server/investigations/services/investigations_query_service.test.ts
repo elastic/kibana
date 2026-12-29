@@ -1073,14 +1073,49 @@ describe('InvestigationsQueryService', () => {
       expect(buckets[0].counts).toEqual({ ...zero, high: 1 });
     });
 
-    it('reads the most recently updated investigations first for in_progress=true', async () => {
+    it('reads the newest investigations by created_at for in_progress=true', async () => {
       const { service, client } = setup({ searchResults: [] });
 
       await service.severityBuckets(request, bucketsQuery({ in_progress: 'true' }));
 
       expect(client.search).toHaveBeenCalledWith(
-        expect.objectContaining({ sort: { field: 'updated_at', order: 'desc' } })
+        expect.objectContaining({ sort: { field: 'created_at', order: 'desc' } })
       );
+    });
+
+    it('reports truncated when the search window ends before the candidate cap', async () => {
+      const { service, client } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`, { created_at: at(0), metadata: { severity: 'low' } })
+        ),
+      });
+
+      const { buckets, truncated } = await service.severityBuckets(
+        request,
+        bucketsQuery({ query: 'no-such-text' })
+      );
+
+      expect(client.search).toHaveBeenCalledTimes(10);
+      expect(buckets[0].counts).toEqual(zero);
+      expect(truncated).toBe(true);
+    });
+
+    it('reports truncated when a side index reaches its id cap', async () => {
+      const ids = Array.from({ length: 10_000 }, (_, i) => `conv-${i}`);
+      const { service, subjectSearch } = setup({
+        bulkGetResults: [
+          conversation('conv-0', { created_at: at(0), metadata: { severity: 'high' } }),
+        ],
+      });
+      subjectSearch.mockResolvedValue(ids);
+
+      const { buckets, truncated } = await service.severityBuckets(
+        request,
+        bucketsQuery({ subject_id: 'alert-1' })
+      );
+
+      expect(buckets[0].counts).toEqual({ ...zero, high: 1 });
+      expect(truncated).toBe(true);
     });
   });
 
