@@ -81,7 +81,7 @@ interface DateRangePickerInternalContextValue extends DateRangePickerContextValu
   /** Recently used time ranges shown in the Recent section. */
   recent: TimeRangeBoundsOption[];
   /**
-   * Assembled `{ presets, inputDateFormats, roundRelativeTime, timePrecision, locale }`
+   * Assembled `{ presets, inputDateFormats, dateFormat, roundRelativeTime, timePrecision, locale }`
    * passed to `textToTimeRange`/`prettifyValue`/`timeRangeToDisplayText` and to
    * the part-level parser. Single source of truth so every call site forwards
    * the same options instead of rebuilding (and risking dropping) them by hand.
@@ -185,6 +185,7 @@ export function DateRangePickerProvider({
   defaultValue,
   onChange,
   inputDateFormats,
+  dateFormat,
   locale,
   isInvalid = false,
   disabled = false,
@@ -210,6 +211,7 @@ export function DateRangePickerProvider({
   onRefresh,
   refreshEpoch,
   resolveEpoch,
+  displayNow,
   prependBasePath: prependBasePathProp,
   canAccessAdvancedSettings = false,
 }: PropsWithChildren<DateRangePickerProps>) {
@@ -222,11 +224,21 @@ export function DateRangePickerProvider({
     () => ({
       presets,
       inputDateFormats,
+      dateFormat,
       roundRelativeTime: settings.roundRelativeTime,
       timePrecision,
       locale,
+      displayNow,
     }),
-    [presets, inputDateFormats, settings.roundRelativeTime, timePrecision, locale]
+    [
+      presets,
+      inputDateFormats,
+      dateFormat,
+      settings.roundRelativeTime,
+      timePrecision,
+      locale,
+      displayNow,
+    ]
   );
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);

@@ -11,9 +11,11 @@ import { defaultInferenceEndpoints } from '@kbn/inference-common';
 export const ensureInferenceDeployed = async ({
   client,
   inferenceId,
+  signal,
 }: {
   client: ElasticsearchClient;
   inferenceId?: string;
+  signal?: AbortSignal;
 }) => {
   if (!inferenceId) return;
   await client.inference.inference(
@@ -22,13 +24,20 @@ export const ensureInferenceDeployed = async ({
       input: 'I just want to call the API to force the model to download and allocate',
       timeout: '5m',
     },
-    { requestTimeout: 10 * 60 * 1000 }
+    { requestTimeout: 10 * 60 * 1000, signal }
   );
 };
 
-export const ensureDefaultElserDeployed = async ({ client }: { client: ElasticsearchClient }) => {
+export const ensureDefaultElserDeployed = async ({
+  client,
+  signal,
+}: {
+  client: ElasticsearchClient;
+  signal?: AbortSignal;
+}) => {
   await ensureInferenceDeployed({
     client,
+    signal,
     inferenceId: defaultInferenceEndpoints.ELSER,
   });
 };

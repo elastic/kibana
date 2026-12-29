@@ -58,7 +58,7 @@ windowStart = eventWatermark − OVERLAP_WINDOW_MINUTES
 windowEnd   = min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)
 ```
 
-The window caps **event** rows only. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and episode action rows carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
+The window caps **event** rows on both sides. Action rows are bounded below by `windowStart`, through the `@timestamp` filter `FetchAlertsStep` sends with the scan query: an older record refers to an event before the window, so it cannot change `last_fired` for any event in it. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and episode action rows carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
 
 `eventWatermark` is a **content-addressed** progress marker — it advances only after alerts in the window have received `.alert-actions` records, never based on wall-clock alone:
 

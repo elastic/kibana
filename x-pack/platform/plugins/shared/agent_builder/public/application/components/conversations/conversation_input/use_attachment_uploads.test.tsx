@@ -57,7 +57,10 @@ const getNames = (attachments: ConversationAttachment[] = []): string[] =>
     return (attachment.data as { name?: string }).name ?? '';
   });
 
-const renderUploads = () => {
+const renderUploads = ({
+  modelSupportsImages = true,
+  inFlightAttachments = [],
+}: { modelSupportsImages?: boolean; inFlightAttachments?: ConversationAttachment[] } = {}) => {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>
@@ -69,6 +72,8 @@ const renderUploads = () => {
       uploads: useAttachmentUploads({
         addErrorToast,
         messageEditorController: messageEditorController as never,
+        modelSupportsImages,
+        inFlightAttachments,
       }),
       attachments: useConversationContext().attachments,
       upsertAttachments: useConversationContext().upsertAttachments,
@@ -96,7 +101,25 @@ const deleteChips = (result: Rendered, names: string[]) => {
   act(() => result.current.uploads.handleAfterInput());
 };
 
+const mockCreateObjectURL = jest.fn((file: File) => `blob:${file.name}`);
+const mockRevokeObjectURL = jest.fn();
+
+class MockURL extends URL {
+  static createObjectURL = mockCreateObjectURL;
+  static revokeObjectURL = mockRevokeObjectURL;
+}
+
 describe('useAttachmentUploads', () => {
+  const RealURL = global.URL;
+
+  beforeAll(() => {
+    Object.defineProperty(global, 'URL', { value: MockURL, writable: true });
+  });
+
+  afterAll(() => {
+    Object.defineProperty(global, 'URL', { value: RealURL, writable: true });
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     chips.image = [];
@@ -137,6 +160,31 @@ describe('useAttachmentUploads', () => {
 
     expect(uploadBinary).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.pdf' }));
     expect(getNames(result.current.attachments)).toEqual(['a.pdf', 'b.md']);
+  });
+
+  it('gives a file the name of one that is being answered, without a number', async () => {
+    const sent = { type: 'text', data: { content: 'x', name: 'notes.md' } };
+    const { result } = renderUploads({ inFlightAttachments: [sent] });
+    act(() => result.current.upsertAttachments?.([sent]));
+
+    paste(result, [createFile('notes.md')]);
+    await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+    expect(getNames(result.current.attachments)).toEqual(['notes.md', 'notes.md']);
+  });
+
+  it('numbers a file whose name another file in the input already has', async () => {
+    const { result } = renderUploads();
+    act(() =>
+      result.current.upsertAttachments?.([
+        { type: 'text', data: { content: 'x', name: 'notes.md' } },
+      ])
+    );
+
+    paste(result, [createFile('notes.md')]);
+    await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+    expect(getNames(result.current.attachments)).toEqual(['notes.md', 'notes 2.md']);
   });
 
   describe('deleting several chips in one input event', () => {
@@ -259,6 +307,114 @@ describe('useAttachmentUploads', () => {
     });
   });
 
+  describe('when the selected model cannot read images', () => {
+    it('refuses the image with a toast and reports it', () => {
+      const { result } = renderUploads({ modelSupportsImages: false });
+
+      let label: string | undefined = 'not called';
+      act(() => {
+        label = result.current.uploads.handlePasteFile(createFile('a.png', 'image/png'));
+      });
+
+      expect(label).toBeUndefined();
+      expect(processImageFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: "The selected model doesn't support images.",
+      });
+      expect(mockReportEvent.mock.calls).toEqual([
+        [
+          AGENT_BUILDER_EVENT_TYPES.FileRejected,
+          { reason: 'model_unsupported', mime_type: 'image/png', file_size: 1 },
+        ],
+      ]);
+    });
+
+    it('refuses an unsupported image type for its type, not for the model', () => {
+      const { result } = renderUploads({ modelSupportsImages: false });
+
+      act(() => {
+        result.current.uploads.handlePasteFile(createFile('anim.gif', 'image/gif'));
+      });
+
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'Only PNG and JPEG images are supported.',
+      });
+      expect(mockReportEvent.mock.calls).toEqual([
+        [
+          AGENT_BUILDER_EVENT_TYPES.FileRejected,
+          { reason: 'invalid_type', mime_type: 'image/gif', file_size: 1 },
+        ],
+      ]);
+    });
+
+    it('still accepts PDFs and text files', async () => {
+      const { result } = renderUploads({ modelSupportsImages: false });
+
+      paste(result, [createFile('a.pdf', 'application/pdf'), createFile('b.md')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('removeAllImages', () => {
+    it('removes added and uploading images with their chips, and keeps other files', async () => {
+      const signals = new Map<string, AbortSignal | undefined>();
+      jest
+        .mocked(processImageFile)
+        .mockImplementation(({ name, upsertAttachments, abortSignal }) => {
+          signals.set(name, abortSignal);
+          if (name === 'slow.png') return new Promise(() => {});
+          upsertAttachments([{ id: name, type: 'image', data: { name, file_id: `file-${name}` } }]);
+          return Promise.resolve(true);
+        });
+      const { result } = renderUploads();
+
+      paste(result, [
+        createFile('done.png', 'image/png'),
+        createFile('slow.png', 'image/png'),
+        createFile('b.md'),
+      ]);
+      await waitFor(() =>
+        expect(getNames(result.current.attachments).sort()).toEqual(['b.md', 'done.png'])
+      );
+
+      let removed = false;
+      act(() => {
+        removed = result.current.uploads.removeAllImages();
+      });
+
+      expect(removed).toBe(true);
+      expect(getNames(result.current.attachments)).toEqual(['b.md']);
+      expect(result.current.uploads.uploadingPreviews.size).toBe(0);
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:slow.png');
+      expect(signals.get('slow.png')?.aborted).toBe(true);
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'done.png',
+        'image'
+      );
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'slow.png',
+        'image'
+      );
+    });
+
+    it('returns false and changes nothing when there is no image', async () => {
+      const { result } = renderUploads();
+      paste(result, [createFile('b.md')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(1));
+
+      let removed = true;
+      act(() => {
+        removed = result.current.uploads.removeAllImages();
+      });
+
+      expect(removed).toBe(false);
+      expect(result.current.attachments).toHaveLength(1);
+    });
+  });
+
   describe('many images in one paste', () => {
     it('accepts 10 images and rejects the rest with a toast', () => {
       jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
@@ -284,6 +440,71 @@ describe('useAttachmentUploads', () => {
       expect(label).toBeUndefined();
       expect(processImageFile).not.toHaveBeenCalled();
       expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count the images of the message being answered for the names or the limit', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const sentImages: ConversationAttachment[] = Array.from({ length: 10 }, (_, index) => ({
+        type: 'image',
+        data: { file_id: `file-${index}`, name: index === 0 ? 'a.png' : `sent-${index}.png` },
+      }));
+      const { result } = renderUploads({ inFlightAttachments: sentImages });
+      act(() => result.current.upsertAttachments?.(sentImages));
+
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      expect(chips.image).toEqual(['a.png']);
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('cancels an uploading image: aborts the upload and drops its chip', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+      paste(result, [createFile('a.png', 'image/png')]);
+      expect([...result.current.uploads.uploadingPreviews.keys()]).toEqual(['a.png']);
+      const [{ abortSignal }] = jest.mocked(processImageFile).mock.calls[0];
+
+      act(() => result.current.uploads.handleRemoveUploadingImage('a.png'));
+
+      expect(abortSignal?.aborted).toBe(true);
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'a.png',
+        'image'
+      );
+      expect(result.current.uploads.uploadingPreviews.size).toBe(0);
+    });
+
+    it('previews an uploading image right after it is pasted and releases the preview when cancelled', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      expect(result.current.uploads.uploadingPreviews.get('a.png')).toBe('blob:a.png');
+
+      act(() => result.current.uploads.handleRemoveUploadingImage('a.png'));
+
+      expect(result.current.uploads.uploadingPreviews.size).toBe(0);
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:a.png');
+    });
+
+    it('releases the preview when the upload finishes', async () => {
+      const { result } = renderUploads();
+
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      await waitFor(() => expect(result.current.uploads.uploadingPreviews.size).toBe(0));
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:a.png');
+    });
+
+    it('releases the previews on unmount', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result, unmount } = renderUploads();
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      unmount();
+
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:a.png');
     });
 
     it('gives 2 images with the same name their own names and uploads', () => {

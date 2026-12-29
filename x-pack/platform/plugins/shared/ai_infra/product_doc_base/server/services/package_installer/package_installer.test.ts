@@ -1088,8 +1088,16 @@ describe('PackageInstaller', () => {
 
       await packageInstaller.ensureOpenApiSpecUpToDate({ inferenceId: E5 });
 
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(selectedArtifactUrl, undefined);
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(fallbackArtifactUrl, undefined);
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        selectedArtifactUrl,
+        undefined,
+        undefined
+      );
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        fallbackArtifactUrl,
+        undefined,
+        undefined
+      );
       expect(packageInstaller.installOpenAPISpec).not.toHaveBeenCalled();
     });
 
@@ -2073,7 +2081,10 @@ describe('PackageInstaller', () => {
 
       await packageInstaller.installSecurityLabs({ inferenceId: EIS_ELSER });
 
-      expect(esClient.inference.get).toHaveBeenCalledWith({ inference_id: EIS_ELSER });
+      expect(esClient.inference.get).toHaveBeenCalledWith(
+        { inference_id: EIS_ELSER },
+        { signal: undefined }
+      );
       expect(ensureDefaultElserDeployedMock).not.toHaveBeenCalled();
       expect(ensureInferenceDeployedMock).not.toHaveBeenCalled();
       expect(productDocClient.setSecurityLabsInstallationSuccessful).toHaveBeenCalledTimes(1);
@@ -2147,6 +2158,94 @@ describe('PackageInstaller', () => {
       esClient.bulk.mockResolvedValue({ errors: false } as never);
     });
 
+    it('stops an aborted OpenAPI install before the next content file or product and cleans up', async () => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const inferenceId = defaultInferenceEndpoints.ELSER;
+      const archive = getOpenApiArchive();
+      archive.getEntryPaths.mockReturnValue([
+        'elasticsearch/content/content-0.ndjson',
+        'elasticsearch/content/content-1.ndjson',
+        'kibana/content/content-0.ndjson',
+      ]);
+      fetchArtifactVersionsMock.mockResolvedValue(repositoryVersions({ openapi: ['8.16'] }));
+      const artifact = 'kb-product-doc-openapi-8.16.zip';
+      downloadToDiskMock.mockResolvedValue(downloadedPath(artifact));
+      openZipArchiveMock.mockResolvedValueOnce(archive);
+      esClient.bulk.mockImplementationOnce(async () => {
+        controller.abort();
+        return { errors: false } as never;
+      });
+
+      await expect(
+        packageInstaller.ensureOpenApiSpecUpToDate({ inferenceId, signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(fetchArtifactVersionsMock).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        `${artifactRepositoryUrl}/${artifact}`,
+        undefined,
+        signal
+      );
+      expect(ensureDefaultElserDeployedMock).toHaveBeenCalledWith({ client: esClient, signal });
+      expect(downloadToDiskMock).toHaveBeenCalledWith(
+        `${artifactRepositoryUrl}/${artifact}`,
+        expect.any(String),
+        undefined,
+        signal
+      );
+      expect(esClient.indices.delete).toHaveBeenCalledWith(expect.anything(), {
+        ignore: [404],
+        signal,
+      });
+      expect(createIndexMock).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+      expect(esClient.bulk).toHaveBeenCalledWith(expect.anything(), { signal });
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(archive.getEntryContent).not.toHaveBeenCalledWith(
+        'elasticsearch/content/content-1.ndjson'
+      );
+      expect(productDocClient.setOpenapiSpecInstallationStarted).toHaveBeenCalledTimes(1);
+      expect(productDocClient.setOpenapiSpecInstallationSuccessful).not.toHaveBeenCalled();
+      expect(productDocClient.setOpenapiSpecInstallationFailed).not.toHaveBeenCalled();
+      expect(archive.close).toHaveBeenCalledTimes(1);
+      expect(removeArtifactFileMock).toHaveBeenCalledWith(downloadedPath(artifact), logger);
+    });
+
+    it('keeps the shared spec status incomplete if the second product is interrupted', async () => {
+      const controller = new AbortController();
+      openZipArchiveMock.mockResolvedValueOnce(getOpenApiArchive());
+      downloadToDiskMock.mockResolvedValue('/tmp/openapi.zip');
+      esClient.bulk
+        .mockResolvedValueOnce({ errors: false } as never)
+        .mockImplementationOnce(async () => {
+          controller.abort();
+          throw new Error('Request aborted');
+        });
+
+      await expect(
+        packageInstaller.installOpenAPISpec({ version: '8.16', signal: controller.signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      expect(productDocClient.setOpenapiSpecInstallationSuccessful).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a cancelled fallback listing', async () => {
+      const controller = new AbortController();
+      checkArtifactAvailableMock.mockRejectedValueOnce(new ArtifactNotFoundError('missing'));
+      fetchArtifactVersionsMock.mockImplementationOnce(async () => {
+        controller.abort();
+        throw new Error('Request aborted');
+      });
+
+      await expect(
+        packageInstaller.installOpenAPISpec({ version: '8.16', signal: controller.signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(fetchArtifactVersionsMock).toHaveBeenCalledTimes(1);
+      expect(downloadToDiskMock).not.toHaveBeenCalled();
+    });
+
     it('downloads the `latest` artifact for a `latest-<timestamp>` version', async () => {
       openZipArchiveMock.mockResolvedValueOnce(getOpenApiArchive());
       downloadToDiskMock.mockResolvedValue('/tmp/openapi-latest.zip');
@@ -2157,7 +2256,11 @@ describe('PackageInstaller', () => {
       });
 
       const latestArtifactUrl = `${artifactRepositoryUrl}/kb-product-doc-openapi-latest--.jina-embeddings-v5-text-small.zip`;
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(latestArtifactUrl, undefined);
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        latestArtifactUrl,
+        undefined,
+        undefined
+      );
       expect(downloadToDiskMock).toHaveBeenCalledTimes(1);
       expect(downloadToDiskMock.mock.calls[0][0]).toBe(latestArtifactUrl);
       expect(productDocClient.setOpenapiSpecInstallationSuccessful).toHaveBeenCalledWith(
@@ -2197,7 +2300,11 @@ describe('PackageInstaller', () => {
 
       const latestArtifactUrl = `${artifactRepositoryUrl}/kb-product-doc-openapi-latest--.jina-embeddings-v5-text-small.zip`;
       expect(checkArtifactAvailableMock).toHaveBeenCalledTimes(1);
-      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(latestArtifactUrl, undefined);
+      expect(checkArtifactAvailableMock).toHaveBeenCalledWith(
+        latestArtifactUrl,
+        undefined,
+        undefined
+      );
       expect(downloadToDiskMock.mock.calls[0][0]).toBe(latestArtifactUrl);
       expect(productDocClient.setOpenapiSpecInstallationSuccessful).toHaveBeenCalledWith(
         expect.objectContaining({ productVersion: 'latest-2026-10-12T20:25:34.000Z' })

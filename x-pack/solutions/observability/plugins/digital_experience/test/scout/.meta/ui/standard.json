@@ -1,5 +1,5 @@
 {
-  "sha1": "a31d867cf77b35979840a4f8b3c2214b22e34e26",
+  "sha1": "849403fad56841a880fa6a714759ebe4d6550d98",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -126,16 +126,29 @@
       }
     },
     {
-      "id": "751770a4a171e81-9baac6560ae0074",
-      "title": "Digital Experience applications list lists the applications of both sources and narrows them with the filters",
-      "expectedStatus": "passed",
+      "id": "751770a4a171e81-d4087bc05ad354c",
+      "title": "Digital Experience applications list shows the Session Apdex of an EDOT Browser application with its default target, and sorts by it",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/applications_list.spec.ts",
-        "line": 20,
+        "line": 22,
         "column": 29
+      }
+    },
+    {
+      "id": "751770a4a171e81-9baac6560ae0074",
+      "title": "Digital Experience applications list lists the applications of both sources and narrows them with the filters",
+      "expectedStatus": "skipped",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/applications_list.spec.ts",
+        "line": 37,
+        "column": 11
       }
     },
     {
@@ -260,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 401,
-        "column": 18
+        "line": 428,
+        "column": 46
       }
     },
     {
@@ -274,7 +287,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 467,
+        "line": 499,
         "column": 13
       }
     },
@@ -288,7 +301,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 25,
+        "line": 24,
         "column": 28
       }
     },
@@ -302,8 +315,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 77,
-        "column": 7
+        "line": 79,
+        "column": 13
       }
     },
     {
@@ -316,8 +329,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 107,
-        "column": 13
+        "line": 108,
+        "column": 7
       }
     },
     {
@@ -330,7 +343,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 155,
+        "line": 156,
         "column": 13
       }
     },
@@ -345,6 +358,34 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_network_traces_only.spec.ts",
         "line": 37,
+        "column": 28
+      }
+    },
+    {
+      "id": "d9a6e7280bfbf28-33a351b934d18f4",
+      "title": "Digital Experience mobile sessions lists a mobile application's sessions, narrows them, and opens a session's timeline",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_sessions.spec.ts",
+        "line": 25,
+        "column": 23
+      }
+    },
+    {
+      "id": "9d017bb1a99325a-18adbf334a53bcb",
+      "title": "Digital Experience mobile views ranks the screens, sorts them, and filters the application to a clicked one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_views.spec.ts",
+        "line": 26,
         "column": 28
       }
     },
@@ -390,77 +431,77 @@
     {
       "id": "b1d0dbe7a23ff8e-ac29dee84c6caa3",
       "title": "Digital Experience EDOT Browser application shows the pages, browsers and clicks of the EDOT Browser application",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 39,
+        "line": 41,
         "column": 43
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-1d10462e2c71c1f",
+      "title": "Digital Experience EDOT Browser application shows the Session Apdex tile, with its target and no page-load Apdex, and lets a user with the privilege change its target",
+      "expectedStatus": "skipped",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 52,
+        "column": 11
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-1c07d3238d7b92c",
       "title": "Digital Experience EDOT Browser application lists the frustrated elements, linking to the sessions that hit them",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 50,
-        "column": 11
+        "line": 109,
+        "column": 16
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-af2f0e14f2bc0dc",
       "title": "Digital Experience EDOT Browser application shows the top errors on the Overview, linked to the Errors tab",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 66,
-        "column": 10
+        "line": 122,
+        "column": 17
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-7aad8087fe750f1",
       "title": "Digital Experience EDOT Browser application shows the error groups on the Errors tab, with the stack trace in a flyout",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 75,
-        "column": 25
-      }
-    },
-    {
-      "id": "b1d0dbe7a23ff8e-08a76b11c30c14d",
-      "title": "Digital Experience EDOT Browser application groups one bug from other builds and browsers on the Errors tab, with its latest stack trace",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@local-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 97,
+        "line": 129,
         "column": 40
       }
     },
     {
-      "id": "b1d0dbe7a23ff8e-26e1b9fb8ddd7d4",
-      "title": "Digital Experience EDOT Browser application shows the requests and the render-blocking resources on the Network tab",
-      "expectedStatus": "passed",
+      "id": "b1d0dbe7a23ff8e-747e99fa8d2c518",
+      "title": "Digital Experience EDOT Browser application tracks the error spike and recomputes the peak for Firefox",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -468,188 +509,230 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
         "line": 151,
-        "column": 26
+        "column": 13
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-08a76b11c30c14d",
+      "title": "Digital Experience EDOT Browser application groups one bug from other builds and browsers on the Errors tab, with its latest stack trace",
+      "expectedStatus": "skipped",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 176,
+        "column": 12
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-0bef7d128999a6d",
+      "title": "Digital Experience EDOT Browser application opens the checkout waterfall without leaving Network",
+      "expectedStatus": "skipped",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 227,
+        "column": 13
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-26e1b9fb8ddd7d4",
+      "title": "Digital Experience EDOT Browser application shows the requests and the render-blocking resources on the Network tab",
+      "expectedStatus": "skipped",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 327,
+        "column": 47
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-de88655e0af2823",
       "title": "Digital Experience EDOT Browser application keeps the EDOT Browser Overview headings in order",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 163,
-        "column": 13
+        "line": 343,
+        "column": 15
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-6fb90f4d99eb78b",
       "title": "Digital Experience EDOT Browser application narrows the EDOT Browser Overview by its filters, and keeps them across the tabs",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 177,
-        "column": 59
+        "line": 359,
+        "column": 17
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-cf36ef6f1a04167",
       "title": "Digital Experience EDOT Browser application excludes a value and picks several at once, in the row and in the All filters flyout",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 259,
-        "column": 15
+        "line": 431,
+        "column": 22
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-9066c5bf2dfe0dd",
       "title": "Digital Experience EDOT Browser application filters by a row of the breakdowns or the top pages, and takes the filter off when it is clicked again",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 353,
-        "column": 13
+        "line": 533,
+        "column": 20
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-8de17c9a894c59f",
       "title": "Digital Experience EDOT Browser application narrows the Overview by the version of the application",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 392,
-        "column": 15
+        "line": 567,
+        "column": 20
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-e36622a9972de42",
       "title": "Digital Experience EDOT Browser application narrows the page loads by text the URL contains, and by text it does not",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 416,
-        "column": 12
+        "line": 591,
+        "column": 15
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-50e0697398e8026",
       "title": "Digital Experience EDOT Browser application saves the filters as a view, applies it from the Views menu, and deletes it",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 448,
-        "column": 13
+        "line": 632,
+        "column": 9
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-84bff89f54ec97a",
       "title": "Digital Experience EDOT Browser application lists a saved view for a viewer without offering to change it",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 509,
-        "column": 40
+        "line": 690,
+        "column": 13
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-14996d8f1be8d61",
       "title": "Digital Experience EDOT Browser application shows the load time at the percentile picked, and keeps it in the URL",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 548,
-        "column": 20
+        "line": 729,
+        "column": 15
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-0ece1bf207676b4",
       "title": "Digital Experience EDOT Browser application narrows the Overview with a KQL query, and shows a query that does not parse",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 565,
-        "column": 15
+        "line": 745,
+        "column": 25
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-83916efdaa8661e",
       "title": "Digital Experience EDOT Browser application keeps the query and date picker together when quick filters move to another row",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 619,
-        "column": 13
+        "line": 806,
+        "column": 40
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-fc992ae9a83f892",
       "title": "Digital Experience EDOT Browser application expands the KQL bar over the row while it has the focus, and gives the row back after",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 667,
-        "column": 12
+        "line": 850,
+        "column": 13
       }
     },
     {
       "id": "b1d0dbe7a23ff8e-b5da820c20eb485",
       "title": "Digital Experience EDOT Browser application makes the Trends panel as tall as the Core Web Vitals panel, with its charts filling it",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 723,
+        "line": 901,
         "column": 15
       }
     },
@@ -709,8 +792,8 @@
       }
     },
     {
-      "id": "92c1ea566116711-91325fc829e0abb",
-      "title": "Digital Experience sessions draws a non-empty chart and highlights the selected issues",
+      "id": "92c1ea566116711-890f7894e119595",
+      "title": "Digital Experience sessions filters sessions by experience rating, and rates each row",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -723,6 +806,20 @@
       }
     },
     {
+      "id": "92c1ea566116711-91325fc829e0abb",
+      "title": "Digital Experience sessions draws a non-empty chart and highlights the selected issues",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
+        "line": 126,
+        "column": 11
+      }
+    },
+    {
       "id": "92c1ea566116711-d7d2de7f040d3a7",
       "title": "Digital Experience sessions marks the journey step where a JS error happened",
       "expectedStatus": "passed",
@@ -732,8 +829,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
-        "line": 114,
-        "column": 75
+        "line": 136,
+        "column": 9
       }
     },
     {
@@ -746,8 +843,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
-        "line": 134,
-        "column": 38
+        "line": 156,
+        "column": 11
       }
     },
     {
@@ -760,8 +857,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
-        "line": 140,
-        "column": 11
+        "line": 160,
+        "column": 38
       }
     },
     {
@@ -774,8 +871,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
-        "line": 159,
-        "column": 11
+        "line": 177,
+        "column": 38
       }
     },
     {

@@ -1115,7 +1115,9 @@ describe('summarizeSessions', () => {
     // Count, ids, then the batch's summary and crash group queries, then the request durations of
     // the sessions the summary returned.
     expect(queries).toHaveLength(5);
-    queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
+    queries.forEach((query) =>
+      expect(query).toContain('`resource.attributes.telemetry.distro.name` == "elastic"')
+    );
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(queries[4]).toContain(REQUEST_DURATION_QUERY);
     const [, , [summaryRequest], , [durationRequest]] = esClient.esql.query.mock.calls;

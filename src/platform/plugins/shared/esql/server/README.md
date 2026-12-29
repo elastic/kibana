@@ -9,11 +9,12 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/internal/esql/autocomplete/sources/{scope}` | Sources (indices, aliases, data streams) for `FROM` autocomplete; `scope` is `local` (default), `remote` or `all` |
+| POST | `/internal/esql/sources/by_name` | The sources that exist among the given `names`, for validation; with `scope` `local` (default), names on remote clusters are not looked up |
 | GET | `/internal/esql/autocomplete/join/indices` | Lookup indices for `JOIN` autocomplete; includes remote indices when `remoteClusters` is passed |
 | GET | `/internal/esql/autocomplete/timeseries/indices` | Index suggestions for time series (`TS`) queries |
 | GET | `/internal/esql/autocomplete/inference_endpoints/{taskType}` | Inference endpoints for a task type |
 | POST | `/internal/esql/get_timefield` | Time field of the source a query reads from |
-| POST | `/internal/esql/source_info` | Column and source information for a query |
+| POST | `/internal/esql/source_info` | Columns of a query (`DESCRIBE`) and, when asked for, its time field (`includeTimeField`) and the columns of its source command alone (`includeDataset`) |
 | GET | `/internal/esql/datasets` | Available datasets |
 | GET | `/internal/esql/views` | List ES\|QL views |
 | GET, PUT, DELETE | `/internal/esql/views/{name}` | Read, create or update, and delete a view |
@@ -27,6 +28,7 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | POST | `/internal/esql/suggest_fix` | Suggest a fix for a query error (requires the inference plugin) |
 | POST | `/internal/esql/explain_error` | Explain a query error (requires the inference plugin) |
 | POST | `/internal/esql/optimize_query` | Suggest an optimized query (requires the inference plugin) |
+| GET | `/internal/esql/ai_availability` | Whether the current user can use the editor's AI features: `{ available }`. Resolves the connector the AI routes would use. False without the inference plugin, without a connector or when it can't be read, and, for an inference endpoint, without the `monitor_inference` cluster privilege. True for a stack connector, and when the privilege can't be checked |
 | GET | `/internal/esql_registry/extensions/{solutionId}/{query}` | Registered extensions that match a query's index pattern |
 
 ## Extensions registry

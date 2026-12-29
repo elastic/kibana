@@ -66,6 +66,7 @@ const STORED: StoredCrawl = {
   id: TASK_ID,
   url: PARAMS.url,
   index_name: PARAMS.indexName,
+  inference_id: PARAMS.inferenceId,
   target_indices: [PARAMS.indexName],
   status: 'running',
   max_depth: PARAMS.maxDepth,

@@ -140,6 +140,13 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       sizeThresholdEvents: internals?.sizeThresholdEvents,
       onEvents: (events) => {
         sinkRef.current?.append(events);
+        const activeSession = sessionRef.current;
+        if (activeSession && bufferedSeekRef.current === undefined) {
+          const nextOffset = activeSession.getCurrentOffsetMs();
+          if (nextOffset !== lastOffsetRef.current) {
+            updateOffset(nextOffset);
+          }
+        }
         setLoadedBatches((count) => count + 1);
       },
     });

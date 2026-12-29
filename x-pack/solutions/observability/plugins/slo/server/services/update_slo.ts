@@ -53,7 +53,7 @@ export class UpdateSLO {
     private logger: Logger,
     private spaceId: string,
     private basePath: IBasePath,
-    private userId: string,
+    private userId: string | undefined,
     private telemetry: SloTelemetryReporter
   ) {}
 

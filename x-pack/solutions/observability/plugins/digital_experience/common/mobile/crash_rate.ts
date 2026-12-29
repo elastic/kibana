@@ -75,17 +75,17 @@ const withIncludedOrCrashes = (
  * The panel documents of `filters`, as sent, with the release and OS version filters on what
  * crashed, as the session summaries attribute a crash: a crash by the release and OS version in its
  * EDOT iOS report, any other document by its own. For Discover, which shows the documents' own
- * fields and dates them at their `@timestamp`.
+ * fields and dates them at their `@timestamp`, and for the Views section's crashes per screen.
  */
-export const mobilePanelCrashedQuery = ({
-  serviceName,
-  filters = {},
-}: MobilePanelFilters): ComposerQuery => {
+export const mobilePanelCrashedQuery = (
+  { serviceName, filters = {} }: MobilePanelFilters,
+  source?: ComposerQuery
+): ComposerQuery => {
   const crashedFilters = pick(filters, CRASHED_FILTER_NAMES);
-  const documents = mobilePanelQuery({
-    serviceName,
-    filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES),
-  });
+  const documents = mobilePanelQuery(
+    { serviceName, filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES) },
+    source
+  );
   if (Object.keys(crashedFilters).length === 0) {
     return documents;
   }
