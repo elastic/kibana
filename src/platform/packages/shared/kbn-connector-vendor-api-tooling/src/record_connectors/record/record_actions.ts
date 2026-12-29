@@ -56,6 +56,8 @@ export interface RecordActionsOptions extends Omit<
 export interface ActionsRecording {
   /** Per action, the operations its runs matched, sorted by source, path and method. */
   readonly operations: Record<string, ManifestCall[]>;
+  /** Per action, the most distinct operations a single run of it matched. */
+  readonly operationsPerRun: Record<string, number>;
   /** Per action, the requests that matched no operation, sorted by path and method. */
   readonly unmatched: Record<string, RequestedPath[]>;
   /** Per source, the types GraphQL requests name, sorted, which its snapshot has to keep. */
@@ -167,6 +169,7 @@ export const recordActions = async ({
   }
   const authTypes = authType === undefined ? authTypeIdsOf(connector) : [authType];
   const operations: ActionsRecording['operations'] = {};
+  const operationsPerRun: ActionsRecording['operationsPerRun'] = {};
   const unmatched: ActionsRecording['unmatched'] = {};
   const namedTypes = new Map<string, Set<string>>();
   const namedRootFields = new Map<string, Set<string>>();
@@ -283,6 +286,7 @@ export const recordActions = async ({
       })
     );
     operations[action] = manifestCallsOf(calls);
+    operationsPerRun[action] = Math.max(0, ...runs.map((run) => manifestCallsOf(run.calls).length));
     for (const call of calls) {
       // A request that executed nothing, such as GraphQL fields all behind `@skip`, has no matched
       // operation but still depends on the schema it names.
@@ -311,6 +315,7 @@ export const recordActions = async ({
   }
   return {
     operations,
+    operationsPerRun,
     unmatched,
     invalidOperations: [...invalidOperations.values()],
     namedTypes: toSortedRecord(namedTypes),

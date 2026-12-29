@@ -16,7 +16,7 @@ import type { PortabilityReasonCode } from './portability_codes';
 
 /** What running an action against the connector's vendor spec showed. */
 export interface EmulatorEvidence {
-  /** The distinct vendor operations the action called, with inputs generated from its schema. */
+  /** The most distinct vendor operations one run called: alternatives of other runs don't add up. */
   readonly operations: number;
   /** Whether the handler failed on the emulator's realistic response. */
   readonly threw: boolean;
@@ -66,7 +66,7 @@ export const gatherEmulatorEvidence = async ({
       actions.map((action) => [
         action,
         {
-          operations: (recording.operations[action] ?? []).length,
+          operations: recording.operationsPerRun[action] ?? 0,
           threw: recording.findings.some(
             (finding) => finding.kind === 'handler-error' && finding.action === action
           ),
@@ -81,7 +81,7 @@ export const gatherEmulatorEvidence = async ({
 
 /**
  * The code an action has once the evidence is in. A handler that called several vendor operations
- * made chained requests, which no declarative format expresses, whatever it did to the response.
+ * in one run made chained requests, which no declarative format expresses, whatever it did to the response.
  */
 export const confirmedCode = (
   code: PortabilityReasonCode | null,
