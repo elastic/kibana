@@ -12,7 +12,8 @@ import {
   ALERTZERO_ACTION_MEMORY_DUMP_WORKFLOW_ID,
   ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
-import { buildProposalSubjectKey } from '../../../proposals/dedup';
+import { v5 as uuidv5 } from 'uuid';
+import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
   buildActionInput,
   buildMatchReviewProposal,
@@ -1442,6 +1443,12 @@ describe('buildMatchReviewProposal', () => {
   it('keeps one recommendation for a rerun that reads every match the same way', () => {
     expect(keyOf([match(), match({ techniqueId: 'T1003.001' })])).toBe(
       keyOf([match({ techniqueId: 'T1003.001' }), match()])
+    );
+  });
+
+  it('keys matches that need review by their techniques alone, as before a model checked them', () => {
+    expect(keyOf([match({ techniqueId: 'T1003.001' }), match()])).toBe(
+      uuidv5('conv-1|match_review|T1003.001,T1053.003', PROPOSAL_SUBJECT_UUID_NAMESPACE)
     );
   });
 
