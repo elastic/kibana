@@ -836,7 +836,7 @@ const noReviewChildError = (
  * the approval-gate spec fail on its first poll with `status: pending`, and the spec's own
  * `afterEach` then swept the seeded alerts before the sweep's harvest ever ran, so the
  * failure text blamed a seeding bug that did not exist. Only a SETTLED worker with no
- * child means the rule was not harvested.
+ * child is a failure, and its cause is known only if the worker emitted its counters.
  *
  * A settled worker that requested a review gets `REVIEW_CHILD_GRACE_MS` for that child to
  * appear.

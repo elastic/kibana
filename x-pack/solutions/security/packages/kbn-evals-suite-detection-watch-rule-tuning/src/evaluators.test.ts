@@ -391,17 +391,31 @@ describe('rule-tuning evaluators', () => {
       ['eql', 'sequence [process where true] [network where true]', 1],
       ['eql', 'sequence /* c */ by host.name [process where true]', 1],
       ['eql', 'sequence// c\n[process where true]', 1],
-      ['eql', 'sequence ![process where true] [network where true] with maxspan=5m', 1],
+      ['eql', 'sequence with maxspan=5m ![process where true] [network where true]', 1],
       ['eql', 'sample by host.name [process where true] [network where true]', 1],
       ['eql', 'sequence.number: 5', 0],
       ['eql', 'sample.hash: abc', 0],
       ['eql', 'process /* where true */', 0],
+      ['eql', '/* a /* b */ c */ /* s /* */ process where true', 1],
+      ['eql', '/* /* /* a */ */ process where true', 1],
+      ['eql', '/*/*/ process where true', 1],
+      ['eql', '// a\u2028b\nprocess where true', 1],
+      ['eql', '\"\"\"a\"\"\"\" where true', 1],
     ])('scores a %s rule query %p as %p', async (ruleType, query, expected) => {
       const result = await validProposal.evaluate!({
         output: { ...base, change_type: 'query', proposed_query: query },
         metadata: { ruleType },
       } as never);
       expect(result.score).toBe(expected);
+    });
+
+    it('scores an EQL query that starts with 20,000 comments', async () => {
+      const proposedQuery = `${'// c\n'.repeat(20_000)}process where true`;
+      const result = await validProposal.evaluate!({
+        output: { ...base, change_type: 'query', proposed_query: proposedQuery },
+        metadata: { ruleType: 'eql' },
+      } as never);
+      expect(result.score).toBe(1);
     });
 
     it('accepts a threshold proposal only on a threshold rule with all three fields', async () => {

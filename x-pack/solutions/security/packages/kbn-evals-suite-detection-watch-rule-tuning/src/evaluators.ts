@@ -187,48 +187,56 @@ export const changeTypeAccuracyDefensible: Evaluator = {
   },
 };
 
-/** Length of the block comment `text` starts with, reading inner comments as nested or not. */
-const blockCommentLength = (text: string, nested: boolean): number => {
-  let depth = 0;
-  for (const { 0: marker, index = 0 } of text.matchAll(/\/\*|\*\//g)) {
-    if (marker === '/*') {
-      depth = nested ? depth + 1 : 1;
-    } else if (--depth === 0) {
-      return index + marker.length;
+/**
+ * Every offset where a token may follow the whitespace and comments at `froms`. Whether EQL
+ * block comments nest is ambiguous to read, so one may end at any later closing marker.
+ */
+const tokenStarts = (query: string, froms: number[]): number[] => {
+  const seen = new Set(froms);
+  const starts: number[] = [];
+  // Closing markers from here on are already in `seen`.
+  let endsAddedFrom = query.length;
+  for (const from of seen) {
+    const skip = /(?:\s|\/\/[^\r\n]*)*/y;
+    skip.lastIndex = from;
+    skip.exec(query);
+    const at = skip.lastIndex;
+    if (!query.startsWith('/*', at)) {
+      starts.push(at);
+    } else {
+      let end = query.indexOf('*/', at + 2);
+      for (; end !== -1 && end < endsAddedFrom; end = query.indexOf('*/', end + 1)) {
+        seen.add(end + 2);
+      }
+      endsAddedFrom = Math.min(endsAddedFrom, at + 2);
     }
   }
-  return text.length;
+  return starts;
 };
-
-/** `text` without the whitespace and comments it starts with. */
-const skipEqlComments = (text: string, nested: boolean): string => {
-  const rest = text.trimStart();
-  if (rest.startsWith('//')) return skipEqlComments(rest.replace(/^\/\/.*/, ''), nested);
-  if (rest.startsWith('/*')) {
-    return skipEqlComments(rest.slice(blockCommentLength(rest, nested)), nested);
-  }
-  return rest;
-};
-
-/** A keyword or an event category: a string, or an identifier, which may start with `@`. */
-const EQL_FIRST_TOKEN = /^(?:\??"{3}[\s\S]*?"{3}|\??"(?:[^"\\]|\\.)*"|[a-z_@]\w*)/i;
 
 /**
  * A smoke check on how the query starts: `sequence` or `sample` with their terms, or an event
- * category followed by `where`. Nothing later is read.
+ * category (a string, or an identifier, which may start with `@`) followed by `where`.
  */
-const startsAsEql = (query: string, nested: boolean): boolean => {
-  const start = skipEqlComments(query, nested);
-  const token = EQL_FIRST_TOKEN.exec(start)?.[0];
-  if (!token) return false;
-  const next = skipEqlComments(start.slice(token.length), nested);
-  return /^(?:sequence|sample)$/i.test(token)
-    ? /^(?:by\b|with\b|!?\[)/i.test(next)
-    : /^where\b/i.test(next);
+const isEql = (query: string): boolean => {
+  const keywordEnds: number[] = [];
+  const categoryEnds: number[] = [];
+  for (const start of tokenStarts(query, [0])) {
+    const firstToken = /\??"{3}[\s\S]*?"{3,5}|\??"(?:[^"\\]|\\.)*"|[a-z_@]\w*/iy;
+    firstToken.lastIndex = start;
+    const token = firstToken.exec(query)?.[0];
+    if (token) {
+      const ends = /^(?:sequence|sample)$/i.test(token) ? keywordEnds : categoryEnds;
+      ends.push(start + token.length);
+    }
+  }
+  const follows = (ends: number[], next: RegExp): boolean =>
+    tokenStarts(query, ends).some((at) => {
+      next.lastIndex = at;
+      return next.test(query);
+    });
+  return follows(keywordEnds, /by\b|with\b|!?\[/iy) || follows(categoryEnds, /where\b/iy);
 };
-
-/** A stray `/*` in a comment reads two ways, so either reading may pass. */
-const isEql = (query: string): boolean => startsAsEql(query, true) || startsAsEql(query, false);
 
 /** Whether an EQL or ES|QL rule got a query in its own language. */
 const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {
