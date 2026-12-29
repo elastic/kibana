@@ -670,8 +670,6 @@ export const MicrosoftTeams: ConnectorSpec = {
       defaultMessage:
         'Verifies Microsoft Teams connection by listing joined teams, or by sending a test message to the webhook',
     }),
-    // The webhook test sends a message.
-    scope: 'write',
     handler: async (ctx) => {
       ctx.log.debug('Microsoft Teams test handler');
       if (getConnectorAuthType(ctx) === 'webhook') {
