@@ -30,6 +30,7 @@ import type { SLOGlobalSettingsRepository } from '../../services/global_settings
 import type { SLOSettingsRepository } from '../../services/slo_settings_repository';
 import type { SLOTemplateRepository } from '../../services/slo_template_repository';
 import type { SloTelemetryReporter } from '../../lib/telemetry';
+import type { SloClientFactory } from '../../client';
 
 export type GetScopedClients = ({
   request,
@@ -45,9 +46,9 @@ export interface RouteHandlerScopedClients {
   internalSoClient: SavedObjectsClientContract;
   spaceId: string;
   isCpsAvailable: boolean;
-  dataViewsService: DataViewsService;
-  rulesClient: RulesClientApi;
-  racClient: AlertsClient;
+  getDataViewsService: () => Promise<DataViewsService>;
+  getRulesClient: () => Promise<RulesClientApi>;
+  getRacClient: () => Promise<AlertsClient>;
   repository: SLODefinitionRepository;
   compositeRepository: CompositeSLORepository;
   settingsRepository: SLOSettingsRepository;
@@ -71,7 +72,8 @@ export interface SLORoutesDependencies {
     };
   };
   getScopedClients: GetScopedClients;
-  resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
+  getSloClient: SloClientFactory;
+  resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled' | 'runWithInstallLock'>;
   config: {
     isServerless: boolean;
     isCpsEnabled: boolean;

@@ -1,0 +1,62 @@
+{
+  "searchAssets": {
+    "input": [
+      {
+        "ip": "192.0.2.1"
+      },
+      {
+        "hostname": "host.example.com"
+      }
+    ],
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/analysis"
+      },
+      {
+        "method": "POST",
+        "path": "/hosts/search"
+      }
+    ]
+  },
+  "searchVulnerabilities": {
+    "input": {
+      "cveId": "CVE-2024-0001"
+    },
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/analysis"
+      }
+    ]
+  },
+  "listScanResults": {
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/scanResult",
+        "status": 200,
+        "body": {
+          "type": "regular",
+          "response": {
+            "usable": [
+              {
+                "id": "1",
+                "name": "Weekly",
+                "status": "Completed",
+                "scan": {
+                  "id": "2"
+                }
+              }
+            ],
+            "manageable": []
+          },
+          "error_code": 0,
+          "error_msg": "",
+          "warnings": [],
+          "timestamp": 1410275054
+        }
+      }
+    ]
+  }
+}

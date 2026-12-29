@@ -67,6 +67,8 @@ export interface VariableValidationOptions {
    * @default true
    */
   includeEditorDecorations?: boolean;
+  /** Leaves `secrets.*` to the `secret-validation` rules, not the unknown-variable check. */
+  secretsEnabled?: boolean;
 }
 
 export function validateVariable(
@@ -80,6 +82,14 @@ export function validateVariable(
     withDecorations ? getVariableHoverMessage(propertyPath, schema) : null;
 
   const parsedPath = parseVariablePath(key);
+
+  if (
+    options?.secretsEnabled &&
+    parsedPath?.propertyPath &&
+    parsePath(parsedPath.propertyPath)?.[0] === 'secrets'
+  ) {
+    return null;
+  }
 
   if (type === 'foreach') {
     try {

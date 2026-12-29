@@ -187,8 +187,8 @@ export type ChatCompleteOptions = {
    */
   maxContentLength?: number;
   /**
-   * Optional prompt-cache directive. Only honored by Elastic-managed (EIS) inference
-   * endpoints;
+   * Optional prompt-cache directive for EIS endpoints and supported Claude models
+   * on the Kibana Bedrock connector.
    */
   cacheControl?: ChatCompleteCacheControl;
   /**
@@ -220,7 +220,7 @@ export type FeatureChatCompleteAPI = <TOptions extends FeatureChatCompleteOption
 ) => ChatCompleteCompositeResponse<Overwrite<DefaultChatCompleteOptions, TOptions>>;
 
 /**
- * Cache-control directive for EIS prompt caching.
+ * Request-level directive for automatic prompt caching.
  */
 export interface ChatCompleteCacheControl {
   /**
@@ -228,8 +228,7 @@ export interface ChatCompleteCacheControl {
    */
   type: 'ephemeral';
   /**
-   * Optional time-to-live as an Elasticsearch TimeValue string.
-   * EIS currently supports `'5m'` and `'1h'`.
+   * Optional cache lifetime. Omit to use the provider's default.
    */
   ttl?: '5m' | '1h';
 }

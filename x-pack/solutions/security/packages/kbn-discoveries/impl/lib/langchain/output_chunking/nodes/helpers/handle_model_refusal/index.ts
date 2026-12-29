@@ -23,6 +23,32 @@ export const getModelRefusalErrorMessage = (error: ModelRefusalError): string =>
   });
 
 /**
+ * Logs a model refusal in one format: the provider's own refusal text at debug level (it is model
+ * output, so it stays out of the warning), and a warning that names the node, the attempt and the
+ * connector, followed by `message`. Returns the warning.
+ */
+export const logModelRefusal = ({
+  error,
+  generationAttempts,
+  logger,
+  message,
+  nodeName,
+}: {
+  error: ModelRefusalError;
+  generationAttempts: number;
+  logger?: Logger;
+  message: string;
+  nodeName: 'generate' | 'refine';
+}): string => {
+  const warning = `${nodeName} node received a model refusal on attempt ${generationAttempts} (connector: ${error.connectorId}); ${message}`;
+
+  logger?.debug(() => `${nodeName} node refusal text: ${error.refusal}`);
+  logger?.warn(warning);
+
+  return warning;
+};
+
+/**
  * Ends generation on a model refusal (for example a `content_filter` finish) instead of retrying
  * the same prompt: the generate and refine nodes both stop on the first refusal. Returns without
  * doing anything for any other error, so callers keep their usual handling.
@@ -44,11 +70,13 @@ export const handleModelRefusal = <T extends GraphInsightTypes>({
 
   const message = getModelRefusalErrorMessage(error);
 
-  // the provider's own refusal text is model output, so it's kept out of the message and logged at debug only:
-  logger?.debug(() => `${nodeName} node refusal text: ${error.refusal}`);
-  logger?.warn(
-    `${nodeName} node received a model refusal on attempt ${state.generationAttempts} (connector: ${error.connectorId}); ${message}`
-  );
+  logModelRefusal({
+    error,
+    generationAttempts: state.generationAttempts,
+    logger,
+    message,
+    nodeName,
+  });
 
   throw new Error(message);
 };

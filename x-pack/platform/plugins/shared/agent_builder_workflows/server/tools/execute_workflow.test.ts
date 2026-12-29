@@ -10,7 +10,7 @@ import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plu
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import { ExecutionStatus } from '@kbn/workflows';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
-import { AgentExecutionMode } from '@kbn/agent-builder-common';
+import { AgentExecutionMode, NON_INTERACTIVE_DECLINED_REASON } from '@kbn/agent-builder-common';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 
@@ -375,6 +375,15 @@ steps:
     type: elasticsearch.search
     with:
       index: logs
+  - name: log
+    type: console
+    with:
+      message: done
+`;
+    const NON_DESTRUCTIVE_WRITE_YAML = `name: Create index
+triggers:
+  - type: manual
+steps:
   - name: create
     type: elasticsearch.indices.create
     with:
@@ -391,6 +400,20 @@ steps:
       expect(result.prompt.color).toBe('danger');
       expect(result.prompt.message).toContain('`drop` (`elasticsearch.indices.delete`)');
       expect(result.prompt.message).not.toContain('`read`');
+    });
+
+    it('asks with warning color before running inline YAML with a non-destructive write step', async () => {
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
+      const context = buildContext({ interactive: true });
+
+      const result = (await tool.handler(
+        { yaml: NON_DESTRUCTIVE_WRITE_YAML } as never,
+        context
+      )) as any;
+
+      expect(executeWorkflowMock).not.toHaveBeenCalled();
+      expect(result.prompt.color).toBe('warning');
+      expect(result.prompt.message).toContain('`create` (`elasticsearch.indices.create`)');
     });
 
     it('runs without asking when every step is safe', async () => {
@@ -448,6 +471,52 @@ steps:
       expect(result.prompt.message).not.toContain('drop');
     });
 
+    it.each([
+      ['without', false],
+      ['with', true],
+    ])(
+      'shows the steps of a managed workflow only to a caller with the managed read privilege (%s)',
+      async (_label, hasReadManaged) => {
+        const getWorkflow = jest
+          .fn()
+          .mockResolvedValue({ name: 'Notify', yaml: UNSAFE_YAML, managed: true });
+        const atSpace = jest
+          .fn()
+          .mockImplementation(async (_space: string, { kibana }: { kibana: string[] }) => ({
+            hasAllRequested: kibana.every(
+              (action) => hasReadManaged || action !== 'api:workflowsManagement:managed:read'
+            ),
+          }));
+        const readSecurity = () =>
+          ({
+            authz: {
+              actions: { api: { get: (a: string) => `api:${a}` } },
+              checkPrivilegesWithRequest: () => ({ atSpace }),
+            },
+          }) as any;
+        const tool = executeWorkflowTool({
+          workflowsManagement: { management: { getWorkflow } } as any,
+          getSecurity: readSecurity,
+          getActions,
+        });
+
+        const result = (await tool.handler(
+          { workflowId: 'wf-1' } as never,
+          buildContext({ interactive: true })
+        )) as any;
+
+        expect(executeWorkflowMock).not.toHaveBeenCalled();
+        if (hasReadManaged) {
+          expect(result.prompt.title).toContain('Notify');
+          expect(result.prompt.message).toContain('drop');
+        } else {
+          expect(result.prompt.title).toContain('wf-1');
+          expect(result.prompt.title).not.toContain('Notify');
+          expect(result.prompt.message).not.toContain('drop');
+        }
+      }
+    );
+
     it('runs after the user accepts', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
       const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
@@ -472,17 +541,25 @@ steps:
 
       expect(executeWorkflowMock).not.toHaveBeenCalled();
       expect(result.results[0].type).toBe('error');
+      expect(result.results[0].data.metadata?.declined_reason).toBeUndefined();
     });
 
-    it('refuses an agent run with unsafe steps when no user is present', async () => {
+    it('refuses an agent run with unsafe steps when no user is present, tagged as an auto-declined prompt', async () => {
       const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({ interactive: false, callSource: 'agent' });
 
       const result = await invokeHandler(tool, { yaml: UNSAFE_YAML }, context);
 
       expect(executeWorkflowMock).not.toHaveBeenCalled();
-      expect(result.results[0].type).toBe('error');
-      expect(JSON.stringify(result.results[0])).toContain('workflows.post-workflows-test');
+      expect(result.results[0]).toEqual(
+        expect.objectContaining({
+          type: 'error',
+          data: {
+            message: expect.stringContaining('workflows.post-workflows-test'),
+            metadata: { declined_reason: NON_INTERACTIVE_DECLINED_REASON },
+          },
+        })
+      );
     });
 
     it('runs an agent run with only safe steps when no user is present', async () => {

@@ -54,6 +54,7 @@ import {
 } from './workflow_access_control';
 import type { WorkflowAccessAuditContext } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
+import { WorkflowIdentities } from './workflow_identities';
 import type {
   IndexWorkflowDocumentOptions,
   ManagedWorkflowOrphan,
@@ -103,6 +104,7 @@ import {
   prepareWorkflowDocumentFromYaml,
 } from '../api/lib/workflow_prepare';
 import type { DeleteWorkflowsResponse } from '../api/workflows_management_api';
+import { assertGlobalWorkflowUsesNoSecrets } from '../lib/assert_global_workflow_uses_no_secrets';
 import type { BulkFailureEntry, BulkWorkflowEntry } from '../lib/bulk_id_helpers';
 import {
   deduplicateUserIds,
@@ -209,7 +211,11 @@ const getFormIds = (definition: WorkflowYaml | null | undefined): Set<string> =>
   new Set(definition?.triggers.filter(isFormTrigger).map(getFormTriggerId));
 
 export class WorkflowCrudService {
-  constructor(private readonly deps: WorkflowCrudDeps) {}
+  readonly identities: WorkflowIdentities;
+
+  constructor(private readonly deps: WorkflowCrudDeps) {
+    this.identities = new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
+  }
 
   async logWorkflowChangesAfterWrite(params: {
     workflows: Array<{ id: string; document: WorkflowProperties }>;
@@ -711,6 +717,11 @@ export class WorkflowCrudService {
     yaml: string;
     isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
+    assertGlobalWorkflowUsesNoSecrets({
+      yaml: params.yaml,
+      spaceId: params.spaceId,
+      secretsEnabled: this.deps.secretsEnabled,
+    });
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
     let zodSchema: z.ZodType;
@@ -737,15 +748,10 @@ export class WorkflowCrudService {
       triggerDefinitions,
       logger: this.deps.logger,
       isManaged: params.isManaged,
+      secretsEnabled: this.deps.secretsEnabled,
     });
-    const profileId = params.request
-      ? ((await this.deps
-          .getCoreStart()
-          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined)
-      : undefined;
-    if (profileId) {
-      prepared.workflowData.owner_id = profileId;
-      prepared.workflowData.access_control = { access_mode: 'public', entries: [] };
+    if (params.request) {
+      Object.assign(prepared.workflowData, await this.identities.getCreationFields(params.request));
     }
     return prepared;
   }
@@ -930,15 +936,11 @@ export class WorkflowCrudService {
       logger: this.deps.logger,
       // Only the managed workflows service creates managed workflows, through prepareWorkflowDocumentForStorage.
       isManaged: false,
+      secretsEnabled: this.deps.secretsEnabled,
     });
     Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
-    const profileId =
-      (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined;
-    if (profileId) {
-      workflowData.owner_id = profileId;
-      workflowData.access_control = { access_mode: 'public', entries: [] };
-    }
+    Object.assign(workflowData, await this.identities.getCreationFields(request));
 
     let id = baseId;
     if (workflow.id) {
@@ -1010,7 +1012,7 @@ export class WorkflowCrudService {
       request
     );
     const authenticatedUser = getAuthenticatedUser(request, this.deps.getSecurity());
-    const profileId = await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request });
+    const creationFields = await this.identities.getCreationFields(request);
     const now = new Date();
     const triggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
 
@@ -1035,12 +1037,10 @@ export class WorkflowCrudService {
           triggerDefinitions,
           logger: this.deps.logger,
           isManaged: false,
+          secretsEnabled: this.deps.secretsEnabled,
         });
 
-        if (profileId) {
-          prepared.workflowData.owner_id = profileId;
-          prepared.workflowData.access_control = { access_mode: 'public', entries: [] };
-        }
+        Object.assign(prepared.workflowData, creationFields);
 
         if (customId) {
           if (seenCustomIds.has(customId))
@@ -1082,7 +1082,7 @@ export class WorkflowCrudService {
       const overwriteResult = await this.executeBulkOverwrite(resolvedWorkflows, spaceId, {
         request,
         timestamp: now,
-        profileId: profileId ?? undefined,
+        profileId: creationFields.owner_id,
       });
       created.push(...overwriteResult.created);
       failed.push(...overwriteResult.failed);
@@ -1266,6 +1266,11 @@ export class WorkflowCrudService {
           workflow.enabled !== undefined && workflow.enabled !== existingSource.enabled;
 
         if (yamlResult) {
+          assertGlobalWorkflowUsesNoSecrets({
+            yaml: yamlResult.workflowYaml,
+            spaceId: existingSource.spaceId,
+            secretsEnabled: this.deps.secretsEnabled,
+          });
           updatedData = {
             ...updatedData,
             yaml: yamlResult.workflowYaml,
@@ -1279,10 +1284,22 @@ export class WorkflowCrudService {
           validationErrors.push(...yamlResult.validationErrors);
           shouldUpdateScheduler = shouldUpdateScheduler || yamlResult.shouldUpdateScheduler;
         } else if (!workflowYaml) {
-          const fieldResult = applyFieldUpdates(workflow, existingSource);
+          const fieldResult = applyFieldUpdates(workflow, existingSource, {
+            secretsEnabled: this.deps.secretsEnabled,
+          });
+          // Turning a workflow off must stay possible, as the way out of one that already uses secrets.
+          if (fieldResult.patch.yaml !== undefined && workflow.enabled !== false) {
+            assertGlobalWorkflowUsesNoSecrets({
+              yaml: fieldResult.patch.yaml,
+              spaceId: existingSource.spaceId,
+              secretsEnabled: this.deps.secretsEnabled,
+            });
+          }
           updatedData = { ...updatedData, ...fieldResult.patch };
           validationErrors.length = 0;
           validationErrors.push(...fieldResult.validationErrors);
+          // A workflow made invalid here is switched off: its scheduled tasks must go.
+          shouldUpdateScheduler = shouldUpdateScheduler || fieldResult.patch.valid === false;
         }
 
         const merged: WorkflowProperties = { ...existingSource, ...updatedData };
@@ -1355,6 +1372,7 @@ export class WorkflowCrudService {
       triggerDefinitions: this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [],
       workflowId,
       isManaged,
+      secretsEnabled: this.deps.secretsEnabled,
       logger,
     });
   }
@@ -1992,6 +2010,8 @@ export class WorkflowCrudService {
     const source = hit._source;
     return {
       id: hit._id,
+      run_as_owner: source.run_as_owner,
+      run_as_activation_id: source.run_as_activation_id,
       name: source.name,
       description: source.description,
       enabled: source.enabled,
@@ -2060,6 +2080,8 @@ export class WorkflowCrudService {
       createdBy: existing.createdBy,
       owner_id: existing.owner_id,
       access_control: existing.access_control,
+      run_as_owner: existing.run_as_owner,
+      run_as_activation_id: existing.run_as_activation_id,
     };
     // A rewrite generates a uid. Keep the stored one, and leave a document that
     // never had one linked by workflow id.
