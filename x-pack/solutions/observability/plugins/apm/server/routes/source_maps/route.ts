@@ -188,9 +188,16 @@ const uploadSourceMapRoute = createApmServerRoute({
           serviceVersion,
         });
 
-        // a replaced source map of another space, or of all spaces, must not stay applied
+        // the replaced artifact is no longer referenced by the index: remove it so it is not applied next to the new one.
+        // A failure here must not fail the upload, which is already stored and still needs its policies synced.
         if (existingFleetId && existingSpaceId !== undefined && existingFleetId !== artifact.id) {
-          await deleteFleetSourcemapArtifact({ id: existingFleetId, fleetPluginStart });
+          await deleteFleetSourcemapArtifact({ id: existingFleetId, fleetPluginStart }).catch(
+            (error: unknown): void => {
+              logger.warn(
+                `Could not delete the replaced source map artifact ${existingFleetId}: ${error}`
+              );
+            }
+          );
         }
 
         // sync source map to fleet policy
