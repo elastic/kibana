@@ -122,3 +122,13 @@ export { loadContractOperations } from './src/emulator/protocols/openapi/load_co
 export type { ContractOperation } from './src/emulator/contract/operation';
 export type { ContractSpec, JsonSchema, OpenApiDocument } from './src/emulator/schema/types';
 export type { InvalidSchemaFailure } from './src/emulator/protocols/openapi/assert_schemas_valid';
+export { checkDeclarativeSpec } from './src/portability/check_declarative_spec';
+export type { DeclarativeSpecCheck } from './src/portability/check_declarative_spec';
+export { classifyReason } from './src/portability/classify_reason';
+export { FORMAT_ISSUES, PORTABILITY_CODES } from './src/portability/portability_codes';
+export type {
+  PortabilityBlocker,
+  PortabilityCode,
+  PortabilityReasonCode,
+  PortabilityState,
+} from './src/portability/portability_codes';
