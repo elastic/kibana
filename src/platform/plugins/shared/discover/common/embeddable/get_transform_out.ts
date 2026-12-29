@@ -11,18 +11,18 @@ import type { SavedObjectReference } from '@kbn/core/server';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { flow } from 'lodash';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
-import type { SearchEmbeddablePanelApiState, StoredSearchEmbeddableState } from './types';
+import type { SearchEmbeddablePanelApiState, TransformOutInput } from './types';
 import { fromStoredSearchEmbeddable } from './transform_utils';
 
 export function getTransformOut(transformDrilldownsOut: DrilldownTransforms['transformOut']) {
   return function transformOut(
-    storedState: StoredSearchEmbeddableState,
+    storedState: TransformOutInput,
     references?: SavedObjectReference[]
   ): SearchEmbeddablePanelApiState {
     const transformsFlow = flow(
-      transformTitlesOut<StoredSearchEmbeddableState>,
-      transformTimeRangeOut<StoredSearchEmbeddableState>,
-      (state: StoredSearchEmbeddableState) => transformDrilldownsOut(state, references)
+      transformTitlesOut<TransformOutInput>,
+      transformTimeRangeOut<TransformOutInput>,
+      (state: TransformOutInput) => transformDrilldownsOut(state, references)
     );
     return fromStoredSearchEmbeddable(transformsFlow(storedState), references);
   };

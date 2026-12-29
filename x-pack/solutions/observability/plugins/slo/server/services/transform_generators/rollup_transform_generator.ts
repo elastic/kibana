@@ -7,18 +7,31 @@
 
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { IndicatorTypes, SLODefinition } from '../../domain/models';
-import type { ITransformParamsGenerator } from '../transform_manager';
-import type { TransformGenerator } from './transform_generator';
+import { generateApmTransactionDurationTransform } from './apm_transaction_duration';
+import { generateApmTransactionErrorRateTransform } from './apm_transaction_error_rate';
+import { generateHistogramTransform } from './histogram';
+import { generateKQLCustomTransform } from './kql_custom';
+import { generateMetricCustomTransform } from './metric_custom';
+import { generateSyntheticsAvailabilityTransform } from './synthetics_availability';
+import { generateTimesliceMetricTransform } from './timeslice_metric';
+import type { RollupTransformContext } from './transform_generator';
 
-export class RollupTransformGenerator implements ITransformParamsGenerator {
-  constructor(private readonly generators: Partial<Record<IndicatorTypes, TransformGenerator>>) {}
+type RollupTransformFn = (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+) => Promise<TransformPutTransformRequest>;
 
-  async generate(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    const generator = this.generators[slo.indicator.type];
-    if (!generator) {
-      throw new Error(`Unsupported indicator type [${slo.indicator.type}]`);
-    }
+const rollupTransformGenerators: Record<IndicatorTypes, RollupTransformFn> = {
+  'sli.apm.transactionDuration': generateApmTransactionDurationTransform,
+  'sli.apm.transactionErrorRate': generateApmTransactionErrorRateTransform,
+  'sli.synthetics.availability': generateSyntheticsAvailabilityTransform,
+  'sli.kql.custom': generateKQLCustomTransform,
+  'sli.metric.custom': generateMetricCustomTransform,
+  'sli.histogram.custom': generateHistogramTransform,
+  'sli.metric.timeslice': generateTimesliceMetricTransform,
+};
 
-    return generator.getTransformParams(slo);
-  }
-}
+export const generateRollupTransform = (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+): Promise<TransformPutTransformRequest> => rollupTransformGenerators[slo.indicator.type](slo, ctx);

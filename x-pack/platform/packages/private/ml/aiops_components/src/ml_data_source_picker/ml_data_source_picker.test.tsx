@@ -135,6 +135,23 @@ describe('MlDataSourcePicker', () => {
     expect(screen.getByTestId('mockOpenSessionFlyout')).toBeDefined();
   });
 
+  it('does not describe the "Open Discover session" button with a tooltip that repeats its name', async () => {
+    await act(async () => {
+      renderComponent({ currentDataView: null });
+    });
+
+    const button = screen.getByTestId('mlOpenDiscoverSessionButton');
+    expect(button.getAttribute('aria-label')).toBe('Open Discover session');
+
+    await act(async () => {
+      button.focus();
+    });
+
+    // The tooltip is still shown for sighted users, but must not be linked as a description.
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Open Discover session');
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('onOpenSavedSearch calls navigateToPath with ?savedSearchId=<id> and hides the flyout', async () => {
     await act(async () => {
       renderComponent({ currentDataView: null });

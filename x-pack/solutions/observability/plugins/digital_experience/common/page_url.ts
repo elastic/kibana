@@ -16,10 +16,16 @@ import type { OverviewFilterName } from './overview_filters';
 export const pageOfUrl = (url: string): string =>
   url.replace(/\?[^#]*/g, '').replace(/^([^#]*)#(?!\/).*$/, '$1');
 
+// A selection has no source field: `?` in `/products/:id?` belongs to the route, not a query.
+const OPTIONAL_ROUTE_PARAMETER = /^\/(?:[^/?#]+\/)*:[\w-]+\?(?:\/|$)/;
+
+export const pageFilterValue = (value: string): string =>
+  OPTIONAL_ROUTE_PARAMETER.test(value) ? value : pageOfUrl(value);
+
 /**
  * The values of a filter as it matches them. A page is its route, or its URL as `pageOfUrl` reads
  * it, so a value from a link or a view saved when the page was its whole URL, query string
  * included, still matches the page it names. The other filters match their values as they are.
  */
 export const matchedFilterValues = (name: OverviewFilterName, values: string[]): string[] =>
-  name === 'pageUrl' ? values.map(pageOfUrl) : values;
+  name === 'pageUrl' ? values.map(pageFilterValue) : values;

@@ -12,7 +12,7 @@ import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import type { ChangePointGridSearchRequest } from './resolve_change_point_grid_search_request';
 
 /** Builds a Discover location for the query and context the panel is currently showing. */
-export const getChangePointGridDiscoverLocatorParams = ({
+export const getChangePointGridDiscoverLocatorParams = async ({
   esql,
   searchContext,
   parentApi,
@@ -20,8 +20,8 @@ export const getChangePointGridDiscoverLocatorParams = ({
   esql: string;
   searchContext: ChangePointGridSearchRequest;
   parentApi?: unknown;
-}): PanelDiscoverParams => {
-  const { query, esqlControls } = getEsqlDiscoverParams({
+}): Promise<PanelDiscoverParams> => {
+  const { query, esqlControls } = await getEsqlDiscoverParams({
     esql,
     query: searchContext.inputQuery,
     filters: searchContext.filters,

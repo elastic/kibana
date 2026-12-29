@@ -37,11 +37,13 @@ export const DREAMING_MEMORY_KI_TYPES: readonly string[] = [
 ];
 
 /** The KI type of a relationship between two facts or entities. */
-export const RELATIONSHIP_KI_TYPE = 'memory.relationship';
+export const RELATIONSHIP_KI_TYPE = 'relationship';
 /** The relationship type of a relationship KI, such as `member_of`. */
 export const RELATIONSHIP_RELATION_ATTRIBUTE = 'relationship.relation';
-/** `<from id>|<relationship type>|<to id>`, so queries can filter on either end. */
-export const RELATIONSHIP_KEY_ATTRIBUTE = 'memory.key';
+/** The id of the KI a relationship goes from. */
+export const RELATIONSHIP_FROM_ATTRIBUTE = 'relationship.from';
+/** The id of the KI a relationship goes to. */
+export const RELATIONSHIP_TO_ATTRIBUTE = 'relationship.to';
 /** The built-in relationship type from a fact to an entity it is about. Configured types link two entities. */
 export const ABOUT_RELATIONSHIP_TYPE = 'about';
 
@@ -93,6 +95,8 @@ export interface DreamingEntities {
 export interface DreamingRelationshipType {
   type: string;
   description?: string;
+  from?: string[];
+  to?: string[];
 }
 
 export const DEFAULT_MAINTENANCE_INTERVAL = '24h';
@@ -100,6 +104,12 @@ export const DEFAULT_MAINTENANCE_NEIGHBORS = 5;
 export const MAX_MAINTENANCE_NEIGHBORS = 20;
 export const DEFAULT_MAINTENANCE_SWEEP_SIZE = 200;
 export const MAX_MAINTENANCE_SWEEP_SIZE = 1000;
+export const DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT = 50;
+export const DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT = 30;
+/** The stale items one run may remove, at least, whatever the size of the AI index. */
+export const MIN_MAINTENANCE_STALE_REMOVALS = 10;
+/** The removals the model may make in one batch or run, at least, whatever its size. */
+export const MIN_MAINTENANCE_BATCH_REMOVALS = 3;
 
 export const MAINTENANCE_MODES = ['report', 'apply'] as const;
 /** `report` lists the changes maintenance would make; `apply` makes them. */
@@ -154,10 +164,22 @@ export interface DreamingMaintenanceConfig {
   sweep_size?: number;
   /** Slider preset. Defaults to {@link DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}. */
   conflict_resolution?: MaintenanceConflictResolution;
+  /** The percent of the AI index's facts and entities one run may remove for losing all their memories. */
+  max_stale_removals_percent?: number;
+  /** The percent of the reviewed items the model may remove in one run. Over it, the run makes none of the model's changes. */
+  max_model_removals_percent?: number;
 }
 
 export type ResolvedMaintenanceConfig = Required<
-  Pick<DreamingMaintenanceConfig, 'enabled' | 'mode' | 'neighbors' | 'sweep_size'>
+  Pick<
+    DreamingMaintenanceConfig,
+    | 'enabled'
+    | 'mode'
+    | 'neighbors'
+    | 'sweep_size'
+    | 'max_stale_removals_percent'
+    | 'max_model_removals_percent'
+  >
 > & {
   schedule: { interval: string };
 } & Pick<DreamingMaintenanceConfig, 'conflict_resolution'>;
@@ -174,6 +196,10 @@ export const maintenanceConfigOf = (
   ...(maintenance?.conflict_resolution !== undefined && {
     conflict_resolution: maintenance.conflict_resolution,
   }),
+  max_stale_removals_percent:
+    maintenance?.max_stale_removals_percent ?? DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT,
+  max_model_removals_percent:
+    maintenance?.max_model_removals_percent ?? DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT,
 });
 
 export interface ResolvedMaintenanceConflictSettings {
@@ -338,7 +364,7 @@ const findDuplicate = (values: readonly string[]): string | undefined =>
 
 /**
  * What is wrong with a config beyond the shape of its fields, or `undefined` when nothing is: a
- * type named twice, or an attribute listed twice.
+ * type named twice, an attribute listed twice, or a relationship end that is not an entity type.
  */
 export const validateDreamingTypes = ({
   facts,
@@ -367,6 +393,28 @@ export const validateDreamingTypes = ({
   const duplicateRelationship = findDuplicate(relationshipTypes);
   if (duplicateRelationship !== undefined) {
     return `Relationship type '${duplicateRelationship}' is listed twice.`;
+  }
+  const entityTypes = new Set(nodes.map(({ type }) => type));
+  for (const { type, from, to } of relationships ?? []) {
+    for (const [end, endTypes] of [
+      ['from', from],
+      ['to', to],
+    ] as const) {
+      if (endTypes === undefined) {
+        continue;
+      }
+      if (endTypes.length === 0) {
+        return `Relationship type '${type}' lists no entity types to link ${end}.`;
+      }
+      const unknown = endTypes.find((endType) => !entityTypes.has(endType));
+      if (unknown !== undefined) {
+        return `Relationship type '${type}' links ${end} '${unknown}', which is not an entity type.`;
+      }
+      const duplicateEnd = findDuplicate(endTypes);
+      if (duplicateEnd !== undefined) {
+        return `Relationship type '${type}' lists '${duplicateEnd}' twice to link ${end}.`;
+      }
+    }
   }
   return undefined;
 };

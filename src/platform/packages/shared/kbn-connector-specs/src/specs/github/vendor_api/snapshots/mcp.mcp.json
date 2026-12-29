@@ -315,8 +315,14 @@
               "array"
             ]
           },
+          "has_more_files": {
+            "type": "boolean"
+          },
           "html_url": {
             "type": "string"
+          },
+          "next_files_page": {
+            "type": "integer"
           },
           "sha": {
             "type": "string"
@@ -1401,6 +1407,47 @@
                 ],
                 "type": "string"
               },
+              "status": {
+                "additionalProperties": false,
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "backlog",
+                      "planned",
+                      "started",
+                      "completed",
+                      "not_planned",
+                      "duplicate"
+                    ],
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "enum": [
+                      "Draft",
+                      "Backlog",
+                      "Todo",
+                      "In progress",
+                      "In review",
+                      "Done",
+                      "Not planned",
+                      "Duplicate"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "category"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "sub_issues_summary": {
                 "additionalProperties": false,
                 "properties": {
@@ -1453,7 +1500,8 @@
               "number",
               "title",
               "state",
-              "assignees"
+              "assignees",
+              "status"
             ],
             "type": [
               "null",
@@ -2580,6 +2628,25 @@
                   "array"
                 ]
               },
+              "auto_merge": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "enabled_by": {
+                        "type": "string"
+                      },
+                      "merge_method": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                ]
+              },
               "base": {
                 "additionalProperties": false,
                 "properties": {
@@ -2830,7 +2897,8 @@
               "state",
               "draft",
               "merged",
-              "html_url"
+              "html_url",
+              "auto_merge"
             ],
             "type": "object"
           },

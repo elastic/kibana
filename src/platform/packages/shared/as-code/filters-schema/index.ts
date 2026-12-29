@@ -10,6 +10,7 @@
 export {
   asCodeFilterSchema,
   asCodeConditionFilterSchema,
+  asCodeEsqlConditionFilterSchema,
   asCodeGroupFilterSchema,
   asCodeDSLFilterSchema,
   asCodeSpatialFilterSchema,
@@ -19,6 +20,7 @@ export {
 export type {
   AsCodeFilter,
   AsCodeConditionFilter,
+  AsCodeEsqlConditionFilter,
   AsCodeGroupFilter,
   AsCodeDSLFilter,
   AsCodeSpatialFilter,

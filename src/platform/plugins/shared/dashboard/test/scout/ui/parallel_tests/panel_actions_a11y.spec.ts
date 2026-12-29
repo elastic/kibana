@@ -99,7 +99,7 @@ spaceTest.describe(
       'copy to dashboard modal has no accessibility violations',
       async ({ page, pageObjects }) => {
         await pageObjects.dashboard.openDashboardWithId(dashboardId);
-        await pageObjects.dashboard.clickPanelAction(
+        await pageObjects.dashboard.clickContextMenuAction(
           'embeddablePanelAction-copyToDashboard',
           PANEL_TITLE
         );

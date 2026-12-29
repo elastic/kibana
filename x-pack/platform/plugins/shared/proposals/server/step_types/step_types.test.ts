@@ -16,6 +16,7 @@ import {
   ProposalForbiddenError,
   ProposalNotFoundError,
 } from '../services/errors';
+import { getAbortProposalStepDefinition } from './abort_proposal_step';
 import { getCheckDecidePrivilegesStepDefinition } from './check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from './clone_proposal_step';
 import { getCreateProposalStepDefinition } from './create_proposal_step';
@@ -1097,6 +1098,66 @@ describe('proposals.cloneProposal step', () => {
       cloneDefinition(clone, privileges).handler(createContext({ proposalId: 'proposal-1' }))
     ).rejects.toMatchObject({ type: 'PermissionError' });
     expect(clone).not.toHaveBeenCalled();
+  });
+});
+
+describe('proposals.abortProposal step', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const abortDefinition = (abort: jest.Mock, privileges = allowAll()) =>
+    getAbortProposalStepDefinition({
+      getProposalsService: () => ({ abort }) as unknown as ProposalsService,
+      getSpaceId,
+      privileges,
+    });
+
+  it('should abort as the run and return the settled status', async () => {
+    const abort = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'aborted' });
+
+    const result = await abortDefinition(abort).handler(
+      createContext({ proposalId: 'proposal-1', rationale: 'The rule was deleted.' })
+    );
+
+    expect(abort).toHaveBeenCalledWith('proposal-1', {
+      rationale: 'The rule was deleted.',
+      spaceId: SPACE_ID,
+      request: FAKE_REQUEST,
+    });
+    expect(result.output).toEqual({ proposalId: 'proposal-1', status: 'aborted' });
+  });
+
+  it('should treat a blank rationale as absent', async () => {
+    const abort = jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'aborted' });
+
+    await abortDefinition(abort).handler(
+      createContext({ proposalId: 'proposal-1', rationale: '' })
+    );
+
+    expect(abort).toHaveBeenCalledWith(
+      'proposal-1',
+      expect.objectContaining({ rationale: undefined })
+    );
+  });
+
+  it('should assert manage before aborting anything', async () => {
+    const abort = jest.fn();
+    const privileges = allowAll();
+    privileges.assertCanManage.mockRejectedValue(new ProposalForbiddenError('nope'));
+
+    await expect(
+      abortDefinition(abort, privileges).handler(createContext({ proposalId: 'proposal-1' }))
+    ).rejects.toMatchObject({ type: 'PermissionError' });
+    expect(abort).not.toHaveBeenCalled();
+  });
+
+  it('should report a proposal an analyst decided first as a conflict', async () => {
+    const abort = jest.fn().mockRejectedValue(new ProposalConflictError('already decided'));
+
+    await expect(
+      abortDefinition(abort).handler(createContext({ proposalId: 'proposal-1' }))
+    ).rejects.toMatchObject({ message: expect.stringContaining('already decided') });
   });
 });
 

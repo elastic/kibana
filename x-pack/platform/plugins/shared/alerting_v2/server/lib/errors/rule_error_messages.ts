@@ -12,6 +12,9 @@ export const getRuleNotFoundMessage = (id: string): string => `Rule with id "${i
 export const getRuleAlreadyExistsMessage = (id: string): string =>
   `Rule with id "${id}" already exists`;
 
+export const getRuleReadFailedMessage = (id: string): string =>
+  `Failed to read rule with id "${id}"`;
+
 export const getRuleVersionConflictMessage = (id: string): string =>
   `Rule with id "${id}" has already been updated by another user`;
 

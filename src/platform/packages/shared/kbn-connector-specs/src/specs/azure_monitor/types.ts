@@ -740,6 +740,8 @@ export const SetScheduledQueryRuleEnabledInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(260)
+      // Azure refuses these characters in a scheduled query rule's name.
+      .regex(/^[^#<>%&:\?/{}*]+$/, 'Must not contain any of # < > % & : ? / { } *.')
       .describe(
         'Name of the scheduled query rule. Use listScheduledQueryRules to discover rule names.'
       ),

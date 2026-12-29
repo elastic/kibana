@@ -121,8 +121,8 @@ export const GeoPointContentWithMap: FC<{
             layerList={layerList}
             hideFilterActions={true}
             mapSettings={{
-              initialLocation: INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS,
-              autoFitToDataBounds: true,
+              initial_location: INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS,
+              auto_fit_to_data_bounds: true,
             }}
             filters={data.query.filterManager.getFilters()}
             query={query}

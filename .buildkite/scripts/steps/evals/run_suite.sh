@@ -158,7 +158,7 @@ if [[ "${EVAL_MODEL_GROUPS:-}" == "all" ]]; then
   EVAL_MODEL_GROUPS=""
 fi
 
-# Generate OpenRouter connectors (or skip when only EIS models are requested).
+# Generate LLM Gateway connectors (or skip when only EIS models are requested).
 # This must run after bootstrap so Node is available for the generator script.
 source .buildkite/scripts/steps/evals/setup_connectors.sh
 if [[ "${EVAL_MODEL_GROUPS_ALL}" == "true" ]]; then
@@ -185,7 +185,7 @@ if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
   if [[ -n "${EVAL_PROJECT:-}" ]] && [[ "${EVAL_PROJECT}" == eis-* ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
-  # If the judge connector is EIS-backed, we still need EIS connectors even when running an OpenRouter project.
+  # If the judge connector is EIS-backed, we still need EIS connectors even when running an LLM Gateway project.
   if [[ -n "${EVAL_CONNECTOR_ID:-}" ]] && [[ "${EVAL_CONNECTOR_ID}" == eis-* ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
@@ -206,7 +206,7 @@ if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
 
     export EIS_CONNECTORS_B64
 
-    echo "--- Merging OpenRouter + EIS connectors"
+    echo "--- Merging LLM Gateway + EIS connectors"
     export KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
       node x-pack/platform/packages/shared/kbn-evals/scripts/ci/merge_ai_connectors.js
     )"
@@ -380,7 +380,7 @@ EOF
         if [[ "$fanout_preemptible" == "true" ]]; then
           cat >>"$FANOUT_PIPELINE_FILE" <<EOF
           preemptible: true
-          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         retry:
           automatic:
             - exit_status: "-1"
@@ -456,7 +456,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
-          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
       fi
 
@@ -489,7 +489,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
-          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
         # Refresh baseline block + trigger (top-level — 2-space indent).
         # The trigger fires a fresh main eval run so the PR comment is updated
@@ -554,7 +554,7 @@ EOF
           provider: gcp
           machineType: n2-standard-2
           preemptible: true
-          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
 EOF
       fi
 

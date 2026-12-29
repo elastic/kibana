@@ -9,10 +9,11 @@
 
 import { metrics, ValueType, type Histogram } from '@opentelemetry/api';
 import { isPromise } from '@kbn/std';
-import { withActiveSpan } from '@kbn/tracing-utils';
+import { withActiveSpan, withPropagatedSpanAttributes } from '@kbn/tracing-utils';
 import type { PluginWrapper } from './plugin';
 
 const METER_NAME = 'kibana.plugins';
+const DETACHED_SPAN_ATTRIBUTION_TTL_MS = 120_000;
 
 /** The plugin lifecycle calls core measures. */
 export type PluginLifecycle = 'setup' | 'start' | 'initialize';
@@ -75,10 +76,15 @@ export class PluginsTelemetry {
       const boxed = withActiveSpan(
         `kibana.plugin.${lifecycle}`,
         { attributes },
-        (): Boxed<T> | Promise<Boxed<T>> => {
-          const result = run();
-          return isPromise(result) ? result.then((value) => ({ value })) : { value: result };
-        }
+        (): Boxed<T> | Promise<Boxed<T>> =>
+          withPropagatedSpanAttributes(
+            { ...attributes, 'kibana.plugin.lifecycle': lifecycle },
+            () => {
+              const result = run();
+              return isPromise(result) ? result.then((value) => ({ value })) : { value: result };
+            },
+            { ttlMs: DETACHED_SPAN_ATTRIBUTION_TTL_MS }
+          )
       );
       if (isPromise(boxed)) {
         return boxed.then(

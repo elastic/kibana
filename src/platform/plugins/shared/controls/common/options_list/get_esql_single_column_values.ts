@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IEsqlSearchParams, ISearchMethods } from '@kbn/search-types';
+import type { IEsqlSearchParams, ISearchMethods, ISearchOptions } from '@kbn/search-types';
 import { getTimeZoneFromSettings, type TimeRange } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -55,6 +55,8 @@ interface GetESQLSingleColumnValuesParams {
   timezone?: string;
   projectRouting?: string;
   sessionId?: string;
+  /** Sent in `x-opaque-id` so Elasticsearch can attribute the query to its caller. */
+  executionContext?: ISearchOptions['executionContext'];
 }
 export const getESQLSingleColumnValues = async ({
   query,
@@ -66,6 +68,7 @@ export const getESQLSingleColumnValues = async ({
   timezone,
   projectRouting,
   sessionId,
+  executionContext,
 }: GetESQLSingleColumnValuesParams): Promise<
   GetESQLSingleColumnValuesSuccess | GetESQLSingleColumnValuesFailure
 > => {
@@ -79,7 +82,7 @@ export const getESQLSingleColumnValues = async ({
         projectRouting,
         kibanaQueryContext: { timeRange, esqlVariables },
       },
-      { abortSignal: signal, sessionId }
+      { abortSignal: signal, sessionId, executionContext }
     );
     const columns = response.columns;
     const allColumns = response.all_columns;

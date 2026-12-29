@@ -807,7 +807,9 @@ interface EventGroup {
   targetSubType: string | null;
   isOrigin: boolean;
   isOriginAlert: boolean;
-  pinned: string | null;
+  pinnedEvent: string | null;
+  pinnedActor: string | null;
+  pinnedTarget: string | null;
   badge: number;
   isAlert: boolean;
   docIds: Set<string>;
@@ -831,7 +833,9 @@ const createEventGroup = (
   actorSubType: string | null,
   targetType: string | null,
   targetSubType: string | null,
-  pinned: string | null
+  pinnedEvent: string | null,
+  pinnedActor: string | null,
+  pinnedTarget: string | null
 ): EventGroup => ({
   action: record.action,
   actorType,
@@ -840,7 +844,9 @@ const createEventGroup = (
   targetSubType,
   isOrigin: record.isOrigin,
   isOriginAlert: record.isOriginAlert,
-  pinned,
+  pinnedEvent,
+  pinnedActor,
+  pinnedTarget,
   badge: 0,
   isAlert: false,
   docIds: new Set(),
@@ -966,12 +972,13 @@ const accumulateEventRecord = (
 
 /**
  * Buckets the pre-aggregated ES|QL rows into their final EventGroups, keyed by
- * (action, actorType, actorSubType, targetType, targetSubType, isOrigin, isOriginAlert, pinned).
+ * (action, actorType, actorSubType, targetType, targetSubType, isOrigin, isOriginAlert,
+ * pinnedEvent, pinnedActor, pinnedTarget).
  *
- * Each ES|QL row now covers a full (action, isOrigin, isOriginAlert, pinned) bucket and carries
- * all actor/target entity IDs as multi-value columns. We fan out over the distinct
- * (actorType×targetType) combinations present in the row's entity IDs, contributing
- * record.badge once per combination to avoid double-counting.
+ * Each ES|QL row now covers a full (action, isOrigin, isOriginAlert, pinnedEvent, pinnedActor,
+ * pinnedTarget) bucket and carries all actor/target entity IDs as multi-value columns. We fan out
+ * over the distinct (actorType×targetType) combinations present in the row's entity IDs,
+ * contributing record.badge once per combination to avoid double-counting.
  */
 const groupEventRecords = (
   records: EventEsqlRow[],
@@ -993,12 +1000,15 @@ const groupEventRecords = (
         ? [record.targetEntityId]
         : [];
 
-    const pinned = record.pinned ?? null;
+    const pinnedEvent = record.pinnedEvent ?? null;
+    const pinnedActor = record.pinnedActor ?? null;
+    const pinnedTarget = record.pinnedTarget ?? null;
 
     // Group actor IDs by their (type, subType).
     // Type comes from entity-store enrichment only; unenriched actors get a null type so that
-    // all unenriched actors acted on by the same (action, isOrigin, isOriginAlert, pinned) event
-    // collapse into a single group regardless of their EUID prefix.
+    // all unenriched actors acted on by the same (action, isOrigin, isOriginAlert, pinnedEvent,
+    // pinnedActor, pinnedTarget) event collapse into a single group regardless of their EUID
+    // prefix.
     const actorsByTypeKey = new Map<
       string,
       { type: string | null; subType: string | null; ids: string[] }
@@ -1052,7 +1062,9 @@ const groupEventRecords = (
           targetEntry.subType,
           record.isOrigin,
           record.isOriginAlert,
-          pinned,
+          pinnedEvent,
+          pinnedActor,
+          pinnedTarget,
         ]);
 
         let group = groups.get(groupKey);
@@ -1063,7 +1075,9 @@ const groupEventRecords = (
             actorEntry.subType,
             targetEntry.type,
             targetEntry.subType,
-            pinned
+            pinnedEvent,
+            pinnedActor,
+            pinnedTarget
           );
           groups.set(groupKey, group);
         }
@@ -1078,11 +1092,12 @@ const groupEventRecords = (
 
 /**
  * Re-groups the STATS-pre-aggregated ES|QL rows by (action, actorType, actorSubType,
- * targetType, targetSubType, isOrigin, isOriginAlert, pinned) using entity-store enrichment
- * for type/sub_type. The ES|QL query already pre-aggregates per entity-pair (badge counts,
- * multi-value docs/docIds/sourceIps/…) to keep row count below the 10,000-row hard cap; this
- * function performs the final merge by entity type/sub-type — which is only known after the
- * follow-up enrichment query — summing badges and unioning the multi-value columns.
+ * targetType, targetSubType, isOrigin, isOriginAlert, pinnedEvent, pinnedActor, pinnedTarget)
+ * using entity-store enrichment for type/sub_type. The ES|QL query already pre-aggregates per
+ * entity-pair (badge counts, multi-value docs/docIds/sourceIps/…) to keep row count below the
+ * 10,000-row hard cap; this function performs the final merge by entity type/sub-type — which is
+ * only known after the follow-up enrichment query — summing badges and unioning the multi-value
+ * columns.
  *
  * Does NOT rebuild docData — raw ESQL JSON strings are passed through as-is. Use
  * enrichEventDocData afterwards to apply entity-store enrichment to docData payloads.
@@ -1135,7 +1150,9 @@ export const regroupEvents = (
       isAlert: group.isAlert,
       isOrigin: group.isOrigin,
       isOriginAlert: group.isOriginAlert,
-      pinned: group.pinned,
+      pinnedEvent: group.pinnedEvent,
+      pinnedActor: group.pinnedActor,
+      pinnedTarget: group.pinnedTarget,
       eventNodeId,
       docs: [...group.docs],
       sourceIps: sourceIps.length > 0 ? sourceIps : undefined,
@@ -1166,8 +1183,8 @@ export const regroupEvents = (
   result.sort((a, b) => {
     if (a.action > b.action) return -1;
     if (a.action < b.action) return 1;
-    const aPinned = a.pinned ? 0 : 1;
-    const bPinned = b.pinned ? 0 : 1;
+    const aPinned = a.pinnedEvent || a.pinnedActor || a.pinnedTarget ? 0 : 1;
+    const bPinned = b.pinnedEvent || b.pinnedActor || b.pinnedTarget ? 0 : 1;
     if (aPinned !== bPinned) return aPinned - bPinned;
     return (b.isOrigin ? 1 : 0) - (a.isOrigin ? 1 : 0);
   });
@@ -1210,8 +1227,9 @@ interface RelationshipGroup {
  * targetType, targetSubType) — NOT by raw actorId. Two actors of the same type sharing the
  * same relationship and target type produce one relationship node instead of two.
  *
- * Pinned actors are always isolated into their own group (never merged with others) so that
- * pinned entities always appear as individual nodes in the graph.
+ * Pinned actors and pinned targets are always isolated into their own group (never merged with
+ * others) so that pinned entities always appear as individual nodes in the graph. The group key
+ * also includes (pinnedActor, pinnedTarget), mirroring the ES|QL STATS ... BY key.
  *
  * Actor type/sub_type and name come directly off the row (the entity store IS the actor source).
  * All aggregation (badge, actorIdsCount, targetIdsCount, targetIds collection, host IPs) is
@@ -1234,9 +1252,10 @@ export const regroupRelationships = (
         : [];
     if (rawActorIds.length === 0) continue;
 
-    // Pinned actors/targets are isolated into their own group via the ES|QL pinned column —
-    // same pattern as regroupEvents in fetch_events_graph.ts.
-    const pinned = record.pinned ?? null;
+    // Pinned actors/targets are isolated into their own group via the ES|QL pinnedActor and
+    // pinnedTarget columns — same pattern as regroupEvents. Both are part of the group key so it
+    // stays a strict refinement of the ES|QL STATS ... BY key.
+    const { pinnedActor = null, pinnedTarget = null } = record;
 
     // Recover which actor pointed at which target (STATS no longer keys on actorId/targetId).
     const targetsByActor = parseCrossReferenceMap(record.actorTargetMap);
@@ -1285,7 +1304,8 @@ export const regroupRelationships = (
         // partitionSignature keeps actors that point at different target sets in separate groups,
         // so their relationship nodes (rel(<actorKey>-<relationship>)) never merge.
         const groupKey = JSON.stringify([
-          pinned,
+          pinnedActor,
+          pinnedTarget,
           record.actorEntityType ?? null,
           record.actorEntitySubType ?? null,
           record.relationship,
