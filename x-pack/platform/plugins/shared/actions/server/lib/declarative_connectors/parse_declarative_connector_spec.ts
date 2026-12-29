@@ -18,6 +18,12 @@ import type {
   DeclarativeRequest,
   DeclarativeTemplateRoot,
 } from './types';
+import {
+  findUnknownConditionPaths,
+  getActionRequests,
+  requestWhenSchema,
+  validateRequestVariantList,
+} from './request_variants';
 import { declarativeFieldMetaSchema, DeclarativeConnectorSpecError } from './types';
 
 const TEMPLATE_PATTERN = /\{\{\s*([a-zA-Z0-9_.]+)\??\s*\}\}/g;
@@ -142,43 +148,65 @@ const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
     })
 );
 
-const httpRequestSchema = lazySchema(() =>
-  z
+const httpRequestShape = () => ({
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  url: z.string().optional(),
+  baseUrl: z.string().optional(),
+  path: z.string().optional(),
+  query: z.record(z.string(), z.unknown()).optional(),
+  headers: z.record(z.string(), z.unknown()).optional(),
+  body: z.unknown().optional(),
+  bodyType: z.enum(['json', 'form', 'text']).optional(),
+  response: z
     .object({
-      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
-      url: z.string().optional(),
-      baseUrl: z.string().optional(),
-      path: z.string().optional(),
-      query: z.record(z.string(), z.unknown()).optional(),
-      headers: z.record(z.string(), z.unknown()).optional(),
-      body: z.unknown().optional(),
-      bodyType: z.enum(['json', 'form', 'text']).optional(),
-      response: z
-        .object({
-          dataPath: z.string().optional(),
-          outputKey: z.string().optional(),
-          linkHeader: z
-            .object({ header: z.string().optional(), outputKey: z.string().min(1) })
-            .strict()
-            .optional(),
-        })
+      dataPath: z.string().optional(),
+      outputKey: z.string().optional(),
+      linkHeader: z
+        .object({ header: z.string().optional(), outputKey: z.string().min(1) })
         .strict()
         .optional(),
     })
     .strict()
-    .superRefine((request, context) => {
-      const { url, baseUrl, path } = request;
-      const isValid =
-        url !== undefined
-          ? baseUrl === undefined && path === undefined
-          : baseUrl !== undefined && path !== undefined;
-      if (!isValid) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Provide either url or baseUrl with path.',
-        });
+    .optional(),
+});
+
+const assertUrlFields = (
+  request: Pick<DeclarativeRequest, 'url' | 'baseUrl' | 'path'>,
+  context: z.RefinementCtx
+): void => {
+  const { url, baseUrl, path } = request;
+  const isValid =
+    url !== undefined
+      ? baseUrl === undefined && path === undefined
+      : baseUrl !== undefined && path !== undefined;
+  if (!isValid) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Provide either url or baseUrl with path.',
+    });
+  }
+};
+
+const httpRequestSchema = lazySchema(() =>
+  z.object(httpRequestShape()).strict().superRefine(assertUrlFields)
+);
+
+const requestVariantSchema = lazySchema(() =>
+  z
+    .object({ ...httpRequestShape(), when: requestWhenSchema.optional() })
+    .strict()
+    .superRefine(assertUrlFields)
+);
+
+const actionRequestSchema = lazySchema(() =>
+  z.union([
+    httpRequestSchema,
+    z.array(requestVariantSchema).superRefine((variants, context) => {
+      for (const message of validateRequestVariantList(variants)) {
+        context.addIssue({ code: 'custom', message });
       }
-    })
+    }),
+  ])
 );
 
 const authTypeIdSchema = lazySchema(() => z.string().min(1).max(128));
@@ -400,7 +428,7 @@ const connectorSpecSchema = lazySchema(() =>
               isTool: z.boolean().optional(),
               scope: z.enum(['read', 'write', 'destroy']).optional(),
               input: jsonSchema,
-              request: httpRequestSchema,
+              request: actionRequestSchema,
             })
             .strict()
         )
@@ -462,7 +490,28 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
       assertSupportedAuthType(authType.type);
     }
     for (const [actionName, action] of Object.entries(connector.actions)) {
-      assertTemplateRoots(actionName, action.request);
+      const requests = getActionRequests(action);
+      requests.forEach((request, index) => {
+        assertTemplateRoots(
+          Array.isArray(action.request) ? `${actionName}.request[${index}]` : actionName,
+          request
+        );
+      });
+      if (Array.isArray(action.request)) {
+        action.request.forEach((variant, index) => {
+          const [unknownPath] = findUnknownConditionPaths(variant.when, {
+            input: action.input,
+            config: connector.config,
+          });
+          if (unknownPath !== undefined) {
+            throw new DeclarativeConnectorSpecError(
+              `Action "${actionName}" request ${index} has a "when" on "${unknownPath}", which the ${
+                unknownPath.startsWith('input.') ? 'action input' : 'connector config'
+              } does not declare.`
+            );
+          }
+        });
+      }
     }
     assertTemplateRoots('test', connector.test.request);
     return {

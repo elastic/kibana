@@ -70,12 +70,24 @@ export interface DeclarativeRequest {
   response?: DeclarativeResponseMapping;
 }
 
+/**
+ * Chooses a request variant from the inputs and config. Every listed path must be set (`set`) or
+ * unset (`unset`); a path is set when its value is neither undefined nor null.
+ */
+export interface DeclarativeRequestWhen {
+  set?: string[];
+  unset?: string[];
+}
+
+export type DeclarativeRequestVariant = DeclarativeRequest & { when?: DeclarativeRequestWhen };
+
 export interface DeclarativeAction {
   description?: string;
   isTool?: boolean;
   scope?: ActionScope;
   input: DeclarativeJsonSchema;
-  request: DeclarativeRequest;
+  /** One request, or request variants of which the first whose `when` matches is sent. */
+  request: DeclarativeRequest | DeclarativeRequestVariant[];
 }
 
 export interface DeclarativeConnectorSpec {
