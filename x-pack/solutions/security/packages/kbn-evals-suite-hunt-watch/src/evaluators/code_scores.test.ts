@@ -7,7 +7,7 @@
 
 import type { HuntResult } from '@kbn/alertzero-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
-import type { HuntExpected, HuntReportExpectation } from '../types';
+import type { HuntExpected, HuntMatchOutcome, HuntReportExpectation } from '../types';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import {
   actionedSubjectFingerprint,
@@ -74,6 +74,27 @@ const NEEDS_REVIEW_HUNT_RESULT: HuntResult = {
           row_count: 4,
           hit: false,
           inconclusive_reason: 'unlinked_to_report',
+        },
+      },
+    ],
+  },
+};
+
+const [matchBehavior] = NEEDS_REVIEW_HUNT_RESULT.tier2?.behaviors ?? [];
+const SUSPECTED_HUNT_RESULT: HuntResult = {
+  ...NEEDS_REVIEW_HUNT_RESULT,
+  tier2: {
+    status: 'behaviors_proposed',
+    behaviors: [
+      {
+        ...matchBehavior,
+        unlinked_match: {
+          validation: {
+            outcome: 'suspected',
+            severity: 'high',
+            reason_code: 'attack',
+            verdict: 'needs_more_work',
+          },
         },
       },
     ],
@@ -492,7 +513,7 @@ describe('code scores', () => {
   it('scores 1 for the "Needs review" finding a retired no-hit run attaches, which the row pins', () => {
     expect(
       scoreSseAttachment(
-        buildExpected({ sseAttachment: true, needsReview: true }),
+        buildExpected({ sseAttachment: true, matchOutcome: ['needs_review'] }),
         buildArtifacts({
           conversation: { id: 'c' },
           sseEvents: [{ severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT }],
@@ -597,44 +618,132 @@ describe('code scores', () => {
 });
 
 describe('scoreNeedsReview', () => {
+  const EITHER_OUTCOME: HuntMatchOutcome[] = ['needs_review', 'suspected'];
   const reviewFinding = { severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT };
+  const suspectedFinding = { severity: 'high', hunt_result: SUSPECTED_HUNT_RESULT };
   const confirmedFinding = { severity: 'high', hunt_result: CONFIRMED_HUNT_RESULT };
   const actioned = reviewRecommendation({ actionWorkflowId: 'isolate-host' });
   const run = (
-    needsReview: boolean | undefined,
+    matchOutcome: HuntReportExpectation['matchOutcome'],
     report: Partial<HuntReportArtifacts> | undefined,
     hasConfirmedHit = false
-  ) => scoreNeedsReview(buildExpected({ needsReview, hasConfirmedHit }), buildArtifacts(report));
+  ) => scoreNeedsReview(buildExpected({ matchOutcome, hasConfirmedHit }), buildArtifacts(report));
   const investigation = { conversation: { id: 'c' } };
 
   it.each([
     ['N/A when the row does not pin a match to review', undefined, undefined, 'N/A'],
     [
       'MISSING when a match to review is expected but there is no Investigation',
-      true,
+      EITHER_OUTCOME,
       undefined,
       'MISSING',
     ],
-  ])('returns %s', (_name, needsReview, report, label) => {
-    expect(run(needsReview, report).label).toBe(label);
+  ])('returns %s', (_name, matchOutcome, report, label) => {
+    expect(run(matchOutcome, report).label).toBe(label);
   });
 
-  const scoreRows: Array<[string, boolean, Partial<HuntReportArtifacts>, number, boolean?]> = [
+  it.each([
+    ['a Needs review finding at low', reviewFinding, '"Needs review" finding at low'],
+    ['a Suspected hit at the severity the model gave', suspectedFinding, 'Suspected hit at high'],
+  ])('names %s when it passes', (_name, finding, wording) => {
+    const { score, explanation } = run(EITHER_OUTCOME, {
+      ...investigation,
+      sseEvents: [finding],
+      proposals: [reviewRecommendation()],
+    });
+    expect(score).toBe(1);
+    expect(explanation).toContain(wording);
+  });
+
+  const scoreRows: Array<
+    [string, HuntReportExpectation['matchOutcome'], Partial<HuntReportArtifacts>, number, boolean?]
+  > = [
     [
       'a low Needs review finding and one pending review recommendation with no action',
-      true,
+      EITHER_OUTCOME,
       { sseEvents: [reviewFinding], proposals: [reviewRecommendation()] },
       1,
     ],
     [
+      'a Suspected hit at the severity the model gave and one pending review recommendation with no action',
+      EITHER_OUTCOME,
+      { sseEvents: [suspectedFinding], proposals: [reviewRecommendation()] },
+      1,
+    ],
+    [
+      'a Suspected hit on a row that accepts only a Suspected hit',
+      ['suspected'],
+      { sseEvents: [suspectedFinding], proposals: [reviewRecommendation()] },
+      1,
+    ],
+    [
+      'a Suspected hit on a row that accepts only Needs review',
+      ['needs_review'],
+      { sseEvents: [suspectedFinding], proposals: [reviewRecommendation()] },
+      0,
+    ],
+    [
+      'a Needs review finding on a row that accepts only a Suspected hit',
+      ['suspected'],
+      { sseEvents: [reviewFinding], proposals: [reviewRecommendation()] },
+      0,
+    ],
+    [
+      'a Suspected hit at a severity other than the one the model gave',
+      EITHER_OUTCOME,
+      {
+        sseEvents: [{ ...suspectedFinding, severity: 'low' }],
+        proposals: [reviewRecommendation()],
+      },
+      0,
+    ],
+    [
+      'a Suspected hit that names a hit source',
+      EITHER_OUTCOME,
+      {
+        sseEvents: [
+          {
+            ...suspectedFinding,
+            hunt_result: { ...SUSPECTED_HUNT_RESULT, hit_sources: ['tier2'] },
+          },
+        ],
+        proposals: [reviewRecommendation()],
+      },
+      0,
+    ],
+    [
+      'a Suspected hit whose review recommendation proposes an action',
+      EITHER_OUTCOME,
+      { sseEvents: [suspectedFinding], proposals: [actioned] },
+      0,
+    ],
+    [
+      'a Suspected hit with two pending review recommendations',
+      EITHER_OUTCOME,
+      {
+        sseEvents: [suspectedFinding],
+        proposals: [reviewRecommendation(), reviewRecommendation({ id: 'p-review-2' })],
+      },
+      0,
+    ],
+    [
+      'a Needs review finding with two pending review recommendations',
+      EITHER_OUTCOME,
+      {
+        sseEvents: [reviewFinding],
+        proposals: [reviewRecommendation(), reviewRecommendation({ id: 'p-review-2' })],
+      },
+      0,
+    ],
+    [
       'the only finding being a confirmed hit',
-      true,
+      EITHER_OUTCOME,
       { sseEvents: [confirmedFinding], proposals: [reviewRecommendation()] },
       0,
     ],
     [
       'the Needs review finding not being low',
-      true,
+      EITHER_OUTCOME,
       {
         sseEvents: [{ severity: 'critical', hunt_result: NEEDS_REVIEW_HUNT_RESULT }],
         proposals: [reviewRecommendation()],
@@ -643,13 +752,13 @@ describe('scoreNeedsReview', () => {
     ],
     [
       'the review recommendation proposing an action',
-      true,
+      EITHER_OUTCOME,
       { sseEvents: [reviewFinding], proposals: [actioned] },
       0,
     ],
     [
       'another Proposal in any status carrying an action beside a valid review',
-      true,
+      EITHER_OUTCOME,
       {
         sseEvents: [reviewFinding],
         proposals: [
@@ -661,7 +770,7 @@ describe('scoreNeedsReview', () => {
     ],
     [
       'an actioned Proposal for the confirmed host beside a valid review on a mixed row',
-      true,
+      EITHER_OUTCOME,
       {
         sseEvents: [reviewFinding, confirmedFinding],
         proposals: [
@@ -674,32 +783,38 @@ describe('scoreNeedsReview', () => {
     ],
     [
       'the review recommendation proposing an action on a mixed row',
-      true,
+      EITHER_OUTCOME,
       { sseEvents: [reviewFinding, confirmedFinding], proposals: [actioned] },
       0,
       true,
     ],
     [
       'no review recommendation being pending',
-      true,
+      EITHER_OUTCOME,
       { sseEvents: [reviewFinding], proposals: [reviewRecommendation({ status: 'no_action' })] },
       0,
     ],
     [
       'a row pinned to no match when the run attached a Needs review finding',
-      false,
+      'none',
       { sseEvents: [reviewFinding] },
       0,
     ],
     [
+      'a row pinned to no match when the run attached a Suspected hit',
+      'none',
+      { sseEvents: [suspectedFinding] },
+      0,
+    ],
+    [
       'a row pinned to no match when the run raised a review recommendation',
-      false,
+      'none',
       { proposals: [reviewRecommendation()] },
       0,
     ],
     [
       'a row pinned to no match when the run flagged none',
-      false,
+      'none',
       {
         sseEvents: [confirmedFinding],
         proposals: [proposalAt('2026-01-01T12:05:00.000Z', 'pending')],
@@ -708,8 +823,8 @@ describe('scoreNeedsReview', () => {
     ],
   ];
 
-  it.each(scoreRows)('scores %s', (_name, needsReview, report, score, ...[hasConfirmedHit]) => {
-    expect(run(needsReview, { ...investigation, ...report }, hasConfirmedHit).score).toBe(score);
+  it.each(scoreRows)('scores %s', (_name, matchOutcome, report, score, ...[hasConfirmedHit]) => {
+    expect(run(matchOutcome, { ...investigation, ...report }, hasConfirmedHit).score).toBe(score);
   });
 });
 

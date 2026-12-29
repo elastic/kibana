@@ -323,7 +323,7 @@ export const resolveTier2Targets = async ({
   }
   if (bounded.collapsed) {
     logger?.warn(
-      `Behavior Hunt targets named ${union.length} index pattern(s), more than a request may carry; collapsed to ${bounded.patterns.length}`
+      `Behavior Hunt targets named ${union.length} index pattern(s), over the request-size bound; collapsed to ${bounded.patterns.length} broader pattern(s)`
     );
   }
 

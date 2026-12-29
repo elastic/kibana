@@ -414,6 +414,32 @@ describe('groupServiceNodes', () => {
     expect(byPrefix.nodes.some((n) => n.id === 'c' && isServiceNodeData(n.data))).toBe(true);
   });
 
+  it('records the strategy each group comes from, on closed groups and the box of an open one', () => {
+    const nodes = illustrationNodes();
+    const sourcesOf = (result: ReturnType<typeof groupServiceNodes>) =>
+      result.nodes.flatMap(({ id, type, data }) =>
+        isServiceGroupNodeData(data) || isServiceGroupBoxNodeData(data)
+          ? [[id, type, data.groupingSource]]
+          : []
+      );
+
+    expect(
+      sourcesOf(
+        groupServiceNodes(
+          nodes,
+          [],
+          ILLUSTRATION_GROUPING,
+          'service.namespace',
+          new Set(['service.namespace:shop'])
+        )
+      )
+    ).toEqual([
+      ['service.namespace:shop', 'serviceGroupBox', 'service.namespace'],
+      ['service.namespace:finance', 'serviceGroup', 'service.namespace'],
+      ['calls:search', 'serviceGroup', 'service.namespace'],
+    ]);
+  });
+
   describe('open groups', () => {
     const SHOP = 'service.namespace:shop';
     const FINANCE = 'service.namespace:finance';
