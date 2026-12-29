@@ -9,6 +9,7 @@ import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import type { ProposalConfidence, ProposalImpact, ProposalStatus } from '@kbn/proposals-common';
 import type { InvestigationEvidence } from '../evidence/evidence';
 import type { Hypothesis } from '../hypotheses/hypotheses';
+import { assigneeIdSchema } from '../assignments/assignment';
 import { INVESTIGATION_SUBJECT_TYPES, MAX_SUBJECT_ID_LENGTH } from '../subjects/constants';
 import type {
   AlertSubjectSnapshot,
@@ -20,7 +21,6 @@ import type {
 import {
   DEFAULT_INVESTIGATIONS_HISTOGRAM_BUCKETS,
   DEFAULT_INVESTIGATIONS_PAGE_SIZE,
-  INVESTIGATION_ASSIGNEE_NONE,
   INVESTIGATION_METADATA_STATUSES,
   INVESTIGATION_SEVERITIES,
   INVESTIGATION_SEVERITY_NONE,
@@ -77,10 +77,8 @@ export const investigationFiltersSchema = lazySchema(() =>
     in_progress: z
       .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
       .optional(),
-    /** User profile uids, or `none` for investigations nobody is assigned to. */
-    assignee: multiValued(
-      z.union([z.literal(INVESTIGATION_ASSIGNEE_NONE), z.string().min(1).max(MAX_ID_LENGTH)])
-    ),
+    /** User profile uids; matches investigations assigned to any of them. `none` matches unassigned ones. */
+    assignee: multiValued(assigneeIdSchema),
     /** True: only investigations with a proposed action awaiting a decision. False: the rest. */
     has_pending_proposal: z
       .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
@@ -89,7 +87,7 @@ export const investigationFiltersSchema = lazySchema(() =>
     proposal_category: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
-    /** Impacted entity ids or names, matched exactly. An investigation about any of them matches. */
+    /** Impacted entity ids or names, matched exactly; matches investigations impacting any of them. */
     entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),

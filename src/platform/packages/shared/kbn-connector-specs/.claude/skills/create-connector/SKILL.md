@@ -396,7 +396,8 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
      cursor isn't an identifier, even when it filters on one. If the input is looser on purpose, such
      as a refinement that checks the value another way, list it under `looseInputs` in
      `fixtures.json` with that reason. For every input you give a format or pattern, add a row to
-     `src/connector_spec_input_formats.test.ts` with values the vendor takes and values it doesn't.
+     `src/specs/<connector>/input_formats.test.ts` (using `describeInputFormats` from
+     `src/test/input_formats.ts`) with values the vendor takes and values it doesn't.
    - *failed on a response at the schema's bounds*, *crashed on HTTP …* or *returned a result for
      HTTP …*: the handler throws on a response the vendor can send, or turns a vendor error into a
      result. Fix the handler. *Stopped paging*, *didn't stop* or *returned a result missing … items*:

@@ -94,7 +94,7 @@ describe('applyViewState', () => {
       entity: ['host-7', 'jdoe'],
       createdFrom: 'now-30d',
       createdTo: 'now-7d',
-      sortField: 'status',
+      sortField: 'title',
       sortOrder: 'asc',
     });
     const current = stateWith({ severity: ['low'], page: 5, perPage: 25 });

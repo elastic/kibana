@@ -166,7 +166,7 @@ export class InvestigationsQueryService {
       // Recording a worker's execution id updates the investigation, so the ones in progress are
       // among the most recently updated.
       searchSort:
-        sortField === 'severity' || sortField === 'status' || query.in_progress === true
+        sortField === 'severity' || query.in_progress === true
           ? { field: 'updated_at', order: 'desc' }
           : { field: sortField, order: sortOrder },
       compare: compareConversations(sortField, sortOrder),
@@ -651,7 +651,7 @@ export class InvestigationsQueryService {
       );
     }
 
-    if (filters.entity !== undefined) {
+    if (filters.entity) {
       sets.push(
         await this.deps
           .getImpactService()
@@ -907,6 +907,9 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       )
     );
   }
+  if (filters.assignee) {
+    clauses.push(nodeBuilder.or([...new Set(filters.assignee)].map(assigneeClause)));
+  }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
   }
@@ -924,6 +927,23 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
     );
   }
   return nodeBuilder.and(clauses);
+};
+
+const assigneeClause = (uid: string): KueryNode => {
+  if (uid !== INVESTIGATION_ASSIGNEE_NONE) {
+    return nodeBuilder.is('metadata.assignees', uid);
+  }
+  return nodeTypes.function.buildNode(
+    'not',
+    nodeBuilder.is('metadata.assignees', nodeTypes.wildcard.buildNode('*'))
+  );
+};
+
+const isAssignedTo = (assignees: string[] | undefined, uid: string): boolean => {
+  if (uid === INVESTIGATION_ASSIGNEE_NONE) {
+    return !assignees?.length;
+  }
+  return assignees?.includes(uid) ?? false;
 };
 
 const matchesFilters = (
@@ -944,14 +964,8 @@ const matchesFilters = (
   ) {
     return false;
   }
-  if (filters.assignee) {
-    const assignees = metadata.assignees ?? [];
-    const matchesAssignee = filters.assignee.some((wanted) =>
-      wanted === INVESTIGATION_ASSIGNEE_NONE ? assignees.length === 0 : assignees.includes(wanted)
-    );
-    if (!matchesAssignee) {
-      return false;
-    }
+  if (filters.assignee && !filters.assignee.some((uid) => isAssignedTo(metadata.assignees, uid))) {
+    return false;
   }
   const createdAt = Date.parse(conversation.created_at);
   if (filters.created_after && !(createdAt >= Date.parse(filters.created_after))) {
@@ -993,19 +1007,14 @@ const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&
 const compareConversations =
   (field: ListInvestigationsQuery['sort_field'], order: ListInvestigationsQuery['sort_order']) =>
   (a: ConversationSummary, b: ConversationSummary): number => {
-    const primary =
-      field === 'severity'
-        ? severityRank(a) - severityRank(b)
-        : field === 'status'
-          ? statusRank(a) - statusRank(b)
-          : Date.parse(a[field]) - Date.parse(b[field]);
+    const primary = comparePrimary(field, a, b);
     const ordered = order === 'asc' ? primary : -primary;
     if (ordered !== 0) {
       return ordered;
     }
-    // Among equal severity or status, the longest-waiting investigation comes first, so the
-    // default severity sort puts the highest-severity, oldest work on top.
-    if (field === 'severity' || field === 'status') {
+    // Among equal severity, the longest-waiting investigation comes first, so the default
+    // severity sort puts the highest-severity, oldest work on top.
+    if (field === 'severity') {
       const byAge = Date.parse(a.created_at) - Date.parse(b.created_at);
       if (byAge !== 0) {
         return byAge;
@@ -1015,9 +1024,27 @@ const compareConversations =
     return Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id);
   };
 
-/** Workflow order: open before closed. "In progress" is derived and not part of the sort. */
-const statusRank = (conversation: ConversationSummary): number =>
-  toMetadata(conversation.metadata).status === 'closed' ? 1 : 0;
+const titleCollator = new Intl.Collator('en', { sensitivity: 'accent' });
+
+const comparePrimary = (
+  field: ListInvestigationsQuery['sort_field'],
+  a: ConversationSummary,
+  b: ConversationSummary
+): number => {
+  switch (field) {
+    case 'severity':
+      return severityRank(a) - severityRank(b);
+    case 'title':
+      return titleCollator.compare(a.title, b.title);
+    case 'created_at':
+    case 'updated_at':
+      return Date.parse(a[field]) - Date.parse(b[field]);
+    default: {
+      const unhandled: never = field;
+      return unhandled;
+    }
+  }
+};
 
 const severityRank = (conversation: ConversationSummary): number => {
   const { severity } = toMetadata(conversation.metadata);

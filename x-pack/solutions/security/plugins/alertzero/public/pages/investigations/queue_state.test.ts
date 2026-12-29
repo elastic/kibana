@@ -70,7 +70,7 @@ describe('parseQueueState', () => {
 
   it('drops values it does not know and repeats', () => {
     const state = parseQueueState(
-      '?status=open&status=open&status=bogus&severity=urgent&sort_field=title&sort_order=up'
+      '?status=open&status=open&status=bogus&severity=urgent&sort_field=bogus&sort_order=up'
     );
 
     expect(state.status).toEqual(['open']);
@@ -148,7 +148,7 @@ describe('serializeQueueState', () => {
       entity: ['host-7', 'web server 01'],
       createdFrom: 'now-24h',
       createdTo: 'now-1h',
-      sortField: 'status',
+      sortField: 'title',
       sortOrder: 'asc',
       page: 2,
       perPage: 50,
