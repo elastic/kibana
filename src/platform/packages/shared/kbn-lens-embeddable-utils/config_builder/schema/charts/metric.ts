@@ -63,7 +63,7 @@ const compareToSchemaShared = lazySchema(() =>
         .optional()
         .meta({
           description:
-            'Comparison palette. Use the _reversed suffix to reverse the colors. Defaults to `compare_to`.',
+            'Color palette for the secondary metric trend. Use the _reversed suffix to reverse the colors. Defaults to `compare_to`.',
         }),
       icon: z
         .boolean()
