@@ -38,7 +38,7 @@ jest.mock('../../services/package_policy', () => ({
 
 jest.mock('../../services/app_context', () => ({
   appContextService: {
-    getExperimentalFeatures: jest.fn().mockReturnValue({ enableSyncIntegrationsOnRemote: true }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
     start: jest.fn(),
     getCloud: jest.fn().mockReturnValue({ isServerlessEnabled: false }),
     getLogger: jest.fn().mockReturnValue({

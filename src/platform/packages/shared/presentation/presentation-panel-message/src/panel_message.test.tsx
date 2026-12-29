@@ -80,9 +80,7 @@ describe('PanelMessage', () => {
     const onEditSettings = jest.fn();
     const onViewDetails = jest.fn();
     renderPanelMessage({
-      secondaryActions: [
-        { label: 'Edit settings', onClick: onEditSettings, 'data-test-subj': 'editSettingsLink' },
-      ],
+      secondaryActions: [{ label: 'Edit settings', onClick: onEditSettings }],
       onViewDetails,
     });
 
@@ -90,7 +88,7 @@ describe('PanelMessage', () => {
       "Kibana couldn't find logs-*. Edit the panel to use another data view. Edit settings View details"
     );
 
-    await userEvent.click(screen.getByTestId('editSettingsLink'));
+    await userEvent.click(screen.getByTestId('panelMessage-secondaryAction'));
     await userEvent.click(screen.getByTestId('panelMessage-viewDetails'));
 
     expect(onEditSettings).toHaveBeenCalledTimes(1);

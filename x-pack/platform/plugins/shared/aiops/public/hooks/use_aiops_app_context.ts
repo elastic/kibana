@@ -133,6 +133,8 @@ export interface AiopsAppContextValue {
   contentManagement?: ContentManagementPublicStart;
   /** Identifier to indicate the plugin utilizing the component */
   embeddingOrigin: string;
+  /** Search session provided by the panel's fetch context. */
+  searchSessionId?: string;
   /** Observability AI Assistant */
   observabilityAIAssistant?: ObservabilityAIAssistantPublicStart;
   /** CPS plugin for project routing */

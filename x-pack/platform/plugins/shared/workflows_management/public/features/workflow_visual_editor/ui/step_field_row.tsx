@@ -24,7 +24,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { stringify as stringifyYaml } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { MAP_DIRECTIVE } from '@kbn/workflows-extensions/common';
-import { isRecord, isReferenceValue } from '@kbn/workflows-yaml';
+import { isRecord } from '@kbn/workflows-yaml';
 import { CodeField } from './code_field';
 import { ConnectorIdField } from './connector_id_field';
 import { KeyValueField } from './key_value_field';
@@ -43,6 +43,7 @@ import { containsMapDirective } from '../lib/contains_map_directive';
 import { asJsonField, fromTags, isTagValue, toTags } from '../lib/list_value';
 import type { ReferenceForm } from '../lib/reference_value';
 import {
+  containsReference,
   isContainerReference,
   isSingleValueReference,
   lookupReferenceTypeLabel,
@@ -94,6 +95,7 @@ export function StepFieldRow({
   field,
   value,
   showValidation,
+  accuseEmptyRequired = false,
   referenceCatalog,
   showOptionalMarker,
   onRemove,
@@ -105,6 +107,8 @@ export function StepFieldRow({
   field: StepFormField;
   value: unknown;
   showValidation: boolean;
+  /** Starts a required field that is empty on mount as already flagged, instead of waiting for blur. */
+  accuseEmptyRequired?: boolean;
   referenceCatalog: ReturnType<typeof buildDataReferenceCatalog>;
   showOptionalMarker: boolean;
   onRemove?: () => void;
@@ -119,17 +123,33 @@ export function StepFieldRow({
 }) {
   const { euiTheme } = useEuiTheme();
   const switchId = useGeneratedHtmlId({ prefix: `workflowStepConfigSwitch-${fieldId(field)}` });
-  const [accused, setAccused] = useState(false);
+  const [accused, setAccused] = useState(
+    accuseEmptyRequired && field.required && isEmptyFieldValue(value)
+  );
   const [jsonDraftError, setJsonDraftError] = useState<string | undefined>();
   const fixedOnly = field.templatable === false;
   const testSubj = `workflowStepConfigField-${field.path.join('.')}`;
+  // What a field is, for what drives the form from outside (the Scout page object): the path and the kind it
+  // is declared with, and the value a dropdown holds, so that none of it is read from the controls' markup.
+  const rowAttributes = {
+    'data-field-path': field.path.join('.'),
+    'data-field-kind': field.kind,
+    'data-field-value':
+      (field.kind === 'select' || field.kind === 'connector-id') &&
+      value !== undefined &&
+      value !== null
+        ? String(value)
+        : undefined,
+  };
   // Fixed | Data: any whole reference is "Data". Switching to Data before anything is picked
   // keeps the typed value until a pick replaces it.
   // Lists whose items aren't typed text (`foreach`) usually come from earlier data: start there.
   const [forcedData, setForcedData] = useState(
     field.preferData === true && isEmptyFieldValue(value)
   );
-  const valueIsReference = isReferenceValue(value);
+  // Text with a reference in it is Data too: the Data box is what edits it, and the Fixed controls
+  // would show it as a plain value.
+  const valueIsReference = containsReference(value);
   const source: ValueSource = !fixedOnly && (valueIsReference || forcedData) ? 'data' : 'fixed';
 
   useEffect(() => {
@@ -319,6 +339,10 @@ export function StepFieldRow({
   const referenceForm: ReferenceForm =
     field.kind === 'select' || field.kind === 'connector-id' ? 'text' : 'value';
 
+  // What is not text (a number, a yes/no, a list) takes a whole reference on Data, or nothing: text
+  // typed there stays a draft, as in the expanded editor, so the field never holds it.
+  const dataTakesReferenceOnly =
+    field.kind === 'number' || field.kind === 'boolean' || field.kind === 'list';
   const renderDataBox = (
     overrides: Partial<React.ComponentProps<typeof ReferenceValueBox>> = {}
   ) => (
@@ -330,6 +354,8 @@ export function StepFieldRow({
       isInvalid={isInvalid}
       onBlur={accuseIfInvalid}
       ariaLabel={field.label}
+      referenceOnly={dataTakesReferenceOnly}
+      onDraftErrorChange={dataTakesReferenceOnly ? setDraftError : undefined}
       data-test-subj={testSubj}
       {...overrides}
     />
@@ -386,7 +412,7 @@ export function StepFieldRow({
 
   if (!representable) {
     return (
-      <div className="workflowStepConfigFieldRow">
+      <div className="workflowStepConfigFieldRow" {...rowAttributes}>
         <StepValidatedFormRow
           label={labelContent}
           labelAppend={labelAppend}
@@ -410,7 +436,7 @@ export function StepFieldRow({
   if (field.kind === 'boolean') {
     if (source === 'data') {
       return (
-        <div className="workflowStepConfigFieldRow">
+        <div className="workflowStepConfigFieldRow" {...rowAttributes}>
           <StepValidatedFormRow
             label={labelContent}
             labelAppend={labelAppend}
@@ -438,6 +464,7 @@ export function StepFieldRow({
           rowGap: euiTheme.size.xs,
         }}
         data-test-subj={`${testSubj}-row`}
+        {...rowAttributes}
       >
         <div
           css={{
@@ -494,7 +521,9 @@ export function StepFieldRow({
   };
 
   const wrapRow = (child: React.ReactElement) => (
-    <div className="workflowStepConfigFieldRow">{child}</div>
+    <div className="workflowStepConfigFieldRow" {...rowAttributes}>
+      {child}
+    </div>
   );
 
   const codeField: StepFormField = field.kind === 'list' ? asJsonField(field) : field;
@@ -505,7 +534,11 @@ export function StepFieldRow({
         <>
           <StepValidatedFormRow {...rowProps}>
             {source === 'data' ? (
-              renderDataBox({ onChange: handleWholeListChange, keepTypeFor: 'containers' })
+              renderDataBox({
+                onChange: handleWholeListChange,
+                keepTypeFor: 'containers',
+                onExpand: expandFromData,
+              })
             ) : (
               <ListField
                 value={value}
@@ -679,7 +712,7 @@ export function StepFieldRow({
       return wrapRow(
         <StepValidatedFormRow {...rowProps}>
           {codeTakesData && source === 'data' ? (
-            renderDataBox()
+            renderDataBox({ onExpand: expandFromData })
           ) : (
             <CodeField
               field={codeField}

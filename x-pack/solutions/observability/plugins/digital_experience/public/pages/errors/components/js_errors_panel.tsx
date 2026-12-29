@@ -60,7 +60,7 @@ const SUBTITLE = i18n.translate('xpack.digitalExperience.errors.table.subtitle',
 const sessionSubtitle = (count: number) =>
   i18n.translate('xpack.digitalExperience.errors.table.sessionSubtitle', {
     defaultMessage:
-      '{count, plural, one {# exception} other {# exceptions}} in session summaries, before adjusting for sampling. Groups and stack traces come only from available events.',
+      '{count, plural, one {# exception} other {# exceptions}} in session summaries, extrapolated for sampling. Groups and stack traces come only from available events.',
     values: { count },
   });
 
@@ -128,6 +128,8 @@ interface JsErrorsPanelProps {
   serviceName?: string;
   environment?: string;
   filters?: OverviewFilters;
+  /** The view's KQL query, which the alert of a group applies. */
+  kuery?: string;
 }
 
 export function JsErrorsPanel(props: JsErrorsPanelProps) {
@@ -167,6 +169,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
   serviceName,
   environment,
   filters,
+  kuery,
   setHighlighted,
 }: JsErrorsPanelProps & { setHighlighted: (fingerprint?: string) => void }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
@@ -341,6 +344,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
                   serviceName,
                   environment,
                   filters,
+                  kuery,
                   templateId: 'error_group_spike',
                   errorType: error.type ?? '',
                   errorGroupId: error.fingerprint,

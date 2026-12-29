@@ -33,8 +33,10 @@ import {
   type PointerEvent,
 } from '@elastic/charts';
 import { css } from '@emotion/react';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import moment from 'moment';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { useChartThemes } from '../../../hooks/use_chart_themes';
 
 export type RunStatus = 'succeeded' | 'running' | 'failed' | 'skipped';
@@ -119,6 +121,12 @@ const getSkippedRunSummary = (run: Run, fallbackSource: string) => {
   if (skipReason === 'investigation_limit') {
     return i18n.translate('xpack.nightshift.automations.detail.skippedInvestigationLimitSummary', {
       defaultMessage: '{source} · Deployment-wide investigation limit reached',
+      values: { source },
+    });
+  }
+  if (skipReason === 'message_filter') {
+    return i18n.translate('xpack.nightshift.automations.detail.skippedMessageFilterSummary', {
+      defaultMessage: '{source} · Message did not match the regex',
       values: { source },
     });
   }
@@ -212,6 +220,11 @@ const StatusPill = ({
       type="button"
       aria-pressed={isSelected}
       data-test-subj={`automationRunFilter-${status}`}
+      {...getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.FILTER_AUTOMATION_RUNS,
+        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_RUN_HISTORY,
+        detail: status,
+      })}
       onClick={onClick}
       css={css`
         display: inline-flex;
@@ -471,6 +484,11 @@ export const RunHistory = ({
         </EuiFlexGroup>
         <div
           role="presentation"
+          {...(hoveredBucketMs !== undefined &&
+            getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.SELECT_AUTOMATION_RUN_DAY,
+              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_RUN_HISTORY,
+            }))}
           css={{ cursor: hoveredBucketMs === undefined ? 'default' : 'pointer' }}
           onClick={() => hoveredBucketMs !== undefined && jumpToDay(hoveredBucketMs)}
         >
@@ -602,6 +620,10 @@ export const RunHistory = ({
                       key={run.id}
                       type="button"
                       data-test-subj="automationRunRow"
+                      {...getEbtProps({
+                        action: NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATION_RUN,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_RUN_HISTORY,
+                      })}
                       onClick={() => onSelect(run)}
                       css={css`
                         display: block;

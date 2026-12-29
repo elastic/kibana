@@ -199,7 +199,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       ['user'],
       [],
@@ -211,6 +211,28 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     jest.clearAllMocks();
     ({ context } = requestContextMock.createTools());
     esClient = context.core.elasticsearch.client.asCurrentUser;
+  });
+
+  it('reads the same runtime fields as the update', async () => {
+    // The update also uses the mappings. If only one request uses them, the search and the
+    // update match different alerts. The event then reports an alert that did not change.
+    const runtimeMappings = { 'threat.score': { type: 'long' as const } };
+    esClient.search.mockResolvedValue(sourceHits([]));
+
+    await prefetchChangedListFieldIdsByQuery(
+      esClient,
+      'my-index',
+      { query, runtimeMappings },
+      FIELD,
+      ['user'],
+      [],
+      ['user'],
+      []
+    );
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({ runtime_mappings: runtimeMappings })
+    );
   });
 
   it('narrows the search to the alerts the update would change', async () => {
@@ -246,7 +268,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       [],
       ['user-1', 'user-2'],
@@ -275,7 +297,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       ['user', 'user'],
       ['gone', 'gone'],
@@ -305,7 +327,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     const result = await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       [],
       [],

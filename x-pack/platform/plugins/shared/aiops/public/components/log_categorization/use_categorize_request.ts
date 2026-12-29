@@ -34,7 +34,7 @@ export function useCategorizeRequest(
   randomSamplerStorage: RandomSamplerStorage,
   requestCancellationManager?: RequestCancellationManager
 ) {
-  const { data } = useAiopsAppContext();
+  const { data, searchSessionId } = useAiopsAppContext();
 
   const abortController = useRef(new AbortController());
 
@@ -76,6 +76,7 @@ export function useCategorizeRequest(
               additionalFilter === undefined // don't include the outer sparkline if there is an additional filter
             ),
             {
+              sessionId: searchSessionId,
               abortSignal: requestCancellationManager
                 ? AbortSignal.any([
                     abortController.current.signal,
@@ -103,7 +104,7 @@ export function useCategorizeRequest(
           });
       });
     },
-    [data.search, randomSampler, requestCancellationManager]
+    [data.search, randomSampler, requestCancellationManager, searchSessionId]
   );
 
   const cancelRequest = useCallback(() => {

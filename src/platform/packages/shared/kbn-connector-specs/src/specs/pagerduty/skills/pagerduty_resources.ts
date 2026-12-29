@@ -38,7 +38,7 @@ returns who is on call for them, in one call. The result is ${bt}{ "response": [
 | Input | Description |
 |---|---|
 | ${bt}query${bt} | Schedule name to search for (required) |
-| ${bt}limit${bt} | Max schedules to match (1-25, default 25) |
+| ${bt}limit${bt} | Max schedules to match (1-20, default 20) |
 | ${bt}team_ids${bt} | Only schedules belonging to these team IDs |
 | ${bt}kind${bt} | ${bt}legacy${bt} or ${bt}shift_based${bt}; omit for both |
 
@@ -54,7 +54,7 @@ triggers:
           type: string
         limit:
           type: number
-          default: 25
+          default: 20
         team_ids:
           type: array
           items:
@@ -114,7 +114,7 @@ ${bt}{ "response": [...], "truncated": bool }${bt} with compact incident records
 
 | Input | Description |
 |---|---|
-| ${bt}limit${bt} / ${bt}offset${bt} | Max results (1-100, default 20) / pagination offset |
+| ${bt}limit${bt} / ${bt}offset${bt} | Max results (1-20, default 20) / pagination offset |
 | ${bt}statuses${bt} | ${bt}"triggered"${bt}, ${bt}"acknowledged"${bt}, ${bt}"resolved"${bt} |
 | ${bt}service_ids${bt} | Limit to specific service IDs |
 | ${bt}team_ids${bt} | Overrides your own teams when ${bt}request_scope${bt} is ${bt}"teams"${bt} |
@@ -224,7 +224,7 @@ when ${bt}include${bt} asks for them (the default does).
 | Input | Description |
 |---|---|
 | ${bt}query${bt} | Free-text search across name/description |
-| ${bt}limit${bt} / ${bt}offset${bt} | Max results (1-100, default 20) / pagination offset |
+| ${bt}limit${bt} / ${bt}offset${bt} | Max results (1-20, default 20) / pagination offset |
 | ${bt}user_ids${bt} | Filter by user IDs |
 | ${bt}team_ids${bt} | Filter by team IDs |
 | ${bt}include${bt} | ${bt}["services","teams"]${bt} (default) |
@@ -320,7 +320,7 @@ ${bt}{ "response": [...], "truncated": bool }${bt} with ${bt}id${bt}, ${bt}name$
 |---|---|
 | ${bt}query${bt} | Free-text search across name and email |
 | ${bt}team_ids${bt} | Filter by team IDs |
-| ${bt}limit${bt} / ${bt}offset${bt} | Max results (1-100, default 20) / pagination offset |
+| ${bt}limit${bt} / ${bt}offset${bt} | Max results (1-20, default 20) / pagination offset |
 
 ${fence}yaml
 name: PagerDuty Search Users

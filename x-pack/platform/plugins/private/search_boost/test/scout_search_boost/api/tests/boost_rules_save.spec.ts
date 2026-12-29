@@ -6,8 +6,9 @@
  */
 
 import { expect } from '@kbn/scout/api';
-import type { GetBoostRulesResponse } from '../../../../common/types';
+import type { BoostRule, GetBoostRulesResponse } from '../../../../common/types';
 import { deleteBoostItems, getBoostTestData } from '../../common/boost_test_data';
+import { getDefaultRule, getEsRejectionReason } from '../../common/elasticsearch';
 import { SEARCH_BOOST_MANAGE_ROLE } from '../../common/roles';
 import { COMMON_HEADERS, RULES_PATH, apiTest, getRulePath } from '../fixtures';
 
@@ -151,38 +152,66 @@ apiTest.describe('Search boost rule saving', { tag: ['@local-serverless-vectordb
     ).not.toContain(name);
   });
 
-  apiTest('passes on what Elasticsearch rejects', async ({ apiClient }) => {
+  apiTest('passes on what Elasticsearch rejects', async ({ apiClient, esClient }) => {
+    const rulePath = `/_boost/rule/${testData.patternRule}`;
+    const unknownProfileBody = {
+      index_pattern: `${testData.namespace}-boost-*`,
+      boost_profile: `${testData.namespace}-missing`,
+      priority: 0,
+    };
     const unknownProfile = await apiClient.put(getRulePath(testData.patternRule), {
       headers: manageHeaders,
-      body: {
-        index_pattern: `${testData.namespace}-boost-*`,
-        boost_profile: `${testData.namespace}-missing`,
-        priority: 0,
-      },
+      body: unknownProfileBody,
       responseType: 'json',
     });
     expect(unknownProfile).toHaveStatusCode(400);
-    expect(unknownProfile.body.message).toContain('unknown boost profile');
+    expect(unknownProfile.body.message).toBe(
+      await getEsRejectionReason(esClient, {
+        method: 'PUT',
+        path: rulePath,
+        body: unknownProfileBody,
+      })
+    );
 
+    const typeChangeBody = {
+      index_pattern: `${testData.namespace}-boost-*`,
+      boost_profile: testData.dataStreamsProfile,
+      priority: 0,
+    };
     const typeChange = await apiClient.put(getRulePath(testData.patternRule), {
       headers: manageHeaders,
-      body: {
-        index_pattern: `${testData.namespace}-boost-*`,
-        boost_profile: testData.dataStreamsProfile,
-        priority: 0,
-      },
+      body: typeChangeBody,
       responseType: 'json',
     });
     expect(typeChange).toHaveStatusCode(400);
-    expect(typeChange.body.message).toContain('cannot be changed');
+    expect(typeChange.body.message).toBe(
+      await getEsRejectionReason(esClient, { method: 'PUT', path: rulePath, body: typeChangeBody })
+    );
 
-    // A default rule only takes another profile.
-    const builtin = await apiClient.put(getRulePath('default_indices'), {
+    // A default rule only takes another profile. A priority no rule has can't be a tie.
+    const defaultRule = await getDefaultRule(esClient, 'indices');
+    const rules = await esClient.transport.request<Record<string, BoostRule>>({
+      method: 'GET',
+      path: '/_boost/rule',
+    });
+    const builtinBody = {
+      index_pattern: defaultRule.index_pattern,
+      boost_profile: defaultRule.boost_profile,
+      priority: Math.max(...Object.values(rules).map(({ priority }) => priority)) + 1,
+    };
+    const builtin = await apiClient.put(getRulePath(defaultRule.name), {
       headers: manageHeaders,
-      body: { index_pattern: '*', boost_profile: 'default_indices', priority: 0 },
+      body: builtinBody,
       responseType: 'json',
     });
     expect(builtin).toHaveStatusCode(400);
+    expect(builtin.body.message).toBe(
+      await getEsRejectionReason(esClient, {
+        method: 'PUT',
+        path: `/_boost/rule/${defaultRule.name}`,
+        body: builtinBody,
+      })
+    );
   });
 
   apiTest('responds 403 to a viewer', async ({ apiClient, samlAuth }) => {

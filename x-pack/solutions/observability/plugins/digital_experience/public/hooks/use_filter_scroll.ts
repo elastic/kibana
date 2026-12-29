@@ -8,7 +8,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { SavedViewScope } from '../../common/saved_views';
 
-export type FilterFlyoutTab = SavedViewScope | 'scorecard';
+/** The tabs whose filters can't be saved as a view: mobile Network and Sessions, and Journeys. */
+export const UNSAVED_VIEW_TABS = ['mobileNetwork', 'mobileSessions', 'journeys'] as const;
+
+export type UnsavedViewTab = (typeof UNSAVED_VIEW_TABS)[number];
+
+export const isUnsavedViewTab = (tab: string): tab is UnsavedViewTab =>
+  UNSAVED_VIEW_TABS.some((unsaved) => unsaved === tab);
+
+export type FilterFlyoutTab = SavedViewScope | 'scorecard' | UnsavedViewTab;
 
 /** Restore the unfiltered list's position even when its options arrive after the flyout opens. */
 export const useFilterScroll = (tab: FilterFlyoutTab, searching: boolean) => {

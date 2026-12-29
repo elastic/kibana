@@ -69,7 +69,7 @@ not necessarily the first occurrence ever. The Overview keeps its lighter curren
 - **Occurrences** loads one example at a time and remembers it when switching tabs. First,
   previous, next and latest stay within the selected group and range. Up to eight earlier clicks,
   navigations, HTTP client spans and errors provide context. Resource timings are excluded.
-  Trace links require a trace ID and APM access. When a recording covers the error, opening the
+  Trace actions require a trace ID and access to APM or Discover. When a recording covers the error, opening the
   replay starts up to five seconds before it. Neither grouping nor playback requires a session
   summary; following a session link to the full journey does.
 
@@ -105,6 +105,46 @@ DEX loads history to preview missing rules or identify mobile platforms when the
 range has no platform data. If the last seven days also have no platform data, DEX checks only
 crash-free sessions and reports that platform coverage is unknown.
 
+## Browser release regressions
+
+From the **Alerts** menu, select **Release regression** and choose p75 LCP, INP, CLS or
+JavaScript errors per page load to open the prefilled ES|QL form. One rule follows new releases
+of the application.
+It checks each environment independently, even when all environments are selected.
+Overview filters don't apply. A regression rule doesn't replace a fixed-threshold recommendation.
+
+Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
+local EDOT logs and traces. It dates a version from the first event of the kind it measures
+(a web vital for LCP, INP and CLS; an exception or a page load for JavaScript errors).
+A version counts as a release once it has at least 50 such events (the release threshold), so a
+preview deploy or a local build that sends only a few events is neither the newest release nor the
+predecessor of one. A build that sends 50 or more such events counts as a release. The newest
+release must have appeared within the last 24 hours. While a newer
+version is still below the release threshold, the previous release stays the newest.
+The rule compares that day's measurements with the immediate predecessor's over the same 24 hours.
+Both versions also need at least 50 recorded sessions that reported the measurement (the sample
+floor), and a nonzero baseline. The sample floor counts recorded sessions, not the sessions they
+stand for under sampling, so an application that records 10% of its sessions needs about ten
+times the traffic to qualify.
+
+Limits to know before relying on the rule:
+
+- **Staged rollouts.** The 24-hour window starts at a release's first sighting. A release whose
+  traffic arrives more than 24 hours after its first session is never evaluated.
+- **Fixed floors.** Neither 50 is an input: the release threshold counts events and the sample
+  floor counts recorded sessions. To lower them for a low-traffic or heavily sampled application,
+  edit both `50` literals in the ES|QL form (`sightings >= 50` and `samples >= 50`), knowing that
+  smaller samples make the alert noisier. Lowering only the sample floor still ignores releases
+  with fewer than 50 events.
+- **Query cost.** Each metric is its own rule, and each one rescans the 31 days of first sightings
+  every 15 minutes. Start with the metrics you act on, for example LCP and JavaScript errors.
+
+The default threshold is a **20% relative increase**, inclusive. For example, p75 LCP rising
+from 2,000 ms to 2,400 ms qualifies. The reason names both versions and values and links to
+the Overview for the measurement window. Missing measurements hold an active alert open.
+A valid non-breach, a newer release or the end of the 24-hour rollout window retires the
+alert. The query retains up to 200 versions per environment for pair identification.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with
@@ -114,15 +154,16 @@ on serverless and stateful.
 - **Source and type:** `source` is the data model, `otel` or `classic`. Mobile applications
   are OpenTelemetry only, so they are `otel`; what sets them apart is their `applicationType`,
   `mobile` (`web` for EDOT Browser and Classic RUM), and their `platforms` (`android`, `ios`).
-- **Identity:** a mobile `telemetry.sdk.name` (`android`, `iOS`), or, once the SDKs send the
-  upstream values (elastic/rum-dev#106), the Elastic distribution
-  (`resource.attributes.telemetry.distro.name: elastic`) on a mobile resource `os.name`: `Android`,
-  `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The same rule as the mobile session
-  summaries. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
+- **Identity:** the Elastic distribution (`resource.attributes.telemetry.distro.name: elastic`) on a
+  mobile resource `os.name`: `Android`, `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The
+  same rule, `mobileSelector` in `common/mobile/selector.ts`, as the mobile session summaries, the
+  alert rules and the backend spans. Not `telemetry.sdk.name`, which is the upstream one now
+  (elastic/rum-dev#106, #117), so an SDK that sends the old name without the distribution is not
+  read. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
   `darwin`), nor `telemetry.sdk.language`, which is `java` for EDOT Android and backend Java alike.
   EDOT Browser is the Elastic distribution too and reports the device's OS, e.g. `iOS` on an
   iPhone, so its documents (`telemetry.sdk.language: webjs`) are left out.
-- **Platform:** `android` for `os.name: Android` or `telemetry.sdk.name: android`, `ios` otherwise.
+- **Platform:** `android` for `os.name: Android`, `ios` otherwise.
 - **Key:** one application per `service.name`, as obs-execution#645 has it: a React Native app is
   one row, with the platforms it reported on (`VALUES(platform)`).
 - **Framework:** React Native will be marked by `elastic.app.framework.name`, pending the SDK team's
@@ -194,16 +235,19 @@ on serverless and stateful.
   sessions on Overview and the selected event type on Crashes.
   In push mode, Environment and Views move into the panel, which stays open across tabs and reloads.
 - **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
-  summaries the tab reads: the session summaries on the Overview, the crash and freeze group
-  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
-  summaries have different fields, each tab keeps its own query (`use_mobile_kuery.ts`): the
-  Overview the same `kuery` URL param as the web Overview's, the Crashes tab `crashesKuery`, so
-  neither reaches the other. Both are validated and translated the same way (`kueryToQuery`, a 400
-  for a query that does not parse), and the summary scopes (`mobileSummariesScopeQuery`,
-  `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
-  environments, platforms or crash history. Neither Open in Discover, which reads the events
-  rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
-  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
+  data the tab reads: the session summaries on the Overview, the crash and freeze group summaries
+  on the Crashes tab, the request spans on the Network tab, and suggests their fields through an
+  ad hoc data view. As they have different fields, each tab keeps its own query
+  (`use_mobile_kuery.ts`): the Overview the same `kuery` URL param as the web Overview's, the
+  Crashes tab `crashesKuery`, the Network tab `networkKuery`, so none reaches another; the locator
+  and the tabs' links keep them all. They are validated and translated the same way
+  (`kueryToQuery`, a 400 for a query that does not parse), and the summary scopes
+  (`mobileSummariesScopeQuery`, `mobileCrashGroupsScopeQuery`) apply them as they do the filters:
+  not to an application's environments, platforms or crash history; the Network tab's reads apply
+  it with the time range. Every Network read (tables, filters, Lens trends and Open in Discover)
+  runs it as ES|QL `KQL()` right after `FROM`, on the same span fields; the Overview's and Crashes tab's Open in
+  Discover, which read the events rather than the summaries, don't, and their tooltip says so. Create
+  alert applies no tab's query: the Alerts menu warns about it, as `toMobileAlertScope` passes it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
   search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
   Country explains the GeoIP requirement when no session has a country. Remove individual
@@ -357,13 +401,43 @@ on serverless and stateful.
   (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
-  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
-  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
-  ES|QL reads' `filter` and Lens's.
-  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
-  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
-  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
-  remote traces open in Discover on their cluster, never in APM.
+  span id are skipped. Only the endpoints parse each request's URL (`URI_PARTS` and the id pattern),
+  the costliest step: the connections and trends skip it. The percentiles are ES|QL's `PERCENTILE`,
+  over the deduped requests. Every page filter applies, and the tab's own KQL query (`networkKuery`)
+  runs on the span fields as ES|QL `KQL()` in every read: the routes send the user's time zone
+  (`dateFormat:tz`), which Lens and Discover also run it in, so a date without an offset means the
+  same everywhere. Lens's and Discover's own time filters include the range's end, where the routes'
+  don't: the trends leave out a span at the very end before grouping it per request, as the tables
+  do, while Discover's link can list it. The filters list each value with its requests (`GET
+  .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and country,
+  not its session's last ones. They read the request spans unclassified and count each value's
+  distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping per
+  trace and span id, which made them several times slower than the tables. The environment picker
+  lists the environments of the range's request spans, whatever the filters and KQL query, as on the
+  other tabs, from its own route (`GET .../network/environments`), so a filter or KQL change doesn't
+  read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
+  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over. The
+  header's Discover link reads the URL's range, every filter and the KQL query; it lists spans, so a
+  span exported twice is listed twice, and leaves out those without a span id. A request whose trace
+  has no backend spans still links to its own span in Discover, and an endpoint's slowest and
+  slowest failed request open their trace in the same flyout as the browser's Network tab. Under
+  cross-project search, trace links carry the space's `project_routing`.
+  **Traces with backend spans, by request host** (`GET .../network/coverage`,
+  `mobileHostTracesQuery`) counts the traces of the same requests, with every page filter and the
+  KQL query, once per host, and how many have a backend span, as the browser's panel does
+  (`countHostCoverage`). The traces come in one ES|QL query, which has no cursor to page with: up to
+  `MOBILE_HOST_TRACES_ROWS` (9,999: one under ES|QL's cap of 10,000 rows, so that the row after
+  them says there are more) trace and host pairs in the order of the trace id, the same
+  traces on every read, and the panel says when there are more. Each cluster's traces are looked
+  for in its own backend indices, leaving the app's own spans out of the count. The share is per
+  trace: a trace with a backend span counts for every host it called. An app sends the trace context
+  only to the hosts its SDK is set up for, so a host you do not own without backend spans is
+  expected, and the hint names the app's trace context, not the browser's CORS. A failed count
+  leaves the tables available. Reading the spans is interim: once requests are
+  pre-aggregated at ingestion time the queries in `network.ts` change and the response shape
+  doesn't. A remote cluster's sample is enriched there; a miss counts as no backend spans only when
+  every shard and cluster answered, and remote traces open in Discover on their cluster, never in
+  APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -503,6 +577,9 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   cluster's progress or retention (a remote with one day of retention would make the combined
   summaries query count only what every cluster holds), so the events of every cluster are read
   instead. The Applications and Sessions lists read the summaries of every cluster.
+- **No Session Apdex while remote clusters are searched, web or mobile.** A score needs every
+  session of the range, and this cluster can't tell how far a remote's summaries reach, so the
+  score shows "—" rather than rate only part of them.
 - **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
   settings of the space it runs in as the workflow's user, so an emailed report covers the same
   remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
@@ -540,6 +617,22 @@ read there), and the connected ones with no session summaries. Without the callo
 probe fails), nothing is shown. The status is read only while remote clusters are searched.
 
 ## Pages
+
+### Creating alert rules
+
+On EDOT Browser and mobile applications, choose a template from the **Alerts** header menu
+or use a card's bell to open the Universal Alerting ES|QL form directly. The template supplies
+the application, supported filters, condition, recovery, schedule, tags and routing tags.
+Review the query before saving. A web rule applies the Overview's KQL search on the Overview
+and the Errors tab, as `WHERE KQL(...)` right after the application's conditions, and its
+notification links open the view with the same search. The other tabs don't apply it, so a rule
+from them doesn't either. A mobile search reads the session summaries' fields, which the rule's
+events don't have, so a mobile rule can't apply it. Some filters cannot be applied either, and
+the form warns about them.
+
+**Manage rules** opens the full Universal Alerting Rules list. The application's **Alerts**
+tab shows its own rules and active alerts. Read-only users can follow the link but cannot
+create rules.
 
 ### Applications (`/`)
 
@@ -790,13 +883,44 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
 - **Fields:** the raw documents have no field per dimension, so browser, OS, device and country read
   the alternatives the session summaries read (`SESSION_ATTRIBUTE_FIELDS` in
   `common/session_attribute_fields.ts`, shared by both) and take the first non-empty one, with a
-  runtime field. The page is `attributes.url.full`.
+  runtime field. The page is its route (`attributes.url.template`) or, without one, the path of
+  `attributes.url.full`; **URL contains** reads `attributes.url.full`.
 - **Scope:** browser, OS, device, country, app version and the KQL query narrow every panel of the Overview: the
   KPIs, Core Web Vitals and trends (`/overview`), the pages, breakdowns and clicks (`/usage`) and the
   top errors (`/errors`). The Errors tab reads the same URL params, so **View all** lists the errors
   the Overview counted. The breakdowns aggregate the same fields the filters do, so each row is a
   value a filter takes. The page route also applies to errors. A requested URL on Network is a
-  different field from the page that initiated the request.
+  different field from the page that initiated the request. The two page filters don't reach every
+  signal; see **Page filter coverage** below.
+- **Page filter coverage:** the page route (`pageUrl`) is on every browser log of the page, as EDOT
+  Browser adds it to all of them. **URL contains** (`pageContains`) is on the URL of the page loads
+  and the frustration signals only. The HTTP request spans carry the URL they request, not the page
+  that sent them, so neither filter narrows them. A page filter always reads single events, as the
+  session summaries keep no URL. Where a panel can't narrow what it shows, it says so under its
+  title (`DataPanel`'s `scopeNote`, `public/utils/page_filter_notes.ts`) or in its tile:
+
+  | Panel | Page route | URL contains |
+  | --- | --- | --- |
+  | Page loads, load time, trends, Top pages rows, breakdowns, frustration | narrowed | narrowed |
+  | Core Web Vitals, vitals trend, audience map, segments' vitals | narrowed | not narrowed, says so |
+  | JS errors tile, Top errors, versions' JS errors | narrowed | not narrowed, says so |
+  | Top clicks | narrowed | not narrowed, says so |
+  | Top pages' vitals and JS errors | narrowed | those of the page's route, says so |
+  | Sessions tile, sessions trend, versions' sessions | the sessions that viewed the page | the sessions with a matching page load |
+  | Error-free sessions | the sessions that viewed the page with a JS error on it; failed requests belong to no page | not known (`null`), says so |
+  | Failed HTTP requests, request latency | not narrowed, says so | not narrowed, says so |
+  | Session Apdex | not computed (summaries only), says so | not computed, says so |
+  | Entries and bounce rate of Top pages (summaries) | each page's own sessions, whatever the page filters | the same |
+  | Errors tab | narrowed | the tab says it doesn't apply |
+  | Network tab | the tab says it doesn't apply | the tab says it doesn't apply |
+  | Sessions tab | not carried over (its **Viewed** and **Entry page** facets are its own) | not carried over |
+
+  A session viewed the page when it has a log left by the route's filter (the route is on every log
+  of its page), or with URL text when it has a page load of a matching URL
+  (`esqlPageViewCondition`), so a session with nothing but HTTP request spans, or with the logs of
+  other pages, doesn't count. The KPI counts, the sessions trend, the versions and the Discover
+  links of the tiles all use that rule, so the tile and the events behind it agree. The Errors and
+  Network tabs keep a filter they can't apply in the URL, for the way back to the Overview.
 - **Percentile:** the load time (its KPI and its trend) is the 50th, 75th (default), 90th, 95th or
   99th percentile, picked above the trends. The Core Web Vitals stay at the 75th percentile, which
   is how their good, needs improvement and poor ratings are defined.
@@ -902,9 +1026,8 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     those without a response: an error span with no status or the status 0. An error span with a
     status is in the class of its status.
 - **HTTP requests:** the calls made the most, by method and URL. The **Trace** column links the
-  slowest request of a row, and its slowest failed request when one failed, to its trace in APM
-  (`/link-to/trace/{traceId}` around the request's time, as in the session's request details). A
-  link shows only for a request with a `trace_id`, to a user who can open APM.
+  slowest request of a row, and its slowest failed request when one failed, to its trace.
+  Requests with an APM transaction open in a flyout, as in the session’s request details.
   - **Backend spans:** the route counts, for those traces, the spans a service other than a browser
     SDK wrote (`server/lib/otel/backend_spans.ts`): every span of the trace over the time of the
     sample requests themselves (not the tab's range, which can be 30 days), widened by 5 minutes on
@@ -924,7 +1047,29 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     tooltip saying why. It reads the indices the spans were counted in, which the response names in
     `traceIndices` for such a trace (APM's settings, custom indices included), and
     `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
-  - **States:** a trace with backend spans links, and its label says how many. A trace with none
+  - **Traces with backend spans, by request host** counts distinct traces across all matching
+    HTTP requests, including URLs outside the top rows. A trace counts once per request host,
+    the domain the Network tab filters by (lowercase, without the port), even when it contains
+    multiple requests to the host. The share divides the number of checked traces with at least
+    one backend span anywhere in the trace by all checked traces. Unchecked traces are listed
+    separately. The share is per trace, not per host: a trace with a backend span counts as
+    reached for every host it called, so a host that never propagated the trace context still
+    shows when another host of the same trace did. A backend span does not prove that a
+    particular request propagated its trace context.
+    An independent search pages through 20,000 distinct trace ID and host pairs at a time. Each
+    of the first 10 pages needs one backend lookup, over the time of the page's requests widened
+    by the trace margin. Later pages, and pages whose lookup failed (logged), count as
+    unchecked. A remote cluster that is skipped leaves its traces out, logged; a failed search
+    of this cluster fails the coverage and leaves the request table available.
+  - **Cross-origin requests:** allow propagation only to explicit trusted API origins in the
+    browser instrumentation. For example, match only `https://api.example.com/` with an anchored
+    pattern including the trailing slash. Never enable propagation to arbitrary third parties.
+    Configure the API's OPTIONS response to allow the frontend origin and request method, and
+    include `traceparent` and, when sent, `tracestate` in `Access-Control-Allow-Headers`.
+    Check the actual request for `traceparent` and confirm the server extracts the W3C context
+    and exports a transaction with the same trace ID.
+  - **States:** a checked transaction opens the shared APM waterfall in a flyout with an Open in
+    APM link. The action shows the backend span count. A trace with none
     shows a muted marker instead of a link, whose tooltip names the likely causes (not
     instrumented, no trace context, a cross-origin request the server's CORS settings do not allow
     the trace headers for, spans sampled out or expired), as APM would open on a trace of browser
@@ -932,6 +1077,30 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     cannot be counted (no read access to the indices, or a failed search), `backendSpanCount` and
     `openableInApm` are `null`, a warning is logged, and the trace links to APM as before, with no
     claim about it.
+
+#### Search cost on a local Scout node
+
+Median Elasticsearch `took` in milliseconds on a single 9.7.0 snapshot node (1.5 GiB heap),
+five warm runs after one warm-up per query. The isolated OTel stream contained 10,000 synthetic
+browser HTTP requests per day, 5% HTTP 500, and one server span for every second request.
+The three Network queries used the selected date range as a filter and for the bucket bounds.
+The backend aggregation queried 20 distinct IDs spread over each range with ten matches and
+the request cache disabled.
+
+| Range | Client spans | Latency | Failure rate | Status codes | Backend spans |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 days | 70,000 | 23 | 15 | 15 | 4 |
+| 30 days | 300,000 | 46 | 16 | 15 | 3 |
+
+These are synthetic warm-cache measurements. They exclude UI rendering, transport, cold tiers,
+cross-cluster overhead and the larger session lookup.
+
+For full host coverage, a separate benchmark used five hosts, 1,000 paths and one trace per
+request. Median elapsed time in the server function, including local Elasticsearch transport
+and deduplication, was **341 ms for 70,000 traces** (7 days) and **1,582 ms for 300,000 traces**
+(30 days). Each host had 50% coverage, with 7,000 of 14,000 and 30,000 of 60,000 traces
+respectively. These were five runs after warm-up with the Elasticsearch request cache disabled
+on the same node configuration. Cost grows with trace and URL cardinality.
 
 ### Frustration (`/{serviceName}/frustration?source=otel`)
 
@@ -1158,8 +1327,121 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   OTel SDK's spans) links to its spans in Discover instead (**View spans in Discover**). A request
   whose spans were not counted (no read access to the indices, a failed search, or past the 2,000
   traces looked for at once) has no `backendSpanCount` and links as before, and a warning is
-  logged. The traces of errors and frustration signals are not counted: they link as before.
+  logged. The same batch checks errors and frustration signals after requests. The Errors tab
+  checks the selected occurrence separately. Both use the same waterfall and fallback states.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
+
+### Experience scores (Session Apdex and Apdex) and session rating
+
+**Session Apdex** is the headline score of an application: the Overview's first KPI tile and a
+column of the Applications list, and, for web applications only, a trend row. The T rating, the
+sampling weights and the trend are web (browser sessions); mobile shows the score and counts only. It scores the application's sessions by
+their rating (below), so it counts what went wrong in a session (errors, frustration signals, poor
+vitals, crashes), not only how fast its pages loaded:
+
+```
+Session Apdex = (good + tolerating / 2) / sessions
+```
+
+With 100 sessions, 55 good, 10 tolerating and 35 frustrated, it is (55 + 10 / 2) / 100 = 0.60.
+Like Apdex it goes from 0 to 1, shows two decimals, is rated by the same bands and is `null` ("—")
+without a session. It is computed in `common/experience_score.ts`, over the same sessions the other
+KPIs count (those that overlap the period), with the web sessions rated at the application's T.
+
+- Only the session summaries rate sessions. The score (Overview and Applications list) needs
+  summaries from the start of the range (`canScoreSessions`): they must reach into the range and
+  hold it from its start, so a range longer than their retention or a late backfill has none, and
+  there is none with a page filter or a KQL query (the score is per
+  application). The Sessions list (`canRateSessions`) only needs them to reach into the range, and
+  may show a partly summarized one. A session is rated whole, so on short ranges the sessions
+  crossing the edges are rated in full, as in the Sessions tab, and the Overview rates them even
+  where its other KPIs read events. Its change against the previous period shows only when the
+  summaries hold that whole period, and does not depend on where the other KPIs are read from.
+  The trend's Session Apdex is of the sessions that started in each bucket, so it needs the sessions
+  trend (wide enough buckets) and summaries covering each bucket; a chart with no point does not
+  mean the score tile has no rated sessions. The classic APM rows have none.
+- The Overview tile shows the sessions by rating under the score, then the T that rates the web
+  sessions, with the pencil to change it. It has no Apdex of the page loads: the KPI response
+  (`/overview/kpis`) carries none. Mobile tiles and rows show the score with the counts.
+- The responses carry the counts: `experience` on a web row (`score`, `counts`, T),
+  `experienceScore` and `experienceCounts` on mobile rows and KPIs, and `experienceScore` and
+  `counts.experience` on the web KPIs.
+
+**Apdex** scores how fast the page loads of an EDOT Browser web application are against a target
+time T. The load time of a page load is its load event end (`NAVIGATION_TIMING_LOAD_EVENT_END`),
+read from the raw events.
+
+```
+Apdex = (satisfied + tolerating / 2) / timed page loads
+```
+
+| Band       | Load time         |
+| ---------- | ----------------- |
+| Satisfied  | up to T           |
+| Tolerating | above T, up to 4T |
+| Frustrated | above 4T          |
+
+The score goes from 0 to 1 and is shown with two decimals (0.80). With 1,000 page loads, 700 up to
+3 s, 200 between 3 and 12 s and 100 above 12 s at T = 3 s, it is (700 + 200 / 2) / 1,000 = 0.80.
+Without a timed page load the score is `null` and shows "—", never 0 or 1. Apdex exists only for
+EDOT Browser web applications, and only per page, in Top pages: the application's score is the
+Session Apdex, so the two never sit side by side for one application.
+
+In Elasticsearch `range` aggregations the upper bound is exclusive, so the bands are built with
+`APDEX_BOUNDARY_EPSILON_MS` (0.001 ms) added to T and 4T, which keeps "up to" inclusive
+(`server/lib/helpers/apdex.ts`).
+
+**The target T**
+
+- An integer in milliseconds, 3,000 (3 s) by default, from 100 (0.1 s) to 60,000 (60 s). It shows as
+  "T = 3 s" (seconds, to the millisecond it is stored at, e.g. "T = 2.549 s") and "T = 3 s (default)" while none is set.
+- It is stored per application (`service.name`) per space in the
+  `digital-experience-application-settings` saved object. Without one the default applies and the
+  responses say `isDefault: true`.
+- It is set from the Session Apdex tile of the application's Overview (its pencil, beside the
+  "T = 3 s (default)" line) by users with the Digital Experience
+  **All** privilege (`manage_digital_experience`); users with **Read** see it but can't change it.
+- It is read on every request, so a new T applies to past data at once: nothing is rebuilt.
+- It also rates the application's web sessions (below), which the edit popover says.
+
+**Web session rating.** Every web session is rated Good, Tolerating or Frustrated when it is read,
+with its application's T. The rating is never stored, so a new T or rule applies to past sessions.
+
+- **Frustrated** (any of): a JS error, a rage click or a dead click; a load time p75 above 4T; an LCP
+  p75 above 4,000 ms, an INP p75 above 500 ms or a CLS p75 above 0.25.
+- **Tolerating**, when not frustrated (any of): a load time p75 above T; an LCP p75 above 2,500 ms,
+  an INP p75 above 200 ms or a CLS p75 above 0.1; a failed HTTP request.
+- **Good**: everything else, including a session without timings.
+
+The vital limits are the `good` and `needsImprovement` values of `CORE_WEB_VITAL_THRESHOLDS`,
+compared as floats like `getVitalRating`, so a CLS of 0.1 stored as a float is still good. A field a
+session lacks never matches. Error clicks are not a separate condition. The rule is in
+`common/experience_rating.ts` (one session) and `server/lib/helpers/experience_rating.ts` (the same
+rule as a query over the summaries).
+
+**Mobile session rating.** Computed in ES|QL over the mobile summaries, never stored. A session is
+**Frustrated** with a native crash (the same condition as crash-free sessions), a perceived ANR or a
+hang. A session not frustrated is **Tolerating** with a handled exception (more exceptions than
+native crashes), a failed HTTP request, or an average cold start above 5 s
+(`MOBILE_TOLERATING_COLD_START_MS`); the rest are **Good**. There is no mobile Apdex: mobile has no
+page loads.
+
+**Limits**
+
+- Only full page loads count: in-app navigations of single-page apps report no load time.
+- A session counts at most its latest 50 page loads (`SESSIONS_HISTOGRAM_MAX_SAMPLES`), as its
+  summary keeps no more.
+- Summaries indexes created before the frustration counts were mapped can't rate by rage or dead
+  clicks (see [Frustration signals](#frustration-signals)).
+- The Session Apdex weights each session by `1 / session.sampling_rate`, as the session KPIs do, so
+  mixed rates (environments, or a range crossing a rate change) don't skew it; its 30-session
+  floor counts recorded sessions. The Top pages Apdex is not weighted yet (follow-up).
+- A score over fewer than 30 timed page loads (`APDEX_MIN_RATED_SAMPLES`) is shown in the default
+  color and unrated, with "Too few page loads to rate" on hover: at 30 its 95% interval is up to
+  about ±0.18, wider than a rating band. The Top pages response carries the count
+  (`topPages[].apdexSamples`). A Session Apdex over
+  fewer than 30 sessions (`EXPERIENCE_SCORE_MIN_RATED_SESSIONS`) is unrated the same way ("Too few
+  sessions to rate").
 
 ## Sessions
 
@@ -1571,7 +1853,10 @@ task or index is needed.
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
 rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
 `extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
-one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions.
+one stands for. The Session Apdex and the shares built from weighted counts (such as error-free
+sessions) weigh each session by `1 / rate` too (`summaryWeightSum`), while the Apdex's
+minimum-sample floor counts recorded sessions. Percentiles, sample counts and the latency stay
+those of the recorded sessions.
 
 **Histograms.** A percentile across sessions can't come from each session's own p75: on the
 synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP
@@ -1613,9 +1898,10 @@ FROM traces-*.otel-*, logs-*.otel-*
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
-| EVAL attribute_<name> = COALESCE(<cleaned raw_<field>>, ...)
+| EVAL c_raw_<field> = <cleaned raw_<field>>, ...
+| EVAL attribute_<name> = COALESCE(c_raw_<field>, ...)
 | EVAL <vital and load time count> = COALESCE(<count>, 0), ...
-| DROP raw_*
+| DROP raw_*, c_raw_*
 ```
 
 - **The journey is its own branch.** Grouping every aggregation by page URL as well was the main
@@ -1631,16 +1917,23 @@ FROM traces-*.otel-*, logs-*.otel-*
   compare a number instead of the vital's name.
 - **Attributes are cleaned once per session.** The query keeps the raw fields of each group's
   latest event and cleans them (trimmed, `""` and `"null"` as missing) after the last stage:
-  cleaning every event's fields first took about 40% of the query. Coalescing a group's fields per
-  event, before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value
-  in a higher-priority field would win over a real value in a lower one, and then be cleaned to
-  null.
+  cleaning every event's fields first took about 40% of the query. Each raw field is cleaned into
+  its own `c_raw_*` column before `COALESCE` so `COALESCE` sees only plain columns and runs
+  ES|QL's eager evaluator on the final coordinator driver. Coalescing a group's fields per event,
+  before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value in a
+  higher-priority field would win over a real value in a lower one, and then be cleaned to null.
 - `FORK` needs Elasticsearch 9.4 or later, where its branches have no implicit `LIMIT 1000`.
 
 On 5,000 sessions of synthtrace data, the `FORK` version takes 10% to 27% less time and 5% to 15%
 less data-node CPU than aggregating per page URL first, depending on the segment layout, with
 identical rows ([#306059](https://github.com/elastic/kibana/issues/306059)), and the vitals branch
-another 19% to 32%. The measurements behind the task's design, where the time goes, and what was
+another 19% to 32%. Cleaning raw attribute columns before `COALESCE` saved another 18% to 22% wall
+time on the 3.4M-event synthtrace dataset (final coordinator driver CPU from 150 to 56 ms at
+3,170 ids and 238 to 91 ms at 5,000 ids). On synthetic datasets with other attribute mixes it
+ranged from no change to 80% faster and was never slower: the gain follows how many attributes
+are only partly populated across the sessions of a batch, and is nil when every session has its
+value on the same candidate or every earlier candidate is blank. It hasn't been measured on
+production data. The measurements behind the task's design, where the time goes, and what was
 tried and dropped are in
 [`server/services/sessions/query_performance.md`](server/services/sessions/query_performance.md),
 with how to check a change: run the old and new query on the same session ids and compare every
@@ -1651,20 +1944,62 @@ column of every row.
 A second task (`digital_experience:mobile-sessions-summaries`) summarizes EDOT Android and EDOT iOS
 sessions into `digital-experience-sessions-mobile-<version>`, with the same loop, settings and
 checkpoints as the browser one, and its own `MOBILE_SESSIONS_VERSION`, template and state. No page
-reads them yet. It reads events by `telemetry.sdk.name` (`android`, `iOS`) rather than the SDK
-language, as EDOT Android's is `java`, like any Java backend. Both SDKs are moving to the upstream
-`telemetry.sdk.*` values, so it also reads events with `telemetry.distro.name: elastic` and an
-`os.name` of `Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`). A summary has start/end time and duration, events,
+reads them yet. It reads events with `telemetry.distro.name: elastic` and an `os.name` of
+`Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`), rather than by the SDK language, as EDOT
+Android's is `java`, like any Java backend, or by `telemetry.sdk.name`, which is the upstream one.
+A summary has start/end time and duration, events,
 crashes (`app.crash`, or `crash` from older EDOT iOS), screen views (EDOT iOS `UIViewController`
 spans), taps (`app.widget.click`), HTTP requests (once per span id, as both SDKs may send a span
-twice) and failed requests, the platform (`android` or `ios`, from the OS name, or from
-`telemetry.sdk.name` for an older EDOT Android that sends no OS), and the
+twice) and failed requests, the platform (`android` or `ios`, from the OS name), and the
 environment, user, app version, build and installation id, device model identifier, OS,
 connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). An
 EDOT iOS crash report's app and OS version come from its `Version:` and `OS Version:` lines
 (`reportRelease()`, `reportOsVersion()`), not from the launch that sent it. The
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
+
+`screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
+sent, the first 100 in alphabetical order of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash
+group summaries hold `screen_names` too: the crash-time screens of the group's crashes, bounded the
+same way (`screenNamesOf()`). The list isn't paired with `times`, so a group whose session crashed
+on two screens matches either one for its occurrences in the range, even those on the other screen,
+until each occurrence keeps its own screen.
+
+##### Screens and rendering
+
+The Overview's Views section and its rendering charts read the raw OTel events, not the summaries.
+Like the Network tab, their routes tell whether the user can read only some of those indices
+(`isPartial`), and the panels then warn that values may be missing. The Overview's KQL query
+filters the session summaries, so it doesn't apply to these panels, which say so while one is set,
+and don't refetch when it changes:
+
+- `elastic.app.screen.load` spans (with `app.screen.name`), proposed to EDOT Android and EDOT iOS
+  like the rendering events, give each screen's loads, its users (distinct `app.installation.id`)
+  and its average load time. A retried export can store a span twice, so the tables count the loads
+  with `COUNT_DISTINCT(span_id)` at its highest precision (40,000), in one pass per screen rather
+  than one group per load, since the Overview reads them on every change. It is an estimate, within
+  about 0.2% of the exact count on the synthtrace data, but the same in every table and the error
+  rate, which count the same spans. A load stored twice weighs twice in the average load time. A
+  screen needs `MOBILE_VIEWS_MIN_LOADS` (20) loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`, and the
+  error rate is the errors divided by the loads of the screen. Crashes per screen read the
+  crash-time `app.screen.name` of `app.crash` events, the EDOT iOS crashes sent too late left out as
+  from every crash count. Errors and crashes are counted per record, as log records have no id to
+  count them once by, so a retried export counts them twice. An app whose SDK sends no load spans
+  has empty usage and slowest tables, and no error rate. The four tables are read apart: a failed one
+  shows an error and lists in `failedTables`, and the section fails only when all four do.
+- `elastic.app.screen.rendering` events, one per screen visit and proposed to the SDKs, carry
+  `elastic.app.screen.frame.count`, `elastic.app.screen.frame.slow.count` (over 16 ms, up to
+  700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.
+  Android API 24+ and iOS 18+ send them. The Performance charts plot the share of visits with a
+  frozen frame and the share of frames over 16 ms (slow plus frozen), both over the visits that sent
+  the event only.
+- The queries and their row mappers live in `common/mobile/views.ts` and
+  `common/mobile/rendering.ts`; the route handlers only run them, as for the other raw-event panels.
+- **Screen** is a regular mobile filter under **All filters**, with include and exclude, whose
+  options list the screens of `screen_names` (`MV_EXPAND`ed). Clicking a row of a Views table
+  toggles it. The summary panels then keep the sessions that showed the screen, the Crashes tab
+  the crash groups with a crash on it, and the Views tables, the rendering charts and the Discover
+  links the events on it.
 
 Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
 uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:
@@ -1783,19 +2118,20 @@ before the crash, each read for one session located through the summaries.
   the OS and its major, e.g. `iOS 18`: a term on `os.name` and the major or a `major.` prefix on
   `os.version`. A session's network and country are its last ones, so a session that changed
   connection counts on its last one; Discover, over the raw events, filters each event by its own
-  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says. Alert rules apply a single included OS and release
+  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says, and so does the Network tab. Alert rules apply a single included OS and release
   (`toMobileAlertScope`); the Create alert flyout says when the view has other filters. Their view
   links carry them back as `mobileFilters`, and a rule grouped by release adds the group's release
   there from its ES|QL, as a quoted rison string.
 - **Filter options:** `GET .../mobile_applications/{serviceName}/filter_options` lists each
-  filter's values with their sessions over the session summaries, one query per filter
+  filter's values with their sessions over the session summaries (the Network tab's, with their
+  requests over the request spans: `.../network/filter_options`), one query per filter
   (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
   own, so its other values stay selectable. The most used releases are listed newest first, sorted
   in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer with at most 32
   dot-separated identifiers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
   versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
   numeric major and values longer than their filter takes are dropped. Without a session that has a
-  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview says so in a
+  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview and Network tab say so in a
   callout with a retry that reloads the options only, and the pickers keep no options of other
   filters. The KPI route no longer lists options; it keeps the application's platforms and
   environments.

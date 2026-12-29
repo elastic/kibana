@@ -135,7 +135,3 @@ export const readColumnReferencesByQuery = (template: string): Map<number, strin
     return new Map();
   }
 };
-
-/** The columns a template reads from the first query, the one it reads as `rows`. */
-export const readColumnReferences = (template: string): string[] =>
-  readColumnReferencesByQuery(template).get(0) ?? [];

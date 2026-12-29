@@ -27,6 +27,8 @@ import type { ActionInfo } from './action_executor';
 import type { AuthTypeRegistry } from '../auth_types';
 import { getCustomAgents } from './get_custom_agents';
 import type { ActionsConfigurationUtilities } from '../actions_config';
+import { withoutSecrets } from './single_file_connectors/allowed_hosts_validation';
+import { AllowlistDeniedError } from './single_file_connectors/connector_network_errors';
 import type { ConnectorTokenClientContract } from '../types';
 import { getBeforeRedirectFn } from './before_redirect';
 import { getAxiosAuthStrategy } from './axios_auth_strategies';
@@ -409,7 +411,15 @@ export const getAxiosInstanceWithAuth = ({
           config.method?.toLowerCase() === 'post' &&
           isDeclaredTokenUrl(declaredTokenUrls, resolvedUrl);
         if (!isTokenRequest) {
-          configurationUtilities.ensureUriAllowed(resolvedUrl);
+          try {
+            configurationUtilities.ensureUriAllowed(withoutSecrets(resolvedUrl));
+          } catch (err) {
+            // Typed so the failure is classified as a denied egress rather than a bug in the
+            // connector's own code, the same way `createConnectorNetworkSettings` types it.
+            throw new AllowlistDeniedError(err instanceof Error ? err.message : String(err), {
+              cause: err,
+            });
+          }
         }
         return config;
       });

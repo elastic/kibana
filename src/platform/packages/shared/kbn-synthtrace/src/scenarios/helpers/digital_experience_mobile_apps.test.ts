@@ -28,7 +28,7 @@ import {
   type OtelLogDocument,
   type Timerange,
 } from '@kbn/synthtrace-client';
-import { getDefaultSeed, sessionTimeOf } from './digital_experience_apps';
+import { getDefaultSeed, incidentWindowAt, sessionTimeOf } from './digital_experience_apps';
 import {
   DIGITAL_EXPERIENCE_MOBILE_APPS,
   DIGITAL_EXPERIENCE_NATIVE_APPS,
@@ -101,6 +101,9 @@ describe('digital experience mobile apps', () => {
         seed: getDefaultSeed(FROM),
         platform: 'both',
         withManualSpans: true,
+        trafficCurve: true,
+        incidents: true,
+        featureFlags: true,
       });
     });
 
@@ -112,10 +115,21 @@ describe('digital experience mobile apps', () => {
             withManualSpans: 'false',
             scale: '0.5',
             seed: 42,
+            trafficCurve: 'false',
+            incidents: 'false',
+            featureFlags: 'false',
           },
           FROM
         )
-      ).toEqual({ platform: 'ios', withManualSpans: false, scale: 0.5, seed: '42' });
+      ).toEqual({
+        platform: 'ios',
+        withManualSpans: false,
+        scale: 0.5,
+        seed: '42',
+        trafficCurve: false,
+        incidents: false,
+        featureFlags: false,
+      });
     });
 
     it('rejects unknown keys and invalid values', () => {
@@ -450,13 +464,19 @@ describe('digital experience mobile apps', () => {
   });
 
   describe('native apps', () => {
-    const collectNative = (timeRange: Timerange = range, scale = 1, from?: number) =>
+    const collectNative = (
+      timeRange: Timerange = range,
+      scale = 1,
+      from?: number,
+      opts: Partial<DigitalExperienceMobileScenarioOpts> = {}
+    ) =>
       generateEdotNativeSessions(timeRange, {
         environment: 'test',
         from: from ?? timeRange.from.getTime(),
         scale,
         platform: 'both',
         seed: 'digital-experience-native-test',
+        ...opts,
       }).flatMap((generator) =>
         Array.from(generator).flatMap((event): EdotReactNativeDocument[] => event.serialize())
       );
@@ -518,7 +538,8 @@ describe('digital experience mobile apps', () => {
     });
 
     it('writes every session that starts in the run, from its start, the long ones included', () => {
-      const nativeDocs = collectNative();
+      // Without the traffic curve, which would leave some of them out
+      const nativeDocs = collectNative(range, 1, undefined, { trafficCurve: false });
       const starts = logsOf(nativeDocs).filter(
         ({ event_name: eventName }) => eventName === EVENT_SESSION_START
       );
@@ -758,6 +779,8 @@ describe('digital experience mobile apps', () => {
           platform: 'both',
           seed: 'digital-experience-native-test',
           apps: [immediate],
+          // The session on the run's first tick must not be left out by the traffic curve
+          trafficCurve: false,
         }).flatMap((generator) =>
           Array.from(generator).flatMap((event): EdotReactNativeDocument[] => event.serialize())
         )
@@ -963,6 +986,253 @@ describe('digital experience mobile apps', () => {
       expect(() =>
         parseDigitalExperienceNativeScenarioOpts({ withManualSpans: true }, FROM)
       ).toThrow('Unknown scenarioOpts: withManualSpans');
+    });
+  });
+});
+
+describe('digital experience mobile realism', () => {
+  const SEED = 'digital-experience-mobile-realism';
+  const appNamed = (serviceName: string) => {
+    const app = [...DIGITAL_EXPERIENCE_MOBILE_APPS, ...DIGITAL_EXPERIENCE_NATIVE_APPS].find(
+      (candidate) => candidate.serviceName === serviceName
+    );
+    if (!app) {
+      throw new Error(`No app ${serviceName}`);
+    }
+    return app;
+  };
+  const generate = (
+    timeRange: Timerange,
+    opts: Partial<
+      DigitalExperienceMobileScenarioOpts & { apps: readonly DigitalExperienceMobileApp[] }
+    > = {}
+  ): EdotReactNativeDocument[] =>
+    generateEdotReactNativeSessions(timeRange, {
+      environment: 'test',
+      from: timeRange.from.getTime(),
+      scale: 1,
+      platform: 'both',
+      withManualSpans: true,
+      seed: SEED,
+      ...opts,
+    }).flatMap((generator) =>
+      Array.from(generator).flatMap((event): EdotReactNativeDocument[] => event.serialize())
+    );
+  const attributesOf = (doc: EdotReactNativeDocument) => doc.attributes ?? {};
+  const resourceOf = (doc: EdotReactNativeDocument) =>
+    (isSpan(doc) ? doc.resource.attributes : doc.resource?.attributes) ?? {};
+  const sessionsIn = (docs: EdotReactNativeDocument[]) =>
+    new Set(docs.map((doc) => attributesOf(doc)['session.id']).filter(Boolean)).size;
+  const hour = (iso: string) =>
+    timerange(new Date(iso), new Date(new Date(iso).getTime() + 3_600_000));
+
+  describe('traffic curve', () => {
+    const [weather] = DIGITAL_EXPERIENCE_MOBILE_APPS;
+    const night = hour('2026-10-16T04:00:00.000Z');
+    const afternoon = hour('2026-10-16T16:00:00.000Z');
+
+    it('has fewer sessions at night than in the afternoon', () => {
+      const atNight = sessionsIn(generate(night, { apps: [weather] }));
+      const inTheAfternoon = sessionsIn(generate(afternoon, { apps: [weather] }));
+      expect(atNight).toBeLessThan(inTheAfternoon * 0.6);
+      // Generated at the peak rate, the afternoon has about the app's average rate or more
+      expect(inTheAfternoon).toBeGreaterThan(weather.sessionsPerMinute * 60 * 0.9);
+    });
+
+    it('keeps a flat rate when turned off', () => {
+      const atNight = sessionsIn(generate(night, { apps: [weather], trafficCurve: false }));
+      const inTheAfternoon = sessionsIn(
+        generate(afternoon, { apps: [weather], trafficCurve: false })
+      );
+      expect(Math.abs(atNight - inTheAfternoon)).toBeLessThanOrEqual(2);
+    });
+  });
+
+  describe('incidents', () => {
+    const banking = appNamed('banking-mobile');
+    const incident = banking.incident;
+    if (!incident) {
+      throw new Error('banking-mobile has no incident');
+    }
+    const window = incidentWindowAt(
+      SEED,
+      banking.serviceName,
+      incident,
+      new Date('2026-10-16T08:00:00.000Z').getTime()
+    );
+    const around = timerange(
+      new Date(window.start - 30 * 60_000),
+      new Date(window.end + 30 * 60_000)
+    );
+    const transfers = (docs: EdotReactNativeDocument[]) =>
+      docs.filter(
+        (doc): doc is EdotReactNativeSpanDocument =>
+          isSpan(doc) && attributesOf(doc)['url.full'] === incident.url
+      );
+    const failedShare = (spans: EdotReactNativeSpanDocument[]) =>
+      spans.filter(({ attributes = {} }) => {
+        const status = attributes['http.response.status_code'];
+        return status === undefined || Number(status) >= 400;
+      }).length / Math.max(spans.length, 1);
+    const inWindow = ({ '@timestamp': time }: EdotReactNativeSpanDocument) =>
+      Number(time) >= window.start && Number(time) < window.end;
+
+    it('fails most requests to the endpoint during its outage, and as usual around it', () => {
+      const spans = transfers(generate(around, { apps: [banking], scale: 3, trafficCurve: false }));
+      const during = spans.filter(inWindow);
+      const outside = spans.filter((span) => !inWindow(span));
+      expect(during.length).toBeGreaterThan(20);
+      expect(failedShare(during)).toBeGreaterThan(0.75);
+      expect(failedShare(outside)).toBeLessThan(0.45);
+    });
+
+    it('has no outage when incidents are turned off', () => {
+      const spans = transfers(
+        generate(around, { apps: [banking], scale: 3, trafficCurve: false, incidents: false })
+      );
+      expect(failedShare(spans.filter(inWindow))).toBeLessThan(0.45);
+    });
+  });
+
+  describe('feature flags', () => {
+    const shop = appNamed('shop-mobile');
+    const twoHours = timerange(
+      new Date('2026-10-16T12:00:00.000Z'),
+      new Date('2026-10-16T14:00:00.000Z')
+    );
+    let docs: EdotReactNativeDocument[];
+    beforeAll(() => {
+      docs = generate(twoHours, { apps: [shop], scale: 2, incidents: false });
+    });
+    const evaluationsOf = (all: EdotReactNativeDocument[]) =>
+      logsOf(all).filter(({ event_name: eventName }) => eventName === 'feature_flag.evaluation');
+
+    it('evaluates the flags at every launch, with the same variant for an installation', () => {
+      const evaluations = evaluationsOf(docs);
+      expect(evaluations.length).toBeGreaterThan(100);
+      const variantsByInstallation = new Map<unknown, Set<unknown>>();
+      evaluations.forEach((doc) => {
+        const attributes = attributesOf(doc);
+        expect(attributes['feature_flag.key']).toBe('one-tap-checkout');
+        expect(attributes['feature_flag.provider.name']).toBe('flagd');
+        expect(attributes['feature_flag.result.reason']).toBe('split');
+        expect(attributes['session.id']).toBeDefined();
+        const installation = resourceOf(doc)['app.installation.id'];
+        expect(attributes['feature_flag.context.id']).toBe(installation);
+        variantsByInstallation.set(
+          installation,
+          new Set([
+            ...(variantsByInstallation.get(installation) ?? []),
+            attributes['feature_flag.result.variant'],
+          ])
+        );
+      });
+      variantsByInstallation.forEach((variants) => expect(variants.size).toBe(1));
+      const variants = new Set(
+        evaluations.map((doc) => attributesOf(doc)['feature_flag.result.variant'])
+      );
+      expect([...variants].sort()).toEqual(['off', 'on']);
+    });
+
+    it('fails more orders for the installations that get the one-tap checkout', () => {
+      const variantOf = new Map(
+        evaluationsOf(docs).map((doc) => [
+          resourceOf(doc)['app.installation.id'],
+          attributesOf(doc)['feature_flag.result.variant'],
+        ])
+      );
+      const orders = docs.filter(
+        (doc): doc is EdotReactNativeSpanDocument =>
+          isSpan(doc) &&
+          attributesOf(doc)['url.full'] ===
+            `${new URL(String(shop.incident?.url)).origin}/api/orders`
+      );
+      const failureRate = (variant: string) => {
+        const ofVariant = orders.filter(
+          (span) => variantOf.get(span.resource.attributes['app.installation.id']) === variant
+        );
+        return (
+          ofVariant.filter(
+            ({ attributes = {} }) => Number(attributes['http.response.status_code'] ?? 0) >= 400
+          ).length / Math.max(ofVariant.length, 1)
+        );
+      };
+      expect(failureRate('on')).toBeGreaterThan(0.06);
+      expect(failureRate('off')).toBeLessThan(0.03);
+    });
+
+    it('writes no evaluations when turned off', () => {
+      const thirtyMinutes = timerange(twoHours.from, new Date(twoHours.from.getTime() + 1_800_000));
+      expect(evaluationsOf(generate(thirtyMinutes, { apps: [shop], featureFlags: false }))).toEqual(
+        []
+      );
+    });
+  });
+
+  it('crashes news-mobile with its out-of-memory error on the Galaxy A14 only', () => {
+    const news = appNamed('news-mobile');
+    const docs = generate(
+      timerange(new Date('2026-10-16T12:00:00.000Z'), new Date('2026-10-16T14:00:00.000Z')),
+      { apps: [news], scale: 2, platform: 'android', trafficCurve: false }
+    );
+    const crashes = logsOf(docs).filter(({ event_name: eventName }) => eventName === 'app.crash');
+    const isDeviceCrash = (doc: OtelLogDocument) =>
+      String(attributesOf(doc)['exception.message']).includes('63438860');
+    const modelOf = (doc: EdotReactNativeDocument) => resourceOf(doc)['device.model.identifier'];
+    const deviceCrashes = crashes.filter(isDeviceCrash);
+    expect(deviceCrashes.length).toBeGreaterThan(3);
+    expect(new Set(deviceCrashes.map(modelOf))).toEqual(new Set(['SM-A145R']));
+
+    const crashRateOn = (onA14: boolean) => {
+      const sessions = new Set(
+        docs
+          .filter((doc) => (modelOf(doc) === 'SM-A145R') === onA14)
+          .map((doc) => attributesOf(doc)['session.id'])
+      );
+      return (
+        crashes.filter((doc) => (modelOf(doc) === 'SM-A145R') === onA14).length / sessions.size
+      );
+    };
+    expect(crashRateOn(true)).toBeGreaterThan(3 * crashRateOn(false));
+  });
+
+  describe('dropped frames', () => {
+    it('reports app.jank on native Android only, with the thresholds of slow and frozen frames', () => {
+      const nativeDocs = generateEdotNativeSessions(range, {
+        environment: 'test',
+        from: FROM,
+        scale: 1,
+        platform: 'both',
+        seed: SEED,
+      }).flatMap((generator) =>
+        Array.from(generator).flatMap((event): EdotReactNativeDocument[] => event.serialize())
+      );
+      const janks = logsOf(nativeDocs).filter(
+        ({ event_name: eventName }) => eventName === 'app.jank'
+      );
+      expect(janks.length).toBeGreaterThan(20);
+      janks.forEach((doc) => {
+        const attributes = attributesOf(doc);
+        expect(resourceOf(doc)['os.name']).toBe('Android');
+        expect(Number.isInteger(attributes['app.jank.frame_count'])).toBe(true);
+        expect(Number(attributes['app.jank.frame_count'])).toBeGreaterThanOrEqual(1);
+        expect(Math.round(Number(attributes['app.jank.period']))).toBe(1);
+        expect([0.016, 0.7]).toContain(
+          Math.round(Number(attributes['app.jank.threshold']) * 1000) / 1000
+        );
+        expect(attributes[ATTR_SCREEN_NAME]).toBeDefined();
+      });
+      const frozen = janks.filter(
+        ({ attributes = {} }) => Number(attributes['app.jank.threshold']) > 0.5
+      );
+      expect(frozen.length).toBeLessThan((janks.length - frozen.length) / 3);
+    });
+
+    it('reports none for React Native apps', () => {
+      const docs = generate(range);
+      expect(logsOf(docs).some(({ event_name: eventName }) => eventName === 'app.jank')).toBe(
+        false
+      );
     });
   });
 });

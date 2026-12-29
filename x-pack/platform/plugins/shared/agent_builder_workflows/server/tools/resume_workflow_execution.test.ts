@@ -97,6 +97,7 @@ describe('resumeWorkflowExecutionTool', () => {
     runner: {} as ToolHandlerContext['runner'],
     resultStore: {} as ToolHandlerContext['resultStore'],
     skillsStore: {} as ToolHandlerContext['skillsStore'],
+    skillLoads: {} as ToolHandlerContext['skillLoads'],
     events: {} as ToolHandlerContext['events'],
     logger: {} as ToolHandlerContext['logger'],
     stateManager: {} as ToolHandlerContext['stateManager'],

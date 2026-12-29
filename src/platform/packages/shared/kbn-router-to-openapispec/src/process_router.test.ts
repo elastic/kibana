@@ -107,7 +107,7 @@ describe('processRouter', () => {
       {
         method: 'get',
         path: '/bar',
-        options: { access: 'public' },
+        options: { access: 'public', spaceIsolated: false },
         handler: jest.fn(),
         validationSchemas: { request: { body: schema.object({}) } },
       },
@@ -121,7 +121,7 @@ describe('processRouter', () => {
       {
         path: '/qux',
         method: 'post',
-        options: { access: 'public' },
+        options: { access: 'public', spaceIsolated: true },
         handler: jest.fn(),
         validationSchemas: { request: { body: schema.object({}) } },
         security: {
@@ -205,6 +205,22 @@ describe('processRouter', () => {
     expect(result.paths['/quux']?.post?.description).toEqual(
       'This a test route description.<br/><br/>[Required authorization] Route required privileges: (manage_spaces AND taskmanager) AND (console OR devtools).'
     );
+  });
+
+  it('adds x-space-isolated only to routes that set spaceIsolated', async () => {
+    const result = await processRouter({
+      appRouter: testRouter,
+      converter: new OasConverter(),
+      getOpId: createOpIdGenerator(),
+      filters: {
+        version: '2023-10-31',
+        access: 'public',
+      },
+    });
+
+    expect(result.paths['/bar']?.get).toHaveProperty('x-space-isolated', false);
+    expect(result.paths['/qux']?.post).toHaveProperty('x-space-isolated', true);
+    expect(result.paths['/baz']?.get).not.toHaveProperty('x-space-isolated');
   });
 
   it('calls setXState with correct arguments', async () => {

@@ -16,6 +16,7 @@ import type {
 import type { EntityStoreSetupContract, EntityStoreStartContract } from '@kbn/entity-store/server';
 import { registerRoutes } from '@kbn/server-route-repository';
 import { InventoryService } from './service/inventory_service';
+import { createListAlertingV2Rules } from './service/list_alerting_v2_rules';
 import { entityInventoryRouteRepository } from './routes';
 import { ENTITY_DEFINITIONS } from './definitions';
 import type { EntityInventoryConfig } from './config';
@@ -74,12 +75,17 @@ export class EntityInventoryPlugin implements Plugin<
   private createInventoryService =
     (core: CoreSetup<EntityInventoryStartDependencies, EntityInventoryPluginStart>) =>
     async (request: KibanaRequest): Promise<InventoryService> => {
-      const [coreStart, { entityStore, spaces }] = await core.getStartServices();
+      const [coreStart, { entityStore, spaces, alertingVTwo }] = await core.getStartServices();
+      const spaceId = spaces.spacesService.getSpaceId(request);
+      const listAlertingV2Rules = alertingVTwo
+        ? createListAlertingV2Rules(alertingVTwo, request, spaceId)
+        : undefined;
       return new InventoryService(
         entityStore.getEntityDefinitionsClient(request),
         coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
         this.logger,
-        spaces.spacesService.getSpaceId(request)
+        spaceId,
+        listAlertingV2Rules
       );
     };
 

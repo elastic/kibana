@@ -40,12 +40,9 @@ import {
   DEFAULT_ALERT_LOOKBACK,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_SAMPLE_SESSIONS,
-  getAlertTemplateComparison,
   type ActiveAlertSummary,
   type ActiveAlertsResponse,
   type AlertHistoryResponse,
-  type AlertPreviewRow,
-  type AlertRulePreviewResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
@@ -63,8 +60,8 @@ import {
 
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 10;
-const PREVIEW_LIMIT = 25;
 const ACTIVE_ALERTS_LIMIT = 200;
+const RELEASE_MEASUREMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 const DIGITAL_EXPERIENCE_RULES_FILTER = `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`;
 const MIN_ACTIVE_ALERTS_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -84,6 +81,8 @@ const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
 const GROUP_VALUE_COLUMNS = [
   'page',
   'version',
+  'current_version',
+  'previous_version',
   'environment',
   'exception_type',
   'exception_message',
@@ -566,93 +565,6 @@ export const getAlertHistory = async ({
   return { series };
 };
 
-/** Previews a template's generated ES|QL query and recent group values against its threshold. */
-export const previewAlertRule = async ({
-  esClient,
-  request,
-  input,
-  publicBaseUrl,
-  now = new Date(),
-}: {
-  esClient: ElasticsearchClient;
-  request: KibanaRequest;
-  input: CreateAlertRuleInput;
-  publicBaseUrl?: string;
-  now?: Date;
-}): Promise<AlertRulePreviewResponse> => {
-  const defaults = getAlertTemplateDefaults(input.templateId, {
-    vital: input.templateId === 'web_vital' ? input.vital : undefined,
-    freezeKind: input.templateId === 'mobile_freeze_rate' ? input.freezeKind : undefined,
-  });
-  const threshold =
-    input.threshold !== undefined && Number.isFinite(input.threshold)
-      ? input.threshold
-      : defaults.threshold;
-  const minSamples =
-    input.minSamples !== undefined && Number.isFinite(input.minSamples)
-      ? Math.max(1, Math.trunc(input.minSamples))
-      : defaults.minSamples;
-  const lookback = input.lookback ?? defaults.lookback;
-  const comparison = getAlertTemplateComparison(input.templateId);
-
-  const ruleData = buildSavableRule(input, request.spaceId, publicBaseUrl);
-  const fullQuery = getBreachEsqlQuery(ruleData.query);
-
-  const rangeTo = now.toISOString();
-  const rangeFrom = new Date(now.getTime() - parseDurationMs(lookback)).toISOString();
-  const sortDirection = comparison === 'gt' ? 'DESC' : 'ASC';
-  const previewQuery = `${ruleData.query.base}\n| SORT value ${sortDirection}\n| LIMIT ${PREVIEW_LIMIT}`;
-
-  let rows: AlertPreviewRow[] = [];
-  try {
-    const response = await esClient.esql.query({
-      query: previewQuery,
-      filter: {
-        range: {
-          '@timestamp': {
-            gte: rangeFrom,
-            lte: rangeTo,
-          },
-        },
-      },
-      params: [{ _tstart: rangeFrom }, { _tend: rangeTo }],
-    });
-    rows = esqlRows(response).map((record) => {
-      const value = toNumberOrNull(record.value);
-      const samples = toNumberOrNull(record.samples) ?? 0;
-      const meetsMinSamples =
-        input.templateId === 'error_group_spike' ? true : samples >= minSamples;
-      const breaching =
-        meetsMinSamples &&
-        value !== null &&
-        (comparison === 'gt' ? value > threshold : value < threshold);
-      return {
-        application: toNonEmptyString(record.application) ?? input.serviceName,
-        groupValues: extractGroupValues(record),
-        value,
-        samples,
-        breaching,
-        sampleSessionIds: toSessionIds(record.sample_sessions),
-      };
-    });
-  } catch (error) {
-    if (!isMissingIndexError(error)) {
-      throw error;
-    }
-  }
-
-  return {
-    query: fullQuery,
-    threshold,
-    minSamples,
-    lookback,
-    rangeFrom,
-    rangeTo,
-    comparison,
-    rows,
-  };
-};
-
 /**
  * Lists currently active Universal Alerting episodes for Digital Experience rules, enriched with
  * locator link-back URLs and up to 5 sample sessions (with replay links when replays exist).
@@ -781,13 +693,14 @@ export const listActiveAlerts = async ({
     const groupHash = toNonEmptyString(row.group_hash) ?? ruleId;
     const episodeId = toNonEmptyString(row.alert_id) ?? groupHash;
     const timestamp = toNonEmptyString(row.last_timestamp) ?? new Date().toISOString();
-    const lookbackMs = parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
-    const fallbackRangeTo = timestamp;
-    const fallbackRangeFrom = new Date(
-      (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) - lookbackMs
-    ).toISOString();
-    const rangeFrom = toNonEmptyString(data.range_from) ?? fallbackRangeFrom;
-    const rangeTo = toNonEmptyString(data.range_to) ?? fallbackRangeTo;
+    const rangeTo = toNonEmptyString(data.range_to) ?? timestamp;
+    // The release schedule also scans first sightings, which don't belong in the Overview.
+    const fallbackStart =
+      templateId === 'release_regression'
+        ? (Date.parse(rangeTo) || Date.now()) - RELEASE_MEASUREMENT_WINDOW_MS
+        : (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) -
+          parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
+    const rangeFrom = toNonEmptyString(data.range_from) ?? new Date(fallbackStart).toISOString();
     const groupValues = extractGroupValues(data);
     const baseViewUrl = toNonEmptyString(data.view_url) ?? undefined;
     const viewUrl = buildAlertGroupViewUrl({

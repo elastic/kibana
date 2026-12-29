@@ -113,6 +113,10 @@ export type { ReviseProposalRequest, ReviseProposalResponse } from './src/revisi
 // Step schemas and ids, shared by the server handlers and the browser
 // definitions that surface each step in the YAML editor.
 export {
+  AbortProposalStepId,
+  abortProposalStepCommonDefinition,
+  abortProposalStepInputSchema,
+  abortProposalStepOutputSchema,
   CheckDecidePrivilegesStepId,
   checkDecidePrivilegesStepCommonDefinition,
   checkDecidePrivilegesStepInputSchema,

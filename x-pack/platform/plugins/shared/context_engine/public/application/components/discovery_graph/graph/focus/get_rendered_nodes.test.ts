@@ -8,19 +8,21 @@
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../../helpers';
-import type { DiscoveryNode, RenderedNode } from '../../types';
+import type { DiscoveryEdge, KiNode, RenderedNode } from '../../types';
 import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
 import { getRenderedNodes } from './get_rendered_nodes';
 
 const layout = packTypeLayout([
   { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
+  { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
   { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
 ]);
 
 const factGroupId = getNodeId('group', 'fact');
 const entityGroupId = getNodeId('group', 'entity');
-const factTypeId = getNodeId('type', 'fact.query');
-const entityTypeId = getNodeId('type', 'entity.user');
+const factTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
+const factPolicyTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}policy`);
+const entityTypeId = getNodeId('type', `${ENTITY_TYPE_PREFIX}user`);
 
 const factGroup = layout.byId.get(factGroupId);
 const entityGroup = layout.byId.get(entityGroupId);
@@ -31,7 +33,9 @@ if (
   factGroup === undefined ||
   entityGroup === undefined ||
   factType === undefined ||
-  entityType === undefined
+  entityType === undefined ||
+  factType.level !== 'type' ||
+  entityType.level !== 'type'
 ) {
   throw new Error('fixture layout incomplete');
 }
@@ -41,6 +45,17 @@ const findRendered = (rendered: RenderedNode[], id: string): RenderedNode | unde
 
 const activeKi = (id: string): KiListItem => ({ id, index: 'idx', status: 'active' });
 
+const edgeTo = (sourceId: string, targetId: string): DiscoveryEdge => ({
+  id: 'edge-1',
+  sourceId,
+  targetId,
+  targetGroupId: 'fact',
+  label: 'Ref',
+  relation: 'about',
+  count: 1,
+  destination: { focusId: factTypeId, kiNodeId: targetId },
+});
+
 describe('getRenderedNodes', () => {
   it('with no focus renders only top-level group nodes', () => {
     const rendered = getRenderedNodes({ layout, kiNodes: [], focus: undefined });
@@ -49,13 +64,15 @@ describe('getRenderedNodes', () => {
     expect(rendered.every(({ node }) => node.level === 'group')).toBe(true);
     expect(rendered.every(({ isSelected }) => isSelected === false)).toBe(true);
     expect(rendered.every(({ isContainer }) => isContainer === false)).toBe(true);
+    expect(rendered.every(({ isDimmed }) => isDimmed === false)).toBe(true);
+    expect(rendered.every(({ isLabelVisible }) => isLabelVisible === true)).toBe(true);
   });
 
   it('with group focus renders groups and that group’s types only', () => {
     const rendered = getRenderedNodes({ layout, kiNodes: [], focus: factGroupId });
 
     const ids = rendered.map(({ node }) => node.id).sort();
-    expect(ids).toEqual([factGroupId, entityGroupId, factTypeId].sort());
+    expect(ids).toEqual([factGroupId, entityGroupId, factTypeId, factPolicyTypeId].sort());
     expect(ids).not.toContain(entityTypeId);
 
     const focusedGroup = findRendered(rendered, factGroupId);
@@ -68,12 +85,18 @@ describe('getRenderedNodes', () => {
     expect(otherGroup?.isSelected).toBe(false);
     expect(inGroupType?.isContainer).toBe(false);
     expect(inGroupType?.isSelected).toBe(false);
+    expect(focusedGroup?.isDimmed).toBe(false);
+    expect(focusedGroup?.isLabelVisible).toBe(false);
+    expect(otherGroup?.isDimmed).toBe(true);
+    expect(otherGroup?.isLabelVisible).toBe(false);
+    expect(inGroupType?.isDimmed).toBe(false);
+    expect(inGroupType?.isLabelVisible).toBe(true);
   });
 
   it('with type focus adds KIs whose parent is on the path and flags containers', () => {
     const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
     const entityKis = packKiLayout(entityType, [activeKi('c')]);
-    const kiNodes: DiscoveryNode[] = [...factKis, ...entityKis];
+    const kiNodes: KiNode[] = [...factKis, ...entityKis];
 
     const rendered = getRenderedNodes({ layout, kiNodes, focus: factTypeId });
 
@@ -93,6 +116,18 @@ describe('getRenderedNodes', () => {
     expect(siblingGroup?.isContainer).toBe(false);
     expect(firstKi?.isContainer).toBe(false);
     expect(firstKi?.isSelected).toBe(false);
+    expect(focusedType?.isDimmed).toBe(false);
+    expect(focusedType?.isLabelVisible).toBe(true);
+    expect(ancestorGroup?.isDimmed).toBe(false);
+    expect(ancestorGroup?.isLabelVisible).toBe(false);
+    expect(siblingGroup?.isDimmed).toBe(true);
+    expect(siblingGroup?.isLabelVisible).toBe(false);
+    expect(firstKi?.isDimmed).toBe(false);
+    expect(firstKi?.isLabelVisible).toBe(true);
+
+    const siblingFactType = findRendered(rendered, factPolicyTypeId);
+    expect(siblingFactType?.isDimmed).toBe(true);
+    expect(siblingFactType?.isLabelVisible).toBe(false);
   });
 
   it('excludes KIs whose type is not on the focus path', () => {
@@ -105,5 +140,96 @@ describe('getRenderedNodes', () => {
     });
 
     expect(rendered.some(({ node }) => node.level === 'ki')).toBe(false);
+  });
+
+  it('marks the selected KI as selected without changing focus flags on the type', () => {
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
+    const selectedKiId = factKis[1]?.id;
+    if (selectedKiId === undefined) {
+      throw new Error('expected second KI in fixture');
+    }
+
+    const rendered = getRenderedNodes({
+      layout,
+      kiNodes: factKis,
+      focus: factTypeId,
+      selectedKiId,
+    });
+
+    const focusedType = findRendered(rendered, factTypeId);
+    const selectedKi = findRendered(rendered, selectedKiId);
+    const unselectedKi =
+      factKis[0] === undefined ? undefined : findRendered(rendered, factKis[0].id);
+
+    expect(focusedType?.isSelected).toBe(true);
+    expect(selectedKi?.isSelected).toBe(true);
+    expect(unselectedKi?.isSelected).toBe(false);
+  });
+});
+
+describe('KI selection dimming', () => {
+  it('does not dim KIs when no KI is selected, even if edges are passed', () => {
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
+    const kiA = factKis[0]?.id;
+    const kiB = factKis[1]?.id;
+    if (kiA === undefined || kiB === undefined) {
+      throw new Error('expected two KIs in fixture');
+    }
+
+    const rendered = getRenderedNodes({
+      layout,
+      kiNodes: factKis,
+      focus: factTypeId,
+      edges: [edgeTo(kiB, kiA)],
+    });
+
+    expect(findRendered(rendered, kiA)?.isDimmed).toBe(false);
+    expect(findRendered(rendered, kiB)?.isDimmed).toBe(false);
+  });
+
+  it('dims unrelated KIs but keeps the selected KI and edge targets bright', () => {
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b'), activeKi('c')]);
+    const kiA = factKis[0]?.id;
+    const selectedKiId = factKis[1]?.id;
+    const kiC = factKis[2]?.id;
+    if (kiA === undefined || selectedKiId === undefined || kiC === undefined) {
+      throw new Error('expected three KIs in fixture');
+    }
+
+    const rendered = getRenderedNodes({
+      layout,
+      kiNodes: factKis,
+      focus: factTypeId,
+      selectedKiId,
+      edges: [edgeTo(selectedKiId, kiA)],
+    });
+
+    expect(findRendered(rendered, selectedKiId)?.isDimmed).toBe(false);
+    expect(findRendered(rendered, kiA)?.isDimmed).toBe(false);
+    expect(findRendered(rendered, kiC)?.isDimmed).toBe(true);
+    expect(findRendered(rendered, factTypeId)?.isDimmed).toBe(false);
+    expect(findRendered(rendered, factPolicyTypeId)?.isDimmed).toBe(true);
+  });
+
+  it('does not brighten KIs when an edge targets a KI that is not rendered', () => {
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b'), activeKi('c')]);
+    const kiA = factKis[0]?.id;
+    const selectedKiId = factKis[1]?.id;
+    const kiC = factKis[2]?.id;
+    if (kiA === undefined || selectedKiId === undefined || kiC === undefined) {
+      throw new Error('expected three KIs in fixture');
+    }
+
+    const rendered = getRenderedNodes({
+      layout,
+      kiNodes: factKis,
+      focus: factTypeId,
+      selectedKiId,
+      edges: [edgeTo(selectedKiId, 'ki:missing')],
+    });
+
+    expect(findRendered(rendered, selectedKiId)?.isDimmed).toBe(false);
+    expect(findRendered(rendered, kiA)?.isDimmed).toBe(true);
+    expect(findRendered(rendered, kiC)?.isDimmed).toBe(true);
   });
 });
