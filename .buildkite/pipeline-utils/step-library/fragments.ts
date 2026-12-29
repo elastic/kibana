@@ -42,6 +42,7 @@ export const yamlFragment = (name: string): Fragment => ({
 // prettier-ignore
 export const FRAGMENTS: readonly Fragment[] = [
   { ...yamlFragment('merge_queue'), steps: mergeQueueSteps, env: mergeQueueEnv, agents: DEFAULT_AGENT_IMAGE_CONFIG },
+  yamlFragment('on_merge'),
 ];
 
 // The parsed, semantically normalized document of a fragment: from its TypeScript function once it

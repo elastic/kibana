@@ -22,10 +22,25 @@ import type { Step } from '../types.ts';
 
 export const prBaseEnv = { KBN_ES_SNAPSHOT_USE_CACHED: 'true' } as const;
 
+export interface PrBaseOptions {
+  // Mark the static checks as cancel-on-gate gates. Off where nothing cancels on a gate failure.
+  readonly gate?: boolean;
+  // Check Types restores the archive that an earlier build uploaded.
+  readonly restoreTypeArchive?: boolean;
+  // The Scout test run builder runs only the tests that the changes affect.
+  readonly selectiveTesting?: boolean;
+}
+
+const staticCheck = (gate: boolean) => (gate ? gateStep : commandStep);
+
 // The Kibana build and the gate steps. A failing gate step cancels the steps
 // registered for cancel-on-gate, so these are not themselves rendered with
 // `cancelOnGateFailure`.
-export const prBaseSteps = (): readonly Step[] => [
+export const prBaseSteps = ({
+  gate = true,
+  restoreTypeArchive = true,
+  selectiveTesting = true,
+}: PrBaseOptions = {}): readonly Step[] => [
   commandStep({
     command: '.buildkite/scripts/steps/build_kibana.sh',
     label: 'Build Kibana Distribution',
@@ -41,7 +56,7 @@ export const prBaseSteps = (): readonly Step[] => [
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
   }),
-  gateStep({
+  staticCheck(gate)({
     command: '.buildkite/scripts/steps/quick_checks.sh',
     label: 'Quick Checks',
     agents: spotAgent('n2-standard-8', spotZones.n2),
@@ -49,7 +64,7 @@ export const prBaseSteps = (): readonly Step[] => [
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
   }),
-  gateStep({
+  staticCheck(gate)({
     command: '.buildkite/scripts/steps/checks.sh',
     label: 'Checks',
     key: 'checks',
@@ -57,7 +72,7 @@ export const prBaseSteps = (): readonly Step[] => [
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
   }),
-  gateStep({
+  staticCheck(gate)({
     command: '.buildkite/scripts/steps/lint.sh',
     label: 'Linting',
     agents: withHyperdisk(spotAgent('n4-standard-16', spotZones.n4)),
@@ -65,7 +80,7 @@ export const prBaseSteps = (): readonly Step[] => [
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
   }),
-  gateStep({
+  staticCheck(gate)({
     command: '.buildkite/scripts/steps/lint_with_types.sh',
     label: 'Linting (with types)',
     agents: withHyperdisk(spotAgent('n4-standard-32', spotZones.n4)),
@@ -73,14 +88,14 @@ export const prBaseSteps = (): readonly Step[] => [
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
   }),
-  gateStep({
+  staticCheck(gate)({
     command: '.buildkite/scripts/steps/typecheck/check_types.sh',
     label: 'Check Types',
     agents: withHyperdisk(spotAgent('n4-highcpu-32', spotZones.allUS)),
     key: 'check_types',
     timeout_in_minutes: 60,
     env: {
-      RESTORE_ARCHIVE: 'true',
+      ...(restoreTypeArchive && { RESTORE_ARCHIVE: 'true' }),
       UPLOAD_ARCHIVE: 'true',
     },
     retry: retry.agentLoss,
@@ -113,7 +128,7 @@ export const prBaseSteps = (): readonly Step[] => [
       SCOUT_TEST_SERVER_START_TIMEOUT_SECONDS: 300,
       SCOUT_TEST_LANE_ESTIMATED_SETUP_MINUTES: 5,
       SCOUT_TEST_LANE_TARGET_RUNTIME_MINUTES: 23,
-      SELECTIVE_TESTING_ENABLED: 'true',
+      ...(selectiveTesting && { SELECTIVE_TESTING_ENABLED: 'true' }),
     },
     retry: retry.anyOnce,
   }),
