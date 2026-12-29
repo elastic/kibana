@@ -46,6 +46,7 @@ import {
   patchObservable,
   deleteObservable,
   bulkDeleteObservables,
+  findObservables,
 } from './api';
 
 import {
@@ -74,6 +75,7 @@ import {
   similarCasesSnake,
   elasticUser,
   elasticUserSnake,
+  mockObservables,
 } from './mock';
 
 import {
@@ -1583,6 +1585,37 @@ describe('Cases API', () => {
     it('should return correct response', async () => {
       const resp = await bulkDeleteObservables(mockCase.id, observableIds, abortCtrl.signal);
       expect(resp).toEqual(basicCase);
+    });
+  });
+
+  describe('findObservables', () => {
+    const response = { observables: mockObservables, total: 120, cursor: 'next-page' };
+
+    beforeEach(() => {
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValue(response);
+    });
+
+    it('posts the page request to the find route of the case', async () => {
+      const params = {
+        perPage: 50,
+        sortField: 'value' as const,
+        sortOrder: 'asc' as const,
+        typeKeys: ['observable-type-ipv4'],
+        search: '10.0',
+        cursor: 'page-2',
+      };
+
+      await findObservables(mockCase.id, params, abortCtrl.signal);
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${CASES_INTERNAL_URL}/${mockCase.id}/observables/_find`,
+        { method: 'POST', body: JSON.stringify(params), signal: abortCtrl.signal }
+      );
+    });
+
+    it('returns the page', async () => {
+      expect(await findObservables(mockCase.id, {}, abortCtrl.signal)).toEqual(response);
     });
   });
 });

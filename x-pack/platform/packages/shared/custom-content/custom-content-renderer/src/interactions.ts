@@ -8,6 +8,12 @@
 export const MAX_INTERACTION_FIELD_LENGTH = 256;
 export const MAX_INTERACTION_VALUE_LENGTH = 1024;
 
+/** A column of the panel's ES|QL result: the query that returned it, and its ES|QL type there. */
+export interface ResultColumn {
+  query: string;
+  type: string;
+}
+
 /**
  * What a template can ask a click to do. A new action is a new member of `CustomContentInteraction`,
  * a parser in `PARSERS` and a case in the host's `runInteraction`: it does not compile until all
@@ -19,6 +25,8 @@ export interface FilterInteraction {
   field: string;
   value: string;
   negate: boolean;
+  /** The columns of that name, one for each query that returned one, in the order of the queries. */
+  columns: readonly ResultColumn[];
 }
 
 export type CustomContentInteraction = FilterInteraction;
@@ -61,9 +69,12 @@ const getAttribute = (element: Element, name: string): string | null =>
 /** Reads an attribute of the clicked element by the name the author wrote, without the prefix. */
 type ReadAttribute = (name: (typeof ATTRIBUTE_NAMES)[number]) => string | null;
 
+/** The columns of the panel's ES|QL result, by name. */
+export type ResultColumns = ReadonlyMap<string, readonly ResultColumn[]>;
+
 const parseFilter = (
   read: ReadAttribute,
-  columns: ReadonlySet<string>
+  columns: ResultColumns
 ): FilterInteraction | undefined => {
   const field = read('field');
   const value = read('value');
@@ -74,14 +85,21 @@ const parseFilter = (
   if (value.length === 0 || value.length > MAX_INTERACTION_VALUE_LENGTH) return undefined;
   if (operator !== 'is' && operator !== 'is_not') return undefined;
   // A template may only filter on what its own query returned.
-  if (!columns.has(field)) return undefined;
+  const fieldColumns = columns.get(field);
+  if (!fieldColumns) return undefined;
 
-  return { action: 'filter', field, value, negate: operator === 'is_not' };
+  return {
+    action: 'filter',
+    field,
+    value,
+    negate: operator === 'is_not',
+    columns: fieldColumns,
+  };
 };
 
 type Parser<A extends CustomContentInteractionAction> = (
   read: ReadAttribute,
-  columns: ReadonlySet<string>
+  columns: ResultColumns
 ) => Extract<CustomContentInteraction, { action: A }> | undefined;
 
 // Typed as a mapped type over the actions, so an action without a parser does not compile.
@@ -95,7 +113,7 @@ const isAction = (value: string | null): value is CustomContentInteractionAction
 
 export interface ReadInteractionOptions {
   /** The columns the panel's queries returned. */
-  columns: ReadonlySet<string>;
+  columns: ResultColumns;
   /** The token the template was scoped with, see `scopeInteractionAttributes`. */
   nonce: string;
 }

@@ -181,6 +181,28 @@ describe('useReplayerSession', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('forwards runtime session callback errors to onError while mounted', async () => {
+    const onError = jest.fn();
+    let capturedOnError: ((error: Error) => void) | undefined;
+    const { factory } = createFakeSessionFactory();
+    const loadSessionFactory = jest.fn(async () => (args: Parameters<typeof factory>[0]) => {
+      capturedOnError = args.callbacks.onError;
+      return factory(args);
+    });
+    const { result, rerender, args, unmount } = setup({ loadSessionFactory, onError });
+    feed(result, events.slice(0, 6));
+    rerender({ ...args, ready: true, loadSessionFactory, onError });
+    await flush();
+
+    const runtimeFailure = new Error('video decode failed');
+    capturedOnError?.(runtimeFailure);
+    expect(onError).toHaveBeenCalledWith(runtimeFailure);
+
+    unmount();
+    capturedOnError?.(new Error('after unmount'));
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
   it('rebuilds the session when the recording changes', async () => {
     const { result, rerender, args, sessions } = setup();
     feed(result, events.slice(0, 6));

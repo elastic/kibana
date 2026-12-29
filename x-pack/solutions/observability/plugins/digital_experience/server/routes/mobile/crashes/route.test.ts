@@ -61,6 +61,7 @@ const FILTER_OPTIONS: MobileFilterOptions = {
   device: [{ key: 'Pixel 8', count: 3 }],
   network: [{ key: 'wifi', count: 3 }],
   country: [],
+  screen: [],
 };
 
 const esClient = { esql: { query: jest.fn() } };

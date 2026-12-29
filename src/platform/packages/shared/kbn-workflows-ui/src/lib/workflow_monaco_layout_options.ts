@@ -8,6 +8,7 @@
  */
 
 import { transparentize } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
 import chroma from 'chroma-js';
 import type { KbnCodeEditorChromeOverrides, monaco } from '@kbn/code-editor';
 
@@ -46,6 +47,16 @@ export const getWorkflowValidationDisplayOptions = (
 });
 
 /**
+ * The selection colour of the workflows editors. Ten percent of the primary colour reads on a
+ * light surface, but is nearly invisible on a dark one, so it is stronger there.
+ */
+export const getWorkflowsEditorSelectionColor = (
+  euiTheme: UseEuiTheme['euiTheme'],
+  colorMode: UseEuiTheme['colorMode']
+): string =>
+  chroma(transparentize(euiTheme.colors.primary, colorMode === 'DARK' ? 0.3 : 0.1)).hex();
+
+/**
  * Per-instance chrome for workflows Monaco editors: widget surfaces, gutter, selection and diff
  * colours, applied as inline CSS custom properties on the editor's own DOM nodes. It never touches
  * the global Monaco theme, so other editors on the page are unaffected.
@@ -56,7 +67,10 @@ export const getWorkflowValidationDisplayOptions = (
  * Syntax (token) colors are a different layer: they come from the language's registered theme
  * resolver and cannot be changed here.
  */
-export const workflowsEditorChromeOverrides: KbnCodeEditorChromeOverrides = ({ euiTheme }) => ({
+export const workflowsEditorChromeOverrides: KbnCodeEditorChromeOverrides = ({
+  euiTheme,
+  colorMode,
+}) => ({
   'list.hoverForeground': euiTheme.colors.textPrimary,
   'list.hoverBackground': euiTheme.colors.backgroundBaseInteractiveSelect,
   'editorSuggestWidget.foreground': euiTheme.colors.textParagraph,
@@ -84,7 +98,7 @@ export const workflowsEditorChromeOverrides: KbnCodeEditorChromeOverrides = ({ e
   'editorIndentGuide.activeBackground1': euiTheme.colors.borderBaseDisabled,
   // Transparent backgrounds, they are set by the styles of the editor container behind.
   'editor.background': 'transparent',
-  'editor.selectionBackground': chroma(transparentize(euiTheme.colors.primary, 0.1)).hex(),
+  'editor.selectionBackground': getWorkflowsEditorSelectionColor(euiTheme, colorMode),
   'editor.wordHighlightTextBackground': chroma(transparentize(euiTheme.colors.primary, 0.1)).hex(),
   'editor.wordHighlightBackground': chroma(transparentize(euiTheme.colors.primary, 0.1)).hex(),
   'editor.wordHighlightStrongBackground': chroma(

@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { parseNextURL } from '@kbn/std';
+import { boundedString, urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import {
@@ -31,13 +31,16 @@ export function defineLoginRoutes({
     {
       path: '/login',
       validate: {
-        query: schema.object(
-          {
-            [NEXT_URL_QUERY_STRING_PARAMETER]: schema.maybe(schema.string()),
-            [LOGOUT_REASON_QUERY_STRING_PARAMETER]: schema.maybe(schema.string()),
-          },
-          { unknowns: 'allow' }
-        ),
+        query: z
+          .looseObject({
+            [NEXT_URL_QUERY_STRING_PARAMETER]: urlString
+              .warn({ label: 'security.login.next' })
+              .optional(),
+            [LOGOUT_REASON_QUERY_STRING_PARAMETER]: boundedString
+              .warn({ maxLength: 4096, label: 'security.login.msg' })
+              .optional(),
+          })
+          .default({}),
       },
       options: { excludeFromOAS: true, excludeFromRateLimiter: true },
       security: {

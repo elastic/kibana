@@ -10,8 +10,11 @@ import {
   authTypeUsesRelay,
   getAuthModeForAuthTypeId,
   getConnectorActionErrorMeta,
+  getConnectorAuthType,
   getFinitePositiveNumber,
   getHeaderValue,
+  isActionSupportedForAuthType,
+  TEST_CONNECTOR_SUB_ACTION,
   isSelectedActionEnabled,
   type SelectedActions,
 } from '@kbn/connector-specs';
@@ -21,11 +24,12 @@ import type {
   ClientTypeSpec,
   ConnectorNetworkSettings,
   PlatformServices,
-  RelayActionClient,
 } from '@kbn/connector-specs';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { getErrorSource, isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { ExecutorParams } from '../../sub_action_framework/types';
+import { isAgentBuilderExecutionSource } from '../action_execution_source';
+import type { RelayClientContract } from '../relay';
 import type {
   ActionTypeExecutorOptions as ConnectorTypeExecutorOptions,
   ActionTypeExecutorRawResult as ConnectorTypeExecutorRawResult,
@@ -173,7 +177,7 @@ export const generateExecutorFunction = ({
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
   getClientLeasePool: () => LeasePool<unknown>;
-  getRelayClient?: () => RelayActionClient | undefined;
+  getRelayClient?: () => RelayClientContract | undefined;
   networkSettings: ConnectorNetworkSettings;
   platform: PlatformServices;
   clientTypes?: Readonly<Record<string, ClientTypeSpec<unknown>>>;
@@ -193,10 +197,57 @@ export const generateExecutorFunction = ({
       authMode,
       profileUid,
       connectorVersion,
+      source,
     } = execOptions;
     const { subAction, subActionParams, fetchOptions } = params as ExecutorParams & {
       fetchOptions?: FetchOptions;
     };
+
+    if (!actions[subAction]) {
+      const errorMessage = `[Action][ExternalService] Unsupported subAction type ${subAction}.`;
+      logger.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+
+    const selectedActions = config.selectedActions as SelectedActions;
+    if (!isSelectedActionEnabled(subAction, selectedActions)) {
+      const errorMessage = `[Action][ExternalService] Action '${subAction}' is not enabled for this connector.`;
+      logger.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+
+    const action = actions[subAction];
+    const authType = getConnectorAuthType({ secrets, config });
+    if (!isActionSupportedForAuthType(action, authType)) {
+      const customMessage =
+        authType === undefined ? undefined : action.unsupportedAuthTypeMessages?.[authType];
+      const availableSubActions = Object.entries(actions)
+        .filter(
+          ([name, candidate]) =>
+            name !== TEST_CONNECTOR_SUB_ACTION &&
+            isSelectedActionEnabled(name, selectedActions) &&
+            isActionSupportedForAuthType(candidate, authType)
+        )
+        .map(([name]) => `"${name}"`);
+      const availableSubActionsMessage =
+        availableSubActions.length > 0
+          ? ` Available sub-actions: ${availableSubActions.join(', ')}.`
+          : '';
+      const errorMessage =
+        customMessage ??
+        `Sub-action "${subAction}" is not supported by authentication type "${
+          authType ?? 'unknown'
+        }".${availableSubActionsMessage}`;
+      logger.error(`error on ${connectorId} event: ${errorMessage}`);
+      return {
+        status: 'error',
+        message: errorMessage,
+        actionId: connectorId,
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+        failure: { class: 'user' },
+      };
+    }
 
     // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
     // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
@@ -223,19 +274,6 @@ export const generateExecutorFunction = ({
         ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
         : {}),
     });
-
-    if (!actions[subAction]) {
-      const errorMessage = `[Action][ExternalService] Unsupported subAction type ${subAction}.`;
-      logger.error(errorMessage);
-      throw new Error(errorMessage);
-    }
-
-    const selectedActions = config.selectedActions as SelectedActions;
-    if (!isSelectedActionEnabled(subAction, selectedActions)) {
-      const errorMessage = `[Action][ExternalService] Action '${subAction}' is not enabled for this connector.`;
-      logger.error(errorMessage);
-      throw new Error(errorMessage);
-    }
 
     const pool = getClientLeasePool();
     const acquiredClients: Array<{
@@ -334,20 +372,23 @@ export const generateExecutorFunction = ({
         ? createSessionCache({ connectorId, connectorTokenClient, logger })
         : undefined;
 
+    const relayClient = authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined;
+    const runContext = isAgentBuilderExecutionSource(source) ? source.source.runContext : undefined;
+
     const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
       secrets,
       config,
       getClient: getClient as ActionContext['getClient'],
-      relay: authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined,
+      relay: runContext ? relayClient?.withRunContext(runContext) : relayClient,
       signJwt: getJwtSigner?.(connectorId),
       sessionCache,
     };
 
     try {
       let data = {};
-      const res = await actions[subAction].handler(actionContext, subActionParams);
+      const res = await action.handler(actionContext, subActionParams);
 
       if (res != null) {
         data = res as Record<string, unknown>;
@@ -362,7 +403,7 @@ export const generateExecutorFunction = ({
       const errorMessage = error instanceof Error ? error.message : String(error);
       const contentLengthBytes = getResponseSizeHeaderBytes({
         error,
-        headerName: actions[subAction].responseSizeHeader ?? DEFAULT_RESPONSE_SIZE_HEADER,
+        headerName: action.responseSizeHeader ?? DEFAULT_RESPONSE_SIZE_HEADER,
       });
       const errorMeta = getErrorMeta({ error, contentLengthBytes });
       const retryDate = getRetryDate(error);

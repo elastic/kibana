@@ -161,21 +161,22 @@ agentBuilder.tools.register({
 
 #### Tool result types
 
-For our framework to understand what kind of data is being returned by a tool, all tools
-must return a list of results following a specific format.
+Return a `results` array of `{ type, data }` objects. The runner assigns each result a
+`tool_result_id` if you omit it. Choose the type based on what the tool returns:
 
-- resource
-- esql_results
-- query
-- other
-- error
+- For structured data without a specialized type, use `createOtherResult(data)`.
+  When it is the only result, the model sees just `data` as JSON.
+- For plain text such as a file or Markdown document, use `createTextResult(content)`.
+  When it is the only result, the model sees the text without JSON quoting or escaping.
+  The structured result still has `data: { content }`.
+- Use a specialized type when the framework needs to interpret the result, e.g. `error`
+  for a failure or `esql_results` for data that can be visualized.
 
-This is useful to allow the framework to perform specific processing on the results. For example,
-this is how we perform visualization rendering for the `esql_results` type, by recognizing that
-a tool returned some result which can be rendered as a visualization if we want to.
-
-This is also how we render specific type of results differently in the UI, e.g we inline `query` results
-in the thinking panel.
+Both helpers are exported from `@kbn/agent-builder-server`. For specialized results, empty
+arrays and calls with multiple results, the model receives the full `{ results: [...] }`
+envelope. This formatting only affects model input, not the structured results in the API
+or conversation. In `/tool_calls`, each stored `text` result is a plain `.txt` file and
+other results are `.json` files. See `meta.json` for the file names, types and IDs.
 
 ```ts
 agentBuilder.tools.register({
@@ -1656,6 +1657,9 @@ prompt cache prefix stays valid. Instead:
   The call is stored and shown in the UI as a call to the dynamic tool itself, and runs through the same
   hooks, confirmation and telemetry as a native call.
 - After a compaction, the definitions of the dynamic tools still available are repeated after the summary.
+- The agent can also call the always-present `list_dynamic_tools`, which returns the `tool_id` and description of
+  every dynamic tool available now, and `get_dynamic_tool_schema`, which returns one tool's definition, the same
+  one the `<dynamic_tools>` block renders.
 
 What this means for your tools:
 

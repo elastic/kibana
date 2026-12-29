@@ -18,7 +18,7 @@ import type { ESQLMessage } from '../../definitions/types';
 import { errors } from '../../definitions/utils/errors';
 import { validateMap } from '../../definitions/utils/validation/map';
 import type { ICommandCallbacks, ICommandContext } from '../types';
-import { INTO_MAP_DEFINITION } from './options';
+import { INTO_OPTIONS } from './options';
 
 const ID_COLUMN = '_id';
 // `null` is an all-null `_id` column, which leaves every id to the destination.
@@ -100,7 +100,7 @@ export const validate = (
 
   if (namedParameters && isMap(namedParameters)) {
     // Option names are case-insensitive in Elasticsearch.
-    const optionError = validateMap(namedParameters, INTO_MAP_DEFINITION, {
+    const optionError = validateMap(namedParameters, INTO_OPTIONS, {
       caseInsensitiveNames: true,
     });
     if (optionError) {

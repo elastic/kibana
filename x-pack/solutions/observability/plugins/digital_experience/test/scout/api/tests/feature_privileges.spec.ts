@@ -141,15 +141,26 @@ apiTest.describe('Digital Experience feature privileges', { tag: DIGITAL_EXPERIE
           ui: ['show', 'save'],
           // Kibana adds the saved object types every app shares, so only ours is checked.
           savedObject: {
-            all: expect.arrayContaining(['digital-experience-view']),
-            read: expect.arrayContaining(['digital-experience-view']),
+            all: expect.arrayContaining([
+              'digital-experience-view',
+              'digital-experience-application-settings',
+            ]),
+            read: expect.arrayContaining([
+              'digital-experience-view',
+              'digital-experience-application-settings',
+            ]),
           },
         },
         read: {
           app: ['digital_experience', 'kibana'],
           api: ['read_digital_experience'],
           ui: ['show'],
-          savedObject: { read: expect.arrayContaining(['digital-experience-view']) },
+          savedObject: {
+            read: expect.arrayContaining([
+              'digital-experience-view',
+              'digital-experience-application-settings',
+            ]),
+          },
         },
       },
       subFeatures: [

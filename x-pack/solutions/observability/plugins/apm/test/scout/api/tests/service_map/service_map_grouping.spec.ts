@@ -77,6 +77,17 @@ const getMembersByGroupId = (
 
 const sorted = (services: readonly string[]) => [...services].sort();
 
+/** The measures every strategy's score is worked out from, sorted. */
+const SCORING_METRICS = [
+  'balance',
+  'coverage',
+  'groupCount',
+  'largestGroupShare',
+  'locality',
+  'modularity',
+  'singletonShare',
+];
+
 const getServiceGrouping = ({ serviceGrouping }: ServiceMapResponse): ServiceMapGrouping => {
   if (!serviceGrouping) {
     throw new Error('The service map response has no serviceGrouping');
@@ -148,24 +159,27 @@ apiTest.describe(
       }
     });
 
-    apiTest(
-      'groups every service on the map by its calls, shown automatically',
-      async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, {
-          spaceId: SPACE_ID,
-          headers,
-          query: GROUPING_QUERY,
-        });
+    apiTest('scores every strategy and shows one of them automatically', async ({ apiClient }) => {
+      const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
+        headers,
+        query: GROUPING_QUERY,
+      });
 
-        expect(response).toHaveStatusCode(200);
-        const serviceGrouping = getServiceGrouping(response.body);
-        expect(serviceGrouping.services).toStrictEqual(sorted(SERVICE_MAP_GROUPING_SERVICES));
-        expect(serviceGrouping.automatic).toBe('calls');
-        const calls = getStrategy(serviceGrouping, 'calls');
-        expect(calls.passes).toBe(true);
-        expect(calls.assignment).toHaveLength(SERVICE_MAP_GROUPING_SERVICES.length);
+      expect(response).toHaveStatusCode(200);
+      const serviceGrouping = getServiceGrouping(response.body);
+      expect(serviceGrouping.services).toStrictEqual(sorted(SERVICE_MAP_GROUPING_SERVICES));
+      expect(serviceGrouping.strategies.map(({ source }) => source)).toContain(
+        serviceGrouping.automatic
+      );
+      for (const { assignment, passes, score, metrics } of serviceGrouping.strategies) {
+        expect(assignment).toHaveLength(SERVICE_MAP_GROUPING_SERVICES.length);
+        expect(typeof passes).toBe('boolean');
+        expect(Number.isFinite(score)).toBe(true);
+        expect(Object.keys(metrics).sort()).toStrictEqual(SCORING_METRICS);
+        expect(Object.values(metrics).every(Number.isFinite)).toBe(true);
       }
-    );
+    });
 
     apiTest('finds each team, named after one of its services', async ({ apiClient }) => {
       const response = await getServiceMap(apiClient, {

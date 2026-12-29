@@ -82,6 +82,10 @@ export const investigationIdInput = (description: string) =>
 export const optionalInvestigationIdInput = (description: string) =>
   z.preprocess(toAbsent, z.uuid().optional()).describe(description);
 
+/** The id the proposal gate returned to a review, absent when the review made no proposal. */
+export const optionalProposalIdInput = (description: string) =>
+  z.preprocess(toAbsent, z.uuid().optional()).describe(description);
+
 /**
  * A detection rule's own `type`, mapped to the #19891 vocabulary here so Worker YAML passes it
  * through; absent when Liquid renders nothing.

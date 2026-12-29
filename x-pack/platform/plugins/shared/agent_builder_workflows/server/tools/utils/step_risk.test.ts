@@ -7,11 +7,44 @@
 
 import { kibanaRegistry } from '@elastic/schemas/kibana/tools/index.js';
 import { createNonInteractiveConfig } from '@kbn/agent-builder-common';
-import { createPackageConnectorSpecProvider } from '@kbn/agent-builder-server';
+import { createConnectorSpecProvider, type ConnectorSpecInfo } from '@kbn/agent-builder-server';
 import { getKibanaConnectors } from '@kbn/workflows';
 import { findUnsafeSteps, getStepRisk, getWorkflowSteps, KIBANA_STEP_APIS } from './step_risk';
 
-const specProvider = createPackageConnectorSpecProvider();
+const buildSummary = (
+  id: string,
+  actions: Array<{ name: string; scope: 'read' | 'write' | 'destroy' }>
+): ConnectorSpecInfo => ({
+  id,
+  displayName: id,
+  description: `${id} connector`,
+  isTechnicalPreview: false,
+  authTypeIds: [],
+  isEarsExperimental: false,
+  actions: actions.map(({ name, scope }) => ({ name, scope, isTool: true })),
+});
+
+/** Connector specs as the actions plugin serves them, including a type outside the in-tree package. */
+const specProvider = createConnectorSpecProvider({
+  actionsStart: {
+    listTypes: () => [
+      {
+        id: '.slack2',
+        specSummary: buildSummary('.slack2', [
+          { name: 'listChannels', scope: 'read' },
+          { name: 'postMessage', scope: 'write' },
+        ]),
+      },
+      {
+        id: '.catalog-only',
+        specSummary: buildSummary('.catalog-only', [
+          { name: 'listThings', scope: 'read' },
+          { name: 'deleteThing', scope: 'destroy' },
+        ]),
+      },
+    ],
+  },
+});
 
 const normalizePath = (path: string): string => path.replace(/\{[^}]+\}/g, '{}');
 
@@ -66,6 +99,24 @@ describe('getStepRisk', () => {
       safe,
       api: { target: 'kibana', api },
     });
+  });
+
+  describe('connector steps from the actions plugin', () => {
+    it.each([
+      ['slack2.listChannels', { safe: true, destructive: false }],
+      ['slack2.postMessage', { safe: false, destructive: false }],
+      ['catalog-only.listThings', { safe: true, destructive: false }],
+      ['catalog-only.deleteThing', { safe: false, destructive: true }],
+    ])('classifies %s by its action scope', (stepType, expected) => {
+      expect(getStepRisk(stepType, specProvider)).toEqual(expected);
+    });
+
+    it.each(['catalog-only.unknownAction', 'unknown-connector.listThings'])(
+      'fails closed for %s',
+      (stepType) => {
+        expect(getStepRisk(stepType, specProvider)).toEqual({ safe: false, destructive: false });
+      }
+    );
   });
 
   describe('KIBANA_STEP_APIS', () => {

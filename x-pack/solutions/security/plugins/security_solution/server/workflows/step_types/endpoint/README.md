@@ -67,8 +67,9 @@ endpoint/
 │   └── steps/              # find step common definition
 ├── integration_knowledge/  # security.searchIntegrationKnowledge: .integration_knowledge grounding
 ├── policies/               # typed policy reads, change assessment and apply
-├── response_actions/       # response action steps (security.isolateHost, security.releaseHost), registered on their own flag and, per step, on the `endpointResponseActions` product feature
+├── response_actions/       # response action steps (security.isolateHost, security.releaseHost, security.killProcess), registered on their own flag and, per step, on the `endpointResponseActions` product feature
 │   ├── isolate_host/       # security.isolateHost handler
+│   ├── kill_process/       # security.killProcess handler (pid / entity_id target, optional kill_descendants)
 │   ├── release_host/       # security.releaseHost handler
 │   ├── shared/             # shared validation, dispatch, polling and outputs
 │   ├── poll_settings.ts    # poll policy and attempt ceilings shared by response action steps
@@ -77,7 +78,7 @@ endpoint/
 ```
 
 Response action steps change host state, so they follow the response action contract (shared
-input/output schemas, status and error codes under `common/.../endpoint/response_actions/`) instead of
+input/output schemas, status and error codes, and the `process_target` pid / entity_id rule under `common/.../endpoint/response_actions/`) instead of
 the read-step rules above: one dispatch that is never retried, then a durable poll.
 
 `hosts/` (resolve, diagnostics, inventory counts), `package/` (package status)

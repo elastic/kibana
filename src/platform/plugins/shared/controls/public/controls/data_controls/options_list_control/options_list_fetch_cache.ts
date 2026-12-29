@@ -12,6 +12,7 @@ import hash from 'object-hash';
 
 import dateMath from '@kbn/datemath';
 
+import type { KibanaExecutionContext } from '@kbn/core/public';
 import type { TimeRange } from '@kbn/es-query';
 
 import type {
@@ -40,18 +41,23 @@ const optionsListResponseWasFailure = (
 
 const fetchDslSuggestions = (
   request: OptionsListDSLFetchBody,
-  { signal }: { signal: AbortSignal }
+  { signal, executionContext }: { signal: AbortSignal; executionContext?: KibanaExecutionContext }
 ): Promise<OptionsListResponse> =>
   coreServices.http.fetch<OptionsListResponse>('/internal/controls/optionsList/fetch', {
     version: '1',
     body: JSON.stringify(request),
     signal,
+    context: executionContext,
     method: 'POST',
   });
 
 const fetchEsqlSuggestions = async (
   request: OptionsListESQLFetchBody,
-  { signal, sessionId }: { signal: AbortSignal; sessionId?: string }
+  {
+    signal,
+    sessionId,
+    executionContext,
+  }: { signal: AbortSignal; sessionId?: string; executionContext?: KibanaExecutionContext }
 ): Promise<OptionsListResponse> => {
   const { esql, timeRange, filter, esqlVariables, projectRouting } = request;
   const result = await getESQLSingleColumnValues({
@@ -64,6 +70,7 @@ const fetchEsqlSuggestions = async (
     timezone: getControlsTimezone(),
     projectRouting,
     sessionId,
+    executionContext,
   });
 
   if (!getESQLSingleColumnValues.isSuccess(result)) {
@@ -155,6 +162,7 @@ export class OptionsListFetchCache {
   public async runFetchRequest(
     request: OptionsListUnifiedFetchBody,
     abortSignal: AbortSignal,
+    executionContext?: KibanaExecutionContext,
     searchSessionId?: string
   ): Promise<OptionsListResponse> {
     const requestHash = this.getRequestHash(request);
@@ -164,8 +172,12 @@ export class OptionsListFetchCache {
 
     const result =
       request.kind === 'esql'
-        ? await fetchEsqlSuggestions(request, { signal: abortSignal, sessionId: searchSessionId })
-        : await fetchDslSuggestions(request, { signal: abortSignal });
+        ? await fetchEsqlSuggestions(request, {
+            signal: abortSignal,
+            sessionId: searchSessionId,
+            executionContext,
+          })
+        : await fetchDslSuggestions(request, { signal: abortSignal, executionContext });
 
     if (!optionsListResponseWasFailure(result)) {
       this.cache.set(requestHash, result);
