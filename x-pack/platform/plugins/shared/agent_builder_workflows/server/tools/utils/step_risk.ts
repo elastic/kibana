@@ -91,10 +91,10 @@ const kibanaEntries = new Map(kibanaManifest.map((entry) => [entry.id, entry] as
 
 const fromRegistry = (
   target: ApiTarget,
-  entry: { id: string; destructive: boolean } | undefined
+  entry: { id: string; destructive: boolean; readOnly: boolean } | undefined
 ): StepRisk | undefined =>
   entry && {
-    safe: !entry.destructive,
+    safe: entry.readOnly,
     destructive: entry.destructive,
     api: { target, api: entry.id },
   };
@@ -120,7 +120,7 @@ const fromRegistries = (stepType: string): StepRisk | undefined => {
 };
 
 /**
- * Classifies a step type with the same `destructive` flag `execute_api` uses, so
+ * Classifies a step type with the same `readOnly` flag `execute_api` uses, so
  * both tools ask for confirmation on the same operations. Unknown steps fail closed.
  */
 export const getStepRisk = (stepType: string): StepRisk =>

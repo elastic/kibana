@@ -185,13 +185,13 @@ export interface AgentConfiguration {
   reasoning_level?: ChatCompletionReasoningEffort;
 
   /**
-   * Destructive APIs pre-approved for every run of this agent.
+   * Write APIs pre-approved for every run of this agent.
    */
   approvals?: AgentApprovals;
 }
 
 /**
- * Agent-level destructive API auto-approval defaults.
+ * Agent-level write API auto-approval defaults.
  */
 export interface AgentApprovals {
   /**
