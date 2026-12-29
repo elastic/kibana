@@ -25,6 +25,16 @@ const KNOWN_SOURCES = [
   { key: EXTERNAL_ALERT_SOURCE, label: alertSourceLabels.external },
 ];
 
+export const allowsRuleSelection = ({ alertSources, alertSourceMode }: AlertTrigger) => {
+  const sources = alertSources.map((source) => source.trim()).filter(Boolean);
+  return (
+    sources.length === 0 ||
+    [CLASSIC_ALERT_SOURCE, UNIVERSAL_ALERT_SOURCE].some(
+      (source) => sources.includes(source) === (alertSourceMode === 'include')
+    )
+  );
+};
+
 const sourceLabel = (source: string) =>
   KNOWN_SOURCES.find(({ key }) => key === source)?.label ?? source;
 
@@ -44,7 +54,7 @@ export const AlertSourcePicker = ({
   onChange,
 }: {
   trigger: AlertTrigger;
-  onChange: (trigger: TriggerFormValues) => void;
+  onChange: (trigger: AlertTrigger) => void;
 }) => (
   <EuiPanel paddingSize="s" hasShadow={false} color="transparent" css={{ width: 340 }}>
     <EuiButtonGroup

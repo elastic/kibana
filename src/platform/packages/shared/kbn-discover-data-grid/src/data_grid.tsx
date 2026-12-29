@@ -11,6 +11,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +22,7 @@ import {
   OverrideCopiedTabularContent,
   tabularCopyMarkers,
   useEuiMemoizedStyles,
+  useEuiTheme,
   useResizeObserver,
 } from '@elastic/eui';
 import { createColumnHelper, metaHelper, tableFeatures, useTable } from '@tanstack/react-table';
@@ -46,9 +48,17 @@ import {
 import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
 import type { RowVirtualizer } from './data_grid_visible_rows';
 import { endsAboveVisibleRows, getFirstRowInView } from './data_grid_visible_rows';
-import { DEFAULT_DATA_GRID_ROW_HEIGHT, getDataGridStyles } from './data_grid.styles';
+import {
+  DEFAULT_DATA_GRID_ROW_HEIGHT,
+  getCellActionsTabOverhang,
+  getDataGridStyles,
+} from './data_grid.styles';
 import { useDataGridColumnLayout } from './use_data_grid_column_layout';
-import { useDataGridFocus } from './use_data_grid_focus';
+import {
+  ROOM_ABOVE_ATTRIBUTE,
+  useDataGridFirstRowTabRoom,
+} from './use_data_grid_first_row_tab_room';
+import { hasExplicitTextSelection, useDataGridFocus } from './use_data_grid_focus';
 import type { DataGridScrollAnchor } from './use_data_grid_scroll_anchor';
 import { useDataGridScrollAnchor } from './use_data_grid_scroll_anchor';
 
@@ -116,11 +126,6 @@ export interface DataGridProps<TRow extends object> {
   className?: string;
   'data-test-subj'?: string;
 }
-
-const hasExplicitTextSelection = (): boolean => {
-  const selection = window.getSelection();
-  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
-};
 
 const assertUniqueIds = (ids: readonly string[], subject: string): void => {
   const seenIds = new Set<string>();
@@ -193,18 +198,21 @@ export const DataGrid = <TRow extends object>({
     throw new Error('DataGrid requires at least one column.');
   }
 
+  const themeContext = useEuiTheme();
   const styles = useEuiMemoizedStyles(getDataGridStyles);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const startTabGuardRef = useRef<HTMLSpanElement>(null);
   const endTabGuardRef = useRef<HTMLSpanElement>(null);
   const [headerRowGroupElement, setHeaderRowGroupElement] = useState<HTMLDivElement | null>(null);
   const { height: headerHeight } = useResizeObserver(headerRowGroupElement, 'height');
+  const cellActionsTabOverhang = parseFloat(getCellActionsTabOverhang(themeContext));
   const {
     border = 'horizontal',
     stripes = true,
     rowHover = 'highlight',
     header: headerStyle = 'underline',
   } = appearance;
+  const isHeaderHidden = headerStyle === 'hidden';
   const {
     estimatedHeight: estimatedRowHeight = DEFAULT_DATA_GRID_ROW_HEIGHT,
     overscan: rowOverscan = DEFAULT_OVERSCAN,
@@ -322,6 +330,12 @@ export const DataGrid = <TRow extends object>({
     gridRef: scrollContainerRef,
   });
 
+  const { updateFirstRowTabRoom } = useDataGridFirstRowTabRoom({
+    gridRef: scrollContainerRef,
+    isHeaderHidden,
+    hasRows: tableRows.length > 0,
+  });
+
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
     getScrollElement: () => scrollContainerRef.current,
@@ -330,22 +344,27 @@ export const DataGrid = <TRow extends object>({
     overscan: rowOverscan,
     rangeExtractor: extractRowRange,
     scrollMargin: headerHeight,
-    scrollPaddingStart: headerHeight,
+    // Scrolling to a row, as focusing one of its cells does, leaves room below the header for the
+    // cell's actions tab, as the cells' scroll margin does.
+    scrollPaddingStart: headerHeight + cellActionsTabOverhang,
     initialOffset: initialScrollOffset,
     initialRect: { width: 0, height: viewport.mode === 'fixed' ? viewport.height : 0 },
     observeElementRect: (virtualizer, onRect) =>
       observeElementRect(virtualizer, (rect) => {
         setAvailableWidth(rect.width);
+        updateFirstRowTabRoom();
         onRect(rect);
       }),
-    // Display scaling can make a row a fraction of a pixel taller, such as 32.4px at 250%. TanStack
-    // rounds the heights it observes to the nearest pixel, so the last row could end below the body
-    // and a grid that fits its rows would scroll. Rounding up keeps every row within its slot.
+    // Display scaling and page zoom can give a row a fractional height, such as 32.4px at 250%.
+    // TanStack rounds the heights it observes to whole pixels, so rows would overlap or leave a gap
+    // that shows the grid's background, and the last row could end below the body, making a grid
+    // that fits its rows scroll. The exact height keeps every row in its slot.
     measureElement: (row, entry, virtualizer) =>
-      entry
-        ? Math.ceil(entry.borderBoxSize[0].blockSize)
-        : defaultMeasureElement(row, entry, virtualizer),
-    onChange: reportScrollAnchor,
+      entry ? entry.borderBoxSize[0].blockSize : defaultMeasureElement(row, entry, virtualizer),
+    onChange: (virtualizer) => {
+      updateFirstRowTabRoom();
+      reportScrollAnchor(virtualizer);
+    },
     directDomUpdates: true,
   });
   // Keeps the content still when any row above the visible rows changes size. TanStack's default
@@ -353,6 +372,10 @@ export const DataGrid = <TRow extends object>({
   rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = endsAboveVisibleRows;
   rowVirtualizerRef.current = rowVirtualizer;
   const virtualRows = rowVirtualizer.getVirtualItems();
+  // The virtualizer sizes the rows' container in a layout effect of its own, and reports its first
+  // change once it has measured the grid. A header shown or hidden, or rows added or removed, make no
+  // change for it to report, so the first row's tab room is checked after that effect.
+  useLayoutEffect(updateFirstRowTabRoom, [isHeaderHidden, tableRows.length, updateFirstRowTabRoom]);
 
   useImperativeHandle(apiRef, () => focus.api, [focus.api]);
 
@@ -361,23 +384,24 @@ export const DataGrid = <TRow extends object>({
     setDetailsCell(null);
   }
 
-  // Details stay inside the grid's body, below its sticky header and clear of its scrollbars, and
-  // an expanded actions toolbar stays inside its inline range.
+  // The grid's body, below its sticky header or the room it lends above its first row, and clear of
+  // its scrollbars. Details open over the part of their cell inside it and keep inside its inline
+  // range, as its actions tab does.
   const getDetailsBoundary = useCallback((): DataGridDetailsBoundary | undefined => {
     const gridElement = scrollContainerRef.current;
     if (!gridElement) {
       return undefined;
     }
     const { top, left } = gridElement.getBoundingClientRect();
+    const roomHeight = gridElement.hasAttribute(ROOM_ABOVE_ATTRIBUTE) ? cellActionsTabOverhang : 0;
     return {
-      top: top + headerHeight,
+      top: top + roomHeight + headerHeight,
       right: left + gridElement.clientWidth,
       bottom: top + gridElement.clientHeight,
       left,
     };
-  }, [headerHeight]);
+  }, [cellActionsTabOverhang, headerHeight]);
 
-  const isHeaderHidden = headerStyle === 'hidden';
   const headerRowStyles = [
     styles.headerRow,
     headerStyle === 'shade' && styles.headerRowShade,

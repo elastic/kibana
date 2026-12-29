@@ -21,6 +21,8 @@ import {
   isHtmlFormat,
   isJsonRpcReferenceFormat,
   isMarkdownFormat,
+  isMultiPageHtmlFormat,
+  isPagedReferenceFormat,
   takesPages,
   isNamedCall,
   isProtocolFormat,
@@ -77,6 +79,11 @@ export const validateSourceFlags = (
     if (isMarkdownFormat(flags.formats[name] ?? known?.format)) {
       throw new Error(
         `${name} is a Markdown reference, read from an index and the pages it links to; --capture takes a single document`
+      );
+    }
+    if (isMultiPageHtmlFormat(flags.formats[name] ?? known?.format)) {
+      throw new Error(
+        `${name} is a Tenable.sc or Qualys reference, read from a page per operation; --capture takes a single document`
       );
     }
     if (isJsonRpcReferenceFormat(flags.formats[name] ?? known?.format)) {
@@ -248,8 +255,10 @@ export const loadSources = async ({
       }
       const referenceFormat = referenceFormatOf(name);
       const pages = pagesOf(name);
-      if (!isMarkdownFormat(referenceFormat) && pages !== undefined) {
-        throw new Error(`${name}: --pages only applies to Markdown references; pass --format`);
+      if (!isPagedReferenceFormat(referenceFormat) && pages !== undefined) {
+        throw new Error(
+          `${name}: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format`
+        );
       }
       log.info(capturing ? `Loading ${name} from its capture` : `Loading ${name} from ${url}`);
       const { format, apiVersion, document } = await loaders.vendor(url, fetchTextOf(name), {

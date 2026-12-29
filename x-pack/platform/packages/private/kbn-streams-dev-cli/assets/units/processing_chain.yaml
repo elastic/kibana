@@ -1,0 +1,66 @@
+# Several processors in a row, so every processor node on the map has stats to show:
+# drop debug noise, tag what is left, strip a high-cardinality attribute, upper-case the level.
+sources:
+  - id: shop-logs
+    type: otlp
+    supported_telemetry: [logs]
+processors:
+  - id: drop-debug
+    description: Drops TRACE and DEBUG records.
+    type: filter
+    supported_telemetry: [logs]
+    config:
+      - name: conditions
+        value:
+          - conditions:
+              - 'log.severity_number < SEVERITY_NUMBER_INFO'
+  - id: tag-pipeline
+    description: Marks records as processed by this unit.
+    type: add_fields
+    supported_telemetry: [logs]
+    config:
+      - name: fields
+        value:
+          - location: attributes
+            name: streams.pipeline
+            value: processing-chain
+            action: upsert
+  - id: strip-pod-uid
+    description: Removes the pod UID, which changes on every restart.
+    type: delete_fields
+    supported_telemetry: [logs]
+    config:
+      - name: fields
+        value:
+          - location: resource
+            names: [k8s.pod.uid]
+  - id: normalize-severity
+    description: Upper-cases the severity text so WARN and warn group together.
+    type: transform
+    supported_telemetry: [logs]
+    config:
+      - name: statements
+        value:
+          - context: log
+            statements:
+              - 'set(log.severity_text, ToUpperCase(log.severity_text))'
+destinations:
+  - id: es-shop
+    description: Cleaned-up application logs.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-default
+      - name: api_key
+        value: { credential: es-shop-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [shop-logs]
+      - name: routes
+        value:
+          - processors: [drop-debug, tag-pipeline, strip-pod-uid, normalize-severity]
+            destinations: [es-shop]

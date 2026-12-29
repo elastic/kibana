@@ -16,7 +16,7 @@ interface DiscoveryGraphFrameProps {
   'aria-label'?: string;
 }
 
-/** Bordered, viewport-sized box shared by the canvas, its loading skeleton and the empty state. */
+/** Bordered, viewport-sized box shared by the canvas and the empty state. */
 export const DiscoveryGraphFrame = ({
   children,
   'data-test-subj': dataTestSubj,

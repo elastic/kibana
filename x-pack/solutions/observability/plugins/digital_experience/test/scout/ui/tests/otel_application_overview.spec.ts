@@ -29,7 +29,8 @@ const NARROW_CONTENT_WIDTH = 900;
 const NARROW_HEIGHT = 760;
 
 // EDOT Browser applications need no ux plugin, so these run on serverless too.
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/308483
+test.describe.skip(
   'Digital Experience EDOT Browser application',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {

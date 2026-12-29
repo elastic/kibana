@@ -7,9 +7,17 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { BaseStepDefinition, ConnectorContractUnion } from '@kbn/workflows';
-import { builtInStepDefinitions, getBuiltInTriggerDefinitions } from '@kbn/workflows';
+import {
+  builtInStepDefinitions,
+  getBuiltInTriggerDefinitions,
+  isLegacyConnectorType,
+} from '@kbn/workflows';
 import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
-import { getAllConnectors, getStepExposure } from '@kbn/workflows-management-plugin/common/schema';
+import {
+  getAllConnectors,
+  getStepExposure,
+  isDeprecatedStepType,
+} from '@kbn/workflows-management-plugin/common/schema';
 import { pickLabelAndDescription } from './tools/lookup_helpers';
 import type { ConnectorSummary, StepDefinitionSummary, TriggerDefinitionSummary } from './types';
 
@@ -45,7 +53,7 @@ export const prefetchConnectors = async ({
   const summaries: ConnectorSummary[] = [];
 
   for (const [actionTypeId, info] of Object.entries(connectorTypes)) {
-    if (info.enabled === false) {
+    if (info.enabled === false || isLegacyConnectorType(actionTypeId)) {
       continue;
     }
     const baseStepType = actionTypeId.replace(/^\./, '');
@@ -89,7 +97,12 @@ export const prefetchStepDefinitions = async ({
   const allConnectorIds = new Set<string>();
   const allConnectorSummaries: StepDefinitionSummary[] = [];
   for (const c of allConnectors) {
-    if (builtInIds.has(c.type) || c.deprecation || getStepExposure(c.type) === 'managed_only') {
+    if (
+      builtInIds.has(c.type) ||
+      c.deprecation ||
+      isDeprecatedStepType(c.type) ||
+      getStepExposure(c.type) === 'managed_only'
+    ) {
       continue;
     }
     allConnectorIds.add(c.type);
@@ -118,6 +131,7 @@ export const prefetchStepDefinitions = async ({
       if (
         builtInIds.has(stepType) ||
         allConnectorIds.has(stepType) ||
+        isDeprecatedStepType(stepType) ||
         getStepExposure(stepType) === 'managed_only'
       ) {
         continue;
@@ -133,14 +147,25 @@ export const prefetchStepDefinitions = async ({
   return [...builtIns, ...allConnectorSummaries, ...dynamicSummaries];
 };
 
+/**
+ * Built-in triggers plus the registered ones (connector events such as `inboundWebhook.received`,
+ * plugin triggers), so the model knows every trigger type without a lookup. Same catalog as
+ * `get_trigger_definitions` (`getAllTriggerDefinitionsForAgent`), without the schemas.
+ */
 export const prefetchTriggerDefinitions = async ({
   api,
-}: Pick<DepsBase, 'api'>): Promise<TriggerDefinitionSummary[]> =>
-  getBuiltInTriggerDefinitions(api.getTriggerSchemaOptions()).map((t) => ({
+}: Pick<DepsBase, 'api'>): Promise<TriggerDefinitionSummary[]> => {
+  const builtIns = getBuiltInTriggerDefinitions(api.getTriggerSchemaOptions()).map((t) => ({
     id: t.id,
     label: t.label,
     description: t.description,
   }));
+  const builtInIds = new Set(builtIns.map((t) => t.id));
+  const registered = (await api.getRegisteredTriggers())
+    .filter((t) => !builtInIds.has(t.id))
+    .map((t) => ({ id: t.id, label: t.title, description: t.description }));
+  return [...builtIns, ...registered];
+};
 
 function categorizeConnectorType(type: string): string {
   if (type.startsWith('kibana.')) return 'kibana';

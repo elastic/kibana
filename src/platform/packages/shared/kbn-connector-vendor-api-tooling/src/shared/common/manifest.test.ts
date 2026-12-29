@@ -160,7 +160,9 @@ describe('Markdown reference sources', () => {
   it('rejects pages on other sources, and an empty list of pages', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
-    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
+    ).toThrow(
+      'applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it'
+    );
     expect(() =>
       parseManifest(
         withSource({ format: 'brave-markdown', url: 'https://x.com/llms.txt', pages: [] })
@@ -188,12 +190,36 @@ describe('HTML reference sources', () => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
 
-  it('takes no pages, which only Markdown references have', () => {
+  it('takes no pages, which only Markdown, Tenable.sc and Qualys references have', () => {
     expect(() =>
       parseManifest(
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
-    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
+    ).toThrow(
+      'applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it'
+    );
+  });
+
+  it.each([
+    ['tenable-sc-html', 'https://docs.tenable.com/security-center/api/'],
+    ['qualys-reference-html', 'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/'],
+  ])('requires the pages of a %s reference', (format, url) => {
+    expect(() => parseManifest(withSource({ format, url }))).toThrow(
+      'Tenable.sc and Qualys references need it'
+    );
+  });
+
+  it.each([
+    ['tenable-sc-html', 'https://docs.tenable.com/security-center/api/', 'Scan.htm'],
+    [
+      'qualys-reference-html',
+      'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/',
+      'qapi-scan/vm_scans/list_vm_scans.htm',
+    ],
+  ])('takes the pages of the operations of a %s reference', (format, url, page) => {
+    const { docs } = parseManifest(withSource({ format, url, pages: [page] })).sources;
+
+    expect(docs).toMatchObject({ format, pages: [page] });
   });
 });
 
