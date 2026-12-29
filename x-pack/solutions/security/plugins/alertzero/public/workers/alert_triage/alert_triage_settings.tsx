@@ -15,9 +15,9 @@ import {
   AlertTriageWorkerExtras,
   type WorkerSettings,
 } from '@kbn/alertzero-common';
-import { MinimumConfidenceScoreField } from '../../pages/watches/components/minimum_confidence_score_field';
+import { MinimumConfidenceScoreField } from './minimum_confidence_score_field';
 import { SettingRow } from '../../pages/watches/components/setting_row';
-import * as i18n from '../../pages/watches/settings_translations';
+import * as i18n from './translations';
 import type { WorkerCustomSettingsComponent } from '../../pages/watches/custom_settings/types';
 
 /**
@@ -48,7 +48,7 @@ const SEVERITY_OPTIONS: Array<{ value: AlertTriageWorkerExtras['minSeverity']; t
 const SEVERITY_SELECT_WIDTH_PX = 160;
 
 /**
- * Watch-owned controls for the Alert Triage Worker's extras. Every change hands the complete
+ * Worker-owned controls for the Alert Triage Worker's extras. Every change hands the complete
  * `extras` object back to the page draft.
  */
 export const AlertTriageSettings: WorkerCustomSettingsComponent = ({
