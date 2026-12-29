@@ -101,7 +101,6 @@ function mockNsTemplateExists(
 describe('checkNamespaceConflict', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
     // fetchIndexTemplate (called internally for the NS template existence check) reads
     // the logger via appContextService.getLogger() — mock it so it doesn't throw.
     mockedAppContextService.getLogger.mockReturnValue({
@@ -398,7 +397,6 @@ describe('isOtelDataStream', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
   });
 
   it('returns true for a data stream with use_otel_suffix and no streams', () => {

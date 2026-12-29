@@ -218,7 +218,6 @@ describe('getFullAgentPolicy', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
     jest.spyOn(appContextService, 'getMessageSigningService').mockReturnValue(undefined);
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
 
     mockedGetFleetServerHostsForAgentPolicy.mockResolvedValue({
       name: 'default Fleet Server',
@@ -2965,7 +2964,6 @@ describe('getFullAgentPolicy', () => {
     });
 
     it('keeps a reference whose placeholder appears only in otelcolConfig', async () => {
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
 
       mockAgentPolicy({
         package_policies: [

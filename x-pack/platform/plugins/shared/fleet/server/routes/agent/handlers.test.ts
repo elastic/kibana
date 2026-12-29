@@ -46,7 +46,6 @@ jest.mock('../../services/app_context', () => {
     appContextService: {
       getLogger: () => loggerMock.create(),
       getInternalUserESClient: jest.fn(),
-      getExperimentalFeatures: jest.fn(),
     },
   };
 });
@@ -585,7 +584,6 @@ describe('Handlers', () => {
     });
 
     it('appends the .otel dataset suffix only for data streams on the OTel input', async () => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
       (getPackageInfo as jest.Mock).mockResolvedValue({
         policy_templates: [{ name: 'supabase', inputs: [{ type: 'otelcol' }] }],
         data_streams: [
@@ -635,7 +633,6 @@ describe('Handlers', () => {
       };
 
       beforeEach(() => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
       });
 
       it('uses getIncomingDataByDataStreams with a namespace-scoped pattern for one agentless agent', async () => {
@@ -1098,7 +1095,6 @@ describe('Handlers', () => {
       };
 
       beforeEach(() => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
       });
 
       it('derives the dataset from the package policy and queries the namespaced .otel pattern', async () => {

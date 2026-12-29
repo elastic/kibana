@@ -585,7 +585,6 @@ packageInfoCache.set('mixed_mode_pkg-1.0.0', {
 describe('storedPackagePoliciesToAgentPermissions()', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({} as any);
   });
 
   it('Returns `undefined` if there are no package policies', async () => {

@@ -758,12 +758,7 @@ describe('updateLatestExecutedState', () => {
       ],
     } as any;
 
-    let experimentalFeaturesSpy: jest.SpyInstance;
-
     beforeEach(() => {
-      experimentalFeaturesSpy = jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({} as any);
       soClient.get.mockResolvedValue({
         id: 'aws_cloudwatch_input_otel',
         attributes: {
@@ -776,7 +771,6 @@ describe('updateLatestExecutedState', () => {
     });
 
     afterEach(() => {
-      experimentalFeaturesSpy.mockRestore();
       mockedPackagePolicyService.list.mockReset();
     });
 
