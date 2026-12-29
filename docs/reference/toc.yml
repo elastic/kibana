@@ -165,6 +165,7 @@ toc:
           - file: connectors-kibana/netskope-action-type.md
           - file: connectors-kibana/new-relic-action-type.md
           - file: connectors-kibana/notion-action-type.md
+          - file: connectors-kibana/nvd-action-type.md
           - file: connectors-kibana/okta-action-type.md
           - file: connectors-kibana/one-drive-action-type.md
           - file: connectors-kibana/one-password-action-type.md
@@ -178,6 +179,7 @@ toc:
           - file: connectors-kibana/postgresql-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
+          - file: connectors-kibana/qualys-action-type.md
           - file: connectors-kibana/redis-action-type.md
           - file: connectors-kibana/rootly-action-type.md
           - file: connectors-kibana/salesforce-action-type.md

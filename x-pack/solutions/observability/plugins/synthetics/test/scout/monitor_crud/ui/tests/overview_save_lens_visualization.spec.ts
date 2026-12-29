@@ -29,6 +29,9 @@ test.describe('OverviewSaveLensVisualization', { tag: tags.stateful.classic }, (
   }) => {
     await test.step('login and navigate to overview', async () => {
       await browserAuth.loginAsViewer();
+      await page.addInitScript(() => {
+        window.localStorage.setItem('MissingRulesCalloutHidden', 'true');
+      });
       await pageObjects.syntheticsApp.navigateToOverview(15);
     });
 
