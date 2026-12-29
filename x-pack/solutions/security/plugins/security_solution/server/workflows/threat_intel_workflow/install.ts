@@ -163,6 +163,32 @@ export const ensureThreatIntelSupplyWorkflowsForSpace = async ({
 };
 
 /**
+ * Turns off the attribute workflow of one space and, unless `keepShared`, the ingest and enrich
+ * workflows shared by every space. Turning Hunt on again turns them back on. Called from AlertZero
+ * for a space where its setting is off; failures propagate so it can log and retry them.
+ */
+export const disableThreatIntelSupplyWorkflowsForSpace = async ({
+  managedWorkflowsClient,
+  spaceId,
+  keepShared,
+}: {
+  managedWorkflowsClient: SecurityManagedWorkflowsClient;
+  spaceId: string;
+  keepShared: boolean;
+}): Promise<void> => {
+  await managedWorkflowsClient.disable(THREAT_INTEL_ATTRIBUTE_ALERTS_WORKFLOW_ID, {
+    spaceId,
+    workflowIdSuffix: spaceId,
+  });
+  if (keepShared) {
+    return;
+  }
+  for (const workflowId of THREAT_INTEL_SUPPLY_WORKFLOW_IDS) {
+    await managedWorkflowsClient.disable(workflowId, { spaceId: DEFAULT_SPACE_ID });
+  }
+};
+
+/**
  * Idempotent per-space install of attribute_alerts_to_reports. Used at boot and
  * by the promote task to catch spaces created after the last install pass.
  */

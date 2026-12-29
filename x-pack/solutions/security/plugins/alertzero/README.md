@@ -27,7 +27,7 @@ uiSettings.overrides:
   securitySolution:enableAlertZero: true
 ```
 
-It controls three things, and both enabling and disabling take effect live. The setting is still registered with `requiresPageReload: true`, so Advanced Settings prompts for a reload, but none of the surfaces below needs one:
+It controls the surfaces below, and both enabling and disabling take effect on them live. Turning it off also turns off the space's Workers within about five minutes (see [Turning AlertZero off](#turning-alertzero-off)). The setting is still registered with `requiresPageReload: true`, so Advanced Settings prompts for a reload, but none of the surfaces below needs one:
 
 | Surface | When off |
 |---------|----------|
@@ -76,7 +76,7 @@ These availability checks gate **UI and API access only**. They do not stop, dis
 
 ### Worker lifecycle
 
-Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Disable leaves the per-space Worker document and its settings in place. The only bulk cleanup is turning `xpack.alertzero.enabled` off and restarting — AlertZero then stops registering as a managed-workflow owner and orphan cleanup force-deletes its documents across every space. Turning the *advanced setting* off does **not** trigger cleanup; it only hides the surfaces.
+Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Disable leaves the per-space Worker document and its settings in place. The only bulk cleanup is turning `xpack.alertzero.enabled` off and restarting — AlertZero then stops registering as a managed-workflow owner and orphan cleanup force-deletes its documents across every space. Turning the *advanced setting* off does **not** trigger cleanup: it disables the space's Workers and keeps their documents and settings.
 
 Managed-workflow ownership remains registered when optional runtime dependencies are missing, so their absence does not cause installed AlertZero workflows to be deleted as orphans.
 
@@ -101,6 +101,14 @@ uiSettings.overrides:
 ```
 
 This is optional. AlertZero's own Watch pages work without it; it only affects what the Workflows UI lists (default `false`).
+
+#### Turning AlertZero off
+
+The `alertzero:disable_workers_when_off` task runs every five minutes, because core has no server-side hook for a settings change. In each space where the setting is off it disables every Worker, so none starts another run. Runs already in progress finish. If the setting cannot be read, the space is left alone until the next pass.
+
+Where Continuous Threat Hunt was installed, the task also disables the threat intel workflows that feed it: the space's attribute workflow, and the shared ingest and enrich workflows once no space has Hunt enabled.
+
+Turning the setting back on does not turn Workers back on. A user enables each one again, with its earlier settings kept.
 
 ### When the kill switch is off (`xpack.alertzero.enabled: false`) — no production pollution
 

@@ -179,6 +179,7 @@ export default function ({ getService }: FtrProviderContext) {
         'alerting_v2:rule_executor',
         'alerting_v2:telemetry',
         'alerts_invalidate_api_keys',
+        'alertzero:disable_workers_when_off',
         'apm-source-map-migration-task',
         'apm-telemetry-task',
         'apm:republish_rum_policy',
