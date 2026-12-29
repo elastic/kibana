@@ -47,7 +47,7 @@ describe('Exception helpers', () => {
       expect(screen.getByText('SU')).toBeInTheDocument();
     });
 
-    test('links to the AlertZero proposal and investigation in the original space', () => {
+    test('links only to the AlertZero investigation in the original space', () => {
       const [payload] = getCommentsArrayMock();
       const investigation = '/s/tuning-test/app/alertzero?selectedConversationId=investigation-1';
       const proposal = `${investigation}&selectedProposalId=proposal-1`;
@@ -57,17 +57,15 @@ describe('Exception helpers', () => {
           comment: `Investigation: ${investigation}\nProposal: ${proposal}\nhttps://example.test/`,
         },
       ]);
-      render(<>{result.children}</>);
+      const { container } = render(<>{result.children}</>);
 
       expect(screen.getByRole('link', { name: 'Investigation' })).toHaveAttribute(
         'href',
         `/base${investigation}`
       );
-      expect(screen.getByRole('link', { name: 'Proposal' })).toHaveAttribute(
-        'href',
-        `/base${proposal}`
-      );
-      expect(screen.getByText('https://example.test/')).toBeInTheDocument();
+      expect(screen.getAllByRole('link')).toHaveLength(1);
+      expect(container).toHaveTextContent(`Proposal: ${proposal}`);
+      expect(container).toHaveTextContent('https://example.test/');
     });
 
     test('it returns comment text', () => {

@@ -119,21 +119,14 @@ describe('tuning_review oversized exception handling', () => {
   });
 });
 
-/**
- * The exception name is built once in `build_exception_name` and read by both
- * the card (`attach_exception`) and the action input (`propose_exception`), so
- * the card always shows the name that approval creates.
- */
 describe('tuning_review exception comment', () => {
-  const id = '5f0c3c8e-2d51-4b8a-9e0f-7c1d2b3a4e5f';
   const investigationId = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
   const investigation = `/s/tuning-test/app/alertzero?selectedConversationId=${investigationId}`;
   const engine = createWorkflowLiquidEngine();
-  const draft = (reasoning: string, fpPattern: string) =>
+  const draft = (reasoning: string, fpPattern: string, spaceId = 'tuning-test') =>
     engine.parseAndRenderSync(stepByName('build_exception_comment')?.with?.text as string, {
       consts: definition.consts,
-      execution: { id },
-      workflow: { spaceId: 'tuning-test' },
+      workflow: { spaceId },
       steps: {
         diagnose_rule: { output: { structured_output: { reasoning, fp_pattern: fpPattern } } },
         build_exception_name: { output: { name: 'Exclude scheduled backups' } },
@@ -141,14 +134,13 @@ describe('tuning_review exception comment', () => {
       },
     });
 
-  it('previews and submits the same comment, with the investigation and root proposal links', () => {
+  it('previews and submits the same comment with only the investigation link', () => {
     const text = draft('Scheduled backups are expected', 'Alerts match the backup job');
     const preview = engine.parseAndRenderSync(
       stepByName('compose_proposal')?.with?.comment as string,
       { steps: { build_exception_comment: { output: { text } } }, inputs: { fp_count: 0 } }
     );
     const inputs = stepByName('propose_exception')?.with?.inputs as {
-      proposalId: string;
       actionInput: { comments: string[] };
     };
 
@@ -157,8 +149,7 @@ describe('tuning_review exception comment', () => {
     expect(text).toContain('Reason: Scheduled backups are expected');
     expect(text).toContain('False positive pattern: Alerts match the backup job');
     expect(text).toContain(`Investigation: ${investigation}`);
-    expect(text).toContain(`Proposal: ${investigation}&selectedProposalId=${id}`);
-    expect(engine.parseAndRenderSync(inputs.proposalId, { execution: { id } })).toBe(id);
+    expect(text).not.toContain('selectedProposalId');
     expect(preview).toContain(text);
     expect(
       engine.parseAndRenderSync(inputs.actionInput.comments[0], {
@@ -167,14 +158,20 @@ describe('tuning_review exception comment', () => {
     ).toBe(text);
   });
 
-  it('keeps long evidence within the exception comment limit and preserves both links', () => {
-    const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100));
+  it('preserves the investigation link when truncating long evidence in a long space ID', () => {
+    const spaceId = 's'.repeat(256);
+    const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100), spaceId);
     expect(text.length).toBeLessThanOrEqual(1024);
     expect(text).not.toContain('~~~');
-    expect(text).toContain(`Proposal: ${investigation}&selectedProposalId=${id}`);
+    expect(text).toContain(`Investigation: ${investigation.replace('tuning-test', spaceId)}`);
   });
 });
 
+/**
+ * The exception name is built once in `build_exception_name` and read by both
+ * the card (`attach_exception`) and the action input (`propose_exception`), so
+ * the card always shows the name that approval creates.
+ */
 describe('tuning_review exception name', () => {
   const NAME_STEP = 'build_exception_name';
   const NAME_OUTPUT = '{{ steps.build_exception_name.output.name }}';

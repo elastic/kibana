@@ -22,12 +22,12 @@ const commentCss = css`
   white-space: pre-wrap;
 `;
 
-const alertZeroLink =
-  /^(Investigation|Proposal): (\/s\/[a-z0-9_-]+\/app\/alertzero\?selectedConversationId=[\w-]+(?:&selectedProposalId=[\w-]+)?)$/gm;
+const investigationLink =
+  /^(Investigation): (\/s\/[a-z0-9_-]+\/app\/alertzero\?selectedConversationId=[\w-]+)$/gm;
 
 const ExceptionComment = ({ comment }: { comment: string }) => {
   const { http } = useKibana().services;
-  const links = [...comment.matchAll(alertZeroLink)];
+  const links = [...comment.matchAll(investigationLink)];
   let offset = 0;
   const content = links.flatMap((match) => {
     const [line, label, path] = match;

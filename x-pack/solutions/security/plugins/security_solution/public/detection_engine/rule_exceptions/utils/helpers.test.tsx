@@ -96,12 +96,11 @@ describe('Exception helpers', () => {
       expect(wrapper.text()).toEqual('SU');
     });
 
-    test('links to the AlertZero investigation and proposal in a rule exception comment', () => {
+    test('links to the AlertZero investigation in a rule exception comment', () => {
       const [payload] = getCommentsArrayMock();
       const investigation = '/s/tuning-test/app/alertzero?selectedConversationId=investigation-1';
-      const proposal = `${investigation}&selectedProposalId=proposal-1`;
       const [result] = getFormattedComments([
-        { ...payload, comment: `Investigation: ${investigation}\nProposal: ${proposal}` },
+        { ...payload, comment: `Investigation: ${investigation}` },
       ]);
       render(result.children as React.ReactElement);
 
@@ -109,7 +108,6 @@ describe('Exception helpers', () => {
         'href',
         investigation
       );
-      expect(screen.getByRole('link', { name: 'Proposal' })).toHaveAttribute('href', proposal);
     });
 
     test('it returns comment text', () => {

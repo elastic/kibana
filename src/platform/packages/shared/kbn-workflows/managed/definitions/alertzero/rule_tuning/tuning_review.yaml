@@ -1463,7 +1463,6 @@ steps:
         Reason: {{ diagnosis.reasoning | strip | default: diagnosis.summary | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
         False positive pattern: {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
         Investigation: {{ investigation_url }}
-        Proposal: {{ investigation_url }}&selectedProposalId={{ execution.id }}
 
   - name: compose_proposal
     type: data.set
@@ -1610,7 +1609,6 @@ steps:
                 title: "{{ steps.compose_proposal.output.title }}"
                 comment: "{{ steps.compose_proposal.output.comment }}"
                 actionWorkflowId: system-alertzero-action-add-rule-exception
-                proposalId: "{{ execution.id }}"
                 actionInput:
                   rule_id: "{{ inputs.rule_uuid }}"
                   expected_revision: "${{ steps.fetch_rule.output.revision }}"
