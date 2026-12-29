@@ -12,11 +12,11 @@ import { i18n } from '@kbn/i18n';
 import { useFileDrop } from './use_file_drop';
 
 const labels = {
-  title: i18n.translate('xpack.agentBuilder.conversationInput.fileDrop.title', {
-    defaultMessage: 'Drop images to attach',
+  title: i18n.translate('xpack.agentBuilder.conversationInput.fileDrop.filesTitle', {
+    defaultMessage: 'Drop files to attach',
   }),
-  refusedTitle: i18n.translate('xpack.agentBuilder.conversationInput.fileDrop.refusedTitle', {
-    defaultMessage: "Images can't be attached while the agent is responding",
+  refusedTitle: i18n.translate('xpack.agentBuilder.conversationInput.fileDrop.filesRefusedTitle', {
+    defaultMessage: "Files can't be attached while the agent is responding",
   }),
 };
 

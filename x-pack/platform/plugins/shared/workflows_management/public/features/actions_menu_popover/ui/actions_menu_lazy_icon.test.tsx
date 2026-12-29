@@ -32,7 +32,7 @@ jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
 jest.mock('../../../hooks/use_kibana');
 
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
-  useWorkflowJsonSchema: () => ({ jsonSchema: {}, uri: null }),
+  useGetWorkflowJsonSchema: () => () => ({ jsonSchema: {}, uri: null }),
 }));
 
 jest.mock('../../../shared/ui/step_icons/step_icon', () => ({

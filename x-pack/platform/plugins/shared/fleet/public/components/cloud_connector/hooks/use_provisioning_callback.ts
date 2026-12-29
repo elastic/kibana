@@ -19,25 +19,40 @@ import {
   type IacCallbackLaunchSurface,
   type IacCallbackWaitOutcome,
 } from '../../../../common/telemetry/iac_provisioner_events';
-import type {
-  CloudConnectorCallback,
-  CloudConnectorCallbackIdentity,
-} from '../../../../common/types/models/provisioning_callback';
+import type { CloudConnectorCallback } from '../../../../common/types/models/provisioning_callback';
+import type { CreateProvisioningCallbackRequest } from '../../../../common/types/rest_spec/provisioning_callback';
 import type { AccountType, CloudProvider } from '../../../../common/types/models/cloud_connector';
 import { IAC_PROVISIONER_API_ROUTES } from '../../../../common/constants';
 
 export const PROVISIONING_CALLBACK_POLL_INTERVAL_MS = 3_000;
+/**
+ * Time the user gets in the AWS console to review the stack and acknowledge IAM capabilities.
+ * The browser's clock starts at Launch, before the console opens.
+ */
+const PROVISIONING_CALLBACK_CONSOLE_ALLOWANCE_MS = 2 * 60 * 1000;
+/**
+ * Time the stack gets to report after the user clicks Create. This has to cover the roles and
+ * functions created first and then the 3 minutes (`ServiceTimeout` in the workload identity
+ * federation blueprint) CloudFormation gives each custom resource once it invokes it.
+ */
+const PROVISIONING_CALLBACK_STACK_TIMEOUT_MS = 3 * 60 * 1000;
 /** Stop polling after this even if the record has not expired yet. */
-export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS =
+  PROVISIONING_CALLBACK_CONSOLE_ALLOWANCE_MS + PROVISIONING_CALLBACK_STACK_TIMEOUT_MS;
 /** How much longer to wait each time the deadline finds the stack's report still being applied. */
 export const PROVISIONING_CALLBACK_RECEIVING_GRACE_MS = 60 * 1000;
 
-/** `receiving`: the stack has reported and the server is creating the identity. */
+/**
+ * `receiving`: the stack has reported and the server is creating the identity. `unwatched`: the
+ * poll ended at its deadline but the record was left live (see `retireAtDeadline`), so the stack
+ * can still report to it; nothing here will see that report.
+ */
 export type ProvisioningCallbackClientStatus =
   | 'idle'
   | 'pending'
   | 'receiving'
   | 'received'
+  | 'unwatched'
   | 'expired'
   | 'error';
 
@@ -76,8 +91,13 @@ export interface CloudConnectorCallbackCreated {
   stack_arn?: string;
 }
 
-/** Identity details stored on the record at launch and used to create the cloud connector. */
+/**
+ * Identity details stored on the record at launch and used to create the cloud connector, or,
+ * with `cloudConnectorId`, the template details a stack update records on that connector.
+ */
 export interface CloudConnectorCallbackStartInput {
+  /** The identity whose stack is being updated. Omit when the stack creates a new identity. */
+  cloudConnectorId?: string;
   connectorName?: string;
   accountType?: AccountType;
   iacKey?: string | null;
@@ -125,10 +145,14 @@ const toCreated = (item: CloudConnectorCallback): CloudConnectorCallbackCreated 
       }
     : undefined;
 
-const toIdentityBody = (
+const toCreateBody = (
+  provider: CloudProvider,
   identity: CloudConnectorCallbackStartInput
-): CloudConnectorCallbackIdentity => {
-  const body: CloudConnectorCallbackIdentity = {};
+): CreateProvisioningCallbackRequest['body'] => {
+  const body: CreateProvisioningCallbackRequest['body'] = { provider };
+  if (identity.cloudConnectorId) {
+    body.cloud_connector_id = identity.cloudConnectorId;
+  }
   const name = identity.connectorName?.trim();
   if (name) {
     body.connector_name = name;
@@ -152,12 +176,21 @@ export const useProvisioningCallback = ({
   enabled,
   provider,
   surface,
+  retireAtDeadline = true,
 }: {
   enabled: boolean;
   /** The cloud the deployment is launched in; the record is created for it. */
   provider: CloudProvider;
   /** Telemetry only: the UI surface the launch comes from. */
   surface?: IacCallbackLaunchSurface;
+  /**
+   * Retire the record when the poll reaches its deadline (default). A record whose report makes
+   * an identity must go then: nobody would be watching for that identity. A record whose report
+   * only updates an identity the user already has can be left live until it expires, so a stack
+   * update applied after the deadline is still recorded; pass false, and the status turns
+   * `unwatched` at the deadline instead. `cancel` and a later `start` still retire it.
+   */
+  retireAtDeadline?: boolean;
 }): UseProvisioningCallbackResult => {
   const { analytics } = useStartServices();
   // The server decides whether the stack could call back: `server.publicBaseUrl` must be set and
@@ -254,16 +287,26 @@ export const useProvisioningCallback = ({
 
   const startPolling = useCallback(
     (id: string, expiresAt: string) => {
-      let deadline = Math.min(
-        new Date(expiresAt).getTime(),
-        Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS
-      );
+      const expiresAtMs = new Date(expiresAt).getTime();
+      let deadline = Math.min(expiresAtMs, Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS);
       let isRetiring = false;
+      // Set once this poll has stopped watching the record while keeping it live: a request of
+      // its own that lands afterwards must not bring the wait back.
+      let isUnwatched = false;
       timerRef.current = setInterval(async () => {
         if (activeIdRef.current !== id) {
           return;
         }
         if (Date.now() > deadline) {
+          if (!retireAtDeadline && Date.now() <= expiresAtMs) {
+            // The wait is over but the record stays live: a report that arrives before it expires
+            // is still applied by the server. The id is kept for a cancel or a relaunch to retire.
+            isUnwatched = true;
+            stopPolling();
+            setStatus('unwatched');
+            endWait(id, 'unwatched');
+            return;
+          }
           // The wait is over. Retire the record so a late report cannot create an identity the
           // form no longer watches, and so a manual Create does not have to.
           if (isRetiring) {
@@ -297,7 +340,7 @@ export const useProvisioningCallback = ({
           waitRef.current.pollCount += 1;
         }
         const { data, error } = await sendGetProvisioningCallback(id);
-        if (activeIdRef.current !== id) {
+        if (activeIdRef.current !== id || isUnwatched) {
           return;
         }
         if (error || !data) {
@@ -325,7 +368,7 @@ export const useProvisioningCallback = ({
         }
       }, PROVISIONING_CALLBACK_POLL_INTERVAL_MS);
     },
-    [retire, stopPolling, endWait]
+    [retire, retireAtDeadline, stopPolling, endWait]
   );
 
   const cancel = useCallback(
@@ -376,9 +419,8 @@ export const useProvisioningCallback = ({
       }
 
       const { data, error } = await sendCreateProvisioningCallback({
-        provider,
+        ...toCreateBody(provider, identity),
         ...(surface ? { surface } : {}),
-        ...toIdentityBody(identity),
       });
       if (error?.statusCode === 412) {
         // The server's public URL stopped being one a stack can report to; show its reason.

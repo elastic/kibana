@@ -37,6 +37,7 @@ export type { TaskRegisterDefinition, TaskDefinitionRegistry } from './task_type
 
 export { asInterval } from './lib/intervals';
 export { calculateNextRunAtFromSchedule } from './lib/get_next_run_at';
+export { getFirstRunAtFromSchedule } from './lib/get_first_run_at';
 export {
   isUnrecoverableError,
   throwUnrecoverableError,
@@ -69,6 +70,15 @@ export type {
 } from './plugin';
 
 export { TaskAlreadyRunningError } from './lib/errors';
+export {
+  ExecutionCredentialDecryptionError,
+  ExecutionCredentialError,
+} from './execution_credentials';
+export type {
+  ExecutionCredentialClientContract,
+  ExecutionCredentialExpectation,
+  ExecutionCredentialWriteOpts,
+} from './execution_credentials';
 
 export { EVENT_LOG_ACTIONS, EVENT_LOG_PROVIDER } from './constants';
 

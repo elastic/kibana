@@ -22,6 +22,7 @@ import type {
   ToolProvider,
   ToolResultStore,
   SkillsStore,
+  SkillLoadRecorder,
   ToolPromptManager,
   ToolStateManager,
   ToolManager,
@@ -132,6 +133,11 @@ export interface ToolHandlerContext {
    * Skills store to access skill files (and their per-file metadata) during execution.
    */
   skillsStore: SkillsStore;
+  /**
+   * Where a tool that loads a skill records it. Bound to this tool call: the skills the other
+   * tool calls of the run loaded are not reachable from here.
+   */
+  skillLoads: SkillLoadRecorder;
   /**
    * Event emitter that can be used to emits custom events
    */

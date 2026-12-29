@@ -83,3 +83,18 @@ export const vitalTrendQuery = (
     ...(breakdown ? [`| LIMIT ${MAX_SERIES_ROWS}`] : []),
   ].join('\n');
 };
+
+/** Lens supplies the time range and the application's summary filters separately. */
+export const vitalTrendSummariesQuery = (
+  vital: CoreWebVital,
+  indices: DigitalExperienceIndices
+): string => {
+  const { time, p75 } = VITAL_TREND_COLUMNS;
+  return [
+    `FROM ${indices.browserSessions}`,
+    `| WHERE start_time >= TO_DATETIME(?_tstart) AND start_time <= TO_DATETIME(?_tend)`,
+    `| STATS ${p75} = PERCENTILE(web_vital_histograms.${vital}::tdigest, 75) BY ${time} = BUCKET(start_time, ${TIME_BUCKETS}, ?_tstart, ?_tend)`,
+    `| WHERE ${p75} IS NOT NULL`,
+    `| SORT ${time}`,
+  ].join('\n');
+};

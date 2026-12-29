@@ -18,6 +18,7 @@ import { getErrorMessage } from '../errors/get_error_message';
 import { toSingleLine } from '../errors/to_single_line';
 import { AvailabilityService } from '../availability/availability_service';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
+import { RuleEventsWriter } from '../rules/rule_events_writer';
 import { DetectionSignalStore } from '../signals/signal_store';
 import { wrapReading } from '../signals/wrap_reading';
 import { DetectionStateClient } from '../state/detection_state_client';
@@ -123,6 +124,7 @@ export class EngineRunner {
     @inject(DetectionEngineDataClient) private readonly dataClient: ElasticsearchClient,
     @inject(KnowledgeIndicators) knowledge: KnowledgeIndicatorReader,
     @inject(ManagedRuleReader) private readonly rules: ManagedRuleReader,
+    @inject(RuleEventsWriter) private readonly ruleEvents: RuleEventsWriter,
     @inject(ActivityLog) private readonly activity: ActivityLog,
     @inject(RunSummaryStore) private readonly runSummaries: Pick<RunSummaryStore, 'write'>,
     @inject(CoreLogger) private readonly logger: Logger,
@@ -252,6 +254,7 @@ export class EngineRunner {
   /**
    * Triage and lifecycle run here, after the signals are stored: nightshift-program#2080 and
    * #2084 fill this in. Called on every tick so the later phases need no change to the loop.
+   * Persist each reading's outcome using its series and bucket so retries do not judge it again.
    */
   private async triageAndLifecycle(_results: StrategyRunResult[]): Promise<void> {}
 
@@ -337,6 +340,7 @@ export class EngineRunner {
           },
           knowledge: this.knowledge,
           rules: this.rules,
+          ruleEvents: this.ruleEvents,
           cpsEnabled: this.cps?.getCpsEnabled() ?? false,
           abortSignal: controller.signal,
           logger: this.logger,

@@ -121,6 +121,7 @@ const mockFieldFormatsStart = fieldFormatsServiceMock.createStartContract();
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: jest.fn(() => ({
     services: {
+      application: { capabilities: {} },
       security: { serviceAccounts: { isEnabled: jest.fn(() => false) } },
       http: {},
       notifications: {
@@ -480,6 +481,41 @@ describe('WorkflowYAMLEditor', () => {
       await renderWithExperimentalFeatures(true);
 
       await waitFor(() => expect(mockDisabledTriggerIds).toEqual(['manual']));
+    });
+  });
+
+  describe('while the graph hides the editor', () => {
+    const before = ['version: "1"', 'name: before', 'triggers: []', 'steps: []'].join('\n');
+    const after = before.replace('name: before', 'name: after');
+
+    const textAfterStoreEdit = async (experimentalFeaturesEnabled: boolean) => {
+      const services = createStartServicesMock();
+      services.settings.client.get.mockImplementation(
+        (key: string) =>
+          key === WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID && experimentalFeaturesEnabled
+      );
+      const store = createMockStore();
+      store.dispatch(setYamlString(before));
+      store.dispatch(setActiveTab('workflow'));
+      render(<WorkflowYAMLEditor {...defaultProps} isActive={false} />, {
+        wrapper: getTestProvider({ services, store }),
+      });
+      const textarea = () =>
+        document.querySelector('[data-testid="yaml-textarea"]') as HTMLTextAreaElement;
+      await waitFor(() => expect(textarea()).toBeInTheDocument());
+
+      act(() => {
+        store.dispatch(setYamlString(after));
+      });
+      return textarea().value;
+    };
+
+    it('follows the store at once with the experimental features off, as before', async () => {
+      expect(await textAfterStoreEdit(false)).toBe(after);
+    });
+
+    it('trails the store with the experimental features on', async () => {
+      expect(await textAfterStoreEdit(true)).toBe(before);
     });
   });
 

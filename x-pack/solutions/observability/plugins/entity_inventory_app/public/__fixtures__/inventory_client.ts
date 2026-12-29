@@ -7,6 +7,7 @@
 
 import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../inventory_api/client';
+import { TIMINGS_FIXTURE } from '../application/performance_overlay/__fixtures__/list_diagnostics';
 import {
   buildAlertCountsFixture,
   buildListResponseFixture,
@@ -50,7 +51,13 @@ export const createFixtureEntityInventoryApiClient = (): EntityInventoryApiClien
   },
   getFilterValues: async (_body, { signal }) => {
     throwIfAborted(signal);
-    return { values: [], invalidSelections: [], truncated: false, errors: [] };
+    return {
+      values: [],
+      invalidSelections: [],
+      truncated: false,
+      errors: [],
+      timings: TIMINGS_FIXTURE,
+    };
   },
   getEntityDetails: async (_type, _request, { signal }) => {
     throwIfAborted(signal);

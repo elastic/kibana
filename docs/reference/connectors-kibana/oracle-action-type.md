@@ -12,7 +12,7 @@ applies_to:
 Use the Oracle Database connector to query tables, search rows, and explore schema in an Oracle Database from chat conversations.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Not exposed to agents)_ are not available to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 :::{include} _snippets/native-driver-memory-note.md
@@ -20,7 +20,7 @@ This connector is currently available in **Agent Builder** only. Workflow suppor
 
 ## Requirements [oracle-requirements]
 
-The connector connects to Oracle Database over the native Oracle Net (Transport Network Substrate, TNS) protocol, on port 1521 by default. It uses the `node-oracledb` driver in Thin mode, so you don't need to install Oracle Client libraries.
+The connector connects to Oracle Database over the native Oracle Net (Transparent Network Substrate, TNS) protocol, on port 1521 by default. It uses the `node-oracledb` driver in Thin mode, so you don't need to install Oracle Client libraries.
 
 The connector works with Oracle Database 12.2 or later, including self-managed databases and managed services such as Amazon RDS for Oracle. Your {{kib}} instance must be able to reach the listener, and any firewall or security group must allow the outbound IP address of your {{kib}} instance.
 
@@ -28,9 +28,11 @@ To use the connector, you need:
 
 - An Oracle Database with a listener that {{kib}} can reach
 - A database user (a user name and password) that can access the schemas you want to query
-- The listener host name, the port, the service name, and the user credentials
+- The listener host name, the port, the service name or system identifier (SID) of the database, and the user credentials
 
-The connector identifies the database by its service name, such as the name of a pluggable database. It doesn't support connecting by system identifier (SID).
+The connector identifies the database by its service name, such as the name of a pluggable database. If your listener registers a SID and no service name, you can connect by SID instead. This can happen with older or statically registered single-instance databases.
+
+A SID connects to the container database (the root), so on a multitenant database only a common user, such as `C##KIBANA_READER`, can sign in. To reach a pluggable database, or a user created inside one, connect by service name.
 
 By default, the connection uses Transport Layer Security (TLS) over TCPS (TCP with TLS). Certificate verification follows your {{kib}} `xpack.actions.ssl` settings and any matching `xpack.actions.customHostSettings` entry for the listener:
 
@@ -53,9 +55,9 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 To collect the details you'll need to configure the connection:
 
-1. Confirm the database has a listener on a TCP port that {{kib}} can reach, and note the service name it registers (for example, from `SELECT SYS_CONTEXT('USERENV', 'SERVICE_NAME') FROM DUAL`).
+1. Confirm the database has a listener on a TCP port that {{kib}} can reach, and note the service name it registers (for example, from `SELECT SYS_CONTEXT('USERENV', 'SERVICE_NAME') FROM DUAL`). If the listener registers only a SID, note the SID instead (for example, from `SELECT SYS_CONTEXT('USERENV', 'INSTANCE_NAME') FROM DUAL`).
 2. Create a database user with the permissions you want {{kib}} to have (refer to [Database user permissions](#oracle-security)).
-3. Note the host name, the port, the service name, and the user credentials.
+3. Note the host name, the port, the service name or SID, and the user credentials.
 
 ### Connector configuration [oracle-connector-configuration]
 
@@ -67,8 +69,11 @@ Host
 Port
 :   The port of the listener (default: 1521).
 
-Service name
-:   The service name to connect to, for example `ORCLPDB1`.
+Database identifier
+:   How to identify the database. Choose **Service name** (recommended) or **SID**. Use **SID** only for a listener that registers a SID and no service name.
+
+    - **Service name**: The service name to connect to, for example `ORCLPDB1`. It can contain letters, digits, dots (`.`), underscores (`_`), and hyphens (`-`), up to 128 characters.
+    - **SID**: The system identifier of the database instance, for example `ORCL`. It must start with a letter and can contain letters, digits, underscores (`_`), dollar signs (`$`), and number signs (`#`), up to 30 characters.
 
 TLS
 :   Whether to connect over TCPS. **Required** is the default. Select **Disabled** only for listeners that don't support TCPS.
@@ -112,8 +117,8 @@ Search Rows
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
     - **schema** (optional): The schema containing the table. Defaults to the schema of the connected user.
 
-Execute SQL _(not yet available)_
-:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; becomes usable when workflow support is added. Prefer **Query** for read-only access.
+Execute SQL _(Not exposed to agents)_
+:   Run any SQL or PL/SQL statement against the database and commit it on success. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, PL/SQL blocks, and data definition language (DDL) statements. Use it only when you explicitly need a write or destructive operation. The connector removes a trailing semicolon from a statement, except for PL/SQL blocks that need it. If a call times out, don't assume that no changes were made. Only the first 1,000 output rows are returned. Not exposed to AI agents; use it in workflows. Prefer **Query** for read-only access.
     - **sql** (required): The statement to run.
 
 ### Query result formats [oracle-query-results]

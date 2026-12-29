@@ -98,7 +98,7 @@ spaceTest.describe('ES|QL change point panels on dashboard', { tag: tags.statefu
           await pageObjects.dashboard.saveDashboard(dashboardTitle);
           await pageObjects.dashboard.ensureEditMode();
 
-          await pageObjects.dashboard.clickPanelAction(
+          await pageObjects.dashboard.clickContextMenuAction(
             'embeddablePanelAction-edit-change-point-grid',
             initialChartTitle
           );

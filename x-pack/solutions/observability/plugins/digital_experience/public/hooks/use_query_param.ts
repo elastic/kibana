@@ -13,7 +13,7 @@ import { useUpdateUrlQuery } from './use_update_url_query';
 
 /**
  * Filters kept in the URL, each with the route that declares it: the list's, the mobile page's
- * Compare toggle, what its Crashes tab groups and that tab's KQL query, and the scheduled report
+ * Compare toggle, what its Crashes tab groups, its Sessions, Crashes and Network tabs' KQL queries, and the scheduled report
  * open on the Reports tab. The time range has its own hook, `useTimeRange`, and the mobile page's filters theirs,
  * `useMobileFilters`.
  */
@@ -24,7 +24,9 @@ const QUERY_PARAM_ROUTES = {
   applicationType: '/',
   compare: '/{serviceName}',
   crashKind: '/{serviceName}',
+  sessionsKuery: '/{serviceName}',
   crashesKuery: '/{serviceName}',
+  networkKuery: '/{serviceName}',
   crashGroup: '/{serviceName}/crashes',
   errorGroup: '/{serviceName}/errors',
   schedule: '/{serviceName}/reports',
@@ -43,7 +45,10 @@ type QueryParams = Pick<
   ListQuery,
   'environment' | 'sourceFilter' | 'platformFilter' | 'applicationType'
 > &
-  Pick<ApplicationQuery, 'compare' | 'crashKind' | 'crashesKuery'> &
+  Pick<
+    ApplicationQuery,
+    'compare' | 'crashKind' | 'sessionsKuery' | 'crashesKuery' | 'networkKuery'
+  > &
   Pick<CrashesQuery, 'crashGroup'> &
   Pick<ErrorsQuery, 'errorGroup'> &
   Pick<ReportsQuery, 'schedule'>;

@@ -138,14 +138,12 @@ describe('DataGrid keyboard and logical focus', () => {
     const grid = screen.getByRole('grid');
     expect(document.activeElement).not.toBe(staleCell);
     expect(staleCell.getAttribute('tabindex')).toBe('-1');
-    expect(getCompositeTabStops(container)).toEqual([
-      screen.getByRole('gridcell', { name: 'Name 0' }),
-    ]);
+    // The cancelled command never entered the grid, so the first row is not retained.
+    expect(getCompositeTabStops(container)).toEqual([grid]);
 
     focusElement(grid);
-    expect(virtualizerTestHarness.pendingScrollCount).toBe(3);
-    virtualizerTestHarness.flushScroll(2);
-    await expectFocus('Name 0');
+    await expectFocus('Name 50');
+    expect(virtualizerTestHarness.pendingScrollCount).toBe(2);
   });
 
   it('re-resolves a delayed pending focus after row reordering', async () => {

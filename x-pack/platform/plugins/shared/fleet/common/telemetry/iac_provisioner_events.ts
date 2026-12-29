@@ -481,7 +481,7 @@ export const IAC_PROVISIONER_CALLBACK_REPORT_JUDGED_EVENT: EventTypeOpts<IacCall
         type: 'keyword',
         _meta: {
           description:
-            "Why it was refused: for 'unverified' the verifier's reason (invalid_region, malformed_authorization, unsigned_binding, proof_not_bound, sts_unreachable, sts_rejected, account_mismatch, not_callback_function); for 'invalid' the failed check (no_receiver, report_shape, report_values, proof_required); report_shape is also sent by the route when the body is no provider's shape.",
+            "Why it was refused: for 'unverified' the verifier's reason (invalid_region, malformed_authorization, unsigned_binding, proof_not_bound, sts_unreachable, sts_rejected, account_mismatch, not_callback_function); for 'invalid' the failed check (no_receiver, report_shape, report_values, not_the_identity_updated, proof_required); report_shape is also sent by the route when the body is no provider's shape.",
           optional: true,
         },
       },
@@ -575,6 +575,8 @@ export const IAC_PROVISIONER_CALLBACK_IDENTITY_CREATED_EVENT: EventTypeOpts<IacC
  * vanished. 'cancelled_*': the form retired the record: at the user's request, because a later
  * render failed (the stack could never report), or to create the identity by hand.
  * 'superseded': a later Launch replaced it. 'unmounted': the form went away while waiting.
+ * 'unwatched': the poll deadline passed but the record was left live for a stack update's late
+ * report, which the server applies on its own.
  */
 export type IacCallbackWaitOutcome =
   | 'received'
@@ -584,7 +586,8 @@ export type IacCallbackWaitOutcome =
   | 'cancelled_template_error'
   | 'cancelled_for_manual_create'
   | 'superseded'
-  | 'unmounted';
+  | 'unmounted'
+  | 'unwatched';
 
 export interface IacCallbackWaitEndedFields {
   callbackId: string;
@@ -625,7 +628,7 @@ export const IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT: EventTypeOpts<IacCallbac
         type: 'keyword',
         _meta: {
           description:
-            "How the wait ended: 'received' (identity created from the report), 'expired' (poll deadline passed), 'not_found' (record vanished), 'cancelled_by_user', 'cancelled_template_error' (a later render failed so the stack could never report), 'cancelled_for_manual_create' (the user created the identity by hand), 'superseded' (a later Launch replaced it), 'unmounted' (the form went away).",
+            "How the wait ended: 'received' (identity created from the report), 'expired' (poll deadline passed), 'not_found' (record vanished), 'cancelled_by_user', 'cancelled_template_error' (a later render failed so the stack could never report), 'cancelled_for_manual_create' (the user created the identity by hand), 'superseded' (a later Launch replaced it), 'unmounted' (the form went away), 'unwatched' (the poll deadline passed but the record of a stack update was left live for a late report, which the server applies on its own).",
         },
       },
       waitMs: {

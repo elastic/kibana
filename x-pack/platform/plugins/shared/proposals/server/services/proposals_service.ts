@@ -79,7 +79,11 @@ import {
   ProposalNotFoundError,
   ProposalWriteConflictError,
 } from './errors';
-import { reportProposalDecided, reportProposalReopened } from '../telemetry/proposal_decided_event';
+import {
+  reportProposalAborted,
+  reportProposalDecided,
+  reportProposalReopened,
+} from '../telemetry/proposal_decided_event';
 import type { ResolveProposalUser } from './resolve_proposal_user';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
@@ -156,6 +160,7 @@ export interface ProposalsServiceDeps {
   analytics: AnalyticsServiceStart;
   getWorkflowsApi: () => WorkflowsManagementApi;
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
+  conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
    * here rather than by the gate workflow, so the attribution the gate used to
@@ -782,6 +787,40 @@ export class ProposalsService {
   }
 
   /**
+   * Settles an undecided proposal as `aborted` and cancels the gate parked on it, for a caller
+   * that knows it can no longer be applied. The write comes first, under the loaded sequence
+   * number, so it and a concurrent release cannot both land. The cancel is best effort: a gate
+   * left parked finds the proposal settled and ends at its deadline.
+   */
+  async abort(id: string, { rationale, spaceId, request }: AbortProposalParams): Promise<Proposal> {
+    const stored = await this.load(id, spaceId);
+    const { proposal } = stored;
+
+    this.assertDecidable(proposal);
+    this.assertNotReleased(proposal);
+    // The live gate expires the proposal itself at the deadline.
+    if (isPastDeadline(proposal, Date.now())) {
+      throw new ProposalConflictError(`Proposal [${id}] passed its decision deadline`);
+    }
+
+    const aborted = await this.applyUpdate(stored, { id, status: 'aborted', rationale });
+    reportProposalAborted(this.deps.analytics, this.deps.logger, aborted);
+
+    const executionId = blankToUndefined(proposal.workflowExecutionId);
+    if (executionId !== undefined) {
+      try {
+        await this.deps.getWorkflowsApi().cancelWorkflowExecution(executionId, spaceId, request);
+      } catch (error) {
+        this.deps.logger.warn(
+          `Could not cancel gate execution [${executionId}] of aborted proposal [${id}]: ${error}`
+        );
+      }
+    }
+
+    return aborted;
+  }
+
+  /**
    * Writes the decision of a proposal no gate owns, through `applyUpdate()` so
    * that every decision — gated or not — passes the same guards: the valid
    * decision/status pairs, the terminal-status check and decision immutability.
@@ -1118,8 +1157,8 @@ export class ProposalsService {
     // advance it, so a write arriving here is addressed to the wrong record —
     // unless it comes from the resolve run its approval started. The direct
     // path writes through `applyUpdate` instead. A gated proposal is open to any
-    // workflow that holds the privilege, as a Worker expiring proposals it raised
-    // earlier does; without it, only to its own gate.
+    // workflow that holds the privilege, such as one settling proposals an earlier
+    // run raised; without it, only to its own gate.
     const isGateless = isGatelessProposal(stored.proposal);
     if (
       isGateless
@@ -1315,6 +1354,8 @@ export class ProposalsService {
    *
    * `workflowExecutionId` is the original's, because the gate execution is
    * still running and parked — approving the clone resumes that same execution.
+   *
+   * Refuses when the conversation was deleted meanwhile.
    */
   async clone(
     { id, executionError }: CloneProposalParams,
@@ -1348,12 +1389,20 @@ export class ProposalsService {
       );
     }
 
-    const cloneId = uuidv4();
     const { id: _id, ...original } = proposal;
 
     // What the predecessor will carry once the supersession write below lands,
     // resolved here so both documents agree on it.
     const failure = executionError ?? original.executionError;
+
+    if (!(await this.deps.conversationExists(proposal.conversationId))) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] was not re-offered: its conversation was deleted. ` +
+          `The action failed: ${failure ?? 'no error recorded'}`
+      );
+    }
+
+    const cloneId = uuidv4();
 
     const document: ProposalDocument = {
       ...original,
@@ -2764,6 +2813,13 @@ export interface ReleaseGateParams {
   fastResume?: boolean;
 }
 
+export interface AbortProposalParams {
+  /** Why the proposal can no longer be applied, shown to the analyst. */
+  rationale?: string;
+  spaceId: string;
+  request: KibanaRequest;
+}
+
 export interface CloneProposalParams {
   id: string;
   /** Why the original failed, recorded alongside the supersession. */
@@ -2790,6 +2846,7 @@ export interface InProcessProposalFilters {
 const toFilterClauses = (
   filters: ProposalFilters & {
     category?: string;
+    actionWorkflowIds?: string[];
     decidedWithinHours?: number;
   } & InProcessProposalFilters,
   spaceId: string
@@ -2813,6 +2870,9 @@ const toFilterClauses = (
   }
   if (filters.categories) {
     filter.push({ terms: { category: filters.categories } });
+  }
+  if (filters.actionWorkflowIds) {
+    filter.push({ terms: { actionWorkflowId: filters.actionWorkflowIds } });
   }
   if (filters.statuses) {
     filter.push({ terms: { status: filters.statuses } });

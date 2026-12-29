@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { DashboardSection } from '@kbn/as-code-dashboard-schema';
 import { i18n } from '@kbn/i18n';
 import type { MetricConfigESQL } from '@kbn/lens-embeddable-utils';
@@ -13,6 +14,7 @@ import {
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
 } from '../../../../common/otel_data';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { SESSIONS_LABEL } from '../../../labels';
 import { FRUSTRATION_DEFINITIONS } from '../../../utils/frustration_definitions';
 import {
@@ -24,6 +26,7 @@ import {
   type LensPanelConfig,
   type LensPanelDefinition,
   type LensPanelGrid,
+  type LensPanelUrlDrilldown,
   type LensSectionDefinition,
 } from '../../../utils/lens_dashboard';
 import {
@@ -49,6 +52,9 @@ export type FrustrationPanelGrid = LensPanelGrid;
 
 export type FrustrationPanelConfig = LensPanelDefinition;
 
+/** Clicking a row opens the Sessions with the frustration on the row's element and page. */
+export type SessionsDrilldown = LensPanelUrlDrilldown;
+
 export type FrustrationSectionConfig = LensSectionDefinition;
 
 /** One color per signal type, as hex strings from the theme. */
@@ -66,9 +72,9 @@ const SIGNALS_LABEL = i18n.translate('xpack.digitalExperience.frustrationDashboa
 // label and drops an empty one, so with `lens.apiFormat` on the column name shows.
 const NO_LABEL = '';
 
-const PER_PAGE_VIEW_LABEL = i18n.translate(
-  'xpack.digitalExperience.frustrationDashboard.perPageViewLabel',
-  { defaultMessage: 'Signals per page view' }
+const PER_CLICK_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.perClickLabel',
+  { defaultMessage: 'Signals per click' }
 );
 
 const EXCEPTIONS_TITLE = i18n.translate(
@@ -344,6 +350,44 @@ const distributionPanel = (
 
 const textRow = (column: string, label: string) => ({ column, label });
 
+const OPEN_SESSIONS_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.topActions.openSessions',
+  { defaultMessage: 'Open sessions with frustration on the element' }
+);
+
+/** A query param of the value in a cell of the clicked row, left out when the cell has none. */
+const optionalParam = (name: string, cell: number): string =>
+  `{{#if event.values.[${cell}]}}&${name}={{encodeURIComponent event.values.[${cell}]}}{{/if}}`;
+
+/**
+ * The drilldown of a table row to the application's Sessions, narrowed to the sessions with
+ * frustration on the row's element and page, in the dashboard's time range. A row's cell values
+ * are in the order of the table's columns, so the indices are those of its element and page.
+ */
+const sessionsDrilldown = (
+  { serviceName, environment }: Pick<FrustrationQueryParams, 'serviceName' | 'environment'>,
+  { element, page }: { element: number; page: number }
+): SessionsDrilldown => ({
+  type: 'url_drilldown',
+  trigger: 'on_click_row',
+  label: OPEN_SESSIONS_LABEL,
+  url: [
+    `{{kibanaUrl}}/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(serviceName)}/sessions`,
+    `?source=otel&withFrustration=true`,
+    // No environment, or all of them, is every environment on the Sessions page too
+    environment && environment !== ENVIRONMENT_ALL_VALUE
+      ? `&environment=${encodeURIComponent(environment)}`
+      : '',
+    // A row without an element or a page has a null cell, which a template would write as "null"
+    optionalParam('frustrationTarget', element),
+    optionalParam('frustrationPage', page),
+    `&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}`,
+  ].join(''),
+  // The values are encoded by the template: encoding the URL would leave a `#` of a selector in it
+  encode_url: false,
+  open_in_new_tab: true,
+});
+
 /**
  * The elements with the most signals, with a bar for their signals and their signals per view of
  * the page. The Overview's table names the type of each row; a type's own table is of that type.
@@ -357,7 +401,13 @@ const topActionsPanel = (
     signalsLabel = SIGNALS_LABEL,
     showType,
     color,
-  }: { signalsLabel?: string; showType: boolean; color?: string }
+    queryParams,
+  }: {
+    signalsLabel?: string;
+    showType: boolean;
+    color?: string;
+    queryParams: Pick<FrustrationQueryParams, 'serviceName' | 'environment'>;
+  }
 ): FrustrationPanelConfig => {
   const page = textRow(
     'page',
@@ -381,16 +431,22 @@ const topActionsPanel = (
     width: 90,
   };
 
+  // The cells of a row are in the order of the rows, then the metrics
+  const rows = showType ? [type, element, page] : [page, element];
+
   return {
     id,
     title,
     grid: { ...grid, h: GRID_TABLE_HEIGHT },
+    drilldowns: [
+      sessionsDrilldown(queryParams, { element: rows.indexOf(element), page: rows.indexOf(page) }),
+    ],
     config: {
       type: 'data_table',
       title,
       ...layerSettings,
       data_source: { type: 'esql', query: esql },
-      rows: showType ? [type, element, page] : [page, element],
+      rows,
       metrics: [
         {
           column: 'signals',
@@ -403,7 +459,7 @@ const topActionsPanel = (
           width: 180,
         },
         { column: 'sessions', label: SESSIONS_LABEL, width: 90 },
-        { column: 'per_view', label: PER_PAGE_VIEW_LABEL, format: ratioFormat, width: 150 },
+        { column: 'per_click', label: PER_CLICK_LABEL, format: ratioFormat, width: 150 },
       ],
     },
   };
@@ -528,7 +584,7 @@ const overviewSection = (
       }),
       topActionsQuery(params),
       { x: 0, y: GRID_ROW_HEIGHT + GRID_CHART_HEIGHT, w: GRID_COLUMNS },
-      { showType: true }
+      { showType: true, queryParams: params }
     ),
   ],
 });
@@ -574,7 +630,12 @@ const typeSection = (
       topActionsTitle,
       topActionsQuery(params, [event]),
       { x: 12, y: 0, w: 36 },
-      { signalsLabel: title, showType: false, color: colors?.[type] }
+      {
+        signalsLabel: title,
+        showType: false,
+        color: colors?.[type],
+        queryParams: params,
+      }
     ),
     ...(type === 'error' ? [exceptionsPanel(errorClicksQuery(params), GRID_TABLE_HEIGHT)] : []),
   ],

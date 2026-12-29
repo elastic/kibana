@@ -6,19 +6,16 @@
  */
 
 import { LOCAL_INDICES } from '../../../common/indices';
-import { toComparedValue } from '../../../common/compared_value';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
-import {
-  getOtelOverviewKpis,
-  getOtelPeriodKpis,
-} from '../../routes/overview/otel/get_otel_overview_kpis';
+import { getOtelPeriodKpis } from '../../routes/overview/otel/get_otel_overview_kpis';
 import { averageBaselineKpis, getScorecardReport } from './get_scorecard_report';
 
-jest.mock('../../routes/overview/otel/get_otel_overview_kpis');
+jest.mock('../../routes/overview/otel/get_otel_overview_kpis', () => ({
+  ...jest.requireActual('../../routes/overview/otel/get_otel_overview_kpis'),
+  getOtelPeriodKpis: jest.fn(),
+}));
 
 const HOUR = 3_600_000;
-
-const compared = toComparedValue(1, 1);
 
 const NO_VITALS = { doc_count: 0, p75: { values: {} }, upToGood: { doc_count: 0 } };
 
@@ -74,17 +71,6 @@ describe('getScorecardReport', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.mocked(getOtelOverviewKpis).mockResolvedValue({
-      percentile: 75,
-      sessions: compared,
-      errorFreeSessions: compared,
-      pageLoads: compared,
-      loadTime: compared,
-      jsErrors: compared,
-      failedHttpRequests: compared,
-      requestLatency: compared,
-      counts: {},
-    } as unknown as Awaited<ReturnType<typeof getOtelOverviewKpis>>);
     jest.mocked(getOtelPeriodKpis).mockResolvedValue(PERIOD_KPIS);
   });
 
@@ -97,13 +83,13 @@ describe('getScorecardReport', () => {
       end: 12 * HOUR,
     });
 
-  it('reads the KPIs from the events, like the baseline, not from the session summaries', async () => {
+  it('reads KPIs from events without summary coverage', async () => {
     search.mockResolvedValue(response([]));
 
     await run();
 
-    expect(getOtelOverviewKpis).toHaveBeenCalledWith(
-      expect.objectContaining({ start: 10 * HOUR, end: 12 * HOUR, summaries: null })
+    expect(getOtelPeriodKpis).toHaveBeenCalledWith(
+      expect.objectContaining({ start: 10 * HOUR, end: 12 * HOUR })
     );
   });
 
@@ -123,10 +109,11 @@ describe('getScorecardReport', () => {
       // The pages that fail the Core Web Vitals, in the period.
       expect.objectContaining({ gte: 10 * HOUR, lt: 12 * HOUR }),
     ]);
-    // The baseline's KPIs: one search per period, so each counts its own sessions.
+    // The previous period also supplies the last baseline period.
     expect(
       jest.mocked(getOtelPeriodKpis).mock.calls.map(([{ start, end }]) => [start, end])
     ).toEqual([
+      [10 * HOUR, 12 * HOUR],
       [2 * HOUR, 4 * HOUR],
       [4 * HOUR, 6 * HOUR],
       [6 * HOUR, 8 * HOUR],
@@ -226,12 +213,9 @@ describe('getScorecardReport', () => {
       includeFilterOptions: true,
     });
 
-    expect(jest.mocked(getOtelOverviewKpis)).toHaveBeenCalledWith(
-      expect.objectContaining({ filters, kuery })
-    );
-    expect(jest.mocked(getOtelPeriodKpis)).toHaveBeenCalledWith(
-      expect.objectContaining({ filters, kuery })
-    );
+    for (const [params] of jest.mocked(getOtelPeriodKpis).mock.calls) {
+      expect(params).toMatchObject({ filters, kuery });
+    }
     const currentRequest = search.mock.calls[0][1];
     const previousRequest = search.mock.calls[1][1];
     expect(currentRequest.runtime_mappings).toBeDefined();
@@ -284,6 +268,7 @@ describe('getScorecardReport', () => {
 
     const report = await run();
 
+    expect(report.sections[0].measures[0].previous).toBeNull();
     expect(
       report.sections.flatMap(({ measures }) => measures.map(({ baseline }) => baseline))
     ).toEqual(expect.not.arrayContaining([expect.any(Number)]));

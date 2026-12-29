@@ -27,7 +27,7 @@ jest.mock('../../../hooks/use_kibana', () => ({
 }));
 
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
-  useWorkflowJsonSchema: () => ({ jsonSchema: {}, uri: null }),
+  useGetWorkflowJsonSchema: () => () => ({ jsonSchema: {}, uri: null }),
 }));
 
 jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
@@ -37,7 +37,7 @@ jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: {
     getTriggerDefinitions: jest.fn().mockReturnValue([]),
-    getTriggerSchemaOptions: jest.fn().mockReturnValue({ includePageTrigger: false }),
+    getTriggerSchemaOptions: jest.fn().mockReturnValue({ includeFormTrigger: false }),
   },
 }));
 

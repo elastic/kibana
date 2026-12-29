@@ -23,7 +23,6 @@ import {
   SESSION_ID,
   STATUS_CODE,
   TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
   URL_PATH,
 } from '@kbn/apm-types';
 import {
@@ -52,7 +51,6 @@ export const MOBILE_FIELDS = {
   distroName: resourceAttributeField(TELEMETRY_DISTRO_NAME),
   osName: resourceAttributeField(OS_NAME),
   sdkLanguage: TELEMETRY_SDK_LANGUAGE,
-  sdkName: TELEMETRY_SDK_NAME,
   serviceName: SERVICE_NAME,
   /** The release, as the SDKs send it; the build is in `app.build_id`. */
   serviceVersion: SERVICE_VERSION,
@@ -100,10 +98,21 @@ export const MOBILE_FIELDS = {
   carrierName: attributeField('network.carrier.name'),
   /** The span status: `Error` when the operation failed. */
   spanStatus: STATUS_CODE,
-  /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
+  /**
+   * From GeoIP at ingest, on the event or its resource, as the session summaries read it: the ECS
+   * names of an Elasticsearch ingest pipeline, then the OTel names of the collector's processor.
+   */
   countryIso: attributeField('client.geo.country_iso_code'),
   resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
+  otelCountryIso: attributeField('geo.country.iso_code'),
+  otelResourceCountryIso: resourceAttributeField('geo.country.iso_code'),
   screenName: attributeField(APP_SCREEN_NAME),
+  /** Of an `elastic.app.screen.rendering` event: the frames of a screen view, the first excluded. */
+  frameCount: attributeField('elastic.app.screen.frame.count'),
+  /** Of a rendering event: frames over 16 ms up to 700 ms. Proposed to the SDKs. */
+  frameSlowCount: attributeField('elastic.app.screen.frame.slow.count'),
+  /** Of a rendering event: frames over 700 ms. Slow and frozen frames don't overlap. Proposed. */
+  frameFrozenCount: attributeField('elastic.app.screen.frame.frozen.count'),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),
   logBody: OTEL_LOG_BODY,
@@ -134,6 +143,8 @@ export const RESULT_COLUMNS = {
   exceptions: 'exceptions',
   crashedSessions: 'crashed_sessions',
   crashedUsers: 'crashed_users',
+  frustratedSessions: 'frustrated_sessions',
+  toleratingSessions: 'tolerating_sessions',
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',
@@ -220,6 +231,15 @@ export const RESULT_COLUMNS = {
   slowestFailedDurationMs: 'slowest_failed_duration_ms',
   connectionType: 'connection_type',
   carrier: 'carrier',
+  screen: 'screen',
+  loads: 'loads',
+  errors: 'errors',
+  averageLoadMs: 'average_load_ms',
+  crashes: 'crashes',
+  visits: 'visits',
+  frozenVisits: 'frozen_visits',
+  slowFrames: 'slow_frames',
+  totalFrames: 'total_frames',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */

@@ -7,42 +7,38 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useHistory } from 'react-router-dom';
+import type { CreateRuleOptionsFlyoutProps } from '@kbn/alerting-v2-plugin/public';
 import { hasAlertingV2Capability, isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
+import { i18n } from '@kbn/i18n';
+import { buildAlertRuleData, isMobileAlertTemplate } from '../../../common/alert_templates';
 import type { OverviewFilters } from '../../../common/overview_filters';
-import type {
-  AlertGroupByField,
-  AlertTemplateId,
-  AlertWebVital,
-  MobileFreezeKind,
-  TrafficDropMetric,
-} from '../../../common/types/alerts';
+import type { CreateAlertRuleInput } from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { CreateAlertFlyout } from './create_alert_flyout';
 
-export interface CreateAlertPrefill {
+/** What a web view narrows its data by, which the alerts its cards start apply. */
+export interface OverviewAlertContext {
   serviceName: string;
-  isMobile?: boolean;
-  templateId?: AlertTemplateId;
-  vital?: AlertWebVital;
-  metric?: TrafficDropMetric;
-  freezeKind?: MobileFreezeKind;
-  errorType?: string;
-  /** The fingerprint of the error group, as the Errors tab lists it. */
-  errorGroupId?: string;
   environment?: string;
-  osName?: string;
-  release?: string;
   filters?: OverviewFilters;
+  /** The view's KQL query, which a web rule applies too. */
+  kuery?: string;
+}
+
+export type CreateAlertPrefill = CreateAlertRuleInput & {
+  enabled?: never;
   /** The view is also narrowed by filters that alert rules can't apply. */
   hasUnsupportedFilters?: boolean;
-  /** A mobile view's KQL query, which alert rules can't apply; a web view's is the URL's `kuery`. */
+  /**
+   * The view's KQL query: a web rule applies it, as the Overview's and the Errors tab's documents
+   * are the rule's; a mobile view's reads the session summaries, whose fields the rule's events
+   * don't have, so a mobile rule can't.
+   */
   kuery?: string;
-  groupBy?: readonly AlertGroupByField[];
-  /** In the rule's unit, e.g. a ratio for rates. */
-  threshold?: number;
-  name?: string;
-}
+};
 
 interface CreateAlertContextValue {
   available: boolean;
@@ -76,14 +72,17 @@ const CreateAlertContext = createContext<CreateAlertContextValue>(DEFAULT_CONTEX
 export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const apiClient = useApiClient();
   const services = useKibanaServices();
+  const { alertingVTwo, http, notifications } = services;
+  const history = useHistory();
   const alertingV2Enabled = isAlertingV2Enabled(services);
   const [serverAvailable, setServerAvailable] = useState(false);
   const available = alertingV2Enabled && serverAvailable;
   const canReadRules = available && hasAlertingV2Capability(services, 'rules', 'read');
-  const canManageRules = available && hasAlertingV2Capability(services, 'rules', 'all');
+  const canManageRules =
+    available && !!alertingVTwo && hasAlertingV2Capability(services, 'rules', 'all');
   const canReadAlerts = canReadRules && hasAlertingV2Capability(services, 'alerts', 'read');
   const [isStatusLoading, setIsStatusLoading] = useState(alertingV2Enabled);
-  const [prefill, setPrefill] = useState<CreateAlertPrefill | null>(null);
+  const [initialRule, setInitialRule] = useState<CreateRuleOptionsFlyoutProps['initialRule']>();
   const [rulesRevision, setRulesRevision] = useState(0);
 
   useEffect(() => {
@@ -113,17 +112,62 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [apiClient, alertingV2Enabled]);
 
-  const openCreateAlert = useCallback((nextPrefill: CreateAlertPrefill) => {
-    setPrefill(nextPrefill);
-  }, []);
+  const openCreateAlert = useCallback(
+    ({ hasUnsupportedFilters, environment, ...prefill }: CreateAlertPrefill) => {
+      if (!canManageRules) {
+        return;
+      }
+      const isMobile = isMobileAlertTemplate(prefill.templateId);
+      const { kuery, ...mobileInput } = prefill;
+      const input = isMobile ? mobileInput : prefill;
+      if (hasUnsupportedFilters) {
+        notifications.toasts.addWarning(
+          isMobile
+            ? i18n.translate(
+                'xpack.digitalExperience.alerts.menu.unsupportedMobileFiltersWarning',
+                {
+                  defaultMessage:
+                    'Mobile rules can only apply a single OS and release. Check the ES|QL query before saving.',
+                }
+              )
+            : i18n.translate('xpack.digitalExperience.alerts.menu.unsupportedFiltersWarning', {
+                defaultMessage:
+                  'Some filters of this view don’t apply to this rule. Check the ES|QL query before saving.',
+              })
+        );
+      } else if (isMobile && kuery) {
+        notifications.toasts.addWarning(
+          i18n.translate('xpack.digitalExperience.alerts.menu.ignoredKqlWarning', {
+            defaultMessage:
+              'The KQL search isn’t included in this rule. Check the ES|QL query before saving.',
+          })
+        );
+      }
+      const { basePath } = http;
+      const { spaceId } = getSpaceIdFromPath(basePath.get(), basePath.serverBasePath);
+      const {
+        id,
+        enabled,
+        metadata: { builder, ...metadata },
+        ...defaults
+      } = buildAlertRuleData(
+        {
+          ...input,
+          environment: environment === ENVIRONMENT_ALL_VALUE ? undefined : environment,
+        },
+        { spaceId, publicBaseUrl: basePath.publicBaseUrl }
+      );
+      setInitialRule({ ...defaults, metadata });
+    },
+    [canManageRules, http, notifications]
+  );
 
   const handleClose = useCallback(() => {
-    setPrefill(null);
+    setInitialRule(undefined);
   }, []);
 
   const handleCreated = useCallback(() => {
     setRulesRevision((current) => current + 1);
-    setPrefill(null);
   }, []);
 
   const value = useMemo<CreateAlertContextValue>(
@@ -150,8 +194,13 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   return (
     <CreateAlertContext.Provider value={value}>
       {children}
-      {prefill && (
-        <CreateAlertFlyout prefill={prefill} onClose={handleClose} onCreated={handleCreated} />
+      {initialRule && alertingVTwo && (
+        <alertingVTwo.CreateRuleOptionsFlyout
+          history={history}
+          initialRule={initialRule}
+          onClose={handleClose}
+          onCreated={handleCreated}
+        />
       )}
     </CreateAlertContext.Provider>
   );

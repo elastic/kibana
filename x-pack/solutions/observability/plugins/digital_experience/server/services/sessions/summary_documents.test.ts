@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { SESSIONS_FRUSTRATION_VALUES } from '../../../common/sessions';
+import { SESSIONS_FRUSTRATION_VALUES, SESSIONS_JOURNEY_SIZE } from '../../../common/sessions';
+import { routeKeyOfPageRef } from './page_ref';
 import {
   sessionDocumentId,
   toEsqlRows,
@@ -62,14 +63,15 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   ...overrides,
 });
 
-// The summary query returns the page URLs in first-view order.
+// The summary query returns the pages, each as its route and its URL split by a tab, in first-view
+// order. The first page reports no route.
 const JOURNEY: EsqlRow = {
   pages: [
-    'https://shop.example.com/',
-    'https://shop.example.com/cart?item=1',
-    'https://shop.example.com/cart?item=2',
+    '\thttps://shop.example.com/',
+    '/cart\thttps://shop.example.com/cart?item=1',
+    '/cart\thttps://shop.example.com/cart?item=2',
   ],
-  exit: 'https://shop.example.com/checkout#/done',
+  exit: '/checkout\thttps://shop.example.com/checkout#/done',
 };
 
 describe('toIssuePages', () => {
@@ -113,6 +115,22 @@ describe('toIssuePages', () => {
 
   it('has none when the page views do not match their times', () => {
     expect(toIssuePages('2026-11-10T10:02:00.000Z', urls, starts.slice(0, 2))).toEqual([]);
+  });
+
+  it('names the page by its route when asked, or by its path when it reports none', () => {
+    const refs = [
+      '/pay\thttps://shop.example/pay',
+      '\thttps://shop.example/cart?a=1',
+      '/\thttps://shop.example/',
+    ];
+
+    expect(toIssuePages('2026-11-10T10:03:30.000Z', refs, starts, 3, routeKeyOfPageRef)).toEqual([
+      '/pay',
+    ]);
+    expect(toIssuePages('2026-11-10T10:01:30.000Z', refs, starts, 3, routeKeyOfPageRef)).toEqual([
+      '/cart',
+    ]);
+    expect(toIssuePages('2026-11-10T10:03:30.000Z', refs, starts)).toEqual(['/pay']);
   });
 });
 
@@ -162,6 +180,12 @@ describe('toSessionDocuments', () => {
       journey: ['/', '/cart'],
       entry_page: '/',
       exit_page: '/done',
+      // As Top pages names them: the route, or the path of a page that reports none.
+      entry_route: '/',
+      exit_route: '/checkout',
+      journey_routes: ['/', '/cart'],
+      js_error_routes: [],
+      failed_request_routes: [],
       environment: 'production',
       user: { key: 'Ana@Example.com' },
       user_agent: { browser: 'Chrome', browser_version: '130', os: 'macOS', device: null },
@@ -250,6 +274,26 @@ describe('toSessionDocuments', () => {
     expect(document.failed_request_pages).toEqual(['/products']);
   });
 
+  it('keeps the page load a router interrupts with an in-app navigation, as the session timeline does', () => {
+    // The span starts the /cart load, the error follows, the router navigates in-app, and then the
+    // load's navigation is logged at DOMContentLoaded
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        pages: [products, cartPage],
+        visit_count: 3,
+        page_view_count: 3,
+        visit_urls: [cartPage, cartPage, products],
+        visit_starts: [cartNavigation, '2026-11-10T10:00:05.300Z', '2026-11-10T10:00:00.000Z'],
+        js_error_times: '2026-11-10T10:00:05.200Z',
+        failed_request_times: '2026-11-10T10:00:05.100Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual(['/cart']);
+    expect(document.failed_request_pages).toEqual(['/cart']);
+  });
+
   it('does not extend the oldest retained visit across a truncated navigation', () => {
     const [document] = toSessionDocuments([
       summaryRow({
@@ -299,6 +343,77 @@ describe('toSessionDocuments', () => {
     expect(document.journey).toEqual(['/home', '/cart']);
     expect(document.js_error_pages).toEqual(['/cart', '/home']);
     expect(document.failed_request_pages).toEqual(['/home']);
+  });
+
+  it('names the pages of the journey, the issues and the entry and exit by their route', () => {
+    const order = (id: number) => `/orders/{id}\thttps://shop.example.com/orders/${id}`;
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: ['\thttps://shop.example.com/', order(1), order(2)],
+        exit: order(2),
+        visit_count: 3,
+        visit_urls: [order(2), order(1), '\thttps://shop.example.com/'],
+        visit_starts: [
+          '2026-11-10T10:02:00.000Z',
+          '2026-11-10T10:01:00.000Z',
+          '2026-11-10T10:00:00.000Z',
+        ],
+        js_error_times: '2026-11-10T10:02:30.000Z',
+        failed_request_times: '2026-11-10T10:00:30.000Z',
+      }),
+    ]);
+
+    // Two orders are one route, a page without a route is named by its path, and the paths stay.
+    expect(document).toMatchObject({
+      journey: ['/', '/orders/1', '/orders/2'],
+      journey_routes: ['/', '/orders/{id}'],
+      entry_route: '/',
+      exit_route: '/orders/{id}',
+      js_error_pages: ['/orders/2'],
+      js_error_routes: ['/orders/{id}'],
+      failed_request_pages: ['/'],
+      failed_request_routes: ['/'],
+    });
+  });
+
+  it('names the pages by their path when the events report no route, or when the query predates routes', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: ['https://shop.example.com/cart?a=1', '\thttps://shop.example.com/pay'],
+        exit: 'https://shop.example.com/pay#/done',
+      }),
+    ]);
+
+    expect(document).toMatchObject({
+      journey_routes: ['/cart', '/pay'],
+      entry_route: '/cart',
+      exit_route: '/done',
+    });
+  });
+
+  it('has no routes without page views', () => {
+    const [document] = toSessionDocuments([summaryRow({ pages: null, exit: null })]);
+
+    expect(document).toMatchObject({
+      journey_routes: [],
+      entry_route: null,
+      exit_route: null,
+      js_error_routes: [],
+      failed_request_routes: [],
+    });
+  });
+
+  it('keeps as many distinct pages as the journey size, and no more', () => {
+    const pages = Array.from(
+      { length: SESSIONS_JOURNEY_SIZE + 5 },
+      (_, index) => `/product/{id}\thttps://shop.example.com/product-${index}`
+    );
+    const [document] = toSessionDocuments([summaryRow({ pages, exit: pages[pages.length - 1] })]);
+
+    expect(document.journey).toHaveLength(SESSIONS_JOURNEY_SIZE);
+    // They share a route, which is one page for Top pages.
+    expect(document.journey_routes).toEqual(['/product/{id}']);
+    expect(document.exit_page).toBe(`/product-${SESSIONS_JOURNEY_SIZE + 4}`);
   });
 
   it('counts a visit that never left its landing page as a bounce', () => {

@@ -10,7 +10,11 @@ import {
   CRASH_DATA_NAMESPACES,
   deleteMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
-import { deleteMobileData, deleteMobileSummariesEvents } from '../../common/fixtures/mobile_data';
+import {
+  deleteMobileData,
+  deleteMobileNetworkData,
+  deleteMobileSummariesEvents,
+} from '../../common/fixtures/mobile_data';
 import { deleteJsErrorData } from '../../common/fixtures/js_error_data';
 import { deleteOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { deleteSessionsData } from '../../common/fixtures/sessions_data';
@@ -28,6 +32,7 @@ globalTeardownHook(
       deleteOtelRumData(esClient),
       deleteJsErrorData(esClient),
       deleteMobileData(esClient),
+      deleteMobileNetworkData(esClient, 'ui'),
       deleteMobileSummariesEvents(esClient),
       deleteMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui),
       deleteSessionsData(esClient, kbnClient),

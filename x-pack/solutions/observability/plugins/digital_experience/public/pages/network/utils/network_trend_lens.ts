@@ -188,24 +188,40 @@ const statusConfig = (query: string, colors: NetworkTrendColors, title: string):
   };
 };
 
-/** The chart of one trend of an application's HTTP requests, for Lens's embeddable. */
+/** The ES|QL of each trend's chart, with the columns of `NETWORK_TREND_COLUMNS`. */
+export interface NetworkTrendQueries {
+  latency: string;
+  failureRate: string;
+  status: string;
+}
+
+/**
+ * The chart of one trend of an application's HTTP requests, for Lens's embeddable. The queries are
+ * the browser's, built from `params`, unless the caller gives its own.
+ */
 export const networkTrendConfig = ({
   trend,
   params,
+  queries,
   colors,
 }: {
   trend: NetworkTrend;
   params: NetworkTrendQueryParams;
+  queries?: NetworkTrendQueries;
   colors: NetworkTrendColors;
 }): XYConfigESQL => {
   const title = TITLES[trend];
   switch (trend) {
     case NETWORK_TREND.latency:
-      return latencyConfig(requestLatencyTrendQuery(params), colors, title);
+      return latencyConfig(queries?.latency ?? requestLatencyTrendQuery(params), colors, title);
     case NETWORK_TREND.failureRate:
-      return failureRateConfig(requestFailureRateTrendQuery(params), colors, title);
+      return failureRateConfig(
+        queries?.failureRate ?? requestFailureRateTrendQuery(params),
+        colors,
+        title
+      );
     case NETWORK_TREND.status:
-      return statusConfig(requestStatusTrendQuery(params), colors, title);
+      return statusConfig(queries?.status ?? requestStatusTrendQuery(params), colors, title);
   }
 };
 

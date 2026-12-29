@@ -38,6 +38,7 @@ export {
   buildDataTableRecordList,
   convertValueToString,
   convertSourceToString,
+  serializeCell,
   createLogsContextService,
   createApmContextService,
   fieldConstants,
@@ -124,6 +125,7 @@ export type {
   SimpleAggregation,
   LogDocument,
   ObservabilityIndexes,
+  CopyValueOptions,
 } from './src';
 
 export { apiPublishesDiscoverParams } from './src/publishes_discover_params';

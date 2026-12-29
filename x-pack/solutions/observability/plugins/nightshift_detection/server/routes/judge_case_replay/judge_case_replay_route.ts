@@ -5,28 +5,21 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
-import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
+import type { IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { Logger as CoreLogger } from '@kbn/core-di';
-import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
+import { Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import {
-  JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
-  JUDGE_CASE_REPLAY_MAX_LIMIT,
-  JUDGE_CASE_REPLAY_PATH,
-} from '../../../common/judge_case_replay';
-import type {
-  JudgeCaseReplayBody,
-  JudgeCaseReplayResponse,
-} from '../../../common/judge_case_replay';
+import { JUDGE_CASE_REPLAY_PATH } from '../../../common/judge_case_replay';
+import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
+import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependency_map';
 import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { AccountScope } from '../../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
-import { createEvidenceReader } from '../../lib/judge_case/evidence_reader';
 import { replayCases } from '../../lib/judge_case/replay_cases';
+import { resolveNodes } from '../../lib/triage/joins/resolve_nodes';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { BaseEngineRoute } from '../base_engine_route';
@@ -34,21 +27,27 @@ import { EngineRouteContext } from '../engine_route_context';
 import { compareReplayedSignals } from './compare_replayed_signals';
 import { readReplayedDependencies } from './read_replayed_dependencies';
 import { getReplayedIdentity } from './replayed_identity';
+import { replayJoins } from './replayed_joins';
 
 /**
- * A replay reads the evidence of up to 8 signals one after another, which can outlast Kibana's
- * default socket idle timeout (120 seconds), so the route sets its own.
+ * A replay also reads each signal's baseline, dependencies and joins, one after another, which can
+ * outlast Kibana's default socket idle timeout (120 seconds), so the route sets its own.
  */
 const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
 
+/** The newest stored signals a replay builds a case for. */
+const REPLAY_SIGNAL_LIMIT = 40;
+
 /**
  * Builds the judge's case for the newest stored signals of the space and returns it, to read the
- * case and measure its budget before the judge exists. Reads only. The signals are read as the
- * space's detection service account; the evidence queries run as the calling user, so a case never
- * carries rows the caller can't read.
+ * case and measure its size before the judge exists. Reads only. The signals are read as the
+ * space's detection service account. A case plans its evidence queries and runs none.
+ *
+ * TEMPORARY: debugging and measurement tooling with no production caller. The route is removed once
+ * the engine calls the triager.
  */
 @injectable()
-export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | null> {
+export class JudgeCaseReplayRoute extends BaseEngineRoute {
   static method = 'post' as const;
   static path = JUDGE_CASE_REPLAY_PATH;
   static security: RouteSecurity = {
@@ -59,40 +58,26 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     timeout: { idleSocket: JUDGE_CASE_REPLAY_IDLE_SOCKET_MS },
     summary: 'Replay the newest stored signals of this space through the judge case',
     description:
-      'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing.',
+      'Builds a new-event case for each of the newest stored signals and returns it with its size. Runs no evidence query and writes nothing.',
   };
-  static validate = {
-    request: {
-      // An omitted body reaches the schema as `null`.
-      body: schema.nullable(
-        schema.object({
-          limit: schema.number({
-            defaultValue: JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
-            min: 1,
-            max: JUDGE_CASE_REPLAY_MAX_LIMIT,
-            validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
-          }),
-        })
-      ),
-    },
-  };
+  static validate = false as const;
 
   constructor(
     @inject(EngineRouteContext) ctx: EngineRouteContext,
-    @inject(Request)
-    request: KibanaRequest<unknown, unknown, JudgeCaseReplayBody | null>,
+    @inject(Request) request: KibanaRequest,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
     @inject(AccountScope) private readonly accountScope: AccountScope,
-    @inject(CoreStartToken('elasticsearch'))
-    private readonly elasticsearch: CoreStart['elasticsearch'],
     @inject(CoreLogger) private readonly logger: Logger
   ) {
     super(ctx, request);
   }
 
-  protected async execute(): Promise<IKibanaResponse> {
-    const limit = this.request.body?.limit ?? JUDGE_CASE_REPLAY_DEFAULT_LIMIT;
+  // A POST only for its body: the replay writes nothing, so it stays open in every space.
+  protected isSpaceGated(): boolean {
+    return false;
+  }
 
+  protected async execute(): Promise<IKibanaResponse> {
     return this.runAsAccount<JudgeCaseReplayResponse>({
       account: this.account,
       fn: ({ accountRequest, spaceId, abortSignal }) =>
@@ -103,13 +88,8 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
           fn: async (scope) => {
             const signals = await scope
               .get(DetectionSignalStore)
-              .readNewest({ spaceId, limit, abortSignal });
-            // One reader for the request, as the calling user: a case never carries rows the caller can't read.
-            const reader = createEvidenceReader({
-              esClient: this.elasticsearch.client.asScoped(this.request).asCurrentUser,
-              abortSignal,
-            });
-            const replayed = await replayCases({ signals, reader, now: Date.now() });
+              .readNewest({ spaceId, limit: REPLAY_SIGNAL_LIMIT, abortSignal });
+            const replayed = replayCases({ signals, now: Date.now() });
             // TEMPORARY (debugging view until #2080): remove with compare_replayed_signals.ts.
             const baselines = await compareReplayedSignals({
               signals,
@@ -125,10 +105,24 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
               identity: getReplayedIdentity(signals[index]),
             }));
 
-            // TEMPORARY (debugging view until #2080): remove with read_replayed_dependencies.ts.
+            const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
+            const nodes = await resolveNodes({ signals, dependencyMap, logger: this.logger });
             const dependencies = await readReplayedDependencies({
               signals,
-              dependencyMap: scope.get(DependencyMap),
+              nodes,
+              dependencyMap,
+              logger: this.logger,
+            });
+            const joins = await replayJoins({
+              signals,
+              nodes,
+              comparisons: new Map(
+                signals.flatMap(({ group_hash: groupHash }, index) => {
+                  const comparison = baselines[index]?.comparison;
+                  return comparison ? [[groupHash, comparison] as const] : [];
+                })
+              ),
+              dependencyMap,
               logger: this.logger,
             });
 
@@ -137,8 +131,8 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
                 ...entry,
                 baseline: baselines[index],
                 dependencies: dependencies[index],
+                joins: joins[index],
               })),
-              reader: reader.stats(),
             };
           },
         }),

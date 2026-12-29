@@ -383,6 +383,25 @@ describe('Security Plugin', () => {
   describe('stop()', () => {
     beforeEach(async () => await plugin.setup(mockCoreSetup, mockSetupDependencies));
 
+    it('keeps auditing available while service account cleanup drains', async () => {
+      const drain = Promise.withResolvers<void>();
+      const stopCleanup = jest
+        .spyOn(ServiceAccountsService.prototype, 'stop')
+        .mockReturnValueOnce(drain.promise);
+      const stopAudit = jest.spyOn(AuditService.prototype, 'stop');
+      try {
+        const stopping = plugin.stop();
+        expect(stopCleanup).toHaveBeenCalledTimes(1);
+        expect(stopAudit).not.toHaveBeenCalled();
+        drain.resolve();
+        await stopping;
+        expect(stopAudit).toHaveBeenCalledTimes(1);
+      } finally {
+        stopCleanup.mockRestore();
+        stopAudit.mockRestore();
+      }
+    });
+
     it('close does not throw', async () => {
       await plugin.stop();
     });

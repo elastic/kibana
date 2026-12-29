@@ -115,6 +115,7 @@ const setup = ({
   const maintenanceService = {
     getState: jest.fn().mockResolvedValue(paused ? 'paused' : 'enabled'),
     clearScheduledDiscoveryRestore: jest.fn().mockResolvedValue(undefined),
+    isDiscoveryRetired: jest.fn().mockResolvedValue(false),
   };
   const logger = { warn: jest.fn() } as unknown as Logger;
 
@@ -122,6 +123,7 @@ const setup = ({
   const run = (event: SourceChangeEvent, overrides: Partial<Omit<SyncParams, 'event'>> = {}) =>
     syncScheduledDiscovery({
       event,
+      isDiscoveryEnabled: true,
       workflowService,
       maintenanceService,
       getStartServices,
@@ -187,6 +189,27 @@ describe('syncScheduledDiscovery', () => {
     await run(makeEvent('deleted'));
 
     expect(maintenanceService.clearScheduledDiscoveryRestore).not.toHaveBeenCalled();
+  });
+
+  it('leaves scheduled discovery off for the first source when Discovery is off', async () => {
+    const { run, uiSettingsClient, workflowService } = setup({ previousEnabled: false });
+
+    await run(makeEvent('created'), { isDiscoveryEnabled: false });
+
+    expect(uiSettingsClient.set).not.toHaveBeenCalled();
+    expect(workflowService.ensureWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('leaves scheduled discovery off for the first source once Discovery is retired in the space', async () => {
+    const { maintenanceService, run, uiSettingsClient, workflowService } = setup({
+      previousEnabled: false,
+    });
+    maintenanceService.isDiscoveryRetired.mockResolvedValue(true);
+
+    await run(makeEvent('created'));
+
+    expect(uiSettingsClient.set).not.toHaveBeenCalled();
+    expect(workflowService.ensureWorkflow).not.toHaveBeenCalled();
   });
 
   it('enables discovery for the first source using stored cadence and the registered defaults', async () => {

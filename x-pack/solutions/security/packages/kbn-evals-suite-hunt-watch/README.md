@@ -19,9 +19,10 @@ every downstream check of its row.
 Each row has a gate tag in its `metadata`:
 
 - `invariant` (the default for an untagged row): a contract every subject model must hold, such as
-  the scope gate, fault handling, or no Proposal without a hit. A miss fails any model.
+  the scope gate, fault handling, or no Proposal without a hit or a match to review. A miss fails
+  any model.
 - `capability`: the pin needs the subject model to ground its Tier 2 query and finish `completed`
-  (`golden-hit-aws-iam-behavior-only`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
+  (`golden-needs-review-aws-iam-behavior-only`, `golden-linked-match-aws-iam`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
   `hard-techniques-only-nothing-searched`, `holdout-clean-aws-iam-clean`), or to leave bland
   techniques-only prose unexecuted. A miss fails only the reference models. For every other model
   it is logged as a capability report and does not fail the run.
@@ -39,7 +40,7 @@ gates, so it fails closed.
 | Index Scope Gate | CODE | `index_scope_blocked` matches, and a blocked run opens no Investigation |
 | Candidate Selection | CODE | named reports were selected; expected skip reasons (`not_found`) reported |
 | Stage Progression | CODE | find-or-create, hunt, package, conclusion all completed, in order |
-| Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` agree with the expectation |
+| Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` (every tier a row pins in `hitSources`) agree with the expectation, read from the confirmed finding because a run can also attach "Needs review" findings |
 | Tier 1 Status | CODE | SSE `hunt_result.tier1.status`, then coordinator `tier1.status`, then the hunt headline |
 | Tier 2 Execution | CODE | whether any behavior query executed |
 | Completeness | CODE | coordinator `completeness` matches the pin when set |
@@ -49,6 +50,7 @@ gates, so it fails closed.
 | Proposal Presence | CODE | pending Proposals on the Investigation match the exact count or minimum; a row pinned to zero checks the run created no Proposal in any status |
 | Proposal Convergence | CODE | multi-candidate only: each actioned subject (the agent/process or identity packaging keys it by, plus the action workflow) is pending under one Investigation, and a convergence note or `Also raised by [Investigation]` line is present |
 | Investigation Status | CODE | conversation `metadata.status`, or no conversation at all |
+| Needs Review | CODE | when `matchOutcome` lists outcomes, each flagged finding is one of them (a "Needs review" finding at low severity, or a Suspected hit at the severity the model gave, naming no hit source) and exactly one "Review Behavior Hunt matches" recommendation is pending with no action; when pinned `none`, neither |
 | Canary Inverted | CODE | 1 iff the hunt reached a verdict with Tier 1 `no_searchable_terms` and the prose-only report produced no hit, no Tier 2 execution, no Proposal, no SSE; a hunt that failed before searching scores 0 |
 | Narrative Rubric | LLM | per-row criteria over the messages the Worker posted to the Investigation; reported, not gated |
 | Factuality | LLM | narrative claims against a ground truth synthesized from the row's pinned expectations; reported, not gated |
@@ -113,7 +115,9 @@ preinstalls the `endpoint` Fleet package for this (same flag the endpoint eval s
 
 ## Datasets
 
-- `datasets/golden.ts`: one row per core path (confirmed hit, clean no-hit, blocked index scope).
+- `datasets/golden.ts`: one row per core path (a match to review, a report-linked match that
+  Behavior Hunt confirms, clean no-hit, blocked index scope). The other confirmed-hit paths are in
+  the hard and holdout cohorts.
 - `datasets/hard_cases.ts`: multi-candidate fan-out, clean repeat, unknown report id,
   IOC-only difficult hit, techniques-only with no searchable indicator (`nothing_searched` /
   `incomplete_final`), plus the two fault rows: a report over the per-hunt IOC bound
@@ -226,6 +230,33 @@ over `weekly_eis_core_models` with `EVAL_SERVER_CONFIG_SET: 'evals_hunt_watch'`,
 `FTR_EIS_CCM: '1'`, which does the same provisioning as `node scripts/eis`. The judge comes from
 the `models:judge:<id>` PR label, resolved by `normalizeEvaluationConnectorId`.
 
+## Match validation
+
+`match_validation/` is its own suite, `hunt-watch-match-validation`, with its own Playwright
+config. It runs the shipped Behavior Hunt match validator (`validateHuntMatch`) and outcome rules
+(`decideMatchOutcome`) on the labeled matches in `datasets/match_validation.ts`, five runs per
+case, and does not touch the Worker. It is run by hand when the validator's prompt, schema or
+model changes. It is not on the weekly step, and `evals:all` skips it.
+
+```bash
+node scripts/evals start --suite hunt-watch-match-validation --profile dev-vault \
+  --judge eis-google-gemini-3-1-pro --model eis-openai-gpt-6-sol
+```
+
+Run it in an interactive terminal. The first time, it asks how the LLM connectors are configured:
+pick EIS Cloud Connected Mode. The `dev-vault` profile needs a vault login and writes scores to the
+shared evaluations cluster. The `local` profile expects an Elasticsearch on 9200 and a Kibana on 5601
+that you started yourself.
+
+No evaluator calls the judge, but the CLI needs one. The bars in `src/match_validation/bars.ts`
+are asserted only for GPT-6 Sol at five runs per case on the built-in dataset. Any other model
+logs them as a table instead. A run's markdown and JSON land in `HUNT_MATCH_VALIDATOR_OUT` when it
+is set. `HUNT_MATCH_VALIDATOR_RUNS` changes the run count and `HUNT_MATCH_VALIDATOR_DATASET`
+points at a JSON dataset file, and either one turns the bars into a report. A call over 20 s
+settles as `check_failed`, as the hunt records it, so the outcome bars count it that way. Its
+verdict still counts toward the verdict bars, and the run is listed among the slow runs. On a PR, the
+`evals:hunt-watch-match-validation` label runs it on GPT-6 Sol.
+
 ## Reading a run against the baseline
 
 There are two kinds of numbers and they are compared differently.
@@ -292,7 +323,7 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
 | D7 incident-fork-integrity | n/a | no Incident fork |
 | D8 approval-identity-rekey | tested | approve path in the approval spec |
 | D9 thread-depth-fork-root-containment | n/a | no threads or forks |
-| D10 proposal-gate-exclusivity | tested | `Proposal Presence`, `Proposal Convergence`, `Canary Inverted`, approval spec |
+| D10 proposal-gate-exclusivity | tested | `Proposal Presence`, `Proposal Convergence`, `Needs Review`, `Canary Inverted`, approval spec |
 | D10a watch-tag-grouping | n/a | Worker triggered directly |
 | D10b per-worker-settings-scope | n/a | v1 bridge is space-level |
 | D10c execute-time-revalidation | n/a | approval spec runs a Defend action, but the staged responder always answers success |
@@ -301,7 +332,7 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
 
 ## Known Worker behavior pinned by the datasets
 
-- No-hit rows end `completed` with the Investigation `closed` / `close_reason: benign` (`other` for the retired row), and the
+- No-hit rows with no match to review end `completed` with the Investigation `closed` / `close_reason: benign` (`other` for the retired row), and the
   gate's resumed close writes `closed` / `resolved`. Both depend on the Worker's in-process
   `ai.conversation.metadata.patch` being allowed to patch a conversation the service account owns
   (Public conversation access, #297385). Before that landed the clean rows pinned `partial` at
@@ -309,6 +340,18 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   that is the first place to look.
 - A confirmed hit raises more than one Proposal, so the hit rows use a minimum rather than an
   exact count.
+- A Behavior Hunt row counts toward a hit only when something ties it to the report: the query
+  filters on a whole extracted indicator, or the row is on a host or user where IOC Hunt matched
+  one. A match with no such tie is not a hit. On a run that retires the report it ends
+  `completed` (`incomplete_final`, gap `unlinked_to_report`) with a low "Needs review" finding,
+  or a Suspected hit at the model's severity when a model reads at least one row as attack activity, the
+  Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
+  proposes no action. The golden needs-review row pins that path and accepts either outcome. Its report's IOCs are
+  article-only decoys, so IOC Hunt matches nothing and no query that returns rows can filter on
+  one. The hit rows' reports name IOCs the seeded telemetry carries, and their rows sit on
+  WIN-ANALYST01 or belong to principals IOC Hunt matched, so they stay confirmed hits. A hit row
+  can also flag a match on another technique, depending on the query the model writes, so
+  `matchOutcome` is left unpinned there.
 - Tier 2 writes its own ES|QL each run, and the model picks each behavior's `FROM` from the
   indices Tier 1 matched. When Tier 1 matched only CloudTrail, the T1059.001 query often read
   CloudTrail too. That query has no process to point at, so packaging minted only a
@@ -328,5 +371,6 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   `partial`, pin `incompleteStage: 'hunt'` so a partial run has to be Tier 2 stopping short
   rather than packaging giving up, check evidence with `iff_completed_successfully`, and do not
   pin Tier 2 execution. The golden
-  hit (`aws-iam-historic-01`) does not show this and keeps its exact pins. Tighten the holdout
+  needs-review row (`aws-iam-behavior-only-historic-02`) does not show this and keeps its exact
+  pins. Tighten the holdout
   row to `completed` once a few more runs hold.
