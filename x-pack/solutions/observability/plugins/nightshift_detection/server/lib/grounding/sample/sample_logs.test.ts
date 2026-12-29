@@ -8,6 +8,8 @@
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createEsqlClient, tableOf, verificationError } from '../../../test_utils/esql_client';
 import { sampleLogs } from './sample_logs';
+import { fitGroundingResult } from '../fit_grounding_result';
+import { createEvidenceRowReference } from '../evidence_row_reference';
 import type { ResolvedScope } from '../types';
 
 const logger = loggingSystemMock.createLogger();
@@ -37,6 +39,157 @@ const ROWS = tableOf(
 const isColumnsRead = (query: string) => query.endsWith('LIMIT 0');
 
 describe('sampleLogs', () => {
+  it('keeps both ends of a truncated trace under the response budget', async () => {
+    const { esClient, queries } = createEsqlClient((query) => {
+      const oldest = query.includes('SORT @timestamp ASC');
+      return tableOf(
+        [['message', 'keyword']],
+        ...Array.from({ length: oldest ? 10 : 21 }, (_, index) => [
+          `${oldest ? 'early' : 'late'} ${index} ${'x'.repeat(300)}`,
+        ])
+      );
+    });
+
+    const sample = await sampleLogs({ scope: scope(), order: 'both', esClient, logger });
+    expect(queries).toHaveLength(2);
+    expect(queries[1]).toContain('LIMIT 10');
+    expect(sample).toMatchObject({
+      status: 'found',
+      truncated: true,
+      rows: expect.arrayContaining([
+        expect.objectContaining({ row: { message: expect.stringMatching(/^late 0/) } }),
+        expect.objectContaining({ row: { message: expect.stringMatching(/^early 0/) } }),
+      ]),
+    });
+    if (sample.status !== 'found') throw new Error('Expected rows');
+    expect(new Set(sample.rows.map(({ ref }) => ref)).size).toBe(sample.rows.length);
+    expect(JSON.stringify(sample).length).toBeLessThanOrEqual(3_000);
+  });
+
+  it('deduplicates overlapping documents without conflating identical messages across indices', async () => {
+    const { esClient, queries } = createEsqlClient((query) => {
+      const oldest = query.includes('SORT @timestamp ASC');
+      return tableOf(
+        [
+          ['_index', 'keyword'],
+          ['_id', 'keyword'],
+          ['message', 'keyword'],
+        ],
+        ...(oldest
+          ? [
+              ['a', 'shared', 'same'],
+              ['b', 'shared', 'same'],
+            ]
+          : [
+              ['a', 'shared', 'same'],
+              ...Array.from({ length: 20 }, (_, i) => ['a', String(i), 'new']),
+            ])
+      );
+    });
+    const sample = await sampleLogs({
+      scope: scope({ origin: { type: 'source', source_id: 'source-1' } }),
+      order: 'both',
+      esClient,
+      logger,
+    });
+    expect(queries[0]).toContain('FROM logs-* METADATA _id, _index | WHERE');
+    if (sample.status !== 'found') throw new Error('Expected rows');
+    expect(sample.rows.filter(({ row }) => row.message === 'same')).toHaveLength(2);
+    expect(sample.rows.every(({ row }) => !('_id' in row || '_index' in row))).toBe(true);
+  });
+
+  it('preserves both ends when query metadata would exhaust the response budget', async () => {
+    const { esClient } = createEsqlClient((query) => {
+      const oldest = query.includes('SORT @timestamp ASC');
+      return tableOf(
+        [['message', 'keyword']],
+        ...Array.from({ length: oldest ? 10 : 21 }, () => [oldest ? 'early' : 'late'])
+      );
+    });
+    const sample = fitGroundingResult(
+      await sampleLogs({
+        scope: scope({
+          origin: { type: 'source', source_id: 'source-1' },
+          population: `${POPULATION} AND message == "${'x'.repeat(1400)}"`,
+        }),
+        order: 'both',
+        esClient,
+        logger,
+      })
+    );
+    expect(sample).toMatchObject({
+      status: 'found',
+      rows: expect.arrayContaining([
+        expect.objectContaining({ row: { message: 'early' } }),
+        expect.objectContaining({ row: { message: 'late' } }),
+      ]),
+    });
+    expect(sample).not.toHaveProperty('oldest_query');
+    expect(sample).toMatchObject({ queries_omitted: true });
+  });
+
+  it('keeps both ends when the rows carry no identity and may overlap', async () => {
+    // Rows that tie on the timestamp come back in either order: the oldest read starts with the
+    // newest read's first row.
+    const newest = Array.from({ length: 21 }, (_, index) => `m${24 - index}`);
+    const oldest = ['m24', ...Array.from({ length: 9 }, (_, index) => `m${index}`)];
+    const { esClient } = createEsqlClient((query) =>
+      tableOf(
+        [['message', 'keyword']],
+        ...(query.includes('SORT @timestamp ASC') ? oldest : newest).map((message) => [message])
+      )
+    );
+
+    const sample = await sampleLogs({ scope: scope(), order: 'both', esClient, logger });
+
+    if (sample.status !== 'found') throw new Error('Expected rows');
+    const returned = sample.rows.map(({ row }) => row.message);
+    expect(returned.filter((message) => message === 'm24')).toHaveLength(2);
+    expect(returned).toEqual(expect.arrayContaining(['m24', 'm0']));
+  });
+
+  it('keeps the newest rows when distinct documents have identical projected values', async () => {
+    const { esClient, queries } = createEsqlClient((query) =>
+      tableOf(
+        [['message', 'keyword']],
+        ...Array.from({ length: query.includes('SORT @timestamp ASC') ? 10 : 21 }, () => ['same'])
+      )
+    );
+
+    const sample = await sampleLogs({ scope: scope(), order: 'both', esClient, logger });
+
+    if (sample.status !== 'found') throw new Error('Expected rows');
+    expect(sample.rows).toHaveLength(20);
+    expect(sample.rows[0].ref).toBe(createEvidenceRowReference({ query: queries[0], index: 1 }));
+  });
+
+  it('keeps the newest rows and reports a failed oldest read', async () => {
+    const { esClient } = createEsqlClient((query) =>
+      query.includes('SORT @timestamp ASC')
+        ? new Error('oldest timed out')
+        : tableOf([['message', 'keyword']], ...Array.from({ length: 21 }, () => ['late']))
+    );
+    const sample = await sampleLogs({ scope: scope(), order: 'both', esClient, logger });
+    expect(sample).toMatchObject({
+      status: 'found',
+      truncated: true,
+      partial: true,
+      oldest_read_failed: true,
+      rows: expect.arrayContaining([expect.objectContaining({ row: { message: 'late' } })]),
+    });
+  });
+
+  it('uses one query when all matching rows fit under the row cap', async () => {
+    const { esClient, queries } = createEsqlClient(() => ROWS);
+    const sample = await sampleLogs({ scope: scope(), order: 'both', esClient, logger });
+    expect(queries).toHaveLength(1);
+    expect(sample).toMatchObject({
+      status: 'found',
+      truncated: false,
+      rows: [{ row: { message: 'boom' } }, { row: { message: 'bang' } }],
+    });
+  });
+
   it('discovers a failure outside the message column even on wide rows', async () => {
     const metadata = Array.from({ length: 80 }, (_, i) => `metadata.${i}`);
     const common = metadata.map(() => 'unchanged');
@@ -238,6 +391,57 @@ describe('sampleLogs', () => {
 
     expect(sample).toMatchObject({ status: 'unknown_field', field: 'nope' });
     expect((sample as { columns: string[] }).columns).toHaveLength(50);
+  });
+
+  it('reads the names that exist when another is not a column, and lists the unknown one', async () => {
+    const { esClient, queries } = createEsqlClient((query) => {
+      if (isColumnsRead(query)) {
+        return tableOf([
+          ['@timestamp', 'date'],
+          ['message', 'keyword'],
+        ]);
+      }
+      return query.includes('nope') ? verificationError() : ROWS;
+    });
+
+    const sample = await sampleLogs({
+      scope: scope(),
+      fields: ['message', 'nope'],
+      order: 'newest',
+      esClient,
+      logger,
+    });
+
+    expect(queries.at(-1)).toContain('KEEP @timestamp, message');
+    expect(sample).toMatchObject({
+      status: 'found',
+      unknown_fields: ['nope'],
+      rows: [{ row: { message: 'boom' } }, { row: { message: 'bang' } }],
+    });
+  });
+
+  it('previews a field that groups the rows, or that few of them hold, ahead of ids', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `id.${i}`);
+    const { esClient } = createEsqlClient(() =>
+      tableOf(
+        [...ids, 'service', 'failure'].map((name): [string, string] => [name, 'keyword']),
+        ...['web', 'web', 'cart'].map((service, row) => [
+          ...ids.map((name) => `${name}-${row}`),
+          service,
+          row === 2 ? 'refused' : null,
+        ])
+      )
+    );
+
+    const sample = await sampleLogs({ scope: scope(), order: 'newest', esClient, logger });
+
+    expect(sample).toMatchObject({
+      rows: [
+        { row: { service: 'web' } },
+        { row: { service: 'web' } },
+        { row: { service: 'cart', failure: 'refused' } },
+      ],
+    });
   });
 
   it('returns the original error when the column list is partial, not an unknown field', async () => {
