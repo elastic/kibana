@@ -3,37 +3,118 @@ navigation_title: "Slack (v2)"
 type: reference
 description: "Use the Slack (v2) connector to search messages, list channels, fetch channel history, look up channel and user metadata, list and look up files, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API."
 applies_to:
-  serverless: preview
-  stack: preview 9.4
+  serverless: ga
+  stack: preview 9.4, ga 9.7
 ---
 
 # Slack (v2) connector [slack-v2-action-type]
 
+You can use this connector in **Agent Builder** and **Workflows**.
+
 The Slack (v2) connector enables workflow-driven Slack automation: search Slack messages, list conversations the token can access, resolve channel IDs from names, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API.
+
+## Prerequisites [slack-v2-prerequisites]
+
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 
 ## Create connectors in {{kib}} [define-slack-v2-ui]
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
+### Get API credentials (Quick Connect OAuth 2.0) [slack-v2-api-credentials-quick-connect]
+```{applies_to}
+serverless: preview
+stack: preview 9.5+
+```
+
+No setup required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Slack workspace. Your Slack workspace administrator might need to approve the app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+### Get API credentials (OAuth) [slack-v2-api-credentials-oauth]
+
+To use **OAuth 2.0 Authorization Code**, you need a Slack app configured for OAuth.
+
+1. Go to [Slack API: Your Apps](https://api.slack.com/apps) and select **Create New App**.
+2. Choose **From scratch**, give it a name (for example, "Kibana Slack Connector"), and select your workspace.
+3. Under **OAuth & Permissions**, add the following **User Token Scopes**:
+   - `channels:read` — list and resolve public channel IDs
+   - `channels:history` — read public channel history (for **Get conversation history**)
+   - `chat:write` — send messages and edit the messages you sent
+   - `files:read` — access shared files (for **Get file info**, **List files**)
+   - {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` `files:write` — upload files (for **Upload file**)
+   - `groups:read` — list private channels (including for **List channels** when `types` includes `private_channel`)
+   - `groups:history` — read private channel history (for **Get conversation history** on private channels)
+   - `im:read` — list direct messages (when `types` includes `im`)
+   - `im:history` — read DM history (for **Get conversation history** on DMs)
+   - `mpim:read` — list group direct messages (when `types` includes `mpim`)
+   - `mpim:history` — read group DM history (for **Get conversation history** on group DMs)
+   - {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` `reactions:write` — add emoji reactions to messages (for **Add reaction**)
+   - `search:read.files` — search files
+   - `search:read.im` — search direct messages
+   - `search:read.mpim` — search group direct messages
+   - `search:read.private` — search private channels
+   - `search:read.public` — search public channels
+   - `users:read` — look up user information (for **List users**, **List user conversations**)
+   - `users:read.email` — look up users by email (for **Look up user by email**)
+4. Set the **Redirect URL** to your Kibana OAuth redirect URI.
+5. Under **Basic Information**, copy the **Client ID** and **Client Secret**.
+6. In {{kib}}, enter the **Client ID** and **Client secret** when creating the Slack (v2) connector. You will be redirected to Slack to authorize access to your workspace.
+
+::::{note}
+Additional scopes may be required for certain actions. For example, `channels:write` is needed to create public channels or invite users, and `groups:write` is needed to create private channels or invite users. Add scopes as needed under **User Token Scopes** in your Slack app configuration.
+::::
+
+### Get API credentials (Bot Token) [slack-v2-api-credentials-bot-token]
+```{applies_to}
+serverless: ga
+stack: ga 9.7+, preview 9.5.4-9.6
+```
+
+To use Bot Token authentication, you need a Slack app with a bot token.
+
+1. Go to [Slack API: Your Apps](https://api.slack.com/apps) and select **Create New App**.
+2. Choose **From scratch**, give it a name (for example, "Kibana Bot"), and select your workspace.
+3. Under **OAuth & Permissions**, add the following **Bot Token Scopes**:
+   - `channels:read` — list public channels
+   - `channels:history` — read public channel message history
+   - `chat:write` — send messages as the bot and edit the messages it sent
+   - `files:read` — access file metadata
+   - {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` `files:write` — upload files (for **Upload file**)
+   - `groups:read` — list private channels the bot is a member of
+   - `groups:history` — read private channel history
+   - `im:read` — list direct messages with the bot
+   - `im:history` — read DM history
+   - `mpim:read` — list group direct messages
+   - `mpim:history` — read group DM history
+   - {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` `reactions:write` — add emoji reactions to messages (for **Add reaction**)
+   - `users:read` — look up user information
+   - `users:read.email` — look up users by email
+4. Under **OAuth & Permissions**, select **Install to Workspace** and authorize the app.
+5. Copy the **Bot User OAuth Token** (starts with `xoxb-`).
+6. In {{kib}}, paste the token into the **Slack Bot Token** field when creating the connector.
+
+::::{note}
+Bot tokens cannot search across the workspace — the **Search messages** action is not supported with bot token authentication. Use **Get conversation history** to read messages from channels the bot is a member of. To use **Get conversation history** on a private channel, the bot must first be invited to that channel.
+::::
+
+::::{note}
+The scopes above enable all read and messaging actions out of the box. Additional write scopes are required for channel-management actions:
+- `channels:manage` — required for **Create conversation** (public channels)
+- `groups:write` — required for **Create conversation** (private channels) and **Invite to conversation**
+
+Add these scopes under **Bot Token Scopes** in your Slack app configuration if you need these actions.
+::::
+
 ### Connector configuration [slack-v2-connector-configuration]
 
 ::::{applies-switch}
-:::{applies-item} serverless: preview
+:::{applies-item} { serverless: ga, stack: ga 9.7+ }
 
-**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
-
-**OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
-
-The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
-
-A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
-
-:::
-:::{applies-item} stack: preview 9.7+
-
-**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code**, **Bot Token**, and **Incoming Webhook URL**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+**Incoming Webhook URL** is the URL of a [Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) that you enter in **Webhook URL**. It supports only **Send message**, and messages go to the channel configured for the webhook.
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
@@ -68,6 +149,18 @@ Slack (v2) connectors use **OAuth 2.0 Authorization Code**. Slack's OAuth v2 flo
 
 :::
 ::::
+
+### Connector networking configuration [slack-v2-connector-networking-configuration]
+
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), include `slack.com` in the list.
+
+{applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` To use **Incoming Webhook URL**, also include `hooks.slack.com`. To use **Upload file**, also include `files.slack.com`, which receives the file contents.
+
+### Test connectors [slack-v2-action-configuration]
+
+You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by calling Slack `auth.test`.
+
+{applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` With **Incoming Webhook URL**, the test instead sends a real message to the channel configured for the webhook.
 
 ## Receive Slack events [slack-v2-inbound-events]
 ```{applies_to}
@@ -124,7 +217,7 @@ serverless: preview
 stack: preview 9.7+
 ```
 
-The connector can receive responses from interactive Slack messages posted by `waitForApproval` and `waitForInput` workflow steps. To have a step post buttons and fields in Slack instead of links to {{kib}}, set `interactive: true` on the step's `with.channels.slack2` channel. For step configuration, refer to [`waitForApproval`](docs-content://explore-analyze/workflows/steps/wait-for-approval.md#external-channels) and [`waitForInput`](docs-content://explore-analyze/workflows/steps/wait-for-input.md#external-channels).
+The connector can receive responses from interactive Slack messages posted by `waitForApproval` and `waitForInput` workflow steps. To have a step post buttons and fields in Slack instead of links to {{kib}}, set `interactive: true` on the step's `with.channels.slack2` channel. These steps need a channel. They don't work with **Incoming Webhook URL**. For step configuration, refer to [`waitForApproval`](docs-content://explore-analyze/workflows/steps/wait-for-approval.md#external-channels) and [`waitForInput`](docs-content://explore-analyze/workflows/steps/wait-for-input.md#external-channels).
 
 A response resumes the paused step. It doesn't start a workflow.
 
@@ -141,9 +234,7 @@ https://<kibana-host>/s/<space-id>/api/actions/events/.slack2/<connector-id>?tok
 
 You need an Event Subscriptions request URL only if you also want Slack events to start workflows.
 
-## Test connectors [slack-v2-action-configuration]
-
-You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by calling Slack `auth.test`.
+## Slack (v2) connector actions [slack-v2-connector-actions]
 
 The Slack (v2) connector has the following actions:
 
@@ -252,13 +343,14 @@ Invite to conversation
 Send message
 :   Send a message to a Slack conversation ID.
     - `channel` (required): Conversation ID (for example, `C123...`). Use **List channels** to browse IDs, or **Resolve channel ID** if you know the channel name.
+      - {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+` With **Incoming Webhook URL**, leave out `channel` because the webhook has a fixed channel. If you set it, the action fails and no message is sent. The response doesn't include a message timestamp.
     - `text` (required): Message text (up to 40,000 characters). When you also send `blocks`, this is the notification and fallback text.
     - `blocks` (optional): Array of Slack Block Kit block objects (for example, `section`, `actions`, `image`). Maximum 50 blocks. This connector doesn't receive clicks, so don't rely on buttons or menus that expect a response. Link buttons with a `url` work.
     - `threadTs` (optional): Reply in a thread (timestamp of the parent message).
     - `unfurlLinks` (optional): Turn on unfurling of primarily text-based content.
     - `unfurlMedia` (optional): Turn on unfurling of media content.
 
-Get conversation replies {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+Get conversation replies {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+`
 :   Fetch replies in a message thread using Slack `conversations.replies`. Returns the full thread in chronological order (oldest first), starting with the parent message. When the response includes `hasMore: true`, call **Get conversation replies** again with `nextCursor` from the previous response.
     - `channel` (required): Conversation ID that contains the thread (for example, `C...` for channels, `G...` for private channels, `D...` for DMs).
     - `ts` (required): Timestamp of the parent message that started the thread (for example, `"1234567890.123456"`). This is the `timestamp` (or `ts`) returned by **Send message**.
@@ -269,19 +361,19 @@ Get conversation replies {applies_to}`serverless: preview` {applies_to}`stack: p
     - `cursor` (optional): Pagination cursor from a previous response. Omit for the first page.
     - `raw` (optional): If `true`, returns the full raw Slack response.
 
-Update message {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6`
+Update message {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+, preview =9.6`
 :   Edit a message the connector posted earlier, using Slack `chat.update`. The new text replaces the old text, and Slack removes any blocks the message had, so a Block Kit or richly formatted message comes back as plain text.
     - `channel` (required): Conversation ID that holds the message (for example, `C123...`). Slack does not accept a channel name here.
     - `messageTs` (required): Timestamp of the message to edit, as returned in `ts` by **Send message**.
     - `text` (required): New message text, at most 4,000 characters.
 
-Add reaction {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+Add reaction {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+`
 :   Add an emoji reaction to a Slack message using Slack `reactions.add`. Use this as a lightweight acknowledgement signal (for example, `eyes` when seen, `white_check_mark` when resolved) without posting a new message.
     - `channel` (required): Conversation ID that contains the message to react to.
     - `timestamp` (required): Timestamp of the message to react to (for example, `"1234567890.123456"`). Use the timestamp from a previous **Send message** response.
     - `name` (required): Emoji name without surrounding colons (for example, `thumbsup`, `white_check_mark`, `eyes`).
 
-Upload file {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+Upload file {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+`
 :   Upload a file to Slack and optionally share it into a channel using Slack `files.getUploadURLExternal`. Supports text and binary files up to approximately 2 MB.
     - `filename` (required): Name of the file to upload (for example, `incident-report.txt`, `screenshot.png`).
     - `content` (required): File content to upload. For text files (logs, reports, code), pass the raw text. For binary files, pass base64-encoded content and set `encoding` to `"base64"`. A `data:...;base64,` prefix and whitespace are removed, and invalid base64 is rejected. Maximum approximately 2 MB.
@@ -291,7 +383,7 @@ Upload file {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
     - `initialComment` (optional): Message text to accompany the file when it is shared into a channel.
     - `threadTs` (optional): Thread timestamp to share the file into a thread.
 
-Ask question {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+Ask question {applies_to}`serverless: ga` {applies_to}`stack: ga 9.7+`
 :   Post a human-in-the-loop prompt with response buttons to a Slack conversation or user using Slack `chat.postMessage`. Use this to prompt a person from a workflow.
 
     ::::{important}
@@ -304,90 +396,3 @@ Ask question {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
       - `value` (required): Machine-readable value submitted when this button is clicked (max 200 characters).
       - `style` (optional): Visual style — `"primary"` (green) for the preferred action, `"danger"` (red) for destructive actions. Omit for neutral.
     - `threadTs` (optional): Timestamp of another message to post the question as a threaded reply.
-
-## Connector networking configuration [slack-v2-connector-networking-configuration]
-
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), include `slack.com` in the list. To use **Upload file**, also include `files.slack.com`, which receives the file contents.
-
-## Get API credentials (Quick Connect OAuth 2.0) [slack-v2-api-credentials-quick-connect]
-```{applies_to}
-serverless: preview
-stack: preview 9.5+
-```
-
-No setup required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Slack workspace. Your Slack workspace administrator might need to approve the app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
-
-## Get API credentials (OAuth) [slack-v2-api-credentials-oauth]
-
-To use **OAuth 2.0 Authorization Code**, you need a Slack app configured for OAuth.
-
-1. Go to [Slack API: Your Apps](https://api.slack.com/apps) and select **Create New App**.
-2. Choose **From scratch**, give it a name (for example, "Kibana Slack Connector"), and select your workspace.
-3. Under **OAuth & Permissions**, add the following **User Token Scopes**:
-   - `channels:read` — list and resolve public channel IDs
-   - `channels:history` — read public channel history (for **Get conversation history**)
-   - `chat:write` — send messages and edit the messages you sent
-   - `files:read` — access shared files (for **Get file info**, **List files**)
-   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` `files:write` — upload files (for **Upload file**)
-   - `groups:read` — list private channels (including for **List channels** when `types` includes `private_channel`)
-   - `groups:history` — read private channel history (for **Get conversation history** on private channels)
-   - `im:read` — list direct messages (when `types` includes `im`)
-   - `im:history` — read DM history (for **Get conversation history** on DMs)
-   - `mpim:read` — list group direct messages (when `types` includes `mpim`)
-   - `mpim:history` — read group DM history (for **Get conversation history** on group DMs)
-   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` `reactions:write` — add emoji reactions to messages (for **Add reaction**)
-   - `search:read.files` — search files
-   - `search:read.im` — search direct messages
-   - `search:read.mpim` — search group direct messages
-   - `search:read.private` — search private channels
-   - `search:read.public` — search public channels
-   - `users:read` — look up user information (for **List users**, **List user conversations**)
-   - `users:read.email` — look up users by email (for **Look up user by email**)
-4. Set the **Redirect URL** to your Kibana OAuth redirect URI.
-5. Under **Basic Information**, copy the **Client ID** and **Client Secret**.
-6. In {{kib}}, enter the **Client ID** and **Client secret** when creating the Slack (v2) connector. You will be redirected to Slack to authorize access to your workspace.
-
-::::{note}
-Additional scopes may be required for certain actions. For example, `channels:write` is needed to create public channels or invite users, and `groups:write` is needed to create private channels or invite users. Add scopes as needed under **User Token Scopes** in your Slack app configuration.
-::::
-
-## Get API credentials (Bot Token) [slack-v2-api-credentials-bot-token]
-```{applies_to}
-serverless: preview
-stack: preview 9.5.4+
-```
-
-To use Bot Token authentication, you need a Slack app with a bot token.
-
-1. Go to [Slack API: Your Apps](https://api.slack.com/apps) and select **Create New App**.
-2. Choose **From scratch**, give it a name (for example, "Kibana Bot"), and select your workspace.
-3. Under **OAuth & Permissions**, add the following **Bot Token Scopes**:
-   - `channels:read` — list public channels
-   - `channels:history` — read public channel message history
-   - `chat:write` — send messages as the bot and edit the messages it sent
-   - `files:read` — access file metadata
-   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` `files:write` — upload files (for **Upload file**)
-   - `groups:read` — list private channels the bot is a member of
-   - `groups:history` — read private channel history
-   - `im:read` — list direct messages with the bot
-   - `im:history` — read DM history
-   - `mpim:read` — list group direct messages
-   - `mpim:history` — read group DM history
-   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` `reactions:write` — add emoji reactions to messages (for **Add reaction**)
-   - `users:read` — look up user information
-   - `users:read.email` — look up users by email
-4. Under **OAuth & Permissions**, select **Install to Workspace** and authorize the app.
-5. Copy the **Bot User OAuth Token** (starts with `xoxb-`).
-6. In {{kib}}, paste the token into the **Slack Bot Token** field when creating the connector.
-
-::::{note}
-Bot tokens cannot search across the workspace — the **Search messages** action is not supported with bot token authentication. Use **Get conversation history** to read messages from channels the bot is a member of. To use **Get conversation history** on a private channel, the bot must first be invited to that channel.
-::::
-
-::::{note}
-The scopes above enable all read and messaging actions out of the box. Additional write scopes are required for channel-management actions:
-- `channels:manage` — required for **Create conversation** (public channels)
-- `groups:write` — required for **Create conversation** (private channels) and **Invite to conversation**
-
-Add these scopes under **Bot Token Scopes** in your Slack app configuration if you need these actions.
-::::

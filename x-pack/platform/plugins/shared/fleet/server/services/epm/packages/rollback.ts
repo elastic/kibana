@@ -415,13 +415,7 @@ export async function rollbackInstallation(options: {
       savedObjectsClient,
       rollbackResult
     );
-    if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-      await cleanupVersionSpecificPoliciesAfterRollback(
-        savedObjectsClient,
-        esClient,
-        rollbackResult
-      );
-    }
+    await cleanupVersionSpecificPoliciesAfterRollback(savedObjectsClient, esClient, rollbackResult);
 
     // Clear the snapshot so a subsequent rollback attempt does not act on stale data.
     if (previousDependencyVersions?.length) {

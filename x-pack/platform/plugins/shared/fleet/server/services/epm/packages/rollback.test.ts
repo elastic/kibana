@@ -36,11 +36,10 @@ jest.mock('../..', () => ({
     getTelemetryEventsSender: jest.fn(),
     getConfig: jest.fn().mockReturnValue({}),
     getInternalUserSOClient: jest.fn(),
-    getExperimentalFeatures: jest.fn().mockReturnValue({}),
   },
   packagePolicyService: {
     getPackagePolicySavedObjects: jest.fn(),
-    rollback: jest.fn(),
+    rollback: jest.fn().mockResolvedValue({ updatedPolicies: {} }),
     restoreRollback: jest.fn(),
     cleanupRollbackSavedObjects: jest.fn(),
     bumpAgentPolicyRevisionAfterRollback: jest.fn(),
@@ -877,20 +876,16 @@ describe('rollbackInstallation - dependency rollback', () => {
   });
 });
 
-describe('rollbackInstallation - version-specific policy cleanup (enableVersionSpecificPolicies=true)', () => {
+describe('rollbackInstallation - version-specific policy cleanup', () => {
   const mockEsClient = {
     deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
   } as any;
 
   beforeEach(() => {
     (installPackage as jest.Mock).mockResolvedValue({ pkgName });
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    });
   });
 
   afterEach(() => {
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
     jest.clearAllMocks();
   });
 
