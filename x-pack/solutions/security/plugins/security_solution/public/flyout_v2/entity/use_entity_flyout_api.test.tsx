@@ -654,6 +654,42 @@ describe('useEntityFlyoutApi', () => {
     expect(mockBuildOnClose).toHaveBeenCalledWith(null);
   });
 
+  it('openEntityGraphView persists the resolved mode of the originating flyout and hands it to the graph view', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityGraphView({
+      entityId: 'entity-1',
+      scopeId: 'scope-1',
+      entityName: 'entity-name',
+      onShowEntity: jest.fn(),
+      entryPoint: 'entity_flyout',
+      mode: 'resolved',
+    });
+
+    expect(mockWriteOnOpen).toHaveBeenCalledWith({
+      kind: FLYOUT_DESCRIPTOR_KIND.entityGraphView,
+      entityId: 'entity-1',
+      scopeId: 'scope-1',
+      entityName: 'entity-name',
+      mode: 'resolved',
+    });
+    expect(getOpenedContentProps()).toEqual(expect.objectContaining({ mode: 'resolved' }));
+  });
+
+  it('openEntityGraphView does not persist a single mode in the descriptor', () => {
+    const { result } = renderHook(() => useEntityFlyoutApi());
+    result.current.openEntityGraphView({
+      entityId: 'entity-1',
+      scopeId: 'scope-1',
+      entityName: 'entity-name',
+      onShowEntity: jest.fn(),
+      entryPoint: 'entity_flyout',
+      mode: 'single',
+    });
+
+    expect(mockWriteOnOpen.mock.calls[0][0]).not.toHaveProperty('mode', 'single');
+    expect(mockWriteOnOpen.mock.calls[0][0].mode).toBeUndefined();
+  });
+
   it('openEntityGraphView hands the entry point to the graph view it renders', () => {
     const { result } = renderHook(() => useEntityFlyoutApi());
     result.current.openEntityGraphView({
