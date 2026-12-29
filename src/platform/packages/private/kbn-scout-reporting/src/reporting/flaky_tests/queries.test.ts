@@ -59,11 +59,12 @@ describe('PR build histories', () => {
     for (const query of [buildBranchStatsQuery, buildBranchSetupsQuery]) {
       const text = query(prScope, ['playwright'], ['a']);
       expect(text).toContain('buildkite.target_branch IN ("main")');
-      expect(text).toContain('buildkite.branch = buildkite.target_branch');
+      expect(text).toContain('BY test.id, buildkite.target_branch');
+      expect(text).toContain('buildkite.target_branch AS branch');
     }
   });
 
-  it('uses the PR target for breakages, with a PR number for every build', async () => {
+  it('groups history by target branch and keeps the original head ref for each build', async () => {
     const { client, esql } = mockEs([
       {
         test_id: 'a',
@@ -71,7 +72,7 @@ describe('PR build histories', () => {
         setup: 'stateful',
         build_id: 'build',
         build_number: 27,
-        pr_number: 123,
+        head_ref: 'someone:feature',
         failed: 1,
         passed: 1,
         ran_at: scope.from.toISOString(),
@@ -88,16 +89,18 @@ describe('PR build histories', () => {
       [{ testId: 'a', framework: 'playwright' }]
     );
     const { query } = esql.mock.calls[0][0];
-    expect(query).toContain('buildkite.pull_request_number > 0');
-    expect(query).toContain('buildkite.branch = buildkite.target_branch');
-    expect(query).toContain('pr_number = MAX(buildkite.pull_request_number)');
+    expect(query).toContain('buildkite.branch IS NOT NULL');
+    expect(query).toContain('buildkite.build.number, buildkite.branch');
+    expect(query).toContain(
+      'INLINE STATS setup_failed = MAX(failed) BY test.id, buildkite.target_branch, setup'
+    );
+    expect(query).toContain('buildkite.target_branch AS branch, buildkite.branch AS head_ref');
+    expect(byTest.get('a')?.[0].branch).toBe('main');
     expect(byTest.get('a')?.[0].builds[0]).toMatchObject({
-      pullRequest: 123,
+      headRef: 'someone:feature',
       outcome: 'recovered',
     });
-    expect(buildSetupBuildsQuery(scope, ['playwright'], ['a'])).not.toContain(
-      'pull_request_number'
-    );
+    expect(buildSetupBuildsQuery(scope, ['playwright'], ['a'])).not.toContain('head_ref');
   });
 });
 

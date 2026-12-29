@@ -17,8 +17,6 @@ describe('buildkite metadata', () => {
     const nextEnv = { ...originalEnv };
     // Drop inherited values so the assertions hold when these tests run on Buildkite themselves.
     delete nextEnv.BUILDKITE;
-    delete nextEnv.GITHUB_PR_NUMBER;
-    delete nextEnv.BUILDKITE_PULL_REQUEST;
     delete nextEnv.BUILDKITE_RETRY_COUNT;
     delete nextEnv.BUILDKITE_BRANCH;
     delete nextEnv.BUILDKITE_PULL_REQUEST_BASE_BRANCH;
@@ -58,24 +56,6 @@ describe('buildkite metadata', () => {
   it('is not reported outside Buildkite', async () => {
     const metadata = await loadMetadata({ BUILDKITE_RETRY_COUNT: '1' });
     expect(metadata.retry_count).toBeUndefined();
-  });
-
-  describe('pull_request_number', () => {
-    it('prefers the GitHub PR number, falling back to Buildkite', async () => {
-      const env = { BUILDKITE: 'true', BUILDKITE_PULL_REQUEST: '42' };
-      expect((await loadMetadata({ ...env, GITHUB_PR_NUMBER: '123' })).pull_request_number).toBe(
-        123
-      );
-      expect((await loadMetadata(env)).pull_request_number).toBe(42);
-    });
-
-    it.each(['false', '', '0', '-1', '123x', '1.2', '9007199254740992'])(
-      'ignores invalid PR number %s',
-      async (value) => {
-        const metadata = await loadMetadata({ BUILDKITE: 'true', BUILDKITE_PULL_REQUEST: value });
-        expect(metadata.pull_request_number).toBeUndefined();
-      }
-    );
   });
 
   describe('target_branch', () => {

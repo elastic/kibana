@@ -20,7 +20,8 @@ export interface SetupBuild {
   /** Unique across pipelines, unlike the build number. */
   buildId: string;
   buildNumber: number;
-  pullRequest?: number;
+  /** The head ref of a PR build, usually owner:branch. */
+  headRef?: string;
   outcome: BuildOutcome;
   /** When the build first ran the test in the setup. */
   ranAt: Date;

@@ -867,7 +867,13 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
       const discovery = jest.spyOn(pullRequests, 'fetchPullRequestTests');
       const failures = {
-        numbers: [1, 2, 3, 4, 5],
+        headRefs: [
+          'owner:branch-1',
+          'owner:branch-2',
+          'owner:branch-3',
+          'owner:branch-4',
+          'owner:branch-5',
+        ],
         targetBranches: ['main'],
         lastFailedAt: options.now,
         skipped: false,
@@ -877,7 +883,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
           { row: { ...row, failedBuilds: 5 }, metadata: details, failures },
         ]);
       } else {
-        discovery.mockRejectedValue(new Error('Missing PR mapping'));
+        discovery.mockRejectedValue(new Error('PR query timed out'));
       }
       const { data } = await ScoutFlakyTests.fromElasticsearch(
         es,

@@ -22,10 +22,10 @@ const MIN_BUILDS_FOR_FAIL_RATE = 50;
 /** Pull requests the suite failed in that make it high impact, whatever its branches say. */
 const MIN_PULL_REQUESTS = 100;
 
-// Prefer the verified PR numbers. Older reports only recorded the head refs in test errors.
+// Use qualifying head refs when available, otherwise infer them from test errors.
 export const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number => {
-  const numbers = tests.flatMap(({ pullRequestFailures }) => pullRequestFailures?.numbers ?? []);
-  if (numbers.length) return new Set(numbers).size;
+  const headRefs = tests.flatMap(({ pullRequestFailures }) => pullRequestFailures?.headRefs ?? []);
+  if (headRefs.length) return new Set(headRefs).size;
   return new Set(
     tests
       .flatMap(({ errors }) => errors.flatMap(({ branches }) => branches))

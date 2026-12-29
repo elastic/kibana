@@ -12,9 +12,6 @@ export const buildkiteProperties: Record<PropertyName, MappingProperty> = {
   branch: {
     type: 'keyword',
   },
-  pull_request_number: {
-    type: 'long',
-  },
   target_branch: {
     type: 'keyword',
   },

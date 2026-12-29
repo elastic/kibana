@@ -747,7 +747,7 @@ const buildReport = async (
         `${tests.length} tests contributed to suites failing in at least ${thresholds.minFailedPRs} distinct PRs`
       );
     } catch (error) {
-      // Keep branch reporting available during mapping rollout or a failed PR query.
+      // Keep branch reporting available if PR discovery fails.
       log.warning(`PR rule unavailable: ${error.message}`);
     } finally {
       signal.dispose();

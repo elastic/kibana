@@ -30,7 +30,7 @@ import type {
 } from './schema';
 
 export interface FlakyTestQueryScope {
-  /** For the PR rule, compare builds of the same target branch and keep their PR numbers. */
+  /** For the PR rule, compare builds by target branch and count distinct head refs. */
   byPullRequestTarget?: boolean;
   signal?: AbortSignal;
   from: Date;
@@ -91,6 +91,9 @@ export const groupByExecutionModel = (
       .map((test) => test.testId),
   }));
 
+const branchField = (scope: FlakyTestQueryScope): string =>
+  scope.byPullRequestTarget ? 'buildkite.target_branch' : 'buildkite.branch';
+
 const scopeClauses = (scope: FlakyTestQueryScope): string[] => {
   const clauses = [
     `@timestamp >= ${quoteEsqlString(scope.from.toISOString())}`,
@@ -100,10 +103,14 @@ const scopeClauses = (scope: FlakyTestQueryScope): string[] => {
     clauses.push(`buildkite.pipeline.slug IN (${inList(scope.pipelines)})`);
   }
   if (scope.byPullRequestTarget) {
-    clauses.push('buildkite.pull_request_number > 0', 'buildkite.target_branch IS NOT NULL');
+    clauses.push(
+      'buildkite.branch IS NOT NULL',
+      'buildkite.branch != ""',
+      'buildkite.target_branch IS NOT NULL'
+    );
   }
   if (scope.branches.length > 0) {
-    const branch = scope.byPullRequestTarget ? 'buildkite.target_branch' : 'buildkite.branch';
+    const branch = branchField(scope);
     clauses.push(`${branch} IN (${inList(scope.branches)})`);
   }
   return clauses;
@@ -118,21 +125,17 @@ const daysAgo = (field: string, to: Date): string =>
  * `judged_pipeline`, empty for a run of a pipeline judged together and the run's pipeline
  * otherwise. `eval` defines that column; both stay as they were when all are judged together.
  */
-const judgedBy = ({
-  judgedTogether,
-  byPullRequestTarget,
-}: FlakyTestQueryScope): { eval: string[]; by: string } => {
+const judgedBy = (scope: FlakyTestQueryScope): { eval: string[]; by: string; branch: string } => {
+  const branch = branchField(scope);
+  const { judgedTogether } = scope;
   if (judgedTogether === undefined) {
-    return {
-      eval: byPullRequestTarget ? ['buildkite.branch = buildkite.target_branch'] : [],
-      by: 'buildkite.branch',
-    };
+    return { eval: [], by: branch, branch };
   }
   const judged =
     judgedTogether.length > 0
       ? `CASE(buildkite.pipeline.slug IN (${inList(judgedTogether)}), "", buildkite.pipeline.slug)`
       : 'buildkite.pipeline.slug';
-  return { eval: [`judged_pipeline = ${judged}`], by: 'buildkite.branch, judged_pipeline' };
+  return { eval: [`judged_pipeline = ${judged}`], by: `${branch}, judged_pipeline`, branch };
 };
 
 /** The pipeline a row is judged in, from `judged_pipeline`; undefined for those judged together. */
@@ -159,8 +162,8 @@ export const buildPullRequestCandidatesQuery = (
     `WHERE ${[...scopeClauses(scope), anyFailureFilter(frameworks), 'test.file.path IS NOT NULL', 'test.id IS NOT NULL'].join(' AND ')}`,
     'EVAL suite_name = TRIM(COALESCE(suite.title.keyword, ""))',
     `EVAL suite_name = CASE(suite_name == ${quoteEsqlString(UNKNOWN_SUITE_TITLE)}, "", suite_name)`,
-    'STATS prs = VALUES(buildkite.pull_request_number), test_ids = VALUES(test.id), last_failure = MAX(@timestamp) BY reporter.type, test.file.path, suite_name',
-    `WHERE MV_COUNT(prs) >= ${minimum} AND last_failure >= ${quoteEsqlString(since.toISOString())}`,
+    'STATS head_refs = VALUES(buildkite.branch), test_ids = VALUES(test.id), last_failure = MAX(@timestamp) BY reporter.type, test.file.path, suite_name',
+    `WHERE MV_COUNT(head_refs) >= ${minimum} AND last_failure >= ${quoteEsqlString(since.toISOString())}`,
     'KEEP reporter.type, test.file.path, suite_name, test_ids',
     'RENAME reporter.type AS framework, test.file.path AS file_path',
     `LIMIT ${ESQL_ROW_LIMIT}`,
@@ -258,7 +261,7 @@ export const buildBranchStatsQuery = (
       ' latest_build_url = LAST(buildkite.build.url, @timestamp),' +
       ' latest_job_id = LAST(buildkite.job_id, @timestamp)' +
       ` BY test.id, ${judged.by}`,
-    'RENAME test.id AS test_id, buildkite.branch AS branch',
+    `RENAME test.id AS test_id, ${judged.branch} AS branch`,
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
 };
@@ -296,7 +299,7 @@ export const buildBranchSetupsQuery = (
     `STATS latest_status = LAST(status, @timestamp) BY test.id, ${judged.by}, setup`,
     'STATS setups = COUNT(*), skipped_setups = SUM(CASE(latest_status == "skipped", 1, 0))' +
       ` BY test.id, ${judged.by}`,
-    'RENAME test.id AS test_id, buildkite.branch AS branch',
+    `RENAME test.id AS test_id, ${judged.branch} AS branch`,
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
 };
@@ -337,7 +340,7 @@ export const buildBranchCountsQuery = (
       ' failed_builds = COUNT_DISTINCT(CASE(failed == 1, buildkite.build.id, NULL))' +
       ` BY test.id, ${judged.by}`,
     `WHERE builds >= ${thresholds.minBuilds} AND failed_builds >= ${thresholds.minFailedBuilds}`,
-    'RENAME test.id AS test_id, buildkite.branch AS branch',
+    `RENAME test.id AS test_id, ${judged.branch} AS branch`,
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
 };
@@ -670,7 +673,7 @@ export const buildRecentBuildsQuery = (
       ' failed_build_ids = VALUES(CASE(failed == 1, buildkite.build.id, NULL))' +
       ` BY test.id, ${judged.by}`,
     `WHERE failed_builds >= ${minRecentFailedBuilds}`,
-    'RENAME test.id AS test_id, buildkite.branch AS branch',
+    `RENAME test.id AS test_id, ${judged.branch} AS branch`,
     `LIMIT ${ESQL_ROW_LIMIT}`,
   ].join(' | ');
 };
@@ -759,15 +762,16 @@ export const buildSetupBuildsQuery = (
       ...judged.eval,
     ].join(', ')}`,
     'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp),' +
-      (scope.byPullRequestTarget ? ' pr_number = MAX(buildkite.pull_request_number),' : '') +
       ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL)),' +
       ' failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL))' +
-      ` BY test.id, ${judged.by}, setup, buildkite.build.id, buildkite.build.number`,
-    'INLINE STATS setup_failed = MAX(failed) BY test.id, buildkite.branch, setup',
+      ` BY test.id, ${judged.by}, setup, buildkite.build.id, buildkite.build.number` +
+      (scope.byPullRequestTarget ? ', buildkite.branch' : ''),
+    `INLINE STATS setup_failed = MAX(failed) BY test.id, ${judged.branch}, setup`,
     'WHERE setup_failed == 1',
     'DROP setup_failed',
     'RENAME test.id AS test_id,' +
-      ' buildkite.branch AS branch,' +
+      ` ${judged.branch} AS branch,` +
+      (scope.byPullRequestTarget ? ' buildkite.branch AS head_ref,' : '') +
       ' buildkite.build.id AS build_id,' +
       ' buildkite.build.number AS build_number',
     `LIMIT ${ESQL_ROW_LIMIT}`,
@@ -824,7 +828,7 @@ export const fetchSetupBuilds = async (
           failed: number;
           passed: number;
           ran_at: string;
-          pr_number?: number;
+          head_ref?: string;
           failed_at: string | null;
           failed_days_ago?: number | number[] | null;
         }>(es, buildSetupBuildsQuery(scope, frameworks, batch), scope.signal),
@@ -860,7 +864,7 @@ export const fetchSetupBuilds = async (
       setupBuilds.builds.push({
         buildId: record.build_id,
         buildNumber: record.build_number,
-        ...(record.pr_number ? { pullRequest: record.pr_number } : {}),
+        ...(record.head_ref ? { headRef: record.head_ref } : {}),
         outcome: buildOutcome(record),
         ranAt: new Date(record.ran_at),
         failedAt: record.failed_at === null ? undefined : new Date(record.failed_at),
@@ -1397,11 +1401,14 @@ const scopeFilter = (scope: FlakyTestQueryScope): object[] => {
     filter.push({ terms: { 'buildkite.pipeline.slug': scope.pipelines } });
   }
   if (scope.branches.length > 0) {
-    const branch = scope.byPullRequestTarget ? 'buildkite.target_branch' : 'buildkite.branch';
+    const branch = branchField(scope);
     filter.push({ terms: { [branch]: scope.branches } });
   }
   if (scope.byPullRequestTarget) {
-    filter.push({ range: { 'buildkite.pull_request_number': { gt: 0 } } });
+    filter.push(
+      { exists: { field: 'buildkite.branch' } },
+      { exists: { field: 'buildkite.target_branch' } }
+    );
   }
   return filter;
 };

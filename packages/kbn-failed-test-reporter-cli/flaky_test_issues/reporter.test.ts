@@ -171,7 +171,7 @@ const expectNoWrites = (github: ReturnType<typeof createGithubApi>) => {
 describe('reportFlakySuiteIssues', () => {
   const prTest = (
     testId: string,
-    numbers: number[],
+    branches: number[],
     skipped = false,
     lastFailedAt = GENERATED_AT
   ) =>
@@ -181,7 +181,7 @@ describe('reportFlakySuiteIssues', () => {
       byBranch: [],
       flakiestBranch: undefined,
       pullRequestFailures: {
-        numbers,
+        headRefs: branches.map((id) => `owner:branch-${id}`),
         targetBranches: ['main'],
         lastFailedAt,
         skipped,

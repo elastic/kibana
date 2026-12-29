@@ -260,7 +260,7 @@ export const buildTopFailingTable = (
           '-',
         `${entry.failedBuilds}/${entry.builds}`,
         !flakiest && entry.pullRequestFailures
-          ? `${entry.pullRequestFailures.numbers.length} PRs`
+          ? `${entry.pullRequestFailures.headRefs.length} PRs`
           : formatFlakiestBranch(flakiest),
         formatLatestRun(entry, flakiest, now),
         colorize(classification, entry.title),

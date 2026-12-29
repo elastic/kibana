@@ -48,16 +48,16 @@ export const pullRequestContribution = (
   const breakages = setups.flatMap(findBreakages);
   if (breakages.some(({ ongoing }) => ongoing)) return;
   const excluded = new Set(breakages.flatMap(({ builds }) => builds.map(({ buildId }) => buildId)));
-  const numbers = new Set<number>();
+  const headRefs = new Set<string>();
   const targets = new Set<string>();
   const failed = new Set<string>();
   let firstFailedAt: Date | undefined;
   let lastFailedAt: Date | undefined;
   for (const { branch, builds } of setups) {
     if (!builds.some(({ outcome }) => outcome !== 'failed')) continue;
-    for (const { buildId, pullRequest, failedAt } of builds) {
-      if (!pullRequest || !failedAt || excluded.has(buildId) || infra.has(buildId)) continue;
-      numbers.add(pullRequest);
+    for (const { buildId, headRef, failedAt } of builds) {
+      if (!headRef || !failedAt || excluded.has(buildId) || infra.has(buildId)) continue;
+      headRefs.add(headRef);
       targets.add(branch);
       failed.add(buildId);
       if (!firstFailedAt || failedAt < firstFailedAt) firstFailedAt = failedAt;
@@ -67,7 +67,7 @@ export const pullRequestContribution = (
   if (!firstFailedAt || !lastFailedAt) return;
   return {
     failures: {
-      numbers: [...numbers].sort((a, b) => a - b),
+      headRefs: [...headRefs].sort(),
       targetBranches: [...targets].sort(),
       lastFailedAt,
       skipped: false,
@@ -83,14 +83,14 @@ type Rule = Pick<FlakyTestReport, 'window' | 'thresholds'>;
 const recentSince = ({ window: { from, to }, thresholds: { prRecentHours = 24 } }: Rule): Date =>
   prRecentHours ? new Date(Math.max(from.getTime(), to.getTime() - prRecentHours * 3600000)) : from;
 
-/** Count each PR once across the suite and check recency on the remaining failures. */
+/** Count each head ref once across the suite, even when separate PRs reuse the same branch. */
 export const qualifiesOnPullRequests = (failures: readonly Failures[], rule: Rule): boolean => {
   const minimum = rule.thresholds.minFailedPRs ?? 0;
   const since = recentSince(rule);
   return (
     minimum > 0 &&
     failures.some(({ lastFailedAt }) => lastFailedAt >= since) &&
-    new Set(failures.flatMap(({ numbers }) => numbers)).size >= minimum
+    new Set(failures.flatMap(({ headRefs }) => headRefs)).size >= minimum
   );
 };
 

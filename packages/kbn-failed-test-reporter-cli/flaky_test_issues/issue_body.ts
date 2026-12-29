@@ -882,7 +882,7 @@ const testsTable = (suite: FlakySuite, report: FlakyTestReport): string => {
     shown.map(({ test, rank, days, branch }) => [
       dashboardButton(test.testId),
       inlineCode(test.title),
-      ...(withPRs ? [String(test.pullRequestFailures?.numbers.length ?? '-')] : []),
+      ...(withPRs ? [String(test.pullRequestFailures?.headRefs.length ?? '-')] : []),
       ...(withRank ? [rank !== undefined ? `**Top ${rank}**` : '-'] : []),
       ...(withDays ? [days !== undefined ? `**${days}** of last ${lookbackDays}` : '-'] : []),
       ...(branches.length > 0
@@ -1391,8 +1391,8 @@ const testLine = (
 ): string => {
   const name = `${inlineCode(test.title)}${newlyFlaky ? ' (newly flaky)' : ''}`;
   if (!flakyStats.length && test.pullRequestFailures) {
-    const { numbers, lastFailedAt } = test.pullRequestFailures;
-    return `- ${name}: ${plural(numbers.length, 'PR')}, last failed ${formatDay(lastFailedAt)}`;
+    const { headRefs, lastFailedAt } = test.pullRequestFailures;
+    return `- ${name}: ${plural(headRefs.length, 'PR')}, last failed ${formatDay(lastFailedAt)}`;
   }
   const numbers = nameBranches
     ? flakyStats

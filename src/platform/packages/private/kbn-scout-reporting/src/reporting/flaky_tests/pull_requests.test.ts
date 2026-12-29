@@ -29,13 +29,13 @@ const candidate = {
   test_ids: ['a', 'b'],
 };
 const build = (
-  pullRequest: number,
+  buildNumber: number,
   outcome: SetupBuild['outcome'] = 'recovered',
   at = since
 ): SetupBuild => ({
-  pullRequest,
-  buildId: String(pullRequest),
-  buildNumber: pullRequest,
+  headRef: `owner:branch-${buildNumber}`,
+  buildId: String(buildNumber),
+  buildNumber,
   outcome,
   ranAt: at,
   failedAt: outcome === 'passed' ? undefined : at,
@@ -73,17 +73,23 @@ describe('PR suite rule', () => {
   it('counts the union across tests, including recoveries and the recency boundary', () => {
     expect(qualify([build(2), build(1), build(3)], [build(3), build(4), build(5)])).toBe(true);
   });
-  it('never counts a second build, another test or a missing PR as a fifth PR', () => {
+  it('never counts a second build, another test or a missing head ref as a fifth PR', () => {
     expect(
       qualify(
         [build(1), build(2), build(3), build(4)],
         [
           { ...build(4), buildId: 'another' },
-          { ...build(5), pullRequest: undefined },
+          { ...build(5), headRef: undefined },
         ]
       )
     ).toBe(false);
   });
+  it('counts a reused branch once and keeps identical branch names in different forks separate', () => {
+    const builds = [build(1), build(2), build(3), { ...build(4), headRef: 'elastic:fix' }];
+    expect(qualify([...builds, { ...build(5), headRef: 'elastic:fix' }])).toBe(false);
+    expect(qualify([...builds, { ...build(5), headRef: 'another:fix' }])).toBe(true);
+  });
+
   it('requires a pass of the contributing test in its setup', () => {
     expect(qualify([build(1), build(2), build(3), build(4)], [build(5, 'failed')])).toBe(false);
   });
@@ -162,7 +168,8 @@ describe('PR suite rule', () => {
     const { data } = await ScoutFlakyTests.fromElasticsearch(es, options, new ToolingLog());
     expect(query.mock.calls[0][1]).toContain('buildkite.pipeline.slug IN ("kibana-pull-request")');
     expect(query.mock.calls[0][1]).toContain('buildkite.target_branch IN ("main")');
-    expect(query.mock.calls[0][1]).toContain('MV_COUNT(prs) >= 5');
+    expect(query.mock.calls[0][1]).toContain('head_refs = VALUES(buildkite.branch)');
+    expect(query.mock.calls[0][1]).toContain('MV_COUNT(head_refs) >= 5');
     expect(query.mock.calls[0][1]).toContain('BY reporter.type, test.file.path, suite_name');
     expect(history.mock.calls[0][1]).toMatchObject({
       byPullRequestTarget: true,
@@ -178,7 +185,13 @@ describe('PR suite rule', () => {
         suiteTitle: 'suite',
         byBranch: [],
         pullRequestFailures: {
-          numbers: [1, 2, 3, 4, 5],
+          headRefs: [
+            'owner:branch-1',
+            'owner:branch-2',
+            'owner:branch-3',
+            'owner:branch-4',
+            'owner:branch-5',
+          ],
           targetBranches: ['main'],
           lastFailedAt: since,
         },

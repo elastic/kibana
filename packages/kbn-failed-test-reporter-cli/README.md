@@ -101,25 +101,25 @@ in 7 days**, including a qualifying failure in the last 24 hours. This rule work
 of the branch thresholds. A suite that qualifies both ways gets one issue. The same issue cap,
 skip checks, comment cooldown and reopen grace period apply.
 
-Scout reads `kibana-pull-request` separately. It counts a PR once per framework, file and
-describe block, even across commits, retries and different tests. Each contributing test must
-pass or recover in the same setup and target branch. Scout excludes infrastructure-only failures
-and breakages before checking the count and recency again. Branch filters refer to PR targets.
+Scout counts distinct `buildkite.branch` values (usually `owner:branch`) on `kibana-pull-request`
+per framework, file and describe block. Commits, retries and different tests on the same branch
+count once. This can undercount PRs when a branch is reused, for example by Renovate.
+
+Each contributing test must pass or recover in the same setup and target branch. Scout excludes
+infrastructure-only failures and breakages before checking the count and recency again.
+Branch filters refer to PR targets.
 
 Run `node scripts/scout discover-flaky-tests --classifications flaky --minFailedPRs 5 --prRecentHours 24`
 to generate the report locally. The CLI defaults to branch rules only. Set
 `FLAKY_TESTS_MIN_FAILED_PRS=0` to turn off this rule in CI. The scheduled job uses
 `FLAKY_TESTS_RECENT_FAILURE_HOURS` for recency.
 
-In `flaky_tests.json`, each contributing test in `flaky` records its PR numbers, target branches
+In `flaky_tests.json`, each contributing test in `flaky` records its head refs, target branches
 and latest qualifying failure in `pullRequestFailures`. Tests that qualify only through PRs
 use PR build counts and have no qualifying branch. The reporter checks the distinct PR count
 and recency again after the report cap and skip checks.
 
-Scout records `buildkite.pull_request_number` from `GITHUB_PR_NUMBER` or `BUILDKITE_PULL_REQUEST`.
-Apply the Scout Buildkite component template (version 6) with `initialize-report-datastream`
-during rollout. Older events without PR numbers are ignored. Filing can start as soon as the
-threshold is met. If PR discovery fails, Scout logs a warning and continues with branch results.
+If PR discovery fails, Scout logs a warning and continues with branch results.
 
 ### What counts as flaky
 
@@ -272,7 +272,7 @@ A suite is high impact when, within the report window:
   pull requests left out. The count is there for busy branches, where a low rate is still many
   failed builds: 9% of a week of `main` is about 40. Or
 - its tests failed in 100 pull requests or more. For suites qualifying on PRs, the count uses
-  distinct qualifying PR numbers. Otherwise it uses the head refs in test errors across pipelines.
+  distinct qualifying head refs. Otherwise it uses the head refs in test errors across pipelines.
 
 Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
 other `failed-test` issues: when the issue is filed, or by the first report that finds the
