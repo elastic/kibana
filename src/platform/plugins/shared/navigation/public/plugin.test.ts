@@ -401,4 +401,39 @@ describe('Navigation Plugin', () => {
       expect(isEnabled).toBe(false);
     });
   });
+
+  describe('hideItemByDefault()', () => {
+    const startStateful = (solution: string, { isSolutionViewEnabled = true } = {}) => {
+      const { plugin, coreStart, unifiedSearch, cloud, spaces } = setup();
+      (coreStart.userStorage.get as jest.Mock).mockImplementation(
+        (_key: string, defaultValue: unknown) => Promise.resolve(defaultValue)
+      );
+      spaces.isSolutionViewEnabled = isSolutionViewEnabled;
+      spaces.getActiveSpace$ = jest
+        .fn()
+        .mockReturnValue(of({ solution } as Pick<Space, 'solution'>));
+      const contract = plugin.start(coreStart, { unifiedSearch, cloud, spaces });
+      return { contract, coreStart };
+    };
+
+    it('hides the item in a space with a solution view', async () => {
+      const { contract } = startStateful('oblt');
+
+      await expect(contract.hideItemByDefault('a')).resolves.toBe('hidden');
+    });
+
+    it('skips without writing in a space with the classic nav', async () => {
+      const { contract, coreStart } = startStateful('classic');
+
+      await expect(contract.hideItemByDefault('a')).resolves.toBe('skipped');
+      expect(coreStart.userStorage.set).not.toHaveBeenCalled();
+    });
+
+    it('skips without writing when solution views are disabled', async () => {
+      const { contract, coreStart } = startStateful('oblt', { isSolutionViewEnabled: false });
+
+      await expect(contract.hideItemByDefault('a')).resolves.toBe('skipped');
+      expect(coreStart.userStorage.set).not.toHaveBeenCalled();
+    });
+  });
 });

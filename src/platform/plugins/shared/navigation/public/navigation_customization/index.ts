@@ -8,3 +8,4 @@
  */
 
 export { NavigationCustomizationService } from './navigation_customization_service';
+export type { HideItemByDefaultResult } from './navigation_customization_service';

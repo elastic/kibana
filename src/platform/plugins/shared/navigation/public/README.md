@@ -31,6 +31,16 @@ interface NavigationPublicStart {
   addSolutionNavigation: (solutionNavigationAgg: AddSolutionNavigationArg) => void;
   /** Flag to indicate if the solution navigation is enabled.*/
   isSolutionNavEnabled$: Observable<boolean>;
+  /**
+   * Move a top-level nav item under More for the current user, once per space.
+   * Resolves `skipped` if it already ran for that item, the user already moved or hid it,
+   * or the active nav can't be customized.
+   */
+  hideItemByDefault: (id: string) => Promise<'hidden' | 'skipped'>;
+  /** Whether `hideItemByDefault` already ran for that item (synchronous, no request). */
+  isItemHiddenByDefault: (id: string) => boolean;
+  /** Open the "Customize navigation" modal, where users can show hidden items again. */
+  openCustomizeNavigation: () => void;
 }
 ```
 

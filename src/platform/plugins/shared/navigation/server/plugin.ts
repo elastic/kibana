@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type {
   CoreSetup,
   CoreStart,
@@ -23,7 +23,7 @@ import type {
   NavigationServerStartDependencies,
 } from './types';
 import { getUiSettings } from './ui_settings';
-import { NAV_CUSTOMIZATION_STORAGE_KEY } from '../common/constants';
+import { NAV_AUTO_HIDDEN_STORAGE_KEY, NAV_CUSTOMIZATION_STORAGE_KEY } from '../common/constants';
 
 const navCustomizationSchema = z.object({
   moves: z.array(
@@ -35,12 +35,17 @@ const navCustomizationSchema = z.object({
   hidden: z.array(z.string().max(100)),
 });
 
-export class NavigationServerPlugin implements Plugin<
-  NavigationServerSetup,
-  NavigationServerStart,
-  NavigationServerSetupDependencies,
-  NavigationServerStartDependencies
-> {
+const navAutoHiddenSchema = lazySchema(() => z.array(z.string().max(100)).max(50));
+
+export class NavigationServerPlugin
+  implements
+    Plugin<
+      NavigationServerSetup,
+      NavigationServerStart,
+      NavigationServerSetupDependencies,
+      NavigationServerStartDependencies
+    >
+{
   private readonly logger: Logger;
 
   constructor(initializerContext: PluginInitializerContext) {
@@ -60,6 +65,12 @@ export class NavigationServerPlugin implements Plugin<
       [NAV_CUSTOMIZATION_STORAGE_KEY]: {
         schema: navCustomizationSchema,
         defaultValue: { moves: [], hidden: [] },
+        scope: 'space',
+        preload: true,
+      },
+      [NAV_AUTO_HIDDEN_STORAGE_KEY]: {
+        schema: navAutoHiddenSchema,
+        defaultValue: [],
         scope: 'space',
         preload: true,
       },

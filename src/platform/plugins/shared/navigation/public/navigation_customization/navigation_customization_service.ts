@@ -7,7 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { ReplaySubject, firstValueFrom, of, take, takeUntil, timeout } from 'rxjs';
+import {
+  BehaviorSubject,
+  ReplaySubject,
+  filter,
+  firstValueFrom,
+  of,
+  take,
+  takeUntil,
+  timeout,
+} from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 import type {
@@ -19,7 +28,7 @@ import type { InternalChromeStart } from '@kbn/core-chrome-browser-internal';
 import type { SecurityPluginStart } from '@kbn/security-plugin/public';
 import { getNavigationNodeIcon } from '@kbn/core-chrome-browser-navigation-utils';
 import { toMountPoint } from '@kbn/react-kibana-mount';
-import { NAV_CUSTOMIZATION_STORAGE_KEY } from '../../common/constants';
+import { NAV_AUTO_HIDDEN_STORAGE_KEY, NAV_CUSTOMIZATION_STORAGE_KEY } from '../../common/constants';
 import { NavigationCustomizationReporter } from './navigation_customization_reporter';
 
 /**
@@ -27,6 +36,17 @@ import { NavigationCustomizationReporter } from './navigation_customization_repo
  * Falls back to empty lists instead of hanging the modal open if nav initialization triggers.
  */
 const NAV_SNAPSHOT_TIMEOUT_MS = 5_000;
+
+/**
+ * Upper bound for `hideItemByDefault` waiting to learn whether the nav is customizable (stateful
+ * only learns it once the active space resolves). On timeout it skips, and a later call retries.
+ */
+const CUSTOMIZABLE_TIMEOUT_MS = 10_000;
+
+const EMPTY_CUSTOMIZATION: NavigationCustomization = { moves: [], hidden: [] };
+
+/** `hidden`: the item was moved under More; `skipped`: it was left where it was. */
+export type HideItemByDefaultResult = 'hidden' | 'skipped';
 
 export interface NavigationCustomizationServiceStartDeps {
   core: CoreStart;
@@ -58,6 +78,10 @@ export class NavigationCustomizationService {
   private readonly reporter = new NavigationCustomizationReporter();
   private handlerRegistered = false;
   private menuLinkAdded = false;
+  private deps?: { core: CoreStart; chrome: InternalChromeStart };
+  private readonly pendingHides = new Map<string, Promise<HideItemByDefaultResult>>();
+  /** Whether the active nav is a solution nav users can customize; `undefined` until known. */
+  private readonly isCustomizable$ = new BehaviorSubject<boolean | undefined>(undefined);
 
   /**
    * Applies the stored customization to the project navigation. Must be called
@@ -69,6 +93,8 @@ export class NavigationCustomizationService {
    */
   start({ core, chrome, isUnauthenticated }: NavigationCustomizationServiceStartDeps): void {
     if (isUnauthenticated) return;
+
+    this.deps = { core, chrome };
 
     chrome.project.setNavigationCustomization(
       core.userStorage.peek<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY)
@@ -104,6 +130,7 @@ export class NavigationCustomizationService {
     // Once the active space resolves, enable save reporting and emit the
     // per-load nav-state event (the reporter dedupes it to once per lifecycle).
     if (solution) {
+      this.isCustomizable$.next(true);
       this.reporter.markSolutionResolved();
       this.reporter.reportLoadedOnce({
         analytics: core.analytics,
@@ -127,6 +154,86 @@ export class NavigationCustomizationService {
 
   stop(): void {
     this.stop$.next();
+  }
+
+  /**
+   * Records whether the active space's nav can be customized (stateful: a solution view, not the
+   * classic nav). On Serverless, `enableUi` records it when it receives the solution.
+   */
+  setCustomizable(isCustomizable: boolean): void {
+    this.isCustomizable$.next(isCustomizable);
+  }
+
+  /**
+   * Moves a top-level nav item under More for the current user, once per space.
+   *
+   * Skipped when it already ran for this item (so a user who restores it keeps it there), when
+   * the user already moved or hid the item themselves, when user storage is unavailable, and when
+   * the active nav can't be customized (so nothing is hidden where the user couldn't restore it).
+   * Concurrent calls for the same item share one run, so only one of them reports `hidden`.
+   */
+  hideItemByDefault(id: string): Promise<HideItemByDefaultResult> {
+    const pending = this.pendingHides.get(id);
+    if (pending) return pending.then(() => 'skipped');
+
+    const run = this.runHideItemByDefault(id).finally(() => this.pendingHides.delete(id));
+    this.pendingHides.set(id, run);
+    return run;
+  }
+
+  /**
+   * Whether `hideItemByDefault` already ran for this item, so callers can skip their own checks.
+   * Synchronous: the list is preloaded with the page.
+   */
+  isItemHiddenByDefault(id: string): boolean {
+    return (
+      this.deps?.core.userStorage.peek<string[]>(NAV_AUTO_HIDDEN_STORAGE_KEY, []).includes(id) ??
+      false
+    );
+  }
+
+  /** Opens the "Customize navigation" modal; a no-op when the active nav can't be customized. */
+  openCustomizeNavigation(): void {
+    if (!this.deps || this.isCustomizable$.getValue() !== true) return;
+    this.openModal(this.deps.core, this.deps.chrome);
+  }
+
+  private async runHideItemByDefault(id: string): Promise<HideItemByDefaultResult> {
+    const userStorage = this.deps?.core.userStorage;
+    if (!userStorage?.isAvailable()) return 'skipped';
+
+    const isCustomizable = await firstValueFrom(
+      this.isCustomizable$.pipe(
+        filter((value): value is boolean => value !== undefined),
+        timeout({ first: CUSTOMIZABLE_TIMEOUT_MS, with: () => of(false) })
+      )
+    );
+    if (!isCustomizable) return 'skipped';
+
+    // Read with get(), not peek(): both are written below, and peek() could be a stale base.
+    const autoHidden = await userStorage.get<string[]>(NAV_AUTO_HIDDEN_STORAGE_KEY, []);
+    if (autoHidden.includes(id)) return 'skipped';
+
+    const { moves, hidden } = await userStorage.get<NavigationCustomization>(
+      NAV_CUSTOMIZATION_STORAGE_KEY,
+      EMPTY_CUSTOMIZATION
+    );
+    const isCustomizedByUser =
+      hidden.some((hiddenId) => hiddenId === id) || moves.some((move) => move.id === id);
+
+    if (!isCustomizedByUser) {
+      await userStorage.set<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY, {
+        moves,
+        // Hidden ids are node ids (`id ?? link`), not only deep links; the modal casts the same way.
+        hidden: [...hidden, id] as NavigationCustomization['hidden'],
+      });
+    }
+
+    // Marked last: if the write above fails, the next call tries again. If this write fails, the
+    // next call finds the item already hidden and only marks it.
+    await userStorage.set<string[]>(NAV_AUTO_HIDDEN_STORAGE_KEY, [...autoHidden, id]);
+
+    return isCustomizedByUser ? 'skipped' : 'hidden';
   }
 
   private openModal(core: CoreStart, chrome: InternalChromeStart): void {
