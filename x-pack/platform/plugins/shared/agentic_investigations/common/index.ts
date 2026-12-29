@@ -173,6 +173,7 @@ export {
   investigationRunFailedEventSchema,
 } from './investigations/run_failure';
 export type { InvestigationRunFailedEventData } from './investigations/run_failure';
+export type { RetryInvestigationResponse } from './investigations/retry';
 
 // Query API shapes. Types only, like subjects and hypotheses: the schemas stay in the entity
 // barrel so the page load bundle does not carry them.
