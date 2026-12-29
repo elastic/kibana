@@ -107,7 +107,8 @@ export const toTurnInput = (
     seeding_data: seedingData,
     ...rest
   } = (input ?? {}) as MultiTurnExampleInput;
-  const earlierTurns = allTurns.slice(0, allTurns.indexOf(turn));
+  const turnPosition = allTurns.findIndex(({ id }) => id === turn.id);
+  const earlierTurns = allTurns.slice(0, Math.max(0, turnPosition));
   const seenIds = new Set([...earlierTurns, turn].map(({ id }) => id));
   const referenceReplies =
     turn.metadata?.history_mode === 'fixed_history' ? getReferenceReplies(input) : undefined;

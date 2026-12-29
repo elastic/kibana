@@ -224,6 +224,17 @@ describe('KibanaEvalsClient', () => {
       ).resolves.toHaveLength(1);
     });
 
+    it('fails when every run failed even without evaluators, which need no scores', async () => {
+      const failed = { ...transcript, failure: { phase: 'agent_call' as const, message: 'down' } };
+
+      await expect(
+        createClient().runExperiment({ datasets: [dataset], task: async () => failed }, [])
+      ).rejects.toThrow('every multi-turn run failed');
+      await expect(
+        createClient().runExperiment({ datasets: [dataset], task: async () => transcript }, [])
+      ).resolves.toHaveLength(1);
+    });
+
     it('fails the run when a multi-turn example got no score', async () => {
       const client = createClient();
       const unscored: Evaluator = { ...judge, evaluate: async () => ({ score: null }) };

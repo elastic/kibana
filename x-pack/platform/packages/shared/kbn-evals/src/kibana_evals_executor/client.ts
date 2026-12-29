@@ -442,12 +442,23 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         }
       }
 
+      const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({
+        runs,
+        evaluationRuns,
+        expectedRunCount: selectedExamples.length * repetitions,
+      });
+      if (failedTranscripts.length > 0) {
+        this.options.log.warning(
+          `Experiment "${experimentName}": ${failedTranscripts.length} multi-turn run(s) recorded a failure: ${failedTranscripts.join(', ')}`
+        );
+      }
+      if (allFailed) {
+        throw new Error(
+          `Experiment "${experimentName}": every multi-turn run failed: ${failedTranscripts.join(', ')}`
+        );
+      }
+      // Without evaluators, no run is expected to have a score.
       if (evaluators.length > 0) {
-        const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({
-          runs,
-          evaluationRuns,
-          expectedRunCount: selectedExamples.length * repetitions,
-        });
         const singleTurnGaps = missingScores.filter(({ multiTurn }) => !multiTurn);
         const multiTurnGaps = missingScores.filter(({ multiTurn }) => multiTurn);
         if (singleTurnGaps.length > 0) {
@@ -455,16 +466,6 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
             `Experiment "${experimentName}": ${singleTurnGaps.length} run(s) got no score from any evaluator: ${singleTurnGaps
               .map(({ label }) => label)
               .join(', ')}`
-          );
-        }
-        if (failedTranscripts.length > 0) {
-          this.options.log.warning(
-            `Experiment "${experimentName}": ${failedTranscripts.length} multi-turn run(s) recorded a failure: ${failedTranscripts.join(', ')}`
-          );
-        }
-        if (allFailed) {
-          throw new Error(
-            `Experiment "${experimentName}": every multi-turn run failed: ${failedTranscripts.join(', ')}`
           );
         }
         if (multiTurnGaps.length > 0) {

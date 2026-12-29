@@ -181,6 +181,8 @@ describe('evaluateTranscript', () => {
       ],
     });
     expect(toTurnInput(input, first, allTurns).history).toEqual([]);
+    expect(toTurnInput(input, { ...second }, allTurns).history).toHaveLength(1);
+    expect(toTurnInput(input, { ...first }, allTurns).history).toEqual([]);
 
     const fixedTurn = { ...second, metadata: { history_mode: 'fixed_history' } };
     expect(toTurnInput(input, fixedTurn, [first, fixedTurn]).history).toEqual([
