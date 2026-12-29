@@ -42,15 +42,12 @@ const navAutoHiddenSchema = lazySchema(() =>
     .refine((items) => Object.keys(items).length <= 50, { message: 'At most 50 items' })
 );
 
-export class NavigationServerPlugin
-  implements
-    Plugin<
-      NavigationServerSetup,
-      NavigationServerStart,
-      NavigationServerSetupDependencies,
-      NavigationServerStartDependencies
-    >
-{
+export class NavigationServerPlugin implements Plugin<
+  NavigationServerSetup,
+  NavigationServerStart,
+  NavigationServerSetupDependencies,
+  NavigationServerStartDependencies
+> {
   private readonly logger: Logger;
 
   constructor(initializerContext: PluginInitializerContext) {

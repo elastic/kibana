@@ -22,6 +22,8 @@ import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { LockManagerService } from '@kbn/lock-manager';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { OBSERVABILITY_NIGHTSHIFT_SET_UP } from '@kbn/management-settings-ids';
+import { of } from 'rxjs';
+import { nightshiftSpaceGate } from '../assert_nightshift_space';
 import { BOUND_WORKFLOW_IDS } from './bound_workflows';
 import { getBoundInvestigationWorkflowId } from './constants';
 import { createInvestigatorServiceAccountService } from './investigator_service_account';
@@ -508,12 +510,21 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(false);
   });
 
-  it('records a space Nightshift does not run in as not set up, even with an old setup in it', async () => {
-    const { service, settingsClient } = setup();
+  describe('in a space other than the default one', () => {
+    afterEach(() => nightshiftSpaceGate.followMultiSpaceFlag(of(false)));
 
-    await service.getStatus(request, 'team-a');
+    it.each([
+      // Earlier builds could set other spaces up; Nightshift doesn't run there without the flag.
+      ['records it as not set up without multi-space, even with an old setup in it', false, false],
+      ['records it as set up with multi-space', true, true],
+    ])('%s', async (_label, multiSpaceEnabled, expected) => {
+      nightshiftSpaceGate.followMultiSpaceFlag(of(multiSpaceEnabled));
+      const { service, settings } = setup();
 
-    expect(settingsClient.set).not.toHaveBeenCalled();
+      await service.getStatus(request, 'team-a');
+
+      expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP) ?? false).toBe(expected);
+    });
   });
 
   it('keeps the space setting when the entry point cannot be read', async () => {

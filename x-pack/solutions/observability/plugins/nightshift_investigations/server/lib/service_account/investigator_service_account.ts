@@ -31,7 +31,6 @@ import {
   getNightshiftServiceAccountName,
   NIGHTSHIFT_SERVICE_ACCOUNT_KINDS,
   type NightshiftServiceAccountIds,
-  isNightshiftSupportedSpace,
 } from '@kbn/nightshift-shared';
 import type {
   InvestigatorServiceAccountStatus,
@@ -47,7 +46,7 @@ import {
 } from '../../../common';
 import { installAssistantAgent } from '../install_assistant_agent';
 import { installInvestigationAgent } from '../install_investigation_agent';
-import { assertNightshiftSpace } from '../assert_nightshift_space';
+import { assertNightshiftSpace, nightshiftSpaceGate } from '../assert_nightshift_space';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { BOUND_WORKFLOW_IDS, type BoundWorkflowId } from './bound_workflows';
 import { recordNightshiftSetUp } from './nightshift_set_up_setting';
@@ -268,12 +267,13 @@ export const createInvestigatorServiceAccountService = ({
     // the space's setting current, spaces set up before it existed included. Changes made around
     // Nightshift (a failed disable, workflows edited by hand) show up at the next status read.
     // Not recorded when the entry point could not be read, which says nothing about the space.
-    // Only spaces Nightshift runs in count: earlier builds could set others up.
+    // Only spaces Nightshift runs in count (the default space, or every space with
+    // `nightshift.multiSpace.enabled`): earlier builds could set others up.
     if (!entryPoint.readFailed) {
       await recordNightshiftSetUp({
         core,
         spaceId,
-        isSetUp: isNightshiftSupportedSpace(spaceId) && isNightshiftSetUp(status),
+        isSetUp: (await nightshiftSpaceGate.isSupportedSpace(spaceId)) && isNightshiftSetUp(status),
         logger,
       });
     }
