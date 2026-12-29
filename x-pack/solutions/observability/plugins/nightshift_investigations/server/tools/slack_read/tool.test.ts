@@ -89,20 +89,23 @@ describe('platform.nightshift.slack_read', () => {
     );
   });
 
-  it('adds the UTC time of each message next to its ts', async () => {
+  it.each([
+    { subAction: 'getConversationHistory', params: { channel: 'C1' }, field: 'messages' },
+    { subAction: 'searchMessages', params: { query: 'hello' }, field: 'matches' },
+  ])('adds the UTC time of each of $field next to its ts', async ({ subAction, params, field }) => {
     const { run, execute } = setup([]);
     execute.mockResolvedValue({
       status: 'ok',
       data: {
         ok: true,
-        messages: [{ ts: '1793653152.406569', text: 'Hello world' }, { text: 'no ts' }],
+        [field]: [{ ts: '1793653152.406569', text: 'Hello world' }, { text: 'no ts' }],
       },
     });
 
-    const result = await run({ subAction: 'getConversationHistory', params: { channel: 'C1' } });
+    const result = await run({ subAction, params });
 
     expect(result.data).toMatchObject({
-      messages: [
+      [field]: [
         { ts: '1793653152.406569', time: '2026-11-02T20:59:12.406Z', text: 'Hello world' },
         { text: 'no ts' },
       ],

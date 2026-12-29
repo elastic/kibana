@@ -37,6 +37,7 @@ const SLACK_READ_SUB_ACTIONS = [
   'listChannels',
   'getConversationHistory',
   'getConversationReplies',
+  'searchMessages',
 ] as const;
 
 const MAX_CONNECTOR_ID_LENGTH = 255;
@@ -72,20 +73,26 @@ export const slackTsToIso = (ts: string): string | undefined => {
     : undefined;
 };
 
-interface SlackReadData {
-  messages?: Array<{ ts?: string }>;
+interface SlackMessage {
+  ts?: string;
 }
 
-const withMessageTimes = (data: SlackReadData): SlackReadData =>
-  Array.isArray(data.messages)
-    ? {
-        ...data,
-        messages: data.messages.map((message) => {
-          const time = typeof message.ts === 'string' ? slackTsToIso(message.ts) : undefined;
-          return time ? { ...message, time } : message;
-        }),
-      }
-    : data;
+interface SlackReadData {
+  messages?: SlackMessage[];
+  matches?: SlackMessage[];
+}
+
+const withTimes = (messages: SlackMessage[]): SlackMessage[] =>
+  messages.map((message) => {
+    const time = typeof message.ts === 'string' ? slackTsToIso(message.ts) : undefined;
+    return time ? { ...message, time } : message;
+  });
+
+const withMessageTimes = (data: SlackReadData): SlackReadData => ({
+  ...data,
+  ...(Array.isArray(data.messages) ? { messages: withTimes(data.messages) } : {}),
+  ...(Array.isArray(data.matches) ? { matches: withTimes(data.matches) } : {}),
+});
 
 type SlackConnector = Awaited<ReturnType<ActionsClient['get']>>;
 
@@ -131,6 +138,7 @@ Sub-actions:
 - listChannels: the channels the connector can see, with their ids. Params: types, excludeArchived, limit, cursor.
 - getConversationHistory: messages in a channel, newest first. Params: channel (required), oldest, latest, inclusive, limit, cursor.
 - getConversationReplies: a thread, parent message first. Params: channel and ts of the parent (both required), oldest, latest, inclusive, limit, cursor.
+- searchMessages: messages matching keywords across channels, including public channels the app is not in, each with its channel and permalink. Params: query (required, plain keywords), inChannel, fromUser, after, before (YYYY-MM-DD), count, cursor (response_metadata.next_cursor). On the Elastic Slack app it searches public channels as the user who mentioned the app, and only in a reply to that @mention.
 
 Each message has its Slack ts, which identifies it and opens its thread, and its time in ISO 8601 UTC.
 When a result has hasMore true, call again with its nextCursor to read the next page. A result lists otherSlackConnectorIds when more Slack connectors are assigned; pass one as connectorId to read its channels too. On the Elastic Slack app, a result with "ok": false explains why the read failed, for example a channel it cannot read; on other Slack connectors a failed read comes back as an error.`,

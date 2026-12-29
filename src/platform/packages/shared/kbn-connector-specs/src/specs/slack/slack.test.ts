@@ -1688,6 +1688,7 @@ describe('Slack', () => {
     const relayListBindings = jest.fn();
     const relayReadMessages = jest.fn();
     const relayReadThread = jest.fn();
+    const relaySearchMessages = jest.fn();
     const relayContext = {
       ...mockContext,
       secrets: { authType: 'relay', tenantKey: 'team-A' },
@@ -1696,6 +1697,7 @@ describe('Slack', () => {
         listBindings: relayListBindings,
         readMessages: relayReadMessages,
         readThread: relayReadThread,
+        searchMessages: relaySearchMessages,
       },
     } as unknown as ActionContext;
 
@@ -1866,11 +1868,18 @@ describe('Slack', () => {
       expect(mockClient.get).not.toHaveBeenCalled();
     });
 
+    it('searchMessages searches through the relay and never touches the Slack client', async () => {
+      relaySearchMessages.mockResolvedValue({ matches: [], truncated: false });
+
+      await Slack.actions.searchMessages.handler(relayContext, { query: 'rollback' });
+
+      expect(relaySearchMessages).toHaveBeenCalled();
+      expect(mockClient.post).not.toHaveBeenCalled();
+    });
+
     it('fails an action the relay has no route for, naming what is supported', async () => {
-      await expect(
-        Slack.actions.searchMessages.handler(relayContext, { query: 'anything' })
-      ).rejects.toThrow(
-        'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
+      await expect(Slack.actions.whoAmI.handler(relayContext, {})).rejects.toThrow(
+        'whoAmI is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies, searchMessages.'
       );
 
       expect(mockClient.post).not.toHaveBeenCalled();

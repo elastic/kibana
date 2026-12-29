@@ -37,6 +37,23 @@ export interface RelayActionClient {
   readMessages(input: RelayReadInput): Promise<RelayReadResult>;
   /** One thread of a bound public channel, oldest first. */
   readThread(input: RelayReadInput & { threadTs: string }): Promise<RelayReadResult>;
+  /** Public-channel search as the user whose @mention started this run. */
+  searchMessages(input: {
+    tenantKey: string;
+    query: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<{
+    matches: Array<{
+      ts: string;
+      channel: { id: string; name?: string };
+      author: { id?: string; name?: string; isBot: boolean };
+      text: string;
+      permalink?: string;
+    }>;
+    nextCursor?: string;
+    truncated: boolean;
+  }>;
 }
 
 interface RelayReadInput {
