@@ -77,27 +77,6 @@ export const DEPRECATED_STEP_PREFIX_METADATA: StepPrefixDeprecationInfo[] = [
     prefix: 'slack_api.',
     deprecation: SLACK_V1_DEPRECATION,
   },
-  {
-    prefix: 'crowdstrike.',
-    deprecation: {
-      message:
-        'This step uses a legacy CrowdStrike connector. Use the CrowdStrike Falcon connector instead.',
-    },
-  },
-  {
-    prefix: 'sentinelone.',
-    deprecation: {
-      message:
-        'This step uses a legacy SentinelOne connector. Use the SentinelOne (v2) connector instead.',
-    },
-  },
-  {
-    prefix: 'microsoft_defender_endpoint.',
-    deprecation: {
-      message:
-        'This step uses a legacy Microsoft Defender for Endpoint connector. Use the Microsoft Defender for Endpoint (v2) connector instead.',
-    },
-  },
   { prefix: 'servicenow-itsm.', deprecation: SERVICENOW_V1_DEPRECATION },
   { prefix: 'servicenow-sir.', deprecation: SERVICENOW_V1_DEPRECATION },
   { prefix: 'servicenow-itom.', deprecation: SERVICENOW_V1_DEPRECATION },
@@ -132,9 +111,6 @@ const LEGACY_CONNECTOR_TYPES: ReadonlySet<string> = new Set([
   '.servicenow-itsm',
   '.servicenow-sir',
   '.servicenow-itom',
-  '.crowdstrike',
-  '.sentinelone',
-  '.microsoft_defender_endpoint',
 ]);
 
 /** Returns true for connectors that a newer connector replaces in Workflows. LLM connectors stay usable through `ai.prompt`. */

@@ -112,13 +112,6 @@ describe('validateDeprecatedStepTypes', () => {
   );
 
   it.each([
-    ['crowdstrike.getAgentDetails', 'CrowdStrike', 'CrowdStrike Falcon'],
-    ['sentinelone.isolateHost', 'SentinelOne', 'SentinelOne (v2)'],
-    [
-      'microsoft_defender_endpoint.isolateHost',
-      'Microsoft Defender for Endpoint',
-      'Microsoft Defender for Endpoint (v2)',
-    ],
     ['teams', 'Microsoft Teams', 'Microsoft Teams (v2)'],
     ['pagerduty', 'PagerDuty', 'PagerDuty (MCP)'],
     ['servicenow-itsm.pushToService', 'ServiceNow', 'current ServiceNow'],

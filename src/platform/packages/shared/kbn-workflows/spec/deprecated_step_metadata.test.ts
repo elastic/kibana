@@ -59,9 +59,6 @@ describe('deprecated_step_metadata', () => {
       expect(getStepDeprecationInfo('http')).toBeUndefined();
       expect(getStepDeprecationInfo('ai.prompt')).toBeUndefined();
       expect(getStepDeprecationInfo('elasticsearch.search')).toBeUndefined();
-      expect(getStepDeprecationInfo('crowdstrike2.getAgentDetails')).toBeUndefined();
-      expect(getStepDeprecationInfo('sentinelone2.isolateHost')).toBeUndefined();
-      expect(getStepDeprecationInfo('microsoft_defender_endpoint2.isolateHost')).toBeUndefined();
       expect(getStepDeprecationInfo('microsoft-teams.sendWebhookMessage')).toBeUndefined();
       expect(getStepDeprecationInfo('pagerduty_mcp.sendEvent')).toBeUndefined();
       expect(getStepDeprecationInfo('servicenow_search.createIncident')).toBeUndefined();
@@ -77,9 +74,6 @@ describe('deprecated_step_metadata', () => {
       ['.servicenow-itom', 'servicenow-itom.addEvent'],
       ['.slack', 'slack'],
       ['.slack_api', 'slack_api.postMessage'],
-      ['.crowdstrike', 'crowdstrike.getAgentDetails'],
-      ['.sentinelone', 'sentinelone.isolateHost'],
-      ['.microsoft_defender_endpoint', 'microsoft_defender_endpoint.isolateHost'],
     ])('returns true for %s, and its steps are deprecated', (actionTypeId, stepType) => {
       expect(isLegacyConnectorType(actionTypeId)).toBe(true);
       expect(isDeprecatedStepType(stepType)).toBe(true);
