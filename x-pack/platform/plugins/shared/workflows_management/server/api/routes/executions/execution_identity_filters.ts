@@ -14,7 +14,10 @@ export const executionIdentityFilters = {
     schema.string({
       minLength: 1,
       maxLength: MAX_FILTER_VALUE_LENGTH,
-      meta: { description: 'Profile UID of the user whose permissions the execution used.' },
+      meta: {
+        availability: { stability: 'tech_preview', since: '9.7.0' },
+        description: 'Profile UID of the user whose permissions the execution used.',
+      },
     })
   ),
   ranAsServiceAccountId: schema.maybe(
@@ -22,14 +25,22 @@ export const executionIdentityFilters = {
       minLength: 1,
       maxLength: MAX_FILTER_VALUE_LENGTH,
       meta: {
-        description: 'Service account ID used by the execution, including inherited accounts.',
+        availability: { stability: 'stable', since: '9.7.0' },
+        description:
+          'Filter by the ID of the service account the execution ran as, as set in `settings.run_as`. Includes accounts inherited from a parent workflow. For the ID format, refer to [Run a workflow as a service account](https://www.elastic.co/docs/explore-analyze/workflows/authoring-techniques/run-workflow-as-service-account#assign-workflow-service-account).',
       },
     })
   ),
   runAsMode: schema.maybe(
     schema.oneOf(
       EXECUTION_RUN_AS_MODES.map((mode) => schema.literal(mode)) as [Type<ExecutionRunAsMode>],
-      { meta: { description: 'Filter by the recorded run identity mode.' } }
+      {
+        meta: {
+          availability: { stability: 'tech_preview', since: '9.7.0' },
+          description:
+            "Filter by whose permissions the execution used: `owner` for the workflow owner, `initiator` for the user who started the execution, or `service_account`. Executions that used neither their own nor an inherited `settings.run_as` don't match any value.",
+        },
+      }
     )
   ),
 };

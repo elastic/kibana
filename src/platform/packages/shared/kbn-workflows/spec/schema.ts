@@ -1777,7 +1777,9 @@ export type WorkflowServiceAccountIdentity = z.infer<typeof WorkflowServiceAccou
 export const WorkflowUserIdentitySchema = lazySchema(() =>
   z.object({
     type: z.literal('user'),
-    mode: z.enum(['owner', 'initiator']).describe('Whether the run used the owner or initiator.'),
+    mode: z
+      .enum(['owner', 'initiator'])
+      .describe("Whether the run used the owner's or the initiator's permissions."),
     username: z.string().max(1024).describe('Username of the user whose permissions the run used.'),
     realm: z.string().max(1024).describe('Authentication realm of the run identity.'),
     profileUid: z
@@ -1814,9 +1816,11 @@ export const WorkflowExecutionContextSchema = lazySchema(() =>
     executedBy: z
       .string()
       .optional()
-      .describe('Starter identifier. Check triggeredBy for a schedule without a user.'),
+      .describe(
+        'Who started the run. With no recorded starter, the value is `schedule` for scheduled runs and `unknown` for others.'
+      ),
     effectiveIdentity: WorkflowEffectiveIdentitySchema.optional().describe(
-      'Recorded run identity. Check type for user or service_account before reading variant fields.'
+      "Identity the run used. It's set only with a `settings.run_as`, either the workflow's own or an inherited one. Check `type` (`user` or `service_account`) before you use other fields."
     ),
     triggeredBy: z
       .string()

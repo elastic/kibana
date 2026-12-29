@@ -25,7 +25,6 @@ import type { RouteDependencies } from '../types';
 import { resolveExecutedByProfiles } from '../utils/resolve_executed_by_profiles';
 import {
   API_VERSION,
-  AVAILABILITY,
   MAX_DATEMATH_LENGTH,
   MAX_FILTER_VALUE_LENGTH,
   MAX_PAGE_SIZE,
@@ -167,7 +166,7 @@ export function registerSearchExecutionsRoute({
       description: 'Search across all workflow executions.',
       options: {
         tags: [OAS_TAG],
-        availability: AVAILABILITY,
+        availability: { since: '9.6.0', stability: 'stable' },
       },
     })
     .addVersion(
