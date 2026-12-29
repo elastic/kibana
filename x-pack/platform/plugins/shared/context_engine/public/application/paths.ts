@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { KiViewMode } from './components/ki/ki_view_mode_toggle';
+
 export const CONTEXT_ENGINE_PATHS = {
   landing: '/',
   detail: '/ai_index/:id',
@@ -40,11 +42,16 @@ export const AUTOMATIONS_HASH = '#automations';
 export const getAiIndexAutomationsPath = (id: string): string =>
   `${getAiIndexSettingsPath(id)}${AUTOMATIONS_HASH}`;
 
+/** The list is the default view, so it has no param. */
+export const getKiViewModeParams = (viewMode: KiViewMode): Record<string, string> =>
+  viewMode === 'graph' ? { [KI_VIEW_MODE_QUERY_PARAM]: KI_GRAPH_VIEW_MODE } : {};
+
 /** The Knowledge documents tab with the document `kiId` selected. */
 export const getKnowledgeDocumentLocation = (
   aiIndexId: string,
-  kiId: string
+  kiId: string,
+  viewMode: KiViewMode = 'list'
 ): { path: string; params: Record<string, string> } => ({
   path: getAiIndexKnowledgeDocumentsPath(aiIndexId),
-  params: { [KI_DOC_QUERY_PARAM]: kiId },
+  params: { [KI_DOC_QUERY_PARAM]: kiId, ...getKiViewModeParams(viewMode) },
 });

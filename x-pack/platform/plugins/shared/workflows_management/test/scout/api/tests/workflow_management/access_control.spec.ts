@@ -771,6 +771,18 @@ steps:
               (execution: { executionId: string }) => execution.executionId
             );
             expect(ids.includes(executionId)).toBe(allowed);
+            const found = await apiClient.post(`s/${spaceId}/api/agent_builder/tools/_execute`, {
+              headers: callerHeaders,
+              body: {
+                tool_id: 'platform.core.find_workflows',
+                tool_params: { query: 'Access control test', size: 50 },
+              },
+            });
+            expect(found).toHaveStatusCode(200);
+            const foundIds = found.body.results[0].data.workflows.map(
+              (workflow: { id: string }) => workflow.id
+            );
+            expect(foundIds.includes(workflowId)).toBe(allowed);
           }
         }
       } finally {

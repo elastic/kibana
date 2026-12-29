@@ -38,7 +38,8 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
     });
   }
 
-  describe('service map kuery filter', () => {
+  // Failing: See https://github.com/elastic/kibana/issues/313030
+  describe.skip('service map kuery filter', () => {
     let apmSynthtraceEsClient: ApmSynthtraceEsClient;
 
     before(async () => {

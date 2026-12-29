@@ -48,13 +48,27 @@ describe('useSelectedKi', () => {
     expect(result.current.selectedKi).toEqual({ kiId: 'ki-1' });
   });
 
-  it('drops other query params', () => {
+  it('drops other query params, like an old index param', () => {
     const { history, result } = renderSelectedKi(
-      '/ai_index/a/knowledge_documents?doc=x&mode=graph'
+      '/ai_index/a/knowledge_documents?doc=x&index=old-index'
     );
     act(() => result.current.selectKi({ id: 'y' }));
     expect(history.location.search).toBe('?doc=y');
   });
+
+  it.each([
+    { view: 'list', query: '?doc=x', expectedSearch: '' },
+    { view: 'graph', query: '?doc=x&mode=graph', expectedSearch: '?mode=graph' },
+  ])(
+    'replaces the query without the doc when clearing on the $view',
+    ({ query, expectedSearch }) => {
+      const { history, result } = renderSelectedKi(`/ai_index/a/knowledge_documents${query}`);
+      act(() => result.current.clearSelectedKi());
+      expect(history.length).toBe(1);
+      expect(history.action).toBe('REPLACE');
+      expect(history.location.search).toBe(expectedSearch);
+    }
+  );
 
   describe('getKiLinkProps', () => {
     const KiLink = () => {
