@@ -54,6 +54,15 @@ const mockEs = (records: unknown[]) => {
 };
 
 describe('PR build histories', () => {
+  it('checks skips on the target branch in each setup', () => {
+    const prScope = { ...scope, branches: ['main'], byPullRequestTarget: true };
+    for (const query of [buildBranchStatsQuery, buildBranchSetupsQuery]) {
+      const text = query(prScope, ['playwright'], ['a']);
+      expect(text).toContain('buildkite.target_branch IN ("main")');
+      expect(text).toContain('buildkite.branch = buildkite.target_branch');
+    }
+  });
+
   it('uses the PR target for breakages, with a PR number for every build', async () => {
     const { client, esql } = mockEs([
       {

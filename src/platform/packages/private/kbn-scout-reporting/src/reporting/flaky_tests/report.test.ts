@@ -28,6 +28,7 @@ import {
   type FlakyTestBranchStats,
 } from './schema';
 import * as queries from './queries';
+import * as pullRequests from './pull_requests';
 
 const thresholds = { minBuilds: 10, minFailedBuilds: 2, minFailRate: 0 };
 
@@ -847,6 +848,51 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+
+  it.each([true, false])(
+    'keeps the branch counts when PR discovery succeeds: %s',
+    async (success) => {
+      const row = statsRow({});
+      const details = { testId: 't', filePath: 'a.test.ts', owners: [], areas: [] };
+      jest
+        .spyOn(queries, 'fetchFailingFiles')
+        .mockResolvedValue([{ framework: 'jest', filePath: 'a.test.ts' }]);
+      jest.spyOn(queries, 'fetchTestStats').mockResolvedValue([row]);
+      jest.spyOn(queries, 'fetchBranchCounts').mockResolvedValue(activeCounts(['t']));
+      jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(new Map([['t', details]]));
+      jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(activeBranchStats(['t']));
+      jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
+      jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+      jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
+      jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
+      const discovery = jest.spyOn(pullRequests, 'fetchPullRequestTests');
+      const failures = {
+        numbers: [1, 2, 3, 4, 5],
+        targetBranches: ['main'],
+        lastFailedAt: options.now,
+        skipped: false,
+      };
+      if (success) {
+        discovery.mockResolvedValue([
+          { row: { ...row, failedBuilds: 5 }, metadata: details, failures },
+        ]);
+      } else {
+        discovery.mockRejectedValue(new Error('Missing PR mapping'));
+      }
+      const { data } = await ScoutFlakyTests.fromElasticsearch(
+        es,
+        {
+          ...options,
+          thresholds: { ...options.thresholds, minFailedPRs: 5 },
+        },
+        log
+      );
+      expect(data.flaky).toMatchObject([
+        { testId: 't', failedBuilds: 10, flakiestBranch: qualifyingFlakiestBranch },
+      ]);
+      expect(data.flaky[0].pullRequestFailures).toEqual(success ? failures : undefined);
+    }
+  );
 
   it('rejects a non-positive or fractional lookback', async () => {
     await expect(

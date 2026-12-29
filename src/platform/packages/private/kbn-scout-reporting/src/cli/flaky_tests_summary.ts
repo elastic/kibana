@@ -259,7 +259,9 @@ export const buildTopFailingTable = (
         entry.owners.map((owner) => wrapOn(owner, '-', contentWidth(widths.owners))).join('\n') ||
           '-',
         `${entry.failedBuilds}/${entry.builds}`,
-        formatFlakiestBranch(flakiest),
+        !flakiest && entry.pullRequestFailures
+          ? `${entry.pullRequestFailures.numbers.length} PRs`
+          : formatFlakiestBranch(flakiest),
         formatLatestRun(entry, flakiest, now),
         colorize(classification, entry.title),
         // later rows are laid out around the spanning cell, so only the first row carries it
@@ -313,7 +315,7 @@ export const displaySummary = (
           Min fail rate     : ${formatRate(
             thresholds.minFailRate
           )} (failed / all builds on the branch)
-          Recent builds     : ${recentBuildsLine(thresholds)}
+          Recent builds     : ${recentBuildsLine(thresholds)}${thresholds.minFailedPRs && scope.classifications.includes('flaky') ? `\n          PR rule per suite : ${thresholds.minFailedPRs} distinct PRs` : ''}
           Max tests         : ${thresholds.maxTests} per list
           Flaky                = qualifying test with at least one pass or in-run retry recovery
           Consistently failing = qualifying test that never passed in the window

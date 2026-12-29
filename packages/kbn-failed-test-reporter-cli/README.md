@@ -94,30 +94,32 @@ anything. `--github-repo owner/name` files the issues in another repository, e.g
 was done for each suite is logged and written as JSON to `--summary-path`. A GitHub write that
 fails is logged, the run goes on with the next suite and exits non-zero at the end.
 
-### Preview failures across pull requests
+### Failures across pull requests
 
-The scheduled report also previews suites that failed in at least **5 distinct PRs in 7 days**,
-including a failure in the last 24 hours. Run it locally with
-`node scripts/scout discover-flaky-tests --classifications flaky --previewMinFailedPRs 5 --previewRecentHours 24`.
-The CLI defaults to no preview. Set `FLAKY_TESTS_PREVIEW_MIN_FAILED_PRS=0` to disable it in CI.
+The scheduled report files or updates a suite issue when the suite failed in **5 distinct PRs
+in 7 days**, including a qualifying failure in the last 24 hours. This rule works independently
+of the branch thresholds. A suite that qualifies both ways gets one issue. The same issue cap,
+skip checks, comment cooldown and reopen grace period apply.
 
-The preview reads `kibana-pull-request` independently of the regular pipeline list. It counts
-a PR once per framework, file and describe block, even across commits, retries and different
-tests. Each contributing test must pass or recover in the same setup and target branch. The
-preview excludes infrastructure-only failures and breakages before checking the count and
-recency again. Branch filters refer to PR targets.
+Scout reads `kibana-pull-request` separately. It counts a PR once per framework, file and
+describe block, even across commits, retries and different tests. Each contributing test must
+pass or recover in the same setup and target branch. Scout excludes infrastructure-only failures
+and breakages before checking the count and recency again. Branch filters refer to PR targets.
 
-`flaky_tests.json` lists the qualifying suites, test IDs, PR numbers and latest qualifying failure
-in `pullRequestPreview`. In `github_issues.json`, `pullRequestPreview.additional` excludes suites
-already in the regular report or covered by an open suite or whole-file issue in the target repo.
-It estimates additional coverage before per-test issue handling, closed-issue grace and filing
-limits. Preview candidates never create, refresh or reopen issues.
+Run `node scripts/scout discover-flaky-tests --classifications flaky --minFailedPRs 5 --prRecentHours 24`
+to generate the report locally. The CLI defaults to branch rules only. Set
+`FLAKY_TESTS_MIN_FAILED_PRS=0` to turn off this rule in CI. The scheduled job uses
+`FLAKY_TESTS_RECENT_FAILURE_HOURS` for recency.
+
+In `flaky_tests.json`, each contributing test in `flaky` records its PR numbers, target branches
+and latest qualifying failure in `pullRequestFailures`. Tests that qualify only through PRs
+use PR build counts and have no qualifying branch. The reporter checks the distinct PR count
+and recency again after the report cap and skip checks.
 
 Scout records `buildkite.pull_request_number` from `GITHUB_PR_NUMBER` or `BUILDKITE_PULL_REQUEST`.
-Apply the Scout Buildkite component template (version 6) with the existing
-`initialize-report-datastream` command during rollout. Older events without PR numbers are
-ignored. Allow a full lookback window after rollout before interpreting counts. A failed
-preview logs a warning and leaves the field absent.
+Apply the Scout Buildkite component template (version 6) with `initialize-report-datastream`
+during rollout. Older events without PR numbers are ignored. Filing can start as soon as the
+threshold is met. If PR discovery fails, Scout logs a warning and continues with branch results.
 
 ### What counts as flaky
 
@@ -206,6 +208,7 @@ with the test's own numbers:
 
 - a button to its
   [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history);
+- the number of distinct failing PRs when the suite qualifies on PRs, with the suite total above the table,
 - its rank among the report's flaky tests by failed builds on `main`, when in the top 10;
 - the days of the window it failed on, on a branch of the report scope. Pull requests are left
   out: the report records their days per file, not per test;
@@ -268,8 +271,8 @@ A suite is high impact when, within the report window:
 - one of its tests failed 40 builds or more of one branch, or 20% or more of at least 50 builds,
   pull requests left out. The count is there for busy branches, where a low rate is still many
   failed builds: 9% of a week of `main` is about 40. Or
-- its tests failed in 100 pull requests or more, on any pipeline. One pull request can break a
-  test itself, a hundred that fail on it don't.
+- its tests failed in 100 pull requests or more. For suites qualifying on PRs, the count uses
+  distinct qualifying PR numbers. Otherwise it uses the head refs in test errors across pipelines.
 
 Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
 other `failed-test` issues: when the issue is filed, or by the first report that finds the
@@ -366,8 +369,8 @@ refreshes them any more.
 ### Hidden metadata
 
 The body ends with `flaky-test-suite` metadata (`<!-- kibanaCiData = … -->`): the suite's file,
-title, framework and test ids, the branches its tests failed on (`suite.branches`, pull requests
-left out), the pipelines its file failed on (`suite.pipelines`), and the reports that found it
+title, framework and test ids, the branches its tests failed on (`suite.branches`, including PR targets
+and excluding head refs), the pipelines its file failed on (`suite.pipelines`), and the reports that found it
 flaky (`report.count` and `report.history`, one entry a day and the last 30 kept,
 `report.generatedAt`,
 `report.commentedAt` once a comment was posted, in `report.shownTestIds` the tests the body

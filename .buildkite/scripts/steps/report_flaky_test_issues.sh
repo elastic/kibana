@@ -171,10 +171,6 @@ fi
 
 {
   echo "$headline"
-  if jq -e '.pullRequestPreview' "$SUMMARY_PATH" > /dev/null; then
-    echo
-    jq -r '.pullRequestPreview | "PR threshold (dry run): \(.candidates) suites qualified, \(.additional | length) outside the regular report without an open suite issue. See the summary for counts per suite."' "$SUMMARY_PATH"
-  fi
   section created "Created" false
   section updated "Updated" true
   section failed "Failed" false

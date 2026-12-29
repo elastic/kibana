@@ -22,9 +22,12 @@ const failedBranches = (test: FlakyTestEntry): FlakyTestBranchStats[] =>
  * on its own has its own entry for the branch.
  */
 export const isSkippedTest = (test: FlakyTestEntry): boolean => {
+  if (test.pullRequestFailures && !test.flakiestBranch) return test.pullRequestFailures.skipped;
   const failed = failedBranches(test);
   return failed.length > 0 && failed.every(({ skipped }) => skipped === true);
 };
 
 export const skippedBranches = (test: FlakyTestEntry): string[] =>
-  failedBranches(test).map(describeScope);
+  test.pullRequestFailures && !test.flakiestBranch
+    ? test.pullRequestFailures.targetBranches.map((branch) => `PRs targeting ${branch}`)
+    : failedBranches(test).map(describeScope);

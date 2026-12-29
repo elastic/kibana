@@ -30,7 +30,7 @@ import type {
 } from './schema';
 
 export interface FlakyTestQueryScope {
-  /** For the PR preview, compare builds of the same target branch and keep their PR numbers. */
+  /** For the PR rule, compare builds of the same target branch and keep their PR numbers. */
   byPullRequestTarget?: boolean;
   signal?: AbortSignal;
   from: Date;
@@ -100,7 +100,7 @@ const scopeClauses = (scope: FlakyTestQueryScope): string[] => {
     clauses.push(`buildkite.pipeline.slug IN (${inList(scope.pipelines)})`);
   }
   if (scope.byPullRequestTarget) {
-    clauses.push('buildkite.pull_request_number > 0');
+    clauses.push('buildkite.pull_request_number > 0', 'buildkite.target_branch IS NOT NULL');
   }
   if (scope.branches.length > 0) {
     const branch = scope.byPullRequestTarget ? 'buildkite.target_branch' : 'buildkite.branch';
@@ -118,9 +118,15 @@ const daysAgo = (field: string, to: Date): string =>
  * `judged_pipeline`, empty for a run of a pipeline judged together and the run's pipeline
  * otherwise. `eval` defines that column; both stay as they were when all are judged together.
  */
-const judgedBy = ({ judgedTogether }: FlakyTestQueryScope): { eval: string[]; by: string } => {
+const judgedBy = ({
+  judgedTogether,
+  byPullRequestTarget,
+}: FlakyTestQueryScope): { eval: string[]; by: string } => {
   if (judgedTogether === undefined) {
-    return { eval: [], by: 'buildkite.branch' };
+    return {
+      eval: byPullRequestTarget ? ['buildkite.branch = buildkite.target_branch'] : [],
+      by: 'buildkite.branch',
+    };
   }
   const judged =
     judgedTogether.length > 0
@@ -342,11 +348,12 @@ export const buildBranchCountsQuery = (
  */
 export const buildTestMetadataQuery = (
   scope: FlakyTestQueryScope,
-  frameworks: readonly TestFramework[]
+  frameworks: readonly TestFramework[],
+  testIds?: readonly string[]
 ): string =>
   [
     `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
-    `WHERE ${[...scopeClauses(scope), anyFailureFilter(frameworks)].join(' AND ')}`,
+    `WHERE ${[...scopeClauses(scope), anyFailureFilter(frameworks), ...(testIds ? [`test.id IN (${inList(testIds)})`] : [])].join(' AND ')}`,
     // The text field: not every index has the `.keyword` sub-field
     'STATS title = MAX(test.title),' +
       ' suite_title = MAX(suite.title.keyword),' +
@@ -405,7 +412,7 @@ export const fetchTestStats = async (
     failed_branches: number;
     first_failed_at: string;
     last_failed_at: string;
-  }>(es, buildTestStatsQuery(scope, framework, filePaths));
+  }>(es, buildTestStatsQuery(scope, framework, filePaths), scope.signal);
 
   return records.map((record) => ({
     testId: record.test_id,
@@ -424,7 +431,8 @@ export const fetchTestStats = async (
 export const fetchTestMetadata = async (
   es: ESClient,
   scope: FlakyTestQueryScope,
-  frameworks: readonly TestFramework[]
+  frameworks: readonly TestFramework[],
+  testIds?: readonly string[]
 ): Promise<Map<string, TestMetadataRow>> => {
   const records = await runEsql<{
     test_id: string;
@@ -435,7 +443,7 @@ export const fetchTestMetadata = async (
     config_category: string | null;
     owners: string | string[] | null;
     areas: string | string[] | null;
-  }>(es, buildTestMetadataQuery(scope, frameworks));
+  }>(es, buildTestMetadataQuery(scope, frameworks, testIds), scope.signal);
 
   return new Map(
     records.map((record) => [
@@ -491,7 +499,7 @@ export const fetchBranchStats = async (
         latest_at: string | null;
         latest_build_url: string | null;
         latest_job_id: string | null;
-      }>(es, buildBranchStatsQuery(scope, frameworks, testIds))
+      }>(es, buildBranchStatsQuery(scope, frameworks, testIds), scope.signal)
     )
   );
 
@@ -511,7 +519,7 @@ export const fetchBranchStats = async (
           judged_pipeline?: string | null;
           setups: number;
           skipped_setups: number;
-        }>(es, buildBranchSetupsQuery(scope, frameworks, testIds))
+        }>(es, buildBranchSetupsQuery(scope, frameworks, testIds), scope.signal)
     )
   );
 
@@ -748,7 +756,6 @@ export const buildSetupBuildsQuery = (
       `passed = ${model.passedExpression}`,
       `setup = ${SETUP_EXPRESSION}`,
       `days_ago = ${daysAgo('@timestamp', scope.to)}`,
-      ...(scope.byPullRequestTarget ? ['buildkite.branch = buildkite.target_branch'] : []),
       ...judged.eval,
     ].join(', ')}`,
     'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp),' +
@@ -971,7 +978,7 @@ export const buildTargetStatsQuery = (
 ): string => {
   const [model] = buildExecutionModels(frameworks);
   const judged = judgedBy(scope);
-  const byPipeline = judged.eval.length > 0;
+  const byPipeline = scope.judgedTogether !== undefined;
 
   return [
     `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
@@ -1390,7 +1397,11 @@ const scopeFilter = (scope: FlakyTestQueryScope): object[] => {
     filter.push({ terms: { 'buildkite.pipeline.slug': scope.pipelines } });
   }
   if (scope.branches.length > 0) {
-    filter.push({ terms: { 'buildkite.branch': scope.branches } });
+    const branch = scope.byPullRequestTarget ? 'buildkite.target_branch' : 'buildkite.branch';
+    filter.push({ terms: { [branch]: scope.branches } });
+  }
+  if (scope.byPullRequestTarget) {
+    filter.push({ range: { 'buildkite.pull_request_number': { gt: 0 } } });
   }
   return filter;
 };

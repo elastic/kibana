@@ -259,11 +259,20 @@ export const FlakyTestEntrySchema = lazySchema(() =>
     /**
      * The branch on which the test cleared the thresholds, counted without its breakages; the
      * top-level rate above is diluted by the other branches. Absent in reports written before
-     * thresholds applied per branch.
+     * thresholds applied per branch and for tests that qualify only through their suite's PRs.
      */
     flakiestBranch: z.optional(FlakyTestFlakiestBranchSchema),
     /** Absent only if the test emitted no execution events in the window (should not happen). */
     latestRun: z.optional(FlakyTestLatestRunSchema),
+    /** This test's contribution to its suite's PR rule, after exclusions. */
+    pullRequestFailures: z.optional(
+      z.object({
+        numbers: z.array(z.int().positive()).min(1),
+        targetBranches: z.array(z.string()),
+        lastFailedAt: z.coerce.date(),
+        skipped: z.boolean(),
+      })
+    ),
     sampleFailures: z.array(FlakyTestSampleFailureSchema),
     /**
      * The test's distinct errors over the window, most failures first. Defaults so that reports
@@ -346,6 +355,9 @@ export const FlakyTestReportThresholdsSchema = lazySchema(() =>
      */
     recentBuilds: z.optional(z.int().min(0)),
     minRecentFailedBuilds: z.optional(z.int().min(0)),
+    /** Distinct PRs that qualify a suite independently of the branch rules. Off if absent or zero. */
+    minFailedPRs: z.optional(z.int().nonnegative()),
+    prRecentHours: z.optional(z.int().nonnegative()),
     /** Maximum number of tests kept per list. */
     maxTests: z.int().min(1),
   })
@@ -389,29 +401,9 @@ export const DEFAULT_FLAKY_TEST_REPORT_OPTIONS: Omit<FlakyTestReportOptions, 'no
   samplesPerTest: 3,
 };
 
-export const PullRequestPreviewSchema = lazySchema(() =>
-  z.object({
-    minimum: z.int().positive(),
-    since: z.coerce.date(),
-    suites: z.array(
-      z.object({
-        framework: TestFrameworkSchema,
-        filePath: z.string(),
-        suiteTitle: z.optional(z.string()),
-        pullRequests: z.array(z.int().positive()),
-        lastFailedAt: z.coerce.date(),
-        testIds: z.array(z.string()),
-      })
-    ),
-  })
-);
-export type PullRequestPreview = z.infer<typeof PullRequestPreviewSchema>;
-
 export const FlakyTestReportSchema = lazySchema(() =>
   z.object({
     schemaVersion: z.literal(FLAKY_TEST_REPORT_SCHEMA_VERSION),
-    /** Read-only candidates. Only the regular flaky list drives issue writes. */
-    pullRequestPreview: z.optional(PullRequestPreviewSchema),
     generatedAt: z.coerce.date(),
     window: z.object({
       lookbackDays: z.int().min(1),
@@ -444,7 +436,7 @@ export const FlakyTestReportSchema = lazySchema(() =>
       /**
        * Flaky tests by the branch they qualified on (`flakiestBranch.branch`, `main in kibana-fips`
        * for a pipeline judged on its own), largest count first. Empty in reports written before
-       * thresholds applied per branch.
+       * thresholds applied per branch and for tests that qualify only through their suite's PRs.
        */
       flakyByBranch: z.record(z.string(), z.int()).default({}),
     }),

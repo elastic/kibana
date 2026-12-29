@@ -10,7 +10,6 @@
 import path from 'node:path';
 import type { Command, FlagsReader } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
-import { timeoutSignal } from '@kbn/std';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -28,7 +27,6 @@ import {
   type FlakyTestClassification,
   type TestFramework,
 } from '../reporting/flaky_tests';
-import { previewPullRequests } from '../reporting/flaky_tests/pull_request_preview';
 import { DEFAULT_TERMINAL_WIDTH, displaySummary, terminalWidth } from './flaky_tests_summary';
 
 // The per-framework aggregations scan hundreds of millions of documents; the client default of
@@ -151,8 +149,8 @@ export const discoverFlakyTests: Command<void> = {
       'branches',
       'frameworks',
       'classifications',
-      'previewMinFailedPRs',
-      'previewRecentHours',
+      'minFailedPRs',
+      'prRecentHours',
       'minBuilds',
       'minFailedBuilds',
       'minFailRate',
@@ -171,8 +169,8 @@ export const discoverFlakyTests: Command<void> = {
       esMaxRetries: '1',
       verifyTLSCerts: SCOUT_REPORTER_ES_VERIFY_CERTS,
       lookbackDays: String(DEFAULT_LOOKBACK_DAYS),
-      previewMinFailedPRs: '0',
-      previewRecentHours: '24',
+      minFailedPRs: '0',
+      prRecentHours: '24',
       pipelines: DEFAULT_PIPELINES,
       classifications: ALL_CLASSIFICATIONS,
       minBuilds: String(DEFAULT_MIN_BUILDS),
@@ -196,8 +194,8 @@ export const discoverFlakyTests: Command<void> = {
     --branches           (optional)  Comma-separated branches; no filter when omitted
     --frameworks         (optional)  Comma-separated subset of ${ALL_FRAMEWORKS} [default: all]
     --classifications    (optional)  Comma-separated subset of ${ALL_CLASSIFICATIONS} [default: all]
-    --previewMinFailedPRs (optional) Preview suites failing in this many distinct PRs without filing issues. 0 disables [default: 0]
-    --previewRecentHours (optional) Require a qualifying PR failure within this many hours. 0 disables the recency check [default: 24]
+    --minFailedPRs (optional) Qualify flaky suites failing in this many distinct PRs. 0 disables [default: 0]
+    --prRecentHours (optional) Require a qualifying PR failure within this many hours. 0 disables the recency check [default: 24]
     --minBuilds          (optional)  Builds a branch must have run the test in to qualify it [default: ${DEFAULT_MIN_BUILDS}]
     --minFailedBuilds    (optional)  Builds a branch must have failed the test in to qualify it [default: ${DEFAULT_MIN_FAILED_BUILDS}]
     --minFailRate        (optional)  Fraction (0-1) of its builds a branch must have failed the test in to qualify it; 0 disables [default: ${DEFAULT_MIN_FAIL_RATE}, i.e. 3%]
@@ -226,12 +224,12 @@ export const discoverFlakyTests: Command<void> = {
     if (!Number.isInteger(lookbackDays) || lookbackDays < 1) {
       throw createFlagError('--lookbackDays must be a positive integer');
     }
-    const minimum = flagsReader.requiredNumber('previewMinFailedPRs');
-    const recentHours = flagsReader.requiredNumber('previewRecentHours');
-    if (![minimum, recentHours].every((value) => Number.isSafeInteger(value) && value >= 0)) {
-      throw createFlagError(
-        '--previewMinFailedPRs and --previewRecentHours must be non-negative integers'
-      );
+    const minFailedPRs = flagsReader.requiredNumber('minFailedPRs');
+    const prRecentHours = flagsReader.requiredNumber('prRecentHours');
+    if (
+      ![minFailedPRs, prRecentHours].every((value) => Number.isSafeInteger(value) && value >= 0)
+    ) {
+      throw createFlagError('--minFailedPRs and --prRecentHours must be non-negative integers');
     }
     const minFailRate = flagsReader.requiredNumber('minFailRate');
     if (!(minFailRate >= 0 && minFailRate <= 1)) {
@@ -288,6 +286,8 @@ export const discoverFlakyTests: Command<void> = {
           minBuilds: flagsReader.requiredNumber('minBuilds'),
           minFailedBuilds: flagsReader.requiredNumber('minFailedBuilds'),
           minFailRate,
+          minFailedPRs,
+          prRecentHours,
           recentBuilds,
           minRecentFailedBuilds,
           maxTests: flagsReader.requiredNumber('maxTests'),
@@ -298,27 +298,6 @@ export const discoverFlakyTests: Command<void> = {
     );
 
     const { data: report } = flakyTests;
-    if (minimum > 0) {
-      const signal = timeoutSignal(5 * 60 * 1000);
-      try {
-        report.pullRequestPreview = await previewPullRequests(
-          es,
-          report,
-          minimum,
-          recentHours,
-          signal
-        );
-        log.info(
-          `Dry run: ${report.pullRequestPreview.suites.length} suites failed in at least ${minimum} distinct PRs`
-        );
-      } catch (error) {
-        // A missing mapping during rollout or a failed preview must not suppress regular reporting.
-        log.warning(`PR preview unavailable: ${error.message}`);
-      } finally {
-        signal.dispose();
-      }
-    }
-
     log.info(
       `Writing ${report.summary.totalFlaky} flaky and ${report.summary.totalConsistentlyFailing}` +
         ` consistently failing tests to ${outputPath}`

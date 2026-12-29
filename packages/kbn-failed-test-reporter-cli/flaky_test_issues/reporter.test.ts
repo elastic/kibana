@@ -169,64 +169,100 @@ const expectNoWrites = (github: ReturnType<typeof createGithubApi>) => {
 };
 
 describe('reportFlakySuiteIssues', () => {
-  it('previews additional PR suites without creating or updating issues even in live mode', async () => {
-    const github = createGithubApi([suiteIssue(42)]);
-    const candidate = {
-      framework: 'playwright' as const,
-      filePath: SUITE_PATH,
-      suiteTitle: 'Default status alert',
-      pullRequests: [1, 2, 3, 4, 5],
-      testIds: ['a'],
-      lastFailedAt: GENERATED_AT,
-    };
-    const report = flakyReport([]);
-    report.pullRequestPreview = {
-      minimum: 5,
-      since: GENERATED_AT,
-      suites: [candidate, { ...candidate, suiteTitle: 'Other suite' }],
-    };
-    const summary = await run(github, { report });
-    expect(summary.pullRequestPreview).toEqual({
-      candidates: 2,
-      additional: [
-        {
-          framework: 'playwright',
-          filePath: SUITE_PATH,
-          suiteTitle: 'Other suite',
-          failedPullRequests: 5,
-        },
-      ],
+  const prTest = (
+    testId: string,
+    numbers: number[],
+    skipped = false,
+    lastFailedAt = GENERATED_AT
+  ) =>
+    flakyTest({
+      testId,
+      title: testId,
+      byBranch: [],
+      flakiestBranch: undefined,
+      pullRequestFailures: {
+        numbers,
+        targetBranches: ['main'],
+        lastFailedAt,
+        skipped,
+      },
     });
-    expect(summary.actions).toEqual([]);
-    expect(github.createIssue).not.toHaveBeenCalled();
-    expect(github.editIssue).not.toHaveBeenCalled();
-    expect(github.addIssueComment).not.toHaveBeenCalled();
-    expect(github.editIssueBodyAndEnsureOpen).not.toHaveBeenCalled();
-    expect(github.closeAsDuplicate).not.toHaveBeenCalled();
-  });
+  const prReport = (...tests: ReturnType<typeof flakyTest>[]) => {
+    const report = flakyReport(tests);
+    report.thresholds.minFailedPRs = 5;
+    return report;
+  };
 
-  it('counts a suite found by both paths once and leaves the regular issue action intact', async () => {
+  it('files one issue for five distinct PRs across tests without branch failures', async () => {
     const github = createGithubApi();
-    const test = flakyTest();
-    const report = flakyReport([test]);
-    report.pullRequestPreview = {
-      minimum: 5,
-      since: GENERATED_AT,
-      suites: [
-        {
-          framework: test.framework,
-          filePath: test.filePath,
-          suiteTitle: test.suiteTitle,
-          pullRequests: [1, 2, 3, 4, 5],
-          testIds: [test.testId],
-          lastFailedAt: GENERATED_AT,
-        },
-      ],
-    };
+    const report = prReport(prTest('a', [1, 2, 3]), prTest('b', [3, 4, 5]));
     const summary = await run(github, { report });
-    expect(summary.pullRequestPreview).toEqual({ candidates: 1, additional: [] });
     expect(summary.counts.created).toBe(1);
     expect(github.createIssue).toHaveBeenCalledTimes(1);
+    const body = github.createIssue.mock.calls[0][1];
+    expect(body).toContain('**5 distinct PRs**');
+    expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+      'suite.testIds': ['a', 'b'],
+      'suite.branches': ['main'],
+      'suite.pipelines': ['kibana-pull-request'],
+    });
+  });
+
+  it('uses qualifying PR failures for comments and reopens after the grace period', async () => {
+    const report = prReport(prTest('a', [1, 2, 3, 4, 5]));
+    for (const state of ['open', 'closed'] as const) {
+      const github = createGithubApi([
+        suiteIssue(42, { state, closed_at: '2026-09-06T09:00:00Z' }),
+      ]);
+      const summary = await run(github, { report });
+      expect(summary.actions).toMatchObject([{ action: 'updated', reopened: state === 'closed' }]);
+      expect(github.createIssue).not.toHaveBeenCalled();
+      expect(github.addIssueComment.mock.calls[0][1]).toContain('**5 distinct PRs**');
+    }
+    const github = createGithubApi([
+      suiteIssue(42, { state: 'closed', closed_at: '2026-09-09T01:00:00Z' }),
+    ]);
+    await run(github, { report });
+    expectNoWrites(github);
+  });
+
+  it('rechecks the threshold after omissions and keeps independent branch qualifications', async () => {
+    const github = createGithubApi();
+    const report = prReport(prTest('a', [1, 2, 3, 4]), prTest('b', [5], true));
+    const summary = await run(github, { report });
+    expect(summary.actions).toMatchObject([{ action: 'skipped', reason: 'below-pr-threshold' }]);
+    expectNoWrites(github);
+    report.flaky.push(flakyTest());
+    await run(github, { report });
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+    expect(github.createIssue.mock.calls[0][1]).not.toContain('distinct PRs');
+  });
+
+  it('does not refresh an issue when the only recent PR failure was skipped', async () => {
+    const github = createGithubApi([suiteIssue(42)]);
+    const report = prReport(
+      prTest('a', [1, 2, 3, 4, 5], false, new Date('2026-09-06T09:00:00Z')),
+      prTest('b', [6], true)
+    );
+    await run(github, { report });
+    expectNoWrites(github);
+    await run(github, { report, omitSkippedTests: false });
+    expect(github.addIssueComment.mock.calls[0][1]).toContain('**6 distinct PRs**');
+  });
+
+  it('shares the issue cap and deduplicates suites that qualify both ways', async () => {
+    const github = createGithubApi();
+    const report = prReport(flakyTest(), prTest('a', [1, 2, 3, 4, 5]), {
+      ...prTest('b', [6, 7, 8, 9, 10]),
+      suiteTitle: 'Other',
+    });
+    const summary = await run(github, { report, maxNewIssues: 1 });
+    expect(summary.actions).toMatchObject([
+      { action: 'created' },
+      { action: 'skipped', reason: 'max-new-issues' },
+    ]);
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+    expect(github.createIssue.mock.calls[0][1]).toContain('**5 distinct PRs**');
   });
 
   it('lists every open failed-test issue and the closed ones updated since the horizon', async () => {

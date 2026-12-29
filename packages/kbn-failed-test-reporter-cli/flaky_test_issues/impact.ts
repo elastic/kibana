@@ -22,16 +22,16 @@ const MIN_BUILDS_FOR_FAIL_RATE = 50;
 /** Pull requests the suite failed in that make it high impact, whatever its branches say. */
 const MIN_PULL_REQUESTS = 100;
 
-/**
- * Pull requests a test of the suite failed in, on any pipeline: those its errors were seen on.
- * The per-branch counts don't cover them, as the report scope leaves the pull request pipeline out.
- */
-export const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number =>
-  new Set(
+// Prefer the verified PR numbers. Older reports only recorded the head refs in test errors.
+export const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number => {
+  const numbers = tests.flatMap(({ pullRequestFailures }) => pullRequestFailures?.numbers ?? []);
+  if (numbers.length) return new Set(numbers).size;
+  return new Set(
     tests
       .flatMap(({ errors }) => errors.flatMap(({ branches }) => branches))
       .filter(isPullRequestRef)
   ).size;
+};
 
 /**
  * Whether the builds a test failed on a branch are enough to make its suite high impact. Never

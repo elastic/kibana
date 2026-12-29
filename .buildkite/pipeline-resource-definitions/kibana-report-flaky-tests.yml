@@ -39,8 +39,8 @@ spec:
         FLAKY_TESTS_MAX_NEW_ISSUES: '10'
         # A new issue is only filed for a suite that failed in the last hours of the report window
         FLAKY_TESTS_RECENT_FAILURE_HOURS: '24'
-        # Read-only preview in the report artifacts. Never used to file or update issues.
-        FLAKY_TESTS_PREVIEW_MIN_FAILED_PRS: '5'
+        # Distinct PRs with a qualifying failure in the same suite, independent of branch rates.
+        FLAKY_TESTS_MIN_FAILED_PRS: '5'
         # Leave out flaky tests that were skipped since
         FLAKY_TESTS_OMIT_SKIPPED_TESTS: 'true'
         # Refresh the suite issues of suites flaky again: a comment with the new numbers on new

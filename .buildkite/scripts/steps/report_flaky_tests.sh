@@ -47,8 +47,8 @@ echo "    Frameworks      : ${FLAKY_TESTS_FRAMEWORKS:-all}"
 args=(
   --pipelines "$FLAKY_TESTS_PIPELINES"
   --lookbackDays "$FLAKY_TESTS_LOOKBACK_DAYS"
-  --previewMinFailedPRs "${FLAKY_TESTS_PREVIEW_MIN_FAILED_PRS:-0}"
-  --previewRecentHours "${FLAKY_TESTS_RECENT_FAILURE_HOURS:-24}"
+  --minFailedPRs "${FLAKY_TESTS_MIN_FAILED_PRS:-0}"
+  --prRecentHours "${FLAKY_TESTS_RECENT_FAILURE_HOURS:-24}"
   --classifications "$FLAKY_TESTS_CLASSIFICATIONS"
   --outputPath "$REPORT_PATH"
   --summaryWidth "$FLAKY_TESTS_SUMMARY_WIDTH"
@@ -81,7 +81,10 @@ if [[ "$FLAKY_TESTS_CLASSIFICATIONS" == *consistently-failing* ]]; then
 fi
 
 {
-  echo "${counts} tests on \`${FLAKY_TESTS_PIPELINES}\` over the last ${FLAKY_TESTS_LOOKBACK_DAYS} days."
+  echo "${counts} tests over the last ${FLAKY_TESTS_LOOKBACK_DAYS} days. Branch pipelines: \`${FLAKY_TESTS_PIPELINES}\`."
+  if [[ "${FLAKY_TESTS_MIN_FAILED_PRS:-0}" != 0 && "$FLAKY_TESTS_CLASSIFICATIONS" == *flaky* ]]; then
+    echo "Also includes suites failing in at least ${FLAKY_TESTS_MIN_FAILED_PRS} distinct PRs."
+  fi
   echo
   echo "Report: <a href=\"artifact://${REPORT_PATH}\">${REPORT_PATH}</a>"
 } | buildkite-agent annotate --style info --context flaky-test-report
