@@ -465,12 +465,13 @@ describe('getCancelledActions', () => {
 });
 
 describe('getAgentIdsWithScheduledUninstall', () => {
-  const makeClient = (uninstalls: any[], cancels: any[]) =>
+  const makeClient = (uninstalls: any[], cancels: any[], results: any[] = []) =>
     ({
       search: jest
         .fn()
         .mockResolvedValueOnce({ hits: { hits: uninstalls.map((_source) => ({ _source })) } })
-        .mockResolvedValueOnce({ hits: { hits: cancels.map((_source) => ({ _source })) } }),
+        .mockResolvedValueOnce({ hits: { hits: cancels.map((_source) => ({ _source })) } })
+        .mockResolvedValueOnce({ hits: { hits: results.map((_source) => ({ _source })) } }),
     }) as any;
 
   it('does not search when there are no agents', async () => {
@@ -491,6 +492,34 @@ describe('getAgentIdsWithScheduledUninstall', () => {
     await expect(getAgentIdsWithScheduledUninstall(esClient, ['a1', 'a2', 'a3'])).resolves.toEqual(
       new Set(['a1'])
     );
+  });
+
+  it('ignores agents that already answered the uninstall', async () => {
+    const esClient = makeClient(
+      [{ action_id: 'ran', agents: ['a1', 'a2'] }],
+      [],
+      [{ action_id: 'ran', agent_id: 'a1', error: 'failed' }]
+    );
+
+    await expect(getAgentIdsWithScheduledUninstall(esClient, ['a1', 'a2'])).resolves.toEqual(
+      new Set(['a2'])
+    );
+  });
+
+  it('only reads cancels made since the earliest uninstall', async () => {
+    const esClient = makeClient(
+      [
+        { action_id: 'x', agents: ['a1'], '@timestamp': '2026-12-02T00:00:00.000Z' },
+        { action_id: 'y', agents: ['a1'], '@timestamp': '2026-12-01T00:00:00.000Z' },
+      ],
+      []
+    );
+    await getAgentIdsWithScheduledUninstall(esClient, ['a1']);
+
+    expect(esClient.search.mock.calls[1][0].query.bool.filter).toEqual([
+      { term: { type: 'CANCEL' } },
+      { range: { '@timestamp': { gte: '2026-12-01T00:00:00.000Z' } } },
+    ]);
   });
 
   it('only reads unexpired UNINSTALL actions that target the agents', async () => {
