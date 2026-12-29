@@ -22,59 +22,18 @@ import {
   extractEsqlFromLens,
 } from '../lens_reference';
 
-const getChartType = (attributes: LensAttributes): string => {
-  return attributes.visualizationType ?? '';
-};
-
+/**
+ * Lookup-only SML type: serves the `#` picker and `sml://` links without indexing visualizations.
+ * The empty `list` makes the crawler sweep entries indexed by earlier versions.
+ */
 export const visualizationSmlType: SmlTypeDefinition = {
   id: VISUALIZATION_KI_TYPE,
   attachmentType: VISUALIZATION_ATTACHMENT_TYPE,
   fetchFrequency: () => '1h',
 
-  async *list(context) {
-    const finder = context.savedObjectsClient.createPointInTimeFinder({
-      type: 'lens',
-      perPage: 1000,
-      namespaces: ['*'],
-      fields: ['title'],
-    });
+  async *list() {},
 
-    try {
-      for await (const response of finder.find()) {
-        yield response.saved_objects.map((so) => ({
-          id: so.id,
-          updatedAt: so.updated_at ?? new Date().toISOString(),
-          spaces: so.namespaces ?? [],
-        }));
-      }
-    } finally {
-      await finder.close();
-    }
-  },
-
-  getSmlEntry: async (originId, context) => {
-    try {
-      const so = await context.savedObjectsClient.get('lens', originId);
-      const attrs = so.attributes as LensAttributes;
-      const title = attrs.title ?? originId;
-      const esql = extractEsqlFromLens(attrs);
-      const chartType = getChartType(attrs);
-      const description = (attrs as { description?: string }).description ?? '';
-
-      const contentParts = [title, description, chartType, esql].filter(Boolean);
-
-      return {
-        type: VISUALIZATION_KI_TYPE,
-        title,
-        content: contentParts.join('\n'),
-      };
-    } catch (error) {
-      context.logger.warn(
-        `SML visualization: failed to get data for '${originId}': ${(error as Error).message}`
-      );
-      return undefined;
-    }
-  },
+  getSmlEntry: async () => undefined,
 
   getPermissions: () => kibanaPermissions({ kiType: VISUALIZATION_KI_TYPE }),
 

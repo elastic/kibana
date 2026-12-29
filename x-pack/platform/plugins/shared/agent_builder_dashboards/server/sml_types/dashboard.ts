@@ -16,56 +16,16 @@ import {
   dashboardStateToAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
 import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
-import type {
-  DashboardPanel,
-  DashboardSection,
-  DashboardState,
-} from '@kbn/as-code-dashboard-schema';
 import { DASHBOARD_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 
 interface CreateDashboardSmlTypeOptions {
   getDashboardClient: () => Promise<DashboardPluginStart['client']>;
 }
 
-const toPanelSummary = (panel: DashboardPanel): string[] => {
-  const title =
-    (panel.config as { title?: string } | undefined)?.title ??
-    (panel.config as { attributes?: { title?: string } } | undefined)?.attributes?.title;
-
-  return [title, panel.type, panel.id ? `panel:${panel.id}` : undefined].filter(
-    (value): value is string => Boolean(value)
-  );
-};
-
-const toDashboardSearchContent = (state: DashboardState): string => {
-  const topLevelPanels = state.panels.filter(
-    (panel): panel is DashboardPanel => !('panels' in panel)
-  );
-  const sections = state.panels.filter((panel): panel is DashboardSection => 'panels' in panel);
-
-  const contentParts = [state.title, state.description];
-
-  for (const panel of topLevelPanels) {
-    contentParts.push(...toPanelSummary(panel));
-  }
-
-  for (const section of sections) {
-    contentParts.push(section.title, `section:${section.id}`);
-    for (const panel of section.panels) {
-      contentParts.push(...toPanelSummary(panel));
-    }
-  }
-
-  contentParts.push(
-    `${
-      topLevelPanels.length + sections.reduce((count, section) => count + section.panels.length, 0)
-    } panels`,
-    `${sections.length} sections`
-  );
-
-  return contentParts.filter(Boolean).join('\n');
-};
-
+/**
+ * Lookup-only SML type: serves the `#` picker and `sml://` links without indexing dashboards.
+ * The empty `list` makes the crawler sweep entries indexed by earlier versions.
+ */
 export const createDashboardSmlType = ({
   getDashboardClient,
 }: CreateDashboardSmlTypeOptions): SmlTypeDefinition => ({
@@ -73,44 +33,9 @@ export const createDashboardSmlType = ({
   attachmentType: DASHBOARD_ATTACHMENT_TYPE,
   fetchFrequency: () => '30m',
 
-  async *list(context) {
-    const finder = context.savedObjectsClient.createPointInTimeFinder({
-      type: 'dashboard',
-      perPage: 1000,
-      namespaces: ['*'],
-      fields: ['title'],
-    });
+  async *list() {},
 
-    try {
-      for await (const response of finder.find()) {
-        yield response.saved_objects.map((savedObject) => ({
-          id: savedObject.id,
-          updatedAt: savedObject.updated_at ?? new Date().toISOString(),
-          spaces: savedObject.namespaces ?? [],
-        }));
-      }
-    } finally {
-      await finder.close();
-    }
-  },
-
-  getSmlEntry: async (originId, context) => {
-    try {
-      const dashboardClient = await getDashboardClient();
-      const dashboard = await dashboardClient.read(context.savedObjectsClient, originId);
-
-      return {
-        type: DASHBOARD_KI_TYPE,
-        title: dashboard.data.title ?? originId,
-        content: toDashboardSearchContent(dashboard.data),
-      };
-    } catch (error) {
-      context.logger.warn(
-        `SML dashboard: failed to get data for '${originId}': ${(error as Error).message}`
-      );
-      return undefined;
-    }
-  },
+  getSmlEntry: async () => undefined,
 
   getPermissions: () => kibanaPermissions({ kiType: DASHBOARD_KI_TYPE }),
 

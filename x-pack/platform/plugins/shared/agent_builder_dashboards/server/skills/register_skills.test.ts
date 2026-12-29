@@ -34,11 +34,6 @@ describe('registerSkills', () => {
     expect(register).toHaveBeenCalledWith(expect.objectContaining({ id: 'dashboards' }));
   });
 
-  it('includes SML discovery instructions in the skill content', () => {
-    expect(skill.content).toContain('platform.core.sml_search');
-    expect(skill.content).toContain('platform.core.sml_attach');
-  });
-
   it('passes the dashboard attachment id as dashboardId', () => {
     expect(skill.content).toContain('`dashboardId` accepts dashboard attachment ids');
     expect(skill.content).toContain('pass the returned `data.attachment_id` as `dashboardId`');
