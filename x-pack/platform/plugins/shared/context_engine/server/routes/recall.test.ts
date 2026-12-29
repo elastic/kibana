@@ -16,6 +16,7 @@ import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-m
 import {
   MAX_MEMORY_ID_LENGTH,
   MAX_RECALL_QUERY_LENGTH,
+  MAX_RECALL_SESSION_IDS,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
   type AiIndexRecallResult,
@@ -29,7 +30,6 @@ import {
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
-  MAX_RECALL_SESSION_IDS,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';

@@ -83,20 +83,6 @@ export async function installKibanaAssetsWithStreaming({
     }
 
     if (
-      soType === KibanaSavedObjectType.alertingRuleTemplate &&
-      !appContextService.getExperimentalFeatures().enableAgentStatusAlerting
-    ) {
-      return;
-    }
-
-    if (
-      soType === KibanaSavedObjectType.sloTemplate &&
-      !appContextService.getExperimentalFeatures().enableSloTemplates
-    ) {
-      return;
-    }
-
-    if (
       soType === KibanaSavedObjectType.indexPattern &&
       indexPatternTypes.some((pattern) => `${pattern}-*` === savedObject.id)
     ) {

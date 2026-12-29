@@ -24,6 +24,7 @@ export class WorkflowMigrationsTaskService {
     currentUser,
     dataClient,
     dependencies,
+    spaceId,
   }: WorkflowMigrationTaskCreateClientParams): WorkflowMigrationsTaskClient {
     return new WorkflowMigrationsTaskClient(
       this.migrationsRunning,
@@ -31,7 +32,8 @@ export class WorkflowMigrationsTaskService {
       dataClient,
       request,
       currentUser,
-      dependencies
+      dependencies,
+      spaceId
     );
   }
 

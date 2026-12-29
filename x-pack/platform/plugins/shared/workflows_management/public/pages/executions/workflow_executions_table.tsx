@@ -20,6 +20,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useUiSetting } from '@kbn/kibana-react-plugin/public';
+import type { ExecutionRunAsMode } from '@kbn/workflows';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { RerunWorkflowExecutionParams } from './build_replay_inputs_from_execution_context';
 import { useWorkflowExecutionsGridSelection } from './use_workflow_executions_grid_selection';
 import { useWorkflowExecutionsSearch } from './use_workflow_executions_search';
@@ -61,6 +64,7 @@ const gridWrapperCss = getWorkflowExecutionsTableGridWrapperCss;
 export interface WorkflowExecutionsTableProps {
   query: Query;
   filters: Filter[];
+  runAsMode?: ExecutionRunAsMode;
   liveUpdateIntervalMs?: number;
   onReRunExecution?: (params: RerunWorkflowExecutionParams) => Promise<void>;
   onViewAllExecutionsForWorkflow?: (workflowId: string) => void;
@@ -77,12 +81,21 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     onViewAllExecutionsForWorkflow,
     onTimeRangeLinkClick,
     query,
+    runAsMode,
     spaceId,
     timeRange,
   }) => {
+    const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
     const [visibleColumns, setVisibleColumns] = useState<string[]>([
       ...DEFAULT_WORKFLOW_EXECUTIONS_TABLE_COLUMNS,
     ]);
+    const effectiveVisibleColumns = useMemo(
+      () =>
+        showExecutor
+          ? visibleColumns
+          : visibleColumns.filter((columnId) => columnId !== 'executedBy'),
+      [showExecutor, visibleColumns]
+    );
     const [columnWidths, setColumnWidths] = useState<Partial<Record<string, number>>>(() =>
       Object.fromEntries(
         Object.entries(WORKFLOW_EXECUTIONS_TABLE_GRID_SETTINGS.columns)
@@ -111,8 +124,8 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     const maxPageIndex = useMemo(() => getMaxPageIndex(pageSize), [pageSize]);
 
     const searchCriteriaKey = useMemo(
-      () => JSON.stringify({ query, filters, spaceId, timeRange }),
-      [query, filters, spaceId, timeRange]
+      () => JSON.stringify({ query, filters, runAsMode, spaceId, timeRange }),
+      [query, filters, runAsMode, spaceId, timeRange]
     );
 
     const {
@@ -123,6 +136,7 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
     } = useWorkflowExecutionsSearch({
       query,
       filters,
+      runAsMode,
       timeRange,
       spaceId,
       pageIndex,
@@ -303,7 +317,8 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
             <WorkflowExecutionsDataGrid
               ariaLabelledBy="workflowExecutionsTableLabel"
               executions={executions}
-              visibleColumns={visibleColumns}
+              visibleColumns={effectiveVisibleColumns}
+              showExecutor={showExecutor}
               columnWidths={columnWidths}
               sort={sort}
               selectedExecutionId={selectedExecutionId}
@@ -330,6 +345,7 @@ export const WorkflowExecutionsTable = React.memo<WorkflowExecutionsTableProps>(
                 executions={executions}
                 totalHits={total}
                 groupBy={groupBy}
+                showExecutor={showExecutor}
                 onOpenExecution={handleOpenExecution}
                 onReRunExecution={onReRunExecution}
                 onViewAllExecutionsForWorkflow={onViewAllExecutionsForWorkflow}

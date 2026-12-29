@@ -17,7 +17,7 @@ import {
   NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
 } from '@kbn/nightshift-shared';
 import useObservable from 'react-use/lib/useObservable';
-import { EMPTY } from 'rxjs';
+import { EMPTY, type BehaviorSubject } from 'rxjs';
 import React, { useMemo } from 'react';
 import type { FocusedSignificantEventService } from '../chat/focused_significant_event_service';
 import { NightshiftPage } from './nightshift_page';
@@ -31,12 +31,14 @@ export function AppRoot({
   pluginsStart,
   isServerless,
   focusedSignificantEventService,
+  hidesSectionLinks$,
 }: {
   appMountParameters: AppMountParameters;
   coreStart: CoreStart;
   pluginsStart: NightshiftStartDependencies;
   isServerless: boolean;
   focusedSignificantEventService: FocusedSignificantEventService;
+  hidesSectionLinks$: BehaviorSubject<boolean>;
 }) {
   const { history } = appMountParameters;
 
@@ -64,8 +66,16 @@ export function AppRoot({
       isServerless,
       appParams: { history },
       focusedSignificantEventService,
+      hidesSectionLinks$,
     }),
-    [coreStart, history, pluginsStart, isServerless, focusedSignificantEventService]
+    [
+      coreStart,
+      history,
+      pluginsStart,
+      isServerless,
+      focusedSignificantEventService,
+      hidesSectionLinks$,
+    ]
   );
 
   return (

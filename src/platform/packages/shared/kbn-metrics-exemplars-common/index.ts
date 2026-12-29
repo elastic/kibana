@@ -12,3 +12,6 @@ export const EXEMPLARS_FEATURE_FLAG = 'observability.metricsExemplarsEnabled';
 
 /** Id that exemplars overlay is registered and referenced under. */
 export const EXEMPLARS_OVERLAY_PROVIDER_ID = 'metricsExemplars.exemplars';
+
+/** Solutions exemplars are drawn in. Limited to Observability for now. */
+export const EXEMPLARS_SOLUTION_IDS: string[] = ['oblt'];

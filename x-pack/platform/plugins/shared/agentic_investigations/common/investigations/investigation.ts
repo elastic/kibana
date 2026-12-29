@@ -9,6 +9,7 @@ import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import type { ProposalConfidence, ProposalImpact, ProposalStatus } from '@kbn/proposals-common';
 import type { InvestigationEvidence } from '../evidence/evidence';
 import type { Hypothesis } from '../hypotheses/hypotheses';
+import { assigneeIdSchema } from '../assignments/assignment';
 import { INVESTIGATION_SUBJECT_TYPES, MAX_SUBJECT_ID_LENGTH } from '../subjects/constants';
 import type {
   AlertSubjectSnapshot,
@@ -57,12 +58,6 @@ export const investigationIdSchema = z.string().min(1).max(MAX_ID_LENGTH);
 
 export const investigationIdParamsSchema = z.object({ id: investigationIdSchema });
 
-/** `true`/`false` from a query string, or a boolean from an in-process caller. */
-const booleanFilter = () =>
-  z
-    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
-    .optional();
-
 /** Filters shared by the list and the severity counts. All of them are ANDed. */
 export const investigationFiltersSchema = lazySchema(() =>
   z.object({
@@ -71,12 +66,19 @@ export const investigationFiltersSchema = lazySchema(() =>
     status: multiValued(z.enum(INVESTIGATION_METADATA_STATUSES)),
     /** `none` matches investigations whose severity has not been set. */
     severity: multiValued(z.enum([...INVESTIGATION_SEVERITIES, INVESTIGATION_SEVERITY_NONE])),
-    /** True: only investigations a worker is running for now (see `in_progress`). False: the rest. */
-    in_progress: booleanFilter(),
+    /**
+     * True: only investigations a worker is running for now (see `in_progress`). False: the rest.
+     * `true`/`false` from a query string, or a boolean from an in-process caller.
+     */
+    in_progress: z
+      .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+      .optional(),
+    /** User profile uids; matches investigations assigned to any of them. `none` matches unassigned ones. */
+    assignee: multiValued(assigneeIdSchema),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
-    /** Impacted entity id or name, matched exactly. */
-    entity: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
+    /** Impacted entity ids or names, matched exactly; matches investigations impacting any of them. */
+    entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     created_after: isoDateTime({ offset: true }).optional(),

@@ -6,6 +6,7 @@
       "jest",
       "node",
       "@kbn/ambient-ui-types",
+      "@testing-library/jest-dom",
     ]
   },
   "include": [
@@ -16,7 +17,6 @@
     "@kbn/i18n",
     "@kbn/test-jest-helpers",
     "@kbn/shared-ux-markdown",
-    "@kbn/licensing-types",
   ],
   "exclude": [
     "target/**/*",

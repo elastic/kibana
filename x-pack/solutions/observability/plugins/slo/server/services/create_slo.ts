@@ -59,7 +59,7 @@ export class CreateSLO {
     private logger: Logger,
     private spaceId: string,
     private basePath: IBasePath,
-    private username: string,
+    private username: string | undefined,
     private telemetry: SloTelemetryReporter
   ) {}
 

@@ -70,15 +70,20 @@ export async function cleanup(config: ForgeConfig, log: ToolingLog): Promise<Cle
     agentPoliciesDeleted: 0,
   };
 
-  const spaceId = config.spaceId;
-  log.info(`Cleaning up ALL resources in space: ${spaceId}`);
+  const { spaceId, resourcePrefix } = config;
+  log.info(`Cleaning up resources for "${resourcePrefix}" in space: ${spaceId}`);
 
-  // Collect agent policy IDs from private locations BEFORE deleting anything
+  // Collect agent policy IDs from matching private locations BEFORE deleting anything
   const agentPolicyIds: string[] = [];
 
-  // Get ALL private locations in our space
-  const privateLocations = await client.getPrivateLocations(spaceId);
-  log.info(`Found ${privateLocations.length} private location(s) in space`);
+  // Get matching private locations in our space
+  const allPrivateLocations = await client.getPrivateLocations(spaceId);
+  const privateLocations = allPrivateLocations.filter(
+    (loc) => loc.label === `${resourcePrefix}-location`
+  );
+  log.info(
+    `Found ${privateLocations.length} matching private location(s) in space (out of ${allPrivateLocations.length})`
+  );
   for (const loc of privateLocations) {
     log.info(`  - "${loc.label}" -> agent policy: ${loc.agentPolicyId}`);
     if (loc.agentPolicyId && !agentPolicyIds.includes(loc.agentPolicyId)) {
@@ -86,9 +91,18 @@ export async function cleanup(config: ForgeConfig, log: ToolingLog): Promise<Cle
     }
   }
 
-  // Get ALL monitors in our space
-  const monitors = await client.getMonitors(spaceId);
-  log.info(`Found ${monitors.length} monitor(s) in space`);
+  // Fallback: also include matching agent policy if private location was already deleted
+  const agentPolicies = await client.getAgentPolicies(spaceId);
+  for (const policy of agentPolicies) {
+    if (policy.name === `${resourcePrefix}-policy` && !agentPolicyIds.includes(policy.id)) {
+      agentPolicyIds.push(policy.id);
+    }
+  }
+
+  // Get matching monitors in our space (strictly owned by resourcePrefix tag)
+  const allMonitors = await client.getMonitors(spaceId);
+  const monitors = allMonitors.filter((m) => m.tags?.includes(resourcePrefix));
+  log.info(`Found ${monitors.length} matching monitor(s) in space (out of ${allMonitors.length})`);
 
   // Step 1: Delete package policies for monitors
   log.info('Step 1: Deleting package policies...');
@@ -135,17 +149,17 @@ export async function cleanup(config: ForgeConfig, log: ToolingLog): Promise<Cle
   log.info('Step 4: Unenrolling agents and deleting agent policies...');
   for (const policyId of agentPolicyIds) {
     // Unenroll agents first
-    const agents = await client.getAgentsForPolicy(policyId);
+    const agents = await client.getAgentsForPolicy(policyId, spaceId);
     if (agents.length > 0) {
       log.info(`Unenrolling ${agents.length} agents from policy ${policyId}`);
-      await client.bulkUnenrollAgents(policyId);
+      await client.bulkUnenrollAgents(policyId, spaceId);
       result.agentsUnenrolled += agents.length;
       await delay(2000);
     }
 
     // Delete policy
     try {
-      await client.deleteAgentPolicy(policyId, true);
+      await client.deleteAgentPolicy(policyId, true, spaceId);
       result.agentPoliciesDeleted++;
       log.success(`Deleted agent policy: ${policyId}`);
     } catch (err) {
@@ -218,7 +232,7 @@ export async function run(config: ForgeConfig, log: ToolingLog): Promise<ForgeOu
     );
   } else {
     agentPolicyName = `${resourcePrefix}-policy`;
-    const agentPolicy = await client.createAgentPolicy(agentPolicyName);
+    const agentPolicy = await client.createAgentPolicy(agentPolicyName, config.spaceId);
     agentPolicyId = agentPolicy.id;
     log.success(`Agent Policy ready: ${agentPolicyId}`);
 
@@ -231,12 +245,15 @@ export async function run(config: ForgeConfig, log: ToolingLog): Promise<ForgeOu
     log.success(`Private Location ready: ${privateLocation.id}`);
   }
 
-  const enrollmentToken = await client.getEnrollmentToken(agentPolicyId);
+  const enrollmentToken = await client.getEnrollmentToken(agentPolicyId, config.spaceId);
   const kibanaVersion = await client.getKibanaVersion();
 
-  log.info('--- Creating Monitors ---');
+  log.info('--- Converging Monitors ---');
 
+  const existingMonitors = await client.getMonitors(config.spaceId);
+  const ownedMonitors = existingMonitors.filter((m) => m.tags?.includes(resourcePrefix));
   const monitorIds: string[] = [];
+  const monitorsToDelete: typeof ownedMonitors = [];
 
   const monitorCreationTasks = [
     {
@@ -267,13 +284,37 @@ export async function run(config: ForgeConfig, log: ToolingLog): Promise<ForgeOu
   ];
 
   for (const task of monitorCreationTasks) {
-    if (task.count > 0) {
-      log.info(`Creating ${task.count} ${task.type} monitor(s) with concurrency ${concurrency}`);
+    const desiredNames = new Set(
+      Array.from({ length: task.count }, (_, i) => `Scalability ${task.type} Monitor ${i + 1}`)
+    );
+    const ownedOfType = ownedMonitors.filter((m) => m.type === task.type.toLowerCase());
+    const seenNames = new Set<string>();
+
+    for (const existing of ownedOfType) {
+      if (desiredNames.has(existing.name) && !seenNames.has(existing.name)) {
+        seenNames.add(existing.name);
+        monitorIds.push(existing.id);
+      } else {
+        monitorsToDelete.push(existing);
+      }
+    }
+
+    if (seenNames.size > 0) {
+      log.info(`Skipping ${seenNames.size} existing ${task.type} monitor(s)`);
+    }
+
+    const missingIndices = Array.from({ length: task.count }, (_, i) => i).filter(
+      (i) => !seenNames.has(`Scalability ${task.type} Monitor ${i + 1}`)
+    );
+
+    if (missingIndices.length > 0) {
+      log.info(
+        `Creating ${missingIndices.length} ${task.type} monitor(s) with concurrency ${concurrency}`
+      );
       if (task.extraLog) {
         log.info(task.extraLog);
       }
-      const indices = Array.from({ length: task.count }, (_, i) => i);
-      const ids = await createMonitorsInBatches(indices, concurrency, async (i) => {
+      const ids = await createMonitorsInBatches(missingIndices, concurrency, async (i) => {
         const monitor = await task.creator(
           `Scalability ${task.type} Monitor ${i + 1}`,
           task.getArg(i),
@@ -286,6 +327,14 @@ export async function run(config: ForgeConfig, log: ToolingLog): Promise<ForgeOu
       monitorIds.push(...ids);
       log.success(`Created ${ids.length} ${task.type} monitor(s)`);
     }
+  }
+
+  if (monitorsToDelete.length > 0) {
+    log.info(`Deleting ${monitorsToDelete.length} excess monitor(s)...`);
+    await client.deletePackagePoliciesForMonitors(monitorsToDelete, config.spaceId);
+    const excessIds = monitorsToDelete.map((m) => m.config_id || m.id);
+    await client.deleteMonitors(excessIds, config.spaceId);
+    log.success(`Deleted ${monitorsToDelete.length} excess monitor(s)`);
   }
 
   const monitors = await client.getMonitors(config.spaceId);

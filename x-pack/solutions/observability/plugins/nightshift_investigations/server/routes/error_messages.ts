@@ -168,6 +168,14 @@ export const getNoAvailableAlertTriggerMessage = () =>
     defaultMessage: 'The selected alert sources have no available trigger. Select another source.',
   });
 
+export const getSignificantEventTriggerUnavailableMessage = () =>
+  i18n.translate(
+    'xpack.nightshiftInvestigations.routes.significantEventTriggerUnavailableErrorMessage',
+    {
+      defaultMessage: 'The Significant event raised trigger is unavailable on this deployment.',
+    }
+  );
+
 export const getSlackFiltersTooLongMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.slackFiltersTooLong', {
     defaultMessage: 'The Slack filters are too long. Remove some channels, users or apps.',

@@ -8,6 +8,7 @@
  */
 
 import type { ESQLSearchResponse } from '@kbn/es-types';
+import type { LatencyMapCellCounts } from '../types';
 import { LATENCY_MAP_ROWS } from './duration_rows';
 
 export interface GridCell {
@@ -59,3 +60,18 @@ export function addTableToGrid(
   }
   return { bins: grid.bins, cells, maxSpans };
 }
+
+const CELL_COLUMNS = ['xi', 'yi', 'spans', 'failed'].map((name) => ({ name, type: 'long' }));
+
+/**
+ * Adds the cells a host counted itself to a grid, through the table of a grid query: the
+ * same bounds and the same clamping, whoever counted. An aggregation may return a bucket for
+ * a cell without spans, which a grid query never does: such a cell is no cell.
+ */
+export const addCellsToGrid = (grid: LatencyGrid, cells: LatencyMapCellCounts[]): LatencyGrid =>
+  addTableToGrid(grid, {
+    columns: CELL_COLUMNS,
+    values: cells
+      .filter(({ spans }) => spans > 0)
+      .map(({ xi, yi, spans, failed }) => [xi, yi, spans, failed]),
+  });

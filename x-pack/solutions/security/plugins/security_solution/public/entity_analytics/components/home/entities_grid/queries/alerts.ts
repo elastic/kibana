@@ -30,12 +30,10 @@ import {
   buildJoinedPageSteps,
   buildStatsByEntityClause,
   getAlertsIndex,
-  getEntityAlias,
-  SET_UNMAPPED_NULLIFY,
-  toList,
   type EntityAggregation,
   fetchInChunks,
 } from './esql';
+import { getEntityAlias, SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import {
   buildRollUpOverAliasesSteps,
   getMergedRowsByEntity,
@@ -45,7 +43,7 @@ import type { ColumnQuerySpec, EnrichedFields, SortPageContext } from './types';
 import { buildSortWithValueSteps, getComputedColumnQuerySpec } from './computed_column';
 import type { ComputedColumn } from './computed_column';
 
-const ALERT_COUNT_FIELD = 'alert_count';
+export const ALERT_COUNT_FIELD = 'alert_count';
 const LAST_SEEN_ALERT_FIELD = 'last_seen_alert';
 
 /** Keeps the alerts that are not closed. The alert based tiles count the same alerts. */
