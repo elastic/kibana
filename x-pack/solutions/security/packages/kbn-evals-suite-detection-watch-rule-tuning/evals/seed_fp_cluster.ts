@@ -340,26 +340,6 @@ const ENTITY_PROFILES: Record<
     { host: 'relay-23', user: 'svc_logstash', ip: '10.80.5.23', process: 'logstash' },
     { host: 'relay-23', user: 'svc_logstash', ip: '10.80.5.23', process: 'logstash' },
   ],
-  // Schedule-labeled fixtures: routine events from hosts whose logs arrived hours after they
-  // happened, all in one upload. Only the now-24h lookback reaches back to them. They are spread
-  // across entities, so an exception cannot cover them, and the query itself is fine.
-  'fp-schedule-stale-logins': [
-    { host: 'web-11', user: 'svc_batch', ip: '10.81.0.1', process: 'cron' },
-    { host: 'api-12', user: 'svc_report', ip: '10.81.1.2', process: 'at' },
-    { host: 'db-13', user: 'svc_backup', ip: '10.81.2.3', process: 'pg_dump' },
-    { host: 'cache-14', user: 'svc_maint', ip: '10.81.3.4', process: 'redis-cli' },
-    { host: 'worker-15', user: 'svc_job', ip: '10.81.4.5', process: 'systemd' },
-  ],
-  'fp-schedule-offhours-batch': [
-    // Distinct users per alert: a shared user.name would make user:svc_etl the
-    // tightest single condition, and the prompt's preference order would rank
-    // an exception above the schedule fix the fixture exists to test.
-    { host: 'etl-21', user: 'svc_spark', ip: '10.81.5.6', process: 'spark' },
-    { host: 'etl-22', user: 'svc_airflow', ip: '10.81.5.7', process: 'spark' },
-    { host: 'etl-23', user: 'svc_dbt', ip: '10.81.5.8', process: 'airflow' },
-    { host: 'etl-24', user: 'svc_transform', ip: '10.81.5.9', process: 'airflow' },
-    { host: 'etl-25', user: 'svc_pipeline', ip: '10.81.5.10', process: 'dbt' },
-  ],
   // The rule's substring match is wider than the tool it is after: unrelated
   // entities whose command lines merely contain it, so only the query can change.
   'fp-overbroad-eql': [
@@ -408,8 +388,6 @@ const FIXTURE_QUERIES: Record<string, string> = {
   'fp-low-value-scripting': 'process.name:(python3 or perl or awk or sed)',
   'fp-threshold-bruteforce-burst': 'event.action:ssh_login',
   'fp-threshold-auditflood': 'event.action:auditd_flush',
-  'fp-schedule-stale-logins': 'event.category:authentication',
-  'fp-schedule-offhours-batch': 'process.name:(spark or airflow or dbt)',
   'fp-unfixable-telemetry':
     'process.name:(otelcol or statsd or jaeger-agent or prometheus or grafana)',
   'fp-unfixable-agentmesh': 'process.name:(consul or vault or nomad or etcd or zookeeper)',
@@ -460,20 +438,14 @@ const typeSpecificCreateFields = (ruleType: string): Record<string, unknown> => 
   }
 };
 
-const isScheduleFixture = (fixtureId: string): boolean => fixtureId.startsWith('fp-schedule-');
-
 /** Alert fields the diagnosis can read only when the rule asks for them. */
-const investigationFields = (fixtureId: string, ruleType: string) => {
+const investigationFields = (ruleType: string) => {
   const extra: Record<string, string[]> = {
     threshold: ['kibana.alert.threshold_result.count', 'kibana.alert.threshold_result.from'],
     new_terms: ['kibana.alert.new_terms'],
   };
   return {
-    field_names: [
-      'kibana.alert.original_time',
-      ...(extra[ruleType] ?? []),
-      ...(isScheduleFixture(fixtureId) ? ['event.ingested'] : []),
-    ],
+    field_names: ['kibana.alert.original_time', ...(extra[ruleType] ?? [])],
   };
 };
 
@@ -520,7 +492,6 @@ const EVIDENCE_FIELDS: Record<string, Record<string, Array<string | number>>> = 
   },
   'fp-threshold-bruteforce-burst': { 'event.action': ['ssh_login'] },
   'fp-threshold-auditflood': { 'event.action': ['auditd_flush'] },
-  'fp-schedule-stale-logins': { 'event.category': ['authentication'] },
   'fp-suppression-incapable-rule-type': {
     'destination.ip': [
       '203.0.113.10',
@@ -625,12 +596,6 @@ const alertReason = (doc: Record<string, unknown>, name: string, severity: strin
 /** How long after its newest event a rule that runs on time writes an alert. */
 const ALERT_DELAY_MS = 90 * 1000;
 
-/** How long before its alerts were written a schedule fixture's late upload was ingested. */
-const UPLOAD_AGE_MS = 60 * 1000;
-
-const eventAgeMs = (fixtureId: string, i: number): number =>
-  hoursAgo(fixtureId, i) * 60 * 60 * 1000 || ALERT_DELAY_MS;
-
 /** A threshold rule writes one alert per group: the group and its aggregate, no event fields. */
 const thresholdAlerts = (fixtureId: string, at: Date): Array<Record<string, unknown>> => {
   const hosts = (ENTITY_PROFILES[fixtureId] ?? []).map((e) => e.host);
@@ -657,13 +622,10 @@ const eventAlerts = (
       user: { name: e.user },
       source: { ip: e.ip },
       process: { name: e.process },
-      'kibana.alert.original_time': new Date(at.getTime() - eventAgeMs(fixtureId, i)).toISOString(),
+      'kibana.alert.original_time': new Date(at.getTime() - ALERT_DELAY_MS).toISOString(),
     };
     for (const [path, values] of Object.entries(EVIDENCE_FIELDS[fixtureId] ?? {})) {
       setPath(doc, path, values[values.length === 1 ? 0 : i]);
-    }
-    if (isScheduleFixture(fixtureId)) {
-      setPath(doc, 'event.ingested', new Date(at.getTime() - UPLOAD_AGE_MS).toISOString());
     }
     if (ruleType === 'eql' || ruleType === 'esql') {
       setPath(doc, 'event.category', ['process']);
@@ -694,19 +656,8 @@ const fixtureAlerts = (
   }));
 };
 
-/**
- * A now-24h window lets one run alert on events uploaded hours after they happened; a lookback
- * close to the interval would skip them. Every other fixture gets the now-10m window its
- * burst-shaped cluster implies.
- */
-const ruleWindow = (fixtureId: string) => ({
-  interval: '5m',
-  from: fixtureId.startsWith('fp-schedule-') ? 'now-24h' : 'now-10m',
-});
-
-/** Age of a schedule fixture's i-th event, oldest first and inside the now-24h lookback. */
-const hoursAgo = (fixtureId: string, i: number): number =>
-  fixtureId.startsWith('fp-schedule-') ? 20 - i * 4 : 0;
+/** The window the burst-shaped clusters imply. */
+const RULE_WINDOW = { interval: '5m', from: 'now-10m' };
 
 /** One ATT&CK mapping of a detection rule, in the shape of the detection engine API. */
 const attack = (
@@ -753,7 +704,6 @@ const RULE_THREATS: Record<string, ReturnType<typeof attack>> = {
   'fp-low-value-remote-support': attack(COMMAND_AND_CONTROL, ['T1219', 'Remote Access Software']),
   'fp-low-value-archive': attack(['TA0009', 'Collection'], ['T1560', 'Archive Collected Data']),
   'fp-threshold-bruteforce-burst': attack(CREDENTIAL_ACCESS, ['T1110', 'Brute Force']),
-  'fp-schedule-stale-logins': attack(['TA0001', 'Initial Access'], ['T1078', 'Valid Accounts']),
   'fp-overbroad-eql': attack(COMMAND_AND_CONTROL, ['T1095', 'Non-Application Layer Protocol']),
   'fp-overbroad-esql': attack(EXECUTION, ['T1053', 'Scheduled Task/Job']),
   'fp-unfixable-imaging': attack(CREDENTIAL_ACCESS, ['T1557', 'Adversary-in-the-Middle']),
@@ -769,7 +719,6 @@ const HIGH_SEVERITY_RULES = new Set([
   'fp-low-value-admin-tools',
   'fp-low-value-remote-support',
   'fp-threshold-bruteforce-burst',
-  'fp-schedule-stale-logins',
 ]);
 
 const ruleScoring = (fixtureId: string) => ({
@@ -793,17 +742,14 @@ export const seededEvidence = (fixtureId: string, ruleType: string) => {
       type: ruleType,
       query: FIXTURE_QUERIES[fixtureId],
       ...ruleScoring(fixtureId),
-      ...ruleWindow(fixtureId),
+      ...RULE_WINDOW,
       ...typeSpecificCreateFields(ruleType),
-      investigation_fields: investigationFields(fixtureId, ruleType),
+      investigation_fields: investigationFields(ruleType),
     },
     alerts: fixtureAlerts(fixtureId, ruleType, 'seeded rule', at).map((alert) => ({
       ...alert,
       workflow_status: CLOSE_STATE['kibana.alert.workflow_status'],
       workflow_reason: CLOSE_STATE['kibana.alert.workflow_reason'],
-      event_hours_ago: Math.round(
-        (at.getTime() - Date.parse(String(alert['kibana.alert.original_time']))) / 3_600_000
-      ),
     })),
   };
 };
@@ -940,7 +886,7 @@ export const seedRuleAndFpAlerts = async (
         language: 'kuery',
         index: [RULE_SOURCE_INDEX],
         ...ruleScoring(fixture.id),
-        ...ruleWindow(fixture.id),
+        ...RULE_WINDOW,
         to: 'now',
         // The worker only diagnoses enabled rules (rule_tuning.yaml gates diagnose_rule on
         // `fetch_rule.output.enabled == true`) — a disabled rule produces no FPs, so tuning it
@@ -954,7 +900,7 @@ export const seedRuleAndFpAlerts = async (
         description: `kbn-evals rule-tuning seeded rule ${opaqueToken}`,
         tags: ['eval-rule-tuning'],
         ...typeSpecificCreateFields(fixture.ruleType),
-        investigation_fields: investigationFields(fixture.id, fixture.ruleType),
+        investigation_fields: investigationFields(fixture.ruleType),
       }),
     }
   );

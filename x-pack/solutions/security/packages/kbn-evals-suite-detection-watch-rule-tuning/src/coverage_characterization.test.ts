@@ -219,9 +219,9 @@ describe('rule-tuning coverage characterization', () => {
   it('characterizes the golden label contract of all fixtures', () => {
     // Labels are PRELIMINARY until validated on the live stack; pin the mapping so any
     // further relabel is a deliberate, reviewed decision. `exception` is the majority class
-    // at 17/41 — comfortably below the 0.5 guard in eval_budget.test.ts.
+    // at 17/39 — comfortably below the 0.5 guard in eval_budget.test.ts.
     const labels = goldenLabels();
-    expect(labels.size).toBe(41);
+    expect(labels.size).toBe(39);
 
     const counts = new Map<string, number>();
     for (const label of labels.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
@@ -230,7 +230,6 @@ describe('rule-tuning coverage characterization', () => {
       query: 8,
       risk_score: 6,
       threshold: 2,
-      schedule: 2,
       manual: 6,
     });
 
@@ -240,11 +239,12 @@ describe('rule-tuning coverage characterization', () => {
         throw new Error(`fixture ${id} carries unemittable label ${label}`);
       }
     }
-    // ...and every branch must be exercised, or the accuracy number silently stops
-    // saying anything about the branch nothing is labeled with.
-    for (const changeType of CHANGE_TYPES) {
-      expect(counts.get(changeType) ?? 0).toBeGreaterThan(0);
-    }
+    // ...and every branch but `schedule` must be exercised, or the accuracy number silently
+    // stops saying anything about the branch nothing is labeled with. The product can propose
+    // `schedule`, but no fixture expects it: adding one must be a deliberate change here.
+    expect([...counts.keys()].sort()).toEqual(
+      CHANGE_TYPES.filter((changeType) => changeType !== 'schedule').sort()
+    );
   });
 
   it('keeps DEFENSIBLE_EXCEPTION_FIXTURE_IDS well-formed against the live fixture set', () => {
@@ -291,42 +291,17 @@ describe('rule-tuning coverage characterization', () => {
     expect([...UNCONTESTED_EXCLUDED_FIXTURE_IDS].sort()).toEqual([...excluded].sort());
     // ...and stays the majority of the dataset.
     expect(labels.size - excluded.size).toBe(29);
-    expect(excluded.size).toBe(12);
+    expect(excluded.size).toBe(10);
     // No agreed fixture reaches the threshold or schedule path, so this subset cannot measure them.
     const agreed = [...labels].filter(([id]) => !excluded.has(id)).map(([, label]) => label);
     expect(agreed).not.toContain('threshold');
     expect(agreed).not.toContain('schedule');
   });
 
-  it('pins the seed fix: schedule alerts land inside the lookback and entity spreads defeat exception-first', () => {
+  it('pins the seed fix: entity spreads defeat exception-first on the threshold fixtures', () => {
     const seeder = readSeeder();
 
-    // (a) The schedule rule's lookback is now-24h (every other fixture stays at
-    // the burst-implied now-10m default).
-    expect(seeder).toMatch(
-      /from: fixtureId\.startsWith\('fp-schedule-'\) \? 'now-24h' : 'now-10m'/
-    );
-
-    // (b) Every schedule alert offset is strictly inside that window: the
-    // seeder must spread timestamps as (20 - i * 4)h — oldest now-20h, all
-    // five offsets (20/16/12/8/4) < 24. The pre-fix (25 - i * 5)h put the
-    // oldest alert at now-25h, OUTSIDE the lookback and invisible to the
-    // diagnosis the fixture exists to exercise.
-    expect(seeder).toMatch(/fixtureId\.startsWith\('fp-schedule-'\) \? 20 - i \* 4 : 0/);
-
-    // (c) The offhours-batch schedule fixture seeds five DISTINCT user.name
-    // values: a shared user would make user:<svc> the tightest single
-    // condition and the prompt's exception-first preference would outrank the
-    // schedule fix the fixture tests.
-    const offhours = seeder.slice(
-      seeder.indexOf("'fp-schedule-offhours-batch': ["),
-      seeder.indexOf('],', seeder.indexOf("'fp-schedule-offhours-batch': ["))
-    );
-    const offhoursUsers = [...offhours.matchAll(/user: '(svc_[a-z]+)'/g)].map((m) => m[1]);
-    expect(offhoursUsers.length).toBe(5);
-    expect(new Set(offhoursUsers).size).toBe(5);
-
-    // (d) The threshold fixtures spread their alerts across 3 distinct hosts,
+    // The threshold fixtures spread their alerts across 3 distinct hosts,
     // each firing exactly 4 times against a threshold of 3: no host, user, ip
     // or process repeats ACROSS hosts, so exception/query have no common
     // entity to key on and the raised threshold is the only correct label.

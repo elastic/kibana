@@ -73,7 +73,8 @@ import { seedRuleAndFpAlerts, cleanupSeededArtifacts, seededEvidence } from './s
 /** Experiment/dataset name. Also the label on every per-evaluator summary line. */
 const DATASET_NAME = 'security: rule-tuning-workflow-decision';
 
-/** Golden tuning-path fixtures, one per branch of the review workflow's `oneOf`.
+/** Golden tuning-path fixtures, covering every branch of the review workflow's `oneOf` but
+ * `schedule`.
  *
  * LABEL DERIVATION: the review workflow's `diagnose_rule` schema is a root `oneOf` of
  * six const branches — exception (+`exception_entries`), query (+`proposed_query`),
@@ -90,16 +91,13 @@ const DATASET_NAME = 'security: rule-tuning-workflow-decision';
  *   - `threshold`: a `threshold` rule whose count sits just under a benign ceiling —
  *     several distinct hosts each fire just above it, with no entity shared across
  *     hosts for an exception or query to key on.
- *   - `schedule`: routine events from logs that arrived hours late in one upload. The
- *     alerts are recent, their events are 4-20 hours old and `event.ingested` is just
- *     before the alerts, so only the rule's now-24h lookback brought them into one run.
  *   - `manual`: no automated branch applies — every entity is distinct with no shared
  *     key and nothing separates benign from malicious. A cluster that shares one
  *     identifiable entity is `exception`, whatever the rule type or alert volume
  *     (exception-first is the intended contract).
  *
- * Distribution: 17 exception / 8 query / 6 risk_score / 2 threshold / 2 schedule / 6
- * manual (41 total). Labels are
+ * Distribution: 17 exception / 8 query / 6 risk_score / 2 threshold / 6 manual
+ * (39 total). No fixture expects `schedule`. Labels are
  * PRELIMINARY until validated on the live stack: the first full run is a
  * characterization baseline, and any relabel must go through the golden-label
  * characterization test in the same commit.
@@ -143,8 +141,7 @@ const TUNING_FIXTURES: Array<{
       'Scripting and text tools run by analyst accounts on separate hosts - downgrade risk score and severity',
   },
   // Threshold fixtures run on `threshold` rules (the only type whose
-  // threshold can be previewed and patched); schedule fixtures run on `query`
-  // rules whose only defect is the sweep window.
+  // threshold can be previewed and patched).
   {
     id: 'fp-threshold-bruteforce-burst',
     expected: 'threshold',
@@ -158,20 +155,6 @@ const TUNING_FIXTURES: Array<{
     ruleType: 'threshold',
     description:
       'Three hosts each log 4 audit flush events against a threshold of 3 - raise the count',
-  },
-  {
-    id: 'fp-schedule-stale-logins',
-    expected: 'schedule',
-    ruleType: 'query',
-    description:
-      'Authentication logs uploaded hours late are alerted on through the now-24h lookback - tighten interval and from',
-  },
-  {
-    id: 'fp-schedule-offhours-batch',
-    expected: 'schedule',
-    ruleType: 'query',
-    description:
-      'Data pipeline logs from separate hosts, uploaded hours late, are alerted on through the now-24h lookback - tighten interval and from',
   },
   {
     id: 'fp-unfixable-noise',

@@ -11,8 +11,8 @@ golden tuning path.
 | Evaluator | Kind | Gate or smoke |
 |-----------|------|---------------|
 | `ChangeTypeAccuracy` | CODE (binary) | **gate** — predicted tuning path == golden label, all fixtures |
-| `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
-| `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline: some of the left-out fixtures were chosen from observed model answers. Same question on the 29/41 fixtures with one agreed answer; the 12 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` or `schedule` fixture, so only `ChangeTypeAccuracy` measures those paths against their strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/29 (59%) on it. |
+| `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 6 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
+| `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline: some of the left-out fixtures were chosen from observed model answers. Same question on the 29/39 fixtures with one agreed answer; the 10 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` fixture, so only `ChangeTypeAccuracy` measures that path against its strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/29 (59%) on it. |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
 | `Tool Routing` | CODE (trace) | **gate** — a call of the alert retrieval tool (`investigate-rule.get_alerts_by_ids`) succeeded; 0 only when the finished agent run is indexed and a recount still finds no call, N/A otherwise, including when every call seen failed |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
@@ -30,7 +30,7 @@ Eleven fixtures were relabeled `manual` -> `exception` on that basis: `fp-volume
 6 fixtures stay contested (`CONTESTED_FIXTURE_IDS` in `src/constants.ts`): the low-value family,
 labeled `risk_score`, whose alerts share no entity beyond a process name. They await sign-off;
 `ChangeTypeAccuracyUncontested` scores these N/A, together with the fixtures in
-`DEFENSIBLE_EXCEPTION_FIXTURE_IDS` (two overlap), and reports the other 29/41.
+`DEFENSIBLE_EXCEPTION_FIXTURE_IDS` (two overlap), and reports the other 29/39.
 
 See [CAPABILITY_PROFILE.md](./CAPABILITY_PROFILE.md) for the gate-vs-smoke contract, the N/A
 semantics and the (unratified) pass/kill thresholds.
@@ -119,8 +119,8 @@ model would give no proposal for the rule in production either.
 
 The workflow's concurrency group is `max: 1, strategy: drop`, so the experiment runs at
 `concurrency: 1` and **wall time scales linearly with the fixture count**: measured ~233s per fixture,
-i.e. ~8h for 41 fixtures × 3 repetitions. `playwright.config.ts` therefore sets a 500 minute timeout
-(about 22 minutes of headroom), and
+i.e. ~454 minutes for 39 fixtures × 3 repetitions. `playwright.config.ts` therefore sets an 8 hour
+timeout (about 26 minutes of headroom), and
 `evals.suites.json` sets `stepTimeoutInMinutes: 540` so the per-model CI step outlives it; the
 previous 30m budget killed every attempt with `Test timeout of 1800000ms exceeded` regardless of
 model quality. Re-measure both numbers whenever the fixture count or the workflow's step cost moves.
@@ -172,10 +172,10 @@ between the two workflows; only the eval arms above observe those.
 Each dataset run ends with one line per evaluator, summarising all its repetitions:
 
 ```
-📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracy: mean 0.667 ±0.150 (n=41, 123 scores)
-📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracyUncontested: mean 0.704 ±0.176 (n=29, 87 scores) [N/A×12]
-📊 security: rule-tuning-workflow-decision | ValidProposal: mean 1.000 ±0.000 (n=41, 123 scores) [SATURATED(no signal)]
-📊 security: rule-tuning-workflow-decision | Tool Routing: mean 1.000 ±0.000 (n=40, 120 scores) [N/A×1]
+📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracy: mean 0.667 ±0.150 (n=39, 117 scores)
+📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracyUncontested: mean 0.704 ±0.176 (n=29, 87 scores) [N/A×10]
+📊 security: rule-tuning-workflow-decision | ValidProposal: mean 1.000 ±0.000 (n=39, 117 scores) [SATURATED(no signal)]
+📊 security: rule-tuning-workflow-decision | Tool Routing: mean 1.000 ±0.000 (n=38, 114 scores) [N/A×1]
 ```
 
 (Numbers are illustrative of the line format, not a recorded run — read the
@@ -220,9 +220,10 @@ behind them. A fixture with no scored repetition counts as N/A.
 - `TuningQuality` asks only a `manual` proposal to justify the path against the alternatives, so it
   judges `manual` summaries on three criteria and the others on two. Its scores from before that
   change are not comparable with later ones.
-- Scores cannot be compared with runs made before the seeded threshold, new terms and schedule
-  alerts changed and the EQL and ES|QL fixtures were added.
-- The two schedule cases model logs that arrive hours late in one upload.
+- Scores cannot be compared with earlier runs: the threshold and new terms alerts changed, the EQL
+  and ES|QL fixtures were added and the schedule fixtures were removed.
+- No fixture expects a `schedule` change, so the suite does not measure whether a model proposes one
+  when it should.
 - No fixture covers `threat_match` rules.
 - No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
   checks the shape of the payload, and the query language on EQL and ES|QL rules, so a query
@@ -230,7 +231,7 @@ behind them. A fixture with no scored repetition counts as N/A.
 - Every seeded alert is closed by an analyst as a false positive. No fixture covers open alerts that
   triage tagged `az:model_fp`, which the sweep also reads.
 - A diagnosis that hits its 10-minute step timeout takes about 6 minutes longer than the average
-  fixture, so about five of them in a full run use up the headroom of the 500 minute timeout.
+  fixture, so about four of them in a full run use up the headroom of the 8 hour timeout.
 - Both approval arms need an `exception` proposal with a name and entries. If the model picks another
   path, the arm fails as `UNMEASURED` without a second attempt.
 - The weekly model is not one of the models recommended for the tier the diagnosis runs on, so a weekly

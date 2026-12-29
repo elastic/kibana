@@ -116,9 +116,11 @@ describe('rule-tuning eval budget', () => {
     // Allowances for what the step does around the test: stack boot before, upload after.
     const setupMinutes = 30;
     const reserveMinutes = 10;
-    expect(configuredTimeoutMs() / 60_000 + reserveMinutes + setupMinutes).toBeLessThanOrEqual(
-      stepTimeoutInMinutes
-    );
+    // The step also runs the trace reachability probe and both approval tests.
+    const probeAndApprovalMinutes = 12;
+    const stepMinutes =
+      configuredTimeoutMs() / 60_000 + reserveMinutes + setupMinutes + probeAndApprovalMinutes;
+    expect(stepMinutes).toBeLessThanOrEqual(stepTimeoutInMinutes);
   });
 
   it('keeps the fixture count at or above the n=30 threshold for a rankable result', () => {
@@ -150,7 +152,7 @@ describe('rule-tuning eval budget', () => {
   });
 
   it('keeps the majority class small enough that a constant answer cannot look competent', () => {
-    // `exception` holds 17/41 = 0.415, under the 0.5 guard. If a live-stack run
+    // `exception` holds 17/39 = 0.436, under the 0.5 guard. If a live-stack run
     // shows the true distribution skews further, rebalance the fixtures; do not raise the guard.
     const counts = labelCounts();
     const total = [...counts.values()].reduce((sum, n) => sum + n, 0);

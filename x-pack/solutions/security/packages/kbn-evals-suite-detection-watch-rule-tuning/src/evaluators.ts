@@ -235,7 +235,7 @@ const isEql = (query: string): boolean => {
       next.lastIndex = at;
       return next.test(query);
     });
-  return follows(keywordEnds, /by\b|with\b|!?\[/iy) || follows(categoryEnds, /where\b/iy);
+  return follows(keywordEnds, /by\b|with\b|\[/iy) || follows(categoryEnds, /where\b/iy);
 };
 
 /** Whether an EQL or ES|QL rule got a query in its own language. */

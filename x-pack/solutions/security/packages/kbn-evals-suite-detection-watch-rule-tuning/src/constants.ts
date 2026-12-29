@@ -109,12 +109,12 @@ export const CONTESTED_FIXTURE_IDS = [
  * golden runs on 7 models these fixtures scored at or near 0 on their
  * label, and `exception` was the most common answer on most of them: each cluster's hosts
  * are few and stable, so an `is_one_of` exception covers them, and the prompt's
- * exception-first order (tuning_review.yaml:538) ranks it above threshold, schedule,
+ * exception-first order (tuning_review.yaml:538) ranks it above threshold,
  * risk_score and manual. `ChangeTypeAccuracyDefensible` scores `exception` as correct here;
  * `ChangeTypeAccuracy` keeps the strict label so history stays comparable.
  *
  * The list comes from observed model answers, not from an independent label review, and those
- * answers were given on earlier alert data (notably for threshold and schedule), so
+ * answers were given on earlier alert data (notably for threshold), so
  * `ChangeTypeAccuracyDefensible` is diagnostic only: never a gate or a headline number. On
  * `fp-unfixable-noise` and `fp-unfixable-telemetry` (golden `manual`) it credits `exception`
  * where declining to automate is the intended answer, which hides a miss on the manual path.
@@ -122,8 +122,6 @@ export const CONTESTED_FIXTURE_IDS = [
 export const DEFENSIBLE_EXCEPTION_FIXTURE_IDS = [
   'fp-threshold-auditflood',
   'fp-threshold-bruteforce-burst',
-  'fp-schedule-offhours-batch',
-  'fp-schedule-stale-logins',
   'fp-low-value-risk',
   'fp-low-value-archive',
   'fp-unfixable-noise',

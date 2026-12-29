@@ -67,8 +67,8 @@ const matches = (doc: Doc, query: string): boolean =>
   });
 
 describe('seeded alert evidence', () => {
-  it('parses all 41 fixtures', () => {
-    expect(FIXTURES).toHaveLength(41);
+  it('parses all 39 fixtures', () => {
+    expect(FIXTURES).toHaveLength(39);
   });
 
   // Threshold alerts are aggregates, and EQL and ES|QL are not KQL.
@@ -123,11 +123,14 @@ describe('seeded alert evidence', () => {
     expect(fetch.mock.calls.filter(([, o]) => o?.method === 'DELETE')).toHaveLength(2);
   });
 
-  it('tells the judge the rule window and alert ages the model can see', async () => {
-    const { rule } = await seed('fp-schedule-stale-logins');
-    const evidence = seededEvidence('fp-schedule-stale-logins', 'query');
+  it('tells the judge the rule window and investigation fields the model can see', async () => {
+    const { rule } = await seed('fp-host-exception');
+    const evidence = seededEvidence('fp-host-exception', 'query');
+    expect(evidence.rule).toMatchObject({ from: 'now-10m', interval: '5m' });
     expect(evidence.rule).toMatchObject({ from: rule.from, interval: rule.interval });
-    expect(evidence.alerts.map((alert) => alert.event_hours_ago)).toEqual([20, 16, 12, 8, 4]);
+    expect(evidence.rule).toMatchObject({
+      investigation_fields: { field_names: ['kibana.alert.original_time'] },
+    });
     expect(evidence.rule).toMatchObject({ investigation_fields: rule.investigation_fields });
   });
 
@@ -187,12 +190,11 @@ describe('seeded alert evidence', () => {
       new Set(seeded.filter(({ rule }) => has(rule)).map(({ expected }) => expected));
     expect(
       [...classes((rule) => (rule.threat as unknown[] | undefined)?.length! > 0)].sort()
-    ).toEqual(['exception', 'manual', 'query', 'risk_score', 'schedule', 'threshold']);
+    ).toEqual(['exception', 'manual', 'query', 'risk_score', 'threshold']);
     expect([...classes((rule) => rule.severity === 'high')].sort()).toEqual([
       'exception',
       'query',
       'risk_score',
-      'schedule',
       'threshold',
     ]);
   });

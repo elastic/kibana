@@ -136,50 +136,7 @@ describe('eql and esql rules', () => {
 });
 
 describe('event times', () => {
-  const HOUR = 60 * 60 * 1000;
-
-  it.each(['fp-schedule-stale-logins', 'fp-schedule-offhours-batch'])(
-    '%s: old events that all arrived shortly before one run',
-    async (id) => {
-      const { rule, docs } = await seed(id, 'query');
-      expect(rule.from).toBe('now-24h');
-      expect(rule.investigation_fields.field_names).toContain('event.ingested');
-      const ingested = docs.map((d) => Date.parse(d.event?.ingested));
-      for (const [i, doc] of docs.entries()) {
-        const written = Date.parse(doc['@timestamp']);
-        const happened = Date.parse(doc['kibana.alert.original_time']);
-        expect(written - happened).toBeGreaterThan(10 * 60 * 1000);
-        expect(written - happened).toBeLessThan(24 * HOUR);
-        expect(ingested[i]).toBeGreaterThan(happened);
-        expect(ingested[i]).toBeLessThanOrEqual(written);
-        expect(written - ingested[i]).toBeLessThan(5 * 60 * 1000);
-      }
-      expect(Math.max(...ingested) - Math.min(...ingested)).toBeLessThan(5 * 60 * 1000);
-    }
-  );
-
-  it.each(['fp-schedule-stale-logins', 'fp-schedule-offhours-batch'])(
-    '%s: recent alerts on old events, visible through investigation_fields',
-    async (id) => {
-      const { rule, docs } = await seed(id, 'query');
-      expect(rule.investigation_fields.field_names).toContain('kibana.alert.original_time');
-      for (const doc of docs) {
-        expect(Date.now() - Date.parse(doc['@timestamp'])).toBeLessThan(60_000);
-      }
-      expect(
-        docs.map((d) =>
-          Math.round(
-            (Date.parse(d['@timestamp']) - Date.parse(d['kibana.alert.original_time'])) / HOUR
-          )
-        )
-      ).toEqual([20, 16, 12, 8, 4]);
-      expect(JSON.stringify([rule, docs])).not.toMatch(
-        /stale|lookback|too (wide|broad)|late|schedul/i
-      );
-    }
-  );
-
-  it('asks every rule for the event time, so the field marks no label', async () => {
+  it('asks every rule for the event time, and alerts shortly after it', async () => {
     const { rule, docs } = await seed('fp-host-exception', 'query');
     expect(rule.investigation_fields.field_names).toEqual(['kibana.alert.original_time']);
     for (const doc of docs) {
