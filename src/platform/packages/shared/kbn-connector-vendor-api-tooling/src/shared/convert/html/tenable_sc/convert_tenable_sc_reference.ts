@@ -9,6 +9,8 @@
 
 import { load } from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
+import { errorMessage } from '../../../../emulator/schema/error_message';
+import { isRecord } from '../../../../emulator/schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { inferSchema, parseJson } from '../infer_schema';
 import type { TenableScOperation } from './tenable_sc_operations';
@@ -97,8 +99,9 @@ const sectionOf = ($: CheerioAPI, path: string): string | undefined => {
  * bare heading) or a sub-heading starts.
  */
 const textOf = (html: string): string => {
-  const marked = html
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+  const stripped = load(`<body>${html}</body>`);
+  stripped('style, script').remove();
+  const marked = (stripped('body').html() ?? '')
     .replace(
       new RegExp(
         `<(th|td)[^>]*>\\s*(?:<(?:p|strong|b|span|h[1-6])[^>]*>\\s*)*${METHOD}\\s*(?:</(?:p|strong|b|span|h[1-6])>\\s*)*</\\1>`,
@@ -107,11 +110,11 @@ const textOf = (html: string): string => {
       (_, __, method: string) => `\n${METHOD_MARK}${method.toUpperCase()}\n`
     )
     .replace(
-      new RegExp(`<div class="panelHeader[^>]*>\s*<b>\s*${METHOD}\s*</b>`, 'gi'),
+      new RegExp(`<div class="panelHeader[^>]*>\\s*<b>\\s*${METHOD}\\s*</b>`, 'gi'),
       (_, method: string) => `\n${METHOD_MARK}${method.toUpperCase()}\n`
     )
     .replace(
-      new RegExp(`<h[1-6][^>]*>\s*${METHOD}\s*</h[1-6]>`, 'gi'),
+      new RegExp(`<h[1-6][^>]*>\\s*${METHOD}\\s*</h[1-6]>`, 'gi'),
       (_, method: string) => `\n${METHOD_MARK}${method.toUpperCase()}\n`
     )
     .replace(/<h5[^>]*>/gi, `\n${TITLE_MARK}`)
@@ -309,7 +312,7 @@ const salvagedJson = (text: string): unknown => {
   try {
     JSON.parse(text);
   } catch (error) {
-    failure = Number(/position (\d+)/.exec(error instanceof Error ? error.message : '')?.[1]);
+    failure = Number(/position (\d+)/.exec(errorMessage(error))?.[1]);
   }
   if (failure === undefined || Number.isNaN(failure)) {
     return undefined;
@@ -388,10 +391,7 @@ const responseSchemaOf = (block: Block): JsonSchema => {
           .flatMap(({ lines }) => lines)
           .join('\n');
   const examples = jsonObjectsIn(text).filter(
-    (example) =>
-      typeof example === 'object' &&
-      example !== null &&
-      ('response' in example || 'error_code' in example)
+    (example) => isRecord(example) && ('response' in example || 'error_code' in example)
   );
   if (examples.length === 0) {
     return { type: 'object', properties: SUCCESS_PROPERTIES };

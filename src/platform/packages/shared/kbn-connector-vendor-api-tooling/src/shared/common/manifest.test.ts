@@ -161,7 +161,7 @@ describe('Markdown reference sources', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
     ).toThrow(
-      'applies to Markdown, Tenable.sc and JSON-RPC references, and JSON-RPC references need it'
+      'applies to Markdown, Tenable.sc and JSON-RPC references, and JSON-RPC and Tenable.sc references need it'
     );
     expect(() =>
       parseManifest(
@@ -196,8 +196,19 @@ describe('HTML reference sources', () => {
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
     ).toThrow(
-      'applies to Markdown, Tenable.sc and JSON-RPC references, and JSON-RPC references need it'
+      'applies to Markdown, Tenable.sc and JSON-RPC references, and JSON-RPC and Tenable.sc references need it'
     );
+  });
+
+  it('requires the pages of a Tenable.sc reference', () => {
+    expect(() =>
+      parseManifest(
+        withSource({
+          format: 'tenable-sc-html',
+          url: 'https://docs.tenable.com/security-center/api/',
+        })
+      )
+    ).toThrow('Tenable.sc references need it');
   });
 
   it('takes the pages of the operations of a Tenable.sc reference', () => {

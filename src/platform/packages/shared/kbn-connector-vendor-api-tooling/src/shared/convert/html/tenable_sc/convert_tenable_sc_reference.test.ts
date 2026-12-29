@@ -32,7 +32,8 @@ const SCAN_PAGE = `<div id="main-content">
   }</pre>
 </div></div>
 <h3>/scan/{id}/launch</h3><h3>/scan/{uuid}/launch</h3><h5>Methods</h5>
-<div class="panel"><div class="panelHeader"><b>POST</b></div><div class="panelContent">
+<div class="panel"><div class="panelHeader">
+  <b> POST </b></div><div class="panelContent">
   <p>Launches the Scan.</p>
   <h5>Request Parameters</h5><pre>{
     "diagnosticTarget" : &lt;string&gt;

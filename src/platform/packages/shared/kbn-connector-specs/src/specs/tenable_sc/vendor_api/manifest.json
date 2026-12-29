@@ -103,6 +103,23 @@
         "method": "post",
         "path": "/analysis",
         "source": "docs"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "offsetParam": "startOffset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response.results",
+            "totalPath": "response.totalRecords"
+          },
+          "style": "offset"
+        },
+        "path": "/hosts/search",
+        "source": "docs"
       }
     ],
     "searchVulnerabilities": [
@@ -115,7 +132,7 @@
   },
   "sources": {
     "docs": {
-      "fetchedAt": "2026-12-29T00:51:19.395Z",
+      "fetchedAt": "2026-12-29T11:06:15.214Z",
       "format": "tenable-sc-html",
       "pages": [
         "Scan.htm",
