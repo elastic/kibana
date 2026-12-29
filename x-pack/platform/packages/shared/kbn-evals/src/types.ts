@@ -74,8 +74,10 @@ export interface EvaluatorParams<TExample extends Example, TTaskOutput extends T
   expected: TExample['output'];
   metadata: TExample['metadata'];
   /**
-   * Set when one turn of a multi-turn example is graded: the turns before it, with the steps the
-   * agent can still rely on. Left out in fixed-history mode, where the agent never saw them.
+   * Set when one turn of a multi-turn example is graded: the turns before it in the same
+   * conversation, with the steps the agent can still rely on. A new conversation starts without
+   * them, so what the agent recalls there has to come from its own steps. Left out in
+   * fixed-history mode, where the agent never saw them.
    */
   earlierTurns?: TranscriptTurn[];
 }

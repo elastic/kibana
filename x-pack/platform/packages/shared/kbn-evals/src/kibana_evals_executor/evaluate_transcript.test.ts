@@ -196,9 +196,9 @@ describe('evaluateTranscript', () => {
     ]);
   });
 
-  it('passes the earlier turns with their steps, except in fixed-history mode', async () => {
+  it('passes the earlier turns of the same conversation, except in fixed-history mode', async () => {
     const { calls } = await run(createEvaluator(() => 1));
-    expect(calls[0].earlierTurns?.map(({ id }) => id)).toEqual(['s1-t1', 'q1']);
+    expect(calls[0].earlierTurns?.map(({ id }) => id)).toEqual(['q1']);
 
     const runEvaluate = jest.fn().mockResolvedValue({ result: { score: 1 } });
     await evaluateTranscript({

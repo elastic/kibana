@@ -245,7 +245,13 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
       output: toTurnOutput(turn) as TTaskOutput,
       expected: toEvaluatorExpected(example.output, scope, turn.id) as TExample['output'],
       metadata,
-      ...(isFixedHistory(turn) ? {} : { earlierTurns: getEarlierTurns(turn, allTurns) }),
+      ...(isFixedHistory(turn)
+        ? {}
+        : {
+            earlierTurns: getEarlierTurns(turn, allTurns).filter(
+              ({ conversation_id: conversationId }) => conversationId === turn.conversation_id
+            ),
+          }),
     });
 
   // A failed run has no final turn or complete conversation to grade.

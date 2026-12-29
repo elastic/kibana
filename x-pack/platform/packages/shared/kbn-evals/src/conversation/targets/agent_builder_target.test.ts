@@ -451,6 +451,39 @@ describe('agentBuilderTarget', () => {
     });
   });
 
+  it.each([
+    ['repeats the trace of the paused round', ['trace-1', 'trace-1'], ['trace-1']],
+    ['adds no trace', ['trace-1'], []],
+  ])('reports what a resumed round appended when it %s', async (_, traceId, expected) => {
+    const paused = {
+      id: 'round-1',
+      status: 'awaiting_prompt',
+      pending_prompts: [{ id: 'p1', type: 'confirmation' }],
+      steps: [],
+      trace_id: 'trace-1',
+    };
+    const resumed = { id: 'round-1', status: 'completed', steps: [], trace_id: traceId };
+    const client = createClient({
+      getConversation: jest
+        .fn()
+        .mockResolvedValueOnce({ rounds: [paused] })
+        .mockResolvedValueOnce({ rounds: [resumed] }),
+    });
+    const session = await startSession(client);
+
+    await sendTurn(session);
+
+    const answered = await session.sendTurn({
+      turnId: 't1',
+      message: '',
+      promptResponses: { p1: { allow: true } },
+      history: [],
+      signal: new AbortController().signal,
+    });
+
+    expect(answered).toMatchObject({ status: 'completed', traceIds: expected });
+  });
+
   it("records a finished turn whose stored round can't be read as failed", async () => {
     const client = createClient({
       getConversation: jest.fn().mockRejectedValue(new Error('Service Unavailable')),

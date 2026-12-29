@@ -109,13 +109,13 @@ const toTurnContent = (
   earlier: StoredRound | undefined
 ): Omit<ConversationTurnResult, 'status'> => {
   if (!round) return { steps: [], traceIds: [], prompts: [] };
-  const earlierTraceIds = new Set(toTraceIds(earlier?.trace_id));
   const usage = round.model_usage;
   const earlierUsage = earlier?.model_usage;
   return {
     reply: round.response?.message,
     steps: toNewSteps(round.steps ?? [], earlier?.steps ?? []),
-    traceIds: toTraceIds(round.trace_id).filter((traceId) => !earlierTraceIds.has(traceId)),
+    // Each execution appends its trace, which is the earlier one's again when both share a trace.
+    traceIds: toTraceIds(round.trace_id).slice(toTraceIds(earlier?.trace_id).length),
     prompts: round.status === 'awaiting_prompt' ? (round.pending_prompts ?? []) : [],
     ...(usage
       ? {
