@@ -149,6 +149,21 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__QUALYS_CONNECTOR_ID__',
+        name: 'scout-rebuild-qualys',
+        connectorTypeId: '.qualys',
+        config: { region: 'US1' },
+        // Creating a connector does not call out, so the platform is never reached.
+        secrets: { authType: 'basic', username: 'scout', password: 'scout' },
+      },
+      {
+        placeholder: '__NVD_CONNECTOR_ID__',
+        name: 'scout-rebuild-nvd',
+        connectorTypeId: '.nvd',
+        // Creating a connector does not call out, so NVD is never reached.
+        secrets: { authType: 'none' },
+      },
     ],
     knownGaps: [],
   },
