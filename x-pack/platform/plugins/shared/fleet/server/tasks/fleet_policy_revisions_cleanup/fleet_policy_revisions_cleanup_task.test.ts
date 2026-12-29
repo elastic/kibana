@@ -78,10 +78,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
 
     logFactory.get.mockReturnValue(logger);
 
-    // Setup app context service mocks
-    mockAppContextService.getExperimentalFeatures.mockReturnValue({
-    } as any);
-
     // Default: orphan sweep finds nothing to delete
     mockedSweepOrphanedFleetPolicies.mockResolvedValue({ deletedCount: 0 });
 
