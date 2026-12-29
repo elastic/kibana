@@ -56,8 +56,9 @@ export const coerceRow = (row: EsqlRow, dateColumns?: ReadonlySet<string>): Esql
  *
  * `normalizeDates` coerces `date` / `date_nanos` columns to integer epoch millis
  * via {@link toEpochMillis}, keeping the JSON and Arrow formats consistent. It
- * defaults to `false` because the `executeQuery` callers expect ISO-8601 date
- * strings today; only the streaming path, which must match Arrow format, opts in.
+ * defaults to `false` because most `executeQuery` callers expect ISO-8601 date
+ * strings. The streaming path, which must match Arrow format, opts in. So do the
+ * `executeQuery` callers whose rows are hashed or persisted next to streamed rows.
  */
 export const toRows = <T = EsqlRow>(
   response: EsqlQueryResponse,
