@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { buildAnomalyAlertTimeFilter, chunkIdsForRequestPath } from './utils';
+import {
+  ANOMALY_RESULT_VISIBILITY_DELAY_MS,
+  buildAnomalyAlertTimeFilter,
+  chunkIdsForRequestPath,
+} from './utils';
 
 describe('buildAnomalyAlertTimeFilter', () => {
   const lookbackInterval = '32m';
@@ -48,8 +52,8 @@ describe('buildAnomalyAlertTimeFilter', () => {
                 {
                   range: {
                     'event.ingested': {
-                      gte: '2024-06-01T12:00:00.000Z',
-                      lt: '2024-06-01T12:01:00.000Z',
+                      gte: '2024-06-01T11:59:30.000Z',
+                      lt: '2024-06-01T12:00:30.000Z',
                     },
                   },
                 },
@@ -73,6 +77,36 @@ describe('buildAnomalyAlertTimeFilter', () => {
         minimum_should_match: 1,
       },
     });
+  });
+
+  test('delays the event.ingested window so adjacent runs stay contiguous without overlapping', () => {
+    const delayed = (date: Date) =>
+      new Date(date.getTime() - ANOMALY_RESULT_VISIBILITY_DELAY_MS).toISOString();
+    const expectIngestedRange = (lastRunTime: Date, runStartedAt: Date, gte: string, lt: string) =>
+      expect(
+        buildAnomalyAlertTimeFilter({ lastRunTime, startedAt: runStartedAt, lookbackInterval })
+      ).toMatchObject({
+        bool: {
+          should: [
+            {
+              bool: {
+                filter: [
+                  { exists: { field: 'event.ingested' } },
+                  { range: { 'event.ingested': { gte, lt } } },
+                ],
+              },
+            },
+            expect.anything(),
+          ],
+        },
+      });
+
+    const firstRun = new Date('2024-06-01T12:00:00.000Z');
+    const secondRun = new Date('2024-06-01T12:00:03.000Z');
+    const thirdRun = new Date('2024-06-01T12:00:06.000Z');
+
+    expectIngestedRange(firstRun, secondRun, delayed(firstRun), delayed(secondRun));
+    expectIngestedRange(secondRun, thirdRun, delayed(secondRun), delayed(thirdRun));
   });
 });
 
