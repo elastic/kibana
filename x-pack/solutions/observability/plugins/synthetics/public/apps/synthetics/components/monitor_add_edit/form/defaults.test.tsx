@@ -210,4 +210,16 @@ describe('defaults', () => {
       );
     }
   );
+  it('starts a cron monitor on the default frequency, as its saved number is derived', () => {
+    const cronMonitor = {
+      ...monitorValues,
+      schedule: { number: '4320', unit: 'm', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' },
+    } as SyntheticsMonitor;
+
+    expect(formatDefaultFormValues(cronMonitor)?.[ConfigKey.SCHEDULE]).toEqual({
+      ...DEFAULT_FIELDS[MonitorTypeEnum.BROWSER][ConfigKey.SCHEDULE],
+      cron: '0 9 * * 1-5',
+      timezone: 'Asia/Kolkata',
+    });
+  });
 });

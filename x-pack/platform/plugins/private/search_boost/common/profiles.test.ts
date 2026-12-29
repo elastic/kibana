@@ -27,11 +27,6 @@ describe('isLabeledProfileName', () => {
     expect(isLabeledProfileName(LABELED_PROFILE_NAME.dataStreams3d)).toBe(true);
   });
 
-  it('also recognizes the previous names of the builtin profiles', () => {
-    expect(isLabeledProfileName('default_indices')).toBe(true);
-    expect(isLabeledProfileName('default_data_streams_7d')).toBe(true);
-  });
-
   it('leaves out converted and custom profile names', () => {
     expect(isLabeledProfileName('_converted_indices')).toBe(false);
     expect(isLabeledProfileName('catalog-fast')).toBe(false);

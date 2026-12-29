@@ -12,14 +12,14 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface StartSyncArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const startSync = async ({ connectorId, http }: StartSyncArgs) => {
   const route = `/internal/content_connectors/connectors/${encodeURIComponent(
     connectorId
   )}/start_sync`;
-  return await http?.post(route);
+  return await http.post(route);
 };
 
 export const StartSyncApiLogic = createApiLogic(['start_sync_api_logic'], startSync, {

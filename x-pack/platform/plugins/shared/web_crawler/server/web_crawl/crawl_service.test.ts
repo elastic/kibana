@@ -70,6 +70,7 @@ const msAgo = (ms: number): string => new Date(NOW - ms).toISOString();
 const RUNNING: CrawlDocument = {
   url: CRAWL_URL,
   index_name: INDEX_NAME,
+  inference_id: INFERENCE_ID,
   target_indices: [INDEX_NAME],
   status: 'running',
   max_depth: 2,
@@ -262,7 +263,14 @@ describe('crawl service', () => {
   const getScheduledParams = (call = 0) => taskManager.schedule.mock.calls[call][0].params;
 
   const start = (overrides: StartOverrides = {}): ReturnType<typeof startCrawl> =>
-    startCrawl(deps, { request, url: CRAWL_URL, maxDepth: 2, maxDocuments: 500, ...overrides });
+    startCrawl(deps, {
+      request,
+      url: CRAWL_URL,
+      inferenceId: INFERENCE_ID,
+      maxDepth: 2,
+      maxDocuments: 500,
+      ...overrides,
+    });
 
   /** Records a second crawl at the moment this one is recorded, as a concurrent request would. */
   const recordCompetitor = (competitor: Partial<CrawlDocument>) => {

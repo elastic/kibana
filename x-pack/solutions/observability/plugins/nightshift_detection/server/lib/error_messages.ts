@@ -7,6 +7,9 @@
 
 import { i18n } from '@kbn/i18n';
 
+export const DETECTION_PLAN_MISMATCH = 'Detection case evidence plan mismatch.';
+export const DETECTION_GROUNDING_FAILURE = 'Detection case access or plan verification failed.';
+
 const RETRY_STATUS_CODE = 500;
 
 export const getInstallWorkflowFailedMessage = ({
@@ -199,4 +202,58 @@ export const getNotSetUpServiceAccountsDisabledMessage = () =>
 export const getDetectionUnavailableMessage = () =>
   i18n.translate('xpack.nightshiftDetection.detectionUnavailable', {
     defaultMessage: 'Nightshift detection is not available.',
+  });
+
+export const getDetectionCaseForbiddenMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.detectionCaseForbidden', {
+    defaultMessage: 'Building a detection case requires the {privilege} privilege in this space.',
+    values: { privilege: 'Nightshift manage' },
+  });
+
+export const getInvalidCaseOriginMessage = ({ reason }: { reason: string }) =>
+  i18n.translate('xpack.nightshiftDetection.invalidCaseOrigin', {
+    defaultMessage:
+      'The origin of a detection case must be a significant-events detection as JSON: {reason}',
+    values: { reason },
+  });
+
+export const getInvalidBatchMessage = ({ reason }: { reason: string }) =>
+  i18n.translate('xpack.nightshiftDetection.invalidBatch', {
+    defaultMessage: 'A batch of detection cases is rejected before any model call: {reason}',
+    values: { reason },
+  });
+
+export const getDetectionNotMappedMessage = ({
+  detectionId,
+  reason,
+}: {
+  detectionId: string;
+  reason: string;
+}) =>
+  i18n.translate('xpack.nightshiftDetection.detectionNotMapped', {
+    defaultMessage: 'Detection [{detectionId}] gives no signal to triage: {reason}.',
+    values: { detectionId, reason },
+  });
+
+export const getWrongTriagerTypeMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerWrongAgentType', {
+    defaultMessage: 'The detection triager profile has the wrong agent type.',
+  });
+
+export const getUntrustedTriagerProfileMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerUntrustedProfile', {
+    defaultMessage:
+      'Cannot bind an untrusted detection triager profile. Save any edits, delete the profile in Agent Builder, and rerun setup to reinstall it.',
+  });
+
+export const getTriagerBindingAccessMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerBindingAccess', {
+    defaultMessage:
+      'Ask an Agent Builder administrator with manage_security and write access to the detection triager profile to rerun setup.',
+  });
+
+export const getTriagerBindingFailedMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerBindingFailed', {
+    defaultMessage:
+      'Could not bind the detection triager. Check the Kibana server log and rerun setup.',
   });

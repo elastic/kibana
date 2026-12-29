@@ -5,43 +5,69 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback } from 'react';
 import { ConfigFields } from './config_fields';
 import type { ArrayItem } from '../../../shared_imports';
 import { CommentField } from './comment_field';
+import type { ActionTypeFieldRenderProps } from './action_type_field';
 import { ActionTypeField } from './action_type_field';
 import { EndpointActionCallout } from './callout';
 
-interface EndpointResponseActionProps {
-  item: ArrayItem;
+export interface EndpointCardRenderProps {
+  /** Whether the user lacks the privileges for the selected command */
   editDisabled: boolean;
+  children: React.ReactNode;
 }
 
-export const EndpointResponseAction = React.memo((props: EndpointResponseActionProps) => {
-  const paramsPath = `${props.item.path}.params`;
+interface EndpointResponseActionProps {
+  item: ArrayItem;
+  /** Whether the fields may read the saved values of the form, see `useReadDefaultValueOnForm`. */
+  readDefaultValueOnForm: boolean;
+  /**
+   * Wraps the fields in the card. The card needs the permissions of the selected command, which are
+   * only known inside the command field, see `ActionTypeField`.
+   */
+  renderCard: (props: EndpointCardRenderProps) => React.ReactNode;
+}
 
-  return (
-    <>
-      <ActionTypeField
-        basePath={paramsPath}
-        disabled={props.editDisabled}
-        readDefaultValueOnForm={!props.item.isNew}
-      />
+export const EndpointResponseAction = React.memo(
+  ({ item, readDefaultValueOnForm, renderCard }: EndpointResponseActionProps) => {
+    const paramsPath = `${item.path}.params`;
 
-      <EndpointActionCallout basePath={paramsPath} editDisabled={props.editDisabled} />
+    // Stable, so the memoized ActionTypeField can skip renders when nothing it uses has changed
+    const renderFields = useCallback(
+      ({ command, editDisabled, select }: ActionTypeFieldRenderProps) =>
+        renderCard({
+          editDisabled,
+          children: (
+            <>
+              {select}
 
-      <ConfigFields
-        basePath={paramsPath}
-        disabled={props.editDisabled}
-        readDefaultValueOnForm={!props.item.isNew}
-      />
+              <EndpointActionCallout command={command} editDisabled={editDisabled} />
 
-      <CommentField
-        basePath={paramsPath}
-        disabled={props.editDisabled}
-        readDefaultValueOnForm={!props.item.isNew}
-      />
-    </>
-  );
-});
+              <ConfigFields
+                basePath={paramsPath}
+                command={command}
+                disabled={editDisabled}
+                readDefaultValueOnForm={readDefaultValueOnForm}
+              />
+
+              <CommentField
+                basePath={paramsPath}
+                disabled={editDisabled}
+                readDefaultValueOnForm={readDefaultValueOnForm}
+              />
+            </>
+          ),
+        }),
+      [paramsPath, readDefaultValueOnForm, renderCard]
+    );
+
+    return (
+      <ActionTypeField basePath={paramsPath} readDefaultValueOnForm={readDefaultValueOnForm}>
+        {renderFields}
+      </ActionTypeField>
+    );
+  }
+);
 EndpointResponseAction.displayName = 'EndpointResponseAction';

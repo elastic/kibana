@@ -19,9 +19,6 @@ import type {
 } from '../../common/http_api/knowledge_indicators';
 import type { FoundKiReferenceTarget } from './ki_reference_targets';
 
-/** Older relationships stored only which end a `relates_to` reference is. */
-const LEGACY_END_DESCRIPTIONS: ReadonlySet<string> = new Set(['from', 'to']);
-
 const isKnownRelation = (relation: string | undefined): relation is KiReferenceRelation =>
   KI_REFERENCE_RELATIONS.some((knownRelation) => knownRelation === relation);
 
@@ -36,11 +33,7 @@ const toKiReferenceView = (
   const kiId = kiIdFromUri(uri);
   if (kiId !== undefined) {
     const found = targets[uri];
-    const storedLabel =
-      relation === 'relates_to' && label !== undefined && LEGACY_END_DESCRIPTIONS.has(label)
-        ? undefined
-        : label;
-    const kiLabel = found?.title?.trim() || storedLabel;
+    const kiLabel = found?.title?.trim() || label;
     return {
       uri,
       relation,

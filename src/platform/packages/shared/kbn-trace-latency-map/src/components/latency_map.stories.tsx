@@ -10,7 +10,7 @@
 import React, { useMemo, useState } from 'react';
 import { EuiCodeBlock, EuiSpacer } from '@elastic/eui';
 import type { Meta, StoryFn } from '@storybook/react';
-import { LatencyMap } from './latency_map';
+import { HostLoadedLatencyMap, LatencyMap } from './latency_map';
 import type { LatencyMapProps } from './latency_map';
 import type { LatencyMapSelection } from '../types';
 import type { LatencyMapOperation } from '../operations/operation_bands';
@@ -23,10 +23,14 @@ import {
   sparseOutliers,
 } from './__fixtures__/fake_run_esql';
 import type { FakeOperation, Pattern } from './__fixtures__/fake_run_esql';
+import { createFakeLoader } from './__fixtures__/fake_loader';
 
 const SOURCE = {
   timeRange: { from: '2026-10-26T10:00:00.000Z', to: '2026-10-26T11:00:00.000Z' },
 };
+
+/** What a host loader reads is its own: the context key names it, so a change loads again. */
+const LOADER_SOURCE = { ...SOURCE, contextKey: 'storybook-host-loaded' };
 
 export default {
   title: 'shared/TraceLatencyMap',
@@ -121,6 +125,43 @@ function OperationsHost({
   );
 }
 
+/**
+ * A host that loads the data itself, as APM does from its transaction metrics: no ES|QL is
+ * run, the columns are whole minutes, and the host follows the selection, not its condition.
+ */
+function LoaderHost({
+  pattern,
+  loaderOptions,
+}: {
+  pattern: Pattern;
+  loaderOptions?: { spans?: number; fail?: boolean; delayMs?: number };
+}) {
+  const loader = useMemo(
+    () => createFakeLoader({ pattern, ...loaderOptions }),
+    [pattern, loaderOptions]
+  );
+  const [selection, setSelection] = useState<LatencyMapSelection>();
+  return (
+    <div style={{ maxWidth: 960 }}>
+      <HostLoadedLatencyMap
+        source={LOADER_SOURCE}
+        loader={loader}
+        timeResolutionMs={60_000}
+        unit="traces"
+        selection={selection}
+        onSelectionCommit={setSelection}
+        timeZone="UTC"
+      />
+      <EuiSpacer />
+      <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable>
+        {selection
+          ? JSON.stringify(selection, null, 2)
+          : '// Draw a region on the map to get its selection.'}
+      </EuiCodeBlock>
+    </div>
+  );
+}
+
 export const Bimodal: StoryFn = () => <Host pattern={bimodal} />;
 export const MovingMode: StoryFn = () => <Host pattern={movingMode} />;
 export const FailureBurst: StoryFn = () => <Host pattern={failureBurst} />;
@@ -134,6 +175,13 @@ export const Empty: StoryFn = () => <Host pattern={bimodal} runEsqlOptions={{ sp
 export const Error: StoryFn = () => <Host pattern={bimodal} runEsqlOptions={{ fail: true }} />;
 export const Loading: StoryFn = () => (
   <Host pattern={bimodal} runEsqlOptions={{ delayMs: 3_600_000 }} />
+);
+export const HostLoaded: StoryFn = () => <LoaderHost pattern={failureBurst} />;
+export const HostLoadedEmpty: StoryFn = () => (
+  <LoaderHost pattern={failureBurst} loaderOptions={{ spans: 0 }} />
+);
+export const HostLoadedError: StoryFn = () => (
+  <LoaderHost pattern={failureBurst} loaderOptions={{ fail: true }} />
 );
 export const MixedOperations: StoryFn = () => <OperationsHost operations={MIXED_OPERATIONS} />;
 export const FocusedOperation: StoryFn = () => (

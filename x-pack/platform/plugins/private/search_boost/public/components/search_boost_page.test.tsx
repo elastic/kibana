@@ -87,6 +87,19 @@ const LIMITS: GetBoostLimitsResponse = {
   },
 };
 
+/** A data streams profile inside the limits above, whatever they are. */
+const { minBoost: DATA_STREAMS_MIN, maxBoost: DATA_STREAMS_MAX } = LIMITS.limits.data_streams;
+const VALID_DATA_STREAMS_PROFILES = mockProfiles.map((profile) =>
+  profile.name === 'logs-recent-week' && profile.type === 'data_streams'
+    ? {
+        ...profile,
+        recent: { ...profile.recent, min_boost: DATA_STREAMS_MIN, max_boost: DATA_STREAMS_MAX },
+        standard: { ...profile.standard, min_boost: DATA_STREAMS_MIN, max_boost: DATA_STREAMS_MAX },
+        background: { min_boost: DATA_STREAMS_MIN, max_boost: DATA_STREAMS_MAX },
+      }
+    : profile
+);
+
 const fetchError = (body: object) => Object.assign(new Error('Request failed'), { body });
 
 const readBody = (options: unknown): string =>
@@ -99,15 +112,20 @@ const readBody = (options: unknown): string =>
 
 interface CreateHttpOptions {
   rules?: BoostRuleListItem[];
+  profiles?: readonly BoostProfile[];
   /** Fails every request to this path. */
   failingPath?: string;
 }
 
-const createHttp = ({ rules = mockRules, failingPath }: CreateHttpOptions = {}) => {
+const createHttp = ({
+  rules = mockRules,
+  profiles: initialProfiles = mockProfiles,
+  failingPath,
+}: CreateHttpOptions = {}) => {
   const http = httpServiceMock.createStartContract();
   // Profiles created and default rules changed in a test are listed when the lists load again,
   // as Elasticsearch would.
-  const profiles: BoostProfile[] = [...mockProfiles];
+  const profiles: BoostProfile[] = [...initialProfiles];
   let currentRules = rules;
   http.get.mockImplementation(async (path: unknown) => {
     if (path === failingPath) {
@@ -216,6 +234,43 @@ const renderPage = ({
     </MockAppHeaderProvider>
   );
   return { http, services, history, unmount, locator: indexManagement.locator };
+};
+
+const getRow = async (name: string) =>
+  within((await screen.findByRole('link', { name })).closest('tr')!);
+
+/** Clicks a row action, opening the row's "All actions" menu when the action is in it. */
+const clickRowAction = async (name: string, testId: string) => {
+  const row = await getRow(name);
+  const inlineAction = row.queryByTestId(testId);
+  if (!inlineAction) {
+    await userEvent.click(row.getByRole('button', { name: /^All actions/ }));
+  }
+  // Other rows show the same action, so it's looked up in the menu that opened.
+  await userEvent.click(
+    inlineAction ?? within(await screen.findByRole('dialog')).getByTestId(testId)
+  );
+};
+
+/** Rejects saving to `path` as taken, while other posts, such as simulations, still succeed. */
+const createNameInUseError = () =>
+  createFetchError({
+    response: new Response(null, { status: 409 }),
+    body: { message: 'taken', attributes: { code: 'name_in_use' } },
+  });
+
+const rejectNameInUse = (http: ReturnType<typeof createHttp>, path: string) =>
+  http.post.mockImplementation(async (calledPath: unknown) => {
+    if (calledPath === path) {
+      throw createNameInUseError();
+    }
+    return { storageSizes: {}, outrankedByRuleNames: {} };
+  });
+
+/** Opens the overflow menu of a details page's header, returning the action in it. */
+const openHeaderAction = async (testId: string) => {
+  await userEvent.click(await screen.findByTestId(APP_MENU_TEST_SUBJECTS.overflowButton));
+  return screen.findByTestId(testId);
 };
 
 const getFlyoutButton = (name: 'Close' | 'Delete') =>
@@ -630,21 +685,10 @@ describe('SearchBoostPage', () => {
       showErrorToastMock.mockClear();
     });
 
-    // Edit and Delete are each row's only actions for now, so they aren't in an "All actions" menu.
-    const openDelete = async (name: string, testId: string) => {
-      const row = (await screen.findByRole('link', { name })).closest('tr')!;
-      await userEvent.click(within(row).getByTestId(testId));
-    };
-
-    const openHeaderDelete = async (testId: string) => {
-      await userEvent.click(await screen.findByTestId(APP_MENU_TEST_SUBJECTS.overflowButton));
-      return screen.findByTestId(testId);
-    };
-
     it('deletes a rule after showing what its indices fall back to', async () => {
       const { http, services } = renderPage({ initialPath: '/rules', canEdit: true });
 
-      await openDelete('catalog', 'searchBoostDeleteRule');
+      await clickRowAction('catalog', 'searchBoostDeleteRule');
 
       const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
       expect(
@@ -666,7 +710,7 @@ describe('SearchBoostPage', () => {
     it('takes the deleted rule off the table while the lists load again', async () => {
       const { http } = renderPage({ initialPath: '/rules', canEdit: true });
 
-      await openDelete('catalog', 'searchBoostDeleteRule');
+      await clickRowAction('catalog', 'searchBoostDeleteRule');
       const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
       await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
       http.get.mockImplementation(() => new Promise(() => {}));
@@ -682,7 +726,7 @@ describe('SearchBoostPage', () => {
     it('deletes a profile along with the rules that use it', async () => {
       const { http, services } = renderPage({ initialPath: '/profiles', canEdit: true });
 
-      await openDelete('catalog-fast', 'searchBoostDeleteProfile');
+      await clickRowAction('catalog-fast', 'searchBoostDeleteProfile');
 
       const modal = await screen.findByTestId('searchBoostDeleteProfileModal');
       expect(await within(modal).findByTestId('searchBoostDeletedRule')).toHaveTextContent(
@@ -706,7 +750,7 @@ describe('SearchBoostPage', () => {
     it('deletes a rule from its details page and goes back to the rules', async () => {
       const { http, history } = renderPage({ initialPath: '/rules/catalog', canEdit: true });
 
-      await userEvent.click(await openHeaderDelete('searchBoostDetailsDeleteRule'));
+      await userEvent.click(await openHeaderAction('searchBoostDetailsDeleteRule'));
       const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
       await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
       await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
@@ -721,7 +765,7 @@ describe('SearchBoostPage', () => {
         canEdit: true,
       });
 
-      await userEvent.click(await openHeaderDelete('searchBoostDetailsDeleteProfile'));
+      await userEvent.click(await openHeaderAction('searchBoostDetailsDeleteProfile'));
       const modal = await screen.findByTestId('searchBoostDeleteProfileModal');
       await within(modal).findByTestId('searchBoostDeletedRule');
       await userEvent.click(
@@ -753,7 +797,7 @@ describe('SearchBoostPage', () => {
           canEdit: true,
         });
 
-        await userEvent.click(await openHeaderDelete('searchBoostDetailsDeleteRule'));
+        await userEvent.click(await openHeaderAction('searchBoostDetailsDeleteRule'));
         const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
         await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
         await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
@@ -781,7 +825,7 @@ describe('SearchBoostPage', () => {
         canEdit: true,
       });
 
-      await openDelete('catalog', 'searchBoostDeleteRule');
+      await clickRowAction('catalog', 'searchBoostDeleteRule');
       const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
       await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
       await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
@@ -794,12 +838,6 @@ describe('SearchBoostPage', () => {
 
     it.each([
       ['a default rule', '/rules/default_indices', 'searchBoostRuleSettings', true],
-      [
-        'an Elastic-managed profile',
-        `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
-        'searchBoostProfileSettings',
-        true,
-      ],
       ['a rule to users who cannot edit', '/rules/catalog', 'searchBoostRuleSettings', false],
     ])(
       "doesn't offer deleting %s from its details page",
@@ -811,10 +849,20 @@ describe('SearchBoostPage', () => {
       }
     );
 
+    it('offers only duplicating an Elastic-managed profile from its details page', async () => {
+      renderPage({
+        initialPath: `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
+        canEdit: true,
+      });
+
+      expect(await openHeaderAction('searchBoostDetailsDuplicateProfile')).toBeEnabled();
+      expect(screen.queryByTestId('searchBoostDetailsDeleteProfile')).not.toBeInTheDocument();
+    });
+
     it('offers deleting a custom rule once its details load', async () => {
       renderPage({ initialPath: '/rules/catalog', canEdit: true });
 
-      expect(await openHeaderDelete('searchBoostDetailsDeleteRule')).toBeEnabled();
+      expect(await openHeaderAction('searchBoostDetailsDeleteRule')).toBeEnabled();
     });
 
     it('disables deleting a profile that a default rule uses', async () => {
@@ -825,7 +873,7 @@ describe('SearchBoostPage', () => {
       );
       renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
 
-      const deleteItem = await openHeaderDelete('searchBoostDetailsDeleteProfile');
+      const deleteItem = await openHeaderAction('searchBoostDetailsDeleteProfile');
       expect(deleteItem).toBeDisabled();
 
       fireEvent.mouseOver(deleteItem);
@@ -843,12 +891,6 @@ describe('SearchBoostPage', () => {
       showErrorToastMock.mockClear();
     });
 
-    const getRow = async (name: string) =>
-      within((await screen.findByRole('link', { name })).closest('tr')!);
-
-    const openRuleEdit = async (name: string) =>
-      (await getRow(name)).getByTestId('searchBoostEditRule');
-
     // The form shows once what the flyout needs has loaded.
     const findRuleForm = async () => {
       const form = await screen.findByTestId('searchBoostRuleFlyoutForm');
@@ -857,6 +899,11 @@ describe('SearchBoostPage', () => {
 
     const getProfileInput = () =>
       within(screen.getByTestId('searchBoostRuleFlyoutProfile')).getByTestId('comboBoxSearchInput');
+
+    const getPostedBody = (http: ReturnType<typeof createHttp>, path: string) => {
+      const calls: unknown[][] = http.post.mock.calls;
+      return JSON.parse(readBody(calls.find(([calledPath]) => calledPath === path)?.[1]));
+    };
 
     it('creates a profile from the profiles tab and closes once it is saved', async () => {
       const { http, services } = renderPage({ initialPath: '/profiles', canEdit: true });
@@ -927,7 +974,7 @@ describe('SearchBoostPage', () => {
       );
       renderPage({ http, initialPath: '/rules', canEdit: true });
 
-      await userEvent.click(await openRuleEdit('catalog'));
+      await clickRowAction('catalog', 'searchBoostEditRule');
       await findRuleForm();
       await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutSave'));
 
@@ -957,7 +1004,7 @@ describe('SearchBoostPage', () => {
     it('edits a rule from its row and closes once the changes are saved', async () => {
       const { http, services } = renderPage({ initialPath: '/rules', canEdit: true });
 
-      await userEvent.click(await openRuleEdit('catalog'));
+      await clickRowAction('catalog', 'searchBoostEditRule');
       const form = await findRuleForm();
       expect(form.getByText('Edit boost rule "catalog"')).toBeInTheDocument();
       expect(http.get).toHaveBeenCalledWith(TARGETS_API_PATH, { signal: expect.any(AbortSignal) });
@@ -984,8 +1031,12 @@ describe('SearchBoostPage', () => {
       renderPage({ initialPath: '/rules', canEdit: true });
 
       const defaultRow = await getRow('default_indices');
+      expect(defaultRow.queryByTestId('searchBoostDuplicateRule')).toBeNull();
       expect(defaultRow.queryByTestId('searchBoostDeleteRule')).toBeNull();
-      expect((await getRow('catalog')).getByTestId('searchBoostDeleteRule')).toBeInTheDocument();
+      expect(defaultRow.queryByRole('button', { name: /^All actions/ })).toBeNull();
+      expect(
+        (await getRow('catalog')).getByRole('button', { name: /^All actions/ })
+      ).toBeInTheDocument();
 
       await userEvent.click(defaultRow.getByTestId('searchBoostEditRule'));
       expect(await screen.findByTestId('searchBoostProjectDefaultFlyout-indices')).toBeVisible();
@@ -1070,6 +1121,142 @@ describe('SearchBoostPage', () => {
         '2 indices'
       );
       expect(within(flyout).getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
+    });
+
+    describe('saving changes to a profile in use', () => {
+      const editCatalogFast = async (http = createHttp()) => {
+        const page = renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+        await userEvent.click(await screen.findByTestId('searchBoostDetailsEditProfile'));
+        const maxBoost = await screen.findByTestId('searchBoostProfileFlyoutMaxBoost-indices');
+        await userEvent.clear(maxBoost);
+        await userEvent.type(maxBoost, '10');
+        await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutSave-saveChanges'));
+        return page;
+      };
+
+      it('lists what the changes affect, and goes back to the changes on Cancel', async () => {
+        const { http } = await editCatalogFast();
+
+        const modal = await screen.findByTestId('searchBoostUpdateProfileModal');
+        expect(
+          within(modal).getByRole('heading', { name: 'Update boost profile "catalog-fast"?' })
+        ).toBeInTheDocument();
+        expect(within(modal).getAllByTestId('searchBoostUpdateProfileModalTableRow')).toHaveLength(
+          2
+        );
+
+        await userEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.queryByTestId('searchBoostUpdateProfileModal')).not.toBeInTheDocument();
+        expect(screen.getByTestId('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(10);
+        expect(http.put).not.toHaveBeenCalled();
+      });
+
+      it('saves the changes over the profile on Save', async () => {
+        const { http } = await editCatalogFast();
+
+        const modal = await screen.findByTestId('searchBoostUpdateProfileModal');
+        await userEvent.click(within(modal).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+          expect(screen.queryByTestId('searchBoostProfileFlyout')).not.toBeInTheDocument()
+        );
+        expect(http.put).toHaveBeenCalledWith(
+          '/internal/search_boost/profiles/catalog-fast',
+          expect.objectContaining({ body: expect.stringContaining('"max_boost":10') })
+        );
+        expect(http.post).not.toHaveBeenCalledWith(PROFILES_API_PATH, expect.anything());
+      });
+
+      it('saves the changes as a new profile, leaving the original as it was', async () => {
+        const { http, services } = await editCatalogFast();
+
+        const modal = await screen.findByTestId('searchBoostUpdateProfileModal');
+        await userEvent.click(within(modal).getByTestId('searchBoostUpdateProfileSaveAsNew'));
+        expect(screen.getByTestId('searchBoostSaveAsNewName')).toHaveValue('catalog-fast-copy');
+        await userEvent.click(
+          within(screen.getByTestId('searchBoostUpdateProfileModal')).getByRole('button', {
+            name: 'Save',
+          })
+        );
+
+        await waitFor(() =>
+          expect(screen.queryByTestId('searchBoostProfileFlyout')).not.toBeInTheDocument()
+        );
+        expect(getPostedBody(http, PROFILES_API_PATH)).toEqual({
+          name: 'catalog-fast-copy',
+          type: 'indices',
+          min_boost: 2,
+          max_boost: 10,
+          prewarm: true,
+          pinned: false,
+        });
+        expect(http.put).not.toHaveBeenCalled();
+        expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+          title: 'Saved boost profile "catalog-fast-copy"',
+          text: 'No boost rules use it yet.',
+        });
+      });
+
+      it('keeps the new name and shows the Elasticsearch error when it is taken', async () => {
+        const http = createHttp();
+        const post = http.post.getMockImplementation();
+        // Another session creates the profile first, so the lists that load again include it.
+        http.post.mockImplementation(async (...args) => {
+          const result = await post?.(...args);
+          const [path]: unknown[] = args;
+          if (path === PROFILES_API_PATH) {
+            throw createNameInUseError();
+          }
+          return result;
+        });
+        const getProfileListRequests = () =>
+          http.get.mock.calls.filter(([path]: unknown[]) => path === PROFILES_API_PATH).length;
+        await editCatalogFast(http);
+
+        await userEvent.click(await screen.findByTestId('searchBoostUpdateProfileSaveAsNew'));
+        const requestsBeforeSave = getProfileListRequests();
+        await userEvent.click(
+          within(screen.getByTestId('searchBoostUpdateProfileModal')).getByRole('button', {
+            name: 'Save',
+          })
+        );
+
+        await waitFor(() => expect(getProfileListRequests()).toBeGreaterThan(requestsBeforeSave));
+        expect(screen.getByTestId('searchBoostSaveAsNewName')).toHaveValue('catalog-fast-copy');
+        expect(
+          screen.getByText('A boost profile with this name already exists.')
+        ).toBeInTheDocument();
+        expect(screen.getByTestId('searchBoostProfileFlyout')).toBeInTheDocument();
+      });
+
+      it('saves directly a data streams profile left as it was', async () => {
+        const http = createHttp({ profiles: VALID_DATA_STREAMS_PROFILES });
+        renderPage({ http, initialPath: '/profiles/logs-recent-week', canEdit: true });
+
+        await userEvent.click(await screen.findByTestId('searchBoostDetailsEditProfile'));
+        await userEvent.click(
+          await screen.findByTestId('searchBoostProfileFlyoutSave-saveChanges')
+        );
+
+        await waitFor(() =>
+          expect(http.put).toHaveBeenCalledWith(
+            '/internal/search_boost/profiles/logs-recent-week',
+            expect.anything()
+          )
+        );
+        expect(screen.queryByTestId('searchBoostUpdateProfileModal')).not.toBeInTheDocument();
+      });
+
+      it('saves directly when the rules using the profile apply to nothing', async () => {
+        const rules = mockRules.map((rule) =>
+          rule.boost_profile === 'catalog-fast' ? { ...rule, matches: [] } : rule
+        );
+        const { http } = await editCatalogFast(createHttp({ rules }));
+
+        await waitFor(() => expect(http.put).toHaveBeenCalled());
+        expect(screen.queryByTestId('searchBoostUpdateProfileModal')).not.toBeInTheDocument();
+      });
     });
 
     it('edits a rule from its details page', async () => {
@@ -1490,6 +1677,170 @@ describe('SearchBoostPage', () => {
         await screen.findByRole('heading', { name: 'Edit project default for data streams' })
       ).toBeInTheDocument();
       expect(screen.queryByTestId('searchBoostDetailsDeleteRule')).not.toBeInTheDocument();
+    });
+
+    it('duplicates a profile from its row under a suggested name, keeping its type', async () => {
+      const { http, services } = renderPage({ initialPath: '/profiles', canEdit: true });
+
+      await clickRowAction('catalog-fast', 'searchBoostDuplicateProfile');
+
+      const flyout = within(await screen.findByTestId('searchBoostProfileFlyout'));
+      expect(
+        await flyout.findByRole('heading', { name: 'Duplicate boost profile "catalog-fast"' })
+      ).toBeInTheDocument();
+      expect(flyout.getByTestId('searchBoostProfileFlyoutName')).toHaveValue('catalog-fast-copy');
+      expect(flyout.getByTestId('searchBoostProfileFlyoutType')).toHaveTextContent('Indices');
+      expect(flyout.queryByTestId('searchBoostProfileFlyoutTypeSection')).not.toBeInTheDocument();
+      expect(
+        flyout.getByTestId('searchBoostProfileFlyoutSave-saveAndCreateRule')
+      ).toBeInTheDocument();
+
+      await userEvent.click(flyout.getByTestId('searchBoostProfileFlyoutSave-save'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('searchBoostProfileFlyout')).not.toBeInTheDocument()
+      );
+      expect(getPostedBody(http, PROFILES_API_PATH)).toEqual({
+        name: 'catalog-fast-copy',
+        type: 'indices',
+        min_boost: 2,
+        max_boost: 8.5,
+        prewarm: true,
+        pinned: false,
+      });
+      expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+        title: 'Saved boost profile "catalog-fast-copy"',
+        text: SAVED_TEXT,
+      });
+      expect(
+        await within(screen.getByTestId('searchBoostProfilesTable')).findByText('catalog-fast-copy')
+      ).toBeInTheDocument();
+    });
+
+    it('duplicates a data streams profile from its row, keeping its settings', async () => {
+      const { http } = renderPage({
+        http: createHttp({ profiles: VALID_DATA_STREAMS_PROFILES }),
+        initialPath: '/profiles',
+        canEdit: true,
+      });
+
+      await clickRowAction('logs-recent-week', 'searchBoostDuplicateProfile');
+
+      const flyout = within(await screen.findByTestId('searchBoostProfileFlyout'));
+      expect(await flyout.findByTestId('searchBoostProfileFlyoutName')).toHaveValue(
+        'logs-recent-week-copy'
+      );
+      expect(flyout.getByTestId('searchBoostProfileFlyoutType')).toHaveTextContent('Data streams');
+      await userEvent.click(flyout.getByTestId('searchBoostProfileFlyoutSave-save'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('searchBoostProfileFlyout')).not.toBeInTheDocument()
+      );
+      expect(getPostedBody(http, PROFILES_API_PATH)).toEqual({
+        name: 'logs-recent-week-copy',
+        type: 'data_streams',
+        recent: { min_boost: DATA_STREAMS_MIN, max_boost: DATA_STREAMS_MAX, max_age: '1d' },
+        standard: { min_boost: DATA_STREAMS_MIN, max_boost: DATA_STREAMS_MAX, max_age: '7d' },
+        background: { min_boost: DATA_STREAMS_MIN, max_boost: DATA_STREAMS_MAX },
+      });
+    });
+
+    it('duplicates an Elastic-managed profile from its details page as a custom one', async () => {
+      // A new profile can't start with the `_` of converted profiles.
+      const copyName = `${LABELED_PROFILE_NAME.defaultIndices.replace(/^_/, '')}-copy`;
+      const { http } = renderPage({
+        initialPath: `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
+        canEdit: true,
+      });
+
+      await userEvent.click(await openHeaderAction('searchBoostDetailsDuplicateProfile'));
+      const flyout = within(await screen.findByTestId('searchBoostProfileFlyout'));
+      expect(await flyout.findByTestId('searchBoostProfileFlyoutName')).toHaveValue(copyName);
+      await userEvent.click(flyout.getByTestId('searchBoostProfileFlyoutSave-save'));
+
+      await waitFor(() =>
+        expect(getPostedBody(http, PROFILES_API_PATH)).toMatchObject({
+          name: copyName,
+          type: 'indices',
+        })
+      );
+    });
+
+    it('duplicates a rule from its row, offering only profiles of its type', async () => {
+      const { http, services } = renderPage({ initialPath: '/rules', canEdit: true });
+
+      await clickRowAction('catalog', 'searchBoostDuplicateRule');
+
+      const form = await findRuleForm();
+      expect(form.getByText('Duplicate boost rule "catalog"')).toBeInTheDocument();
+      expect(form.getByTestId('searchBoostRuleFlyoutName')).toHaveValue('catalog-copy');
+      expect(getProfileInput()).toHaveValue('catalog-fast');
+      expect(
+        form.getByText("Lists only indices profiles, since a duplicate keeps the rule's type.")
+      ).toBeInTheDocument();
+
+      // The copy keeps the source's pattern and priority, which Elasticsearch rejects as a tie.
+      const priority = form.getByTestId('searchBoostRuleFlyoutPriority');
+      await userEvent.clear(priority);
+      await userEvent.type(priority, '11');
+      await userEvent.click(form.getByTestId('searchBoostRuleFlyoutSave'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('searchBoostRuleFlyout')).not.toBeInTheDocument()
+      );
+      expect(getPostedBody(http, RULES_API_PATH)).toEqual({
+        name: 'catalog-copy',
+        boost_profile: 'catalog-fast',
+        index_pattern: 'catalog-*',
+        priority: 11,
+      });
+      expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+        title: 'Created boost rule "catalog-copy"',
+        text: SAVED_TEXT,
+      });
+    });
+
+    it('shows the tie with the rule a duplicate is copied from', async () => {
+      const http = createHttp();
+      mockRuleSimulations(http, () =>
+        Promise.reject(
+          createFetchError({
+            response: new Response(null, { status: 400 }),
+            body: {
+              message: 'tie',
+              attributes: { code: 'priority_tie', tiedRuleName: 'catalog' },
+            },
+          })
+        )
+      );
+      renderPage({ http, initialPath: '/rules', canEdit: true });
+
+      await clickRowAction('catalog', 'searchBoostDuplicateRule');
+
+      const form = await findRuleForm();
+      expect(await form.findByText('Ties with rule "catalog".')).toBeInTheDocument();
+    });
+
+    it("shows Elasticsearch's error on the name when a duplicate's name was taken meanwhile", async () => {
+      const http = createHttp();
+      rejectNameInUse(http, RULES_API_PATH);
+      renderPage({ http, initialPath: '/rules/catalog', canEdit: true });
+
+      await userEvent.click(await openHeaderAction('searchBoostDetailsDuplicateRule'));
+      const form = await findRuleForm();
+      await userEvent.click(form.getByTestId('searchBoostRuleFlyoutSave'));
+
+      expect(
+        await form.findByText('A boost rule with this name already exists.')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostRuleFlyout')).toBeInTheDocument();
+    });
+
+    it('offers no duplicating of a default rule from its details page', async () => {
+      renderPage({ initialPath: '/rules/default_indices', canEdit: true });
+
+      expect(await screen.findByTestId('searchBoostDetailsEditRule')).toBeInTheDocument();
+      expect(screen.queryByTestId(APP_MENU_TEST_SUBJECTS.overflowButton)).not.toBeInTheDocument();
     });
 
     it('shows the error in the flyout when what it needs fails to load', async () => {

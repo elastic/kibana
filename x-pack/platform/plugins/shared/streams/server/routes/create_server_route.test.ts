@@ -31,6 +31,32 @@ describe('createServerRoute', () => {
         (typeof route)['PUT /internal/streams/test']['handler']
       >[0])
     ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 413 } });
+    expect(telemetry.reportStreamsStateError).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a call its caller cancelled as a state error', async () => {
+    const cancelled = new StatusError(
+      'The request to streams-pipeline-preview was cancelled by its caller.',
+      499
+    );
+    const route = createServerRoute({
+      endpoint: 'POST /internal/streams/test',
+      security: { authz: { enabled: false, reason: 'test route' } },
+      handler: async () => {
+        throw cancelled;
+      },
+    });
+    const telemetry = {
+      startTrackingEndpointLatency: () => () => {},
+      reportStreamsStateError: jest.fn(),
+    };
+
+    await expect(
+      route['POST /internal/streams/test'].handler({ telemetry } as unknown as Parameters<
+        (typeof route)['POST /internal/streams/test']['handler']
+      >[0])
+    ).rejects.toBe(cancelled);
+    expect(telemetry.reportStreamsStateError).not.toHaveBeenCalled();
   });
 
   it.each([

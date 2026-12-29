@@ -20,7 +20,7 @@ import {
 import { requestContextMock, serverMock, requestMock } from '../__mocks__';
 import { createMockTelemetryEventsSender } from '../../../telemetry/__mocks__';
 import { RuntimeFieldTypeEnum } from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
-import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './alert_query_runtime_mappings';
+import { MAX_RUNTIME_FIELDS_PER_REQUEST } from '../../../../utils/alert_query_runtime_mappings';
 import { setSignalsStatusRoute } from './open_close_signals_route';
 import type { SecuritySolutionRequestHandlerContextMock } from '../__mocks__/request_context';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';

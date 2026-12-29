@@ -69,7 +69,7 @@ const InteractiveWrapper = ({ selectedSources = [] }: { selectedSources?: string
         onSelect={(sourceName, change) => {
           action('onSelect')({ sourceName, change });
         }}
-        preloadedSources={mockDataSources}
+        getSources={async () => mockDataSources}
         selectedSources={selectedSources}
         position={{ top: 100, left: 100 }}
         isTimeseries={false}
