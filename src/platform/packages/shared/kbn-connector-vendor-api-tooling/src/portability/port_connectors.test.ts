@@ -7,7 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { parse } from 'yaml';
 import { checkDeclarativeSpec } from './check_declarative_spec';
+import * as portConnectorModule from './port_connector';
+import { specYaml } from './port_connector';
 import type { PortabilityResult } from './port_connectors';
 import { portConnectors } from './port_connectors';
 
@@ -21,7 +24,15 @@ describe('portConnectors', () => {
 
   beforeAll(async () => {
     results = await portConnectors({
-      connectorIds: ['abuseipdb', '.slack2', 'aws_ssm', 'postgresql', 'tavily_mcp', 'rootly'],
+      connectorIds: [
+        'abuseipdb',
+        '.slack2',
+        'aws_ssm',
+        'postgresql',
+        'tavily_mcp',
+        'rootly',
+        'sentry',
+      ],
     });
   }, 120_000);
 
@@ -31,6 +42,7 @@ describe('portConnectors', () => {
       '.aws_ssm',
       '.postgresql',
       '.rootly',
+      '.sentry',
       '.slack2',
       '.tavily_mcp',
     ]);
@@ -86,9 +98,60 @@ describe('portConnectors', () => {
     }
   });
 
-  it('gives a portable action YAML that Kibana accepts inside a spec', () => {
-    const [{ yaml }] = results.filter(({ connector }) => connector === '.abuseipdb');
-    expect(yaml).toBeDefined();
-    expect(checkDeclarativeSpec('metadata: {}').valid).toBe(false);
+  it('gives portable actions YAML that Kibana accepts inside a spec', () => {
+    const ported = results.filter(({ connector }) => connector === '.abuseipdb');
+    const actions = Object.assign({}, ...ported.map(({ yaml }) => parse(yaml ?? '')));
+    const check = checkDeclarativeSpec(
+      specYaml({
+        schemaVersion: 1,
+        id: '.test',
+        version: '1.0',
+        metadata: {
+          displayName: 'Test',
+          description: 'Test',
+          minimumLicense: 'enterprise',
+          supportedFeatureIds: ['workflows'],
+        },
+        config: { type: 'object', additionalProperties: false, properties: {} },
+        auth: { types: ['bearer'] },
+        actions,
+        test: { request: { method: 'GET', url: 'https://api.abuseipdb.com/api/v2/check' } },
+      })
+    );
+    expect(check).toEqual({ valid: true, actions: ported.map(({ action }) => action) });
+  });
+
+  it('says which input checks the declarative form loses', () => {
+    const [reportIp] = results.filter(({ action }) => action === 'reportIp');
+    expect(reportIp).toMatchObject({
+      state: 'portable',
+      loosened: expect.arrayContaining(['input.categories: item count']),
+    });
+  });
+
+  it('says when the declarative form returns other data than the handler', () => {
+    const [deleteIssue] = results.filter(({ action }) => action === 'deleteIssue');
+    expect(deleteIssue).toMatchObject({ state: 'portable', reshaped: true });
+  });
+
+  it('leaves what is lost empty for an action without a declarative form', () => {
+    const [postgresql] = results.filter(({ connector }) => connector === '.postgresql');
+    expect(postgresql).toMatchObject({ loosened: null, reshaped: null });
+  });
+
+  it('counts a connector whose port failed as not portable', async () => {
+    const failing = jest
+      .spyOn(portConnectorModule, 'portConnector')
+      .mockRejectedValue(new Error('boom'));
+    const failed = await portConnectors({ connectorIds: ['abuseipdb'] });
+    failing.mockRestore();
+    expect(failed).toHaveLength(5);
+    for (const result of failed) {
+      expect(result).toMatchObject({
+        state: 'not_portable',
+        code: 'unclassified',
+        reason: 'the port failed: boom',
+      });
+    }
   });
 });

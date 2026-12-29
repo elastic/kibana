@@ -75,9 +75,10 @@ describe('classifyReason', () => {
 describe('PORTABILITY_CODES', () => {
   it.each(Object.entries(PORTABILITY_CODES))(
     '%s has a blocker that matches its state',
-    (_, code) => {
-      if (code.state === 'not_portable') {
-        expect(code.blocker === 'never' || code.blocker in FORMAT_ISSUES).toBe(true);
+    (name, code) => {
+      // What unlocks an action left out for an unknown reason is unknown too.
+      if (code.state === 'not_portable' && name !== 'unclassified') {
+        expect(code.blocker === 'never' || (code.blocker ?? '') in FORMAT_ISSUES).toBe(true);
       } else {
         expect(code.blocker).toBeNull();
       }

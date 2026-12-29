@@ -32,6 +32,10 @@ export interface PortabilityResult {
   /** Why the action is not expressible, or what is left to do; `null` when nothing is. */
   readonly code: PortabilityReasonCode | null;
   readonly reason: string | null;
+  /** The input checks the declarative form can't keep; `null` when the action has none. */
+  readonly loosened: readonly string[] | null;
+  /** Whether the declarative form returns other data than the handler; `null` likewise. */
+  readonly reshaped: boolean | null;
   /** The declarative form of the action, when the format can express it. */
   readonly yaml?: string;
 }
@@ -118,6 +122,7 @@ const toResults = (
         }
       : connectorLevel(port, facts);
     const yaml = ported ? stringify({ [action]: ported.declarative }, { lineWidth: 0 }) : undefined;
+    const { loosened, reshaped } = ported ?? { loosened: null, reshaped: null };
     if (ported?.authRefusal && !left) {
       // The format can state the action; a connector of an auth type it refuses gets the handler's message from the vendor, not from Kibana.
       return {
@@ -126,11 +131,22 @@ const toResults = (
         state: 'portable',
         code: 'auth_check_message',
         reason: ported.authRefusal,
+        loosened,
+        reshaped,
         yaml,
       };
     }
     if (ported && !port.skipped) {
-      return { connector, action, state: 'portable', code: null, reason: null, yaml };
+      return {
+        connector,
+        action,
+        state: 'portable',
+        code: null,
+        reason: null,
+        loosened,
+        reshaped,
+        yaml,
+      };
     }
     const code = found.code ?? 'unclassified';
     const { state } = PORTABILITY_CODES[code];
@@ -140,6 +156,8 @@ const toResults = (
       state: state === 'not_portable' ? 'not_portable' : 'portable',
       code,
       reason: found.reason,
+      loosened,
+      reshaped,
       ...(yaml && { yaml }),
     };
   });

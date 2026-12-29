@@ -67,6 +67,6 @@ describe('collectPortability', () => {
       emulator_operations: 2,
       vendor_spec: 'tracked',
     });
-    expect(listTeams?.reason).toContain('it calls 2 operations');
+    expect(listTeams?.reason).toContain('one run calls 2 operations');
   }, 300_000);
 });

@@ -12,7 +12,7 @@ export type PortabilityState = 'ported' | 'portable' | 'not_portable';
 
 /**
  * The sub-issue of elastic/kibana#310028 that would unlock a `not_portable` action, `'never'` when
- * no declarative format can express it, or `null` for a portable one.
+ * no declarative format can express it, or `null` for a portable one and an `unclassified` one.
  */
 export type PortabilityBlocker = string | 'never' | null;
 
@@ -160,10 +160,10 @@ export const PORTABILITY_CODES = {
     description: "The action speaks JSON-RPC, which the porter doesn't record yet.",
   },
   unclassified: {
-    state: 'portable',
+    state: 'not_portable',
     blocker: null,
     description:
-      "Left out for a reason the classifier doesn't know yet; add it to lib/coverage/classify.cjs so the action lands under the right format issue.",
+      "Left out for a reason the classifier doesn't know, such as a port that failed; add a rule to src/portability/classify_reason.ts so the action lands under the right format issue.",
   },
 } as const satisfies Record<string, PortabilityCode>;
 

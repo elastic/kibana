@@ -23,18 +23,25 @@ import { vendorSpecFactsOf } from './vendor_spec_facts';
 export interface PortabilityDocument {
   readonly connector_id: string;
   readonly action: string;
-  /** `portable`: the format can express it today; `not_portable`: it can't, see \`blocker\`. */
+  /** `portable`: the format can express it today; `not_portable`: it can't, see `blocker`. */
   readonly state: 'portable' | 'not_portable';
   /** Why it isn't portable, or what a portable action still lacks; `null` when nothing. */
   readonly code: PortabilityReasonCode | null;
   readonly reason: string | null;
   /**
    * For a `not_portable` action: the sub-issue of elastic/kibana#310028 whose format change would
-   * unlock it, or \`never\`. \`null\` for a portable action.
+   * unlock it, or `never`. `null` for a portable action, and for one whose port failed.
    */
   readonly blocker: string | null;
   /**
-   * How many distinct vendor operations the action called when it ran against the connector's
+   * The checks on its input the format can't keep, such as item counts and patterns, and
+   * `null` for an action without a declarative form.
+   */
+  readonly loosened: readonly string[] | null;
+  /** Whether it would return other data than the handler does; `null` likewise. */
+  readonly reshaped: boolean | null;
+  /**
+   * The most distinct vendor operations the action called in one run against the connector's
    * vendor spec, for an action whose code rested on a handler failing on a placeholder response;
    * `null` for the others.
    */
@@ -90,7 +97,7 @@ export const collectPortability = async (
   }
 
   return results.map((result): PortabilityDocument => {
-    const { connector, action, state, reason } = result;
+    const { connector, action, state, reason, loosened, reshaped } = result;
     const facts = factsOf(result);
     const seen = evidence.get(`${connector} ${action}`);
     const code = confirmedCode(result.code, seen);
@@ -102,9 +109,11 @@ export const collectPortability = async (
       code,
       reason:
         reclassified && seen
-          ? `${reason}; run against the vendor's spec it calls ${seen.operations} operations`
+          ? `${reason}; run against the vendor's spec, one run calls ${seen.operations} operations`
           : reason,
       blocker: code === null ? null : PORTABILITY_CODES[code].blocker,
+      loosened,
+      reshaped,
       emulator_operations: seen?.operations ?? null,
       vendor_spec: facts.status,
       exemption_api_type: facts.exemptionApiType,
