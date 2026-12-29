@@ -118,6 +118,45 @@ describe('rebuildDocData', () => {
     expect(doc.sourceFields).toBeUndefined();
   });
 
+  it('applies the origin entity risk fields, including a zero score change', () => {
+    const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      [
+        'user:alice',
+        {
+          riskScore: 45,
+          riskLevel: 'Moderate',
+          riskScoreChange: 0,
+          riskScoreChangeSince: '2026-12-12T10:00:00.000Z',
+        },
+      ],
+    ]);
+
+    const doc = JSON.parse(rebuildDocData([item], enrichmentMap)[0]);
+
+    expect(doc.entity).toEqual(
+      expect.objectContaining({
+        riskScore: 45,
+        riskLevel: 'Moderate',
+        riskScoreChange: 0,
+        riskScoreChangeSince: '2026-12-12T10:00:00.000Z',
+      })
+    );
+  });
+
+  it('omits the origin entity risk fields when absent', () => {
+    const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { riskScore: 45 }],
+    ]);
+
+    const doc = JSON.parse(rebuildDocData([item], enrichmentMap)[0]);
+
+    expect(doc.entity).not.toHaveProperty('riskLevel');
+    expect(doc.entity).not.toHaveProperty('riskScoreChange');
+    expect(doc.entity).not.toHaveProperty('riskScoreChangeSince');
+  });
+
   it('emits aiSummary on the entity when the enrichment carries one', () => {
     const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
     const aiSummary = { text: 'Summary text' };
