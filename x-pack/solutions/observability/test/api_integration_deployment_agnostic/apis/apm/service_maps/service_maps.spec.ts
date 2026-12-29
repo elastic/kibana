@@ -11,6 +11,8 @@ import type { ApmFields } from '@kbn/synthtrace-client';
 import { serviceMap, timerange, apm } from '@kbn/synthtrace-client';
 import { Readable } from 'node:stream';
 import { compact } from 'lodash';
+import { ApmDocumentType } from '@kbn/apm-plugin/common/document_type';
+import { RollupInterval } from '@kbn/apm-plugin/common/rollup';
 import type { SupertestReturnType } from '../../../../apm_api_integration/common/apm_api_supertest';
 import type { DeploymentAgnosticFtrProviderContext } from '../../../ftr_provider_context';
 import { extractExitSpansConnections } from './utils';
@@ -45,6 +47,8 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
               start: new Date(start).toISOString(),
               end: new Date(end).toISOString(),
               environment: 'ENVIRONMENT_ALL',
+              documentType: ApmDocumentType.TransactionEvent,
+              rollupInterval: RollupInterval.None,
             },
           },
         });
@@ -150,6 +154,8 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 start: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
                 environment: 'ENVIRONMENT_ALL',
+                documentType: ApmDocumentType.TransactionEvent,
+                rollupInterval: RollupInterval.None,
               },
             },
           });
@@ -274,6 +280,8 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 start: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
                 environment: 'ENVIRONMENT_ALL',
+                documentType: ApmDocumentType.TransactionEvent,
+                rollupInterval: RollupInterval.None,
               },
             },
           });
@@ -345,6 +353,8 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 start: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
                 environment: 'ENVIRONMENT_ALL',
+                documentType: ApmDocumentType.TransactionEvent,
+                rollupInterval: RollupInterval.None,
               },
             },
           });
