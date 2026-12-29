@@ -184,7 +184,19 @@ export const startNetworkGuard = async ({
     });
     upstreamReq.on('response', (upstreamRes) => {
       upstreamReq.setTimeout(0);
-      res.writeHead(upstreamRes.statusCode ?? 502, withoutHopByHop(upstreamRes.headers));
+      // Nothing catches a throw from this listener, and Node refuses to relay some of what it accepts from a target,
+      // such as a status code below 100.
+      try {
+        res.writeHead(upstreamRes.statusCode ?? 502, withoutHopByHop(upstreamRes.headers));
+      } catch {
+        upstreamRes.destroy();
+        if (res.headersSent) {
+          res.destroy();
+        } else {
+          res.writeHead(502, { Connection: 'close' }).end();
+        }
+        return;
+      }
       // A response the target cuts short must cut the browser's response short too, not leave it waiting.
       pipeline(upstreamRes, res, (err) => {
         if (err) res.destroy();

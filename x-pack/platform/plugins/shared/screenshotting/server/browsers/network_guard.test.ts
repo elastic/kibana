@@ -9,6 +9,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { lookup } from 'dns/promises';
 import { createServer, globalAgent, request } from 'http';
 import type { IncomingMessage, Server, ServerResponse } from 'http';
+import { createServer as createTcpServer } from 'net';
 import type { AddressInfo, Socket } from 'net';
 import { startNetworkGuard } from './network_guard';
 import type { NetworkGuard } from './network_guard';
@@ -239,6 +240,26 @@ describe('startNetworkGuard', () => {
       const { port } = await start(allowAll);
 
       await expect(proxiedGet(port, `http://localhost:${targetPort}/`)).rejects.toThrow();
+    });
+
+    it('answers 502 when the target answers with a status code that cannot be relayed', async () => {
+      const raw = createTcpServer((socket) => {
+        socket.on('error', () => {});
+        socket.once('data', () => socket.end('HTTP/1.1 099 X\r\nContent-Length: 0\r\n\r\n'));
+      });
+      await new Promise<void>((resolve) => raw.listen(0, '127.0.0.1', resolve));
+      const { port } = await start(allowAll);
+
+      try {
+        const response = await proxiedGet(
+          port,
+          `http://127.0.0.1:${(raw.address() as AddressInfo).port}/`
+        );
+
+        expect(response.status).toBe(502);
+      } finally {
+        await new Promise<void>((resolve) => raw.close(() => resolve()));
+      }
     });
 
     it('does not connect to the target when the guard closes while the name is resolved', async () => {
