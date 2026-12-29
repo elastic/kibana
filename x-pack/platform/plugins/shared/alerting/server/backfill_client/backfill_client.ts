@@ -68,6 +68,7 @@ interface BulkQueueOpts {
   rules: RuleDomain[];
   ruleTypeRegistry: RuleTypeRegistry;
   spaceId: string;
+  namespace?: string;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   eventLogClient: IEventLogClient;
   internalSavedObjectsRepository: ISavedObjectsRepository;
@@ -88,6 +89,7 @@ interface DeleteBackfillForRulesOpts {
 
 interface DeleteBackfillsByInitiatorIdOpts {
   initiatorId: string;
+  namespace?: string;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   shouldUpdateGaps?: boolean;
   internalSavedObjectsRepository?: ISavedObjectsRepository;
@@ -117,6 +119,7 @@ export class BackfillClient {
 
   private async deleteAdHocRunsAndTasks({
     unsecuredSavedObjectsClient,
+    namespace,
     adHocRuns,
     shouldUpdateGaps,
     internalSavedObjectsRepository,
@@ -125,6 +128,7 @@ export class BackfillClient {
     actionsClient,
   }: {
     unsecuredSavedObjectsClient: SavedObjectsClientContract;
+    namespace?: string;
     adHocRuns: Array<SavedObjectsFindResult<AdHocRunSO>>;
     shouldUpdateGaps?: boolean;
     internalSavedObjectsRepository?: ISavedObjectsRepository;
@@ -176,6 +180,7 @@ export class BackfillClient {
             start: new Date(backfill.start),
             end: backfill.end ? new Date(backfill.end) : new Date(),
             backfillSchedule: backfill.schedule,
+            namespace,
             savedObjectsRepository: internalSavedObjectsRepository,
             logger: this.logger,
             eventLogClient,
@@ -222,6 +227,7 @@ export class BackfillClient {
     rules,
     ruleTypeRegistry,
     spaceId,
+    namespace,
     unsecuredSavedObjectsClient,
     eventLogClient,
     internalSavedObjectsRepository,
@@ -497,6 +503,7 @@ export class BackfillClient {
                 end: backfill?.end ? new Date(backfill.end) : new Date(),
                 eventLogger,
                 eventLogClient,
+                namespace,
                 savedObjectsRepository: internalSavedObjectsRepository,
                 logger: this.logger,
                 backfillClient: this,
@@ -559,6 +566,7 @@ export class BackfillClient {
 
   public async deleteBackfillsByInitiatorId({
     initiatorId,
+    namespace,
     unsecuredSavedObjectsClient,
     shouldUpdateGaps,
     internalSavedObjectsRepository,
@@ -579,6 +587,7 @@ export class BackfillClient {
       await adHocRunFinder.close();
       await this.deleteAdHocRunsAndTasks({
         unsecuredSavedObjectsClient,
+        namespace,
         adHocRuns,
         shouldUpdateGaps,
         internalSavedObjectsRepository,
@@ -596,11 +605,14 @@ export class BackfillClient {
   public async findOverlappingBackfills({
     ruleId,
     ranges,
+    namespace,
     savedObjectsRepository,
     actionsClient,
   }: {
     ruleId: string;
     ranges: { start: Date; end: Date }[];
+    // Namespace of the rule's space, undefined for the default space
+    namespace?: string;
     savedObjectsRepository: ISavedObjectsRepository;
     actionsClient: ActionsClient;
   }): Promise<ScheduleBackfillResult[]> {
@@ -611,6 +623,8 @@ export class BackfillClient {
       type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
       perPage: 100,
       hasReference: [{ id: ruleId, type: RULE_SAVED_OBJECT_TYPE }],
+      // The repository is not scoped to a space, so it only searches the default space unless told otherwise
+      ...(namespace ? { namespaces: [namespace] } : undefined),
       filter: ranges
         .map(
           (range) => `
