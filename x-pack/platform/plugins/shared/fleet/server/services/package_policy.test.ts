@@ -10334,6 +10334,46 @@ describe('Package policy service', () => {
     });
 
     describe('when the package is synthetics', () => {
+      it('replaces a stored monitor input without restoring omitted siblings', () => {
+        const base = {
+          ...createPackagePolicyMock(),
+          package: { name: 'synthetics', title: 'Synthetics', version: '1.0.0' },
+          inputs: [
+            {
+              type: 'synthetics/http',
+              policy_template: 'synthetics',
+              enabled: true,
+              streams: [],
+            },
+          ],
+        };
+        const replacement = {
+          name: 'synthetics/http',
+          type: 'synthetics/http-v2',
+          migrate_from: 'synthetics/http',
+          enabled: false,
+        };
+        const packageInfo = {
+          name: 'synthetics',
+          data_streams: [],
+          policy_templates: [
+            {
+              name: 'synthetics',
+              inputs: [replacement, { type: 'synthetics/tcp', enabled: false }],
+            },
+          ],
+        } as unknown as PackageInfo;
+
+        const result = updatePackageInputs(
+          base,
+          packageInfo,
+          packageToPackagePolicyInputs(packageInfo) as InputsOverride[]
+        );
+
+        expect(result.inputs).toMatchObject([{ type: 'synthetics/http-v2', enabled: true }]);
+        expect(base.inputs[0].type).toBe('synthetics/http');
+      });
+
       // Synthetics persists only the single active input and drops the disabled ones. It is a
       // keep_policies_up_to_date package, so a package bump auto-upgrades every policy through
       // updatePackageInputs; without the guard the dropped inputs are re-added and the policy

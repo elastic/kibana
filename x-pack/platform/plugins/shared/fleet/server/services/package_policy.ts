@@ -5052,6 +5052,12 @@ export function updatePackageInputs(
       originalInput = inputs.find((i) => getInputEffectiveName(i) === updateEffectiveId);
     }
 
+    // Synthetics stores only the active monitor input. Skip omitted siblings, but allow
+    // a stored input with a new type to go through the normal replacement path.
+    if (!originalInput && packageInfo.name === FLEET_SYNTHETICS_PACKAGE) {
+      continue;
+    }
+
     // A shared effective name does not imply compatible settings across types.
     // Keep the source in basePackagePolicy for explicit migrate_from declarations.
     if (originalInput && updateType && originalInput.type !== updateType) {
@@ -5063,14 +5069,6 @@ export function updatePackageInputs(
     // take the override value from the new package as-is. This case typically
     // occurs when inputs or package policy templates are added/removed between versions.
     if (originalInput === undefined) {
-      // The Synthetics app persists only the single active input and drops the disabled ones. As a
-      // `keep_policies_up_to_date` package, a version bump auto-upgrades every policy through here;
-      // re-adding the omitted inputs would re-bloat the saved object. Skip them so the app's input
-      // list stays authoritative on upgrade.
-      if (packageInfo.name === FLEET_SYNTHETICS_PACKAGE) {
-        continue;
-      }
-
       const originalInputToMigrate = applyInputLevelMigration(
         update,
         basePackagePolicy.inputs,
