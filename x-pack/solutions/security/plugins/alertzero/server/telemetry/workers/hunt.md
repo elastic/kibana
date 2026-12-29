@@ -18,10 +18,12 @@ The items are the selected threat reports: `candidates_found` is the reports sel
 
 - `blocked_precondition`: the index scope is blocked (`degraded_reason: missing_data` when nothing is visible, `dependency_unavailable` when the scope check failed).
 - `failed_source_unavailable`: the candidate selection failed.
-- `empty_nothing_pending`: nothing was selected.
-- `produced`: every report completed.
-- `failed_all_items`: no report completed or was partial.
+- `empty_nothing_pending`: nothing was selected, or every selected report was skipped by the technology gate.
+- `produced`: every report that was not skipped completed.
+- `failed_all_items`: no report that was not skipped completed or was partial.
 - `degraded_partial`: otherwise (`dependency_unavailable` with a failed report, `other` with only partial ones).
+
+A report the technology gate skips ends its branch with outcome `not_applicable`: it has no Investigation, no hunt and no packaging, and sends no `hunt_report_completed`. The sweep counts it as dispatched and as finished (it never raises `degraded_reason`), but `run_outcome` is computed over the reports that were not skipped. `items_failed` is unchanged. The branch result also carries `report_id` and `not_applicable_reason`, and the gate child's own execution carries the technology and what it checked.
 
 ## Tier 2
 
