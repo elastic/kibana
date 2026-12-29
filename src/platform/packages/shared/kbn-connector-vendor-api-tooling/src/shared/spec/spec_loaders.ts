@@ -40,7 +40,7 @@ export const createSpecLoadersOnce = (): SpecLoaders => {
   return {
     vendor: async (url, fetchText, source = {}) => {
       // Only Markdown and HTML references are read by their format, and only those that fetch
-      // pages (Markdown and Qualys) by their pages; other formats are told from the document, so a load that names one shares the
+      // pages (Markdown, Tenable.sc and Qualys) by their pages; other formats are told from the document, so a load that names one shares the
       // entry of a load that doesn't.
       const { format, pages } = source;
       const readAs = isMarkdownFormat(format) || isHtmlFormat(format) ? format : null;
