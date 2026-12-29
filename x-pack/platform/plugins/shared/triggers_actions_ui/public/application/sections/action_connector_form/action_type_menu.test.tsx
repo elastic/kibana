@@ -57,7 +57,7 @@ describe('connector_add_flyout', () => {
       const onActionTypeChange = jest.fn();
       const actionType = actionTypeRegistryMock.createMockActionTypeModel({
         id: 'my-action-type',
-        iconClass: 'test',
+        iconClass: 'logoSlack',
         selectMessage: 'test',
         validateParams: (): Promise<GenericValidationResult<unknown>> => {
           const validationResult = { errors: {} };
@@ -85,7 +85,9 @@ describe('connector_add_flyout', () => {
         />
       );
 
-      expect(await screen.findByTestId('my-action-type-card')).toBeInTheDocument();
+      const card = await screen.findByTestId('my-action-type-card');
+      expect(card).toBeInTheDocument();
+      expect(card.querySelector('[data-euiicon-type="logoSlack"]')).toBeInTheDocument();
     });
 
     it(`doesn't renders action types that are disabled via config`, async () => {

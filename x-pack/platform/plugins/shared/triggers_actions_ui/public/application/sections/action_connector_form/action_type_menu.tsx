@@ -6,11 +6,9 @@
  */
 
 import React, { useEffect, useState, useMemo } from 'react';
-import type { IconType } from '@elastic/eui';
 import {
   EuiFlexItem,
   EuiCard,
-  EuiIcon,
   EuiFlexGrid,
   EuiSpacer,
   EuiIconTip,
@@ -23,7 +21,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { isEmpty } from 'lodash';
 import { checkActionTypeEnabled } from '@kbn/alerts-ui-shared/src/check_action_type_enabled';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
-import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
+import { ConnectorTypeIcon } from '@kbn/alerts-ui-shared';
 import {
   DEPRECATED_CONNECTOR_TOOLTIP_CONTENT,
   DEPRECATED_LABEL,
@@ -49,7 +47,6 @@ interface Props {
 }
 
 interface RegisteredActionType {
-  iconClass: IconType;
   selectMessage: string;
   actionType: ActionType;
   name: string;
@@ -91,15 +88,6 @@ const filterActionTypes = (
   });
 };
 
-export function getConnectorIcon(id: string): IconType {
-  const lazyIcon = ConnectorIconsMap.get(id);
-  if (lazyIcon) {
-    return lazyIcon;
-  }
-
-  return 'plugs';
-}
-
 export const ActionTypeMenu = ({
   onActionTypeChange,
   featureId,
@@ -114,6 +102,7 @@ export const ActionTypeMenu = ({
     notifications: { toasts },
     uiSettings,
   } = useKibana().services;
+  const iconServices = { basePath: http.basePath, actionTypeRegistry };
   const [loadingActionTypes, setLoadingActionTypes] = useState<boolean>(false);
   const [actionTypesIndex, setActionTypesIndex] = useState<ActionTypeIndex | undefined>(undefined);
 
@@ -182,7 +171,6 @@ export const ActionTypeMenu = ({
     .map(([id, actionType]) => {
       if (actionType.source === ACTION_TYPE_SOURCES.spec) {
         return {
-          iconClass: getConnectorIcon(actionType.id),
           selectMessage: actionType.description ?? '',
           actionType,
           name: actionType.name,
@@ -193,7 +181,6 @@ export const ActionTypeMenu = ({
 
       const actionTypeModel = actionTypeRegistry.has(id) ? actionTypeRegistry.get(id) : undefined;
       return {
-        iconClass: actionTypeModel ? actionTypeModel.iconClass : '',
         selectMessage: actionTypeModel ? actionTypeModel.selectMessage : '',
         actionType,
         name: actionType.name,
@@ -209,7 +196,7 @@ export const ActionTypeMenu = ({
 
   const cardNodes = filteredConnectors
     .sort((a, b) => actionTypeCompare(a.actionType, b.actionType))
-    .map((item, index) => {
+    .map((item) => {
       const checkEnabledResult = checkActionTypeEnabled(item.actionType);
       const isLLMConnector = isLLMConnectorTypeId(item.actionType.id);
       const description = isLLMConnector ? (
@@ -250,7 +237,14 @@ export const ActionTypeMenu = ({
           role="listitem"
           titleSize="xs"
           data-test-subj={`${item.actionType.id}-card`}
-          icon={<EuiIcon size="xl" type={item.iconClass} aria-hidden={true} />}
+          icon={
+            <ConnectorTypeIcon
+              services={iconServices}
+              size="xl"
+              actionTypeId={item.actionType.id}
+              aria-hidden={true}
+            />
+          }
           title={item.name}
           description={description}
           isDisabled={!checkEnabledResult.isEnabled}
@@ -261,7 +255,7 @@ export const ActionTypeMenu = ({
       );
 
       return (
-        <EuiFlexItem key={index}>
+        <EuiFlexItem key={item.actionType.id}>
           {checkEnabledResult.isEnabled && card}
           {checkEnabledResult.isEnabled === false && (
             <EuiToolTip position="top" content={checkEnabledResult.message}>
