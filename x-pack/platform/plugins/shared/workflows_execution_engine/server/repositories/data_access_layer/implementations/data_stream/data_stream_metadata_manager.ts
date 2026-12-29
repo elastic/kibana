@@ -8,10 +8,14 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { parseDuration } from '@kbn/workflows';
 
+import { REALTIME_BACKING_INDEX_WINDOW } from './constants';
+
 const DEFAULT_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const INITIAL_RETRY_INTERVAL_MS = 5 * 1000;
 const MIN_REFRESH_INTERVAL_MS = 1000;
+// Reads miss for real too (deleted or unknown ids), so they must not reload on every miss.
+const MISSED_READ_RELOAD_MIN_INTERVAL_MS = 5 * 1000;
 
 export interface DataStreamMetadata {
   retentionTime: string | undefined;
@@ -50,6 +54,8 @@ export class DataStreamMetadataManager {
   private metadata: DataStreamMetadata | undefined;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private initPromise: Promise<void> | undefined;
+  private missedReadReload: Promise<void> | undefined;
+  private lastFetchStartedAt = 0;
   private disposed = false;
 
   constructor(private readonly deps: DataStreamMetadataManagerDeps) {}
@@ -77,6 +83,26 @@ export class DataStreamMetadataManager {
       this.metadata = await this.fetchMetadata();
     }
     return this.metadata;
+  }
+
+  /**
+   * Reloads the metadata after a realtime read missed and returns the newest backing indexes
+   * the read did not cover, such as a write index created by a rollover since the last load.
+   */
+  async reloadForMissedRead(readIndexes: readonly string[]): Promise<string[]> {
+    if (
+      !this.missedReadReload &&
+      Date.now() - this.lastFetchStartedAt >= MISSED_READ_RELOAD_MIN_INTERVAL_MS
+    ) {
+      this.missedReadReload = this.reloadAfterMissedRead().finally(() => {
+        this.missedReadReload = undefined;
+      });
+    }
+    await this.missedReadReload;
+
+    return (this.metadata?.backingIndexes ?? [])
+      .slice(-REALTIME_BACKING_INDEX_WINDOW)
+      .filter((index) => !readIndexes.includes(index));
   }
 
   dispose(): void {
@@ -115,6 +141,18 @@ export class DataStreamMetadataManager {
     this.scheduleNextRefresh();
   }
 
+  private async reloadAfterMissedRead(): Promise<void> {
+    try {
+      this.metadata = await this.fetchMetadata();
+    } catch (error) {
+      this.deps.logger.warn(
+        `Failed to reload data stream metadata for ${this.deps.dataStreamName} after a missed read: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
   private scheduleNextRefresh(): void {
     if (this.disposed) {
       return;
@@ -134,6 +172,7 @@ export class DataStreamMetadataManager {
   }
 
   private async fetchMetadata(): Promise<DataStreamMetadata> {
+    this.lastFetchStartedAt = Date.now();
     const { data_streams: dataStreams } = await this.deps.esClient.indices.getDataStream({
       name: this.deps.dataStreamName,
     });

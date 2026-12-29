@@ -19,6 +19,7 @@ describe('ExecutionsIoDataClient', () => {
   const logger = loggerMock.create();
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let stepExecutionsDataClient: { getByIds: jest.Mock };
+  let reloadForMissedRead: jest.Mock<Promise<string[]>, [readonly string[]]>;
   let client: ExecutionsIoDataClient;
 
   beforeEach(() => {
@@ -27,12 +28,14 @@ describe('ExecutionsIoDataClient', () => {
     stepExecutionsDataClient = {
       getByIds: jest.fn(async (ids: string[]) => ({ items: [], missing: ids })),
     };
+    reloadForMissedRead = jest.fn<Promise<string[]>, [readonly string[]]>(async () => []);
     const metadataManager = {
       getMeta: () => ({
         retentionTime: undefined,
         backingIndexes: [OLDER_INDEX, NEWER_INDEX],
         writableIndex: NEWER_INDEX,
       }),
+      reloadForMissedRead,
     } as unknown as DataStreamMetadataManager;
     client = new ExecutionsIoDataClient({
       esClient,
@@ -171,6 +174,48 @@ describe('ExecutionsIoDataClient', () => {
         seqNo: 8,
         primaryTerm: 1,
       },
+    ]);
+  });
+
+  it('reads a write index added by a rollover before searching', async () => {
+    const ROLLED_OVER_INDEX = '.ds-workflows-executions-io-000003';
+    reloadForMissedRead.mockResolvedValue([ROLLED_OVER_INDEX]);
+    esClient.mget
+      .mockResolvedValueOnce({
+        docs: [
+          { _index: NEWER_INDEX, _id: 'output:step-1', found: false },
+          { _index: OLDER_INDEX, _id: 'output:step-1', found: false },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        docs: [
+          {
+            _index: ROLLED_OVER_INDEX,
+            _id: 'output:step-1',
+            found: true,
+            _source: {
+              id: 'output:step-1',
+              type: 'output',
+              value: { result: 1 },
+              size: 11,
+              '@timestamp': '2026-01-02T00:00:00.000Z',
+            },
+            _seq_no: 0,
+            _primary_term: 1,
+          },
+        ],
+      } as never);
+
+    const result = await client.getByIds(['output:step-1']);
+
+    expect(reloadForMissedRead).toHaveBeenCalledWith([NEWER_INDEX, OLDER_INDEX]);
+    expect(esClient.mget).toHaveBeenNthCalledWith(2, {
+      docs: [{ _index: ROLLED_OVER_INDEX, _id: 'output:step-1' }],
+    });
+    expect(esClient.search).not.toHaveBeenCalled();
+    expect(result.missing).toEqual([]);
+    expect(result.items).toEqual([
+      expect.objectContaining({ index: ROLLED_OVER_INDEX, seqNo: 0, primaryTerm: 1 }),
     ]);
   });
 

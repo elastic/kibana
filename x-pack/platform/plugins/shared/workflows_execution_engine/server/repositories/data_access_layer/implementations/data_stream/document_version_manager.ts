@@ -89,32 +89,44 @@ export class DocumentVersionManager {
     // Present until a read says otherwise. An error doc has no `found` field, so it drops out.
     const confirmedMissing = new Set(ids);
 
-    const mgetResponse = await this.deps.esClient.mget({
-      docs: ids.flatMap((id) =>
-        indexes.map((index) => ({ _index: index, _id: id, _source: false as const }))
-      ),
-    });
+    const mgetVersions = async (lookupIds: string[], lookupIndexes: string[]) => {
+      const mgetResponse = await this.deps.esClient.mget({
+        docs: lookupIds.flatMap((id) =>
+          lookupIndexes.map((index) => ({ _index: index, _id: id, _source: false as const }))
+        ),
+      });
 
-    for (const doc of mgetResponse.docs) {
-      if (doc._id && blocksConfirmedMiss(doc, legacyIndexes)) {
-        confirmedMissing.delete(doc._id);
+      for (const doc of mgetResponse.docs) {
+        if (doc._id && blocksConfirmedMiss(doc, legacyIndexes)) {
+          confirmedMissing.delete(doc._id);
+        }
+        if (
+          'found' in doc &&
+          doc.found &&
+          doc._id &&
+          !found.has(doc._id) &&
+          doc._seq_no !== undefined &&
+          doc._primary_term !== undefined
+        ) {
+          const version: Required<DocumentVersionFields> = {
+            index: doc._index,
+            seqNo: doc._seq_no,
+            primaryTerm: doc._primary_term,
+          };
+          found.add(doc._id);
+          this.cache.set(doc._id, version);
+          versions[doc._id] = version;
+        }
       }
-      if (
-        'found' in doc &&
-        doc.found &&
-        doc._id &&
-        !found.has(doc._id) &&
-        doc._seq_no !== undefined &&
-        doc._primary_term !== undefined
-      ) {
-        const version: Required<DocumentVersionFields> = {
-          index: doc._index,
-          seqNo: doc._seq_no,
-          primaryTerm: doc._primary_term,
-        };
-        found.add(doc._id);
-        this.cache.set(doc._id, version);
-        versions[doc._id] = version;
+    };
+    await mgetVersions(ids, indexes);
+
+    // The search fallback cannot see an unrefreshed write, so a new write index must be read here.
+    const mgetMissing = ids.filter((id) => !found.has(id));
+    if (mgetMissing.length > 0) {
+      const unreadIndexes = await this.deps.metadataManager.reloadForMissedRead(indexes);
+      if (unreadIndexes.length > 0) {
+        await mgetVersions(mgetMissing, unreadIndexes);
       }
     }
 
