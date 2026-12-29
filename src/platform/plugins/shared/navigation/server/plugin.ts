@@ -35,7 +35,12 @@ const navCustomizationSchema = z.object({
   hidden: z.array(z.string().max(100)),
 });
 
-const navAutoHiddenSchema = lazySchema(() => z.array(z.string().max(100)).max(50));
+// Item id -> what `hideItemByDefault` did: `hidden` it, or `skipped` it as the user had customized it.
+const navAutoHiddenSchema = lazySchema(() =>
+  z
+    .record(z.string().max(100), z.enum(['hidden', 'skipped']))
+    .refine((items) => Object.keys(items).length <= 50, { message: 'At most 50 items' })
+);
 
 export class NavigationServerPlugin
   implements
@@ -70,7 +75,7 @@ export class NavigationServerPlugin
       },
       [NAV_AUTO_HIDDEN_STORAGE_KEY]: {
         schema: navAutoHiddenSchema,
-        defaultValue: [],
+        defaultValue: {},
         scope: 'space',
         preload: true,
       },

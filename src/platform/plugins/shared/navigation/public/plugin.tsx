@@ -176,6 +176,7 @@ export class NavigationPublicPlugin implements Plugin<
       },
       hideItemByDefault: (id) => this.customizationService.hideItemByDefault(id),
       isItemHiddenByDefault: (id) => this.customizationService.isItemHiddenByDefault(id),
+      restoreItemHiddenByDefault: (id) => this.customizationService.restoreItemHiddenByDefault(id),
       openCustomizeNavigation: () => this.customizationService.openCustomizeNavigation(),
       isSolutionNavEnabled$: of(isUnauthenticated).pipe(
         switchMap((unauth) => {

@@ -226,6 +226,7 @@ export const OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED =
   'observability:nightshiftContinuousOnboardingEnabled';
 export const OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_INTERVAL_HOURS =
   'observability:nightshiftContinuousOnboardingIntervalHours';
+export const OBSERVABILITY_NIGHTSHIFT_SET_UP = 'observability:nightshiftSetUp';
 export const OBSERVABILITY_ENABLE_DIAGNOSTIC_MODE = 'observability:enableDiagnosticMode';
 
 // Reporting settings

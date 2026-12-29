@@ -26,7 +26,10 @@ import type {
   createTopNav,
 } from './top_nav_menu';
 import type { RegisteredTopNavMenuData } from './top_nav_menu/top_nav_menu_data';
-import type { HideItemByDefaultResult } from './navigation_customization';
+import type {
+  HideItemByDefaultResult,
+  RestoreItemHiddenByDefaultResult,
+} from './navigation_customization';
 
 export interface NavigationPublicSetup {
   /**
@@ -97,6 +100,13 @@ export interface NavigationPublicStart {
    * caller skip its own costly checks before calling it again. Synchronous, no request.
    */
   isItemHiddenByDefault: (id: string) => boolean;
+  /**
+   * Undoes `hideItemByDefault` for an item once the reason to hide it is gone: shows it again if
+   * `hideItemByDefault` hid it and the user hasn't brought it back, keeping the rest of their
+   * customization, and forgets the item so a later `hideItemByDefault` runs again.
+   * Resolves `skipped` when there was nothing to show again, and where the nav can't be customized.
+   */
+  restoreItemHiddenByDefault: (id: string) => Promise<RestoreItemHiddenByDefaultResult>;
   /**
    * Opens the "Customize navigation" modal, where users can show hidden items again.
    * Does nothing when the active nav can't be customized.

@@ -14,7 +14,10 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@kbn/react-query';
-import type { InvestigatorServiceAccountStatus } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  isNightshiftSetUp,
+  type InvestigatorServiceAccountStatus,
+} from '@kbn/nightshift-investigations-plugin/common';
 import {
   ensureNightshiftServiceAccounts,
   NightshiftServiceAccountSetupError,
@@ -24,7 +27,6 @@ import { useKibana } from '../../hooks/use_kibana';
 import { hideOverviewNavItem } from '../overview_nav/hide_overview_nav_item';
 import { NIGHTSHIFT_ONBOARDING_QUERY_KEY } from '../query_keys';
 import { createBrowserServiceAccountsApi } from './browser_service_accounts_api';
-import { isNightshiftSetUp } from './is_nightshift_set_up';
 
 export { isNightshiftSetUp };
 

@@ -414,37 +414,45 @@ describe('NavigationCustomizationService', () => {
     });
   });
 
-  describe('hideItemByDefault()', () => {
-    /** Starts the service with the given stored values, served by `userStorage.get`. */
-    const startWithStorage = ({
-      autoHidden,
-      customization,
-      isUnauthenticated = false,
-      isCustomizable = true,
-    }: {
-      autoHidden?: string[];
-      customization?: NavigationCustomization;
-      isUnauthenticated?: boolean;
-      /** `unknown` leaves it unset, as before the active space resolves. */
-      isCustomizable?: boolean | 'unknown';
-    }) => {
-      const deps = makeDeps({ isUnauthenticated });
-      const stored: Record<string, unknown> = {
-        [NAV_AUTO_HIDDEN_STORAGE_KEY]: autoHidden,
-        [NAV_CUSTOMIZATION_STORAGE_KEY]: customization,
-      };
-      (deps.core.userStorage.get as jest.Mock).mockImplementation(
-        (key: string, defaultValue: unknown) => Promise.resolve(stored[key] ?? defaultValue)
-      );
-      const service = new NavigationCustomizationService();
-      service.start({ core: deps.core, chrome: deps.chrome, isUnauthenticated });
-      if (isCustomizable !== 'unknown') service.setCustomizable(isCustomizable);
-      return { ...deps, service };
+  /** Starts the service on an in-memory user storage holding the given values. */
+  const startWithStorage = ({
+    autoHidden,
+    customization,
+    isUnauthenticated = false,
+    isCustomizable = true,
+  }: {
+    autoHidden?: Record<string, 'hidden' | 'skipped'>;
+    customization?: NavigationCustomization;
+    isUnauthenticated?: boolean;
+    /** `unknown` leaves it unset, as before the active space resolves. */
+    isCustomizable?: boolean | 'unknown';
+  }) => {
+    const deps = makeDeps({ isUnauthenticated });
+    const stored: Record<string, unknown> = {
+      [NAV_AUTO_HIDDEN_STORAGE_KEY]: autoHidden,
+      [NAV_CUSTOMIZATION_STORAGE_KEY]: customization,
     };
+    (deps.core.userStorage.get as jest.Mock).mockImplementation(
+      (key: string, defaultValue: unknown) => Promise.resolve(stored[key] ?? defaultValue)
+    );
+    (deps.core.userStorage.set as jest.Mock).mockImplementation((key: string, value: unknown) => {
+      stored[key] = value;
+      return Promise.resolve(value);
+    });
+    (deps.core.userStorage.remove as jest.Mock).mockImplementation((key: string) => {
+      delete stored[key];
+      return Promise.resolve();
+    });
+    const service = new NavigationCustomizationService();
+    service.start({ core: deps.core, chrome: deps.chrome, isUnauthenticated });
+    if (isCustomizable !== 'unknown') service.setCustomizable(isCustomizable);
+    return { ...deps, service };
+  };
 
+  describe('hideItemByDefault()', () => {
     it('hides the item, keeps the existing customization, and marks it as done', async () => {
       const { core, service } = startWithStorage({
-        autoHidden: ['other'],
+        autoHidden: { other: 'skipped' },
         customization: { moves: [{ id: 'b', afterId: null }], hidden: ['discover'] },
       });
 
@@ -454,10 +462,10 @@ describe('NavigationCustomizationService', () => {
         moves: [{ id: 'b', afterId: null }],
         hidden: ['discover', 'a'],
       });
-      expect(core.userStorage.set).toHaveBeenLastCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, [
-        'other',
-        'a',
-      ]);
+      expect(core.userStorage.set).toHaveBeenLastCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+        other: 'skipped',
+        a: 'hidden',
+      });
     });
 
     it('hides the item when the user has no stored customization', async () => {
@@ -469,12 +477,14 @@ describe('NavigationCustomizationService', () => {
         moves: [],
         hidden: ['a'],
       });
-      expect(core.userStorage.set).toHaveBeenCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, ['a']);
+      expect(core.userStorage.set).toHaveBeenCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+        a: 'hidden',
+      });
     });
 
     it('does nothing when it already ran for the item, so a restored item stays visible', async () => {
       const { core, service } = startWithStorage({
-        autoHidden: ['a'],
+        autoHidden: { a: 'hidden' },
         customization: { moves: [], hidden: [] },
       });
 
@@ -497,7 +507,9 @@ describe('NavigationCustomizationService', () => {
           NAV_CUSTOMIZATION_STORAGE_KEY,
           expect.anything()
         );
-        expect(core.userStorage.set).toHaveBeenCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, ['a']);
+        expect(core.userStorage.set).toHaveBeenCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+          a: 'skipped',
+        });
       }
     );
 
@@ -593,12 +605,86 @@ describe('NavigationCustomizationService', () => {
     });
   });
 
+  describe('restoreItemHiddenByDefault()', () => {
+    it('shows an item it hid again, keeps the rest of the customization, and forgets the item', async () => {
+      const { core, service } = startWithStorage({
+        autoHidden: { dashboards: 'hidden', other: 'skipped' },
+        customization: { moves: [{ id: 'b', afterId: null }], hidden: ['discover', 'dashboards'] },
+      });
+
+      await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('restored');
+
+      expect(core.userStorage.set).toHaveBeenCalledWith(NAV_CUSTOMIZATION_STORAGE_KEY, {
+        moves: [{ id: 'b', afterId: null }],
+        hidden: ['discover'],
+      });
+      expect(core.userStorage.set).toHaveBeenLastCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+        other: 'skipped',
+      });
+    });
+
+    it.each([
+      ['the user had hidden it themselves', 'skipped', ['dashboards']],
+      ['the user already brought it back', 'hidden', []],
+    ] as Array<[string, 'hidden' | 'skipped', NavigationCustomization['hidden']]>)(
+      'leaves the customization alone when %s, and forgets the item',
+      async (_label, outcome, hidden) => {
+        const { core, service } = startWithStorage({
+          autoHidden: { dashboards: outcome },
+          customization: { moves: [], hidden },
+        });
+
+        await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('skipped');
+
+        expect(core.userStorage.set).not.toHaveBeenCalledWith(
+          NAV_CUSTOMIZATION_STORAGE_KEY,
+          expect.anything()
+        );
+        expect(core.userStorage.remove).toHaveBeenCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY);
+      }
+    );
+
+    it('lets a later hide run again', async () => {
+      const { service } = startWithStorage({});
+
+      await service.hideItemByDefault('dashboards');
+      await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('restored');
+
+      await expect(service.hideItemByDefault('dashboards')).resolves.toBe('hidden');
+    });
+
+    it('keeps the item remembered when showing it fails, so a later call retries', async () => {
+      const { core, service } = startWithStorage({
+        autoHidden: { dashboards: 'hidden' },
+        customization: { moves: [{ id: 'b', afterId: null }], hidden: ['dashboards'] },
+      });
+      (core.userStorage.set as jest.Mock).mockRejectedValueOnce(new Error('Forbidden'));
+
+      await expect(service.restoreItemHiddenByDefault('dashboards')).rejects.toThrow('Forbidden');
+
+      expect(core.userStorage.remove).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing where the active nav is the classic nav', async () => {
+      const { core, service } = startWithStorage({
+        autoHidden: { dashboards: 'hidden' },
+        customization: { moves: [], hidden: ['dashboards'] },
+        isCustomizable: false,
+      });
+
+      await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('skipped');
+
+      expect(core.userStorage.set).not.toHaveBeenCalled();
+      expect(core.userStorage.remove).not.toHaveBeenCalled();
+    });
+  });
+
   describe('isItemHiddenByDefault()', () => {
-    it('reads the preloaded list of items already hidden once', () => {
+    it('reads the preloaded record of items it already ran for', () => {
       const { core, chrome, isUnauthenticated } = makeDeps();
       core.userStorage.peek.mockImplementation(((key: string, defaultValue?: unknown) =>
         key === NAV_AUTO_HIDDEN_STORAGE_KEY
-          ? ['a']
+          ? { a: 'hidden' }
           : defaultValue) as typeof core.userStorage.peek);
       const service = new NavigationCustomizationService();
       service.start({ core, chrome, isUnauthenticated });

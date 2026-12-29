@@ -48,6 +48,15 @@ const EMPTY_CUSTOMIZATION: NavigationCustomization = { moves: [], hidden: [] };
 /** `hidden`: the item was moved under More; `skipped`: it was left where it was. */
 export type HideItemByDefaultResult = 'hidden' | 'skipped';
 
+/** `restored`: an item `hideItemByDefault` hid is back in the nav; `skipped`: nothing changed. */
+export type RestoreItemHiddenByDefaultResult = 'restored' | 'skipped';
+
+/**
+ * What `hideItemByDefault` did with each item it ran for: `hidden` it, or `skipped` it because the
+ * user had already moved or hid it. Restoring only undoes the first.
+ */
+type AutoHiddenItems = Record<string, HideItemByDefaultResult>;
+
 export interface NavigationCustomizationServiceStartDeps {
   core: CoreStart;
   chrome: InternalChromeStart;
@@ -79,7 +88,8 @@ export class NavigationCustomizationService {
   private handlerRegistered = false;
   private menuLinkAdded = false;
   private deps?: { core: CoreStart; chrome: InternalChromeStart };
-  private readonly pendingHides = new Map<string, Promise<HideItemByDefaultResult>>();
+  /** Hides and restores of one item run one after another, so they never read each other's writes half done. */
+  private readonly itemQueues = new Map<string, Promise<unknown>>();
   /** Whether the active nav is a solution nav users can customize; `undefined` until known. */
   private readonly isCustomizable$ = new BehaviorSubject<boolean | undefined>(undefined);
 
@@ -170,15 +180,21 @@ export class NavigationCustomizationService {
    * Skipped when it already ran for this item (so a user who restores it keeps it there), when
    * the user already moved or hid the item themselves, when user storage is unavailable, and when
    * the active nav can't be customized (so nothing is hidden where the user couldn't restore it).
-   * Concurrent calls for the same item share one run, so only one of them reports `hidden`.
+   * Calls for one item run one after another, so of concurrent calls only the first reports
+   * `hidden`.
    */
   hideItemByDefault(id: string): Promise<HideItemByDefaultResult> {
-    const pending = this.pendingHides.get(id);
-    if (pending) return pending.then(() => 'skipped');
+    return this.enqueue(id, () => this.runHideItemByDefault(id));
+  }
 
-    const run = this.runHideItemByDefault(id).finally(() => this.pendingHides.delete(id));
-    this.pendingHides.set(id, run);
-    return run;
+  /**
+   * Undoes `hideItemByDefault` for an item, for when the reason to hide it is gone. Shows the item
+   * again only if `hideItemByDefault` hid it and it is still hidden; anything else in the user's
+   * customization is kept. Either way the item is forgotten, so a later `hideItemByDefault` runs
+   * again. Skipped, writing nothing, where the nav can't be customized; a later call retries.
+   */
+  restoreItemHiddenByDefault(id: string): Promise<RestoreItemHiddenByDefaultResult> {
+    return this.enqueue(id, () => this.runRestoreItemHiddenByDefault(id));
   }
 
   /**
@@ -186,10 +202,11 @@ export class NavigationCustomizationService {
    * Synchronous: the list is preloaded with the page.
    */
   isItemHiddenByDefault(id: string): boolean {
-    return (
-      this.deps?.core.userStorage.peek<string[]>(NAV_AUTO_HIDDEN_STORAGE_KEY, []).includes(id) ??
-      false
+    const autoHidden = this.deps?.core.userStorage.peek<AutoHiddenItems>(
+      NAV_AUTO_HIDDEN_STORAGE_KEY,
+      {}
     );
+    return autoHidden !== undefined && Object.hasOwn(autoHidden, id);
   }
 
   /** Opens the "Customize navigation" modal; a no-op when the active nav can't be customized. */
@@ -198,9 +215,22 @@ export class NavigationCustomizationService {
     this.openModal(this.deps.core, this.deps.chrome);
   }
 
-  private async runHideItemByDefault(id: string): Promise<HideItemByDefaultResult> {
+  private enqueue<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const previous = this.itemQueues.get(id) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(run);
+    this.itemQueues.set(id, next);
+    next
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.itemQueues.get(id) === next) this.itemQueues.delete(id);
+      });
+    return next;
+  }
+
+  /** User storage, once it is known to be usable and the active nav customizable; else undefined. */
+  private async getWritableUserStorage(): Promise<CoreStart['userStorage'] | undefined> {
     const userStorage = this.deps?.core.userStorage;
-    if (!userStorage?.isAvailable()) return 'skipped';
+    if (!userStorage?.isAvailable()) return undefined;
 
     const isCustomizable = await firstValueFrom(
       this.isCustomizable$.pipe(
@@ -208,11 +238,16 @@ export class NavigationCustomizationService {
         timeout({ first: CUSTOMIZABLE_TIMEOUT_MS, with: () => of(false) })
       )
     );
-    if (!isCustomizable) return 'skipped';
+    return isCustomizable ? userStorage : undefined;
+  }
+
+  private async runHideItemByDefault(id: string): Promise<HideItemByDefaultResult> {
+    const userStorage = await this.getWritableUserStorage();
+    if (!userStorage) return 'skipped';
 
     // Read with get(), not peek(): both are written below, and peek() could be a stale base.
-    const autoHidden = await userStorage.get<string[]>(NAV_AUTO_HIDDEN_STORAGE_KEY, []);
-    if (autoHidden.includes(id)) return 'skipped';
+    const autoHidden = await userStorage.get<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {});
+    if (Object.hasOwn(autoHidden, id)) return 'skipped';
 
     const { moves, hidden } = await userStorage.get<NavigationCustomization>(
       NAV_CUSTOMIZATION_STORAGE_KEY,
@@ -229,11 +264,59 @@ export class NavigationCustomizationService {
       });
     }
 
+    const result: HideItemByDefaultResult = isCustomizedByUser ? 'skipped' : 'hidden';
     // Marked last: if the write above fails, the next call tries again. If this write fails, the
     // next call finds the item already hidden and only marks it.
-    await userStorage.set<string[]>(NAV_AUTO_HIDDEN_STORAGE_KEY, [...autoHidden, id]);
+    await userStorage.set<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+      ...autoHidden,
+      [id]: result,
+    });
 
-    return isCustomizedByUser ? 'skipped' : 'hidden';
+    return result;
+  }
+
+  private async runRestoreItemHiddenByDefault(
+    id: string
+  ): Promise<RestoreItemHiddenByDefaultResult> {
+    const userStorage = await this.getWritableUserStorage();
+    if (!userStorage) return 'skipped';
+
+    const autoHidden = await userStorage.get<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {});
+    if (!Object.hasOwn(autoHidden, id)) return 'skipped';
+
+    let restored = false;
+    if (autoHidden[id] === 'hidden') {
+      const { moves, hidden } = await userStorage.get<NavigationCustomization>(
+        NAV_CUSTOMIZATION_STORAGE_KEY,
+        EMPTY_CUSTOMIZATION
+      );
+      // Not hidden any more means the user already brought it back.
+      if (hidden.some((hiddenId) => hiddenId === id)) {
+        await this.saveCustomization(userStorage, {
+          moves,
+          hidden: hidden.filter((hiddenId) => hiddenId !== id),
+        });
+        restored = true;
+      }
+    }
+
+    // Forgotten last, for the same reason the hide marks last: a failed write above is retried.
+    const { [id]: _forgotten, ...remaining } = autoHidden;
+    await (Object.keys(remaining).length === 0
+      ? userStorage.remove(NAV_AUTO_HIDDEN_STORAGE_KEY)
+      : userStorage.set<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, remaining));
+
+    return restored ? 'restored' : 'skipped';
+  }
+
+  /** Removes the key when nothing is customized any more, as the modal's save does. */
+  private saveCustomization(
+    userStorage: CoreStart['userStorage'],
+    customization: NavigationCustomization
+  ): Promise<unknown> {
+    return customization.moves.length === 0 && customization.hidden.length === 0
+      ? userStorage.remove(NAV_CUSTOMIZATION_STORAGE_KEY)
+      : userStorage.set<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY, customization);
   }
 
   private openModal(core: CoreStart, chrome: InternalChromeStart): void {

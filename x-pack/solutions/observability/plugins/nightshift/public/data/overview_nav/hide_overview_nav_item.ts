@@ -19,6 +19,9 @@ export const OVERVIEW_NAV_ITEM_ID = {
   stateful: 'observability-overview',
 } as const;
 
+const getOverviewNavItemId = (isServerless: boolean): string =>
+  isServerless ? OVERVIEW_NAV_ITEM_ID.serverless : OVERVIEW_NAV_ITEM_ID.stateful;
+
 /** Without it, the Serverless nav item is "Get started" rather than "Overview". */
 const COMPLETE_OVERVIEW_FEATURE_ID = 'observability:complete_overview';
 
@@ -27,8 +30,8 @@ const COMPLETE_OVERVIEW_FEATURE_ID = 'observability:complete_overview';
  * Nightshift is set up, and tells the user how to bring it back. Overview misleads users looking
  * for Nightshift's problems (nightshift-program#2578).
  *
- * Checks run cheapest first, so after the first time a page load costs no request.
- * `isNightshiftSetUp` is only called once every other check passes.
+ * Checks run cheapest first. `isNightshiftSetUp` is only called once every other check passes,
+ * so a caller may pass one that costs a request.
  * Rejects when saving fails; the next call retries.
  */
 export const hideOverviewNavItem = async ({
@@ -45,7 +48,7 @@ export const hideOverviewNavItem = async ({
   if (!navigation) return;
   if (!getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow) return;
 
-  const id = isServerless ? OVERVIEW_NAV_ITEM_ID.serverless : OVERVIEW_NAV_ITEM_ID.stateful;
+  const id = getOverviewNavItemId(isServerless);
   if (navigation.isItemHiddenByDefault(id)) return;
 
   if (isServerless) {
@@ -65,4 +68,21 @@ export const hideOverviewNavItem = async ({
       onCustomizeNavigation: navigation.openCustomizeNavigation,
     });
   }
+};
+
+/**
+ * Puts Overview back once Nightshift is no longer set up, if `hideOverviewNavItem` moved it and the
+ * user hasn't brought it back; the rest of their nav stays as they left it. No toast: an item
+ * coming back needs no explanation. Rejects when saving fails; the next call retries.
+ */
+export const restoreOverviewNavItem = async ({
+  pluginsStart: { navigation },
+  isServerless,
+}: {
+  pluginsStart: Pick<NightshiftStartDependencies, 'navigation'>;
+  isServerless: boolean;
+}): Promise<void> => {
+  const id = getOverviewNavItemId(isServerless);
+  if (!navigation?.isItemHiddenByDefault(id)) return;
+  await navigation.restoreItemHiddenByDefault(id);
 };

@@ -884,6 +884,12 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
         'Non-default value of the minimum hours between continuous knowledge indicator onboarding runs per source.',
     },
   },
+  'observability:nightshiftSetUp': {
+    type: 'boolean',
+    _meta: {
+      description: 'Non-default value of whether Elastic nightshift is set up in the space.',
+    },
+  },
   'observability:streamsSigEventsScheduledDiscoveryEnabled': {
     type: 'boolean',
     _meta: {

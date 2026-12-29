@@ -207,7 +207,7 @@ export class NightshiftPlugin implements Plugin<
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
             if (isAvailable) {
-              this.hideOverviewNavOnLoad(coreStart, pluginsStart);
+              this.syncOverviewNavOnLoad(coreStart, pluginsStart);
             }
           },
         });
@@ -280,14 +280,14 @@ export class NightshiftPlugin implements Plugin<
   }
 
   /**
-   * Loaded with `import()` like the services above: it only does work once per user and space,
+   * Loaded with `import()` like the services above: it only acts when Nightshift is set up or removed,
    * so the page load bundle should not carry it.
    */
-  private hideOverviewNavOnLoad(coreStart: CoreStart, pluginsStart: NightshiftStartDependencies) {
+  private syncOverviewNavOnLoad(coreStart: CoreStart, pluginsStart: NightshiftStartDependencies) {
     const logger = this.context.logger.get('nightshiftOverviewNav');
-    void import('./application/hide_overview_nav_on_load')
-      .then(({ hideOverviewNavOnLoad }) =>
-        hideOverviewNavOnLoad({
+    void import('./application/sync_overview_nav_on_load')
+      .then(({ syncOverviewNavOnLoad }) =>
+        syncOverviewNavOnLoad({
           coreStart,
           pluginsStart,
           isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
@@ -295,7 +295,7 @@ export class NightshiftPlugin implements Plugin<
       )
       .catch((error) => {
         // The next page load retries.
-        logger.warn(`Failed to move Overview under More: ${error}`);
+        logger.warn(`Failed to update where Overview is in the nav: ${error}`);
       });
   }
 

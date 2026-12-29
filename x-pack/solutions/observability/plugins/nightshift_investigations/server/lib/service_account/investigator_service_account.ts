@@ -39,12 +39,17 @@ import type {
   NightshiftUnboundAutomation,
 } from '../../../common';
 import type { NightshiftInvestigationsStartDeps } from '../../types';
-import { NIGHTSHIFT_ASSISTANT_AGENT_ID, NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../../common';
+import {
+  isNightshiftSetUp,
+  NIGHTSHIFT_ASSISTANT_AGENT_ID,
+  NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+} from '../../../common';
 import { installAssistantAgent } from '../install_assistant_agent';
 import { installInvestigationAgent } from '../install_investigation_agent';
 import { assertNightshiftSpace } from '../assert_nightshift_space';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { BOUND_WORKFLOW_IDS, type BoundWorkflowId } from './bound_workflows';
+import { recordNightshiftSetUp } from './nightshift_set_up_setting';
 import {
   AUTOMATIONS_SERVICE_ACCOUNT_ID_VALUE,
   getBoundInvestigationWorkflowId,
@@ -239,7 +244,7 @@ export const createInvestigatorServiceAccountService = ({
       canManageSecurity(request).catch(() => false),
       agentServiceAccountId ? readAutomationsServiceAccountId(spaceId) : undefined,
     ]);
-    return {
+    const status: InvestigatorServiceAccountStatus = {
       canModifyBoundWorkflows,
       serviceAccountsEnabled: core.security.serviceAccounts.isEnabled(),
       serviceAccountId: agentServiceAccountId,
@@ -254,6 +259,10 @@ export const createInvestigatorServiceAccountService = ({
       }),
       boundWorkflows,
     };
+    // Every change of setup ends in a status read (enable, disable, a Nightshift page opening),
+    // so recording it here keeps the space's setting current, spaces set up earlier included.
+    await recordNightshiftSetUp({ core, spaceId, isSetUp: isNightshiftSetUp(status), logger });
+    return status;
   };
 
   /** Changing or deleting an automation whose workflow is bound to an account needs this. */
