@@ -11,7 +11,7 @@ import { getPreconfiguredOutputFromConfig, SERVERLESS_MANAGED_OUTPUT_ALLOW_EDIT 
 
 jest.mock('../app_context', () => ({
   appContextService: {
-    getExperimentalFeatures: jest.fn().mockReturnValue({ useSpaceAwareness: false }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
     getInternalUserSOClient: jest.fn(),
     getInternalUserSOClientWithoutSpaceExtension: jest.fn(),
     getLogger: () =>

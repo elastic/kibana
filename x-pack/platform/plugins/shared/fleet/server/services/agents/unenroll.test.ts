@@ -36,6 +36,11 @@ jest.mock('../api_keys');
 
 const mockedInvalidateAPIKeys = invalidateAPIKeys as jest.MockedFunction<typeof invalidateAPIKeys>;
 
+jest.mock('../spaces/helpers', () => ({
+  ...jest.requireActual('../spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 describe('unenroll', () => {
   beforeEach(async () => {
     const { soClient } = createClientMock();

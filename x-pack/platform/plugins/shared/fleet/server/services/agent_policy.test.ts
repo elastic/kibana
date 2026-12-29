@@ -69,6 +69,10 @@ import { getPackageInfoCache, setPackageInfoCache } from './epm/packages/cache';
 import { ensureInstalledPackage } from './epm/packages/install';
 
 jest.mock('./spaces/helpers');
+jest.mock('./spaces/space_settings', () => ({
+  ...jest.requireActual('./spaces/space_settings'),
+  getSpaceSettings: async () => ({ allowed_namespace_prefixes: [] }),
+}));
 
 function getSavedObjectMock(agentPolicyAttributes: any) {
   const mock = createSavedObjectClientMock();

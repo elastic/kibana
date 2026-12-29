@@ -20,6 +20,11 @@ jest.mock('../secrets', () => ({
   isActionSecretStorageEnabled: jest.fn(),
 }));
 
+jest.mock('../spaces/helpers', () => ({
+  ...jest.requireActual('../spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 describe('requestDiagnostics', () => {
   beforeEach(async () => {
     const { soClient } = createClientMock();

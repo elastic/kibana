@@ -7,7 +7,6 @@
 
 const _allowedExperimentalValues = {
   showExperimentalShipperOptions: false,
-  useSpaceAwareness: true,
   enablePackageRollback: true,
   enableOtelIntegrations: true,
   enableAgentPrivilegeLevelChange: true,

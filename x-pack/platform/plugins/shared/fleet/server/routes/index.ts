@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { parseExperimentalConfigValue } from '../../common/experimental_features';
 import type { FleetAuthzRouter } from '../services/security';
 import type { FleetRouter } from '../types/request_context';
 
@@ -47,12 +46,8 @@ export function registerRoutes(
   /** The plain router, for the few routes whose caller has no Fleet identity to check. */
   router?: FleetRouter
 ) {
-  const experimentalFeatures = parseExperimentalConfigValue(
-    config.enableExperimental || [],
-    config.experimentalFeatures || {}
-  );
   // Always register app routes for permissions checking
-  registerAppRoutes(fleetAuthzRouter, experimentalFeatures);
+  registerAppRoutes(fleetAuthzRouter);
 
   // The upload package route is only authorized for the superuser
   registerEPMRoutes(fleetAuthzRouter, config);
@@ -61,7 +56,7 @@ export function registerRoutes(
   registerAgentPolicyRoutes(fleetAuthzRouter);
   registerPackagePolicyRoutes(fleetAuthzRouter);
   registerOutputRoutes(fleetAuthzRouter);
-  registerSettingsRoutes(fleetAuthzRouter, experimentalFeatures);
+  registerSettingsRoutes(fleetAuthzRouter);
   registerDataStreamRoutes(fleetAuthzRouter);
   registerPreconfigurationRoutes(fleetAuthzRouter);
   registerFleetServerHostRoutes(fleetAuthzRouter);

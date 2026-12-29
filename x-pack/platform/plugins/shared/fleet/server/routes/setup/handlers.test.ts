@@ -47,6 +47,11 @@ jest.mock('../../services/secrets', () => ({
 
 const mockSetupFleet = setupFleet as jest.MockedFunction<typeof setupFleet>;
 
+jest.mock('../../services/spaces/helpers', () => ({
+  ...jest.requireActual('../../services/spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 describe('FleetSetupHandler', () => {
   let context: AwaitedProperties<Omit<FleetRequestHandlerContext, 'resolve'>>;
   let response: ReturnType<typeof httpServerMock.createResponseFactory>;

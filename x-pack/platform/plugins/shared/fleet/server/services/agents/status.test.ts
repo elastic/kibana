@@ -21,6 +21,11 @@ import {
   getIncomingDataByDataStreams,
 } from './status';
 
+jest.mock('../spaces/helpers', () => ({
+  ...jest.requireActual('../spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 describe('getAgentStatusForAgentPolicy', () => {
   beforeEach(async () => {
     const soClient = {

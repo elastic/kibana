@@ -377,15 +377,7 @@ export class FleetPlugin implements Plugin<
 
     core.status.set(this.fleetStatus$.asObservable());
 
-    const experimentalFeatures = parseExperimentalConfigValue(
-      config.enableExperimental ?? [],
-      config.experimentalFeatures || {}
-    );
-    const requireAllSpaces = experimentalFeatures.useSpaceAwareness ? false : true;
-
-    registerSavedObjects(core.savedObjects, {
-      useSpaceAwareness: experimentalFeatures.useSpaceAwareness,
-    });
+    registerSavedObjects(core.savedObjects);
     registerEncryptedSavedObjects(deps.encryptedSavedObjects);
 
     // Register feature
@@ -417,7 +409,6 @@ export class FleetPlugin implements Plugin<
         subFeatures: [
           {
             name: 'Agents',
-            requireAllSpaces,
             privilegeGroups: [
               {
                 groupType: 'mutually_exclusive',
@@ -453,7 +444,6 @@ export class FleetPlugin implements Plugin<
           },
           {
             name: 'Agent policies',
-            requireAllSpaces,
             privilegeGroups: [
               {
                 groupType: 'mutually_exclusive',
@@ -487,7 +477,6 @@ export class FleetPlugin implements Plugin<
           },
           {
             name: 'Settings',
-            requireAllSpaces,
             privilegeGroups: [
               {
                 groupType: 'mutually_exclusive',
@@ -521,7 +510,6 @@ export class FleetPlugin implements Plugin<
           },
           {
             name: 'Generate reports',
-            requireAllSpaces,
             privilegeGroups: [
               {
                 groupType: 'mutually_exclusive',
@@ -548,7 +536,6 @@ export class FleetPlugin implements Plugin<
           all: {
             api: [`${PLUGIN_ID}-read`, `${PLUGIN_ID}-all`],
             app: [PLUGIN_ID],
-            requireAllSpaces,
             catalogue: ['fleet'],
             savedObject: {
               all: allSavedObjectTypes,
@@ -560,7 +547,6 @@ export class FleetPlugin implements Plugin<
             api: [`${PLUGIN_ID}-read`],
             app: [PLUGIN_ID],
             catalogue: ['fleet'],
-            requireAllSpaces,
             savedObject: {
               all: [],
               read: allSavedObjectTypes,

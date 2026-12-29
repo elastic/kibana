@@ -921,7 +921,7 @@ export const stripSpacePrefix = (packKey: string, spaceId: string): string => {
  * Resolve a pack block's space and name together, from evidence only.
  *
  * `spaceIds` is authoritative when Fleet populates it, but it is only populated
- * once space awareness is fully on — it needs `useSpaceAwareness` AND
+ * once space awareness is fully on — it needs
  * `use_space_awareness_migration_status === 'success'`, and every Fleet read
  * gates it as `isSpacesEnabled ? spaceIds : undefined`. osquery, meanwhile, keys
  * pack blocks off the *Kibana* active space, which is independent of Fleet's

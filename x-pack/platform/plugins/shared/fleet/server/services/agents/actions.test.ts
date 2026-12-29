@@ -43,6 +43,11 @@ const mockedAgentPolicyService = agentPolicyService as jest.Mocked<typeof agentP
 const mockedBulkUpdateAgents = bulkUpdateAgents as jest.MockedFunction<typeof bulkUpdateAgents>;
 const mockedAuditLoggingService = auditLoggingService as jest.Mocked<typeof auditLoggingService>;
 
+jest.mock('../spaces/helpers', () => ({
+  ...jest.requireActual('../spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 describe('Agent actions', () => {
   let mockContext: MockedFleetAppContext;
 

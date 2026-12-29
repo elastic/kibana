@@ -18,7 +18,6 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
     'customYaraSignaturesEnabled',
   ];
   const fleetEnableExperimental: Partial<FleetExperimentalFeatures> = {
-    useSpaceAwareness: true,
     installIntegrationsKnowledge: false,
   };
 

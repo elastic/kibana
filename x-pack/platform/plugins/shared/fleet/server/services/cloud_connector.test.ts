@@ -56,9 +56,14 @@ describe('CloudConnectorService', () => {
     // Setup mocks
     mockLogger = loggerMock.create();
     mockAppContextService.getLogger = jest.fn().mockReturnValue(mockLogger);
-    mockAppContextService.getExperimentalFeatures = jest.fn().mockReturnValue({
-      useSpaceAwareness: false,
-    });
+    mockAppContextService.getExperimentalFeatures = jest.fn().mockReturnValue({});
+    const spaceSettingsSoClient = createSavedObjectClientMock();
+    spaceSettingsSoClient.get.mockRejectedValue(
+      SavedObjectsErrorHelpers.createGenericNotFoundError()
+    );
+    mockAppContextService.getInternalUserSOClientForSpaceId = jest
+      .fn()
+      .mockReturnValue(spaceSettingsSoClient);
 
     mockSoClient = createSavedObjectClientMock();
     mockEsClient = elasticsearchServiceMock.createElasticsearchClient();
