@@ -298,7 +298,8 @@ describe('convertQualysReference', () => {
     const { responses } = operationsOf(convert(MANAGE_SCANS))['GET /api/3.0/fo/scan/?action=fetch'];
 
     expect(responses['200'].content).toEqual({
-      'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
+      'application/json': { schema: { type: 'array', items: { type: 'object' } } },
+      'text/csv': { schema: { type: 'string' } },
     });
   });
 

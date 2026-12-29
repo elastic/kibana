@@ -40,6 +40,8 @@ const LIST_PARENT = /(_LIST|_SET)$/;
 
 const isElement = (node: AnyNode): node is Element => node.type === 'tag';
 
+const isText = (node: AnyNode): boolean => node.type === 'text' && node.data.trim() !== '';
+
 const SCALAR: ScalarShape = { kind: 'scalar' };
 
 const mergeShapes = (a: Shape, b: Shape): Shape => {
@@ -71,7 +73,9 @@ const shapeOf = (element: Element): Shape => {
   for (const child of element.children.filter(isElement)) {
     byName.set(child.name, [...(byName.get(child.name) ?? []), child]);
   }
-  if (byName.size === 0 && attributes.size === 0) {
+  // The emulator reads an element's text as its value, so a leaf that holds text and attributes
+  // (`<IP network_id="0">10.0.0.1</IP>`) is a string, which loses the attributes but keeps its value.
+  if (byName.size === 0 && (attributes.size === 0 || element.children.some(isText))) {
     return SCALAR;
   }
   const inList = LIST_PARENT.test(element.name);

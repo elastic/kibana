@@ -161,7 +161,7 @@ describe('Markdown reference sources', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
     ).toThrow(
-      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC references need it'
+      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it'
     );
     expect(() =>
       parseManifest(
@@ -196,7 +196,7 @@ describe('HTML reference sources', () => {
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
     ).toThrow(
-      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC references need it'
+      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it'
     );
   });
 

@@ -68,11 +68,13 @@ const SERVERS = [
 
 // The answer to every request that failed, and to most that change something. The DTD the pages
 // name for it (`simple_return.dtd`) is not served, so its structure is written out.
-const SIMPLE_RETURN_SAMPLE =
-  '<SIMPLE_RETURN><RESPONSE><DATETIME/><CODE/><TEXT/><ITEM_LIST><ITEM><KEY/><VALUE/></ITEM></ITEM_LIST></RESPONSE></SIMPLE_RETURN>';
+const simpleReturnSample = (withCode: boolean): string =>
+  `<SIMPLE_RETURN><RESPONSE><DATETIME/>${withCode ? '<CODE/>' : ''}<TEXT/><ITEM_LIST><ITEM><KEY/><VALUE/></ITEM></ITEM_LIST></RESPONSE></SIMPLE_RETURN>`;
 
-const simpleReturnShape = (): XmlSampleShape => {
-  const shape = xmlSampleShapeOf(SIMPLE_RETURN_SAMPLE);
+// `CODE` is only in an answer that failed: the connector takes one for an error, so a success
+// the emulator filled with a `CODE` would be rejected.
+const simpleReturnShape = (withCode: boolean): XmlSampleShape => {
+  const shape = xmlSampleShapeOf(simpleReturnSample(withCode));
   if (!shape) {
     throw new Error('The SIMPLE_RETURN structure is not XML');
   }
@@ -80,6 +82,13 @@ const simpleReturnShape = (): XmlSampleShape => {
 };
 
 const MAX_DESCRIPTION_LENGTH = 300;
+
+// What a fetched file holds in each format the API sends it in; JSON is a list of records.
+const FILE_SCHEMAS: Record<string, JsonSchema> = {
+  'application/json': { type: 'array', items: { type: 'object' } },
+  'text/csv': { type: 'string' },
+  'text/xml': { type: 'string' },
+};
 
 interface DocumentedParameter {
   readonly name: string;
@@ -231,9 +240,6 @@ const responseSchemaOf = (
   $: CheerioAPI,
   section: Cheerio<AnyNode>
 ): JsonSchema => {
-  if (response === 'file') {
-    return { type: 'string', format: 'binary' };
-  }
   const shapes = sampleShapesIn($, section);
   const [first] = shapes;
   const sampled = first
@@ -244,7 +250,7 @@ const responseSchemaOf = (
   }
   // A page without an example of the answer says which DTD describes it.
   return /simple_return\.dtd/.test(section.text())
-    ? xmlSchemaOf(simpleReturnShape())
+    ? xmlSchemaOf(simpleReturnShape(false))
     : { type: 'object' };
 };
 
@@ -254,12 +260,15 @@ const toOperation = (
   section: Cheerio<AnyNode>,
   parameters: ReadonlyMap<string, DocumentedParameter>
 ) => {
-  const { operationId, action, method, response } = operation;
+  const { operationId, action, method, response, fileMediaTypes } = operation;
   const documented = [...parameters.values()].filter(({ name }) => name !== 'action');
   const inQuery = method === 'GET';
   const body = documented.filter(() => !inQuery);
   const requiredBody = body.filter(({ required }) => required).map(({ name }) => name);
-  const failure = xmlSchemaOf(simpleReturnShape());
+  const failure = xmlSchemaOf(simpleReturnShape(true));
+  const fileContent = Object.fromEntries(
+    (fileMediaTypes ?? []).map((mediaType) => [mediaType, { schema: FILE_SCHEMAS[mediaType] }])
+  );
   return {
     operationId,
     parameters: [
@@ -313,7 +322,7 @@ const toOperation = (
         description: 'OK',
         content:
           response === 'file'
-            ? { 'application/octet-stream': { schema: responseSchemaOf(operation, $, section) } }
+            ? fileContent
             : { 'application/xml': { schema: responseSchemaOf(operation, $, section) } },
       },
       '400': { description: 'Qualys error', content: { 'application/xml': { schema: failure } } },

@@ -189,10 +189,12 @@ const sourceSchema = lazySchema(() =>
     .strict()
     .refine(
       ({ format, pages }) =>
-        pages === undefined ? !isJsonRpcReferenceFormat(format) : takesPages(format),
+        pages === undefined
+          ? !isJsonRpcReferenceFormat(format) && !isMultiPageHtmlFormat(format)
+          : takesPages(format),
       {
         message:
-          '"pages" applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC references need it',
+          '"pages" applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it',
         path: ['pages'],
       }
     )

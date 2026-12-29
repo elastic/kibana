@@ -40,6 +40,31 @@ describe('loadQualysReference', () => {
     expect(JSON.stringify(document['x-ms-paths' as keyof typeof document])).toContain('scan_ref');
   });
 
+  it('does not follow a link to another origin or protocol', async () => {
+    const pages: Record<string, string> = {
+      ...PAGES,
+      [`${URL_BASE}vm/list_vm_scans.htm`]: `<p class="para-url">GET/api/3.0/fo/scan/?action=list</p>
+        <a href="https://evil.example.com/scan_list_params.htm">a</a>
+        <a href="file:///etc/scan_list_params.htm">b</a>
+        <a href="scan_list_params.htm">c</a>`,
+    };
+    const fetchPage = jest.fn(async (url: string) => {
+      const html = pages[url];
+      if (html === undefined) {
+        throw new Error(`unexpected ${url}`);
+      }
+      return html;
+    });
+
+    await loadQualysReference({
+      url: URL_BASE,
+      pages: ['vm/list_vm_scans.htm'],
+      fetchText: fetchPage,
+    });
+
+    expect(fetchPage.mock.calls.map(([url]) => url).sort()).toEqual(Object.keys(PAGES).sort());
+  });
+
   it('fetches a page of parameters once when it is also a page of the source', async () => {
     await expect(
       loadQualysReference({

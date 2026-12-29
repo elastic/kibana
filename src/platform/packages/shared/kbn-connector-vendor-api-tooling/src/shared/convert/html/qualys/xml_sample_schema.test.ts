@@ -39,6 +39,12 @@ describe('xmlSchemaOf', () => {
     });
   });
 
+  it('keeps the text of an element that also has attributes', () => {
+    expect(schemaOf('<OUT><IP network_id="0">10.0.0.1</IP></OUT>')).toMatchObject({
+      properties: { IP: { type: 'string' } },
+    });
+  });
+
   it('describes attributes as attribute properties', () => {
     expect(schemaOf('<OUT><A id="1" kind="x"/></OUT>')).toMatchObject({
       properties: {

@@ -60,7 +60,14 @@ export const loadQualysReference = async ({
   const parameterUrls = [
     ...new Set(
       operationPages.flatMap(({ url: pageUrl, html }) =>
-        parameterPageLinksOf(html).map((href) => new URL(href, pageUrl).href)
+        parameterPageLinksOf(html).flatMap((href) => {
+          // A link in a fetched page is not trusted to leave the reference: another origin, or
+          // `file:`, is not followed.
+          const link = new URL(href, pageUrl);
+          return link.origin === new URL(pageUrl).origin && /param[^/]*\.htm$/i.test(link.pathname)
+            ? [link.href]
+            : [];
+        })
       )
     ),
   ].filter((parameterUrl) => !pageUrls.includes(parameterUrl));

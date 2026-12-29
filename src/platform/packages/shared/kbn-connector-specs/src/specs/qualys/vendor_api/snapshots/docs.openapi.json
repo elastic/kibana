@@ -462,15 +462,7 @@
                                     "type": "string"
                                   },
                                   "IP": {
-                                    "properties": {
-                                      "network_id": {
-                                        "type": "string",
-                                        "xml": {
-                                          "attribute": true
-                                        }
-                                      }
-                                    },
-                                    "type": "object"
+                                    "type": "string"
                                   },
                                   "PORT": {
                                     "type": "string"
@@ -942,9 +934,6 @@
                   "properties": {
                     "RESPONSE": {
                       "properties": {
-                        "CODE": {
-                          "type": "string"
-                        },
                         "DATETIME": {
                           "type": "string"
                         },
@@ -1079,9 +1068,13 @@
         "responses": {
           "200": {
             "content": {
-              "application/octet-stream": {
+              "text/csv": {
                 "schema": {
-                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/xml": {
+                "schema": {
                   "type": "string"
                 }
               }
@@ -1252,9 +1245,6 @@
                   "properties": {
                     "RESPONSE": {
                       "properties": {
-                        "CODE": {
-                          "type": "string"
-                        },
                         "DATETIME": {
                           "type": "string"
                         },
@@ -1648,9 +1638,6 @@
                   "properties": {
                     "RESPONSE": {
                       "properties": {
-                        "CODE": {
-                          "type": "string"
-                        },
                         "DATETIME": {
                           "type": "string"
                         },
@@ -1835,9 +1822,16 @@
         "responses": {
           "200": {
             "content": {
-              "application/octet-stream": {
+              "application/json": {
                 "schema": {
-                  "format": "binary",
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/csv": {
+                "schema": {
                   "type": "string"
                 }
               }

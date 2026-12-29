@@ -27,6 +27,8 @@ export interface QualysOperation {
   readonly method: 'GET' | 'POST';
   /** What the operation answers with: an XML document, or the file it fetches. */
   readonly response: 'xml' | 'file';
+  /** The formats a `file` answer is sent in, as media types; the first is the one generated. */
+  readonly fileMediaTypes?: readonly string[];
 }
 
 // The Qualys VM and PA API reference (https://docs.qualys.com/en/vm/qweb-all-api/) has no
@@ -74,6 +76,7 @@ export const QUALYS_OPERATIONS: readonly QualysOperation[] = [
     action: 'fetch',
     method: 'GET',
     response: 'file',
+    fileMediaTypes: ['application/json', 'text/csv'],
   },
   {
     operationId: 'listReports',
@@ -98,6 +101,7 @@ export const QUALYS_OPERATIONS: readonly QualysOperation[] = [
     action: 'fetch',
     method: 'GET',
     response: 'file',
+    fileMediaTypes: ['text/csv', 'text/xml'],
   },
   {
     operationId: 'listHosts',
