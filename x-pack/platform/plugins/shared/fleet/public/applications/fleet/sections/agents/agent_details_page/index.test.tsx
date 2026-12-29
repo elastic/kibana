@@ -10,11 +10,9 @@ import { act, fireEvent } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../mock';
 import type { Agent } from '../../../types';
-import { ExperimentalFeaturesService } from '../../../services';
 
 const mockCloseActionsMenu = jest.fn();
 
-jest.mock('../../../../../services/experimental_features');
 jest.mock('../../../hooks', () => ({
   ...jest.requireActual('../../../hooks'),
   useGetOneAgent: jest.fn(),
@@ -77,7 +75,6 @@ import { useGetOneAgent } from '../../../hooks';
 import { AgentDetailsPage } from '.';
 
 const mockedUseGetOneAgent = jest.mocked(useGetOneAgent);
-const mockedExperimentalFeaturesService = jest.mocked(ExperimentalFeaturesService);
 
 const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
   ({
@@ -96,8 +93,6 @@ const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
 
 describe('AgentDetailsPage', () => {
   const setupMocks = ({ agent }: { agent: Agent }) => {
-    mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
-
     mockedUseGetOneAgent.mockReturnValue({
       isLoading: false,
       isInitialRequest: false,
