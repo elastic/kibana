@@ -6,10 +6,11 @@
  */
 
 import { useMemo } from 'react';
+import { useIsMutating } from '@kbn/react-query';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import type { SolutionView } from '@kbn/spaces-plugin/common';
 import { useAgentId } from '../../../hooks/use_conversation';
-import { useSubmitMessage } from '../../../hooks/use_submit_message';
+import { mutationKeys } from '../../../mutation_keys';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { DEFAULT_CONVERSATION_STARTERS } from './default_conversation_starters';
 import type { ResolvedConversationStarters } from './resolve_conversation_starters';
@@ -26,7 +27,8 @@ export const useConversationStarters = ({
   solution?: SolutionView;
 } = {}) => {
   const agentId = useAgentId();
-  const { isCreatingConversation } = useSubmitMessage();
+  const isCreatingConversation =
+    useIsMutating({ mutationKey: mutationKeys.createConversation }) > 0;
   const { conversationStarters: appStarters } = useConversationContext();
 
   const isDefaultAgent = agentId === agentBuilderDefaultAgentId;

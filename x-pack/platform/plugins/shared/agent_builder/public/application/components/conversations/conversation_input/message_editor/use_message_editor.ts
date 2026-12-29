@@ -222,14 +222,6 @@ const useMessageEditorInstance = ({
   return messageEditor;
 };
 
-/**
- * Imperative API for the consumer to read, write, and clear the editor content.
- *
- * - `getContent` serializes the editor DOM (including badges) to a string with
- *   badge markdown-links, e.g. `[/Summarize](skill://skill-1)`.
- * - `setContent` deserializes that format back into DOM nodes (text + badges).
- * - `clear` resets the editor to empty.
- */
 // Rebuilds the editor from `text`, with `chips` (taken from the editor before) in front of it.
 const fillEditor = (editor: HTMLDivElement, text: string, chips: HTMLElement[] = []): void => {
   editor.innerHTML = '';
@@ -253,6 +245,14 @@ const fillEditor = (editor: HTMLDivElement, text: string, chips: HTMLElement[] =
   ensureCaretTargetBeforeFirstBadge(editor);
 };
 
+/**
+ * Imperative API for the consumer to read, write, and clear the editor content.
+ *
+ * - `getContent` serializes the editor DOM (including badges) to a string with
+ *   badge markdown-links, e.g. `[/Summarize](skill://skill-1)`.
+ * - `setContent` deserializes that format back into DOM nodes (text + badges).
+ * - `clear` resets the editor to empty.
+ */
 const useMessageEditorController = ({
   ref,
   syncIsEmpty,
@@ -294,6 +294,7 @@ const useMessageEditorController = ({
         fillEditor(editor, text, chips);
         syncIsEmpty();
         placeCursorAtEnd(editor);
+        notifyInput();
       },
       clear: () => {
         if (ref.current) {

@@ -331,6 +331,18 @@ describe('useMessageEditor replaceText', () => {
 
     expect(result.current.controller.getContent()).toBe('new text');
   });
+
+  it('reports the change, so that the draft is updated', () => {
+    const onContentChange = jest.fn();
+    const { result } = renderHook(() => useMessageEditor({ onContentChange }));
+    attachRef(result.current.messageEditor, div);
+
+    act(() => {
+      result.current.controller.replaceText('new text');
+    });
+
+    expect(onContentChange).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('useMessageEditor insertText', () => {

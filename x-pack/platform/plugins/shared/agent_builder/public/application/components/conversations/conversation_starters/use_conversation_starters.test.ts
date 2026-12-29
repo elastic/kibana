@@ -5,38 +5,42 @@
  * 2.0.
  */
 
-import { renderHook } from '@testing-library/react';
+import React, { type PropsWithChildren } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { MutationObserver, QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { useAgentId } from '../../../hooks/use_conversation';
-import { useSubmitMessage } from '../../../hooks/use_submit_message';
+import { mutationKeys } from '../../../mutation_keys';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { DEFAULT_CONVERSATION_STARTERS } from './default_conversation_starters';
 import { getSolutionConversationStarters } from './solution_conversation_starters';
 import { useConversationStarters } from './use_conversation_starters';
 
 jest.mock('../../../hooks/use_conversation');
-jest.mock('../../../hooks/use_submit_message');
 jest.mock('../../../context/conversation/conversation_context');
 jest.mock('./solution_conversation_starters');
 
 const mockUseAgentId = jest.mocked(useAgentId);
-const mockUseSubmitMessage = jest.mocked(useSubmitMessage);
 const mockUseConversationContext = jest.mocked(useConversationContext);
 const mockGetSolutionConversationStarters = jest.mocked(getSolutionConversationStarters);
-
-const submitMessage = jest.fn();
 
 const appStarters = [{ label: 'Top errors' }];
 const solutionStarters = [{ label: 'Open alerts' }];
 
-const renderStarters = (options: Parameters<typeof useConversationStarters>[0] = {}) =>
-  renderHook(() => useConversationStarters({ solution: 'classic', ...options }));
+const renderStarters = (options: Parameters<typeof useConversationStarters>[0] = {}) => {
+  const queryClient = new QueryClient();
+  const wrapper = ({ children }: PropsWithChildren) =>
+    React.createElement(QueryClientProvider, { client: queryClient }, children);
+  return {
+    queryClient,
+    ...renderHook(() => useConversationStarters({ solution: 'classic', ...options }), { wrapper }),
+  };
+};
 
 describe('useConversationStarters', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseAgentId.mockReturnValue(agentBuilderDefaultAgentId);
-    mockUseSubmitMessage.mockReturnValue({ submitMessage, isCreatingConversation: false });
     mockUseConversationContext.mockReturnValue({} as never);
     mockGetSolutionConversationStarters.mockReturnValue([]);
   });
@@ -92,11 +96,23 @@ describe('useConversationStarters', () => {
     expect(result.current.isDisabled).toBe(false);
   });
 
-  it('is disabled while a conversation is being created', () => {
-    mockUseSubmitMessage.mockReturnValue({ submitMessage, isCreatingConversation: true });
+  it('is disabled while a conversation is being created, wherever the request was sent from', async () => {
+    const { result, queryClient } = renderStarters();
+    let finish = () => {};
+    const observer = new MutationObserver(queryClient, {
+      mutationKey: mutationKeys.createConversation,
+      mutationFn: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    });
 
-    const { result } = renderStarters();
+    act(() => {
+      observer.mutate();
+    });
+    await waitFor(() => expect(result.current.isDisabled).toBe(true));
 
-    expect(result.current.isDisabled).toBe(true);
+    await act(async () => finish());
+    await waitFor(() => expect(result.current.isDisabled).toBe(false));
   });
 });
