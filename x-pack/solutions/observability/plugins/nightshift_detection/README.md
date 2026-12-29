@@ -226,15 +226,14 @@ Two clients, two identities:
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
 
-Events live in `.rule-events`. The space-scoped triage queue uses one document per series and
-bucket in `.nightshift-detection_engine-state`. Run triage under the engine's existing `SpaceRunLock`.
-Save the decision against the version read before judging. On conflict, discard the local result
-and reload the queue. Resume a saved decision without judging again. After confirmed publication,
-keep only the space and published phase under the reading ID to deduplicate replays.
+Events live in `.rule-events`. The hidden `.nightshift-detection_engine-triage-queue` data stream
+retains immutable queue revisions for 30 days. Core scopes writes and searches to the run's space.
+Each series and bucket progresses from pending to decided to published. A delayed enqueue cannot
+outrank a saved decision or publication. Resume the saved decision on retry.
 
-Before wiring the queue into a tick, verify create, read, write and refresh permissions for the
-deployed Kibana identity ([Elasticsearch #166272](https://github.com/elastic/elasticsearch/pull/166272)).
-Define receipt retention from the replay horizon and handle ambiguous publication acknowledgements.
+Run triage under the existing `SpaceRunLock`. Concurrent appends cannot enforce exclusive ownership.
+Before tick integration, verify the replay window fits retention and handle ambiguous publication
+acknowledgements.
 
 ## Activity log
 

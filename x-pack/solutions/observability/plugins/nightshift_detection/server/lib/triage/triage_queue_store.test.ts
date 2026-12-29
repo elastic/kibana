@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { triageQueueDataStream } from './triage_queue_data_stream';
 import { DETECTION_SIGNAL_SOURCE } from '../../../common/constants';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { TriageQueueStore } from './triage_queue_store';
@@ -39,157 +38,109 @@ const signal: DetectionSignal = {
 
 const decision = { outcome: 'new_event', eventId: 'event-1' };
 
-const responseError = (statusCode: number) =>
-  new errors.ResponseError({ statusCode, body: {}, meta: {} as never, headers: {}, warnings: [] });
-
 function setup() {
-  const client = elasticsearchServiceMock.createElasticsearchClient();
-  const documents = new Map<string, { source: object; seqNo: number }>();
-  const store = new TriageQueueStore<typeof decision>(client, 'default');
-  const getDocument = async (id: string) => {
-    const index = 'state';
-    const stored = documents.get(id);
-    if (!stored) throw responseError(404);
-    return {
-      _id: id,
-      _index: index,
-      _source: stored.source,
-      _primary_term: 1,
-      _seq_no: stored.seqNo,
-      found: true,
-    };
-  };
-
-  client.create.mockImplementation(async ({ id, index, document }) => {
-    if (documents.has(id)) throw responseError(409);
-    if (!document) throw new Error('Missing document');
-    documents.set(id, { source: document, seqNo: 0 });
-    return {
-      _id: id,
-      _index: index,
-      _primary_term: 1,
-      _seq_no: 0,
-      _shards: { total: 1, successful: 1, failed: 0 },
-      _version: 1,
-      result: 'created',
-    };
-  });
-  const replaceDocument = async ({
-    id,
-    index,
-    document,
-    if_seq_no: seqNo,
-    if_primary_term: primaryTerm,
-  }: Parameters<typeof client.index>[0]) => {
-    if (!id || !document || seqNo === undefined || primaryTerm !== 1)
-      throw new Error('Expected a conditional update');
-    if (documents.get(id)?.seqNo !== seqNo) throw responseError(409);
-    documents.set(id, { source: document, seqNo: seqNo + 1 });
-    return {
-      _id: id,
-      _index: index,
-      _primary_term: 1,
-      _seq_no: seqNo + 1,
-      _shards: { total: 1, successful: 1, failed: 0 },
-      _version: seqNo + 2,
-      result: 'updated' as const,
-    };
-  };
-  client.index.mockImplementation(replaceDocument);
-  const cursor = [0, signal.data.importance, signal.data.bucket_start, signal.group_hash];
-  const page = async (id: string) => {
-    client.search.mockResolvedValue({
-      hits: { hits: [{ _index: 'state', _id: id, sort: cursor }] },
-      _shards: { successful: 1, failed: 0, total: 1 },
-      timed_out: false,
-      took: 0,
-    });
-    client.mget.mockResolvedValue({ docs: [await getDocument(id)] });
+  const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+  const search = jest.fn();
+  const initializeClient = jest.fn().mockResolvedValue({ create, search });
+  const store = new TriageQueueStore<typeof decision>({ initializeClient }, 'default');
+  const latestWrite = () => create.mock.calls.at(-1)?.[0].documents[0];
+  const cursor = [0, 60, 0, 'series'];
+  const page = async () => {
+    const entry = latestWrite();
+    search
+      .mockResolvedValueOnce({
+        hits: { hits: [{ _source: { queue_id: entry.queue_id }, sort: cursor }] },
+      })
+      .mockResolvedValueOnce({ hits: { hits: [{ _source: entry }] } });
     return store.readReady({ limit: 1 });
   };
-  const read = async (id: string) => {
-    const { readings } = await page(id);
-    expect(readings).toHaveLength(1);
-    return readings[0];
-  };
-  return { client, store, read, page, cursor, documents };
+  return { create, search, store, initializeClient, latestWrite, page, cursor };
 }
 
 describe(TriageQueueStore, () => {
-  it('distinguishes buckets and recovers a decision after replay', async () => {
-    const { store, read } = setup();
+  it('scopes immutable revisions by space, series and bucket', async () => {
+    const { store, create, initializeClient, latestWrite } = setup();
+    await expect(store.enqueue({ ...signal, space_id: 'other' })).rejects.toThrow('another space');
+    expect(create).not.toHaveBeenCalled();
     const id = await store.enqueue(signal);
+    expect(initializeClient).toHaveBeenCalledWith(triageQueueDataStream.name);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ space: 'default', refresh: 'wait_for' })
+    );
+    const original = latestWrite();
+    await store.enqueue(signal);
+    expect(latestWrite()._id).toBe(original._id);
     expect(await store.enqueue({ ...signal, data: { ...signal.data, bucket_start: 1 } })).not.toBe(
       id
     );
-    await store.transition(await read(id), { type: 'decide', decision });
-    expect(await store.enqueue({ ...signal, data: { ...signal.data, value: 99 } })).toBe(id);
-    expect((await read(id)).reading).toMatchObject({
-      signal,
-      status: { phase: 'decided', decision },
-    });
+    expect(await store.enqueue({ ...signal, group_hash: 'another' })).not.toBe(id);
   });
 
-  it('rejects a stale decision and preserves the winner', async () => {
-    const { store, read } = setup();
-    const id = await store.enqueue(signal);
-    const stale = await read(id);
-    await store.transition(await read(id), { type: 'decide', decision });
-    await expect(
-      store.transition(stale, { type: 'decide', decision: { ...decision, eventId: 'other' } })
-    ).rejects.toMatchObject({ name: 'StateConflictError' });
-    const saved = await read(id);
-    expect(saved.reading.status).toEqual({ phase: 'decided', decision });
-    await expect(store.transition(saved, { type: 'decide', decision })).rejects.toMatchObject({
-      name: 'StateConflictError',
-    });
-  });
-
-  it('keeps only a receipt on publication and skips stale hits without losing the cursor', async () => {
-    const { store, read, page, documents, cursor } = setup();
-    const id = await store.enqueue(signal);
-    const pending = await read(id);
+  it('resumes a saved decision and filters published entries only after resolving revisions', async () => {
+    const { store, search, page, cursor } = setup();
+    await store.enqueue(signal);
+    const [pending] = (await page()).entries;
     await expect(store.transition(pending, { type: 'publish' })).rejects.toMatchObject({
       name: 'StateConflictError',
     });
     await store.transition(pending, { type: 'decide', decision });
-    await store.transition(await read(id), { type: 'publish' });
-    await store.enqueue(signal);
-    expect(documents.get(id)?.source).toEqual({
-      space_id: 'default',
-      status: { phase: 'published' },
+    const [saved] = (await page()).entries;
+    expect(saved.status).toEqual({ phase: 'decided', decision });
+    expect(pending.status.phase).toBe('pending');
+    await store.transition(saved, { type: 'publish' });
+    await expect(page()).resolves.toEqual({ entries: [], after: cursor });
+    const [candidates, latest] = search.mock.calls.slice(-2);
+    expect(candidates[0].space).toBe('default');
+    expect(candidates[0].query).toBeUndefined();
+    expect(latest[0]).toMatchObject({
+      space: 'default',
+      query: { terms: { queue_id: [pending.queue_id] } },
+      collapse: { field: 'queue_id' },
+      sort: [
+        { phase_order: 'desc' },
+        { retries: 'desc' },
+        { '@timestamp': 'asc' },
+        { revision_id: 'asc' },
+      ],
     });
-    await expect(page(id)).resolves.toEqual({ readings: [], after: cursor });
   });
 
-  it('isolates identical readings across spaces', async () => {
-    const { client, store, read, page } = setup();
-    const other = new TriageQueueStore<typeof decision>(client, 'other');
-    await expect(other.enqueue(signal)).rejects.toThrow('another space');
-    const id = await store.enqueue(signal);
-    const otherId = await other.enqueue({ ...signal, space_id: 'other' });
-    expect(otherId).not.toBe(id);
-    await expect(other.transition(await read(id), { type: 'decide', decision })).rejects.toThrow(
+  it('counts a deferred run once and rejects transitions from another space', async () => {
+    const { store, page, create, initializeClient } = setup();
+    await store.enqueue(signal);
+    for (const runId of ['first', 'first', 'second']) {
+      await store.transition((await page()).entries[0], { type: 'defer', runId });
+    }
+    const [entry] = (await page()).entries;
+    expect(entry.retries).toBe(2);
+    expect(create).toHaveBeenCalledTimes(3);
+    const other = new TriageQueueStore<typeof decision>({ initializeClient }, 'other');
+    await expect(other.transition(entry, { type: 'decide', decision })).rejects.toThrow(
       'another space'
     );
-    expect((await page(otherId)).readings).toEqual([]);
-    expect(client.search).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: { bool: { filter: expect.arrayContaining([{ term: { space_id: 'default' } }]) } },
-      })
-    );
   });
 
-  it('counts each tick only once when an overflow deferral is retried', async () => {
-    const { store, read } = setup();
-    const id = await store.enqueue(signal);
-    for (const runId of ['first', 'first', 'second']) {
-      await store.transition(await read(id), { type: 'defer', runId });
-    }
-    expect((await read(id)).reading.status).toEqual({
-      phase: 'pending',
-      retries: 2,
-      last_deferred_run_id: 'second',
+  it('tolerates replay and rejects competing decisions in the same write index', async () => {
+    const { store, page, create } = setup();
+    await store.enqueue(signal);
+    const [pending] = (await page()).entries;
+    const conflict = { errors: true, items: [{ create: { status: 409 } }] };
+    create.mockResolvedValueOnce(conflict);
+    await store.enqueue(signal);
+    await store.transition(pending, { type: 'decide', decision });
+    create.mockResolvedValueOnce(conflict);
+    await expect(
+      store.transition(pending, { type: 'decide', decision: { ...decision, eventId: 'other' } })
+    ).rejects.toMatchObject({ name: 'StateConflictError' });
+    expect(create.mock.calls[2][0].documents[0]._id).toBe(create.mock.calls[3][0].documents[0]._id);
+  });
+
+  it('surfaces failed bulk items', async () => {
+    const { store, create } = setup();
+    create.mockResolvedValueOnce({
+      errors: true,
+      items: [{ create: { status: 403, error: { reason: 'denied' } } }],
     });
+    await expect(store.enqueue(signal)).rejects.toThrow('denied');
   });
 });
