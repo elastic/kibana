@@ -93,6 +93,17 @@ describe('PR suite rule', () => {
   it('requires a pass of the contributing test in its setup', () => {
     expect(qualify([build(1), build(2), build(3), build(4)], [build(5, 'failed')])).toBe(false);
   });
+  it('keeps only qualifying setups and builds for the PR error lookup', () => {
+    const contribution = pullRequestContribution(
+      [
+        setup([build(1), build(2), build(3, 'passed')]),
+        { ...setup([build(1, 'failed')]), setup: 'serverless' },
+      ],
+      new Set(['2'])
+    );
+    expect(contribution?.buildsBySetup).toEqual(new Map([['stateful', ['1']]]));
+  });
+
   it('rechecks distinct PRs after excluding infrastructure-only failures', () => {
     expect(
       qualify(
@@ -162,7 +173,28 @@ describe('PR suite rule', () => {
     ]);
     jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(new Map());
     jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
-    jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+    const errors = jest
+      .spyOn(queries, 'fetchTestErrors')
+      .mockResolvedValue(new Map())
+      .mockResolvedValueOnce(
+        new Map([
+          [
+            'a',
+            [
+              {
+                key: 'timeout',
+                message: 'timeout',
+                branches: ['owner:branch-1'],
+                buildsCount: 1,
+                byPipeline: [],
+                targets: [],
+                firstFailedAt: since,
+                lastFailedAt: since,
+              },
+            ],
+          ],
+        ])
+      );
     jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
     jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
     const { data } = await ScoutFlakyTests.fromElasticsearch(es, options, new ToolingLog());
@@ -175,6 +207,9 @@ describe('PR suite rule', () => {
       byPullRequestTarget: true,
       pipelines: ['kibana-pull-request'],
     });
+    expect(errors.mock.calls[0][3]).toEqual([
+      { testId: 'a', setup: 'stateful', buildIds: ['1', '2', '3', '4', '5'] },
+    ]);
     const parsed = FlakyTestReportSchema.parse(JSON.parse(JSON.stringify(data)));
     expect(parsed.summary.totalFlaky).toBe(1);
     expect(parsed.flaky).toMatchObject([
@@ -185,6 +220,7 @@ describe('PR suite rule', () => {
         suiteTitle: 'suite',
         byBranch: [],
         pullRequestFailures: {
+          errors: [{ key: 'timeout', branches: ['owner:branch-1'], lastFailedAt: since }],
           headRefs: [
             'owner:branch-1',
             'owner:branch-2',

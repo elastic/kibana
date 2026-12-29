@@ -255,10 +255,14 @@ The pipelines outside the report scope the file failed on are under them, collap
 pipelines it failed on"), a row each with the branches it failed on. The report leaves out the
 pipelines the file only passed on.
 
-**Errors** shows the suite's most common error in full and the next ones collapsed, each with its
-share of the failed runs and its latest build: the newest on a pipeline of the report scope when
-the report records one (`errors[].byPipeline[].lastFailedBuildUrl`), as on a pull request the
-error may come from its change, else the newest on any pipeline.
+**Errors** shows the most common error in full and collapses the rest. For suites that qualify
+on PRs, it lists errors from qualifying builds first, ranked by the number of distinct PRs that
+hit each error. A retry or a second test on the same PR counts once. The message and job link
+come from the latest qualifying occurrence of that error.
+
+For suites that qualify on a branch, the section also shows errors seen outside PRs, with their
+share of failed runs and the latest build in the report scope when available. An error shared
+with the PR rule appears once.
 
 Issues that mention the same file follow, as possibly related. The body ends with a tip saying
 that an AI agent reviews the failures (the `failed-test-investigator` workflow, started by the new

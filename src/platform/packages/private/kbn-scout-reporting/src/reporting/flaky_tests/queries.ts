@@ -1093,6 +1093,12 @@ export const errorHeadExpression = (): string => {
   );
 };
 
+interface QualifyingRuns {
+  testId: string;
+  setup: string;
+  buildIds: readonly string[];
+}
+
 /**
  * The distinct errors of the given tests, per pipeline, across every pipeline and branch in the
  * window. Failures are attempt-level `test-end` documents with a message, for every framework
@@ -1106,7 +1112,8 @@ export const errorHeadExpression = (): string => {
 export const buildTestErrorsQuery = (
   window: Pick<FlakyTestQueryScope, 'from' | 'to'>,
   frameworks: readonly TestFramework[],
-  testIds: readonly string[]
+  testIds: readonly string[],
+  qualifyingRuns?: readonly QualifyingRuns[]
 ): string =>
   [
     `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
@@ -1119,6 +1126,17 @@ export const buildTestErrorsQuery = (
       'TRIM(event.error.message) != ""',
       `test.id IN (${inList(testIds)})`,
     ].join(' AND ')}`,
+    ...(qualifyingRuns
+      ? [
+          `EVAL setup = ${SETUP_EXPRESSION}`,
+          `WHERE ${qualifyingRuns
+            .map(
+              ({ testId, setup, buildIds }) =>
+                `(test.id == ${quoteEsqlString(testId)} AND setup == ${quoteEsqlString(setup)} AND buildkite.build.id IN (${inList(buildIds)}))`
+            )
+            .join(' OR ')}`,
+        ]
+      : []),
     'EVAL lines = SPLIT(event.error.message, "\\n"),' +
       ` head = ${errorHeadExpression()},` +
       ` message = LEFT(event.error.message, ${ERROR_MESSAGE_CHARACTERS})`,
@@ -1191,8 +1209,9 @@ const foldErrorRows = (key: string, rows: readonly TestErrorRow[]): FlakyTestErr
 /** Distinct errors keyed by test id, most builds first. */
 export const fetchTestErrors = async (
   es: ESClient,
-  window: Pick<FlakyTestQueryScope, 'from' | 'to'>,
-  tests: ReadonlyArray<{ testId: string; framework: TestFramework }>
+  window: Pick<FlakyTestQueryScope, 'from' | 'to' | 'signal'>,
+  tests: ReadonlyArray<{ testId: string; framework: TestFramework }>,
+  qualifyingRuns?: readonly QualifyingRuns[]
 ): Promise<Map<string, FlakyTestError[]>> => {
   if (tests.length === 0) {
     return new Map();
@@ -1203,8 +1222,10 @@ export const fetchTestErrors = async (
     buildTestErrorsQuery(
       window,
       frameworks,
-      tests.map((test) => test.testId)
-    )
+      tests.map((test) => test.testId),
+      qualifyingRuns
+    ),
+    window.signal
   );
   // A cut-off result would pass for complete failure totals, so this fails rather than publish it
   if (records.length >= ESQL_ROW_LIMIT) {

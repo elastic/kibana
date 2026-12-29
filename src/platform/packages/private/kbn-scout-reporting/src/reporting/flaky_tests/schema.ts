@@ -267,6 +267,8 @@ export const FlakyTestEntrySchema = lazySchema(() =>
     /** This test's contribution to its suite's PR rule, after exclusions. */
     pullRequestFailures: z.optional(
       z.object({
+        /** Errors from attempts in the builds and setups counted toward the PR rule. */
+        errors: z.optional(z.array(FlakyTestErrorSchema)),
         headRefs: z.array(z.string().min(1)).min(1),
         targetBranches: z.array(z.string()),
         lastFailedAt: z.coerce.date(),

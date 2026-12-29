@@ -15,6 +15,7 @@ import {
   fetchBranchStats,
   fetchInfraFailureBuilds,
   fetchSetupBuilds,
+  fetchTestErrors,
   fetchTestMetadata,
   fetchTestStats,
   runEsql,
@@ -35,6 +36,7 @@ type Failures = NonNullable<FlakyTestEntry['pullRequestFailures']>;
 
 interface Contribution {
   failures: Failures;
+  buildsBySetup: Map<string, string[]>;
   failedBuilds: number;
   breakageBuilds: number;
   firstFailedAt: Date;
@@ -51,15 +53,19 @@ export const pullRequestContribution = (
   const headRefs = new Set<string>();
   const targets = new Set<string>();
   const failed = new Set<string>();
+  const buildsBySetup = new Map<string, string[]>();
   let firstFailedAt: Date | undefined;
   let lastFailedAt: Date | undefined;
-  for (const { branch, builds } of setups) {
+  for (const { branch, setup, builds } of setups) {
     if (!builds.some(({ outcome }) => outcome !== 'failed')) continue;
     for (const { buildId, headRef, failedAt } of builds) {
       if (!headRef || !failedAt || excluded.has(buildId) || infra.has(buildId)) continue;
       headRefs.add(headRef);
       targets.add(branch);
       failed.add(buildId);
+      const ids = buildsBySetup.get(setup) ?? [];
+      ids.push(buildId);
+      buildsBySetup.set(setup, ids);
       if (!firstFailedAt || failedAt < firstFailedAt) firstFailedAt = failedAt;
       if (!lastFailedAt || failedAt > lastFailedAt) lastFailedAt = failedAt;
     }
@@ -72,6 +78,7 @@ export const pullRequestContribution = (
       lastFailedAt,
       skipped: false,
     },
+    buildsBySetup,
     failedBuilds: failed.size,
     breakageBuilds: excluded.size,
     firstFailedAt,
@@ -175,6 +182,20 @@ export const fetchPullRequestTests = async (
     fetchTestMetadata(es, scope, frameworks, ids),
     fetchBranchStats(es, scope, qualified),
   ]);
+  // Filter before grouping errors so even the latest message and job come from a qualifying run.
+  for (let offset = 0; offset < qualified.length; offset += batchSize) {
+    signal?.throwIfAborted();
+    const batch = qualified.slice(offset, offset + batchSize);
+    const errors = await fetchTestErrors(
+      es,
+      scope,
+      batch,
+      batch.flatMap(({ testId, buildsBySetup }) =>
+        [...buildsBySetup].map(([setup, buildIds]) => ({ testId, setup, buildIds }))
+      )
+    );
+    for (const { testId, failures } of batch) failures.errors = errors.get(testId) ?? [];
+  }
   const stats = new Map<string, TestStatsRow>();
   for (const framework of new Set(qualified.map((test) => test.framework))) {
     const paths = qualified

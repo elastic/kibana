@@ -1354,6 +1354,23 @@ describe('fetchInfraFailureBuilds', () => {
 });
 
 describe('buildTestErrorsQuery', () => {
+  it('limits PR evidence to each test, setup and build before grouping errors', () => {
+    const query = buildTestErrorsQuery(
+      scope,
+      ['playwright'],
+      ['a', 'b'],
+      [
+        { testId: 'a', setup: 'stateful', buildIds: ['1', '2'] },
+        { testId: 'b', setup: 'serverless', buildIds: ['3'] },
+      ]
+    );
+    expect(query).toContain('EVAL setup = CONCAT(COALESCE(buildkite.pipeline.slug');
+    expect(query).toContain(
+      'WHERE (test.id == "a" AND setup == "stateful" AND buildkite.build.id IN ("1", "2")) OR ' +
+        '(test.id == "b" AND setup == "serverless" AND buildkite.build.id IN ("3")) | EVAL lines'
+    );
+  });
+
   it('groups attempt failures with a message by test, normalised head and pipeline, across every pipeline and branch', () => {
     const query = buildTestErrorsQuery(scope, ['jest', 'playwright'], ['j1', 'p1']);
 

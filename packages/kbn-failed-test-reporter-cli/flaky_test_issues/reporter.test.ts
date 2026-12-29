@@ -174,19 +174,15 @@ describe('reportFlakySuiteIssues', () => {
     branches: number[],
     skipped = false,
     lastFailedAt = GENERATED_AT
-  ) =>
-    flakyTest({
-      testId,
-      title: testId,
-      byBranch: [],
-      flakiestBranch: undefined,
-      pullRequestFailures: {
-        headRefs: branches.map((id) => `owner:branch-${id}`),
-        targetBranches: ['main'],
-        lastFailedAt,
-        skipped,
-      },
-    });
+  ) => ({
+    ...flakyTest({ testId, title: testId, byBranch: [], flakiestBranch: undefined }),
+    pullRequestFailures: {
+      headRefs: branches.map((id) => `owner:branch-${id}`),
+      targetBranches: ['main'],
+      lastFailedAt,
+      skipped,
+    },
+  });
   const prReport = (...tests: ReturnType<typeof flakyTest>[]) => {
     const report = flakyReport(tests);
     report.thresholds.minFailedPRs = 5;
@@ -201,11 +197,74 @@ describe('reportFlakySuiteIssues', () => {
     expect(github.createIssue).toHaveBeenCalledTimes(1);
     const body = github.createIssue.mock.calls[0][1];
     expect(body).toContain('**5 distinct PRs**');
+    expect(body).toContain('No failure messages were recorded for this suite.');
     expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
       'suite.testIds': ['a', 'b'],
       'suite.branches': ['main'],
       'suite.pipelines': ['kibana-pull-request'],
     });
+  });
+
+  it('ranks errors by distinct qualifying PRs and links the latest contributing job', async () => {
+    const github = createGithubApi();
+    const [error] = flakyTest().errors;
+    const example = (testId: string, ids: number[], day: number) => {
+      const test = prTest(testId, ids);
+      const shared = {
+        ...error,
+        message: `timeout on ${testId}`,
+        branches: ids.map((id) => `owner:branch-${id}`),
+        lastFailedAt: new Date(`2026-09-0${day}T08:00:00Z`),
+        lastFailedBuildUrl: `https://buildkite.com/elastic/kibana-pull-request/builds/1000${day}`,
+        lastFailedJobId: `job-${testId}`,
+      };
+      return {
+        ...test,
+        errors: [{ ...shared, message: 'unrelated newer failure', lastFailedAt: GENERATED_AT }],
+        pullRequestFailures: {
+          ...test.pullRequestFailures,
+          errors: [
+            { ...shared, key: 'once', branches: ['owner:branch-3'], message: 'one PR' },
+            shared,
+          ],
+        },
+      };
+    };
+    const report = prReport(example('a', [1, 2, 3], 8), example('b', [3, 4, 5], 9));
+    await run(github, { report });
+    const body = github.createIssue.mock.calls[0][1];
+    expect(body).toContain(
+      '### Errors\n\n**Seen in 5 different PRs** · Latest: ' +
+        '[kibana-pull-request #10009](https://buildkite.com/elastic/kibana-pull-request/builds/10009#job-b), 9 Sep.'
+    );
+    expect(body).toContain('timeout on b');
+    expect(body).toContain('<summary>1 more error</summary>\n\n**Seen in 1 PR**');
+    expect(body).not.toContain('unrelated newer failure');
+    expect(body).not.toContain('were excluded');
+  });
+
+  it('keeps additional branch errors and shows a shared error once when both rules qualify', async () => {
+    const github = createGithubApi();
+    const test = prTest('a', [1, 2, 3, 4, 5]);
+    const [error] = test.errors;
+    const report = prReport(
+      {
+        ...test,
+        pullRequestFailures: {
+          ...test.pullRequestFailures,
+          errors: [
+            { ...error, branches: test.pullRequestFailures.headRefs, message: 'shared timeout' },
+          ],
+        },
+      },
+      flakyTest({ errors: [error, { ...error, key: 'other', message: 'branch failure' }] })
+    );
+    await run(github, { report });
+    const body = github.createIssue.mock.calls[0][1];
+    expect(body).toContain('shared timeout');
+    expect(body).toContain('branch failure');
+    expect(body).toContain('<summary>1 more error</summary>');
+    expect(body).not.toContain('were excluded');
   });
 
   it('uses qualifying PR failures for comments and reopens after the grace period', async () => {

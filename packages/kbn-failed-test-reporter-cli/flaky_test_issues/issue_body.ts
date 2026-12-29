@@ -1052,6 +1052,7 @@ interface LinkedFailure {
 
 /** One error of the suite, merged over the tests that hit it. */
 interface SuiteError {
+  source: 'branch' | 'pr';
   key: string;
   /** The newest failure's message across the tests. */
   message: string;
@@ -1094,14 +1095,21 @@ const newestOnBranch = (
 const errorBuilds = (error: SuiteError): number =>
   [...error.byPipeline.values()].reduce((sum, builds) => sum + builds.size, 0);
 
-/** The errors of every test in the suite, merged on the report's key, most builds first. */
-const suiteErrors = (suite: FlakySuite, report: FlakyTestReport): SuiteError[] => {
+/** Merge matching errors across tests, counting each PR head or build once. */
+const suiteErrors = (
+  suite: FlakySuite,
+  report: FlakyTestReport,
+  source: SuiteError['source']
+): SuiteError[] => {
   const byKey = new Map<string, SuiteError>();
   for (const test of suite.tests) {
-    for (const error of test.errors) {
+    if (source === 'branch' && test.pullRequestFailures && !test.flakiestBranch) continue;
+    const errors = source === 'pr' ? (test.pullRequestFailures?.errors ?? []) : test.errors;
+    for (const error of errors) {
       const current = byKey.get(error.key);
       if (!current) {
         byKey.set(error.key, {
+          source,
           key: error.key,
           message: error.message,
           byPipeline: new Map(
@@ -1134,58 +1142,53 @@ const suiteErrors = (suite: FlakySuite, report: FlakyTestReport): SuiteError[] =
     }
   }
   return [...byKey.values()].sort(
-    (a, b) => errorBuilds(b) - errorBuilds(a) || a.key.localeCompare(b.key)
+    (a, b) =>
+      (source === 'pr' ? b.branches.size - a.branches.size : errorBuilds(b) - errorBuilds(a)) ||
+      a.key.localeCompare(b.key)
   );
 };
 
-/**
- * An error seen on nothing but pull request builds is that pull request's, not the suite's. One
- * with no recorded branch is kept: it cannot be shown to be anyone's.
- */
+/** The branch rule omits errors seen only on PRs. */
 const isPullRequestOnly = (error: SuiteError): boolean =>
   error.branches.size > 0 && [...error.branches].every(isPullRequestRef);
 
-/**
- * `**50% of failed runs** (149 / 298) · Latest: [kibana-on-merge #116652](…), 16 Nov.`, with the tests
- * that hit it when the suite has several, then the full message. The build linked is the newest on
- * a branch when the report records one, else the newest of any pipeline, a pull request included.
- */
 const errorText = (suite: FlakySuite, error: SuiteError, failedBuilds: number) => {
   const builds = errorBuilds(error);
   const share = formatPercent(failedBuilds > 0 ? builds / failedBuilds : 0);
-  const failure: LinkedFailure = error.onBranch ?? error;
+  const frequency =
+    error.source === 'pr'
+      ? `**Seen in ${plural(error.branches.size, 'PR', 'different PRs')}**`
+      : `**${share} of failed runs** (${builds} / ${failedBuilds})`;
+  const failure: LinkedFailure = error.source === 'pr' ? error : (error.onBranch ?? error);
   const latest = failure.lastFailedBuildUrl
     ? `${pipelineBuildLink(failure.lastFailedBuildUrl, failure.lastFailedJobId)}, `
     : '';
   const hitBy = suite.tests.length > 1 ? ` Hit by ${andList(error.tests.map(inlineCode))}.` : '';
   return (
-    `**${share} of failed runs** (${builds} / ${failedBuilds}) · ` +
+    `${frequency} · ` +
     `Latest: ${latest}${formatDay(failure.lastFailedAt)}.${hitBy}\n\n` +
     codeBlock(formatFullFailureMessage(error.message))
   );
 };
 
-/**
- * The suite's most common error in full, then the next ones up to `MAX_ERRORS` collapsed. Errors
- * seen only on pull request builds are left out, and the section says so, so that it describes
- * what the suite does on real branches.
- */
+/** Lead with the most widespread qualifying PR error and show each message only once. */
 const errorsSection = (suite: FlakySuite, report: FlakyTestReport): string => {
-  const all = suiteErrors(suite, report);
-  if (all.length === 0) {
-    return 'No failure messages were recorded for this suite.';
-  }
-  const errors = all.filter((error) => !isPullRequestOnly(error));
+  const withPRs = suite.tests.some((test) => test.pullRequestFailures);
+  const prErrors = withPRs ? suiteErrors(suite, report, 'pr') : [];
+  const all = suiteErrors(suite, report, 'branch');
+  const branchErrors = all.filter((error) => !isPullRequestOnly(error));
+  const prKeys = new Set(prErrors.map(({ key }) => key));
+  const errors = [...prErrors, ...branchErrors.filter(({ key }) => !prKeys.has(key))];
   const leftOut =
-    errors.length < all.length
+    !withPRs && branchErrors.length < all.length
       ? '*Errors that only appeared in PR builds were excluded.*'
       : undefined;
   if (errors.length === 0) {
-    return leftOut ?? '';
+    return leftOut ?? 'No failure messages were recorded for this suite.';
   }
   // A build that hit two errors counts once, so the shares can add up to more than 100%
   const failedBuilds = new Set(
-    errors.flatMap((error) => [...error.byPipeline.values()].flatMap((builds) => [...builds]))
+    branchErrors.flatMap((error) => [...error.byPipeline.values()].flatMap((builds) => [...builds]))
   ).size;
   const [first, ...next] = errors.slice(0, MAX_ERRORS);
   const rest = errors.length - MAX_ERRORS;
