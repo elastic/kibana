@@ -20,6 +20,7 @@ export const calculateGapStateFromAllBackfills = async ({
   gap,
   savedObjectsRepository,
   ruleId,
+  namespace,
   backfillClient,
   actionsClient,
   logger,
@@ -27,12 +28,14 @@ export const calculateGapStateFromAllBackfills = async ({
   gap: Gap;
   savedObjectsRepository: ISavedObjectsRepository;
   ruleId: string;
+  namespace?: string;
   backfillClient: BackfillClient;
   actionsClient: ActionsClient;
   logger: Logger;
 }): Promise<Gap> => {
   const transformedBackfills = await backfillClient.findOverlappingBackfills({
     ruleId,
+    namespace,
     start: gap.range.gte,
     end: gap.range.lte,
     savedObjectsRepository,
