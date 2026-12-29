@@ -50661,7 +50661,7 @@ paths:
       summary: Get cloud connectors
       tags:
         - Fleet cloud connectors
-      x-state: Experimental
+      x-state: Generally available
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -50920,7 +50920,7 @@ paths:
       summary: Create cloud connector
       tags:
         - Fleet cloud connectors
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/cloud_connectors/{cloudConnectorId}:
     delete:
       description: |-
@@ -51004,7 +51004,7 @@ paths:
       summary: Delete cloud connector (supports force deletion)
       tags:
         - Fleet cloud connectors
-      x-state: Experimental
+      x-state: Generally available
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -51179,7 +51179,7 @@ paths:
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
-      x-state: Experimental
+      x-state: Generally available
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -51433,7 +51433,7 @@ paths:
       summary: Update cloud connector
       tags:
         - Fleet cloud connectors
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/cloud_connectors/{cloudConnectorId}/usage:
     get:
       description: |-
@@ -51579,7 +51579,7 @@ paths:
       summary: Get cloud connector usage (package policies using the connector)
       tags:
         - Fleet cloud connectors
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/cloud_onboarding_deployments:
     get:
       description: |-
