@@ -62,6 +62,7 @@ export const createAttackDiscoveryAlerts = async ({
   const alertDocuments = transformToAlertDocuments({
     authenticatedUser,
     createAttackDiscoveryAlertsParams,
+    index: attackDiscoveryAlertsIndex,
     now,
     spaceId,
   });

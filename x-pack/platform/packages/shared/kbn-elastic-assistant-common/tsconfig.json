@@ -25,6 +25,7 @@
     "@kbn/management-settings-ids",
     "@kbn/core-ui-settings-browser",
     "@kbn/rule-data-utils",
-    "@kbn/alerts-as-data-utils"
+    "@kbn/alerts-as-data-utils",
+    "@kbn/core-spaces-common"
   ]
 }

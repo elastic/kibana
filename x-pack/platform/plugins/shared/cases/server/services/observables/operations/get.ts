@@ -14,11 +14,14 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLE_VALUE_LENGTH,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import type {
+  CasesHoldingKeys,
   CaseWithFieldObservables,
+  FindCasesByKeysArgs,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
   ObservableKey,
@@ -28,7 +31,7 @@ import type {
   ObservablesPageItem,
   ObservablesPreview,
 } from '../types';
-import type { CaseIdsAggregations, PreviewAggregations } from '../utils';
+import type { CaseIdsAggregations, CaseIdsBucket, PreviewAggregations } from '../utils';
 import {
   assertSizeInRange,
   buildCaseIdsAggregations,
@@ -41,13 +44,17 @@ import {
   getTotal,
   isSortValues,
   keysQuery,
+  keysScopeQuery,
   logged,
+  OBSERVABLE_KEY_FIELDS,
   observableField,
+  OBSERVABLE_VALUE_SUBSTRING_FIELD,
   OLDEST_FIRST,
+  ownersFilter,
   sortValueFilters,
   throwOnErrors,
   toObservable,
-  valuePrefixQuery,
+  valueContainsQuery,
 } from '../utils';
 
 /** Hits one search reads when it walks every match. */
@@ -187,7 +194,7 @@ export class ObservableGetter {
         }
 
         if (search != null && search.length > 0) {
-          filters.push(valuePrefixQuery(search));
+          filters.push(valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search));
         }
 
         const query = caseObservablesQuery([caseId], filters);
@@ -288,42 +295,153 @@ export class ObservableGetter {
   }
 
   /**
-   * The ids of up to `size` cases in the request's space holding an object whose value starts with
-   * `prefix`, ignoring case, the cases holding the most matches first. Only objects of `owners`
+   * The ids of up to `size` cases in the request's space holding an object whose value contains
+   * `search`, ignoring case, the cases holding the most matches first. Only objects of `owners`
    * match when it is given, so none do when it is empty.
    */
-  public async findCaseIdsByValuePrefix({
-    prefix,
+  public async findCaseIdsByValue({
+    search,
     owners,
     size,
   }: {
-    prefix: string;
+    search: string;
     owners?: string[];
     size: number;
   }): Promise<string[]> {
-    if (prefix.length === 0 || owners?.length === 0) {
+    if (
+      search.length === 0 ||
+      search.length > MAX_OBSERVABLE_VALUE_LENGTH ||
+      owners?.length === 0
+    ) {
       return [];
     }
 
     return logged(
       this.context.log,
-      `find up to ${size} cases by the start of an observable value`,
+      `find up to ${size} cases by part of an observable value`,
       async () => {
         const response = await this.search<CaseIdsAggregations>({
           size: 0,
           query: {
             bool: {
               filter: [
-                valuePrefixQuery(prefix),
-                ...(owners != null ? [{ terms: { [observableField('owner')]: owners } }] : []),
+                valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search),
+                ...ownersFilter(owners),
               ],
             },
           },
-          aggs: buildCaseIdsAggregations(size),
+          aggs: buildCaseIdsAggregations({ size }),
         });
 
         return (response.aggregations?.refs.cases.caseIds.buckets ?? []).map(({ key }) => key);
       }
+    );
+  }
+
+  /**
+   * The type key and value of every object of a case, oldest first, reading only those two fields.
+   * A case holds at most about 10,000.
+   */
+  public async getKeysForCase(caseId: string): Promise<ObservableKey[]> {
+    return logged(this.context.log, `get the observable keys of case ${caseId}`, async () => {
+      const keys: ObservableKey[] = [];
+      let searchAfter: estypes.SortResults | undefined;
+
+      do {
+        const response = await this.search({
+          size: SCAN_PAGE_SIZE,
+          sort: OLDEST_FIRST,
+          // Without `type` in `_source` a hit is not a raw saved object, so the search returns it
+          // as stored instead of migrating its partial attributes.
+          _source: [OBSERVABLE_KEY_FIELDS.typeKey, OBSERVABLE_KEY_FIELDS.value],
+          ...(searchAfter != null && { search_after: searchAfter }),
+          query: caseObservablesQuery([caseId]),
+        });
+
+        const { hits } = response.hits;
+        for (const { _source: source } of hits) {
+          const attributes: Partial<ObservablePersistedAttributes> | undefined =
+            source?.[CASE_OBSERVABLE_SAVED_OBJECT];
+
+          if (attributes?.type_key != null && attributes.value != null) {
+            keys.push({ typeKey: attributes.type_key, value: attributes.value });
+          }
+        }
+
+        searchAfter = hits.length === SCAN_PAGE_SIZE ? hits[hits.length - 1].sort : undefined;
+      } while (searchAfter != null);
+
+      return keys;
+    });
+  }
+
+  /**
+   * The cases other than the excluded case holding any of the keys as objects. Keeps up to `size`
+   * cases: those holding the most, then those whose newest match is newest, so that with one key the
+   * cut keeps the latest cases, not the lowest ids.
+   */
+  public async findCasesByKeys({
+    keys,
+    owners,
+    excludeCaseId,
+    size,
+  }: FindCasesByKeysArgs): Promise<CasesHoldingKeys> {
+    if (keys.length === 0 || owners?.length === 0) {
+      return { caseIds: [], capped: false };
+    }
+
+    return logged(
+      this.context.log,
+      `find up to ${size} cases holding any of ${keys.length} observables`,
+      async () => {
+        const response = await this.search<CaseIdsAggregations>({
+          size: 0,
+          query: keysScopeQuery({ keys, owners, excludeCaseId }),
+          aggs: buildCaseIdsAggregations(
+            { size, order: [{ _count: 'desc' }, { 'reverse>newest': 'desc' }] },
+            {
+              reverse: {
+                reverse_nested: {},
+                aggs: { newest: { max: { field: observableField('created_at') } } },
+              },
+            }
+          ),
+        });
+
+        const buckets = response.aggregations?.refs.cases.caseIds;
+
+        return {
+          caseIds: (buckets?.buckets ?? []).map(({ key }: CaseIdsBucket) => key),
+          capped: (buckets?.sum_other_doc_count ?? 0) > 0,
+        };
+      }
+    );
+  }
+
+  /**
+   * For each of the cases, how many of its objects hold any of the keys and the oldest `size` of
+   * them, in one search. `size` must not exceed the index's `max_inner_result_window` (100 by
+   * default). Cases without a match are left out.
+   */
+  public async getMatchesForCases({
+    caseIds,
+    keys,
+    size,
+  }: {
+    caseIds: string[];
+    keys: ObservableKey[];
+    size: number;
+  }): Promise<Map<string, ObservablesPreview>> {
+    const uniqueCaseIds = [...new Set(caseIds)];
+
+    if (uniqueCaseIds.length === 0 || keys.length === 0) {
+      return new Map();
+    }
+
+    return logged(
+      this.context.log,
+      `get the observables of ${uniqueCaseIds.length} cases matching ${keys.length} observables`,
+      () => this.searchPreviews(uniqueCaseIds, size, [keysQuery(keys)])
     );
   }
 
@@ -337,37 +455,48 @@ export class ObservableGetter {
     cases: CaseWithFieldObservables[],
     { ignoreErrors = false }: GetObservablesPreviewsOptions = {}
   ): Promise<Map<string, ObservablesPreview>> {
-    const previews = new Map<string, ObservablesPreview>();
     const uniqueCaseIds = [...new Set(cases.map(({ id }) => id))];
 
     if (uniqueCaseIds.length === 0) {
-      return previews;
+      return new Map();
     }
-
-    const previewSize = getPreviewSize(cases);
 
     const search = logged(
       this.context.log,
       `get the observables previews of ${uniqueCaseIds.length} cases`,
-      async () => {
-        const response = await this.search<PreviewAggregations>({
-          size: 0,
-          query: caseObservablesQuery(uniqueCaseIds),
-          aggs: buildPreviewAggregations(uniqueCaseIds, previewSize),
-        });
-
-        for (const { key, reverse } of response.aggregations?.refs.cases.caseIds.buckets ?? []) {
-          previews.set(key, {
-            count: reverse.doc_count,
-            oldest: (reverse.oldest?.hits.hits ?? []).map((hit) => this.toObservableFromRaw(hit)),
-          });
-        }
-
-        return previews;
-      }
+      () => this.searchPreviews(uniqueCaseIds, getPreviewSize(cases))
     );
 
     return ignoreErrors ? search.catch(() => new Map<string, ObservablesPreview>()) : search;
+  }
+
+  /**
+   * For each of the cases holding objects that match every one of `filters`, how many do and the
+   * oldest `size` of them, in one search. `size` must not exceed the index's
+   * `max_inner_result_window` (100 by default).
+   */
+  private async searchPreviews(
+    caseIds: string[],
+    size: number,
+    filters: estypes.QueryDslQueryContainer[] = []
+  ): Promise<Map<string, ObservablesPreview>> {
+    const response = await this.search<PreviewAggregations>({
+      size: 0,
+      query: caseObservablesQuery(caseIds, filters),
+      aggs: buildPreviewAggregations(caseIds, size),
+    });
+
+    return new Map(
+      (response.aggregations?.refs.cases.caseIds.buckets ?? []).map(
+        ({ key, reverse }): [string, ObservablesPreview] => [
+          key,
+          {
+            count: reverse.doc_count,
+            oldest: (reverse.oldest?.hits.hits ?? []).map((hit) => this.toObservableFromRaw(hit)),
+          },
+        ]
+      )
+    );
   }
 
   /** Searches `cases-observables` objects in the request's space. */

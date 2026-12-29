@@ -11,7 +11,8 @@ import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
-import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
+import type { CountedTermsAggregation, SumAggregation } from '../../../lib/helpers/aggregations';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
@@ -24,7 +25,8 @@ export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS * 3;
 interface EntryPageBucket {
   key: string | number;
   doc_count: number;
-  bounced: { doc_count: number };
+  weight: SumAggregation;
+  bounced: { doc_count: number; weight: SumAggregation };
 }
 
 interface EntryPageTerms {
@@ -43,11 +45,20 @@ interface EntryPagesAggs {
   };
 }
 
-/** The sessions that started on each page, and those of them that bounced. */
+/**
+ * The sessions that started on each page, and those of them that bounced, extrapolated for
+ * sampling (`summaryWeightSum`).
+ */
 const entryPageTerms = (field: string) => ({
   pages: {
-    terms: { field, size: ENTRY_PAGES_SIZE },
-    aggs: { bounced: { filter: { term: { bounced: true } } } },
+    terms: { field, size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+    aggs: {
+      weight: summaryWeightSum(),
+      bounced: {
+        filter: { term: { bounced: true } },
+        aggs: { weight: summaryWeightSum() },
+      },
+    },
   },
 });
 
@@ -120,19 +131,21 @@ export const buildEntryPagesRequest = ({
 const mergeEntryPages = (
   lists: EntryPageBucket[][]
 ): ApplicationEntryPagesResponse['entryPages'] => {
-  const pages = new Map<string, { sessions: number; bounced: number }>();
-  for (const { key, doc_count: sessions, bounced } of lists.flat()) {
+  const pages = new Map<string, { sessions: number; recorded: number; bounced: number }>();
+  for (const { key, doc_count: recorded, weight, bounced } of lists.flat()) {
     const page = String(key);
-    const counted = pages.get(page) ?? { sessions: 0, bounced: 0 };
+    const counted = pages.get(page) ?? { sessions: 0, recorded: 0, bounced: 0 };
     pages.set(page, {
-      sessions: counted.sessions + sessions,
-      bounced: counted.bounced + bounced.doc_count,
+      sessions: counted.sessions + (weight.value ?? 0),
+      recorded: counted.recorded + recorded,
+      bounced: counted.bounced + (bounced.weight.value ?? 0),
     });
   }
   return [...pages]
-    .map(([page, { sessions, bounced }]) => ({
+    .map(([page, { sessions, recorded, bounced }]) => ({
       page,
-      sessions,
+      sessions: Math.round(sessions),
+      recordedSessions: recorded,
       bounceRate: sessions > 0 ? bounced / sessions : 0,
     }))
     .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page));

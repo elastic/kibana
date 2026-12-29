@@ -39,6 +39,8 @@ interface RawAlert {
   alert_id: string;
   alert_status: AlertEpisodeStatus;
   severity: AlertEventSeverity | null;
+  /** `LAST(routing.tags)` is one keyword or the winning event's whole array. Null when absent. */
+  'routing.tags'?: string | readonly string[] | null;
 }
 
 @injectable()
@@ -124,13 +126,28 @@ export class FetchAlertsStep implements DispatcherStep {
 }
 
 export function parseAlerts(raw: RawAlert[], kibanaBaseUrl: string): Alert[] {
-  return raw.map(({ severity, ...rest }) => ({
-    ...rest,
-    ...(severity ? { severity } : {}),
-    alert_url: buildAlertDetailsUrl({
-      baseUrl: kibanaBaseUrl,
-      spaceId: rest.space_id,
-      alertId: rest.alert_id,
-    }),
-  }));
+  return raw.map(({ severity, 'routing.tags': routingTags, ...rest }) => {
+    const eventRoutingTags = routingTagsFromEvent(routingTags);
+    return {
+      ...rest,
+      ...(severity ? { severity } : {}),
+      ...(eventRoutingTags ? { routing: { tags: eventRoutingTags } } : {}),
+      alert_url: buildAlertDetailsUrl({
+        baseUrl: kibanaBaseUrl,
+        spaceId: rest.space_id,
+        alertId: rest.alert_id,
+      }),
+    };
+  });
 }
+
+/** Returns the latest event's routing tags. Undefined when that event has none. */
+const routingTagsFromEvent = (value: RawAlert['routing.tags']): string[] | undefined => {
+  if (value == null) {
+    return undefined;
+  }
+  const tags = (Array.isArray(value) ? value : [value]).filter(
+    (tag) => typeof tag === 'string' && tag.length > 0
+  );
+  return tags.length > 0 ? tags : undefined;
+};

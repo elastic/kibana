@@ -7,7 +7,6 @@
 
 import path from 'path';
 import { deleteSLOParamsSchema } from '@kbn/slo-schema';
-import { DeleteSLO } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 
 export const deleteSLORoute = createSloServerRoute({
@@ -26,27 +25,9 @@ export const deleteSLORoute = createSloServerRoute({
     },
   },
   params: deleteSLOParamsSchema,
-  handler: async ({ response, params, logger, request, getScopedClients }) => {
-    const {
-      scopedClusterClient,
-      repository,
-      transformManager,
-      summaryTransformManager,
-      rulesClient,
-      telemetry,
-    } = await getScopedClients({ request, logger });
-
-    const deleteSLO = new DeleteSLO(
-      repository,
-      transformManager,
-      summaryTransformManager,
-      scopedClusterClient,
-      rulesClient,
-      logger,
-      telemetry
-    );
-
-    await deleteSLO.execute(params.path.id);
+  handler: async ({ response, params, request, getSloClient }) => {
+    const sloClient = await getSloClient(request);
+    await sloClient.delete(params.path.id);
     return response.noContent();
   },
 });

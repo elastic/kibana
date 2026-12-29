@@ -1,4 +1,7 @@
 {
+  "_test": {
+    "queries": [{ "method": "POST", "path": "/" }]
+  },
   "searchMessages": {
     "queries": [{ "source": "web", "method": "POST", "path": "/assistant.search.context" }]
   },

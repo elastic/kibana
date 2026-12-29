@@ -236,6 +236,16 @@ export const WebRatingInfo = ({ thresholdMs }: { thresholdMs: number }) => (
   </InfoPopover>
 );
 
+/** The rule that rates a mobile session, in a popover. */
+export const MobileRatingInfo = () => (
+  <InfoPopover
+    testSubj="digitalExperienceMobileRatingInfo"
+    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.MOBILE_RATING_INFO}
+  >
+    <MobileRatingRules />
+  </InfoPopover>
+);
+
 type ExperienceScoreExplanationProps =
   | { applicationType: 'web'; thresholdMs?: number }
   | { applicationType: 'mobile' };

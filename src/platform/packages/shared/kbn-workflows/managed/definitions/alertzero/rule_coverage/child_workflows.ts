@@ -34,7 +34,7 @@ export const ALERTZERO_COVERAGE_REVIEW_WORKFLOW = {
   id: ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 8,
+  version: 9,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'coverage_review.yaml');
   },
@@ -45,7 +45,7 @@ export const ALERTZERO_RULE_CREATION_WORKFLOW = {
   id: ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 7,
+  version: 8,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'coverage_rule_creation.yaml');
   },
