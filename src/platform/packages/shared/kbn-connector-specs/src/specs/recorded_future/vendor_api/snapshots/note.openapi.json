@@ -1,0 +1,381 @@
+{
+  "components": {
+    "schemas": {
+      "DiamondModel": {
+        "properties": {
+          "adversary": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "malicious_infrastructure": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stop": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "target": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EscapeHtmlParam": {
+        "default": false,
+        "type": "boolean"
+      },
+      "NoteEntity": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isThreatActor": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "NoteFormatResponseParam": {
+        "enum": [
+          "html",
+          "markdown"
+        ],
+        "type": "string"
+      },
+      "NoteSearchResponseAttributes": {
+        "properties": {
+          "attachment": {
+            "type": "string"
+          },
+          "context_entities": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "detection_rules": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "diamond_model": {
+            "items": {
+              "$ref": "#/components/schemas/DiamondModel"
+            },
+            "type": "array"
+          },
+          "header_image": {
+            "$ref": "#/components/schemas/NoteEntity"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "note_entities": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "published": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recommended_queries": {
+            "items": {
+              "$ref": "#/components/schemas/Query"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "validated_on": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validation_urls": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntity"
+            },
+            "type": "array"
+          },
+          "validation_urls_obj": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationUrlObj"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "text",
+          "published"
+        ],
+        "type": "object"
+      },
+      "Query": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/NoteEntity"
+          }
+        },
+        "type": "object"
+      },
+      "RequestAiLabelParam": {
+        "default": "both",
+        "enum": [
+          "ai_generated",
+          "human_written",
+          "both"
+        ],
+        "type": "string"
+      },
+      "RequestSerializationParam": {
+        "default": "full",
+        "enum": [
+          "id",
+          "min",
+          "full"
+        ],
+        "type": "string"
+      },
+      "RequestTaggedTextFormatParam": {
+        "default": "html",
+        "enum": [
+          "html",
+          "markdown"
+        ],
+        "type": "string"
+      },
+      "RequestTaggedTextParam": {
+        "default": false,
+        "type": "boolean"
+      },
+      "SearchRequest": {
+        "properties": {
+          "ai_label": {
+            "$ref": "#/components/schemas/RequestAiLabelParam"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "escape_html": {
+            "$ref": "#/components/schemas/EscapeHtmlParam"
+          },
+          "from": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer"
+          },
+          "published": {
+            "type": "string"
+          },
+          "serialization": {
+            "$ref": "#/components/schemas/RequestSerializationParam"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "tagged_text": {
+            "$ref": "#/components/schemas/RequestTaggedTextParam"
+          },
+          "tagged_text_format": {
+            "$ref": "#/components/schemas/RequestTaggedTextFormatParam"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "returned": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "returned",
+              "total"
+            ],
+            "type": "object"
+          },
+          "data": {
+            "items": {
+              "properties": {
+                "attributes": {
+                  "$ref": "#/components/schemas/NoteSearchResponseAttributes"
+                },
+                "external_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "note_format": {
+                  "$ref": "#/components/schemas/NoteFormatResponseParam"
+                },
+                "source": {
+                  "$ref": "#/components/schemas/NoteEntity"
+                }
+              },
+              "required": [
+                "id",
+                "external_id",
+                "source"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_offset": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "SourceId": {
+        "type": "string"
+      },
+      "ValidationUrlObj": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "in": "header",
+        "name": "X-RFToken",
+        "type": "apiKey"
+      },
+      "idp": {
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://id.recordedfuture.com/authorize",
+            "refreshUrl": "https://id.recordedfuture.com/token",
+            "scopes": {},
+            "tokenUrl": "https://id.recordedfuture.com/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "Analyst Note API"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/search": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "idp": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/analyst-note"
+    },
+    {
+      "url": "/v2/analystnote"
+    }
+  ]
+}

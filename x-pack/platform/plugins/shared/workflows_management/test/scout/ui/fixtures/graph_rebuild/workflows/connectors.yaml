@@ -85,3 +85,9 @@ steps:
     connector-id: __UPWIND_CONNECTOR_ID__
     with:
       perPage: 50
+  - name: enrich_indicator
+    type: recorded_future.enrichIndicator
+    connector-id: __RECORDED_FUTURE_CONNECTOR_ID__
+    with:
+      type: ip
+      id: 8.8.8.8

@@ -1,0 +1,259 @@
+{
+  "components": {
+    "schemas": {
+      "DateTime": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "DateTimeRange": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "before": {
+            "$ref": "#/components/schemas/DateTime"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionRuleContent": {
+        "type": "string"
+      },
+      "DetectionRuleEntity": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EntityTypeName"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DetectionRuleFilter": {
+        "properties": {
+          "created": {
+            "$ref": "#/components/schemas/DateTimeRange"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/EntityId"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/DetectionRuleType"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "$ref": "#/components/schemas/DateTimeRange"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionRuleResult": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "next_offset": {
+            "type": "string"
+          },
+          "result": {
+            "items": {
+              "$ref": "#/components/schemas/DetectionRuleSet"
+            },
+            "type": "array"
+          },
+          "total_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "total_count",
+          "result"
+        ],
+        "type": "object"
+      },
+      "DetectionRuleSet": {
+        "properties": {
+          "created": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "properties": {
+                "content": {
+                  "$ref": "#/components/schemas/DetectionRuleContent"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "entities": {
+                  "items": {
+                    "$ref": "#/components/schemas/DetectionRuleEntity"
+                  },
+                  "type": "array"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DetectionRuleType"
+          },
+          "updated": {
+            "$ref": "#/components/schemas/DateTime"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "description",
+          "rules",
+          "created",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "DetectionRuleType": {
+        "enum": [
+          "sigma",
+          "yara",
+          "snort",
+          "nuclei",
+          "suricata"
+        ],
+        "type": "string"
+      },
+      "EntityId": {
+        "type": "string"
+      },
+      "EntityTypeName": {
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "idp": {
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://id.recordedfuture.com/authorize",
+            "refreshUrl": "https://id.recordedfuture.com/token",
+            "scopes": {},
+            "tokenUrl": "https://id.recordedfuture.com/token"
+          }
+        },
+        "type": "oauth2"
+      },
+      "key": {
+        "in": "header",
+        "name": "X-RFToken",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Detection Rule API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/search": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "filter": {
+                    "$ref": "#/components/schemas/DetectionRuleFilter"
+                  },
+                  "limit": {
+                    "default": 10,
+                    "format": "int32",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "tagged_entities": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionRuleResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": []
+          },
+          {
+            "idp": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/detection-rule"
+    }
+  ]
+}

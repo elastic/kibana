@@ -61,6 +61,34 @@ export const PLAYBOOK_ALERT_DETAIL_ROUTES: Record<PlaybookAlertCategory, string>
   malware_report: 'malware_report',
 };
 
+/** The detail panels a category's route accepts, as the Playbook Alert API's OpenAPI document lists them. */
+const STANDARD_PANELS = ['status', 'summary', 'log'] as const;
+export const PLAYBOOK_ALERT_PANELS: Record<PlaybookAlertCategory, readonly string[]> = {
+  domain_abuse: ['status', 'action', 'summary', 'dns', 'whois', 'log'],
+  malicious_sites: ['status', 'action', 'summary', 'dns', 'whois', 'triage', 'log'],
+  cyber_vulnerability: STANDARD_PANELS,
+  code_repo_leakage: STANDARD_PANELS,
+  third_party_risk: STANDARD_PANELS,
+  identity_novel_exposures: STANDARD_PANELS,
+  geopolitics_facility: ['status', 'summary', 'overview', 'events', 'log'],
+  dark_web: ['status', 'summary', 'analysis_report', 'cached_content', 'triage', 'log'],
+  socmed_impersonation: ['status', 'summary', 'triage', 'log'],
+  malware_report: STANDARD_PANELS,
+};
+export const PLAYBOOK_ALERT_PANEL_NAMES = [
+  'status',
+  'summary',
+  'log',
+  'action',
+  'dns',
+  'whois',
+  'triage',
+  'overview',
+  'events',
+  'analysis_report',
+  'cached_content',
+] as const;
+
 export const PLAYBOOK_ALERT_STATUSES = ['New', 'InProgress', 'Dismissed', 'Resolved'] as const;
 export const PLAYBOOK_ALERT_PRIORITIES = ['High', 'Moderate', 'Informational'] as const;
 export const PLAYBOOK_ALERT_ORDER_BY = ['created', 'modified'] as const;

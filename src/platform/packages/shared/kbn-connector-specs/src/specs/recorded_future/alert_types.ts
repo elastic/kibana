@@ -14,6 +14,8 @@ import {
   ALERT_SEARCH_WINDOW,
   PLAYBOOK_ALERT_CATEGORIES,
   PLAYBOOK_ALERT_ORDER_BY,
+  PLAYBOOK_ALERT_PANEL_NAMES,
+  PLAYBOOK_ALERT_PANELS,
   PLAYBOOK_ALERT_PRIORITIES,
   PLAYBOOK_ALERT_REOPEN,
   PLAYBOOK_ALERT_STATUSES,
@@ -263,7 +265,7 @@ export const GetPlaybookAlertInputSchema = lazySchema(() =>
         'Category of the alert as shown by searchPlaybookAlerts or the preview, for example domain_abuse. When given, the category detail with its evidence panels is returned; when omitted, the common preview (status, priority, assignee, title, category).'
       ),
       panels: z
-        .array(z.string().trim().min(1).max(64))
+        .array(z.enum(PLAYBOOK_ALERT_PANEL_NAMES))
         .min(1)
         .max(20)
         .optional()
@@ -275,6 +277,20 @@ export const GetPlaybookAlertInputSchema = lazySchema(() =>
       message: 'panels can only be used together with category',
       path: ['panels'],
     })
+    .refine(
+      ({ category, panels }) =>
+        category === undefined ||
+        panels === undefined ||
+        panels.every((panel) => PLAYBOOK_ALERT_PANELS[category].includes(panel)),
+      {
+        message:
+          'panels must be panels of the category: ' +
+          Object.entries(PLAYBOOK_ALERT_PANELS)
+            .map(([category, names]) => `${category}: ${names.join(', ')}`)
+            .join('; '),
+        path: ['panels'],
+      }
+    )
 );
 export type GetPlaybookAlertInput = z.infer<typeof GetPlaybookAlertInputSchema>;
 

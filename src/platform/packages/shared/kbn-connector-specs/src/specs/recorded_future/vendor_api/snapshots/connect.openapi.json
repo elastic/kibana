@@ -1,0 +1,304 @@
+{
+  "components": {
+    "parameters": {
+      "CommentParameter": {
+        "deprecated": true,
+        "in": "query",
+        "name": "comment",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "DomainIdParameter": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "FieldsParameter": {
+        "in": "query",
+        "name": "fields",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "HashIdParameter": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IpIdParameter": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "MetadataParameter": {
+        "in": "query",
+        "name": "metadata",
+        "required": false,
+        "schema": {
+          "enum": [
+            true,
+            false
+          ]
+        }
+      },
+      "TaggedTextParameter": {
+        "in": "query",
+        "name": "taggedText",
+        "required": false,
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "URLIdParameter": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "VulnerabilityIdParameter": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "LookupResponse": {
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "in": "header",
+        "name": "X-RFToken",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Connect API"
+  },
+  "openapi": "3.1.1",
+  "paths": {
+    "/domain/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DomainIdParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsParameter"
+          },
+          {
+            "$ref": "#/components/parameters/MetadataParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextParameter"
+          },
+          {
+            "$ref": "#/components/parameters/CommentParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/hash/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HashIdParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsParameter"
+          },
+          {
+            "$ref": "#/components/parameters/MetadataParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextParameter"
+          },
+          {
+            "$ref": "#/components/parameters/CommentParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/ip/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IpIdParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsParameter"
+          },
+          {
+            "$ref": "#/components/parameters/MetadataParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextParameter"
+          },
+          {
+            "$ref": "#/components/parameters/CommentParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/url/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/URLIdParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsParameter"
+          },
+          {
+            "$ref": "#/components/parameters/MetadataParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextParameter"
+          },
+          {
+            "$ref": "#/components/parameters/CommentParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/vulnerability/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VulnerabilityIdParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsParameter"
+          },
+          {
+            "$ref": "#/components/parameters/MetadataParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextParameter"
+          },
+          {
+            "$ref": "#/components/parameters/CommentParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/v2"
+    },
+    {
+      "url": "/rfq/v2"
+    }
+  ]
+}

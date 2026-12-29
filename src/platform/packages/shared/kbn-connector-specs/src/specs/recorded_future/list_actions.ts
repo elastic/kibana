@@ -59,7 +59,7 @@ export const listActions: ConnectorSpec['actions'] = {
   },
 
   addEntityToList: {
-    isTool: true,
+    isTool: false,
     scope: 'destroy',
     description:
       'Add one entity to a Recorded Future list (for example a block or watch list), by entity id or by type plus name, optionally with a context object; ' +

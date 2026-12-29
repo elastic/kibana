@@ -17,7 +17,7 @@ This connector works with the Recorded Future cloud service (SaaS) through the R
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-`removeEntityFromList` deletes data from a list, and `sandboxSubmitFile` and `sandboxSubmitUrl` run the submitted file or URL in the Sandbox. These three actions aren't available to agents, but you can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
+`updateAlertStatus` changes the status, assignee, or note of alerts, `addEntityToList` and `removeEntityFromList` change the entities on a list, and `sandboxSubmitFile` and `sandboxSubmitUrl` run the submitted file or URL in the Sandbox. These five actions aren't available to agents, but you can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 
 ## Prerequisites [recorded-future-prerequisites]
 
@@ -103,7 +103,7 @@ The Recorded Future connector exposes the following actions.
 
     If the `hits` of one alert go over the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default), the request fails. The `triggered_by` evidence can come close to that limit.
 
-`updateAlertStatus`
+`updateAlertStatus` _(Not exposed to agents)_
 :   Sets the review status (`statusInPortal`), assignee, or note of one or more classic alerts in one request. `alerts` takes up to 100 entries, each `{id, statusInPortal, assignee, note}` with at least one change. Returns `success` with the updated alerts and `error` with each alert that couldn't be updated and its reason. Check `error`: the alerts in `success` keep the change.
 
 ### Playbook Alerts [recorded-future-playbook-alert-actions]
@@ -129,7 +129,7 @@ The Recorded Future connector exposes the following actions.
 `getListEntities`
 :   Returns every entity on a list (`listId`) in `entities` and the number of entities in `total`. Each entity has its `status` (`pending`, `processing`, or `ready`), the time it was added, and its context. Recorded Future returns the whole list in one answer with no next page, so a long list gives a large result.
 
-`addEntityToList`
+`addEntityToList` _(Not exposed to agents)_
 :   Adds one entity to a list (`listId`). Give the entity as `entityId` (for example `ip:192.0.2.10`), or as `entityType` (`IpAddress`, `InternetDomainName`, `Hash`, or `CyberVulnerability`) with `entityName`. Optional `context` is a JSON object stored with the entity. Its `annotation` key is shown in the Recorded Future portal, and a new context replaces the old one. Returns `result`: `added`, `updated` (the context changed), or `unchanged` (already on the list). A new entity is `pending` at first and becomes `ready` once Recorded Future has processed it.
 
 `removeEntityFromList` _(Not exposed to agents)_

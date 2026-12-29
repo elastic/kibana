@@ -82,7 +82,7 @@ export const alertActions: ConnectorSpec['actions'] = {
   },
 
   updateAlertStatus: {
-    isTool: true,
+    isTool: false,
     scope: 'destroy',
     description:
       'Set the review status, assignee or note of one or more classic Recorded Future alerts in one request. ' +

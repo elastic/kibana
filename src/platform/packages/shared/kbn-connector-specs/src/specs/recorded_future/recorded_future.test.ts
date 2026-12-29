@@ -79,7 +79,13 @@ describe('RecordedFutureConnector', () => {
     const notTools = Object.entries(actions)
       .filter(([, { isTool }]) => !isTool)
       .map(([name]) => name);
-    expect(notTools).toEqual(['removeEntityFromList', 'sandboxSubmitFile', 'sandboxSubmitUrl']);
+    expect(notTools).toEqual([
+      'updateAlertStatus',
+      'addEntityToList',
+      'removeEntityFromList',
+      'sandboxSubmitFile',
+      'sandboxSubmitUrl',
+    ]);
   });
 
   describe('test', () => {

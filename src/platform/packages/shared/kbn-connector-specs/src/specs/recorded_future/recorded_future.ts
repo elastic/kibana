@@ -27,8 +27,6 @@ export const RecordedFutureConnector: ConnectorSpec = {
       defaultMessage:
         'Enrich indicators, triage alerts, lists and leaked credentials, and analyse samples in the Recorded Future Sandbox.',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['agentBuilder', 'workflows'],
@@ -107,16 +105,16 @@ export const RecordedFutureConnector: ConnectorSpec = {
     '## Recorded Future',
     '',
     '- Indicators: `enrichIndicator` with type ip, domain, url, hash or vulnerability returns the risk score (0 to 99) and the triggered risk rules. Start triage here.',
-    '- Classic alerts: `searchAlertRules` to turn a rule name into an id, `searchAlerts` to find alerts (one page; next page with from = previous from plus limit, at most 1000 alerts reachable), `getAlert` for one alert, `updateAlertStatus` to set status, assignee or note.',
+    '- Classic alerts: `searchAlertRules` to turn a rule name into an id, `searchAlerts` to find alerts (one page; next page with from = previous from plus limit, at most 1000 alerts reachable), `getAlert` for one alert.',
     '- Playbook Alerts: `searchPlaybookAlerts` (limit at most 500, below the vendor maximum of 10000, because a larger page can exceed the 1 MB Kibana response limit; next page with offset = next_offset), then `getPlaybookAlert` with the id; pass the category from the search result to get the evidence panels. `updatePlaybookAlert` changes status (InProgress acknowledges, Resolved resolves, New reopens), priority, assignee or adds a log entry; read it back with `getPlaybookAlert`.',
-    '- Lists: `searchLists` for a list id, `getListEntities` to read it (the whole list in one result), `addEntityToList` with entityId (ip:8.8.8.8) or entityType plus entityName. New entities show status pending, then processing, then ready.',
+    '- Lists: `searchLists` for a list id, `getListEntities` to read it (the whole list in one result). Entities show status pending, then processing, then ready.',
     '- Leaked credentials: `searchIdentityCredentials` with domains (identities of your domains) or identity (one email, or a username with identityDomain). Secret values are never returned.',
     '- Research: `searchDetectionRules` for Sigma, YARA and Snort rules, `fetchAnalystNotes` for Insikt Group notes (limit at most 25, below the vendor maximum of 1000, because every note includes its text and a larger page can exceed the 1 MB Kibana response limit; for more notes, pass next_offset as from).',
     '',
     '- Sandbox (a connector set up with the Sandbox API key): `sandboxSearchSamples` (for example sha256:HASH or family:NAME) or `sandboxListSamples` to find a sample, `sandboxGetSample` for its status and task ids, then `sandboxGetOverviewReport` (start here), `sandboxGetStaticReport` or `sandboxGetDynamicReport` with a taskId such as behavioral1. Reports are returned whole and can be large.',
     '',
     'Each connector holds one credential: the API token for every action except the Sandbox ones, or the Sandbox API key for the Sandbox actions. An action on the other kind of connector fails before any request; use the connector the error names.',
-    'Confirm with the user before `updateAlertStatus`, `updatePlaybookAlert` or `addEntityToList`: they change data in Recorded Future.',
+    'Confirm with the user before `updatePlaybookAlert`: it changes data in Recorded Future. `updateAlertStatus` and `addEntityToList` are not available to agents.',
     'A 403 error means the API token lacks the module or data permission for that action (for leaked credentials, also a domain not approved for the organization). Tell the user which module the action needs.',
   ].join('\n'),
 

@@ -1,0 +1,475 @@
+{
+  "components": {
+    "schemas": {
+      "AddEntityRequest": {
+        "properties": {
+          "context": {
+            "additionalProperties": {
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/Entity"
+          }
+        },
+        "required": [
+          "entity"
+        ]
+      },
+      "Entity": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "EntityEntry": {
+        "properties": {
+          "added": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "context": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/ResolvedEntity"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "processing",
+              "ready"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "added",
+          "entity",
+          "status"
+        ]
+      },
+      "Error": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status_code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "status_code",
+          "trace_id"
+        ]
+      },
+      "ListInfo": {
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organisation_id": {
+            "type": "string"
+          },
+          "organisation_name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "owner_organisation_details": {
+            "$ref": "#/components/schemas/OwnerOrganisationDetails"
+          },
+          "type": {
+            "enum": [
+              "entity",
+              "source",
+              "text",
+              "custom",
+              "ip",
+              "domain",
+              "tech_stack",
+              "industry",
+              "brand",
+              "partner",
+              "industry_peer",
+              "location",
+              "supplier",
+              "vulnerability",
+              "company",
+              "hash",
+              "operation",
+              "attacker",
+              "target",
+              "method",
+              "executive"
+            ],
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created",
+          "id",
+          "name",
+          "type",
+          "updated"
+        ]
+      },
+      "OperationResponse": {
+        "properties": {
+          "result": {
+            "enum": [
+              "unchanged",
+              "added",
+              "updated",
+              "removed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "Organisation": {
+        "properties": {
+          "organisation_id": {
+            "type": "string"
+          },
+          "organisation_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organisation_id",
+          "organisation_name"
+        ]
+      },
+      "OwnerOrganisationDetails": {
+        "properties": {
+          "enterprise_id": {
+            "type": "string"
+          },
+          "enterprise_name": {
+            "type": "string"
+          },
+          "organisations": {
+            "items": {
+              "$ref": "#/components/schemas/Organisation"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "owner_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enterprise_id",
+          "enterprise_name",
+          "organisations"
+        ]
+      },
+      "RemoveEntityRequest": {
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/Entity"
+          }
+        },
+        "required": [
+          "entity"
+        ]
+      },
+      "ResolvedEntity": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
+        ]
+      },
+      "SearchRequest": {
+        "properties": {
+          "limit": {
+            "default": 25,
+            "format": "int32",
+            "maximum": 3000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "idp": {
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://id.recordedfuture.com/authorize",
+            "refreshUrl": "https://id.recordedfuture.com/token",
+            "scopes": {},
+            "tokenUrl": "https://id.recordedfuture.com/token"
+          }
+        },
+        "type": "oauth2"
+      },
+      "key": {
+        "in": "header",
+        "name": "X-RFToken",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "List API"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/list/search": {
+      "post": {
+        "operationId": "search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ListInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/list/{listId}/entities": {
+      "get": {
+        "operationId": "entities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EntityEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/list/{listId}/entity/add": {
+      "post": {
+        "operationId": "addEntity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEntityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/list/{listId}/entity/remove": {
+      "post": {
+        "operationId": "removeEntity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveEntityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "key": []
+    },
+    {
+      "idp": []
+    }
+  ]
+}
