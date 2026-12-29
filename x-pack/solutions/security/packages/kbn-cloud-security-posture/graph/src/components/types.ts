@@ -57,6 +57,8 @@ export interface NodeToolbarItem {
 
 export interface EntityNodeViewModel
   extends Record<string, unknown>, EntityNodeDataModel, BaseNodeDataViewModel {
+  /** Set by the graph investigation on the entity the graph was opened from. */
+  isOrigin?: boolean;
   expandButtonClick?: ExpandButtonClickCallback;
   /**
    * Returns the toolbar action items for this specific node. When provided, actions

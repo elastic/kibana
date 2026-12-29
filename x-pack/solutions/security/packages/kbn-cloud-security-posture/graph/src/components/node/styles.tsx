@@ -49,10 +49,30 @@ export const ENTITY_NODE_TOTAL_HEIGHT = 360;
 export const ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT = 520;
 
 /**
+ * The extra height Dagre reserves for an entity node whose card shows the risk score section
+ * (origin entity or origin event actor with a risk score), on top of the reservation above.
+ *
+ * Calculation: the section adds up to ~73px to a single entity card
+ *   (1px border-top + 8px top padding + "Risk score" label ~16px + score title ~36px
+ *    + 12px bottom padding; the level badge and change sit beside the score),
+ * rounded up to 80px, a multiple of GRID_SIZE×2=20.
+ *
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT = 80;
+
+/**
  * The width of an entity card node in the graph, in pixels.
  * Must be a multiple of `GRID_SIZE * 2`.
  */
 export const NODE_WIDTH = 300;
+
+/**
+ * Width of a single-entity card whose risk score section also shows the risk score change,
+ * so the score, level badge and change fit on one line.
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH = 360;
 
 /**
  * The visual height of the entity card node body (header + metadata rows).
