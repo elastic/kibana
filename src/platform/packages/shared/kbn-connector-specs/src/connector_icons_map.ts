@@ -723,4 +723,8 @@ export const ConnectorIconsMap: Map<
     '.upwind',
     lazy(() => import(/* webpackChunkName: "connectorIconUpwind" */ './specs/upwind/icon')),
   ],
+  [
+    '.centreon',
+    lazy(() => import(/* webpackChunkName: "connectorIconCentreon" */ './specs/centreon/icon')),
+  ],
 ]);
