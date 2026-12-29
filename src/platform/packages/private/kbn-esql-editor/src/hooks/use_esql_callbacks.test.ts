@@ -80,6 +80,11 @@ const createDefaultParams = () => {
     minimalQueryRef: { current: 'FROM logs' },
     caches,
     favoritesClient: {} as FavoritesClient<StarredQueryMetadata>,
+    sharedSources: {
+      getSources: jest.fn(),
+      getAllSources: jest.fn(),
+      hasPendingSources: jest.fn(),
+    },
     getJoinIndicesCallback: jest.fn(),
     enableResourceBrowser: false,
   } as unknown as Parameters<typeof useEsqlCallbacks>[0];
@@ -93,52 +98,13 @@ describe('useEsqlCallbacks', () => {
   });
 
   describe('getSources', () => {
-    it('fetches the shared sources with the project routing of the editor', async () => {
-      const params = { ...createDefaultParams(), projectRouting: '_alias:_origin' };
-      const fetchSpy = jest
-        .spyOn(sharedSourcesCache, 'fetchSharedSources')
-        .mockResolvedValue([logs]);
+    it('uses the sources that the editors share', async () => {
+      const params = createDefaultParams();
 
       const { result } = renderHook(() => useEsqlCallbacks(params));
 
-      expect(await result.current.getSources!()).toEqual([logs]);
-      expect(fetchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ core: params.core, projectRouting: '_alias:_origin' })
-      );
-    });
-
-    it('releases the shared sources request when the editor unmounts', async () => {
-      const params = createDefaultParams();
-      const fetchSpy = jest
-        .spyOn(sharedSourcesCache, 'fetchSharedSources')
-        .mockReturnValue(new Promise(() => {}));
-      const releaseSpy = jest.spyOn(sharedSourcesCache, 'releaseSharedSources');
-
-      const { result, unmount } = renderHook(() => useEsqlCallbacks(params));
-
-      void result.current.getSources!();
-      const [{ consumer }] = fetchSpy.mock.calls[0];
-
-      expect(releaseSpy).not.toHaveBeenCalled();
-
-      unmount();
-
-      // The same object, and not just an equal one: the cache identifies the editor by it.
-      expect(releaseSpy.mock.calls).toHaveLength(1);
-      expect(releaseSpy.mock.calls[0][0]).toBe(consumer);
-    });
-
-    it('keeps the shared sources request when the fields cache is replaced', async () => {
-      const params = createDefaultParams();
-      const releaseSpy = jest.spyOn(sharedSourcesCache, 'releaseSharedSources');
-
-      const { rerender } = renderHook((props) => useEsqlCallbacks(props), {
-        initialProps: params,
-      });
-      // A project routing change recreates the fields memoized function and its cache.
-      rerender({ ...params, caches: { ...params.caches, fields: createPendingFieldsFn() } });
-
-      expect(releaseSpy).not.toHaveBeenCalled();
+      expect(result.current.getSources).toBe(params.sharedSources.getSources);
+      expect(result.current.hasPendingSources).toBe(params.sharedSources.hasPendingSources);
     });
   });
 
@@ -152,7 +118,6 @@ describe('useEsqlCallbacks', () => {
     it('asks for the named sources when the full list is not loaded', async () => {
       const params = createDefaultParams();
       jest.spyOn(sharedSourcesCache, 'getLoadedSharedSources').mockReturnValue(undefined);
-      const fetchSpy = jest.spyOn(sharedSourcesCache, 'fetchSharedSources');
       mockSourcesByName(params, Promise.resolve([logs]));
 
       const { result } = renderHook(() => useEsqlCallbacks(params));
@@ -164,7 +129,7 @@ describe('useEsqlCallbacks', () => {
         undefined,
         expect.any(AbortSignal)
       );
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(params.sharedSources.getSources).not.toHaveBeenCalled();
     });
 
     it('reuses the full list once it is loaded', async () => {

@@ -24,11 +24,18 @@ properties:
     maxLength: 50
     description: The owning solution (e.g. cases, observability, securitySolution).
   definition:
-    description: The parsed template definition.
+    description: >
+      The parsed template definition. This is derived output rebuilt from the stored
+      YAML: keys appear in schema order rather than the order you wrote them, keys the schema
+      does not recognize are omitted, and defaults are filled in (for example `type: keyword` on
+      fields and `combine: all` on `show_when` conditions). Treat `definitionString` as the
+      source of truth when storing or diffing a template.
   definitionString:
     type: string
     maxLength: 30000
-    description: The raw YAML definition string.
+    description: >
+      The raw YAML definition string, exactly as stored. Send it back unchanged as
+      `definitionString` (or `definition`) when creating or replacing a template.
   templateVersion:
     type: integer
     description: The version number of this template revision.

@@ -11,8 +11,8 @@ import { pageEntryOf, type PageEntries } from './page_entries';
 const RESPONSE: ApplicationEntryPagesResponse = {
   hasSummaries: true,
   entryPages: [
-    { page: '/products/{slug}', sessions: 40, bounceRate: 0.25 },
-    { page: '/cart', sessions: 4, bounceRate: 0.5 },
+    { page: '/products/{slug}', sessions: 40, recordedSessions: 40, bounceRate: 0.25 },
+    { page: '/cart', sessions: 4, recordedSessions: 4, bounceRate: 0.5 },
   ],
   isComplete: true,
   summariesWithoutRoutes: false,
@@ -23,7 +23,6 @@ const entries = (overrides: Partial<PageEntries> = {}): PageEntries => ({
   isLoading: false,
   error: undefined,
   hasQuery: false,
-  isDrilldownBroader: false,
   sessionsHref: () => '/sessions',
   ...overrides,
 });
@@ -48,6 +47,19 @@ describe('pageEntryOf', () => {
 
   it('shows no bounce rate of too few sessions', () => {
     expect(pageEntryOf(entries(), '/cart')).toMatchObject({ sessions: 4, bounceRate: null });
+  });
+
+  it('bounds the bounce rate by the sessions recorded, not by what sampling makes of them', () => {
+    // 4 recorded sessions at a rate of 0.1 are 40, which is no sample for a bounce rate
+    const sampled = {
+      ...RESPONSE,
+      entryPages: [{ page: '/cart', sessions: 40, recordedSessions: 4, bounceRate: 0.5 }],
+    };
+
+    expect(pageEntryOf(entries({ response: sampled }), '/cart')).toMatchObject({
+      sessions: 40,
+      bounceRate: null,
+    });
   });
 
   it('counts no session for a page missing from a complete list, and none known from a partial one', () => {

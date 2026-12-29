@@ -6,11 +6,12 @@
  */
 
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { APPLICATION_SETTINGS_SO_TYPE, applicationSettingsId } from '../../saved_objects';
 import { getApdexThreshold, getApdexThresholds, saveApdexThreshold } from './apdex_thresholds';
 
 const DEFAULT = { thresholdMs: 3000, isDefault: true };
+const logger = loggingSystemMock.createLogger();
 
 /** A client of a space that keeps what is created, as saved objects do. */
 const createStoringClient = (
@@ -45,7 +46,7 @@ const createStoringClient = (
 
 describe('getApdexThreshold', () => {
   it('is the default, flagged as such, while nothing is saved', async () => {
-    expect(await getApdexThreshold(createStoringClient(), 'shop-web')).toEqual(DEFAULT);
+    expect(await getApdexThreshold(createStoringClient(), 'shop-web', logger)).toEqual(DEFAULT);
   });
 
   it('is the saved threshold after saving it, and the default again after a null', async () => {
@@ -55,21 +56,39 @@ describe('getApdexThreshold', () => {
       thresholdMs: 2000,
       isDefault: false,
     });
-    expect(await getApdexThreshold(client, 'shop-web')).toEqual({
+    expect(await getApdexThreshold(client, 'shop-web', logger)).toEqual({
       thresholdMs: 2000,
       isDefault: false,
     });
-    expect(await getApdexThreshold(client, 'other-app')).toEqual(DEFAULT);
+    expect(await getApdexThreshold(client, 'other-app', logger)).toEqual(DEFAULT);
 
     expect(await saveApdexThreshold(client, 'shop-web', null)).toEqual(DEFAULT);
-    expect(await getApdexThreshold(client, 'shop-web')).toEqual(DEFAULT);
+    expect(await getApdexThreshold(client, 'shop-web', logger)).toEqual(DEFAULT);
+  });
+
+  it('is the default, warned of once, when the saved object is invalid or forbidden', async () => {
+    jest.clearAllMocks();
+    const client = savedObjectsClientMock.create();
+    client.get.mockResolvedValue({
+      attributes: { serviceName: 'imported', apdexThresholdMs: 'fast' },
+    } as never);
+
+    expect(await getApdexThreshold(client, 'imported', logger)).toEqual(DEFAULT);
+    expect(await getApdexThreshold(client, 'imported', logger)).toEqual(DEFAULT);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+
+    client.get.mockRejectedValue(
+      SavedObjectsErrorHelpers.decorateForbiddenError(new Error('Unauthorized'))
+    );
+    expect(await getApdexThreshold(client, 'hidden', logger)).toEqual(DEFAULT);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
   });
 
   it('rethrows errors other than a missing object', async () => {
     const client = savedObjectsClientMock.create();
     client.get.mockRejectedValue(new Error('boom'));
 
-    await expect(getApdexThreshold(client, 'shop-web')).rejects.toThrow('boom');
+    await expect(getApdexThreshold(client, 'shop-web', logger)).rejects.toThrow('boom');
   });
 });
 
@@ -95,11 +114,11 @@ describe('saveApdexThreshold', () => {
     await saveApdexThreshold(defaultSpace, 'checkout-web', 2000);
     await saveApdexThreshold(marketing, 'checkout-web', 4000);
 
-    expect(await getApdexThreshold(defaultSpace, 'checkout-web')).toEqual({
+    expect(await getApdexThreshold(defaultSpace, 'checkout-web', logger)).toEqual({
       thresholdMs: 2000,
       isDefault: false,
     });
-    expect(await getApdexThreshold(marketing, 'checkout-web')).toEqual({
+    expect(await getApdexThreshold(marketing, 'checkout-web', logger)).toEqual({
       thresholdMs: 4000,
       isDefault: false,
     });
@@ -117,68 +136,102 @@ describe('saveApdexThreshold', () => {
   });
 });
 
-/** A finder that yields `pages` of settings objects, each under the id `getApdexThreshold` reads. */
-const finderOf = (
-  pages: Array<Array<{ serviceName: string; apdexThresholdMs: number; id?: string }>>
-) => {
-  const close = jest.fn();
-  return {
-    close,
-    finder: {
-      close,
-      async *find() {
-        for (const page of pages) {
-          yield {
-            saved_objects: page.map(({ id, ...attributes }) => ({
-              id: id ?? applicationSettingsId(attributes.serviceName, 'marketing'),
-              attributes,
-            })),
-          };
-        }
-      },
-    } as never,
-  };
-};
-
 describe('getApdexThresholds', () => {
-  it('reads every page of saved thresholds, and gives the default to the rest', async () => {
+  /** A client whose `bulkGet` answers each id with its entry of `objects`, or a 404. */
+  const bulkGetClient = (objects: Record<string, unknown>) => {
     const client = savedObjectsClientMock.create();
     client.getCurrentNamespace.mockReturnValue('marketing');
-    // Past the first page, as a space can save more than a page of settings.
-    const { close, finder } = finderOf([
-      [{ serviceName: 'shop-web', apdexThresholdMs: 2000 }],
-      [{ serviceName: 'docs', apdexThresholdMs: 500 }],
-    ]);
-    client.createPointInTimeFinder.mockReturnValue(finder);
+    client.bulkGet.mockImplementation((async (requests: Array<{ id: string; type: string }>) => ({
+      saved_objects: requests.map(({ id, type }) => ({
+        id,
+        type,
+        ...((objects[id] as object) ?? {
+          error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+        }),
+      })),
+    })) as never);
+    return client;
+  };
 
-    const thresholdOf = await getApdexThresholds(client);
-
-    expect(client.createPointInTimeFinder).toHaveBeenCalledWith({
-      type: APPLICATION_SETTINGS_SO_TYPE,
-      perPage: 1000,
-    });
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 2000, isDefault: false });
-    expect(thresholdOf('docs')).toEqual({ thresholdMs: 500, isDefault: false });
-    expect(thresholdOf('unknown')).toEqual(DEFAULT);
-    expect([...thresholdOf.savedThresholds]).toEqual([
-      ['shop-web', 2000],
-      ['docs', 500],
-    ]);
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
 
-  it('skips an object under another id, so the list agrees with the Overview', async () => {
-    const client = savedObjectsClientMock.create();
-    client.getCurrentNamespace.mockReturnValue('marketing');
-    // As saved before the id held the space: the Overview, reading by id, never finds it.
-    const { finder } = finderOf([
-      [{ serviceName: 'checkout-web', apdexThresholdMs: 2000, id: 'pre-space-id' }],
+  it('reads the settings of the listed applications only, by id, and gives the default to the rest', async () => {
+    const client = bulkGetClient({
+      [applicationSettingsId('shop-web', 'marketing')]: {
+        attributes: { serviceName: 'shop-web', apdexThresholdMs: 2000 },
+      },
+    });
+
+    const thresholdOf = await getApdexThresholds(client, ['shop-web', 'docs'], logger);
+
+    expect(client.bulkGet).toHaveBeenCalledWith([
+      { type: APPLICATION_SETTINGS_SO_TYPE, id: applicationSettingsId('shop-web', 'marketing') },
+      { type: APPLICATION_SETTINGS_SO_TYPE, id: applicationSettingsId('docs', 'marketing') },
     ]);
-    client.createPointInTimeFinder.mockReturnValue(finder);
+    expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 2000, isDefault: false });
+    expect(thresholdOf('docs')).toEqual(DEFAULT);
+    expect([...thresholdOf.savedThresholds]).toEqual([['shop-web', 2000]]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
 
-    const thresholdOf = await getApdexThresholds(client);
+  it('reads nothing without an application', async () => {
+    const client = bulkGetClient({});
 
-    expect(thresholdOf('checkout-web')).toEqual(DEFAULT);
-    expect([...thresholdOf.savedThresholds]).toEqual([]);
+    const thresholdOf = await getApdexThresholds(client, [], logger);
+
+    expect(client.bulkGet).not.toHaveBeenCalled();
+    expect(thresholdOf.savedThresholds.size).toBe(0);
+  });
+
+  it('leaves an application whose setting is invalid or unreadable at the default, without failing the others', async () => {
+    const client = bulkGetClient({
+      [applicationSettingsId('broken', 'marketing')]: {
+        attributes: { serviceName: 'broken', apdexThresholdMs: 'fast' },
+      },
+      [applicationSettingsId('forbidden', 'marketing')]: {
+        error: { statusCode: 403, error: 'Forbidden', message: 'Unauthorized' },
+      },
+      [applicationSettingsId('shop-web', 'marketing')]: {
+        attributes: { serviceName: 'shop-web', apdexThresholdMs: 2000 },
+      },
+    });
+
+    const thresholdOf = await getApdexThresholds(
+      client,
+      ['broken', 'forbidden', 'shop-web'],
+      logger
+    );
+
+    expect(thresholdOf('broken')).toEqual(DEFAULT);
+    expect(thresholdOf('forbidden')).toEqual(DEFAULT);
+    expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 2000, isDefault: false });
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+
+    // Each bad object is logged once, not on every load of the list.
+    await getApdexThresholds(client, ['broken', 'forbidden', 'shop-web'], logger);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves every application at the default when the settings type is forbidden as a whole', async () => {
+    const client = savedObjectsClientMock.create();
+    client.bulkGet.mockRejectedValue(
+      SavedObjectsErrorHelpers.decorateForbiddenError(new Error('Unable to bulk_get'))
+    );
+
+    const thresholdOf = await getApdexThresholds(client, ['shop-web', 'docs'], logger);
+
+    expect(thresholdOf('shop-web')).toEqual(DEFAULT);
+    expect(thresholdOf('docs')).toEqual(DEFAULT);
+    expect(thresholdOf.savedThresholds.size).toBe(0);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('rethrows a failed read other than a forbidden one', async () => {
+    const client = savedObjectsClientMock.create();
+    client.bulkGet.mockRejectedValue(new Error('boom'));
+
+    await expect(getApdexThresholds(client, ['shop-web'], logger)).rejects.toThrow('boom');
   });
 });

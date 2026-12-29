@@ -11,6 +11,8 @@ import { i18n } from '@kbn/i18n';
 import type { TopClick } from '../../../../../common/types/usage';
 import { BarList } from '../../../../components/bar_list';
 import { DataPanel } from '../../../../components/data_panel';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { CLICKS_URL_TEXT_NOTE, scopeNoteOf } from '../../../../utils/page_filter_notes';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.topClicks.title', {
   defaultMessage: 'Top clicked elements',
@@ -50,6 +52,7 @@ export function TopClicksPanel({
   sessionClicks?: number;
   isLoading: boolean;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: CLICKS_URL_TEXT_NOTE });
   const items = clicks.map(({ cssSelector, tagName, count }) => {
     return {
       key: cssSelector,
@@ -73,6 +76,7 @@ export function TopClicksPanel({
     <DataPanel
       title={TITLE}
       subtitle={sessionClicks ? sessionSubtitle(sessionClicks) : SUBTITLE}
+      scopeNote={scopeNote}
       isLoading={isLoading}
       isEmpty={clicks.length === 0}
       emptyMessage={totalClicks > 0 || sessionClicks ? NO_ELEMENTS_MESSAGE : EMPTY_MESSAGE}

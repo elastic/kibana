@@ -9,7 +9,11 @@ import { castArray, uniq } from 'lodash';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
-import { experienceCountsOf, experienceScore } from '../../../../common/experience_score';
+import {
+  experienceCountsOf,
+  experienceScore,
+  NO_EXPERIENCE_COUNTS,
+} from '../../../../common/experience_score';
 import { toComparedValue } from '../../../../common/compared_value';
 import type { MobileApplicationSummary } from '../../../../common/types/applications';
 import { toPlatforms, toRelease } from '../../../lib/mobile/rows';
@@ -57,7 +61,10 @@ export const toApplication = (
     [RESULT_COLUMNS.environments]: environments,
     [RESULT_COLUMNS.lastSeen]: lastSeen,
   } = row;
-  const experienceCounts = experienceCountsOf(sessions, frustratedSessions, toleratingSessions);
+  // Unscored, the counts are of the sessions summarized so far: none, as the score shows none.
+  const experienceCounts = scored
+    ? experienceCountsOf(sessions, frustratedSessions, toleratingSessions)
+    : NO_EXPERIENCE_COUNTS;
   return {
     serviceName,
     source: APPLICATION_SOURCE.otel,
@@ -71,10 +78,7 @@ export const toApplication = (
       crashFreeShareOf(sessions, crashedSessions),
       previousCrashFreeSessions
     ),
-    experienceScore: toComparedValue(
-      scored ? experienceScore(experienceCounts) : null,
-      previousExperienceScore
-    ),
+    experienceScore: toComparedValue(experienceScore(experienceCounts), previousExperienceScore),
     experienceCounts,
     errorRate: sessions > 0 ? exceptions / sessions : null,
     lastSeen: lastSeen ?? null,

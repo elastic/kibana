@@ -1,5 +1,5 @@
 {
-  "sha1": "78a5ce70dd24752067ff07b7ea92e81dc557d906",
+  "sha1": "e30dc33027d58c2f569d2a6b7f0d5d558650e8f0",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -201,6 +201,20 @@
       }
     },
     {
+      "id": "06aed8e54c07390-31f3c6d79bfddd8",
+      "title": "Workflow secrets while secrets are disabled tells the browser that secrets are disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/secrets_disabled.spec.ts",
+        "line": 54,
+        "column": 9
+      }
+    },
+    {
       "id": "53c31978e7b7e91-d0aa6da81406bba",
       "title": "Workflow execution concurrency admission burst drop admits one run and skips the rest when fifty runs start together",
       "expectedStatus": "passed",
@@ -216,8 +230,28 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_burst.spec.ts",
-        "line": 71,
-        "column": 7
+        "line": 91,
+        "column": 25
+      }
+    },
+    {
+      "id": "53c31978e7b7e91-ad84e76756fb7d2",
+      "title": "Workflow execution concurrency admission burst queue runs admitted runs one at a time and leaves none queued when fifty short runs start together",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_burst.spec.ts",
+        "line": 139,
+        "column": 12
       }
     },
     {
@@ -378,8 +412,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/hitl_recorded_step_input.spec.ts",
-        "line": 258,
-        "column": 30
+        "line": 263,
+        "column": 43
       }
     },
     {
@@ -394,8 +428,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/hitl_recorded_step_input.spec.ts",
-        "line": 326,
-        "column": 14
+        "line": 331,
+        "column": 5
       }
     },
     {
@@ -574,7 +608,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 52,
+        "line": 53,
         "column": 27
       }
     },
@@ -594,7 +628,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 86,
+        "line": 87,
         "column": 5
       }
     },
@@ -614,8 +648,28 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 112,
+        "line": 113,
         "column": 21
+      }
+    },
+    {
+      "id": "41fe4b4e1c53194-9f3fea41d806cde",
+      "title": "Scheduled workflow execution skips excess scheduled runs without using the manual quota",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
+        "line": 139,
+        "column": 24
       }
     },
     {
@@ -636,6 +690,66 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/sync_child_hitl_identity.spec.ts",
         "line": 111,
         "column": 26
+      }
+    },
+    {
+      "id": "5c5513a634c0dbc-ef5f63eaa330dea",
+      "title": "Workflow trigger quotas skips excess manual runs and excludes skipped and test runs from usage",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
+        "line": 61,
+        "column": 31
+      }
+    },
+    {
+      "id": "5c5513a634c0dbc-5a63c8c10988ab3",
+      "title": "Workflow trigger quotas reports a skipped async child and fails the sync step for the same quota",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
+        "line": 111,
+        "column": 32
+      }
+    },
+    {
+      "id": "5c5513a634c0dbc-8ec882afd27acf8",
+      "title": "Workflow trigger quotas accepts up to 100 workflow IDs and omits missing workflows",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
+        "line": 142,
+        "column": 9
       }
     },
     {
@@ -811,8 +925,25 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 183,
+        "line": 184,
         "column": 27
+      }
+    },
+    {
+      "id": "00697926f59342f-7b92ddaf5635eb2",
+      "title": "Workflow error trigger (workflows.failed) a full event quota still admits failures outside its condition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
+        "line": 212,
+        "column": 38
       }
     },
     {
@@ -828,8 +959,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 211,
-        "column": 38
+        "line": 270,
+        "column": 20
       }
     },
     {
@@ -845,8 +976,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 222,
-        "column": 25
+        "line": 281,
+        "column": 13
       }
     },
     {
@@ -862,8 +993,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 246,
-        "column": 13
+        "line": 307,
+        "column": 15
       }
     },
     {
@@ -879,8 +1010,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 271,
-        "column": 31
+        "line": 336,
+        "column": 33
       }
     },
     {
@@ -1094,7 +1225,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 841,
+        "line": 853,
         "column": 25
       }
     },
@@ -1107,7 +1238,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 921,
+        "line": 933,
         "column": 79
       }
     },
@@ -1120,7 +1251,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 1014,
+        "line": 1026,
         "column": 16
       }
     },
@@ -1133,7 +1264,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 1128,
+        "line": 1140,
         "column": 80
       }
     },
@@ -1146,7 +1277,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 1128,
+        "line": 1140,
         "column": 80
       }
     },
@@ -1159,7 +1290,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 1128,
+        "line": 1140,
         "column": 80
       }
     },
@@ -1172,14 +1303,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
-        "line": 1344,
+        "line": 1357,
         "column": 24
       }
     },
     {
       "id": "7c045c5a8cfda4d-8909064156ddf1c",
       "title": "Workflow administrator recovery Workflows All cannot read or change another owner's private access",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1193,13 +1324,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 116,
-        "column": 57
+        "column": 90
       }
     },
     {
       "id": "7c045c5a8cfda4d-5f3500d67fe4760",
       "title": "Workflow administrator recovery a wildcard admin role can manage access",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1213,13 +1344,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 128,
-        "column": 53
+        "column": 67
       }
     },
     {
       "id": "7c045c5a8cfda4d-fe558398b876389",
       "title": "Workflow administrator recovery an administrator API key does not get an override",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1232,14 +1363,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 149,
-        "column": 50
+        "line": 150,
+        "column": 7
       }
     },
     {
       "id": "7c045c5a8cfda4d-28c6d0bce8b85b7",
       "title": "Workflow administrator recovery a Workflows API key does not get an override",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1253,13 +1384,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 156,
-        "column": 23
+        "column": 38
       }
     },
     {
       "id": "7c045c5a8cfda4d-2f4bd81f41a99a9",
       "title": "Workflow administrator recovery an administrator can recover an offboarded owner without an execution grant",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1273,13 +1404,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 162,
-        "column": 38
+        "column": 51
       }
     },
     {
       "id": "7c045c5a8cfda4d-f3b3e0f2389b79a",
       "title": "Workflow administrator recovery an administrator cannot test a saved workflow without an ACL grant",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1292,14 +1423,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 177,
-        "column": 7
+        "line": 178,
+        "column": 18
       }
     },
     {
       "id": "7c045c5a8cfda4d-9cc8182edc139a7",
       "title": "Workflow administrator recovery an administrator cannot test a draft without an ACL grant",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1312,14 +1443,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 185,
-        "column": 30
+        "line": 186,
+        "column": 25
       }
     },
     {
       "id": "7c045c5a8cfda4d-5d0bfab88ee69be",
       "title": "Workflow administrator recovery an administrator cannot test a step without an ACL grant",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1332,14 +1463,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 193,
-        "column": 4
+        "line": 196,
+        "column": 5
       }
     },
     {
       "id": "7c045c5a8cfda4d-2b742810edc7f43",
       "title": "Workflow administrator recovery an administrator can hard-delete a private workflow without an ACL grant",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1353,13 +1484,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 208,
-        "column": 23
+        "column": 68
       }
     },
     {
       "id": "7c045c5a8cfda4d-9ae5265b9dc09fa",
       "title": "Workflow administrator recovery an administrator needs an Editor grant to change the workflow",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1372,14 +1503,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 216,
-        "column": 5
+        "line": 218,
+        "column": 11
       }
     },
     {
       "id": "7c045c5a8cfda4d-c38f99a8e4afccd",
       "title": "Workflow administrator recovery an administrator can grant and revoke execution access without changing the owner",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1392,14 +1523,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 257,
-        "column": 11
+        "line": 258,
+        "column": 14
       }
     },
     {
       "id": "7c045c5a8cfda4d-7c361f8834980a4",
       "title": "Workflow administrator recovery an administrator can restore public access without changing the owner",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1412,8 +1543,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 320,
-        "column": 10
+        "line": 321,
+        "column": 27
       }
     },
     {

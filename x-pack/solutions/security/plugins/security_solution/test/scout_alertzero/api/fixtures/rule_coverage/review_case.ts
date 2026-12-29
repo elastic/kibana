@@ -36,7 +36,11 @@ import {
   type VerdictAnswer,
 } from './answers';
 import { coverageCleanUpSteps } from './cleanup';
-import { COVERAGE_ENTRY_PROPOSAL_TITLE, COVERAGE_REVIEW_WORKFLOW_ID } from './common';
+import {
+  COVERAGE_ENTRY_PROPOSAL_TITLE,
+  COVERAGE_REVIEW_WORKFLOW_ID,
+  COVERAGE_SWEEP_WORKFLOW_ID,
+} from './common';
 import { listSpaceRules, type ListedRule } from './results';
 import {
   coveringRule,
@@ -114,6 +118,7 @@ export const runScriptedCoverageCase = async (
       adminHeaders,
       workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
       reviewWorkflowId: COVERAGE_REVIEW_WORKFLOW_ID,
+      sweepWorkflowId: COVERAGE_SWEEP_WORKFLOW_ID,
       entryProposalTitle: COVERAGE_ENTRY_PROPOSAL_TITLE,
       scenario,
       seed: async (space) => {

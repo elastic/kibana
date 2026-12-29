@@ -82,7 +82,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       observedVersions: ['7.17.0'],
       minVersion: '8.0.0',
       agentPolicyCount: 1,
-      requiresAcknowledgement: true,
     });
   });
 
@@ -100,7 +99,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       observedVersions: ['7.16.0', '7.17.0'],
       minVersion: '8.0.0',
       agentPolicyCount: 1,
-      requiresAcknowledgement: true,
     });
   });
 
@@ -119,7 +117,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       observedVersions: ['7.17.0'],
       minVersion: '8.0.0',
       agentPolicyCount: 2,
-      requiresAcknowledgement: true,
     });
   });
 
@@ -135,7 +132,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       observedVersions: ['7.16.0', '7.17.0'],
       minVersion: '8.0.0',
       agentPolicyCount: 2,
-      requiresAcknowledgement: true,
     });
   });
 
@@ -158,7 +154,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
         observedVersions: ['7.17.0-SNAPSHOT'],
         minVersion: '8.0.0',
         agentPolicyCount: 1,
-        requiresAcknowledgement: true,
       });
     });
 
@@ -176,7 +171,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
         observedVersions: ['7.17.0'],
         minVersion: '8.0.0',
         agentPolicyCount: 1,
-        requiresAcknowledgement: true,
       });
     });
 
@@ -216,7 +210,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       observedVersions: ['9.4.8'],
       minVersion: '9.6.0',
       agentPolicyCount: 1,
-      requiresAcknowledgement: true,
     });
   });
   it('does not count the agents that already lack the inputs under the current condition', () => {
@@ -241,7 +234,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       observedVersions: ['9.2.0', '9.3.1'],
       minVersion: '9.4.0',
       agentPolicyCount: 2,
-      requiresAcknowledgement: true,
     });
   });
 
@@ -253,47 +245,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
       { versionCondition: '^9.4.0', agentPolicyIds: ['policy-1'] }
     );
     expect(result).toEqual({ status: 'NONE' });
-  });
-
-  it('does not require an acknowledgement nor describe data loss without version-specific policies', () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableVersionSpecificPolicies: false,
-    });
-
-    const result = getIncompatibleAgentVersionStatus(createPackageInfo('>=9.0.0'), [
-      createAgentPolicy([{ version: '8.19.0', count: 1 }]),
-    ]);
-
-    // Those agents keep the integration's inputs, so there is no data loss to describe
-    expect(result).toEqual({
-      status: 'ALL',
-      versionCondition: '>=9.0.0',
-      agentPolicyCount: 1,
-      requiresAcknowledgement: false,
-    });
-  });
-
-  it('keeps the warning for agents failing the current condition without version-specific policies', () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableVersionSpecificPolicies: false,
-    });
-
-    const result = getIncompatibleAgentVersionStatus(
-      createPackageInfo('^9.4.0'),
-      [createAgentPolicy([{ version: '9.3.1', count: 2 }])],
-      undefined,
-      { versionCondition: '^9.4.0', agentPolicyIds: ['policy-1'] }
-    );
-
-    // Those agents still receive the inputs, so the incompatibility is still worth showing
-    expect(result).toEqual({
-      status: 'ALL',
-      versionCondition: '^9.4.0',
-      agentPolicyCount: 1,
-      requiresAcknowledgement: false,
-    });
   });
 
   describe('with the agent version block returned by Fleet', () => {
@@ -316,7 +267,6 @@ describe('getIncompatibleAgentVersionStatus', () => {
         blockedCount: undefined,
         observedVersions: undefined,
         agentPolicyCount: 1,
-        requiresAcknowledgement: true,
       });
     });
 

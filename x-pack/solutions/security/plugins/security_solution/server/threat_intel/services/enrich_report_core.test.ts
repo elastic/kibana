@@ -23,7 +23,7 @@ import {
   reportCoreModelOutputSchema,
   type ReportCoreModelOutput,
 } from './enrich_report_core';
-import { hashIocSet } from './adjudicate_iocs';
+import { hashIocSet, RESERVED_SUSPECT_SLOTS } from './adjudicate_iocs';
 
 const URL = 'https://evil.example/PAYLOAD/Stage2.exe';
 const HASH = 'a'.repeat(64);
@@ -813,7 +813,10 @@ describe('enrichReportCore', () => {
 
       expect(invoke).toHaveBeenCalledTimes(2);
       for (const [prompt] of invoke.mock.calls) {
-        expect(String(prompt)).toContain('URLs, domains, file hashes, or email addresses');
+        expect(String(prompt)).toContain(
+          'URLs, domains, file hashes, or email addresses the source'
+        );
+        expect(String(prompt)).not.toMatch(/IP address|product version/);
         expect(String(prompt)).toContain('phishing or');
         expect(String(prompt)).toContain('contact, reporting, support, or press addresses');
         expect(String(prompt)).toContain('victim or recipient addresses');
@@ -840,6 +843,119 @@ describe('enrichReportCore', () => {
       expect(result.iocs[300].tier).toBe('uncertain');
       expect(result.iocs[300].deferred_unreviewed).toBe(true);
       expect(result.anchor_iocs.some((ioc) => ioc.value === 'actor300@evil-corp.com')).toBe(false);
+    });
+  });
+  describe('version-flagged ip candidates', () => {
+    const urlIocs = Array.from({ length: 300 }, (_, index) => ({
+      type: 'url' as const,
+      value: `https://evil.example/payload-${index}`,
+      defanged: `https://evil.example/payload-${index}`,
+      tier: 'discriminating' as const,
+      tier_heuristic: 'discriminating' as const,
+      tier_basis: 'url_path_entropy',
+      context: `C2 fetched https://evil.example/payload-${index}.`,
+    }));
+    const suspect = (value: string, tier: 'discriminating' | 'uncertain'): ExtractedIoc => ({
+      type: 'ip',
+      value,
+      tier,
+      tier_heuristic: tier,
+      tier_basis: 'version_wording',
+      context: `Affected versions include ${value} of the firmware.`,
+    });
+    // The first RESERVED_SUSPECT_SLOTS suspects sort ahead of the urls and go to the core call.
+    // The last two sort behind them, so they land in a follow-up batch.
+    const suspects = [
+      suspect('185.220.101.4', 'discriminating'),
+      ...Array.from({ length: RESERVED_SUSPECT_SLOTS + 1 }, (_, index) =>
+        suspect(`45.9.148.${100 + index}`, 'uncertain')
+      ),
+    ];
+    const tailStart = urlIocs.length + RESERVED_SUSPECT_SLOTS;
+    const all = [...urlIocs, ...suspects];
+    const text = all.map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+    const reply = (parsed: object) => Promise.resolve({ raw: { response_metadata: {} }, parsed });
+    const isCorePrompt = (prompt: string) => String(prompt).includes('taxonomy');
+    const run = (invoke: jest.Mock, candidates: ExtractedIoc[] = all) =>
+      enrichReportCore(buildModel(invoke), logger, { text, iocs: candidates });
+    const coreReply = reply({ ...OUTPUT, approved_ioc_candidate_ids: [0] });
+
+    it('sends the IP wording only when a prompt holds an ip or cidr candidate', async () => {
+      const invoke = jest
+        .fn()
+        .mockReturnValue(reply({ ...OUTPUT, approved_ioc_candidate_ids: [] }));
+
+      await run(invoke, urlIocs.slice(0, 5));
+      await run(invoke, suspects);
+
+      const [withoutIp, withIp] = invoke.mock.calls.map(([prompt]) => String(prompt));
+      expect(withoutIp).toContain('URLs, domains, file hashes, or email addresses the source');
+      expect(withoutIp).not.toMatch(/IP address|product version/);
+      expect(withIp).toContain('IP addresses or ranges the source');
+      expect(withIp).toContain('flagged as\npossibly a product version number');
+    });
+
+    it('names IP addresses and ranges in the follow-up prompt that holds the suspects', async () => {
+      const invoke = jest
+        .fn()
+        .mockImplementation((prompt: string) =>
+          isCorePrompt(prompt) ? coreReply : reply({ approved_ioc_candidate_ids: [tailStart] })
+        );
+
+      await run(invoke);
+
+      expect(invoke).toHaveBeenCalledTimes(2);
+      const [corePrompt, followUpPrompt] = invoke.mock.calls.map(([prompt]) => String(prompt));
+      expect(corePrompt).toContain('flagged as\npossibly a product version number');
+      expect(followUpPrompt).toContain('flagged as\npossibly a product version number');
+      expect(followUpPrompt).toContain('Never approve an IP address or range candidate');
+    });
+
+    it('leaves a suspect deferred and out of anchors when a follow-up batch fails, keeping its tier', async () => {
+      const invoke = jest
+        .fn()
+        .mockImplementation((prompt: string) =>
+          isCorePrompt(prompt) ? coreReply : Promise.reject(new Error('unparseable response'))
+        );
+
+      const result = await run(invoke);
+
+      expect(result.severity.level).toBe('high');
+      expect(
+        result.iocs
+          .slice(tailStart)
+          .map(({ tier, deferred_unreviewed: deferred }) => [tier, deferred])
+      ).toEqual([
+        ['uncertain', true],
+        ['uncertain', true],
+      ]);
+      expect(result.anchor_iocs.some((ioc) => ioc.type === 'ip')).toBe(false);
+    });
+
+    it('ends a core-call overflow with every tail suspect reviewed by a follow-up call or deferred', async () => {
+      const overflow = new InferenceTaskError(
+        ChatCompletionErrorCode.ContextLengthExceededError,
+        'context window exceeded',
+        {}
+      );
+      let coreCalls = 0;
+      const invoke = jest.fn().mockImplementation((prompt: string) => {
+        if (!isCorePrompt(prompt)) return reply({ approved_ioc_candidate_ids: [tailStart] });
+        coreCalls += 1;
+        return coreCalls === 1 ? Promise.reject(overflow) : coreReply;
+      });
+
+      const result = await run(invoke);
+
+      expect(result.iocs[tailStart]).toMatchObject({
+        tier_basis: 'semantic_indicator:version_wording',
+      });
+      expect(result.iocs[tailStart + 1]).toMatchObject({
+        tier: 'reference',
+        tier_basis: 'semantic_reference',
+      });
+      expect(result.iocs[tailStart].deferred_unreviewed).toBeUndefined();
+      expect(result.iocs[tailStart + 1].deferred_unreviewed).toBeUndefined();
     });
   });
 });

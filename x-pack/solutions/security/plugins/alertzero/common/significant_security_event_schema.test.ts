@@ -359,6 +359,32 @@ describe('significantSecurityEventAttachmentDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  // A finding that needs review names its technique here, never in corroborated_technique_id.
+  describe('unconfirmed_technique_id', () => {
+    const unconfirmed = { ...validPayload, unconfirmed_technique_id: 'T1543.002' };
+
+    it.each([
+      ['write', significantSecurityEventAttachmentDataSchema],
+      ['read', significantSecurityEventAttachmentReadSchema],
+    ])('survives a parse of the %s schema', (_name, schema) => {
+      const parsed = schema.parse(unconfirmed);
+
+      expect({
+        unconfirmed: parsed.unconfirmed_technique_id,
+        corroborated: parsed.corroborated_technique_id,
+      }).toEqual({ unconfirmed: 'T1543.002', corroborated: undefined });
+    });
+
+    it('rejects one longer than a technique id can be', () => {
+      expect(
+        significantSecurityEventAttachmentDataSchema.safeParse({
+          ...validPayload,
+          unconfirmed_technique_id: 'T'.repeat(33),
+        }).success
+      ).toBe(false);
+    });
+  });
+
   // The strict schema's parse failure mode is to skip the attachment, so a persisted payload
   // that predates a rename would silently vanish from packaging and render as an empty card.
   describe('significantSecurityEventAttachmentReadSchema', () => {
@@ -444,6 +470,127 @@ describe('significantSecurityEventAttachmentDataSchema', () => {
     it('keeps writes strict: the retired keys alone do not satisfy the write schema', () => {
       const result = significantSecurityEventAttachmentDataSchema.safeParse(preRenamePayload);
       expect(result.success).toBe(false);
+    });
+
+    describe("a behavior's unlinked_match", () => {
+      const withUnlinkedMatch = (unlinkedMatch: unknown) => ({
+        ...preRenamePayload,
+        hunt_result: {
+          ...preRenamePayload.hunt_result,
+          tier2: {
+            ...preRenamePayload.hunt_result.tier2,
+            behaviors: [
+              {
+                technique_id: 'T1053.005',
+                tactic_ids: ['TA0003'],
+                confidence: 0.8,
+                title: 'Hunt: Scheduled Task (T1053.005)',
+                execution: {
+                  executed: true,
+                  row_count: 2,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                },
+                unlinked_match: unlinkedMatch,
+              },
+            ],
+          },
+        },
+      });
+      const oversized = { hosts: ['h'.repeat(513)], users: ['svc-deploy'] };
+
+      it('reads a valid one as stored', () => {
+        const unlinkedMatch = { hosts: ['build-host'], users: ['svc-deploy'] };
+        const result = significantSecurityEventAttachmentReadSchema.parse(
+          withUnlinkedMatch(unlinkedMatch)
+        );
+
+        expect(result.hunt_result?.tier2?.behaviors[0].unlinked_match).toEqual(unlinkedMatch);
+      });
+
+      it('drops an invalid one and keeps the finding', () => {
+        const result = significantSecurityEventAttachmentReadSchema.parse(
+          withUnlinkedMatch(oversized)
+        );
+
+        expect(result.title).toBe(validPayload.title);
+        expect(result.hunt_result?.tier2?.behaviors[0]).toEqual(
+          expect.objectContaining({
+            technique_id: 'T1053.005',
+            execution: expect.objectContaining({ inconclusive_reason: 'unlinked_to_report' }),
+          })
+        );
+        expect(result.hunt_result?.tier2?.behaviors[0]).not.toHaveProperty('unlinked_match');
+      });
+
+      it('rejects an invalid one on write', () => {
+        const write = (unlinkedMatch: unknown) =>
+          significantSecurityEventAttachmentDataSchema.safeParse(withUnlinkedMatch(unlinkedMatch))
+            .success;
+
+        expect(write({ hosts: ['build-host'] })).toBe(true);
+        expect(write(oversized)).toBe(false);
+      });
+
+      describe('with a validation', () => {
+        const rows = {
+          hosts: ['build-host'],
+          users: ['svc-deploy'],
+          hits: [
+            {
+              id: 'evt-1',
+              index: 'logs-endpoint.events.process-default',
+              timestamp: '2026-01-01T00:30:00.000Z',
+            },
+          ],
+        };
+        const validation = {
+          outcome: 'suspected',
+          severity: 'high',
+          reason_code: 'attack',
+          verdict: 'needs_more_work',
+          reason: 'A service unit is written from a temporary path.',
+        };
+        const readMatch = (unlinkedMatch: unknown) =>
+          significantSecurityEventAttachmentReadSchema.parse(withUnlinkedMatch(unlinkedMatch))
+            .hunt_result?.tier2?.behaviors[0].unlinked_match;
+
+        it('reads it as stored, beside the rows', () => {
+          expect(readMatch({ ...rows, validation })).toEqual({ ...rows, validation });
+        });
+
+        it('reads a reason of 600 characters', () => {
+          const longest = { ...validation, reason: 'r'.repeat(600) };
+
+          expect(readMatch({ ...rows, validation: longest })).toEqual({
+            ...rows,
+            validation: longest,
+          });
+        });
+
+        it.each([
+          ['an outcome this build does not name', { ...validation, outcome: 'cleared' }],
+          ['a reason longer than 600 characters', { ...validation, reason: 'r'.repeat(601) }],
+          ['no reason code', { outcome: 'needs_review', severity: 'low' }],
+          ['a value that is not an object', 'suspected'],
+        ])('drops one with %s and keeps the hosts, users and rows', (_name, invalid) => {
+          expect(readMatch({ ...rows, validation: invalid })).toEqual(rows);
+        });
+
+        it('keeps it when the rows are invalid', () => {
+          expect(readMatch({ ...oversized, validation })).toEqual({ validation });
+        });
+
+        it('rejects an invalid one on write', () => {
+          const write = (value: unknown) =>
+            significantSecurityEventAttachmentDataSchema.safeParse(
+              withUnlinkedMatch({ ...rows, validation: value })
+            ).success;
+
+          expect(write(validation)).toBe(true);
+          expect(write({ ...validation, reason: 'r'.repeat(601) })).toBe(false);
+        });
+      });
     });
   });
 
