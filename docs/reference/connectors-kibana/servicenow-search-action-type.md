@@ -26,8 +26,8 @@ For the ServiceNow ITSM, SecOps, and ITOM connectors used with alerting and case
 
 In {{sn}}, you need:
 
-- The `admin` role, to register an OAuth application in the Application Registry. Basic authentication does not need it.
-- A {{sn}} user with the roles for the actions you plan to use. With OAuth Client Credentials, this is the user associated with the OAuth client. With OAuth 2.0 Authorization Code, this is the account that signs in to authorize the connector. With basic authentication, this is the user whose username and password you enter.
+- For OAuth authentication, the `admin` role, to register an OAuth application in the Application Registry.
+- A {{sn}} user with the roles for the actions you plan to use. With OAuth Client Credentials, this is the user associated with the OAuth client. With OAuth 2.0 Authorization Code, this is the account that signs in to authorize the connector.
   - **Read operations** (Search, Get record, List records): `itil` for incidents, `knowledge` for knowledge articles.
   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` **Write operations** (Create/Update/Close incident, Add comment, Add work note): `itil` with write permissions.
   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` **Security incidents** (Create security incident): `sn_si_incident_write`.
@@ -40,7 +40,7 @@ In {{kib}}, you need:
 
 ## Create connectors in {{kib}} [define-servicenow-search-ui]
 
-To use the connector, set up OAuth in {{sn}} unless you use basic authentication, create the connector in {{kib}}, and test it.
+To use the connector, create it in {{kib}} and test it. If you use OAuth, [register an OAuth application in {{sn}}](#servicenow-search-api-credentials) first.
 
 ### Set up OAuth in {{sn}} [servicenow-search-api-credentials]
 
@@ -119,8 +119,12 @@ The connector automatically uses the correct {{sn}} OAuth endpoints for your ins
 #### Basic authentication
 ```{applies_to}
 serverless: preview
-stack: preview 9.7
+stack: preview 9.7+
 ```
+
+With basic authentication, you can skip the OAuth setup in {{sn}}. Enter the username and password of a {{sn}} user that has the roles listed in [Prerequisites](#servicenow-search-prerequisites). {{kib}} sends these credentials with each request to your instance.
+
+If your instance [restricts basic authentication](https://www.servicenow.com/docs/r/platform-security/authentication/basic-auth-restriction.html), the user also needs **Web service access only** selected or the `snc_basic_auth_api_access` role.
 
 Username
 :   The username of the {{sn}} user.
