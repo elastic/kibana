@@ -118,7 +118,6 @@ describe('allowedExperimentalValues', () => {
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
     'enableFleetOrphanedPolicySweep',
-    'enableAgentRollback',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',

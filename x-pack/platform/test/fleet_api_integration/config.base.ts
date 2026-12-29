@@ -92,7 +92,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.fleet.experimentalFeatures=${JSON.stringify({
           enablePackageRollback: true,
           enableAgentPrivilegeLevelChange: true,
-          enableAgentRollback: true,
           enableSloTemplates: true,
           enableVersionSpecificPolicies: true,
           enableOpAMP: true,
