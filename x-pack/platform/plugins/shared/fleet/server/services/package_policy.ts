@@ -1045,7 +1045,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       const failedClears = clearResults.filter(isSavedObjectErrorResult);
       for (const { id, error } of failedClears) {
         logger.warn(
-          `Failed to clear the stale inputs_for_versions of package policy [${id}], it is cleared on its next update: ${error.message}`
+          `Failed to clear the stale inputs_for_versions of package policy [${id}], it is cleared on its next update: ${error?.message}`
         );
       }
       return failedClears.length < stale.length;
