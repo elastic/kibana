@@ -505,6 +505,16 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(false);
   });
 
+  it('keeps the space setting when the entry point cannot be read', async () => {
+    const { service, settings, getWorkflow } = setup();
+    await service.getStatus(request, SPACE_ID);
+    getWorkflow.mockRejectedValue(new Error('Request timed out'));
+
+    await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: false });
+
+    expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(true);
+  });
+
   it('still reports the status when the space setting cannot be written', async () => {
     const { service, settingsClient, logger } = setup();
     settingsClient.set.mockRejectedValueOnce(new Error('Forbidden'));

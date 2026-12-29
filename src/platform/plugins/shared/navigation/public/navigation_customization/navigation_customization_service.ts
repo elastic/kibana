@@ -201,9 +201,10 @@ export class NavigationCustomizationService {
 
   /**
    * Undoes `hideItemByDefault` for an item, for when the reason to hide it is gone. Shows the item
-   * again only if `hideItemByDefault` hid it and it is still hidden; anything else in the user's
-   * customization is kept. Either way the item is forgotten, so a later `hideItemByDefault` runs
-   * again. Skipped, writing nothing, where the nav can't be customized; a later call retries.
+   * again only if `hideItemByDefault` hid it and it is still hidden, keeping anything else in the
+   * user's customization, and forgets it so a later `hideItemByDefault` runs again. If the user
+   * already brought it back, it is remembered as their choice, so a later `hideItemByDefault`
+   * leaves it too. Skipped, writing nothing, where the nav can't be customized; a later call retries.
    */
   restoreItemHiddenByDefault(id: string): Promise<RestoreItemHiddenByDefaultResult> {
     return this.enqueue(id, () => this.runRestoreItemHiddenByDefault(id));
@@ -290,28 +291,30 @@ export class NavigationCustomizationService {
     if (!userStorage) return 'skipped';
 
     const autoHidden = await readAutoHidden(userStorage);
-    if (!Object.hasOwn(autoHidden, id)) return 'skipped';
+    // Not hidden by us (never ran, or the user had placed it themselves): theirs to keep.
+    if (autoHidden[id] !== 'hidden') return 'skipped';
 
-    let restored = false;
-    if (autoHidden[id] === 'hidden') {
-      const customization = await readCustomization(userStorage);
-      // Not hidden any more means the user already brought it back.
-      if (isHidden(customization, id)) {
-        await this.saveCustomization(userStorage, {
-          moves: customization.moves,
-          hidden: customization.hidden.filter((hiddenId) => hiddenId !== id),
-        });
-        restored = true;
-      }
+    const customization = await readCustomization(userStorage);
+    if (!isHidden(customization, id)) {
+      // The user already brought it back: remember that, so a later hide leaves it there too.
+      await userStorage.set<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+        ...autoHidden,
+        [id]: 'skipped',
+      });
+      return 'skipped';
     }
 
+    await this.saveCustomization(userStorage, {
+      moves: customization.moves,
+      hidden: customization.hidden.filter((hiddenId) => hiddenId !== id),
+    });
     // Forgotten last, for the same reason the hide marks last: a failed write above is retried.
     const { [id]: _forgotten, ...remaining } = autoHidden;
     await (Object.keys(remaining).length === 0
       ? userStorage.remove(NAV_AUTO_HIDDEN_STORAGE_KEY)
       : userStorage.set<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, remaining));
 
-    return restored ? 'restored' : 'skipped';
+    return 'restored';
   }
 
   /** Removes the key when nothing is customized any more, as the modal's save does. */

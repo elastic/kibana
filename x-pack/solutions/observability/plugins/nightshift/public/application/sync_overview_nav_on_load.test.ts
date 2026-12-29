@@ -28,10 +28,11 @@ describe('syncOverviewNavOnLoad', () => {
   });
 
   it.each([
-    ['hides Overview where Nightshift is set up', true, true, 'hide'],
-    ['puts Overview back where Nightshift is not set up', true, false, 'restore'],
-    ['does neither where the setting is not registered', false, false, 'none'],
-  ])('%s', async (_label, isDeclared, isSetUp, expected) => {
+    ['hides Overview where Nightshift is set up', true, true, true, 'hide'],
+    ['puts Overview back where Nightshift is not set up', true, true, false, 'restore'],
+    ['puts Overview back where Nightshift is unavailable', false, true, true, 'restore'],
+    ['puts Overview back where the setting is not registered', true, false, false, 'restore'],
+  ])('%s', async (_label, isNightshiftAvailable, isDeclared, isSetUp, expected) => {
     const coreStart = coreMock.createStart();
     coreStart.uiSettings.isDeclared.mockReturnValue(isDeclared);
     coreStart.uiSettings.get.mockReturnValue(isSetUp);
@@ -40,6 +41,7 @@ describe('syncOverviewNavOnLoad', () => {
       coreStart,
       pluginsStart: {} as NightshiftStartDependencies,
       isServerless: true,
+      isNightshiftAvailable,
     });
 
     expect(hideMock).toHaveBeenCalledTimes(expected === 'hide' ? 1 : 0);

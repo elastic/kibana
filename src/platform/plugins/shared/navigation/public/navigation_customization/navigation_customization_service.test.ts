@@ -619,7 +619,7 @@ describe('NavigationCustomizationService', () => {
       ['the user had hidden it themselves', 'skipped', ['dashboards']],
       ['the user already brought it back', 'hidden', []],
     ] as Array<[string, 'hidden' | 'skipped', NavigationCustomization['hidden']]>)(
-      'leaves the customization alone when %s, and forgets the item',
+      'keeps the item where the user has it when %s, also through a later hide',
       async (_label, outcome, hidden) => {
         const { core, service } = startWithStorage({
           autoHidden: { dashboards: outcome },
@@ -627,12 +627,12 @@ describe('NavigationCustomizationService', () => {
         });
 
         await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('skipped');
+        await expect(service.hideItemByDefault('dashboards')).resolves.toBe('skipped');
 
         expect(core.userStorage.set).not.toHaveBeenCalledWith(
           NAV_CUSTOMIZATION_STORAGE_KEY,
           expect.anything()
         );
-        expect(core.userStorage.remove).toHaveBeenCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY);
       }
     );
 

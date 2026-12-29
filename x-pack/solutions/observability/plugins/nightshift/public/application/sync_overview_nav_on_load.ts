@@ -15,24 +15,29 @@ import type { NightshiftStartDependencies } from '../types';
 
 /**
  * The page-load trigger: hides Overview for users of a space where Nightshift was set up since
- * their last visit, and puts it back where Nightshift was removed. Whether it is set up comes
- * with the page, in a setting the server keeps current, so this makes no request.
+ * their last visit, and puts it back once Nightshift can't be used there: removed, unavailable
+ * (license, tier, feature flag), or nightshift_investigations, which registers the setting,
+ * disabled. Whether it is set up comes with the page, in a setting the server keeps current, so
+ * this makes no request.
  */
 export const syncOverviewNavOnLoad = async ({
   coreStart,
   pluginsStart,
   isServerless,
+  isNightshiftAvailable,
 }: {
   coreStart: CoreStart;
   pluginsStart: NightshiftStartDependencies;
   isServerless: boolean;
+  isNightshiftAvailable: boolean;
 }): Promise<void> => {
   const { uiSettings } = coreStart;
-  // Not declared where nightshift_investigations, which registers it, is disabled: unknown, so
-  // neither hide nor restore.
-  if (!uiSettings.isDeclared(OBSERVABILITY_NIGHTSHIFT_SET_UP)) return;
+  const isSetUp =
+    isNightshiftAvailable &&
+    uiSettings.isDeclared(OBSERVABILITY_NIGHTSHIFT_SET_UP) &&
+    uiSettings.get<boolean>(OBSERVABILITY_NIGHTSHIFT_SET_UP, false);
 
-  if (uiSettings.get<boolean>(OBSERVABILITY_NIGHTSHIFT_SET_UP, false)) {
+  if (isSetUp) {
     await hideOverviewNavItem({ coreStart, pluginsStart, isServerless });
   } else {
     await restoreOverviewNavItem({ pluginsStart, isServerless });

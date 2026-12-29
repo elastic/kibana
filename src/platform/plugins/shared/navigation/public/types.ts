@@ -103,7 +103,8 @@ export interface NavigationPublicStart {
   /**
    * Undoes `hideItemByDefault` for an item once the reason to hide it is gone: shows it again if
    * `hideItemByDefault` hid it and the user hasn't brought it back, keeping the rest of their
-   * customization, and forgets the item so a later `hideItemByDefault` runs again.
+   * customization, and forgets the item so a later `hideItemByDefault` runs again. An item the
+   * user already brought back, or placed themselves, stays theirs: a later hide leaves it alone.
    * Resolves `skipped` when there was nothing to show again, and where the nav can't be customized.
    */
   restoreItemHiddenByDefault: (id: string) => Promise<RestoreItemHiddenByDefaultResult>;

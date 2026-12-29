@@ -162,4 +162,37 @@ describe('startNightshiftServices', () => {
       })
     ).toEqual(['overview', 'settings', 'sources']);
   });
+
+  // A failed check reads as unavailable, but acting on it would put Overview back and then hide it
+  // again, with its toast, on the next load that succeeds.
+  it.each([
+    ['an unavailable answer', () => Promise.resolve({ available: false }), [[false]]],
+    ['a failed check', () => Promise.reject(new Error('Bad Gateway')), []],
+  ])('reports known availability only for an answer: %s', async (_label, fetch, expected) => {
+    const onAvailabilityChange = jest.fn();
+    const onAvailabilityKnown = jest.fn();
+    const subscription = startNightshiftServices({
+      pluginsStart: {
+        significantEvents: { significantEventsRepositoryClient: { fetch: jest.fn(fetch) } },
+      } as never,
+      appUpdater$: new BehaviorSubject<AppUpdater>(() => ({})),
+      context: {
+        logger: {
+          get: jest.fn(() => ({ error: jest.fn() })),
+        },
+      } as never,
+      chrome: {} as never,
+      application: { capabilities: {} } as never,
+      focusedSignificantEventService: new FocusedSignificantEventService(),
+      hidesSectionLinks$: new BehaviorSubject(false),
+      onAvailabilityChange,
+      onAvailabilityKnown,
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(onAvailabilityChange).toHaveBeenCalledWith(false);
+    expect(onAvailabilityKnown.mock.calls).toEqual(expected);
+    subscription.unsubscribe();
+  });
 });

@@ -206,9 +206,9 @@ export class NightshiftPlugin implements Plugin<
           hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
-            if (isAvailable) {
-              this.syncOverviewNavOnLoad(coreStart, pluginsStart);
-            }
+          },
+          onAvailabilityKnown: (isAvailable) => {
+            this.syncOverviewNavOnLoad(coreStart, pluginsStart, isAvailable);
           },
         });
       })
@@ -283,7 +283,11 @@ export class NightshiftPlugin implements Plugin<
    * Loaded with `import()` like the services above: it only acts when Nightshift is set up or removed,
    * so the page load bundle should not carry it.
    */
-  private syncOverviewNavOnLoad(coreStart: CoreStart, pluginsStart: NightshiftStartDependencies) {
+  private syncOverviewNavOnLoad(
+    coreStart: CoreStart,
+    pluginsStart: NightshiftStartDependencies,
+    isNightshiftAvailable: boolean
+  ) {
     const logger = this.context.logger.get('nightshiftOverviewNav');
     void import('./application/sync_overview_nav_on_load')
       .then(({ syncOverviewNavOnLoad }) =>
@@ -291,6 +295,7 @@ export class NightshiftPlugin implements Plugin<
           coreStart,
           pluginsStart,
           isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
+          isNightshiftAvailable,
         })
       )
       .catch((error) => {

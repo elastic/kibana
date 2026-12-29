@@ -193,11 +193,12 @@ export const createInvestigatorServiceAccountService = ({
   // Setups of one space run one after another, so two clicks cannot interleave their installs.
   const queues = new Map<string, Promise<unknown>>();
 
+  /** `readFailed`: the workflow is installed but could not be read, so its `runAs` is unknown. */
   const getBoundWorkflowStatus = async (
     request: KibanaRequest,
     spaceId: string,
     id: BoundWorkflowId
-  ): Promise<Omit<NightshiftBoundWorkflowStatus, 'bound'>> => {
+  ): Promise<Omit<NightshiftBoundWorkflowStatus, 'bound'> & { readFailed: boolean }> => {
     const client = await workflowsExtensions.getClient(request);
     const status = await client.managedWorkflows.getWorkflowStatus(
       NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
@@ -205,12 +206,14 @@ export const createInvestigatorServiceAccountService = ({
       { spaceId, workflowIdSuffix: spaceId }
     );
     const workflowId = `${id}-${spaceId}`;
+    let readFailed = false;
     const workflow =
       status.installed && workflowsManagement
         ? await workflowsManagement.management
             .getWorkflow(workflowId, spaceId, request)
             .catch((error: unknown) => {
               logger.debug(`Could not read [${workflowId}] in space [${spaceId}]: ${error}`);
+              readFailed = true;
               return null;
             })
         : null;
@@ -221,6 +224,7 @@ export const createInvestigatorServiceAccountService = ({
       enabled: status.enabled,
       runAs,
       valid: workflow?.valid ?? null,
+      readFailed,
     };
   };
 
@@ -236,7 +240,7 @@ export const createInvestigatorServiceAccountService = ({
     // The space runs as the account its entry point is bound to; every other bound workflow has
     // to run as that account too.
     const agentServiceAccountId = entryPoint.installed ? entryPoint.runAs : null;
-    const boundWorkflows = workflows.map((workflow) => ({
+    const boundWorkflows = workflows.map(({ readFailed: _readFailed, ...workflow }) => ({
       ...workflow,
       bound: agentServiceAccountId !== null && workflow.runAs === agentServiceAccountId,
     }));
@@ -261,7 +265,11 @@ export const createInvestigatorServiceAccountService = ({
     };
     // Every change of setup ends in a status read (enable, disable, a Nightshift page opening),
     // so recording it here keeps the space's setting current, spaces set up earlier included.
-    await recordNightshiftSetUp({ core, spaceId, isSetUp: isNightshiftSetUp(status), logger });
+    // Not when the entry point could not be read: the space would read as not set up for everyone
+    // because of one failed read.
+    if (!entryPoint.readFailed) {
+      await recordNightshiftSetUp({ core, spaceId, isSetUp: isNightshiftSetUp(status), logger });
+    }
     return status;
   };
 
