@@ -69,6 +69,23 @@ const migrationSchema = schema.object({
    */
   useCumulativeLogger: schema.boolean({ defaultValue: false }),
   /**
+   * Only applies to the `v2` algorithm. After the first successful migration of the process,
+   * Kibana looks for saved object indices left behind by past upgrades (e.g. `.kibana_2`,
+   * `.kibana_7.17.0_001-reindexed-for-9`). They cannot be used for rollbacks, but each one still
+   * costs cluster shards.
+   * - `'warn'`: dry run. Logs a single warning listing what would be deleted and what is kept.
+   * - `true`: deletes them and logs the same summary.
+   * - `false`: does nothing.
+   */
+  cleanupOutdatedIndices: schema.oneOf([schema.boolean(), schema.literal('warn')], {
+    defaultValue: 'warn',
+  }),
+  /**
+   * An outdated index is only deleted once it was created, and last updated, at least this many
+   * days ago.
+   */
+  cleanupOutdatedIndicesMinAgeDays: schema.number({ min: 0, defaultValue: 30 }),
+  /**
    * List of WIP (work-in-progress) saved object type names that Kibana is explicitly allowed to
    * start with. Kibana will refuse to start if any type listed in `wip_types.json` is registered
    * but absent from this list. Intended for development environments only; do not use in production.
