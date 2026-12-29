@@ -9,6 +9,8 @@ import { timerange, serviceMap } from '@kbn/synthtrace-client';
 import type { APIClientRequestParamsOf } from '@kbn/apm-plugin/public/services/rest/create_call_apm_api';
 import type { RecursivePartial } from '@kbn/apm-plugin/typings/common';
 import type { ApmSynthtraceEsClient } from '@kbn/synthtrace';
+import { ApmDocumentType } from '@kbn/apm-plugin/common/document_type';
+import { RollupInterval } from '@kbn/apm-plugin/common/rollup';
 import type { DeploymentAgnosticFtrProviderContext } from '../../../ftr_provider_context';
 import { extractExitSpansConnections } from './utils';
 
@@ -32,6 +34,8 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
           end: new Date(end).toISOString(),
           environment: 'ENVIRONMENT_ALL',
           kuery: '',
+          documentType: ApmDocumentType.TransactionEvent,
+          rollupInterval: RollupInterval.None,
           ...overrides?.query,
         },
       },

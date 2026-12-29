@@ -96,6 +96,25 @@ describe('useWorkflowExecutions', () => {
     );
   });
 
+  it('refetches when only the identity mode changes', async () => {
+    const { rerender } = renderHook(
+      ({ mode }: { mode: 'owner' | 'initiator' }) =>
+        useWorkflowExecutions({
+          workflowId: 'wf-1',
+          ranAsProfileUid: 'u_alice',
+          runAsMode: mode,
+        }),
+      { wrapper: createQueryClientWrapper(queryClient), initialProps: { mode: 'owner' } }
+    );
+    await waitForExecutionsFetch();
+    rerender({ mode: 'initiator' });
+    await waitFor(() => expect(mockGetWorkflowExecutions).toHaveBeenCalledTimes(2));
+    expect(mockGetWorkflowExecutions).toHaveBeenLastCalledWith(
+      'wf-1',
+      expect.objectContaining({ ranAsProfileUid: 'u_alice', runAsMode: 'initiator' })
+    );
+  });
+
   it('should not fetch when workflowId is null', () => {
     renderExecutionsHook({ workflowId: null });
 
