@@ -230,15 +230,15 @@ export const DiscoverDataGrid = ({
           const wasSelected = isDocSelected(row.id);
           toggleDocSelection(row.id);
 
-          const values = { rowNumber: offset + displayIndex + 1 };
+          const rowNumber = offset + displayIndex + 1;
           return wasSelected
             ? i18n.translate('unifiedDataTable.grid.documentDeselected', {
                 defaultMessage: 'Document {rowNumber} deselected.',
-                values,
+                values: { rowNumber },
               })
             : i18n.translate('unifiedDataTable.grid.documentSelected', {
                 defaultMessage: 'Document {rowNumber} selected.',
-                values,
+                values: { rowNumber },
               });
         },
       });
