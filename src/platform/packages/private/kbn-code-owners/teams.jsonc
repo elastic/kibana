@@ -1084,7 +1084,8 @@
       "security"
     ],
     "github": {
-      "team": "elastic/sec-data-signals"
+      "team": "elastic/sec-data-signals",
+      "label": "Team:Security-Data-Signals"
     }
   },
   {
