@@ -82,10 +82,19 @@ const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined =>
 /** Field part of `field:value`; escaped characters are allowed, such as `runtime_\*`. */
 const LUCENE_FIELD_SELECTOR = /(?:[^\s:()"\\]|\\.)+(?=:)/g;
 
+/** Quoted values can contain `x:y`, which is not a field selector. */
+const LUCENE_QUOTED_VALUE = /"(?:[^"\\]|\\.)*"/g;
+
+/** `*:*` matches every document; it only counts as such when it is a clause on its own. */
+const LUCENE_MATCH_ALL = /(^|[\s()+\-!])\*:\*(?=$|[\s()])/g;
+
 const getLuceneFieldSelectors = (queryText: string): string[] =>
-  (queryText.match(LUCENE_FIELD_SELECTOR) ?? []).map((token) =>
-    token.replace(/^[+\-!]+/, '').replace(/\\(.)/g, '$1')
-  );
+  (
+    queryText
+      .replace(LUCENE_QUOTED_VALUE, '""')
+      .replace(LUCENE_MATCH_ALL, '$1')
+      .match(LUCENE_FIELD_SELECTOR) ?? []
+  ).map((token) => token.replace(/^[+\-!]+/, '').replace(/\\(.)/g, '$1'));
 
 /**
  * KQL()/QSTR() run against index mappings, so filters on data-view-only fields would
@@ -115,7 +124,7 @@ export const queryUsesDataViewOnlyField = (
       ) ?? true
     );
   }
-  const selectors = getLuceneFieldSelectors(queryText.replace(/\*:\*/g, ''));
+  const selectors = getLuceneFieldSelectors(queryText);
   return dataViewOnlyFieldNames.some(
     (fieldName) =>
       queryText.includes(fieldName) ||

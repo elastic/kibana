@@ -151,6 +151,7 @@ describe('getPanelQueryCondition', () => {
     ['an escaped wildcard in the middle', 'run\\*host:css'],
     ['a negated selector', '-runtime_host:css'],
     ['a NOT selector', 'NOT runtime_host:css'],
+    ['an exists query on a wildcard selector', 'runtime_\\*:*'],
   ])('rejects a Lucene panel query with %s that matches a data view only field', (_, query) => {
     expect(
       getPanelQueryCondition({
@@ -164,6 +165,9 @@ describe('getPanelQueryCondition', () => {
     ['a wildcard selector that does not match', 'other_\\*:css'],
     ['a regular field', 'extension:css'],
     ['match-all', '*:*'],
+    ['match-all in parentheses', '(*:*)'],
+    ['a negated match-all', 'NOT *:*'],
+    ['a quoted value that looks like a wildcard selector', 'message:"runtime_*:css"'],
   ])(
     'accepts a Lucene panel query with %s even when the data view has a runtime field',
     (_, query) => {
