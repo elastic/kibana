@@ -10,7 +10,8 @@
 import { REPO_ROOT } from '@kbn/repo-info';
 import { readExemptions } from './exemptions';
 import { listConnectors } from '../../shared/common/find_connector';
-import { collectCoverage, serializeCoverage } from './collect_coverage';
+import { serializeDocuments } from '../../shared/common/serialize_documents';
+import { collectCoverage } from './collect_coverage';
 
 describe('collectCoverage', () => {
   it('describes every connector in all_specs.ts once', async () => {
@@ -23,8 +24,8 @@ describe('collectCoverage', () => {
   it('writes the same documents as NDJSON and as one JSON array', async () => {
     const documents = await collectCoverage(REPO_ROOT);
 
-    const ndjson = serializeCoverage(documents, { asJson: false });
-    const json = serializeCoverage(documents, { asJson: true });
+    const ndjson = serializeDocuments(documents, { asJson: false });
+    const json = serializeDocuments(documents, { asJson: true });
 
     expect(ndjson.endsWith('\n')).toBe(true);
     expect(
@@ -38,8 +39,8 @@ describe('collectCoverage', () => {
   });
 
   it('writes an empty JSON array and an empty NDJSON file for no documents', () => {
-    expect(serializeCoverage([], { asJson: true })).toBe('[]\n');
-    expect(serializeCoverage([], { asJson: false })).toBe('');
+    expect(serializeDocuments([], { asJson: true })).toBe('[]\n');
+    expect(serializeDocuments([], { asJson: false })).toBe('');
   });
 
   it('gives every API type of a connector an action count', async () => {

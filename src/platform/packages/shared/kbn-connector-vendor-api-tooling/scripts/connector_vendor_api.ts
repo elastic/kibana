@@ -25,10 +25,9 @@ import {
   findVendorApiDirectory,
   listConnectors,
 } from '../src/shared/common/find_connector';
-import {
-  collectCoverage,
-  serializeCoverage,
-} from '../src/record_connectors/connector_coverage/collect_coverage';
+import { collectCoverage } from '../src/record_connectors/connector_coverage/collect_coverage';
+import { collectPortability } from '../src/portability/collect_portability';
+import { serializeDocuments } from '../src/shared/common/serialize_documents';
 import { createGhIssueTracker } from '../src/drift_checking/handle_detected_drift/gh_issue_tracker';
 import { inspectVendorApi } from '../src/record_connectors/inspect/inspect_vendor_api';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
@@ -44,6 +43,18 @@ import { HttpStatusError } from '../src/shared/spec/http_status_error';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
+const PORTABILITY_REPORT = path.join(
+  REPO_ROOT,
+  'target',
+  'connector_vendor_api',
+  'portability.ndjson'
+);
+const PORTABILITY_JSON_REPORT = path.join(
+  REPO_ROOT,
+  'target',
+  'connector_vendor_api',
+  'portability.json'
+);
 const COVERAGE_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'coverage.ndjson');
 const COVERAGE_JSON_REPORT = path.join(
   REPO_ROOT,
@@ -130,8 +141,38 @@ run(
     const now = () => new Date();
     const cache = createSpecCache({ directory: SPEC_CACHE, fetchText, refresh, now, log });
 
-    if (flagsReader.boolean('json') && !flagsReader.boolean('coverage')) {
-      throw createFlagError('--json only applies to --coverage');
+    if (
+      flagsReader.boolean('json') &&
+      !flagsReader.boolean('coverage') &&
+      !flagsReader.boolean('portability')
+    ) {
+      throw createFlagError('--json only applies to --coverage and --portability');
+    }
+    if (flagsReader.boolean('portability') && flagsReader.boolean('coverage')) {
+      throw createFlagError('--portability and --coverage each write their own report');
+    }
+
+    if (flagsReader.boolean('portability')) {
+      if (
+        check ||
+        refresh ||
+        flagsReader.boolean('inspect') ||
+        flagsReader.boolean('drift') ||
+        flagsReader.boolean('surface')
+      ) {
+        throw createFlagError(
+          '--portability reads the connectors and their committed artifacts and writes only the report'
+        );
+      }
+      const asJson = flagsReader.boolean('json');
+      const documents = await collectPortability();
+      const reportPath = path.resolve(
+        flagsReader.string('report') ?? (asJson ? PORTABILITY_JSON_REPORT : PORTABILITY_REPORT)
+      );
+      await fs.mkdir(path.dirname(reportPath), { recursive: true });
+      await fs.writeFile(reportPath, serializeDocuments(documents, { asJson }));
+      log.success(`Wrote the portability of ${documents.length} action(s) to ${reportPath}`);
+      return;
     }
 
     if (flagsReader.boolean('coverage')) {
@@ -154,7 +195,7 @@ run(
         flagsReader.string('report') ?? (asJson ? COVERAGE_JSON_REPORT : COVERAGE_REPORT)
       );
       await fs.mkdir(path.dirname(reportPath), { recursive: true });
-      await fs.writeFile(reportPath, serializeCoverage(documents, { asJson }));
+      await fs.writeFile(reportPath, serializeDocuments(documents, { asJson }));
       log.success(`Wrote the coverage of ${documents.length} connector(s) to ${reportPath}`);
       return;
     }
@@ -387,6 +428,8 @@ run(
       connector of that report that needs one, and closes those of connectors healthy again.
       With --coverage, writes one JSON document per connector (API type, emulator and drift
       coverage) as NDJSON, or as one JSON array with --json, from the committed artifacts.
+      With --portability, writes one JSON document per action saying whether the declarative
+      connector format can express it, and why not, as NDJSON or with --json one JSON array.
 
       Fetched specs are kept in data/connector_vendor_api, so a spec inspected before writing a
       connector is the one it is recorded against. --refresh fetches them again.`,
@@ -410,10 +453,20 @@ run(
         'not-moved',
         'left-out',
       ],
-      boolean: ['refresh', 'check', 'inspect', 'drift', 'surface', 'coverage', 'json', 'dry-run'],
+      boolean: [
+        'refresh',
+        'check',
+        'inspect',
+        'drift',
+        'surface',
+        'coverage',
+        'portability',
+        'json',
+        'dry-run',
+      ],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
-                     --drift, --surface, --coverage or --refresh-pr-body)
+                     --drift, --surface, --coverage, --portability or --refresh-pr-body)
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
@@ -450,16 +503,20 @@ run(
                      oasdiff on the PATH), actions recorded against both, and whether that needs
                      a refresh or an issue. Writes nothing but the report
         --report     With --drift, where to write the JSON report; with --surface, where to read it
-                     (default target/connector_vendor_api/drift.json). With --coverage, where to
-                     write it (default target/connector_vendor_api/coverage.ndjson, or coverage.json
-                     with --json)
+                     (default target/connector_vendor_api/drift.json). With --coverage or
+                     --portability, where to write it (default
+                     target/connector_vendor_api/coverage.ndjson or portability.ndjson, or the
+                     same with .json with --json)
         --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
                      and how much of every connector the check covers
         --github-repo  With --surface, the repository of the issues, for example elastic/kibana
         --coverage   Write one document per connector with its direction, API type, emulator and
                      drift coverage, read from the committed artifacts; needs no network
-        --json       With --coverage, write all the documents as one JSON array instead of one
+        --portability  Write one document per action: whether the declarative connector format can
+                     express it, the reason and format issue if not, and what the package knows
+                     of the vendor's spec; needs no network
+        --json       With --coverage or --portability, write all the documents as one JSON array instead of one
                      document per line (NDJSON)
         --dry-run    With --surface, read the issues but only log what would be written
         --summary    With --surface, where to write the summary

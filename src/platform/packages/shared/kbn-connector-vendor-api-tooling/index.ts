@@ -134,3 +134,8 @@ export type {
 } from './src/portability/portability_codes';
 export { portConnectors } from './src/portability/port_connectors';
 export type { PortabilityResult, PortConnectorsOptions } from './src/portability/port_connectors';
+export { collectPortability } from './src/portability/collect_portability';
+export type { PortabilityDocument } from './src/portability/collect_portability';
+export { vendorSpecFactsOf } from './src/portability/vendor_spec_facts';
+export type { VendorSpecFacts, VendorSpecStatus } from './src/portability/vendor_spec_facts';
+export { serializeDocuments } from './src/shared/common/serialize_documents';
