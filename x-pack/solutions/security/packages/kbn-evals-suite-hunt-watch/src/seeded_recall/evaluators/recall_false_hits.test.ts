@@ -251,7 +251,7 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
   });
 
   it('M2: a Tier 1 IoC hit on a planted positive with no Tier 2 behaviours is true, not false', async () => {
-    // Regression (Libra): the old code classified every hit against
+    // Regression: the old code classified every hit against
     // behaviours[0].technique_id, so a lone Tier 1 hit got technique '' and
     // scored as an off-technique false hit.
     const rec = record({ behaviours: [] });

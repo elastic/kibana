@@ -189,7 +189,7 @@ describe('PhaseSeeder', () => {
   });
 
   it('reset deletes only the ids this evaluation owns, never a match_all wipe', async () => {
-    // Regression (Libra): the seeded indices are shared with other evaluations
+    // Regression: the seeded indices are shared with other evaluations
     // on the same stack; a match_all delete would wipe their documents too.
     const { client, deleteByQuery } = makeClient();
     await new PhaseSeeder(client, twinSample()).reset();

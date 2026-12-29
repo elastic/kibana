@@ -649,7 +649,7 @@ describe('NB-8: recall is null, not 0, on a zero denominator', () => {
 });
 
 describe('unscorable planted behaviours never enter the Tier 2 denominator', () => {
-  // Regression (Libra PRRT_...riz5T): steps with techniques: [] (the vendored
+  // Regression: steps with techniques: [] (the vendored
   // Defend-promotion and Okta-app-modify steps) cannot be recalled by a
   // technique-matching criterion, so counting them guarantees misses even for
   // a perfect hunt.

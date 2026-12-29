@@ -363,7 +363,7 @@ describe('HuntWatchClient.runHunts', () => {
   });
 
   it('a same-length candidates response with a foreign id invalidates the batch', async () => {
-    // Regression (Libra): the old guard compared lengths only, so a response
+    // Regression: the old guard compared lengths only, so a response
     // that swapped one requested id for a foreign one passed the control.
     const request = jest.fn(async (req: Req) => {
       if (req.path.endsWith('/internal/alertzero/hunt/candidates')) {

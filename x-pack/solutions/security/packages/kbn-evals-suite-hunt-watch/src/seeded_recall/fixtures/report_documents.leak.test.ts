@@ -42,7 +42,7 @@ describe('R-beh narratives vs the C2 leak audit (live-run regression)', () => {
   it.each(['A', 'B'])(
     'arm %s: no R-beh body text leaks a seeded IoC (sinkhole zone or payload hash)',
     (arm) => {
-      // Regression (Libra): the Linux chain's manifest step text names
+      // Regression: the Linux chain's manifest step text names
       // drops.example.io, which also occurs in the positive command lines —
       // the narrow host/user extractor missed it. The narrative must redact
       // seeded IoCs too, and the audit must catch them when it does not.
