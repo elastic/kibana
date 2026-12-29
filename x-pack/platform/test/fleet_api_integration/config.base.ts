@@ -92,7 +92,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.fleet.experimentalFeatures=${JSON.stringify({
           enablePackageRollback: true,
           enableAgentPrivilegeLevelChange: true,
-          enableSloTemplates: true,
           enableOpAMP: true,
           installIntegrationsKnowledge: false,
           // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;

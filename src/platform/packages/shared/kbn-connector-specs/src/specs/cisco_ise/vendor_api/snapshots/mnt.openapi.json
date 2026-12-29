@@ -1,0 +1,545 @@
+{
+  "components": {
+    "schemas": {
+      "CoAResult": {
+        "properties": {
+          "requestType": {
+            "type": "string",
+            "xml": {
+              "attribute": true
+            }
+          },
+          "results": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "xml": {
+          "name": "remoteCoA"
+        }
+      },
+      "SessionParameters": {
+        "additionalProperties": true,
+        "properties": {
+          "acct_acs_timestamp": {
+            "type": "string"
+          },
+          "acct_acsview_timestamp": {
+            "type": "string"
+          },
+          "acct_authentic": {
+            "type": "string"
+          },
+          "acct_class": {
+            "type": "string"
+          },
+          "acct_delay_time": {
+            "type": "string"
+          },
+          "acct_id": {
+            "type": "integer"
+          },
+          "acct_input_octets": {
+            "type": "string"
+          },
+          "acct_input_packets": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "acct_interim_interval": {
+            "type": "string"
+          },
+          "acct_multi_session_id": {
+            "type": "string"
+          },
+          "acct_output_octets": {
+            "type": "string"
+          },
+          "acct_output_packets": {
+            "type": "integer"
+          },
+          "acct_session_id": {
+            "type": "string"
+          },
+          "acct_session_time": {
+            "type": "integer"
+          },
+          "acct_status_type": {
+            "type": "string"
+          },
+          "acct_terminate_cause": {
+            "type": "string"
+          },
+          "acct_tunnel_connection": {
+            "type": "string"
+          },
+          "acct_tunnel_packet_lost": {
+            "type": "string"
+          },
+          "acs_server": {
+            "type": "string"
+          },
+          "audit_session_id": {
+            "type": "string"
+          },
+          "auth_acs_timestamp": {
+            "type": "string"
+          },
+          "auth_acsview_timestamp": {
+            "type": "string"
+          },
+          "auth_id": {
+            "type": "integer"
+          },
+          "authentication_method": {
+            "type": "string"
+          },
+          "authentication_protocol": {
+            "type": "string"
+          },
+          "authentication_type": {
+            "type": "string"
+          },
+          "calling_station_id": {
+            "type": "string"
+          },
+          "cisco_h323_connect_time": {
+            "type": "string"
+          },
+          "cisco_h323_disconnect_time": {
+            "type": "string"
+          },
+          "cisco_h323_setup_time": {
+            "type": "string"
+          },
+          "ckpt_id": {
+            "type": "integer"
+          },
+          "cpmsession_id": {
+            "type": "string"
+          },
+          "cts_security_group": {
+            "type": "string"
+          },
+          "dacl": {
+            "type": "string"
+          },
+          "destination_ip_address": {
+            "type": "string"
+          },
+          "device_ip_address": {
+            "type": "string"
+          },
+          "device_type": {
+            "type": "string"
+          },
+          "endpoint_policy": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "type": "string"
+          },
+          "execution_steps": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "object"
+          },
+          "failure_reason": {
+            "type": "string"
+          },
+          "framed_ip_address": {
+            "type": "string"
+          },
+          "framed_ipv6_address": {
+            "$ref": "#/components/schemas/framed_ipv6_address"
+          },
+          "framed_protocol": {
+            "type": "string"
+          },
+          "identity_group": {
+            "type": "string"
+          },
+          "identity_store": {
+            "type": "string"
+          },
+          "idle_timeout": {
+            "type": "string"
+          },
+          "interface_name": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "message_code": {
+            "type": "string"
+          },
+          "nad_acsview_timestamp": {
+            "type": "string"
+          },
+          "nas_ip_address": {
+            "type": "string"
+          },
+          "nas_ipv6_address": {
+            "type": "string"
+          },
+          "nas_port_id": {
+            "type": "string"
+          },
+          "network_device_name": {
+            "type": "string"
+          },
+          "orig_calling_station_id": {
+            "type": "string"
+          },
+          "other_attr_string": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "object"
+          },
+          "posture_status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          },
+          "response_time": {
+            "type": "integer"
+          },
+          "security_group": {
+            "type": "string"
+          },
+          "selected_azn_profiles": {
+            "type": "string"
+          },
+          "service_type": {
+            "type": "string"
+          },
+          "session_timeout": {
+            "type": "string"
+          },
+          "started": {
+            "type": "object"
+          },
+          "stopped": {
+            "type": "object"
+          },
+          "termination_action": {
+            "type": "string"
+          },
+          "type": {
+            "type": "integer"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "vlan": {
+            "type": "string"
+          },
+          "vn": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "xml": {
+          "name": "sessionParameters"
+        }
+      },
+      "SimpleActiveSession": {
+        "additionalProperties": true,
+        "properties": {
+          "acct_session_id": {
+            "type": "string"
+          },
+          "audit_session_id": {
+            "type": "string"
+          },
+          "calling_station_id": {
+            "type": "string"
+          },
+          "cpmsession_id": {
+            "type": "string"
+          },
+          "device_ip_address": {
+            "type": "string"
+          },
+          "framed_ip_address": {
+            "type": "string"
+          },
+          "framed_ipv6_address": {
+            "$ref": "#/components/schemas/framed_ipv6_address"
+          },
+          "nas_ip_address": {
+            "type": "string"
+          },
+          "nas_ipv6_address": {
+            "type": "string"
+          },
+          "orig_calling_station_id": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SimpleActiveSessionList": {
+        "properties": {
+          "activeSession": {
+            "items": {
+              "$ref": "#/components/schemas/SimpleActiveSession"
+            },
+            "type": "array"
+          },
+          "noOfActiveSession": {
+            "type": "integer",
+            "xml": {
+              "attribute": true
+            }
+          }
+        },
+        "type": "object",
+        "xml": {
+          "name": "activeList"
+        }
+      },
+      "framed_ipv6_address": {
+        "properties": {
+          "ipv6_address": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "mnt-rest-result": {
+        "additionalProperties": true,
+        "properties": {
+          "cpm-code": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "http-code": {
+            "type": "integer"
+          },
+          "internal-error-info": {
+            "type": "string"
+          },
+          "module-name": {
+            "type": "string"
+          },
+          "requested-operation": {
+            "type": "string"
+          },
+          "resource-id": {
+            "type": "string"
+          },
+          "resource-name": {
+            "type": "string"
+          },
+          "resource-type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "basicAuth": {
+        "scheme": "basic",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "MnT APIs"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/CoA/Reauth/{node}/{mac}/{type}": {
+      "get": {
+        "operationId": "getCoAReauthStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mac",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoAResult"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {},
+          "500": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/mnt-rest-result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/Session/ActiveList": {
+      "get": {
+        "operationId": "getActiveSessionList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleActiveSessionList"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {},
+          "500": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/mnt-rest-result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/Session/EndPointIPAddress/{ip}": {
+      "get": {
+        "operationId": "getFullSessionDetailsForEndPointIPAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionParameters"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {},
+          "500": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/mnt-rest-result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/Session/MACAddress/{mac}": {
+      "get": {
+        "operationId": "getFullSDMacInfo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mac",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionParameters"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {},
+          "500": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/mnt-rest-result"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "basicAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{server}/admin/API/mnt",
+      "variables": {
+        "server": {
+          "default": "localhost"
+        }
+      }
+    }
+  ]
+}
