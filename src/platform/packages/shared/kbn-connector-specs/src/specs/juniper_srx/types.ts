@@ -265,6 +265,13 @@ export const ListActiveSessionsInputSchema = lazySchema(() =>
     })
     .strict()
     .refine(hasSessionFilter, { message: SESSION_FILTER_MESSAGE })
+    .refine(
+      (input) =>
+        ![input.sourceIp, input.destinationIp].some(
+          (value) => value !== undefined && coversEveryAddress(value)
+        ),
+      { message: 'A prefix length of 0 matches every session on the box; give a narrower prefix.' }
+    )
 );
 export type ListActiveSessionsInput = z.infer<typeof ListActiveSessionsInputSchema>;
 

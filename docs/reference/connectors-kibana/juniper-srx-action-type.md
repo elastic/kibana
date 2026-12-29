@@ -142,7 +142,7 @@ Neither action is available to agents. The change is only staged until `commitCo
 :   List the applications and application sets the device knows, including the `junos-` entries that ship with Junos OS. Set `includePredefined` to `false` to leave those entries out. `nameContains` narrows the answer by name.
 
 `listActiveSessions`
-:   List the live firewall sessions that match an address or prefix. At least one of `sourceIp` and `destinationIp` is required, because without a filter the device lists every session on the box. Returns the session identifier, the policy that admitted the session and both endpoints.
+:   List the live firewall sessions that match an address or prefix. At least one of `sourceIp` and `destinationIp` is required, and a prefix length of 0 is refused, because the device would otherwise list every session on the box. Returns the session identifier, the policy that admitted the session and both endpoints.
 
 `getSystemInformation`
 :   Read the host name, hardware model, operating system family and Junos OS release. Use it to confirm which device a run is talking to before anything is changed.

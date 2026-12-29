@@ -45,6 +45,8 @@ const POLICY_ACTIONS = ['permit', 'deny', 'reject'] as const;
 export const readPolicies = (configuration: XmlElement) => {
   const security = configuration.security as XmlElement | undefined;
   const policies = security?.policies as XmlElement | undefined;
+  // A deactivated `security` or `security policies` element suspends every policy under it.
+  const ancestorInactive = isInactive(security) || isInactive(policies);
   return list(policies?.policy).flatMap((pair) => {
     const zones = pair as XmlElement;
     return list(zones.policy).map((entry) => {
@@ -56,7 +58,7 @@ export const readPolicies = (configuration: XmlElement) => {
         fromZone: text(zones['from-zone-name']),
         toZone: text(zones['to-zone-name']),
         // A deactivated zone pair suspends every policy in it.
-        inactive: isInactive(policy) || isInactive(zones),
+        inactive: ancestorInactive || isInactive(zones) || isInactive(policy),
         action:
           then !== null && typeof then === 'object'
             ? POLICY_ACTIONS.find((candidate) => candidate in then)

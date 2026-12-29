@@ -139,13 +139,15 @@ export const requireSetting = (
   ctx: ActionContext,
   action: string,
   field: string,
-  label: string
+  label: string,
+  { callOverride = false }: { callOverride?: boolean } = {}
 ): string => {
   const value = setting(ctx, field);
   if (value === undefined) {
-    throw new Error(
-      `Juniper SRX ${action}: no ${label} is set. Set it in the connector settings (${field}) or in the call.`
-    );
+    const where = callOverride
+      ? `in the connector settings (${field}) or in the call`
+      : `in the connector settings (${field})`;
+    throw new Error(`Juniper SRX ${action}: no ${label} is set. Set it ${where}.`);
   }
   return value;
 };

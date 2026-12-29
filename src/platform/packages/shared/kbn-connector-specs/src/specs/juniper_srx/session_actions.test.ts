@@ -50,6 +50,9 @@ describe('listActiveSessions', () => {
       [{ destinationIp: '198.51.100.5' }, true],
       [{ sourceIp: '192.0.2.1', limit: 1000 }, true],
       [{ sourceIp: '192.0.2.1', limit: 1001 }, false],
+      [{ sourceIp: '0.0.0.0/0' }, false],
+      [{ destinationIp: '::/0' }, false],
+      [{ sourceIp: '10.0.0.0/8' }, true],
     ]);
   });
 });

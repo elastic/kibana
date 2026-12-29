@@ -60,7 +60,9 @@ describe('blockIp', () => {
     const ctx = mockCtx();
     await expect(
       runAction('blockIp', ctx, { ipAddress: '192.0.2.1', direction: 'destination' })
-    ).rejects.toThrow('destinationAddressSetName');
+    ).rejects.toThrow(
+      'no destination-side containment address set is set. Set it in the connector settings (destinationAddressSetName).'
+    );
     expect(ctx.client.request).not.toHaveBeenCalled();
   });
 

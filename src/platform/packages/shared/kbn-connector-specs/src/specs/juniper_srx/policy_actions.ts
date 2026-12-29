@@ -33,11 +33,20 @@ const applicationTarget = (
   input: { policyName?: string; fromZone?: string; toZone?: string }
 ): PolicyTarget => ({
   policyName:
-    input.policyName ?? requireSetting(ctx, action, 'denyPolicyName', 'deny security policy'),
+    input.policyName ??
+    requireSetting(ctx, action, 'denyPolicyName', 'deny security policy', {
+      callOverride: true,
+    }),
   fromZone:
-    input.fromZone ?? requireSetting(ctx, action, 'fromZone', 'source zone of the deny policy'),
+    input.fromZone ??
+    requireSetting(ctx, action, 'fromZone', 'source zone of the deny policy', {
+      callOverride: true,
+    }),
   toZone:
-    input.toZone ?? requireSetting(ctx, action, 'toZone', 'destination zone of the deny policy'),
+    input.toZone ??
+    requireSetting(ctx, action, 'toZone', 'destination zone of the deny policy', {
+      callOverride: true,
+    }),
 });
 
 const policyPath = (target: PolicyTarget): string =>

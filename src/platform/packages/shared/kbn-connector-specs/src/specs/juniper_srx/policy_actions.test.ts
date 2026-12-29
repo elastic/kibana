@@ -56,7 +56,7 @@ describe('application actions', () => {
     const ctx = mockCtx();
     await expect(
       runAction('blockApplication', ctx, { applicationName: 'junos-http' })
-    ).rejects.toThrow('denyPolicyName');
+    ).rejects.toThrow('Set it in the connector settings (denyPolicyName) or in the call.');
     expect(ctx.client.request).not.toHaveBeenCalled();
   });
 

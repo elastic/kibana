@@ -52,7 +52,7 @@ export const sessionActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the live firewall sessions that match an address or prefix. At least one of sourceIp and destinationIp is required, because without a filter the device lists every session on the box. Returns the session identifier, the policy that admitted the session and both endpoints, with the count and whether the answer was cut at the limit. Sends one request.',
+      'List the live firewall sessions that match an address or prefix. At least one of sourceIp and destinationIp is required, and a prefix length of 0 is refused, because the device would list every session on the box. Returns the session identifier, the policy that admitted the session and both endpoints, with the count and whether the answer was cut at the limit. Sends one request.',
     input: ListActiveSessionsInputSchema,
     handler: async (ctx, input: ListActiveSessionsInput) => {
       const reply = await rpcRequest(
