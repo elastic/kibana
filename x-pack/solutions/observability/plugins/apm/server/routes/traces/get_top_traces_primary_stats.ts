@@ -220,10 +220,13 @@ export async function getTopTracesPrimaryStats({
       GroupsResponse['aggregations']
     >['sample']['transaction_groups']['buckets'] = [];
     let after: Record<string, string | number> | undefined;
+    // A full page may be followed by others: only a page with room left is known to be the last.
+    let mayHaveMorePages = false;
     for (let page = 0; page < MAX_COMPOSITE_PAGES; page++) {
       const response = await searchGroups(after);
       const groupsPage = response.aggregations?.sample.transaction_groups;
       buckets.push(...(groupsPage?.buckets ?? []));
+      mayHaveMorePages = (groupsPage?.buckets.length ?? 0) >= COMPOSITE_PAGE_SIZE;
       after = groupsPage?.after_key as Record<string, string | number> | undefined;
       const selectedSoFar = estimatePoints
         ? buckets.filter((bucket) => (bucket.in_selection?.buckets[0]?.doc_count ?? 0) > 0)
@@ -246,11 +249,17 @@ export async function getTopTracesPrimaryStats({
       return { bucket, count, avg, sum: avg === null ? null : avg * count, isEstimated: true };
     });
     // A group of the window with no transaction inside the selection is not of the selection.
+    const selectedGroups = estimatePoints ? groups.filter(({ count }) => count > 0) : groups;
+    // The impact is relative to all the groups read, and the table keeps the most impactful of
+    // them: cutting them in the order they were read would keep the first by name.
+    const calculateImpact = calculateImpactBuilder(selectedGroups.map(({ sum }) => sum));
     const selected = estimatePoints
-      ? groups.filter(({ count }) => count > 0).slice(0, COMPOSITE_PAGE_SIZE)
-      : groups;
+      ? sortBy(selectedGroups, ({ sum }) => -(sum ?? 0)).slice(0, COMPOSITE_PAGE_SIZE)
+      : selectedGroups;
+    // Some groups of the selection are not in the table: cut from it, or not read at all.
+    const isTruncated =
+      estimatePoints !== undefined && (selectedGroups.length > selected.length || mayHaveMorePages);
 
-    const calculateImpact = calculateImpactBuilder(selected.map(({ sum }) => sum));
     const window = getSelectionWindow({ start, end }, selection);
 
     const items = selected.map(({ bucket, count, avg, sum }) => {
@@ -274,6 +283,7 @@ export async function getTopTracesPrimaryStats({
       // sort by impact by default so most impactful services are not cut off
       items: sortBy(items, 'impact').reverse(),
       ...(selected.some(({ isEstimated }) => isEstimated) ? { isLatencyEstimated: true } : {}),
+      ...(isTruncated ? { isTruncated: true } : {}),
     };
   });
 }

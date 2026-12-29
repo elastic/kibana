@@ -44,6 +44,11 @@ export interface TopTracesPrimaryStatsResponse {
    * group are estimated from its duration histogram. Absent when they are exact.
    */
   isLatencyEstimated?: boolean;
+  /**
+   * With a duration selection, the groups are read a bounded number of pages at a time: set
+   * when groups of the selection are missing from `items`. Absent when it is complete.
+   */
+  isTruncated?: boolean;
 }
 
 export const tracesRoute = defineRoute<TopTracesPrimaryStatsResponse>()({
