@@ -1002,6 +1002,46 @@ describe('resolveRuleEventId', () => {
     );
   });
 
+  it('scopes the id to the episode once the director has assigned one', () => {
+    const withEpisode = createAlertEvent({
+      space_id: 'default',
+      rule: { id: 'rule-1', version: 1 },
+      status: 'breached',
+      type: 'alert',
+      data: row,
+      alert: { id: 'episode-1', status: 'active' },
+    });
+
+    expect(resolveRuleEventId(withEpisode)).toBe(
+      buildRuleEventId({
+        spaceId: 'default',
+        ruleId: 'rule-1',
+        episodeId: 'episode-1',
+        deduplicationId: 'doc-1',
+      })
+    );
+    expect(resolveRuleEventId(withEpisode)).not.toBe(
+      buildRuleEventId({ spaceId: 'default', ruleId: 'rule-1', deduplicationId: 'doc-1' })
+    );
+  });
+
+  it('gives the same stable value a new id in a new episode and the same id within one', () => {
+    const inEpisode = (id: string) =>
+      createAlertEvent({
+        status: 'breached',
+        type: 'alert',
+        data: row,
+        alert: { id, status: 'active' },
+      });
+
+    expect(resolveRuleEventId(inEpisode('episode-1'))).toBe(
+      resolveRuleEventId(inEpisode('episode-1'))
+    );
+    expect(resolveRuleEventId(inEpisode('episode-1'))).not.toBe(
+      resolveRuleEventId(inEpisode('episode-2'))
+    );
+  });
+
   it('does not treat the source metadata columns as an identity on their own', () => {
     const event = createAlertEvent({
       status: 'breached',

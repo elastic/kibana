@@ -113,7 +113,10 @@ describe('PersistedRuleEventsRecorder', () => {
       })
     );
 
-    expect(collector.snapshot().counters).toEqual({ ruleEventsGenerated: 1 });
+    expect(collector.snapshot().counters).toEqual({
+      ruleEventsGenerated: 1,
+      breachedEventsGenerated: 1,
+    });
   });
 
   it('increments ruleEventsGenerated and signalsGenerated when a signal-typed batch fully persists', () => {

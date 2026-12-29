@@ -104,11 +104,19 @@ function sha256(value: string) {
  * column, its value identifies the rule event, and the executor derives the
  * `.rule-events` `_id` from it. The author decides what "the same event"
  * means by computing the value with any ES|QL they like, for example
- * `EVAL _deduplication_id = _id` after `METADATA _id` on a match-based query,
- * `EVAL _deduplication_id = CONCAT(_id, "|", host.ip)` after `MV_EXPAND`, or
+ * `EVAL _deduplication_id = CONCAT(_index, "|", _id)` after
+ * `METADATA _id, _index` on a match-based query (`_id` is unique only within
+ * an index, so a pattern such as `logs-*` needs `_index` in the value),
+ * `EVAL _deduplication_id = CONCAT(_index, "|", _id, "|", TO_STRING(host.ip))`
+ * after `MV_EXPAND host.ip`, or
  * `EVAL _deduplication_id = CONCAT(host.name, "|", TO_STRING(bucket))` on an
  * aggregating query. Rows without the column keep an Elasticsearch-generated
  * id and are written on every run, as before.
+ *
+ * For `alert` rules the value is scoped to the episode the director assigns
+ * (see {@link buildRuleEventId}), so a stable value such as a bare group key
+ * suppresses re-matches only while that episode is open; once the group
+ * recovers, the next breach opens a new episode and is written again.
  */
 export const DEDUPLICATION_ID_COLUMN = '_deduplication_id';
 
@@ -117,10 +125,16 @@ export const DEDUPLICATION_ID_COLUMN = '_deduplication_id';
  * {@link DEDUPLICATION_ID_COLUMN} value.
  *
  * The author's value is scoped by space and rule id so two rules that compute
- * the same value never collide. Two runs whose rows carry the same value
- * therefore produce the same `_id`; `FilterDuplicateEventsStep` drops the
- * second before the director sees it, and anything that slips past collides
- * on the bulk `create` in `StoreAlertEventsStep`.
+ * the same value never collide, and, for `alert` rules, by the episode id the
+ * director assigned so a value that is stable across a group's lifecycle (a
+ * bare `host.name`, say) identifies "this breach of this episode" rather than
+ * "this group, forever": a re-match while the episode is open is dropped, a
+ * breach after the group recovered opens a new episode and gets a new id.
+ * `signal` rules have no episodes and scope by space and rule only. Two runs
+ * whose rows carry the same value within the same scope therefore produce the
+ * same `_id`; `FilterDuplicateEventsStep` drops the second before the write,
+ * and anything that slips past collides on the bulk `create` in
+ * `StoreAlertEventsStep`.
  *
  * Pure; never throws. Callers decide *whether* an event qualifies via
  * {@link resolveRuleEventId}; this function only encodes the identity.
@@ -128,13 +142,19 @@ export const DEDUPLICATION_ID_COLUMN = '_deduplication_id';
 export function buildRuleEventId({
   spaceId,
   ruleId,
+  episodeId,
   deduplicationId,
 }: {
   spaceId: string;
   ruleId: string;
+  episodeId?: string;
   deduplicationId: string;
 }): string {
-  return sha256(`${spaceId}|${ruleId}|${deduplicationId}`);
+  return sha256(
+    episodeId === undefined
+      ? `${spaceId}|${ruleId}|${deduplicationId}`
+      : `${spaceId}|${ruleId}|${episodeId}|${deduplicationId}`
+  );
 }
 
 /**
@@ -153,9 +173,10 @@ export function buildRuleEventId({
  *
  * Used at both deduplication points: `FilterDuplicateEventsStep` resolves ids
  * to pre-check `.rule-events`, and `StoreAlertEventsStep` passes it as
- * `getDocumentId` for the bulk `create`. Computing from the event's own
- * fields (rather than a side map) is what keeps the two in agreement across
- * the director's object transformations.
+ * `getDocumentId` for the bulk `create`. Both run after the director, so an
+ * `alert` event already carries the episode id (`alert.id`) that scopes the
+ * identity; computing from the event's own fields (rather than a side map)
+ * is what keeps the two in agreement.
  *
  * Pure; never throws. Returning `undefined` is not an error path — it is the
  * normal outcome for every event whose row did not opt in.
@@ -165,7 +186,12 @@ export function resolveRuleEventId(event: AlertEventDocument): string | undefine
   const deduplicationId = serializeDeduplicationId(event.data?.[DEDUPLICATION_ID_COLUMN]);
 
   return event.status === 'breached' && ruleId != null && deduplicationId !== undefined
-    ? buildRuleEventId({ spaceId: event.space_id, ruleId, deduplicationId })
+    ? buildRuleEventId({
+        spaceId: event.space_id,
+        ruleId,
+        episodeId: event.alert?.id,
+        deduplicationId,
+      })
     : undefined;
 }
 

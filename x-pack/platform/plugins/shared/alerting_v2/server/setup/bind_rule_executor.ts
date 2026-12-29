@@ -91,8 +91,8 @@ export const bindRuleExecutionServices = ({ bind }: ContainerModuleLoadOptions) 
   bind(RuleExecutionStepsToken).to(ExecuteRuleQueryStep).inRequestScope();
   bind(RuleExecutionStepsToken).to(CreateAlertEventsStep);
   bind(RuleExecutionStepsToken).to(ClassifyAbsentGroupsStep).inRequestScope();
-  bind(RuleExecutionStepsToken).to(FilterDuplicateEventsStep);
   bind(RuleExecutionStepsToken).to(DirectorStep);
+  bind(RuleExecutionStepsToken).to(FilterDuplicateEventsStep);
   bind(RuleExecutionStepsToken).to(SuppressRedundantNoDataEventsStep);
   bind(RuleExecutionStepsToken).to(StoreAlertEventsStep);
   bind(RuleExecutionStepsToken).to(PublishAlertStatusChangesStep).inRequestScope();

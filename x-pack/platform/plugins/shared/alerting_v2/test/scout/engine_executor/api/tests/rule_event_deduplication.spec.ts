@@ -182,7 +182,7 @@ apiTest.describe(
         // Aggregated rows have no source document, but the author can still
         // name what makes them the same event. Here the group key is the id,
         // so consecutive runs over the same unchanged document collapse to
-        // one rule event instead of one per run.
+        // one rule event instead of one per run while the episode stays open.
         await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
         await apiServices.alertingV2.ruleRunner.waitForExecutions({ ruleId: rule.id, runs: 2 });
 
@@ -194,6 +194,55 @@ apiTest.describe(
         expect(event.data.count).toBe(1);
         expect(event.data[DEDUPLICATION_ID]).toBe(host);
         expect('_id' in event.data).toBe(false);
+      }
+    );
+
+    apiTest(
+      'writes a stable-keyed breach again after the group recovered, in a new episode',
+      async ({ apiServices }) => {
+        const host = 'host-dedup-rebreach';
+        const indexDoc = () =>
+          apiServices.alertingV2.sourceIndex.indexDocs({
+            index: SOURCE_INDEX,
+            docs: [{ '@timestamp': new Date().toISOString(), 'host.name': host, severity: 'high' }],
+          });
+
+        await indexDoc();
+
+        const rule = await apiServices.alertingV2.rules.create(
+          buildCreateRuleData({
+            metadata: { name: 'executor-dedup-rebreach' },
+            schedule: { every: SCHEDULE_INTERVAL, lookback: LOOKBACK_WINDOW },
+            query: {
+              base: `FROM ${SOURCE_INDEX} | WHERE host.name == "${host}" | STATS count = COUNT(*) BY host.name | EVAL ${DEDUPLICATION_ID} = host.name`,
+            },
+          })
+        );
+
+        // First lifecycle: one breach, then recovery once the document is gone.
+        await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
+        await apiServices.alertingV2.sourceIndex.deleteDocs({
+          index: SOURCE_INDEX,
+          query: { term: { 'host.name': host } },
+        });
+        await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'recovered' });
+
+        // Second lifecycle: the same `_deduplication_id` value (`host.name`)
+        // must not be mistaken for the first breach. The id is scoped to the
+        // episode, so the new episode's breach is written.
+        await indexDoc();
+        await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 2, { status: 'breached' });
+
+        const breachEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+          status: 'breached',
+        });
+        expect(breachEvents).toHaveLength(2);
+
+        const deduplicationIds = new Set(breachEvents.map((event) => event.data[DEDUPLICATION_ID]));
+        expect(deduplicationIds).toStrictEqual(new Set([host]));
+
+        const episodeIds = new Set(breachEvents.map((event) => event.alert?.id));
+        expect(episodeIds.size).toBe(2);
       }
     );
 

@@ -195,6 +195,7 @@ describe('StorageService', () => {
           mockDocs[1],
         ],
         refresh: false,
+        require_data_stream: true,
       });
     });
 

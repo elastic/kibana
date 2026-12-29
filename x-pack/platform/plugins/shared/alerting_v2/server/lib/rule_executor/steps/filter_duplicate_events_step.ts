@@ -25,11 +25,13 @@ const IDS_QUERY_CHUNK_SIZE = 10_000;
  * First of the two rule-event deduplication layers.
  *
  * Drops breached events whose deterministic `_id` (see `resolveRuleEventId`)
- * already exists in `.rule-events`, so the director does not open or advance
- * episodes for rows that will never be persisted and the metrics only count
- * rows that will. Bound after `ClassifyAbsentGroupsStep`, which has already
- * recorded the group as breaching for the absence check, and before
- * `DirectorStep`.
+ * already exists in `.rule-events`, so the write and the metrics only see
+ * rows that will persist. Bound after `DirectorStep`: for `alert` rules the
+ * id is scoped to the episode the director assigned, so a value that is
+ * stable across a group's lifecycle only suppresses re-matches while that
+ * episode is open and a breach after recovery is written again. Dropping an
+ * event here leaves no trace: the director derives its prior state from the
+ * persisted events of `.rule-events`, never from in-memory state.
  *
  * The pre-check can only see documents that are already searchable. Writes
  * use `refresh: false`, so a duplicate written earlier in the *same* run is
@@ -85,10 +87,10 @@ export class FilterDuplicateEventsStep implements RuleExecutionStep {
    * Ids are looked up in parallel chunks of {@link IDS_QUERY_CHUNK_SIZE}. A
    * chunk whose lookup fails is logged with
    * `RULE_EXECUTION_DEDUP_PRECHECK_FAILED` and treated as "nothing exists",
-   * so its events flow on to the director and the write; any true duplicates
+   * so its events flow on to the write; any true duplicates
    * among them are still rejected by the `_id` collision in
-   * `StoreAlertEventsStep`. The trade-off is a possible episode advance for a
-   * row that is then dropped, which is why the failure is logged at `warn`.
+   * `StoreAlertEventsStep`. The failure is logged at `warn` because it costs
+   * a bulk rejection per duplicate instead of a cheap `ids` lookup.
    */
   private async fetchExistingIds(
     ids: readonly string[],
