@@ -30,6 +30,12 @@ import {
   matchBehavior,
   matchRunResult,
 } from '../common/match_run_shapes.fixture';
+import {
+  READ_AS_ROUTINE,
+  suspectedAt,
+  uncheckedAs,
+  withValidatedMatches,
+} from '../common/match_validation.fixture';
 import { buildCleanInvestigationSummary } from './build_investigation_summary';
 import { dedupeCoverageGaps } from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
@@ -2005,9 +2011,32 @@ describe('runPackageReport', () => {
       });
     });
 
+    it('counts the Suspected hits and the failed checks among the matches it flags', async () => {
+      const checked = [
+        suspectedAt('critical'),
+        suspectedAt('medium'),
+        uncheckedAs('check_failed'),
+        uncheckedAs('not_validated'),
+        uncheckedAs('row_limit'),
+        READ_AS_ROUTINE,
+        undefined,
+      ].map((validation, index) =>
+        matchBehavior({ technique_id: `T900${index}`, unlinked_match: { validation } })
+      );
+
+      expect(await packaged({ result: withBehaviors(MATCHES_ONLY, checked) })).toMatchObject({
+        unconfirmedMatches: 7,
+        suspectedMatches: 2,
+        failedMatchChecks: 2,
+      });
+    });
+
     it.each([
-      ['a confirmed hit beside a match', CONFIRMED_PLUS_MATCH],
-      ['only matches', MATCHES_ONLY],
+      [
+        'a confirmed hit beside a match',
+        withValidatedMatches(CONFIRMED_PLUS_MATCH, suspectedAt('high')),
+      ],
+      ['only matches', withValidatedMatches(MATCHES_ONLY, uncheckedAs('check_failed'))],
     ])(
       'flags no match when the review recommendation of %s could not be settled',
       async (_name, result) => {
@@ -2018,6 +2047,8 @@ describe('runPackageReport', () => {
           dismiss: false,
           mintSuppression: 'check_failed',
           unconfirmedMatches: 0,
+          suspectedMatches: 0,
+          failedMatchChecks: 0,
         });
         expect(packagedRun.closureSummary).not.toContain('flagged for review');
       }
@@ -2229,6 +2260,8 @@ describe('runPackageReport', () => {
           expectedProposalCount: 0,
           mintSuppression: 'none',
           unconfirmedMatches: 0,
+          suspectedMatches: 0,
+          failedMatchChecks: 0,
         });
         expect(hasOpenProposal).toHaveBeenCalledTimes(1);
       });
