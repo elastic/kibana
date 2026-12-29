@@ -9,8 +9,6 @@ import type { Logger } from '@kbn/core/server';
 import type { ScreenshotModePluginSetup } from '@kbn/screenshot-mode-plugin/server';
 import type { ConfigType } from '@kbn/screenshotting-server';
 import { args } from '@kbn/screenshotting-server';
-import type { ConnectGuard } from '@kbn/actions-utils';
-import { startConnectGuard } from '@kbn/actions-utils';
 import { getDataPath } from '@kbn/utils';
 import { spawn } from 'child_process';
 import del from 'del';
@@ -22,7 +20,8 @@ import { createInterface } from 'readline';
 import * as Rx from 'rxjs';
 import { catchError, concatMap, ignoreElements, map, mergeMap, reduce, takeUntil, tap } from 'rxjs';
 import { getChromiumDisconnectedError, getChromiumPageCrashedError } from '..';
-import { allowResolvedAddress } from '../../network_policy';
+import { startNetworkGuard } from '../../network_guard';
+import type { NetworkGuard } from '../../network_guard';
 import { errors } from '../../../../common';
 import type { PerformanceMetrics } from '../../../../common/types';
 import { safeChildProcess } from '../../safe_child_process';
@@ -141,27 +140,16 @@ export class HeadlessChromiumDriverFactory {
    * connects to the address it checked. It is not used with `browser.chromium.proxy`, where the configured proxy
    * makes the connections.
    */
-  private async startNetworkGuard(
+  private async getNetworkGuard(
     logger: Logger,
     connectTimeout: number,
     onDenial: (target: string) => void
-  ): Promise<ConnectGuard | undefined> {
+  ): Promise<NetworkGuard | undefined> {
     const { networkPolicy, browser } = this.config;
     if (!networkPolicy.enabled || browser.chromium.proxy.enabled) return undefined;
     if (!networkPolicy.rules.some(({ host }) => host !== undefined)) return undefined;
 
-    return startConnectGuard({
-      logger,
-      connectTimeout,
-      forwardHttp: true,
-      onDenial: (hostname, port) => onDenial(`${hostname}:${port}`),
-      // The interceptor already checked the hostname together with its protocol.
-      getDenialReason: () => undefined,
-      getAddressDenialReason: (address) =>
-        allowResolvedAddress(address, networkPolicy.rules)
-          ? undefined
-          : `[${address}] is denied by the network policy`,
-    });
+    return startNetworkGuard({ rules: networkPolicy.rules, onDenial, connectTimeout, logger });
   }
 
   /*
@@ -193,7 +181,7 @@ export class HeadlessChromiumDriverFactory {
 
       (async () => {
         try {
-          const guard = await this.startNetworkGuard(logger, openUrlTimeout, (target) =>
+          const guard = await this.getNetworkGuard(logger, openUrlTimeout, (target) =>
             guardedDriver?.onNetworkGuardDenial(target)
           );
           if (guard) observer.add(() => void guard.close());

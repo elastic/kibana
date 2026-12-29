@@ -57,14 +57,25 @@ export function allowRequest(url: string, rules: NetworkPolicyRule[]): boolean {
 const IPV4_MAPPED_IPV6 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
 
 /**
- * Checks an address a hostname resolved to against the host rules. Only rules with a `host` apply: the hostname
- * itself was already checked with `allowRequest`, so catch-all and protocol-only rules must not deny the address of a
- * name that an allow rule let through. The first matching host rule decides; an address no host rule matches is allowed.
+ * Checks an address a hostname resolved to against the host rules, for a request made with one of `protocols`. Only
+ * rules with a `host` apply: the hostname itself was already checked with `allowRequest`, so catch-all and
+ * protocol-only rules must not deny the address of a name that an allow rule let through. For each protocol the first
+ * host rule that matches the address and the protocol decides, and an address no such rule matches is allowed. The
+ * address is allowed when it is allowed for at least one of the protocols.
  */
-export function allowResolvedAddress(address: string, rules: NetworkPolicyRule[]): boolean {
+export function allowResolvedAddress(
+  address: string,
+  protocols: readonly string[],
+  rules: NetworkPolicyRule[]
+): boolean {
   const normalized = address.replace(IPV4_MAPPED_IPV6, '$1');
-  const matchingRule = rules.find(
-    (rule) => rule.host !== undefined && isHostMatch(normalized, rule.host)
-  );
-  return matchingRule ? matchingRule.allow : true;
+  return protocols.some((protocol) => {
+    const matchingRule = rules.find(
+      (rule) =>
+        rule.host !== undefined &&
+        isHostMatch(normalized, rule.host) &&
+        (rule.protocol === undefined || rule.protocol === protocol)
+    );
+    return matchingRule ? matchingRule.allow : true;
+  });
 }
