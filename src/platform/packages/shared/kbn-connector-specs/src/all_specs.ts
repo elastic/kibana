@@ -144,3 +144,4 @@ export * from './specs/qualys/qualys';
 export * from './specs/nvd/nvd';
 export * from './specs/check_point_firewall/check_point_firewall';
 export * from './specs/upwind/upwind';
+export * from './specs/onyphe/onyphe';
