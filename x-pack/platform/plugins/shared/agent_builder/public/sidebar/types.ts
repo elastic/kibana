@@ -9,4 +9,7 @@ import type { OpenConversationSidebarOptions } from '@kbn/agent-builder-browser'
 
 export type { OpenConversationSidebarOptions };
 
-export type OpenSidebarInternalOptions = OpenConversationSidebarOptions;
+export interface OpenSidebarInternalOptions extends OpenConversationSidebarOptions {
+  /** Identifies the session and agent for which this conversation is saved as the last chat. */
+  conversationStorageScope?: Pick<OpenConversationSidebarOptions, 'sessionTag' | 'agentId'>;
+}

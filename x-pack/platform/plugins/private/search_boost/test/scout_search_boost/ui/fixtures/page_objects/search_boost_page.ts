@@ -43,6 +43,7 @@ export class SearchBoostPage {
   readonly matchesPopover: Locator;
   readonly deleteRuleModal: Locator;
   readonly deleteProfileModal: Locator;
+  readonly updateProfileModal: Locator;
   readonly profileFlyout: Locator;
   readonly ruleFlyout: Locator;
 
@@ -71,6 +72,7 @@ export class SearchBoostPage {
     this.matchesPopover = page.getByTestId('searchBoostMatchesPopoverList');
     this.deleteRuleModal = page.getByTestId('searchBoostDeleteRuleModal');
     this.deleteProfileModal = page.getByTestId('searchBoostDeleteProfileModal');
+    this.updateProfileModal = page.getByTestId('searchBoostUpdateProfileModal');
     this.profileFlyout = page.getByTestId('searchBoostProfileFlyout');
     this.ruleFlyout = page.getByTestId('searchBoostRuleFlyout');
   }

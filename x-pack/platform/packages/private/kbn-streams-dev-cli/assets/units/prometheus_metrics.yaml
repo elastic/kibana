@@ -1,0 +1,26 @@
+# A Prometheus remote write source. Every series arrives as a gauge, and Elasticsearch
+# stores it in the Prometheus flavour of the configured data stream: the index below lands
+# in metrics-shop.prometheus-default.
+sources:
+  - id: shop-prometheus
+    type: prometheus_remote_write
+    supported_telemetry: [metrics]
+destinations:
+  - id: es-metrics
+    description: Metrics scraped by Prometheus.
+    type: elasticsearch
+    supported_telemetry: [metrics]
+    config:
+      - name: index
+        value: metrics-shop.otel-default
+      - name: api_key
+        value: { credential: es-metrics-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [metrics]
+    config:
+      - name: sources
+        value: [shop-prometheus]
+      - name: routes
+        value:
+          - destinations: [es-metrics]

@@ -25,7 +25,6 @@ import { css } from '@emotion/react';
 import { kbnFullBodyHeightCss } from '@kbn/css-utils/public/full_body_height_css';
 import { i18n } from '@kbn/i18n';
 import { isNoneGroup } from '@kbn/grouping';
-import { EntityType, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import useUpdateEffect from 'react-use/lib/useUpdateEffect';
 import { PageLoader } from '../../common/components/page_loader';
 import type { SecurityPageName } from '../../app/types';
@@ -41,11 +40,11 @@ import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_pr
 import { useEntityEnginePrivileges } from '../components/entity_store/hooks/use_entity_engine_privileges';
 import { EntityAnalyticsReadPrivilegesCallout } from '../components/entity_analytics_read_privileges_callout';
 import { NoPrivileges } from '../../common/components/no_privileges';
-import { useUserPrivileges } from '../../common/components/user_privileges';
 import { useGetWatchlists } from '../api/hooks/use_get_watchlists';
 import { useErrorToast } from '../../common/hooks/use_error_toast';
 import { useAppToasts } from '../../common/hooks/use_app_toasts';
 import { DataViewContext } from '../components/home/entities_table';
+import { useEntityAnalyticsTimeRange } from '../components/home/use_entity_analytics_time_range';
 import {
   EntitiesGroups,
   EntitiesGrid,
@@ -53,10 +52,7 @@ import {
   useSearchBarExpression,
   INDIVIDUAL_ROWS_COLUMNS,
   RESOLVED_ROWS_COLUMNS,
-  getEntityId,
   getNumber,
-  getString,
-  ENTITY_TYPE_FIELD,
   RISK_SCORE_NORM_FIELD,
 } from '../components/home/entities_grid';
 import { toDsl, toEsql } from '../components/home/entities_grid/active_filters';
@@ -70,38 +66,40 @@ import type {
   RowActions,
   CellHandlers,
   ReadAccess,
-  Row,
   RowsMode,
 } from '../components/home/entities_grid';
 import { ENTITY_GROUPING_OPTIONS } from '../components/home/entities_table/constants';
 import type { EntityURLStateResult } from '../components/home/entities_table/hooks/use_entity_url_state';
 import { EntityFiltersBar } from '../components/home/entity_filters_bar';
-import {
-  EntityType as SecurityEntityType,
-  EntityTypeToIdentifierField,
-} from '../../../common/entity_analytics/types';
-import { createDataProviders } from '../../app/actions/add_to_timeline/data_provider';
-import { useInvestigateInTimeline } from '../../common/hooks/timeline/use_investigate_in_timeline';
+import { EntityType as SecurityEntityType } from '../../../common/entity_analytics/types';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
-import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
-import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { usePinnedBarsHeight } from '../components/home/use_pinned_bars_height';
 import { GenerateAiBriefButton } from '../components/home/ai_brief/generate_ai_brief_button';
 import { useKibana } from '../../common/lib/kibana';
 import { getRiskLevel } from '../../../common/entity_analytics/risk_engine/risk_levels';
+import {
+  getEntityViewMode,
+  getRowEntity,
+  isStoreEntityType,
+  useEntityRowActions,
+} from '../components/home/entities_grid/hooks/use_entity_row_actions';
 import { useInvalidateEntityGrid } from '../components/home/entities_grid/hooks/use_invalidate_entity_grid';
 import { useCanAttachToCase } from '../../cases/attachments/hooks/use_can_attach_to_case';
 import { generateEntityAttachmentsWithoutOwner } from '../../cases/attachments/entity';
 import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';
-import { SecurityAgentBuilderAttachments } from '../../../common/constants';
+import {
+  ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
+  SecurityAgentBuilderAttachments,
+} from '../../../common/constants';
 import { ENTITY_PROMPT } from '../../agent_builder/components/prompts';
 import { useAgentBuilderAvailability } from '../../agent_builder/hooks/use_agent_builder_availability';
 import { useReportAddToChat } from '../../agent_builder/hooks/use_report_add_to_chat';
 import { useSearchedTileEntityIds } from '../components/home/needs_attention_tiles/hooks';
 import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
-import { useNeedsAttentionAccess } from '../components/needs_attention/use_needs_attention_access';
+import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { SignalCards } from '../components/home/needs_attention_tiles/signal_cards';
+import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
 import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';
 import { HuntWithAiButton } from '../components/home/hunt_with_ai_button';
 import {
@@ -126,9 +124,6 @@ const hiddenCss = css`
   display: none;
 `;
 
-const isStoreEntityType = (value: unknown): value is EntityType =>
-  EntityType.safeParse(value).success;
-
 /** Host, user and service keep their type; every other entity type opens as generic. */
 const toSecurityEntityType = (
   rawType: string | undefined
@@ -142,22 +137,6 @@ const toSecurityEntityType = (
   if (rawType === 'service') return SecurityEntityType.service;
   return SecurityEntityType.generic;
 };
-
-/** The entity a row stands for; a row without an id has nothing to open. */
-const getRowEntity = (row: Row) => {
-  const entityId = getEntityId(row);
-  return entityId
-    ? {
-        entityId,
-        entityName: getString(row, 'entity.name'),
-        entityType: getString(row, ENTITY_TYPE_FIELD),
-      }
-    : undefined;
-};
-
-/** A resolved row stands for its whole group, so its flyouts show the group too. */
-const getEntityViewMode = (rowsMode: RowsMode): EntityViewMode =>
-  rowsMode === 'resolved' ? 'resolved' : 'single';
 
 const MAIN_ENTITY_ONLY_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.entitiesGrid.searchMainEntityOnlyTitle',
@@ -245,10 +224,7 @@ export const EntityAnalyticsNewHomePage: React.FC<EntityAnalyticsNewHomePageProp
     anomalyPrivilegesQuery,
     alertsIndexPrivileges,
     alertsFeatureMissing,
-  } = useNeedsAttentionAccess();
-  const {
-    timelinePrivileges: { read: canReadTimeline },
-  } = useUserPrivileges();
+  } = useEntityAnalyticsReadAccess();
   const { euiTheme } = useEuiTheme();
 
   const isRiskEngineReadPrivilegesLoading =
@@ -296,7 +272,6 @@ export const EntityAnalyticsNewHomePage: React.FC<EntityAnalyticsNewHomePageProp
       ) : (
         <EntityAnalyticsNewHomePageContent
           dataSourceAccess={dataSourceAccess}
-          canReadTimeline={canReadTimeline}
           pageName={pageName}
           pageTitle={title}
         />
@@ -307,10 +282,9 @@ export const EntityAnalyticsNewHomePage: React.FC<EntityAnalyticsNewHomePageProp
 
 const EntityAnalyticsNewHomePageContent: React.FC<{
   dataSourceAccess: ReadAccess;
-  canReadTimeline: boolean;
   pageName: SecurityPageName;
   pageTitle: string;
-}> = ({ dataSourceAccess, canReadTimeline, pageName, pageTitle }) => {
+}> = ({ dataSourceAccess, pageName, pageTitle }) => {
   const spaceId = useSpaceId();
   const {
     dataView,
@@ -326,9 +300,13 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     openEntityAnomalyInsights,
     openEntityGraphView,
   } = useFlyoutApi();
-  const { investigateInTimeline } = useInvestigateInTimeline();
-  const euidApi = useEntityStoreEuidApi();
-  const { agentBuilder, cases } = useKibana().services;
+  const { agentBuilder, cases, featureFlags } = useKibana().services;
+  // With the new navigation the AI brief is on the Overview. Without it there is no Overview, and
+  // this page is where the brief is offered.
+  const isNewNavigationEnabled = featureFlags.useBooleanValue(
+    ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
+    false
+  );
   const invalidateEntityGrid = useInvalidateEntityGrid();
   const selectCaseModal = cases.hooks.useCasesAddToExistingCaseModal({
     onSuccess: invalidateEntityGrid,
@@ -339,9 +317,8 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     entityAttachmentsEnabled && cases.config.attachmentsEnabled && canAttachToCase;
   const { isAgentChatExperienceEnabled } = useAgentBuilderAvailability();
   const reportAddToChat = useReportAddToChat();
+  const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
   const {
-    timeRange,
-    setTimeRange,
     entityFilters,
     setEntityFilters,
     groupsSelected,
@@ -358,6 +335,10 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
   // The scope pins every time-bounded section of the flyouts opened from here (alerts, observed
   // data, anomalies, highlights, graph) to the selected range — see `SCOPE_FLYOUT_TIME_RANGES`.
   const scopeId = getEntityAnalyticsNewHomeScopeId(timeRange);
+  const { openEntity, investigateEntityInTimeline } = useEntityRowActions({
+    scopeId,
+    origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+  });
 
   const [isGridFullScreen, setIsGridFullScreen] = useState(false);
   const [pinnedBarsHeight, gridAreaRef] = usePinnedBarsHeight(isGridFullScreen);
@@ -366,19 +347,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
 
   const cellHandlers = useMemo<CellHandlers>(
     () => ({
-      onEntityNameClick: (row, rowMode) => {
-        const entity = getRowEntity(row);
-        if (!entity) return;
-        openEntityFlyout({
-          entityId: entity.entityId,
-          entityName: entity.entityName,
-          engineType: entity.entityType,
-          scopeId,
-          contextID: scopeId,
-          origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
-          mode: getEntityViewMode(rowMode),
-        });
-      },
+      onEntityNameClick: openEntity,
       onGroupSizeClick: (row) => {
         const entity = getRowEntity(row);
         if (!entity || !isStoreEntityType(entity.entityType)) return;
@@ -420,38 +389,12 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         });
       },
     }),
-    [
-      openEntityFlyout,
-      openEntityResolution,
-      openEntityAlertsInsights,
-      openEntityAnomalyInsights,
-      scopeId,
-    ]
+    [openEntity, openEntityResolution, openEntityAlertsInsights, openEntityAnomalyInsights, scopeId]
   );
 
   const rowActions = useMemo<RowActions>(
     () => ({
-      onInvestigateInTimeline: canReadTimeline
-        ? (row) => {
-            const entity = getRowEntity(row);
-            if (!entity?.entityName || !isStoreEntityType(entity.entityType)) return;
-            const kqlFilter = euidApi?.euid.kql.getEuidFilterBasedOnDocument(
-              euidApi.getBuiltInEntityDefinition(entity.entityType),
-              row
-            );
-            if (kqlFilter) {
-              investigateInTimeline({ query: { query: kqlFilter, language: 'kuery' } });
-              return;
-            }
-            const field = EntityTypeToIdentifierField[entity.entityType] ?? 'entity.id';
-            const dataProviders = createDataProviders({
-              contextId: scopeId,
-              field,
-              values: entity.entityName,
-            });
-            if (dataProviders?.length) investigateInTimeline({ dataProviders });
-          }
-        : undefined,
+      onInvestigateInTimeline: investigateEntityInTimeline,
       onOpenEntityGraph: (row) => {
         const entity = getRowEntity(row);
         if (!entity) return;
@@ -519,9 +462,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
       agentBuilder,
       canAddToCase,
       selectCaseModal,
-      canReadTimeline,
-      euidApi,
-      investigateInTimeline,
+      investigateEntityInTimeline,
       isAgentChatExperienceEnabled,
       openEntityGraphView,
       openEntityFlyout,
@@ -614,7 +555,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
   const resolvedSpaceId = spaceId ?? 'default';
   const {
     cards: signalCards,
-    tileEntityIds,
+    signalsEntityIds,
     isAnySignalCountPending,
   } = useNeedsAttentionSignals({
     page: 'all_entities',
@@ -639,10 +580,10 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     spaceId: resolvedSpaceId,
     searchExpression: tileSearchExpression,
     isReady: !isSearchOverridesPending && !isAnySignalCountPending,
-    tileEntityIds,
+    tileEntityIds: signalsEntityIds,
   });
 
-  const shownTileEntityIds = searchedTileEntityIds ?? tileEntityIds;
+  const shownTileEntityIds = searchedTileEntityIds ?? signalsEntityIds;
   const selectedEntityIds = activeTile ? shownTileEntityIds[activeTile] : EMPTY_ENTITY_IDS;
 
   const cappedTileEntityIds = useMemo(
@@ -970,14 +911,16 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
                 </EuiTitle>
               </EuiFlexItem>
               {/* The buttons are taller than the heading; keep the row as tall as the heading. */}
-              <EuiFlexItem grow={false} css={headerActionCss}>
-                <GenerateAiBriefButton
-                  cards={shownSignalCards}
-                  timeRange={timeRange}
-                  entityFilters={entityFilters}
-                  focusTileId={activeTile ?? undefined}
-                />
-              </EuiFlexItem>
+              {!isNewNavigationEnabled && (
+                <EuiFlexItem grow={false} css={headerActionCss}>
+                  <GenerateAiBriefButton
+                    cards={shownSignalCards}
+                    timeRange={timeRange}
+                    entityFilters={entityFilters}
+                    focusTileId={activeTile ?? undefined}
+                  />
+                </EuiFlexItem>
+              )}
               <EuiFlexItem grow={false} css={headerActionCss}>
                 <HuntWithAiButton />
               </EuiFlexItem>
