@@ -42,6 +42,7 @@ import type {
   BulkCreateRulesResult,
   PreparedRule,
 } from './types';
+import { prefetchConnectors } from '../../../../rules_client/lib/prefetch_connectors';
 import { prepareRule } from './utils';
 import { invalidateKeys, type ApiKeyEntry } from '../common_utils/invalidate_keys';
 import { logRuleChanges } from '../common_utils/log_rule_changes';
@@ -292,6 +293,17 @@ async function runBatch<Params extends RuleParams>({
   const invalidKeys: ApiKeyEntry[] = [];
   const errors: BulkOperationError[] = [];
 
+  // Ensure there is one batched connector fetch instead of N per-rule lookups.
+  const connectorsById = await withSpan(
+    { name: 'bulkCreateRules.runBatch.prefetchConnectors', type: 'rules' },
+    () =>
+      prefetchConnectors(
+        actionsClient,
+        batch.map(({ rule }) => rule.data),
+        logger
+      )
+  );
+
   // Phase B1: per-rule prepare (high latency validation + API key generation).
   await withSpan({ name: 'bulkCreateRules.runBatch.pMap.prepareRule', type: 'rules' }, () =>
     pMap(
@@ -306,6 +318,7 @@ async function runBatch<Params extends RuleParams>({
           rule,
           apiKeys,
           invalidKeys,
+          connectorsById,
         });
         if (prepared) preparedRules.set(id, prepared);
         else if (error) errors.push(error);

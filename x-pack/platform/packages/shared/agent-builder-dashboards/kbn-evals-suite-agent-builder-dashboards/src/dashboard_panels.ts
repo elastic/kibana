@@ -5,12 +5,15 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
+import { findLast } from 'lodash';
 import {
   isSection,
   type AttachmentPanel,
   type DashboardAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
 import { parseVegaSpec } from '@kbn/dashboard-agent-authoring';
+import { getQuerySummary } from '@kbn/esql-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 
@@ -69,6 +72,25 @@ export const getPanelQueries = ({ config }: AttachmentPanel): string[] => {
     .map(getDataSourceQuery)
     .filter((query): query is string => query !== undefined);
 };
+
+const STATS_COMMAND = 'stats';
+
+// A `STATS` outputs only its own columns, so what an earlier one groups by labels no row of the
+// result: the later one drops that column or computes a new one under its name.
+const getResultGroupings = (query: string): string[] => {
+  const lastStats = findLast(
+    Parser.parse(query).root.commands,
+    ({ name }) => name === STATS_COMMAND
+  );
+  const resultStart = lastStats?.location.min ?? 0;
+  return Array.from(getQuerySummary(query).grouping ?? [])
+    .filter(({ arg }) => arg.location.min >= resultStart)
+    .map(({ field }) => field);
+};
+
+/** Columns the result of any of the panel's queries groups by: the assigned name, else the expression text. */
+export const getGroupByColumns = (panel: AttachmentPanel): ReadonlySet<string> =>
+  new Set(getPanelQueries(panel).flatMap(getResultGroupings));
 
 const ESQL_URL_TYPE = 'esql';
 

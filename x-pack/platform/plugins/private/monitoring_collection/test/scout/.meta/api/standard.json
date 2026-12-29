@@ -1,0 +1,21 @@
+{
+  "sha1": "9307f2400c0c00a721579d0301314ecc30d35681",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "8563b3d5b82363e-7b767fdbeed1828",
+      "title": "Prometheus endpoint exports OpenTelemetry metrics in the Prometheus format",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/monitoring_collection/test/scout/api/tests/prometheus.spec.ts",
+        "line": 29,
+        "column": 5
+      }
+    }
+  ]
+}

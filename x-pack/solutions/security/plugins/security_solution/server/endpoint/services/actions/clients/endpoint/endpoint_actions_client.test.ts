@@ -30,6 +30,7 @@ import type {
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../../constants';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
+import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../errors';
 import { ScriptsLibraryMock } from '../../../scripts_library/mocks';
 import type {
   ActionDetails,
@@ -1364,7 +1365,11 @@ describe('EndpointActionsClient', () => {
             'The following agent IDs do not support the get-file `force` parameter'
           ),
           statusCode: 400,
+          attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY },
         });
+        expect(
+          (await classConstructorOptions.endpointService.getFleetActionsClient()).create
+        ).not.toHaveBeenCalled();
       });
 
       it('should succeed when endpoint supports the `get_file_force` capability', async () => {
@@ -1827,14 +1832,18 @@ describe('EndpointActionsClient', () => {
         // @ts-expect-error mocking this for testing purposes
         classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointKillProcessDescendants = false;
 
-        await expect(
-          endpointActionsClient.killProcess(
-            responseActionsClientMock.createKillProcessOptions({
-              ...getCommonResponseActionOptions(),
-              parameters: { pid: 123, kill_descendants: true },
-            })
-          )
-        ).rejects.toThrow('kill-process `kill_descendants` parameter is not enabled');
+        const request = endpointActionsClient.killProcess(
+          responseActionsClientMock.createKillProcessOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { pid: 123, kill_descendants: true },
+          })
+        );
+
+        await expect(request).rejects.toMatchObject({
+          message: 'kill-process `kill_descendants` parameter is not enabled',
+          statusCode: 400,
+        });
+        await expect(request).rejects.not.toHaveProperty('attributes');
       });
 
       it('should throw error when endpoint does not support `kill_process_descendants` capability', async () => {
@@ -1860,7 +1869,48 @@ describe('EndpointActionsClient', () => {
             'The following agent IDs do not support killing process descendents'
           ),
           statusCode: 400,
+          attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY },
         });
+        expect(
+          (await classConstructorOptions.endpointService.getFleetActionsClient()).create
+        ).not.toHaveBeenCalled();
+      });
+
+      it('should record the capability error on a failed action request when automated', async () => {
+        classConstructorOptions.isAutomated = true;
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.killProcess(
+            responseActionsClientMock.createKillProcessOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { pid: 123, kill_descendants: true },
+            })
+          )
+        ).resolves.toBeDefined();
+        expect(
+          (await classConstructorOptions.endpointService.getFleetActionsClient()).create
+        ).not.toHaveBeenCalled();
+        expect(classConstructorOptions.esClient.index).toHaveBeenCalledWith(
+          expect.objectContaining({
+            document: expect.objectContaining({
+              error: {
+                message: expect.stringContaining(
+                  'The following agent IDs do not support killing process descendents'
+                ),
+              },
+            }),
+          }),
+          expect.anything()
+        );
       });
 
       it('should succeed when feature flag is enabled and endpoint supports the capability', async () => {

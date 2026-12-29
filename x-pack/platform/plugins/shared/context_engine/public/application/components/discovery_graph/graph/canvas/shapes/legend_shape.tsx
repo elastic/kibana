@@ -14,9 +14,18 @@ import { ShapeFigure } from './shape_figure';
 const LEGEND_FIGURE_BORDER_ALPHA = 1;
 const LEGEND_FIGURE_BACKGROUND_ALPHA = 0.16;
 
-export const LegendShape = ({ shape }: { shape: NodeShape }): React.ReactElement => {
+export interface LegendShapeProps {
+  shape: NodeShape;
+  /** Defaults to the subdued text color. */
+  color?: string;
+}
+
+export const LegendShape = ({
+  shape,
+  color: colorOverride,
+}: LegendShapeProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const color = euiTheme.colors.textSubdued;
+  const color = colorOverride ?? euiTheme.colors.textSubdued;
   const slotTestSubj = `contextDiscoveryGraphLegendShape-${shape}`;
 
   if (shape === 'dot') {

@@ -120,6 +120,16 @@ export const WORKFLOW_EXECUTION_READ_WITH_MANAGED_SECURITY: RouteSecurity = {
     extendedPrivileges: [WorkflowsManagementApiActions.readManagedExecution],
   },
 };
+/** Quota reads use both the workflow definition and execution history. */
+export const WORKFLOW_QUOTA_READ_SECURITY: RouteSecurity = {
+  authz: {
+    requiredPrivileges: [...WorkflowsManagementOperationPrivileges.readExecution],
+    extendedPrivileges: [
+      WorkflowsManagementApiActions.readManaged,
+      WorkflowsManagementApiActions.readManagedExecution,
+    ],
+  },
+};
 export const WORKFLOW_EXECUTION_CANCEL_SECURITY: RouteSecurity = {
   authz: { requiredPrivileges: [...WorkflowsManagementOperationPrivileges.cancelExecution] },
 };

@@ -152,6 +152,8 @@ describe('MobileToolbar', () => {
   it("queries each tab's own data: the sessions, the crash groups and the request spans", () => {
     const indices = LOCAL_INDICES;
     expect(MOBILE_KUERY_SOURCES.overview.indexPattern(indices)).toBe(indices.mobileSessions);
+    expect(MOBILE_KUERY_SOURCES.sessions.indexPattern(indices)).toBe(indices.mobileSessions);
+    expect(MOBILE_KUERY_SOURCES.sessions.timeFieldName).toBe('start_time');
     expect(MOBILE_KUERY_SOURCES.crashes.indexPattern(indices)).toBe(indices.mobileCrashGroups);
     expect(MOBILE_KUERY_SOURCES.network.indexPattern(indices)).toBe(indices.traces);
     expect(MOBILE_KUERY_SOURCES.network.timeFieldName).toBe('@timestamp');
