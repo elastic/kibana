@@ -31,6 +31,9 @@ import {
   getInvalidBatchMessage,
 } from '../error_messages';
 import { DetectionAccountService } from '../service_account/detection_account';
+import { DetectionSignalStore } from '../signals/signal_store';
+import { wrapReading } from '../signals/wrap_reading';
+import { getSeriesKey } from '../strategies/series_key';
 import { detectionsToSignals } from '../triage/detections_to_signals';
 import { JOIN_DECISION_SETTINGS } from '../triage/joins/constants';
 import { decideJoin } from '../triage/joins/decide_join';
@@ -57,7 +60,7 @@ import type {
 /** What the triager's case attachment holds. */
 export interface DetectionCaseData {
   /** The Nightshift source the detection came from; `lookup_service_topology` reads its map. */
-  source_id: string;
+  source_id?: string;
   detection_id: string;
   case: JudgeCase & { topology?: CaseTopology };
 }
@@ -67,10 +70,19 @@ export interface DetectionCaseData {
  * Evidence ids repeat from case to case, so everything that reads a case addresses it by
  * `detection_id`, and a `detection_id` appears once.
  */
+export interface SignalEvidenceRef {
+  caseId: string;
+  strategy: string;
+  strategyVersion: number;
+  fingerprint: string;
+  source_id?: string;
+  bucketStart: number;
+}
+
 export interface DetectionBatchData {
   cases: DetectionCaseData[];
   /** Inputs for rechecking plans against the current space on attachment read. */
-  plan?: { detections: CaseDetection[]; asOf: number };
+  plan?: { detections: CaseDetection[]; asOf: number } | { signals: SignalEvidenceRef[] };
   /** The detections that map to no signal, so have no case, with why. Absent when all mapped. */
   unmapped?: UnmappedCase[];
 }
@@ -252,7 +264,7 @@ const matchesTrustedEvidence = (item: PlannedEvidence, expectedEvidence: CaseEvi
 
 const planMismatch = () =>
   new EngineHttpError(
-    getInvalidBatchMessage({ reason: 'The evidence plan no longer matches the detection rules' }),
+    getInvalidBatchMessage({ reason: 'The evidence plan no longer matches its input' }),
     400
   );
 
@@ -316,18 +328,51 @@ export class DetectionCaseBuilder {
     cases: GroundingCase[];
     plan: NonNullable<DetectionBatchData['plan']>;
   }): Promise<void> {
-    // Recompile from the current rules and the original clock, without topology lookups.
-    const { mapped } = await this.asAccount({
+    const expected = await this.asAccount({
       request,
       spaceId,
-      fn: (scope) => this.mapDetections({ scope, spaceId, ...plan }),
+      fn: async (scope) => {
+        if ('signals' in plan) {
+          const store = scope.get(DetectionSignalStore);
+          const inputs = await Promise.all(
+            plan.signals.map(async (ref) => {
+              const { caseId, strategy, strategyVersion, bucketStart } = ref;
+              const readings = await store.readHistory({
+                spaceId,
+                strategy,
+                strategyVersion,
+                series: [ref],
+                from: bucketStart,
+                to: bucketStart + 1,
+              });
+              const reading = readings.get(getSeriesKey(ref))?.[0];
+              if (!reading) throw planMismatch();
+              const wrapped = wrapReading({
+                reading,
+                spaceId,
+                strategyId: strategy,
+                strategyVersion,
+                scheduledMinute: reading.bucket_end,
+              });
+              if (wrapped.dropped || wrapped.signal.group_hash !== caseId) throw planMismatch();
+              return [
+                caseId,
+                buildCase({ kind: 'new_event', signal: wrapped.signal }).case.evidence[0],
+              ] as const;
+            })
+          );
+          return new Map(inputs);
+        }
+        // Recompile from the current rules and the original clock, without topology lookups.
+        const { mapped } = await this.mapDetections({ scope, spaceId, ...plan });
+        return new Map(
+          mapped.map(({ detection, signal }) => [
+            detection.detection_id,
+            buildCase({ kind: 'new_event', signal }).case.evidence[0],
+          ])
+        );
+      },
     });
-    const expected = new Map(
-      mapped.map(({ detection, signal }) => [
-        detection.detection_id,
-        buildCase({ kind: 'new_event', signal }).case.evidence[0],
-      ])
-    );
     const earlier = new Map<string, CaseEvidence>();
     // A member is an earlier signal. A shared signal also needs the same baselines.
     const matchesOriginal = (item: PlannedEvidence) => {

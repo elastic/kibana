@@ -24,6 +24,8 @@ import {
 } from '@kbn/nightshift-shared';
 import { DETECTION_ENGINE_API_PATH } from '../../common/constants';
 import { JUDGE_CASE_REPLAY_PATH } from '../../common/judge_case_replay';
+import type { TriagerReplayResponse } from '../../common/triager_replay';
+import { TRIAGER_REPLAY_PATH } from '../../common/triager_replay';
 import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
 import type { DetectionEngineEnableBody } from '../../common/service_account';
@@ -85,6 +87,15 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
       run: async (http) => ({
         view: 'cases',
         response: await http.post<JudgeCaseReplayResponse>(JUDGE_CASE_REPLAY_PATH),
+      }),
+    },
+    {
+      // This action can call the judge.
+      id: 'triager',
+      label: 'Triage newest signals',
+      run: async (http) => ({
+        view: 'raw',
+        response: await http.post<TriagerReplayResponse>(TRIAGER_REPLAY_PATH),
       }),
     },
   ];

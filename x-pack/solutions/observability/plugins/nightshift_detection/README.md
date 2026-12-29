@@ -50,7 +50,11 @@ nothing.
 
 ### The detection case attachment
 
-A caller attaches detections by reference: the attachment's `origin` is a JSON array of up to
+The engine inspector builds cases from its own signals in `.rule-events` and attaches those cases
+directly. The attachment keeps a reference to each stored signal so grounding can verify the
+planned evidence in the current space.
+
+For callers replaying older Discovery detections, the attachment's `origin` is a JSON array of up to
 `TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
 `.significant_events-detections`, the input Discovery reads, or one detection (a batch of one). The
 attachment type sorts them oldest first, rejects an empty batch, more than the cap or a repeated
@@ -157,15 +161,63 @@ them; the rest take the places its weaker candidates leave.
 Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
 signal links nothing. The engine's own scoring does not do this.
 
-The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
-prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the
-triager's instructions ask for the JSON object alone, and `/converse` cannot bind a reply to a
-schema. A model may still put text or a code fence around the answer, so a caller takes the JSON
-object that holds `answers`; only a run through `executeAgent` with an output schema guarantees the
-shape. The answers are unvalidated: checking
-them against the case and the rows the run read, and storing them, are left to the caller. The cap
-of 10 cases per batch is provisional until a full batch is measured against the 120,000-character
-limit per case.
+The inspector calls the triager. A `/converse` reply is chat
+text: Agent Builder's system prompt asks the model to write for a person, in Markdown with JSON in
+code blocks, while the triager's instructions ask for the JSON object alone, and `/converse` cannot
+bind a reply to a schema. Only a run through `executeAgent` with an output schema guarantees the
+shape. The cap of 10 cases per batch is provisional until a full batch is measured against the
+120,000-character limit per case.
+
+#### The triager service
+
+`server/lib/triage/triager/` decides which cases the triager sees and what each case gets back. It
+is not wired into the engine. Its caller, the triage step, builds a `CaseDetection` and a
+`JudgeCase` for each signal and keeps the cases that `needsTriage` says need an answer.
+
+- `planBatches` keeps the latest candidate of each series (`strategyId` and `groupHash`) and
+  serves the queues (a signal's `source_id`, or its strategy id) round robin from a rotating
+  cursor, so a loud source cannot take every slot. Older candidates of a series are `superseded`.
+  Candidates beyond `getCapacity` (the calls left and the calls that fit before the run's
+  deadline, times 10) are `templated` with reason `budget`. Each candidate lands in exactly one of
+  `batches`, `templated` and `superseded`.
+- `runTriager` makes one call per batch, one after another, and validates each answer against its
+  case (`validateAnswer`). A citation can use an unambiguous row ref returned anywhere in the
+  batch, or the local alias of repeated evidence. An absent or ambiguous ref is dropped and
+  recorded as a correction. An answer that joins itself, a later or unknown case, or a case that fell back is
+  invalid. A failed call never throws: the case gets the template (`buildTemplate`, severity
+  `medium`) with a reason: `budget`, `mode`, `circuit_open`, `timeout`, `agent_error`,
+  `invalid_answer` or `daily_cap`. A new event that a strategy's daily cap stops gets `daily_cap`.
+- A call counts against the run and day limits when it starts, so a call that fails or times out
+  still counts. The caller passes the day's total (`callsToday`); nothing here reads the run
+  summaries. Three failed calls in a row, or a failed agent install, open a space's circuit for 15
+  minutes. The circuit and the planner's cursor live in memory per node, so a restart resets them.
+- The strategy's daily cap applies to the triager's answers. A template never joins, so the triage
+  step enforces the cap on any new event it opens, template or not. A superseded candidate has no
+  result: the triage step leaves it untriaged.
+- `createTriagerAgentRunner` is the one place that calls Agent Builder, as the request it is given,
+  which must be the space's detection service account. It is temporary: the call will probably move
+  behind a workflow. The inspector's "Triage newest signals" button runs the whole path on the
+  newest engine signals in the current space (`POST /internal/nightshift/detection/_triager_replay`).
+  The attachment and answer validation use the same selected cases. Replay returns full answers
+  under `results` and batch diagnostics under `activity`, including model-call counts when the
+  round reports them. Replay waits for Agent Builder to finish and cancels the execution if the
+  request disconnects. The attachment states whether the evidence item has hourly history and
+  whether its read timed out, so the judge can choose when to retry.
+- Each attempted batch is recorded as `judge` / `call`. The run records `judge` /
+  `template_fallback` for fallback cases and `cap` / `judge_call_cap` or `new_event_cap` for cap
+  decisions. Validated answers record the effective and shipped instructions hashes.
+
+Set deployment defaults and per-space mode overrides in `kibana.yml`:
+
+```yaml
+xpack.nightshiftDetection.triager:
+  mode: judge # `template` writes every case without a model, for evals and air-gapped spaces
+  spaceModes:
+    evals: template
+  maxCallsPerRun: 8 # 0 to 50; one call is a batch of up to 10 cases
+  maxCallsPerDay: 500 # 0 to 5000, per space and UTC day; the caller supplies the day's total
+  timeoutMs: 60000 # 5000 to 300000, per scheduled judge batch
+```
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 
