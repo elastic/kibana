@@ -17,7 +17,8 @@ You can use this connector in **Agent Builder** and **Workflows**. The actions t
 
 ## Prerequisites [upwind-prerequisites]
 
-* An Enterprise license for {{kib}}.
+* On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+* On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 * An Upwind user who can create API credentials under **Settings** → **Credentials**.
 * Network access from {{kib}} to the Upwind API host of your region and to `auth.upwind.io`. In self-managed {{kib}}, both hosts must be in the allowed hosts list (`xpack.actions.allowedHosts`). {{serverless-full}} projects have no such setting.
 
