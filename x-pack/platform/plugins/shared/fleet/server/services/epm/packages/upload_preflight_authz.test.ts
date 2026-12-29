@@ -1606,23 +1606,29 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         ]),
       };
 
-      it('does not ask for the template types while the installers skip them', async () => {
+      const alertingRuleTemplatePrivileges = [
+        'saved_object:alerting_rule_template/bulk_create',
+        'saved_object:alerting_rule_template/bulk_update',
+        'saved_object:alerting_rule_template/bulk_delete',
+      ];
+
+      it('does not ask for the slo template type while the installer skips it', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
           enableSloTemplates: false,
-          enableAgentStatusAlerting: false,
         });
         const security = makeSecurity(true);
         (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
-        await expect(check({ archiveSignals: templateSignals })).resolves.toEqual([]);
+        await check({ archiveSignals: templateSignals });
 
-        expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+          kibana: alertingRuleTemplatePrivileges,
+        });
       });
 
-      it('asks for only the template types whose flag is on', async () => {
+      it('asks for both template types once the slo flag is on', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
           enableSloTemplates: true,
-          enableAgentStatusAlerting: false,
         });
         const security = makeSecurity(true);
         (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
@@ -1634,32 +1640,31 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
             'saved_object:slo_template/bulk_create',
             'saved_object:slo_template/bulk_update',
             'saved_object:slo_template/bulk_delete',
+            ...alertingRuleTemplatePrivileges,
           ],
         });
       });
 
-      it('asks for both template types once both flags are on', async () => {
+      it('does not check privileges when the archive only has slo templates and the installer skips them', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableSloTemplates: true,
-          enableAgentStatusAlerting: true,
+          enableSloTemplates: false,
         });
         const security = makeSecurity(true);
         (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
 
-        await check({ archiveSignals: templateSignals });
-
-        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
-          kibana: expect.arrayContaining([
-            'saved_object:slo_template/bulk_create',
-            'saved_object:alerting_rule_template/bulk_create',
-          ]),
+        await check({
+          archiveSignals: {
+            ...templateSignals,
+            savedObjectTypesFound: new Set([KibanaSavedObjectType.sloTemplate]),
+          },
         });
+
+        expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
       });
 
       it('still gates the templates of an earlier install, which an upgrade deletes whatever the flags say', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
           enableSloTemplates: false,
-          enableAgentStatusAlerting: false,
         });
         const security = makeSecurity(true);
         (appContextService.getSecurity as jest.Mock).mockReturnValue(security);

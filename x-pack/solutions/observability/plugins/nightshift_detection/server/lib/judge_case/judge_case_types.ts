@@ -136,11 +136,25 @@ export interface CaseEvidence {
   ki_id?: string;
   query: string;
   /**
+   * E1 of a signal that plans one, whether its evidence is lines or a count query: the same
+   * query's matches per bucket from before the signal's window, read with the evidence. `split_at`
+   * is the window's start, so the buckets before it are the level before the change.
+   */
+  series?: { query: string; split_at: string };
+  /**
+   * E1 of a signal that plans one: the same query's matches per hour over whole hours before the
+   * change. It has no split: the hours end where the hour holding the change starts.
+   */
+  history?: { query: string; data_start_query: string };
+  /**
    * Another case of the batch planned this query first, so reading it there is reading it here.
    * Set when the batch is planned; one case alone never has it.
    */
   same_as?: EvidenceLocation;
 }
+
+/** An evidence item as stored; one dropped for the size budget has no query. */
+export type PlannedEvidence = Omit<CaseEvidence, 'query'> & { query?: string };
 
 /** What the case left out, per kind; for the replay and the UI, not for the judge. */
 export interface CaseOmitted {
