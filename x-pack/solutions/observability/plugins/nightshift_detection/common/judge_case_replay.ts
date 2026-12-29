@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
 import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
 import type { BaselineComparison, BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
@@ -16,14 +15,6 @@ import type { JoinDecision, JoinDecisionSettings } from './join_decision';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
-
-/** Evidence items of a case, counted by status. */
-export interface EvidenceStatusCounts {
-  found: number;
-  empty: number;
-  error: number;
-  skipped: number;
-}
 
 /** TEMPORARY (#2080): the signal's series and its identity outcome with no event holding it. */
 export interface IdentityReplay {
@@ -123,11 +114,9 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
         case: JudgeCase;
         /** How the case was built; for this replay and the UI, not part of what the judge reads. */
         diagnostics: CaseDiagnostics;
-        evidence_status: EvidenceStatusCounts;
         /**
-         * Characters of the case serialized as JSON, without the diagnostics. No item holds row
-         * values: the judge reads them with a tool, so they are not in the case or this size. A
-         * found item is a pointer, its `id` and `query`.
+         * Characters of the case serialized as JSON, without the diagnostics. An evidence item is a
+         * planned query: the judge reads its data with the grounding tools, so none is in the case.
          */
         size_chars: number;
       }
@@ -137,6 +126,4 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
 /** The replay's answer. */
 export interface JudgeCaseReplayResponse {
   cases: JudgeCaseReplayEntry[];
-  /** The request's one evidence reader, after all the cases. */
-  reader: EvidenceReaderStats;
 }

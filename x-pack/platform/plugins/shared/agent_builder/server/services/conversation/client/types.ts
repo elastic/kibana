@@ -28,6 +28,7 @@ import type {
   ConversationAccessControl,
   ConversationInternalState,
 } from '@kbn/agent-builder-common/chat';
+import type { ThreadEntryPoint } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 import type { AgentNodeState } from '@kbn/agent-builder-common/chat/round_state';
@@ -284,4 +285,6 @@ export interface CreateThreadRequest {
   threadId?: string;
   cutEventId?: string;
   title?: string;
+  /** Where the thread was started from, reported to telemetry. `api` when absent. */
+  entryPoint?: ThreadEntryPoint;
 }

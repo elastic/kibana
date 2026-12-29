@@ -243,7 +243,7 @@ export const isErrorResult = (result: ToolResult): result is ErrorResult => {
 
 /**
  * `metadata.declined_reason` of the error result a non-interactive run returns in place of a HITL
- * prompt (tool confirmation, on-demand prompt, destructive API approval): with no user to answer,
+ * prompt (tool confirmation, on-demand prompt, write API approval): with no user to answer,
  * the call is declined and the agent is told why.
  */
 export const NON_INTERACTIVE_DECLINED_REASON = 'non_interactive';

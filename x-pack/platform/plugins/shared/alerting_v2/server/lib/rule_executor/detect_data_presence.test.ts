@@ -122,6 +122,43 @@ describe('detectDataPresence', () => {
     expect(result).toEqual(new Set([hostHash]));
   });
 
+  it.each(['date', 'date_nanos'])(
+    'records a group keyed by a %s column with the group hash of the breach path',
+    async (columnType) => {
+      const { queryService, scopedEsClient } = setup();
+      const dateGroupingFields = ['bucket', 'host.name'];
+
+      scopedEsClient.esql.query.mockResolvedValue(
+        createEsqlResponse(
+          [
+            { name: 'bucket', type: columnType },
+            { name: 'host.name', type: 'keyword' },
+          ],
+          [['2025-12-01T00:00:00.000Z', HOST]]
+        )
+      );
+
+      // The breach path streams its rows, so hash the same group as it would.
+      const breachRows: Array<Record<string, unknown>> = [];
+      for await (const batch of queryService.executeQueryStream({ query: 'FROM metrics-*' })) {
+        breachRows.push(...batch);
+      }
+      const breachHash = buildGroupHash({
+        rowDoc: breachRows[0],
+        groupKeyFields: dateGroupingFields,
+      });
+
+      const result = await detectDataPresence({
+        queryService,
+        rule: buildRule({ grouping: { fields: dateGroupingFields } }),
+        input: createRuleExecutionInput(),
+        logger: loggerService,
+      });
+
+      expect(result).toEqual(new Set([breachHash]));
+    }
+  );
+
   it('collapses an ungrouped rule to the single UNGROUPED_GROUP_HASH', async () => {
     const { queryService, scopedEsClient } = setup();
 
