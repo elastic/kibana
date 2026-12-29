@@ -9,7 +9,6 @@ const _allowedExperimentalValues = {
   showExperimentalShipperOptions: false,
   useSpaceAwareness: true,
   enablePackageRollback: true,
-  enableOtelIntegrations: true,
   enableAgentPrivilegeLevelChange: true,
   installIntegrationsKnowledge: true,
   enableFleetOrphanedPolicySweep: true, // When enabled, the policy-revisions cleanup task also sweeps .fleet-policies docs for deleted agent policies.
