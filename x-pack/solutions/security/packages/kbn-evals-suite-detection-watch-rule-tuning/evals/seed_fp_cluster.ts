@@ -734,25 +734,11 @@ const CLOSE_STATE = {
   'kibana.alert.workflow_reason': 'false_positive',
 };
 
-/** The seeded rule logic and alerts, for grading a rationale against what was really there. */
-export const seededEvidence = (fixtureId: string, ruleType: string) => {
-  const at = new Date();
-  return {
-    rule: {
-      type: ruleType,
-      query: FIXTURE_QUERIES[fixtureId],
-      ...ruleScoring(fixtureId),
-      ...RULE_WINDOW,
-      ...typeSpecificCreateFields(ruleType),
-      investigation_fields: investigationFields(ruleType),
-    },
-    alerts: fixtureAlerts(fixtureId, ruleType, 'seeded rule', at).map((alert) => ({
-      ...alert,
-      workflow_status: CLOSE_STATE['kibana.alert.workflow_status'],
-      workflow_reason: CLOSE_STATE['kibana.alert.workflow_reason'],
-    })),
-  };
-};
+/** What the judge checks a summary against: the rule and alerts one seeding wrote. */
+export interface SeededEvidence {
+  rule: Record<string, unknown>;
+  alerts: Array<Record<string, unknown>>;
+}
 
 const RULE_SOURCE_INDEX = 'logs-endpoint.events.process-default';
 
@@ -853,6 +839,7 @@ export const seedRuleAndFpAlerts = async (
   alertCount: number;
   fpCount: number;
   sourceEventIds: string[];
+  evidence: SeededEvidence;
 }> => {
   // The rule name and description are read by the agent: the harvest KEEPs
   // `kibana.alert.rule.name` and the worker interpolates it straight into the diagnose
@@ -961,6 +948,18 @@ export const seedRuleAndFpAlerts = async (
     alertCount: docs.length,
     fpCount: docs.filter(isSweepFalsePositive).length,
     sourceEventIds,
+    evidence: {
+      rule: {
+        name: ruleName,
+        type: fixture.ruleType,
+        query: FIXTURE_QUERIES[fixture.id],
+        ...ruleScoring(fixture.id),
+        ...RULE_WINDOW,
+        ...typeSpecificCreateFields(fixture.ruleType),
+        investigation_fields: investigationFields(fixture.ruleType),
+      },
+      alerts: docs,
+    },
   };
 };
 

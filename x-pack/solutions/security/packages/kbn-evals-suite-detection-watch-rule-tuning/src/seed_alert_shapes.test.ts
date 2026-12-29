@@ -46,6 +46,13 @@ const NEW_TERMS = [
   'fp-manual-newterms-ntp',
 ];
 
+describe('new terms rules', () => {
+  it.each(NEW_TERMS)('%s: asks for the new term on the alert', async (id) => {
+    const { rule } = await seed(id, 'new_terms');
+    expect(rule.investigation_fields.field_names).toContain('kibana.alert.new_terms');
+  });
+});
+
 describe('threshold alerts', () => {
   it.each(['fp-threshold-bruteforce-burst', 'fp-threshold-auditflood'])(
     '%s: one alert per host, shaped like the rule writes it',

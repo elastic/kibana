@@ -17,7 +17,7 @@ const run = async (output: Record<string, unknown>) => {
   const judge = createTuningQualityJudge({
     createBase,
     onFailure: jest.fn(),
-    evidenceFor: (fixtureId) => ({ fixtureQuery: `q-of-${fixtureId.length}`, alerts: ['host-a'] }),
+    evidenceFor: () => ({ alerts: ['host-a'] }),
   });
   const result = await judge.evaluate({
     input: { fixtureId: 'fp-overbroad-query' },
@@ -52,6 +52,27 @@ describe('TuningQuality judge input', () => {
     expect(seen).not.toContain('narrow the query');
     expect(seen).not.toContain('"query"');
     expect(seen).not.toContain('stepExecutions');
+  });
+
+  it('gives no score and reports the failure when the run has no evidence', async () => {
+    const onFailure = jest.fn();
+    const evaluate = jest.fn();
+    const judge = createTuningQualityJudge({
+      createBase: () => ({ name: 'criteria', evaluate }) as never,
+      evidenceFor: () => undefined,
+      onFailure,
+    });
+    const result = await judge.evaluate({
+      input: { fixtureId: 'fp-overbroad-query' },
+      output: proposal as never,
+      expected: {},
+      metadata: {},
+    });
+    expect(result).toMatchObject({ score: null, label: 'judge-failed' });
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ fixtureId: 'fp-overbroad-query' })
+    );
+    expect(evaluate).not.toHaveBeenCalled();
   });
 
   it('asks a manual summary to justify the path against the alternatives', async () => {

@@ -44,7 +44,8 @@ export const createTuningQualityJudge = ({
   onFailure,
 }: {
   createBase: (criteria: string[]) => Evaluator;
-  evidenceFor: (fixtureId: string) => unknown;
+  /** The evidence seeded for the run whose review execution has this id. */
+  evidenceFor: (executionId: string) => unknown;
   onFailure: (failure: JudgeFailure) => void;
 }): Evaluator => ({
   ...createBase(summaryCriteria('manual')),
@@ -64,8 +65,10 @@ export const createTuningQualityJudge = ({
     }
     const { fixtureId } = input as { fixtureId: string };
     try {
+      const evidence = evidenceFor(executionId ?? '');
+      if (!evidence) throw new Error(`No seeded evidence for execution ${executionId}`);
       return await createBase(summaryCriteria(proposal.change_type)).evaluate({
-        input: evidenceFor(fixtureId) as Record<string, unknown>,
+        input: evidence as Record<string, unknown>,
         output: proposal,
         expected: null,
         metadata: {},

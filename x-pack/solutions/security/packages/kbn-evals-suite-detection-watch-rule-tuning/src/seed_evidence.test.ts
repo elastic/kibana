@@ -7,11 +7,7 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import {
-  cleanupSeededArtifacts,
-  seededEvidence,
-  seedRuleAndFpAlerts,
-} from '../evals/seed_fp_cluster';
+import { cleanupSeededArtifacts, seedRuleAndFpAlerts } from '../evals/seed_fp_cluster';
 
 const spec = readFileSync(join(__dirname, '../evals/rule_tuning_decision.spec.ts'), 'utf8');
 const FIXTURES = [
@@ -41,9 +37,10 @@ const setup = ({ createResponse = { id: RULE_UUID, revision: 1 }, bulkError = fa
 const seed = async (id: string) => {
   const fixture = FIXTURES.find((f) => f.id === id)!;
   const { ctx, fetch, bulk } = setup();
-  await seedRuleAndFpAlerts(ctx, fixture, `${id}-1-1`);
+  const { evidence } = await seedRuleAndFpAlerts(ctx, fixture, `${id}-1-1`);
   const create = fetch.mock.calls.find(([, o]) => o?.method === 'POST')!;
   return {
+    evidence,
     rule: JSON.parse(create[1]!.body as string),
     docs: bulk.mock.calls[0][0].operations.filter((op) => 'kibana.alert.rule.uuid' in op),
   };
@@ -124,8 +121,7 @@ describe('seeded alert evidence', () => {
   });
 
   it('tells the judge the rule window and investigation fields the model can see', async () => {
-    const { rule } = await seed('fp-host-exception');
-    const evidence = seededEvidence('fp-host-exception', 'query');
+    const { rule, evidence } = await seed('fp-host-exception');
     expect(evidence.rule).toMatchObject({ from: 'now-10m', interval: '5m' });
     expect(evidence.rule).toMatchObject({ from: rule.from, interval: rule.interval });
     expect(evidence.rule).toMatchObject({
@@ -172,15 +168,12 @@ describe('seeded alert evidence', () => {
   });
 
   it('tells the judge the alert status and close reason the model can see', async () => {
-    for (const { id, ruleType, docs } of await seedAll()) {
-      const { alerts } = seededEvidence(id, ruleType);
-      expect(alerts).toHaveLength(docs.length);
-      alerts.forEach((alert, i) => {
-        expect(alert).toMatchObject({
-          workflow_status: docs[i]['kibana.alert.workflow_status'],
-          workflow_reason: docs[i]['kibana.alert.workflow_reason'],
-        });
-      });
+    for (const { docs, evidence } of await seedAll()) {
+      expect(evidence.alerts).toEqual(docs);
+      for (const alert of evidence.alerts) {
+        expect(alert).toHaveProperty(['kibana.alert.workflow_status'], 'closed');
+        expect(alert).toHaveProperty(['kibana.alert.workflow_reason']);
+      }
     }
   });
 
@@ -200,9 +193,9 @@ describe('seeded alert evidence', () => {
   });
 
   it('gives the alerts and the judge the same rule scoring as the rule itself', async () => {
-    for (const { id, ruleType, rule, docs } of await seedAll()) {
+    for (const { rule, docs, evidence } of await seedAll()) {
       const { severity, risk_score: riskScore, threat } = rule;
-      expect(seededEvidence(id, ruleType).rule).toMatchObject({
+      expect(evidence.rule).toMatchObject({
         severity,
         risk_score: riskScore,
         threat,

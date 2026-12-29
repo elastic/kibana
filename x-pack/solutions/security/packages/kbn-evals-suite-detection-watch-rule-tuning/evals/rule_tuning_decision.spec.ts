@@ -68,7 +68,11 @@ import { datasetNameFor, selectFixtures } from '../src/fixture_selection';
 import { createTuningQualityJudge, type JudgeFailure } from '../src/judge';
 import { assertRunMeasured, measureExample, type FixtureVerdict } from '../src/run_measured';
 import { assertWorkflowModelMatches, type ConnectorLike } from '../src/model_attribution';
-import { seedRuleAndFpAlerts, cleanupSeededArtifacts, seededEvidence } from './seed_fp_cluster';
+import {
+  seedRuleAndFpAlerts,
+  cleanupSeededArtifacts,
+  type SeededEvidence,
+} from './seed_fp_cluster';
 
 /** Experiment/dataset name. Also the label on every per-evaluator summary line. */
 const DATASET_NAME = 'security: rule-tuning-workflow-decision';
@@ -484,13 +488,12 @@ evaluate.describe(
         // reliability lines by evaluator name, and the criteria evaluator's default name
         // (`criteria`) does not say which judge produced the score.
         const judgeFailures: JudgeFailure[] = [];
+        // Keyed by review execution: every repetition seeds its own rule name and alert times.
+        const evidenceByExecution = new Map<string, SeededEvidence>();
         const tuningQualityJudge = createTuningQualityJudge({
           onFailure: (failure) => judgeFailures.push(failure),
           createBase: (criteria) => evaluators.criteria(criteria),
-          evidenceFor: (fixtureId) => {
-            const fixture = TUNING_FIXTURES.find((f) => f.id === fixtureId);
-            return fixture && seededEvidence(fixture.id, fixture.ruleType);
-          },
+          evidenceFor: (executionId) => evidenceByExecution.get(executionId),
         });
 
         const selectedEvaluators = selectEvaluators([
@@ -548,7 +551,7 @@ evaluate.describe(
                   // reused uuid would make repetitions after the first harvest nothing.
                   const uniqueRuleId = `${fixture.id}-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 
-                  const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
+                  const { seededUuid, ruleId, evidence } = await seedRuleAndFpAlerts(
                     { fetch, esClient, log },
                     fixture,
                     uniqueRuleId
@@ -562,11 +565,13 @@ evaluate.describe(
                     // connector once per worker, so the workflow runs the model the
                     // score docs are stamped with (asserted against the probe's chat
                     // spans in beforeAll).
-                    return await runRuleTuningWorkflow({
+                    const verdict = await runRuleTuningWorkflow({
                       fetch,
                       log,
                       onExecution: (id) => started.add(id),
                     });
+                    evidenceByExecution.set(verdict.executionId, evidence);
+                    return verdict;
                   } finally {
                     // A run can give up, thrown or returned, with its review still going.
                     await cancelExecutions({ fetch, log, executionIds: started });
