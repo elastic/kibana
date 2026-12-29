@@ -20448,7 +20448,6 @@
     "xpack.apm.helpMenu.upgradeAssistantLink": "Upgrade Assistant",
     "xpack.apm.helpPopover.ariaLabel": "Ajuda",
     "xpack.apm.helpPopover.popoverAriaLabel": "Ajuda",
-    "xpack.apm.home.actionsMenu.actions": "Ações",
     "xpack.apm.home.alertsMenu.alerts": "Alertas",
     "xpack.apm.home.alertsMenu.createAnomalyAlert": "Criar regra de anomalia",
     "xpack.apm.home.alertsMenu.createThresholdAlert": "Criar regra de limiar",
