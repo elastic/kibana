@@ -100,7 +100,7 @@ export const FindObservablesRequestSchema = lazySchema(() =>
       .array(z.string().max(MAX_OBSERVABLE_TYPE_KEY_LENGTH))
       .max(MAX_OBSERVABLES_FIND_TYPE_KEYS)
       .optional(),
-    /** Only observables whose value starts with it, ignoring case. */
+    /** Only observables whose value contains it, ignoring case. */
     search: z.string().max(MAX_OBSERVABLE_VALUE_LENGTH).optional(),
   })
 );

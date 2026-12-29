@@ -162,6 +162,46 @@ export function NodeStatusIcon({
   );
 }
 
+/**
+ * Status-slot icon of a step skipped by its `if:` guard: a neutral disc (same size and weight as the
+ * success and failure icons) with a right arrow, since execution went on past the step.
+ */
+export function NodeSkippedIcon() {
+  const { euiTheme } = useEuiTheme();
+  const message = i18n.translate('workflowsUi.graphNode.statusSkipped', {
+    defaultMessage: 'Skipped: its condition was false',
+  });
+  return (
+    <EuiToolTip content={message} position="top" disableScreenReaderOutput>
+      <div
+        tabIndex={0}
+        aria-label={message}
+        data-test-subj="workflowGraphNodeSkippedIcon"
+        css={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 16,
+          height: 16,
+          flex: '0 0 auto',
+          borderRadius: '50%',
+          background: euiTheme.colors.textDisabled,
+          cursor: 'default',
+          '&:focus-visible': { outline: `2px solid ${euiTheme.colors.primary}` },
+        }}
+      >
+        <EuiIcon
+          type="sortRight"
+          size="s"
+          color={euiTheme.colors.backgroundBasePlain}
+          css={{ width: 10, height: 10 }}
+          aria-hidden
+        />
+      </div>
+    </EuiToolTip>
+  );
+}
+
 function nodeConfigWarningMessage(reason: NodeConfigWarningReason): string {
   switch (reason) {
     case 'misconfigured':

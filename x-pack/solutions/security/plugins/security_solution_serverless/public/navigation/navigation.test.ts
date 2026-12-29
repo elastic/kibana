@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { WORKFLOWS_UI_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { ProductLine, ProductTier } from '../../common/product';
@@ -19,6 +19,8 @@ jest.mock('./ai_navigation/ai_navigation_tree');
 
 const mockedCreateNavigationTree = createNavigationTree as jest.Mock;
 const mockedCreateAiNavigationTree = createAiNavigationTree as jest.Mock;
+
+const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
 const mockedNavTree = {};
 mockedCreateNavigationTree.mockResolvedValue(mockedNavTree);
@@ -47,20 +49,15 @@ describe('Security Side Nav', () => {
     await registerSolutionNavigation(services, []);
 
     expect(initNavigationSpy).toHaveBeenCalled();
+    const [, navigationTree$] = initNavigationSpy.mock.calls[0];
+    await expect(firstValueFrom(navigationTree$)).resolves.toBe(mockedNavTree);
     expect(mockedCreateNavigationTree).toHaveBeenCalledWith(
       services,
       AIChatExperience.Classic,
+      false,
       false
     );
     expect(mockedCreateAiNavigationTree).not.toHaveBeenCalled();
-
-    const [, navigationTree$] = initNavigationSpy.mock.calls[0];
-
-    navigationTree$.subscribe({
-      next: (value) => {
-        expect(value).toBe(mockedNavTree);
-      },
-    });
   });
 
   it('registers the navigation tree definition for serverless security with AI SOC', async () => {
@@ -100,10 +97,12 @@ describe('Security Side Nav', () => {
     });
 
     await registerSolutionNavigation(services, []);
+    await firstValueFrom(initNavigationSpy.mock.calls[0][1]);
 
     expect(mockedCreateNavigationTree).toHaveBeenCalledWith(
       services,
       AIChatExperience.Agent,
+      false,
       false
     );
   });
@@ -129,5 +128,35 @@ describe('Security Side Nav', () => {
       AIChatExperience.Classic,
       true
     );
+  });
+
+  it('rebuilds the navigation tree when the new navigation flag changes', async () => {
+    const flag$ = new BehaviorSubject(false);
+    (services.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValueOnce(flag$);
+
+    await registerSolutionNavigation(services, []);
+    const [, navigationTree$] = initNavigationSpy.mock.calls[0];
+    const emitted: unknown[] = [];
+    navigationTree$.subscribe((tree) => emitted.push(tree));
+    await flushPromises();
+
+    expect(mockedCreateNavigationTree).toHaveBeenLastCalledWith(
+      services,
+      AIChatExperience.Classic,
+      false,
+      false
+    );
+
+    flag$.next(true);
+    await flushPromises();
+
+    expect(mockedCreateNavigationTree).toHaveBeenLastCalledWith(
+      services,
+      AIChatExperience.Classic,
+      false,
+      true
+    );
+    expect(emitted).toHaveLength(2);
+    expect(services.securitySolution.setSolutionNavigationTree).toHaveBeenCalledTimes(2);
   });
 });

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { displayName, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import type { RoleMapping } from '../../../common/model';
@@ -25,9 +25,11 @@ export function defineRoleMappingGetRoutes(params: RouteDefinitionParams) {
         },
       },
       validate: {
-        params: schema.object({
-          name: schema.maybe(schema.string()),
-        }),
+        params: z
+          .strictObject({
+            name: displayName.warn({ label: 'security.role_mapping.name' }).optional(),
+          })
+          .default({}),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {

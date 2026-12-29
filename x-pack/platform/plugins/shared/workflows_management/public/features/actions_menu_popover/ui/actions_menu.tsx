@@ -29,6 +29,7 @@ import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_
 import { triggerSchemas } from '../../../trigger_schemas';
 import {
   filterOptionsForInsertionContext,
+  getSearchTreeForInsertionContext,
   omitDisabledTriggers,
 } from '../lib/filter_options_for_insertion_context';
 import { flattenOptions, getActionOptions } from '../lib/get_action_options';
@@ -167,6 +168,10 @@ export function ActionsMenu({
     () => filterOptionsForInsertionContext(allOptions, insertionContext),
     [allOptions, insertionContext]
   );
+  const searchTree = useMemo(
+    () => getSearchTreeForInsertionContext(allOptions, insertionContext),
+    [allOptions, insertionContext]
+  );
   const flatOptions = useMemo(() => flattenOptions(defaultOptions), [defaultOptions]);
 
   const [currentPath, setCurrentPath] = useState<Array<string>>([]);
@@ -222,7 +227,7 @@ export function ActionsMenu({
 
   const displayOptions = useDisplayOptions({
     options,
-    categoryTree: defaultOptions,
+    categoryTree: searchTree,
     searchTerm,
     commands,
     jumpToStepEntries,

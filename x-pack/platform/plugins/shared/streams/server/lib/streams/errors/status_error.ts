@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+/**
+ * The status of a call that stopped because its caller went away. Nothing failed, so a route does
+ * not report it as an error.
+ */
+export const CLIENT_CLOSED_REQUEST_STATUS = 499;
+
 export class StatusError extends Error {
   /**
    * Optional data that can be included with the error. It will be attached

@@ -199,11 +199,7 @@ describe('KbnDataGridAdapter', () => {
 
       await user.tab();
       expect(sourceLink).toHaveFocus();
-      // The cell's actions follow its content.
-      await user.tab();
-      expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus();
-      await user.tab();
-      expect(screen.getByRole('button', { name: 'Expand cell' })).toHaveFocus();
+      // The cell's actions are in its details, so Tab wraps within its content.
       await user.tab();
       expect(docsLink).toHaveFocus();
 
