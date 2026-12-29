@@ -28,6 +28,11 @@ const EXCEPTION_LIST = proposal('exception', {
   exception_entries: [{ field: 'process.name', operator: 'is_one_of', values: ['scanner'] }],
 });
 const SCHEDULE = proposal('schedule', { proposed_interval: '10m', proposed_from: 'now-11m' });
+const THRESHOLD = proposal('threshold', {
+  proposed_threshold_value: 5,
+  proposed_threshold_field: ['host.name'],
+  proposed_threshold_cardinality: [],
+});
 const RISK_SCORE = proposal('risk_score', {
   proposed_risk_score: 40,
   proposed_severity: 'low',
@@ -57,6 +62,29 @@ export const VALID_PROPOSAL_CONTROLS = [
   // A blank timing field cannot be patched onto the rule.
   { broken: 'proposed_interval', complete: SCHEDULE, change: { proposed_interval: '  ' } },
   { broken: 'proposed_from', complete: SCHEDULE, change: { proposed_from: '  ' } },
+  // A query that matches every event tunes nothing out.
+  { broken: 'match-all query', complete: QUERY, change: { proposed_query: '*' } },
+  // A blank value matches nothing the analyst saw.
+  {
+    broken: 'blank exception value',
+    complete: EXCEPTION,
+    change: { exception_entries: [{ field: 'process.name', operator: 'is', value: '  ' }] },
+  },
+  // Alerting refuses an interval that is not a duration, and a lookback that starts after now.
+  { broken: 'interval format', complete: SCHEDULE, change: { proposed_interval: 'soon' } },
+  { broken: 'lookback start', complete: SCHEDULE, change: { proposed_from: 'now+5m' } },
+  {
+    broken: 'threshold field',
+    complete: THRESHOLD,
+    completeRuleType: 'threshold',
+    change: { proposed_threshold_field: ['  '] },
+  },
+  {
+    broken: 'threshold cardinality',
+    complete: THRESHOLD,
+    completeRuleType: 'threshold',
+    change: { proposed_threshold_cardinality: [{}] },
+  },
   // Machine learning rules have no query to preview or apply.
   { broken: 'rule type', complete: QUERY, change: {}, ruleType: 'machine_learning' },
   { broken: 'proposed_risk_score', complete: RISK_SCORE, change: { proposed_risk_score: 140 } },

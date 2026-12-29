@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/inference-plugin'
   - '@kbn/es-query'
   - '@kbn/security-solution-plugin'
+  - '@kbn/datemath'
 tags:
   - functional-tests
   - package

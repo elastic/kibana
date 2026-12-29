@@ -16,6 +16,7 @@
     "@kbn/agent-builder-common",
     "@kbn/inference-plugin",
     "@kbn/es-query",
-    "@kbn/security-solution-plugin"
+    "@kbn/security-solution-plugin",
+    "@kbn/datemath"
   ]
 }

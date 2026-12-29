@@ -169,11 +169,11 @@ describe('rule-tuning evaluators', () => {
   describe('validProposal controls', () => {
     it.each(VALID_PROPOSAL_CONTROLS)(
       'passes the complete proposal and fails it with only $broken broken',
-      async ({ complete, change, ruleType }) => {
+      async ({ complete, completeRuleType, change, ruleType = completeRuleType }) => {
         const score = async (output: object, type = 'query') =>
           (await validProposal.evaluate!({ output, metadata: { ruleType: type } } as never)).score;
 
-        expect(await score(complete)).toBe(1);
+        expect(await score(complete, completeRuleType)).toBe(1);
         expect(await score({ ...complete, ...change }, ruleType)).toBe(0);
       }
     );
@@ -508,6 +508,109 @@ describe('rule-tuning evaluators', () => {
 
         expect(await score(['a', 'b'])).toBe(1);
         expect(await score(['a', ''])).toBe(0);
+      }
+    );
+
+    const scoreOf = async (payload: object, ruleType = 'query') =>
+      (
+        await validProposal.evaluate!({
+          output: { ...base, ...payload },
+          metadata: { ruleType },
+        } as never)
+      ).score;
+
+    it.each(['   ', '*', ' * ', '**', '*:*', '(*)', '((*:*))', '* or host.name: "a"', '* and *'])(
+      'rejects a KQL query that matches every event: "%s"',
+      async (query) => {
+        for (const ruleType of ['query', 'threshold', 'new_terms']) {
+          expect(await scoreOf({ change_type: 'query', proposed_query: query }, ruleType)).toBe(0);
+        }
+      }
+    );
+
+    it.each([
+      'process.name:*',
+      'host.name:web-* and event.code:1',
+      'not host.name: *',
+      '* and a: 1',
+    ])('accepts a KQL query that narrows the events: "%s"', async (query) => {
+      expect(await scoreOf({ change_type: 'query', proposed_query: query })).toBe(1);
+    });
+
+    it.each(['eql', 'esql'])('rejects a blank query on an %s rule', async (ruleType) => {
+      expect(await scoreOf({ change_type: 'query', proposed_query: '  ' }, ruleType)).toBe(0);
+    });
+
+    it.each([
+      { field: '  ', operator: 'is', value: 'a' },
+      { field: 'host.name', operator: 'is', value: '  ' },
+      { field: 'host.name', operator: 'is_one_of', values: ['a', '  '] },
+      { field: '  ', operator: 'exists' },
+    ])('rejects a blank string in an exception entry: %j', async (entry) => {
+      expect(await scoreOf({ exception_entries: [entry] })).toBe(0);
+    });
+
+    const threshold = (payload: object) =>
+      scoreOf(
+        {
+          change_type: 'threshold',
+          proposed_threshold_value: 5,
+          proposed_threshold_field: [],
+          proposed_threshold_cardinality: [],
+          ...payload,
+        },
+        'threshold'
+      );
+
+    it('accepts empty and filled threshold lists', async () => {
+      expect(await threshold({})).toBe(1);
+      expect(
+        await threshold({
+          proposed_threshold_field: ['host.name'],
+          proposed_threshold_cardinality: [{ field: 'user.name', value: 0 }],
+        })
+      ).toBe(1);
+    });
+
+    it('rejects a blank threshold field', async () => {
+      expect(await threshold({ proposed_threshold_field: ['  '] })).toBe(0);
+    });
+
+    it.each([
+      {},
+      { field: 'user.name' },
+      { value: 2 },
+      { field: '  ', value: 2 },
+      { field: 'user.name', value: -1 },
+      { field: 'user.name', value: 1.5 },
+      { field: 'user.name', value: '2' },
+      null,
+    ])('rejects the cardinality item %j', async (item) => {
+      expect(await threshold({ proposed_threshold_cardinality: [item] })).toBe(0);
+    });
+
+    const schedule = (interval: string, from: string) =>
+      scoreOf({ change_type: 'schedule', proposed_interval: interval, proposed_from: from });
+
+    it.each([
+      ['5m', 'now-6m'],
+      ['10m', 'now-11m'],
+      ['1h', 'now-4200s'],
+      ['30s', 'now-1m'],
+      ['1d', 'now-25h'],
+      ['1d', 'now-1d/d'],
+    ])('accepts the schedule %s from %s', async (interval, from) => {
+      expect(await schedule(interval, from)).toBe(1);
+    });
+
+    it.each(['soon', '5', '0m', '5 minutes'])('rejects the interval "%s"', async (interval) => {
+      expect(await schedule(interval, 'now-11m')).toBe(0);
+    });
+
+    it.each(['later', '5', 'now', 'now+5m', '2020-01-01T00:00:00Z', 'now-soon'])(
+      'rejects the lookback start "%s"',
+      async (from) => {
+        expect(await schedule('10m', from)).toBe(0);
       }
     );
 

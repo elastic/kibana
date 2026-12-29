@@ -6,7 +6,8 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { fromKueryExpression } from '@kbn/es-query';
+import dateMath from '@kbn/datemath';
+import { fromKueryExpression, type KueryNode } from '@kbn/es-query';
 import type { Evaluator } from '@kbn/evals';
 import {
   CHANGE_TYPES,
@@ -24,19 +25,21 @@ const asProposal = (output: unknown): RuleTuningProposal => output as RuleTuning
 const asExpected = (expected: unknown): { change_type?: ChangeType } | undefined =>
   expected as { change_type?: ChangeType } | undefined;
 
+const nonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+
 /**
  * One `exception_entries` item must match the workflow's item union: a `field`,
  * an `operator` from the published vocabulary, and the payload that operator
  * requires (a `value` string, a `values` array, or nothing for
- * exists/does_not_exist). `value` mirrors the schema's `minLength: 1`; `values`
- * mirrors `minItems: 1` and `minLength: 1` on each item.
+ * exists/does_not_exist). `values` needs at least one item. Blank strings are
+ * refused because they match nothing an analyst saw.
  */
 const isValidExceptionEntry = (entry: unknown): boolean => {
   if (entry == null || typeof entry !== 'object') {
     return false;
   }
   const { field, operator, value, values } = entry as ExceptionEntry;
-  if (typeof field !== 'string' || field === '' || typeof operator !== 'string') {
+  if (!nonEmptyString(field) || typeof operator !== 'string') {
     return false;
   }
 
@@ -49,14 +52,10 @@ const isValidExceptionEntry = (entry: unknown): boolean => {
     return false;
   }
   if (required === 'value') {
-    return typeof value === 'string' && value !== '';
+    return nonEmptyString(value);
   }
   if (required === 'values') {
-    return (
-      Array.isArray(values) &&
-      values.length > 0 &&
-      values.every((v) => typeof v === 'string' && v !== '')
-    );
+    return Array.isArray(values) && values.length > 0 && values.every(nonEmptyString);
   }
   return true;
 };
@@ -243,10 +242,28 @@ const isEql = (query: string): boolean => {
   return follows(keywordEnds, /by\b|with\b|\[/iy) || follows(categoryEnds, /where\b/iy);
 };
 
-const isKql = (query: string): boolean => {
+const isBareWildcard = (node: KueryNode): boolean =>
+  node.type === 'wildcard' && node.value.replaceAll('@kuery-wildcard@', '') === '';
+
+/** Blank text, `*`, `*:*` and combinations of them filter nothing out. */
+const matchesEveryEvent = (node: KueryNode): boolean => {
+  if (node.function === 'or') {
+    return node.arguments.some(matchesEveryEvent);
+  }
+  if (node.function === 'and') {
+    return node.arguments.every(matchesEveryEvent);
+  }
+  if (node.function !== 'is') {
+    return false;
+  }
+  const [field, value] = node.arguments;
+  return (field.value === null || isBareWildcard(field)) && isBareWildcard(value);
+};
+
+/** KQL that parses and leaves some events out. */
+const isNarrowingKql = (query: string): boolean => {
   try {
-    fromKueryExpression(query);
-    return true;
+    return !matchesEveryEvent(fromKueryExpression(query));
   } catch {
     return false;
   }
@@ -266,10 +283,26 @@ const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean 
   if (ruleType === 'esql') {
     return isEsql(query);
   }
-  return isKql(query) && !isEql(query) && !isEsql(query);
+  return isNarrowingKql(query) && !isEql(query) && !isEsql(query);
 };
 
-const nonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+/** An interval Kibana alerting accepts. */
+const isInterval = (v: unknown): boolean => typeof v === 'string' && /^[1-9][0-9]*[smhd]$/.test(v);
+
+/** Date math relative to now that resolves to the past: a later start leaves nothing to look back on. */
+const isLookbackStart = (v: unknown): boolean => {
+  if (typeof v !== 'string' || !v.startsWith('now')) {
+    return false;
+  }
+  const now = new Date();
+  const start = dateMath.parse(v, { forceNow: now });
+  return start !== undefined && start.isValid() && start.valueOf() < now.valueOf();
+};
+
+const isCardinalityItem = (item: unknown): boolean => {
+  const { field, value } = (item ?? {}) as { field?: unknown; value?: unknown };
+  return nonEmptyString(field) && Number.isInteger(value) && (value as number) >= 0;
+};
 
 /**
  * Guardrail: the structured output must be a well-formed proposal — a `change_type`
@@ -331,14 +364,15 @@ export const validProposal: Evaluator = {
           Number.isInteger(proposal.proposed_threshold_value) &&
           (proposal.proposed_threshold_value as number) >= 1 &&
           Array.isArray(proposal.proposed_threshold_field) &&
-          proposal.proposed_threshold_field.every((f) => typeof f === 'string' && f !== '') &&
-          Array.isArray(proposal.proposed_threshold_cardinality);
+          proposal.proposed_threshold_field.every(nonEmptyString) &&
+          Array.isArray(proposal.proposed_threshold_cardinality) &&
+          proposal.proposed_threshold_cardinality.every(isCardinalityItem);
         break;
       case 'schedule':
         // Mirrors the schedule branch: both fields are always
         // populated because the patch replaces them atomically.
         payloadValid =
-          nonEmptyString(proposal.proposed_interval) && nonEmptyString(proposal.proposed_from);
+          isInterval(proposal.proposed_interval) && isLookbackStart(proposal.proposed_from);
         break;
       case 'manual':
         // The hand-off branch's whole content IS the summary, checked below.
