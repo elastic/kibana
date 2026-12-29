@@ -51486,7 +51486,6 @@ paths:
                     - agent-2
                   batchSize: 100
                   delay_seconds: 7200
-                  includeInactive: false
             schema:
               additionalProperties: false
               type: object
@@ -51509,10 +51508,6 @@ paths:
                   maximum: 86400
                   minimum: 3600
                   type: number
-                includeInactive:
-                  default: false
-                  description: When passing agents by KQL query, also includes inactive agents.
-                  type: boolean
               required:
                 - agents
       responses:
