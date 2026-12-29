@@ -102,6 +102,13 @@ const SID_WATERMARK_RESET_RULE_IDS = [
   RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE,
   RESOLUTION_RULE_IDS.CROWDSTRIKE_SID_BRIDGE,
 ] as const;
+// 4 — SID and Entra GUID watermarks (case-insensitive match)
+const LOWERCASE_ID_WATERMARK_RESET_VERSION = 4;
+const LOWERCASE_ID_WATERMARK_RESET_RULE_IDS = [
+  RESOLUTION_RULE_IDS.WINDOWS_SID_BRIDGE,
+  RESOLUTION_RULE_IDS.CROWDSTRIKE_SID_BRIDGE,
+  RESOLUTION_RULE_IDS.ENTRA_GUID_BRIDGE,
+] as const;
 
 const sanitizeRules = (value: unknown, logger: Logger): Record<string, PerRuleState> => {
   if (!isRecord(value)) {
@@ -125,6 +132,9 @@ const sanitizeRules = (value: unknown, logger: Logger): Record<string, PerRuleSt
  *    matching can heal pre-existing case-split groups (one-time);
  *  - the original flat `{ lastProcessedTimestamp, lastRun }` — moved into
  *    `rules[email_exact_match]`, then the same email reset applies.
+ *
+ * Versions below 4 also reset the SID and Entra GUID watermarks once, so
+ * entities skipped while those rules compared case-sensitively are re-examined.
  *
  * Anything else (empty / null / garbage) yields an empty map; a rule with no entry
  * backfills on its first run.
@@ -173,6 +183,21 @@ export function migrate(input: unknown, logger: Logger): AutomatedResolutionStat
   // behind the watermark and would never be re-examined without a reset.
   if (storedVersion < SID_WATERMARK_RESET_VERSION) {
     for (const ruleId of SID_WATERMARK_RESET_RULE_IDS) {
+      if (!Object.hasOwn(rules, ruleId)) {
+        continue;
+      }
+      const ruleState = rules[ruleId];
+      rules[ruleId] = {
+        lastProcessedTimestamp: null,
+        lastRun: sanitizeLastRun(ruleState.lastRun),
+      };
+    }
+  }
+
+  // The SID and Entra GUID rules compared raw values, so ids that differ only
+  // by case never matched and now sit behind the watermark.
+  if (storedVersion < LOWERCASE_ID_WATERMARK_RESET_VERSION) {
+    for (const ruleId of LOWERCASE_ID_WATERMARK_RESET_RULE_IDS) {
       if (!Object.hasOwn(rules, ruleId)) {
         continue;
       }

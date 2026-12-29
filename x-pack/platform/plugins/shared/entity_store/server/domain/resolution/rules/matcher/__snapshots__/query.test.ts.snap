@@ -27,11 +27,11 @@ FROM \\".entities.v2.latest.default\\"
 | WHERE entity.EngineMetadata.Type == \\"user\\"
     AND MV_COUNT(user.id) == 1
     AND entity.namespace IN (\\"crowdstrike\\", \\"active_directory\\")
-| EVAL match_value = user.id
+| EVAL match_value = TO_LOWER(user.id)
 | WHERE match_value IS NOT NULL
     AND match_value != \\"\\"
-    AND match_value RLIKE \\"S-1-5-21-.*\\"
-    AND NOT match_value RLIKE \\"(S-1-5-18|S-1-5-19|S-1-5-20|S-1-5-32-54[4-9]|S-1-5-32-55[0-4])\\"
+    AND match_value RLIKE \\"s-1-5-21-.*\\"
+    AND NOT match_value RLIKE \\"(s-1-5-18|s-1-5-19|s-1-5-20|s-1-5-32-54[4-9]|s-1-5-32-55[0-4])\\"
 | STATS total_n = COUNT(*) BY match_value
 | WHERE total_n >= 2
 | KEEP match_value
@@ -62,10 +62,10 @@ FROM \\".entities.v2.latest.default\\"
 | WHERE entity.EngineMetadata.Type == \\"user\\"
     AND MV_COUNT(user.id) == 1
     AND entity.namespace IN (\\"m365_defender\\", \\"entra_id\\")
-| EVAL match_value = user.id
+| EVAL match_value = TO_LOWER(user.id)
 | WHERE match_value IS NOT NULL
     AND match_value != \\"\\"
-    AND match_value RLIKE \\"[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\\"
+    AND match_value RLIKE \\"[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}\\"
 | STATS total_n = COUNT(*) BY match_value
 | WHERE total_n >= 2
 | KEEP match_value
@@ -81,11 +81,11 @@ FROM \\".entities.v2.latest.default\\"
 | WHERE entity.EngineMetadata.Type == \\"user\\"
     AND MV_COUNT(user.id) == 1
     AND entity.namespace IN (\\"local\\", \\"system\\", \\"windows\\", \\"active_directory\\")
-| EVAL match_value = user.id
+| EVAL match_value = TO_LOWER(user.id)
 | WHERE match_value IS NOT NULL
     AND match_value != \\"\\"
-    AND match_value RLIKE \\"S-1-5-21-.*\\"
-    AND NOT match_value RLIKE \\"(S-1-5-18|S-1-5-19|S-1-5-20|S-1-5-32-54[4-9]|S-1-5-32-55[0-4])\\"
+    AND match_value RLIKE \\"s-1-5-21-.*\\"
+    AND NOT match_value RLIKE \\"(s-1-5-18|s-1-5-19|s-1-5-20|s-1-5-32-54[4-9]|s-1-5-32-55[0-4])\\"
 | STATS total_n = COUNT(*) BY match_value
 | WHERE total_n >= 2
 | KEEP match_value
@@ -131,11 +131,11 @@ FROM \\".entities.v2.latest.default\\"
 | WHERE entity.EngineMetadata.Type == \\"user\\"
     AND MV_COUNT(user.id) == 1
     AND entity.namespace IN (\\"crowdstrike\\", \\"active_directory\\")
-| EVAL match_value = user.id
+| EVAL match_value = TO_LOWER(user.id)
 | WHERE match_value IS NOT NULL
     AND match_value != \\"\\"
-    AND match_value RLIKE \\"S-1-5-21-.*\\"
-    AND NOT match_value RLIKE \\"(S-1-5-18|S-1-5-19|S-1-5-20|S-1-5-32-54[4-9]|S-1-5-32-55[0-4])\\"
+    AND match_value RLIKE \\"s-1-5-21-.*\\"
+    AND NOT match_value RLIKE \\"(s-1-5-18|s-1-5-19|s-1-5-20|s-1-5-32-54[4-9]|s-1-5-32-55[0-4])\\"
 | EVAL is_unresolved = CASE(entity.relationships.resolution.resolved_to IS NULL, 1, 0)
 | EVAL is_new = CASE(1 == 1, 1, 0)
 | EVAL unresolved_id = CASE(is_unresolved == 1, entity.id, null)
@@ -188,10 +188,10 @@ FROM \\".entities.v2.latest.default\\"
 | WHERE entity.EngineMetadata.Type == \\"user\\"
     AND MV_COUNT(user.id) == 1
     AND entity.namespace IN (\\"m365_defender\\", \\"entra_id\\")
-| EVAL match_value = user.id
+| EVAL match_value = TO_LOWER(user.id)
 | WHERE match_value IS NOT NULL
     AND match_value != \\"\\"
-    AND match_value RLIKE \\"[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\\"
+    AND match_value RLIKE \\"[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}\\"
 | EVAL is_unresolved = CASE(entity.relationships.resolution.resolved_to IS NULL, 1, 0)
 | EVAL is_new = CASE(1 == 1, 1, 0)
 | EVAL unresolved_id = CASE(is_unresolved == 1, entity.id, null)
@@ -218,11 +218,11 @@ FROM \\".entities.v2.latest.default\\"
 | WHERE entity.EngineMetadata.Type == \\"user\\"
     AND MV_COUNT(user.id) == 1
     AND entity.namespace IN (\\"local\\", \\"system\\", \\"windows\\", \\"active_directory\\")
-| EVAL match_value = user.id
+| EVAL match_value = TO_LOWER(user.id)
 | WHERE match_value IS NOT NULL
     AND match_value != \\"\\"
-    AND match_value RLIKE \\"S-1-5-21-.*\\"
-    AND NOT match_value RLIKE \\"(S-1-5-18|S-1-5-19|S-1-5-20|S-1-5-32-54[4-9]|S-1-5-32-55[0-4])\\"
+    AND match_value RLIKE \\"s-1-5-21-.*\\"
+    AND NOT match_value RLIKE \\"(s-1-5-18|s-1-5-19|s-1-5-20|s-1-5-32-54[4-9]|s-1-5-32-55[0-4])\\"
 | EVAL is_unresolved = CASE(entity.relationships.resolution.resolved_to IS NULL, 1, 0)
 | EVAL is_new = CASE(1 == 1, 1, 0)
 | EVAL unresolved_id = CASE(is_unresolved == 1, entity.id, null)

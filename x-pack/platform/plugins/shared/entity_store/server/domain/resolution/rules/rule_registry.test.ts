@@ -8,6 +8,7 @@
 import {
   ACCOUNT_DOMAIN_SID_INCLUSION,
   ENTRA_GUID_INCLUSION,
+  RESOLUTION_RULE_CONFIGS,
   WINDOWS_NON_PERSON_SID_EXCLUSION,
   getResolutionRuleConfig,
 } from './rule_registry';
@@ -34,18 +35,40 @@ describe('RLIKE value gates use Lucene automaton syntax', () => {
   });
 
   it('expresses the account-domain SID prefix with an explicit wildcard', () => {
-    expect(ACCOUNT_DOMAIN_SID_INCLUSION).toBe('S-1-5-21-.*');
+    expect(ACCOUNT_DOMAIN_SID_INCLUSION).toBe('s-1-5-21-.*');
   });
 
   it('matches well-known SIDs as whole strings', () => {
     expect(WINDOWS_NON_PERSON_SID_EXCLUSION).toBe(
-      '(S-1-5-18|S-1-5-19|S-1-5-20|S-1-5-32-54[4-9]|S-1-5-32-55[0-4])'
+      '(s-1-5-18|s-1-5-19|s-1-5-20|s-1-5-32-54[4-9]|s-1-5-32-55[0-4])'
     );
   });
 
   it('matches a GUID as a whole string', () => {
-    expect(ENTRA_GUID_INCLUSION).toBe('[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}');
+    expect(ENTRA_GUID_INCLUSION).toBe('[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}');
   });
+});
+
+/**
+ * A lowercased match value never matches an uppercase gate, so a rule with
+ * `lowercase: true` and an uppercase gate silently links nothing.
+ */
+describe('built-in matchers compare lowercased values', () => {
+  const matcherConfigs = RESOLUTION_RULE_CONFIGS.flatMap(({ id, matcher }) =>
+    matcher ? [[id, matcher] as const] : []
+  );
+
+  it.each(matcherConfigs)('%s lowercases its match value', (_id, { lowercase }) => {
+    expect(lowercase).toBe(true);
+  });
+
+  it.each(matcherConfigs)(
+    '%s uses lowercase gate patterns',
+    (_id, { inclusionPattern, exclusionPattern }) => {
+      expect(inclusionPattern).toBe(inclusionPattern?.toLowerCase());
+      expect(exclusionPattern).toBe(exclusionPattern?.toLowerCase());
+    }
+  );
 });
 
 describe('OOTB rule enablement', () => {
