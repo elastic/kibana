@@ -147457,6 +147457,41 @@ paths:
                   items:
                     type: object
                     properties:
+                      access_control:
+                        type: object
+                        properties:
+                          access_mode:
+                            enum:
+                              - private
+                              - public
+                            type: string
+                          entries:
+                            default: []
+                            items:
+                              type: object
+                              properties:
+                                id:
+                                  maxLength: 1024
+                                  minLength: 1
+                                  type: string
+                                role:
+                                  enum:
+                                    - viewer
+                                    - executor
+                                    - editor
+                                  type: string
+                                type:
+                                  enum:
+                                    - user
+                                  type: string
+                              required:
+                                - type
+                                - id
+                                - role
+                            maxItems: 100
+                            type: array
+                        required:
+                          - access_mode
                       id:
                         maxLength: 255
                         minLength: 3
@@ -148585,17 +148620,61 @@ paths:
               additionalProperties: false
               type: object
               properties:
+                access_control:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    access_mode:
+                      enum:
+                        - private
+                        - public
+                      type: string
+                    entries:
+                      default: []
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            maxLength: 1024
+                            minLength: 1
+                            type: string
+                          role:
+                            enum:
+                              - viewer
+                              - executor
+                              - editor
+                            type: string
+                          type:
+                            enum:
+                              - user
+                            type: string
+                        required:
+                          - type
+                          - id
+                          - role
+                      maxItems: 100
+                      type: array
+                  required:
+                    - access_mode
                 description:
                   type: string
                 enabled:
                   type: boolean
+                if_last_updated_at:
+                  maxLength: 64
+                  type: string
                 name:
                   type: string
                 tags:
                   items:
                     type: string
                   type: array
+                version:
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                  type: integer
                 yaml:
+                  maxLength: 1048576
                   type: string
       responses:
         '200':
@@ -149163,6 +149242,42 @@ paths:
               additionalProperties: false
               type: object
               properties:
+                access_control:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    access_mode:
+                      enum:
+                        - private
+                        - public
+                      type: string
+                    entries:
+                      default: []
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            maxLength: 1024
+                            minLength: 1
+                            type: string
+                          role:
+                            enum:
+                              - viewer
+                              - executor
+                              - editor
+                            type: string
+                          type:
+                            enum:
+                              - user
+                            type: string
+                        required:
+                          - type
+                          - id
+                          - role
+                      maxItems: 100
+                      type: array
+                  required:
+                    - access_mode
                 id:
                   maxLength: 255
                   minLength: 3
@@ -149449,17 +149564,61 @@ paths:
               additionalProperties: false
               type: object
               properties:
+                access_control:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    access_mode:
+                      enum:
+                        - private
+                        - public
+                      type: string
+                    entries:
+                      default: []
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            maxLength: 1024
+                            minLength: 1
+                            type: string
+                          role:
+                            enum:
+                              - viewer
+                              - executor
+                              - editor
+                            type: string
+                          type:
+                            enum:
+                              - user
+                            type: string
+                        required:
+                          - type
+                          - id
+                          - role
+                      maxItems: 100
+                      type: array
+                  required:
+                    - access_mode
                 description:
                   type: string
                 enabled:
                   type: boolean
+                if_last_updated_at:
+                  maxLength: 64
+                  type: string
                 name:
                   type: string
                 tags:
                   items:
                     type: string
                   type: array
+                version:
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                  type: integer
                 yaml:
+                  maxLength: 1048576
                   type: string
       responses:
         '200':
