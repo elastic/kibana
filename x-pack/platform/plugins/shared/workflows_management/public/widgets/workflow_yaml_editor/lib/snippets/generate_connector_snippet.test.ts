@@ -42,7 +42,7 @@ jest.mock('../connectors_cache', () => ({
 }));
 
 jest.mock('../autocomplete/suggestions/connector_id/get_connector_id_suggestions_items', () => ({
-  getConnectorInstancesForType: jest.fn((connectorType: string) => {
+  getSelectableConnectorInstances: jest.fn((connectorType: string) => {
     if (connectorType === 'slack') {
       return [
         { id: 'slack-uuid-1', name: 'My Slack', isDeprecated: false },

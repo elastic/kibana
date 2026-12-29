@@ -6,11 +6,30 @@
  */
 
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
-import { isPermanentMintFailure } from '../service_account_execution';
+import type { EsWorkflowExecution } from '@kbn/workflows';
+import { getUnsupportedRunAsError } from './unsupported_run_as_mode';
+import { getExecutionServiceAccountId, isPermanentMintFailure } from '../service_account_execution';
 
 const identityTaskErrors = new WeakSet<Error>();
 
-/** Reports a finalized, permanent service account identity failure to Task Manager as a user error. */
+/** Classify a failure before the run or resume worker entered the execution. */
+export const getWorkflowIdentityFailure = (
+  execution: EsWorkflowExecution,
+  error: unknown
+): { type: string; message: string } | undefined => {
+  const unsupported = getUnsupportedRunAsError(
+    execution.workflowDefinition?.settings,
+    execution.effectiveIdentity
+  );
+  if (unsupported) return unsupported;
+  if (!getExecutionServiceAccountId(execution)) return;
+  return {
+    type: 'ServiceAccountExecutionError',
+    message: error instanceof Error ? error.message : String(error),
+  };
+};
+
+/** Reports a finalized, permanent identity failure to Task Manager as a user error. */
 export const toWorkflowIdentityTaskError = (error: unknown): unknown => {
   if (!(error instanceof Error) || !isPermanentMintFailure(error)) {
     return error;

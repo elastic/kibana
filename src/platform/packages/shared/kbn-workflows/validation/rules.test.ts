@@ -44,6 +44,7 @@ describe('workflow validation rules registry', () => {
         "liquidSyntaxError",
         "managedOnlyStepType",
         "missingRequiredInput",
+        "missingSlackChannel",
         "parallelFanOutExceedsLimit",
         "runAsModeUnavailable",
         "schemaViolation",
@@ -60,6 +61,8 @@ describe('workflow validation rules registry', () => {
         "unknownInputKey",
         "unknownSecret",
         "unknownVariableType",
+        "unsupportedConnectorAction",
+        "unsupportedSlackChannel",
         "variablePathParseError",
         "yamlSyntaxError",
       ]
