@@ -115,7 +115,6 @@ describe('allowedExperimentalValues', () => {
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
-    'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
     'enableFleetOrphanedPolicySweep',
@@ -127,9 +126,7 @@ describe('allowedExperimentalValues', () => {
     'enableVersionSpecificPolicies',
     'enableIntegrationInactivityAlerting',
     'enableOpAMP',
-    'enableOTelVerifier',
     'enableResolveDependencies',
-    'enableOtelUI',
     'enableIncludeTagsInEvents',
   ];
 
