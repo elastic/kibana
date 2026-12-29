@@ -67,7 +67,9 @@ added line belongs to that connector.
 
 Mark task 1 as `in_progress`.
 
-After scaffolding and before writing actions, find the vendor's machine-readable spec and describe the
+After scaffolding and before writing actions, find the vendor's spec (in this order: a machine-readable spec,
+an `llms.txt`, an HTML reference an existing converter can read, and otherwise offer the user a dedicated
+converter; see "Find the vendor's specification" in `create-connector/SKILL.md`) and describe the
 operations the planned actions call with `node scripts/connector_vendor_api --inspect --connector <id>`
 (see "Start from the vendor's
 spec" in `create-connector/reference/custom-connector-setup.md`): methods, parameter locations, array
