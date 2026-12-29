@@ -52,12 +52,27 @@ const versionedHit = (document: ImpactDocument, seqNo = 3, primaryTerm = 1) => (
   _primary_term: primaryTerm,
 });
 
+/** The storage adapter's real-time get of a document, with its version. */
+const versionedGet = (document: ImpactDocument, seqNo = 3, primaryTerm = 1) => ({
+  _index: '.kibana-impact',
+  _id: documentId(document),
+  found: true,
+  _source: document,
+  _seq_no: seqNo,
+  _primary_term: primaryTerm,
+});
+
 const conflictError = () => Object.assign(new Error('conflict'), { statusCode: 409 });
+/** What the storage adapter's `get` throws for a missing document or index. */
+const notFoundError = () =>
+  Object.assign(new Error('resource_not_found_exception'), { statusCode: 404 });
 
 const createStorage = (document?: ImpactDocument) => {
   return {
     index: jest.fn().mockResolvedValue({ _id: document ? documentId(document) : 'impact-new' }),
-    get: jest.fn(),
+    get: document
+      ? jest.fn().mockResolvedValue(versionedGet(document))
+      : jest.fn().mockRejectedValue(notFoundError()),
     delete: jest.fn().mockResolvedValue({ acknowledged: true, result: 'deleted' }),
     search: jest
       .fn()
@@ -88,12 +103,8 @@ describe('ImpactService', () => {
       );
 
       const id = impactDocumentId(SPACE_ID, CONVERSATION_ID);
-      expect(storage.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          seq_no_primary_term: true,
-          query: { bool: { filter: [{ term: { _id: id } }] } },
-        })
-      );
+      expect(storage.get).toHaveBeenCalledWith({ id });
+      expect(storage.search).not.toHaveBeenCalled();
       expect(storage.index).toHaveBeenCalledWith(
         expect.objectContaining({
           id,
@@ -177,7 +188,7 @@ describe('ImpactService', () => {
       await expect(
         service.attach({ conversationId: CONVERSATION_ID, entities }, { spaceId: SPACE_ID })
       ).rejects.toBeInstanceOf(ImpactInvalidRequestError);
-      expect(storage.search).not.toHaveBeenCalled();
+      expect(storage.get).not.toHaveBeenCalled();
       expect(storage.index).not.toHaveBeenCalled();
     });
 
@@ -198,9 +209,9 @@ describe('ImpactService', () => {
     it('retries a lost create and unions onto the document the other writer created', async () => {
       const storage = createStorage();
       const winner = baseDocument({ entities: [{ id: 'service-1' }] });
-      storage.search
-        .mockResolvedValueOnce(versionedSearchResponse(undefined))
-        .mockResolvedValueOnce(versionedSearchResponse(versionedHit(winner, 1)));
+      storage.get
+        .mockRejectedValueOnce(notFoundError())
+        .mockResolvedValueOnce(versionedGet(winner, 1));
       storage.index.mockRejectedValueOnce(conflictError()).mockResolvedValueOnce({});
       const service = createService(storage);
 
@@ -231,14 +242,10 @@ describe('ImpactService', () => {
 
     it('retries a lost update and keeps entities both writers added', async () => {
       const storage = createStorage(baseDocument({ entities: [{ id: 'user-1' }] }));
-      storage.search
+      storage.get
+        .mockResolvedValueOnce(versionedGet(baseDocument({ entities: [{ id: 'user-1' }] }), 3))
         .mockResolvedValueOnce(
-          versionedSearchResponse(versionedHit(baseDocument({ entities: [{ id: 'user-1' }] }), 3))
-        )
-        .mockResolvedValueOnce(
-          versionedSearchResponse(
-            versionedHit(baseDocument({ entities: [{ id: 'user-1' }, { id: 'service-1' }] }), 4)
-          )
+          versionedGet(baseDocument({ entities: [{ id: 'user-1' }, { id: 'service-1' }] }), 4)
         );
       storage.index.mockRejectedValueOnce(conflictError()).mockResolvedValueOnce({});
       const service = createService(storage);
@@ -384,9 +391,7 @@ describe('ImpactService', () => {
         { id: 'svc-b' },
       ]);
 
-      storage.search.mockResolvedValue(
-        versionedSearchResponse(versionedHit(baseDocument({ entities: [{ id: 'svc-a' }] })))
-      );
+      storage.get.mockResolvedValue(versionedGet(baseDocument({ entities: [{ id: 'svc-a' }] })));
       const cleared = await service.set(
         { conversationId: CONVERSATION_ID, entities: [] },
         { spaceId: SPACE_ID }
@@ -593,16 +598,7 @@ describe('ImpactService', () => {
         id: impactDocumentId(SPACE_ID, CONVERSATION_ID),
         ...baseDocument(),
       });
-      expect(storage.search).toHaveBeenCalledWith(
-        expect.objectContaining({
-          seq_no_primary_term: true,
-          query: {
-            bool: {
-              filter: [{ term: { _id: impactDocumentId(SPACE_ID, CONVERSATION_ID) } }],
-            },
-          },
-        })
-      );
+      expect(storage.get).toHaveBeenCalledWith({ id: impactDocumentId(SPACE_ID, CONVERSATION_ID) });
     });
 
     it('throws when the conversation has no impact', async () => {

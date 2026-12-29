@@ -66,6 +66,9 @@ export const isIndexNotFoundError = (error: unknown): boolean => {
   return statusCodeOf(error) === 404;
 };
 
+/** A get by id found no document, or no index: Elasticsearch answers both with a 404. */
+export const isNotFoundError = (error: unknown): boolean => statusCodeOf(error) === 404;
+
 /** No shard of the searched index could answer, as while a new index is allocated. */
 export const isShardUnavailableError = (error: unknown): boolean => {
   const cause = causeOf(error);

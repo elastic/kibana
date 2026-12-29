@@ -69,8 +69,8 @@ const matches = (
 
 /**
  * Just enough of the storage adapter for service tests: term / terms filters and bool
- * filter / should, versioned reads,
- * `op_type: 'create'` and `if_seq_no` conflicts, bulk deletes.
+ * filter / should, real-time versioned `get`, `op_type: 'create'` and `if_seq_no` conflicts,
+ * bulk deletes.
  */
 const createInMemoryStorage = <TStored extends StoredInvestigationAttachment>() => {
   const entries = new Map<string, StoredEntry<TStored>>();
@@ -85,6 +85,20 @@ const createInMemoryStorage = <TStored extends StoredInvestigationAttachment>() 
     put: (id, source) => {
       entries.set(id, { source, seqNo: ++seqNo });
     },
+    get: jest.fn(async ({ id }) => {
+      const entry = entries.get(id);
+      if (!entry) {
+        throw Object.assign(new Error('resource_not_found_exception'), { statusCode: 404 });
+      }
+      return {
+        _index: '.kibana-test',
+        _id: id,
+        found: true as const,
+        _source: entry.source,
+        _seq_no: entry.seqNo,
+        _primary_term: 1,
+      };
+    }),
     search: jest.fn(async (request) => {
       const filter = request.query?.bool?.filter;
       const clauses = Array.isArray(filter) ? filter : filter ? [filter] : [];
