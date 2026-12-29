@@ -108,6 +108,7 @@ describe('validateUnavailableConnectorActions', () => {
     { connectorId: 'slack-bot-token', channel: undefined, ruleIds: ['missingSlackChannel'] },
     { connectorId: 'slack-bot-token', channel: '{{ inputs.channel }}', ruleIds: [] },
     { connectorId: 'slack-webhook', channel: undefined, ruleIds: [] },
+    { connectorId: 'slack-webhook', channel: 'C123', ruleIds: ['unsupportedSlackChannel'] },
   ])(
     'reports $ruleIds for $connectorId with channel $channel',
     ({ connectorId, channel, ruleIds }) => {
