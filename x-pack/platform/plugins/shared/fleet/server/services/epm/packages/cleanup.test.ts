@@ -242,4 +242,48 @@ describe(' Cleanup old assets', () => {
       savedObjectType: 'epm-packages-assets',
     });
   });
+
+  it('compares the versions as semver, so an upgrade from 2.8.2 to 2.12.0 still cleans up', async () => {
+    soClient.find.mockImplementation((options: any): Promise<any> => {
+      if (options.type === 'epm-packages-assets') {
+        return Promise.resolve({
+          page: 0,
+          per_page: 0,
+          total: 0,
+          saved_objects: [],
+          aggregations: {
+            versions: { buckets: [{ key: '2.8.2' }, { key: '2.12.0' }] },
+          },
+        });
+      }
+      return Promise.resolve({ saved_objects: [{ attributes: { package_assets: [] } }] });
+    });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 0,
+      items: [],
+      page: 0,
+      perPage: 0,
+    });
+    soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
+      close: jest.fn(),
+      find: function* asyncGenerator() {
+        yield { saved_objects: [{ id: '1' }] };
+      },
+    });
+
+    await removeOldAssets({ soClient, pkgName: 'sentinel_one', currentVersion: '2.12.0' });
+
+    // "2.8.2" sorts above "2.12.0" as a string, but it is an older version and has to be removed.
+    expect(packagePolicyServiceMock.listIds).toHaveBeenCalledTimes(1);
+    expect(packagePolicyServiceMock.listIds).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        kuery: expect.stringContaining('package.version:2.8.2'),
+      })
+    );
+    const versionsQuery = soClient.find.mock.calls.find(
+      ([options]: any[]) => options.type === 'epm-packages-assets'
+    )?.[0];
+    expect(versionsQuery.aggs.versions.terms.size).toBe(1000);
+  });
 });
