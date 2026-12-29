@@ -173,7 +173,7 @@ export async function forceUnenrollAgent(
       ? await getAgentById(esClient, soClient, agentIdOrAgent)
       : agentIdOrAgent;
 
-  await invalidateAPIKeysForAgents([agent]);
+  await invalidateAPIKeysForAgents(esClient, [agent]);
   await updateAgent(esClient, agent.id, {
     active: false,
     unenrolled_at: new Date().toISOString(),
