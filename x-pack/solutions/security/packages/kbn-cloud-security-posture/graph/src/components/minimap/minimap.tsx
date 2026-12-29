@@ -18,6 +18,7 @@ import {
 } from '../test_ids';
 import type { NodeViewModel } from '../types';
 import { isEntityNode, isEventNode, isRelationshipNode, isStackNode } from '../utils';
+import { getEntityNodeWidth } from '../node/utils/entity_node_size';
 import { NODE_HEIGHT, NODE_WIDTH, NODE_LABEL_HEIGHT, NODE_LABEL_WIDTH } from '../node/styles';
 
 interface MiniMapNodeRenderedProps extends MiniMapNodeProps {
@@ -54,7 +55,7 @@ const MiniMapNode = ({
         x={x}
         y={y}
         height={NODE_HEIGHT}
-        width={NODE_WIDTH}
+        width={getEntityNodeWidth(data)}
         fill={getEuiColor(data.color ?? 'primary')}
       />
     );
