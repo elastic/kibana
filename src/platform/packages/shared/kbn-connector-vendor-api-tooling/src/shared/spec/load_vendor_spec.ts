@@ -15,8 +15,9 @@ import { isSmithyModel } from '../convert/smithy/smithy_model';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
 import { loadMarkdownReference } from './load_markdown_reference';
+import { loadTenableScReference } from './load_tenable_sc_reference';
 import type { ManifestSource } from '../common/manifest';
-import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
+import { isHtmlFormat, isMarkdownFormat, isMultiPageHtmlFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
@@ -60,6 +61,12 @@ export const loadVendorSpec = async (
     return {
       format: declaredFormat,
       document: await loadMarkdownReference({ format: declaredFormat, url, pages, fetchText }),
+    };
+  }
+  if (isMultiPageHtmlFormat(declaredFormat)) {
+    return {
+      format: declaredFormat,
+      document: await loadTenableScReference({ url, pages, fetchText }),
     };
   }
   if (isHtmlFormat(declaredFormat)) {

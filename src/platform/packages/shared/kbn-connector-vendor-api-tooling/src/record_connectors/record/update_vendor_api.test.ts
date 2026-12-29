@@ -712,6 +712,17 @@ actions:
       expect(fetched).toEqual([]);
     });
 
+    it('does not capture a Tenable.sc reference, which is read a page per operation', async () => {
+      await expect(
+        update({
+          formats: { main: 'tenable-sc-html' },
+          captures: { main: '<html></html>' },
+          notes: { main: 'Captured.' },
+        })
+      ).rejects.toThrow('main is a Tenable.sc reference');
+      expect(fetched).toEqual([]);
+    });
+
     it('only captures a source the manifest or --source names', async () => {
       await expect(
         update({ captures: { other: specYaml('2.0') }, notes: { other: 'Captured.' } })
@@ -897,7 +908,9 @@ actions:
     it('refuses --pages for a source that is not a Markdown reference', async () => {
       await expect(
         update({ sources: { main: SPEC_URL }, pages: { main: ['api/'] } })
-      ).rejects.toThrow('main: --pages only applies to Markdown references; pass --format');
+      ).rejects.toThrow(
+        'main: --pages only applies to Markdown and Tenable.sc references; pass --format'
+      );
     });
 
     it('refuses --format and --pages for a source that does not exist', async () => {

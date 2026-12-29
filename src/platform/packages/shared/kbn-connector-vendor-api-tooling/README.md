@@ -116,6 +116,12 @@ Vendors that publish their reference as one static HTML page are recorded from t
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
 ```
 
+Tenable Security Center publishes a page per resource (`tenable-sc-html`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the folder of the reference (`https://docs.tenable.com/security-center/api/`), and each `--pages` is the page of a resource the connector calls, such as `Scan.htm`. A page the converter doesn't list operations for fails the run, so add its operations to `TENABLE_SC_OPERATIONS` first.
+
+```sh
+node scripts/connector_vendor_api --connector tenable_sc --source docs=https://docs.tenable.com/security-center/api/ --format docs=tenable-sc-html --pages docs=Scan.htm --pages docs=Current-User.htm
+```
+
 GraphQL APIs are recorded against their schema: `--format name=graphql` marks the source, whose URL is the schema as SDL or as the result of an introspection query, and `--endpoint name=url` names the URLs the API answers queries at, which the schema doesn't. Both are kept in `manifest.json`:
 
 ```sh
@@ -378,8 +384,17 @@ Duo writes its references by hand in one layout, which `convertDuoReference({ fo
 The successful response is inferred from the examples, with the envelope the page describes (`stat` of `"OK"` and a `response`), and every other status gets the failure envelope (`stat` of `"FAIL"`, an integer `code`, a `message` and an optional `message_detail`). The format (`DUO_REFERENCE_FORMATS`) is:
 
 - `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
+- `tenable-sc-html` ([docs.tenable.com/security-center/api](https://docs.tenable.com/security-center/api/)): the pages in that folder, such as `Scan.htm`.
 
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
+
+Tenable Security Center's API reference ([docs.tenable.com/security-center/api](https://docs.tenable.com/security-center/api/), exported from Confluence) is a page per resource, so `convertTenableScReference({ pages })` (`shared/convert/html/tenable_sc`) converts the fetched pages together (`tenable-sc-html`). The pages have a heading per path (listed under `{id}` and `{uuid}`) and the methods under it in a panel, a table or a bare heading, so `TENABLE_SC_OPERATIONS` lists the operations a connector may call with their pages, and a page with none is an error. For each operation the converter reads:
+
+- Its query parameters: `fields`, `expand` and `filter` where a sub-heading introduces them, and any `?name=`, `name=<value>` or `name <number>` the text names. A GET operation also takes the properties of its request template as query parameters.
+- Its JSON request, from the templates the pages write instead of schemas (`"port" : <number> DEFAULT 1,`): a property is typed only where its template is clear (`<string> "a" | "b"` is an enum), a number is also accepted as text, and none is required.
+- Its answer, inferred from the examples under "Example Response". The examples are typed by hand, so a missing comma or colon and an elided \`...\` are repaired, and one with a bracket missing is read up to the mistake. An example that can't be read leaves the answer the envelope every call returns (\`type\`, \`response\`, \`error_code\`, \`error_msg\`, \`warnings\`, \`timestamp\`), which an overlay can fill in.
+
+The source serves from any installation (`https://{host}/rest`) with the key in the `x-apikey` header.
 
 AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` (`shared/convert/smithy`) converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
 

@@ -160,7 +160,9 @@ describe('Markdown reference sources', () => {
   it('rejects pages on other sources, and an empty list of pages', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
-    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
+    ).toThrow(
+      'applies to Markdown, Tenable.sc and JSON-RPC references, and JSON-RPC references need it'
+    );
     expect(() =>
       parseManifest(
         withSource({ format: 'brave-markdown', url: 'https://x.com/llms.txt', pages: [] })
@@ -188,12 +190,29 @@ describe('HTML reference sources', () => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
 
-  it('takes no pages, which only Markdown references have', () => {
+  it('takes no pages, which only Markdown and Tenable.sc references have', () => {
     expect(() =>
       parseManifest(
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
-    ).toThrow('applies to Markdown references, and JSON-RPC references need it');
+    ).toThrow(
+      'applies to Markdown, Tenable.sc and JSON-RPC references, and JSON-RPC references need it'
+    );
+  });
+
+  it('takes the pages of the operations of a Tenable.sc reference', () => {
+    const { docs } = parseManifest(
+      withSource({
+        format: 'tenable-sc-html',
+        url: 'https://docs.tenable.com/security-center/api/',
+        pages: ['Scan.htm'],
+      })
+    ).sources;
+
+    expect(docs).toMatchObject({
+      format: 'tenable-sc-html',
+      pages: ['Scan.htm'],
+    });
   });
 });
 
