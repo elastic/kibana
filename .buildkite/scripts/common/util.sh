@@ -165,12 +165,16 @@ retry() {
 set_git_merge_base() {
   GITHUB_PR_MERGE_BASE="$(buildkite-agent meta-data get merge-base --default '')"
 
-  if [[ ! "$GITHUB_PR_MERGE_BASE" ]]; then
+  if [[ "$GITHUB_PR_MERGE_BASE" ]]; then
+    GITHUB_PR_MERGE_BASE_TIMESTAMP="$(buildkite-agent meta-data get merge-base-timestamp --default '' || true)"
+  else
     if git fetch origin "$GITHUB_PR_TARGET_BRANCH" 2>/dev/null; then
       GITHUB_PR_MERGE_BASE="$(git merge-base HEAD FETCH_HEAD 2>/dev/null || true)"
     fi
 
-    if [[ ! "$GITHUB_PR_MERGE_BASE" ]]; then
+    if [[ "$GITHUB_PR_MERGE_BASE" ]]; then
+      GITHUB_PR_MERGE_BASE_TIMESTAMP="$(git show -s --format=%cI "$GITHUB_PR_MERGE_BASE" 2>/dev/null || true)"
+    else
       local compare_target="${GITHUB_PR_HEAD_SHA:-}"
       local github_token="${GITHUB_TOKEN:-${VAULT_GITHUB_TOKEN:-}}"
       local compare_ref
@@ -192,12 +196,12 @@ set_git_merge_base() {
           '$base + "..." + $head | @uri'
       )"
 
-      GITHUB_PR_MERGE_BASE="$(
+      read -r GITHUB_PR_MERGE_BASE GITHUB_PR_MERGE_BASE_TIMESTAMP <<< "$(
         curl -fsSL \
           -H 'Accept: application/vnd.github+json' \
           -H "Authorization: Bearer ${github_token}" \
           "https://api.github.com/repos/${GITHUB_PR_BASE_OWNER}/${GITHUB_PR_BASE_REPO}/compare/${compare_ref}" |
-          jq -r '.merge_base_commit.sha // empty' || true
+          jq -r '.merge_base_commit | select(.sha) | [.sha, .commit.committer.date] | @tsv' || true
       )"
     fi
 
@@ -206,10 +210,14 @@ set_git_merge_base() {
       return 1
     fi
 
+    # The timestamp is optional Scout metadata. Only the SHA is required to run the build.
+    if [[ "$GITHUB_PR_MERGE_BASE_TIMESTAMP" ]]; then
+      buildkite-agent meta-data set merge-base-timestamp "$GITHUB_PR_MERGE_BASE_TIMESTAMP" || true
+    fi
     buildkite-agent meta-data set merge-base "$GITHUB_PR_MERGE_BASE"
   fi
 
-  export GITHUB_PR_MERGE_BASE
+  export GITHUB_PR_MERGE_BASE GITHUB_PR_MERGE_BASE_TIMESTAMP
 }
 
 # Sets the GitHub stack root merge base, falling back to the current PR merge base.
