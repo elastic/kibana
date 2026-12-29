@@ -17,8 +17,9 @@ export const createCompositeSloServerRoute: CreateServerRouteFactory<
 > = ({ handler, ...config }) => {
   return createSloServerRoute({
     ...config,
-    // Hidden from the published API docs while composite SLOs are behind a feature flag
-    options: { ...config.options, excludeFromOAS: true },
+    // Hidden from the published API docs while composite SLOs are behind a feature flag.
+    // The license is checked below, after the feature flag, so a disabled flag answers 404 first.
+    options: { ...config.options, excludeFromOAS: true, license: false },
     handler: async (options) => {
       const core = await options.context.core;
       await assertCompositeSloEnabled(core);

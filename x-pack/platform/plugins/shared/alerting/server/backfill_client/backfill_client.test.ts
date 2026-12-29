@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import { nodeBuilder } from '@kbn/es-query';
 import { adHocRunStatus, backfillInitiator } from '../../common/constants';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -446,6 +447,36 @@ describe('BackfillClient', () => {
           error: expect.objectContaining({ message: 'Rule 1 has no API key' }),
         })
       );
+    });
+
+    test('should not schedule backfill for a rule with an rrule schedule', async () => {
+      const rule = getMockRule({
+        schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
+      });
+      ruleTypeRegistry.get.mockReturnValue({ ...mockRuleType, ruleTaskTimeout: '1d' });
+
+      const result = await backfillClient.bulkQueue({
+        actionsClient,
+        auditLogger,
+        params: [getMockData()],
+        rules: [rule],
+        ruleTypeRegistry,
+        spaceId: 'default',
+        unsecuredSavedObjectsClient,
+        eventLogClient,
+        internalSavedObjectsRepository,
+        eventLogger,
+      });
+
+      expect(unsecuredSavedObjectsClient.bulkCreate).not.toHaveBeenCalled();
+      expect(result).toEqual([
+        {
+          error: {
+            message: "Rule 1 has an rrule schedule, which backfill doesn't support yet",
+            rule: { id: '1', name: 'my rule name' },
+          },
+        },
+      ]);
     });
 
     test('should successfully schedule backfill for rule with actions when runActions=true', async () => {

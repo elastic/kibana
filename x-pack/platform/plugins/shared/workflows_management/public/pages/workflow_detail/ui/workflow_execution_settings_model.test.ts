@@ -12,6 +12,7 @@ import {
   invalidExecutionSettings,
   readExecutionSettings,
   writeExecutionSettings,
+  writeRunName,
 } from './workflow_execution_settings_model';
 
 const draftWith = (overrides: Partial<typeof EMPTY_EXECUTION_SETTINGS>) => ({
@@ -21,7 +22,7 @@ const draftWith = (overrides: Partial<typeof EMPTY_EXECUTION_SETTINGS>) => ({
 
 describe('workflow execution settings', () => {
   describe('readExecutionSettings', () => {
-    it('reads the settings the form edits and ignores the others', () => {
+    it('reads the settings the form edits and ignores the others (`run_as`, `on-failure`, `liquid`)', () => {
       expect(
         readExecutionSettings({
           timeout: '20m',
@@ -32,6 +33,7 @@ describe('workflow execution settings', () => {
       ).toEqual({
         timeout: '20m',
         maxStepSize: '10mb',
+        timezone: 'UTC',
         concurrencyKey: '{{ event.id }}',
         concurrencyStrategy: 'queue',
         concurrencyMax: '2',
@@ -102,8 +104,16 @@ describe('workflow execution settings', () => {
       expect(executionSettingsPatch(EMPTY_EXECUTION_SETTINGS)).toEqual({
         timeout: null,
         'max-step-size': null,
+        timezone: null,
         concurrency: null,
       });
+    });
+
+    it('writes the time zone, and removes it when it is empty', () => {
+      expect(executionSettingsPatch(draftWith({ timezone: 'Europe/Rome' })).timezone).toBe(
+        'Europe/Rome'
+      );
+      expect(executionSettingsPatch(draftWith({ timezone: '' })).timezone).toBeNull();
     });
 
     it('writes numbers as numbers and drops the queue settings of other strategies', () => {
@@ -121,6 +131,7 @@ describe('workflow execution settings', () => {
       ).toEqual({
         timeout: '20m',
         'max-step-size': null,
+        timezone: null,
         concurrency: { key: 'case-{{ id }}', strategy: 'drop', max: 2 },
       });
     });
@@ -178,11 +189,21 @@ describe('workflow execution settings', () => {
     });
 
     it('keeps the settings the form does not edit', () => {
-      const yaml = `${BASE}settings:\n  timezone: Europe/Rome\n  timeout: 5m\n`;
+      const yaml = `${BASE}settings:\n  run_as: service_account\n  timeout: 5m\n`;
 
       expect(parse(writeExecutionSettings(yaml, { timeout: '1h' })).settings).toEqual({
-        timezone: 'Europe/Rome',
+        run_as: 'service_account',
         timeout: '1h',
+      });
+    });
+
+    it('writes and removes the time zone without touching the other settings', () => {
+      const yaml = `${BASE}settings:\n  timeout: 5m\n`;
+      const withZone = writeExecutionSettings(yaml, { timezone: 'Europe/Rome' });
+
+      expect(parse(withZone).settings).toEqual({ timeout: '5m', timezone: 'Europe/Rome' });
+      expect(parse(writeExecutionSettings(withZone, { timezone: null })).settings).toEqual({
+        timeout: '5m',
       });
     });
 
@@ -218,6 +239,29 @@ describe('workflow execution settings', () => {
     it('returns the same text for an empty patch and for text that is not YAML', () => {
       expect(writeExecutionSettings(BASE, {})).toBe(BASE);
       expect(writeExecutionSettings('a: [', { timeout: '1m' })).toBe('a: [');
+    });
+  });
+
+  describe('writeRunName', () => {
+    const BASE = 'version: "1"\nname: wf\ntriggers:\n  - type: manual\nsteps: []\n';
+
+    it('writes the run name at the top level and keeps the rest', () => {
+      const next = writeRunName(BASE, 'Run for {{ event.host }}');
+
+      expect(parse(next)['run-name']).toBe('Run for {{ event.host }}');
+      expect(parse(next).name).toBe('wf');
+    });
+
+    it('replaces an existing run name, and removes the key when the text is empty', () => {
+      const yaml = `${BASE}run-name: old\n`;
+
+      expect(parse(writeRunName(yaml, 'new'))['run-name']).toBe('new');
+      expect(writeRunName(yaml, '  ')).not.toContain('run-name');
+    });
+
+    it('returns the same text when there is nothing to remove and for text that is not YAML', () => {
+      expect(writeRunName(BASE, '')).toBe(BASE);
+      expect(writeRunName('a: [', 'x')).toBe('a: [');
     });
   });
 });

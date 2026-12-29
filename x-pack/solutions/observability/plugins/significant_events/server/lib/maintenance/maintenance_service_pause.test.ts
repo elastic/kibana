@@ -88,7 +88,7 @@ describe('SignificantEventsMaintenanceService', () => {
             scheduledDiscoveryEnabledSpaceIds: ['default'],
           },
         }),
-        { id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: true }
+        expect.objectContaining({ id: SIGNIFICANT_EVENTS_MAINTENANCE_STATE_SO_ID, overwrite: true })
       );
 
       await expect(service.getStatus({ request: REQUEST })).resolves.toEqual(

@@ -384,7 +384,7 @@ export function VersionComparisonFlyout({
     canFilterByVersion
       ? sessionsHref({
           ...(ignoresOverviewFilters
-            ? { browser: undefined, os: undefined, country: undefined }
+            ? { browser: undefined, os: undefined, device: undefined, country: undefined }
             : {}),
           appVersion: version,
         })

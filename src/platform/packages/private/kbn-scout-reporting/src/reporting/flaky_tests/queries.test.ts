@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { INFRA_FAILURE_RULES } from '../infra_failure_rules';
 import { ESQL_ROW_LIMIT } from './esql';
 import {
   buildBranchSetupsQuery,
@@ -15,6 +16,8 @@ import {
   buildBranchCountsQuery,
   buildFilePipelineStatsQuery,
   buildFileUnrecoveredDaysQuery,
+  buildInfraFailureBuildsQuery,
+  buildRecentBuildsQuery,
   buildSetupBuildsQuery,
   buildTestMetadataQuery,
   buildTestStatsQuery,
@@ -22,6 +25,8 @@ import {
   fetchFailingFiles,
   fetchBranchCounts,
   fetchFilePipelineStats,
+  fetchInfraFailureBuilds,
+  fetchRecentBuilds,
   fetchSampleFailures,
   fetchSetupBuilds,
   fetchTargetStats,
@@ -544,6 +549,108 @@ describe('fetchBranchCounts', () => {
     await expect(
       fetchBranchCounts(client, scope, tests.slice(0, 1), countThresholds)
     ).rejects.toThrow(`Per-branch counts query hit the ${ESQL_ROW_LIMIT} row limit`);
+  });
+});
+
+describe('buildRecentBuildsQuery', () => {
+  const recentRule = { recentBuilds: 15, minRecentFailedBuilds: 3 };
+
+  it('reads the newest builds per test and branch, keeping the branches with enough failed ones', () => {
+    const query = buildRecentBuildsQuery(scope, ['playwright'], ['p1', 'p2'], recentRule);
+
+    expect(query).toContain('@timestamp >= "2026-08-31T00:00:00.000Z"');
+    expect(query).toContain('buildkite.pipeline.slug IN ("kibana-on-merge")');
+    expect(query).toContain('test.id IN ("p1", "p2")');
+    expect(query).toContain(
+      'STATS failed = MAX(failed), ran_at = MIN(@timestamp) ' +
+        'BY test.id, buildkite.branch, buildkite.build.id | ' +
+        'INLINE STATS newest = TOP(ran_at, 15, "desc") BY test.id, buildkite.branch | ' +
+        'WHERE ran_at >= MV_MIN(newest) | ' +
+        'STATS builds = COUNT(*), failed_builds = SUM(failed), ' +
+        'failed_build_ids = VALUES(CASE(failed == 1, buildkite.build.id, NULL)) ' +
+        'BY test.id, buildkite.branch | WHERE failed_builds >= 3'
+    );
+    expect(query).toContain('RENAME test.id AS test_id, buildkite.branch AS branch');
+  });
+
+  it('reads the builds of a pipeline judged on its own apart from those judged together', () => {
+    const query = buildRecentBuildsQuery(
+      {
+        ...scope,
+        pipelines: ['kibana-on-merge', 'kibana-fips'],
+        judgedTogether: ['kibana-on-merge'],
+      },
+      ['jest'],
+      ['j1'],
+      recentRule
+    );
+
+    expect(query).toContain(
+      'judged_pipeline = CASE(buildkite.pipeline.slug IN ("kibana-on-merge"), "", buildkite.pipeline.slug)'
+    );
+    expect(query).toContain('BY test.id, buildkite.branch, judged_pipeline, buildkite.build.id |');
+    expect(query).toContain(
+      'INLINE STATS newest = TOP(ran_at, 15, "desc") BY test.id, buildkite.branch, judged_pipeline |'
+    );
+  });
+});
+
+describe('fetchRecentBuilds', () => {
+  const recentRule = { recentBuilds: 15, minRecentFailedBuilds: 3 };
+  const tests = [{ testId: 'p1', framework: 'playwright' as const }];
+
+  it('returns an empty map without a query when there are no tests', async () => {
+    const { client, esql } = mockEs([]);
+
+    expect(await fetchRecentBuilds(client, scope, [], recentRule)).toEqual(new Map());
+    expect(esql).not.toHaveBeenCalled();
+  });
+
+  it('keys the rows by test, with the failed builds as a list and the pipeline judged on its own', async () => {
+    const { client } = mockEs([
+      {
+        test_id: 'p1',
+        branch: 'main',
+        judged_pipeline: '',
+        builds: 15,
+        failed_builds: 3,
+        failed_build_ids: ['b1', 'b2', 'b3'],
+      },
+      {
+        test_id: 'p1',
+        branch: 'main',
+        judged_pipeline: 'kibana-fips',
+        builds: 12,
+        failed_builds: 1,
+        // a single value comes back bare
+        failed_build_ids: 'f1',
+      },
+      // no branch: ignored
+      { test_id: 'p1', branch: null, builds: 1, failed_builds: 1, failed_build_ids: 'x' },
+    ]);
+
+    const recentBuilds = await fetchRecentBuilds(client, scope, tests, recentRule);
+
+    expect(recentBuilds.get('p1')).toEqual([
+      { branch: 'main', builds: 15, failedBuildIds: ['b1', 'b2', 'b3'] },
+      { branch: 'main', pipeline: 'kibana-fips', builds: 12, failedBuildIds: ['f1'] },
+    ]);
+  });
+
+  it('fails when the result hits the row limit', async () => {
+    const { client } = mockEs(
+      Array.from({ length: ESQL_ROW_LIMIT }, () => ({
+        test_id: 'p1',
+        branch: 'main',
+        builds: 15,
+        failed_builds: 3,
+        failed_build_ids: ['b1', 'b2', 'b3'],
+      }))
+    );
+
+    await expect(fetchRecentBuilds(client, scope, tests, recentRule)).rejects.toThrow(
+      `Recent builds query hit the ${ESQL_ROW_LIMIT} row limit`
+    );
   });
 });
 
@@ -1105,6 +1212,93 @@ describe('fetchTargetStats', () => {
       { pipeline: 'appex-qa-stateful-kibana-ftr-tests', runScope: undefined, builds: 5 },
       { pipeline: undefined, runScope: undefined, builds: 50 },
     ]);
+  });
+});
+
+describe('buildInfraFailureBuildsQuery', () => {
+  const query = buildInfraFailureBuildsQuery(scope, ['p1', 'f1']);
+
+  it('reads the failed attempts of the tests, in the frameworks the rules apply to', () => {
+    expect(query).toContain('buildkite.pipeline.slug IN ("kibana-on-merge")');
+    expect(query).toContain(
+      'event.action == "test-end" AND reporter.type IN ("playwright", "ftr") AND ' +
+        'test.status IN ("failed", "timedOut") AND test.id IN ("p1", "f1")'
+    );
+  });
+
+  it('matches each rule on the runs it applies to, in the error or the console errors', () => {
+    // Scout and FTR on Cloud, in the stack trace or the message
+    expect(query).toContain(
+      '(((reporter.type == "playwright" AND test_run.target.type == "cloud") OR ' +
+        '(reporter.type == "ftr" AND test_run.target.type == "cloud")) AND ' +
+        '(event.error.stack_trace LIKE "*role is not defined*" OR ' +
+        'event.error.message LIKE "*role is not defined*"))'
+    );
+    // Scout anywhere, FTR on Cloud only
+    expect(query).toContain(
+      '((reporter.type == "playwright" OR ' +
+        '(reporter.type == "ftr" AND test_run.target.type == "cloud")) AND ' +
+        '(event.error.stack_trace LIKE "*ECONNREFUSED*" OR event.error.message LIKE "*ECONNREFUSED*"))'
+    );
+    // Scout on Cloud, in the console errors
+    expect(query).toContain(
+      '(((reporter.type == "playwright" AND test_run.target.type == "cloud")) AND ' +
+        '(MV_CONCAT(test.console_errors::keyword, "\\n") LIKE "*ChunkLoadError*" OR '
+    );
+    expect(query).toContain(
+      'MV_CONCAT(test.console_errors::keyword, "\\n") LIKE "*net::ERR_CONNECTION_RESET*"'
+    );
+  });
+
+  it('covers every rule', () => {
+    expect(query.match(/\(\(+reporter\.type == /g)).toHaveLength(INFRA_FAILURE_RULES.length);
+    for (const { substrings } of INFRA_FAILURE_RULES) {
+      for (const substring of substrings) {
+        expect(query).toContain(`LIKE "*${substring}*"`);
+      }
+    }
+  });
+
+  it('keeps the builds where every failed attempt of the test matches a rule', () => {
+    expect(query).toContain(
+      'STATS failures = COUNT(*), infra_failures = SUM(infra) BY test.id, buildkite.build.id | ' +
+        'WHERE infra_failures == failures | ' +
+        'STATS build_ids = VALUES(buildkite.build.id) BY test.id | RENAME test.id AS test_id'
+    );
+  });
+});
+
+describe('fetchInfraFailureBuilds', () => {
+  it('returns the build ids per test, for the tests of the frameworks the rules apply to', async () => {
+    const { client, esql } = mockEs([
+      { test_id: 'p1', build_ids: ['build-1', 'build-2'] },
+      // `VALUES` gives a single value as itself
+      { test_id: 'f1', build_ids: 'build-3' },
+    ]);
+
+    const builds = await fetchInfraFailureBuilds(client, scope, [
+      { testId: 'p1', framework: 'playwright' },
+      { testId: 'f1', framework: 'ftr' },
+      { testId: 'j1', framework: 'jest' },
+    ]);
+
+    expect(builds).toEqual(
+      new Map([
+        ['p1', new Set(['build-1', 'build-2'])],
+        ['f1', new Set(['build-3'])],
+      ])
+    );
+    expect(esql).toHaveBeenCalledTimes(1);
+    expect(esql.mock.calls[0][0].query).toContain('test.id IN ("p1", "f1")');
+  });
+
+  it('skips the query when no test is of a framework the rules apply to', async () => {
+    const { client, esql } = mockEs([]);
+
+    expect(
+      await fetchInfraFailureBuilds(client, scope, [{ testId: 'j1', framework: 'jest' }])
+    ).toEqual(new Map());
+    expect(esql).not.toHaveBeenCalled();
   });
 });
 

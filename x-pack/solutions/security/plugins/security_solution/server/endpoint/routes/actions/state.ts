@@ -32,6 +32,7 @@ export function registerActionStateRoutes(
     .get({
       access: 'public',
       path: ACTION_STATE_ROUTE,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: ['securitySolution'],

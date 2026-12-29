@@ -71,6 +71,7 @@ export function savedObjectsRoutes(
   router.versioned
     .get({
       path: `${ML_EXTERNAL_BASE_PATH}/saved_objects/sync`,
+      spaceIsolated: false,
       access: 'public',
       summary: 'Synchronize machine learning saved objects',
       security: {

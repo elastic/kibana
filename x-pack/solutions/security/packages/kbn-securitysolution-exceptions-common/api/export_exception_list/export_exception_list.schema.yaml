@@ -5,6 +5,7 @@ info:
 paths:
   /api/exception_lists/_export:
     post:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       operationId: ExportExceptionList
       x-codegen-enabled: true

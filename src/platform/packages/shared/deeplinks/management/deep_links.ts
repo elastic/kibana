@@ -48,6 +48,7 @@ export type ManagementId =
   | 'data_usage'
   | 'episodes'
   | 'content_connectors'
+  | 'web_crawls'
   | 'data_federation'
   | 'esql_views'
   | 'filesManagement'

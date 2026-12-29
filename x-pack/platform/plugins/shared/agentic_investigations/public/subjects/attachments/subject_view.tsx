@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { isEqual } from 'lodash';
 import { FormattedMessage, FormattedTime } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
@@ -31,7 +32,8 @@ import type {
 } from '../../../common/subjects/subject';
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
 import { getSubjectDisplayType, getSubjectTitle, type SubjectRowData } from './subject_title';
-import { useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
+import { isModifiedClick, useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
+import type { SubjectServices } from './subject_services';
 import { useSubjectFlyout } from './use_subject_flyout';
 import {
   AUTOMATION_LABEL,
@@ -121,8 +123,15 @@ const SubjectOverflowMenu: React.FC<{
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { href: automationHref, onClick: onAutomationClick } = useViaLink(via.locator);
   const automationName = via.label.trim() || AUTOMATION_LABEL;
+  const { getViaFlyout } = useKibana<SubjectServices>().services;
+  const ViaFlyout = via.locator ? getViaFlyout?.(via.locator.id) : undefined;
+  const [isViaFlyoutOpen, setIsViaFlyoutOpen] = useState(false);
 
   const close = () => setIsOpen(false);
+  const closeViaFlyout = () => {
+    setIsViaFlyoutOpen(false);
+    window.requestAnimationFrame(() => menuButtonRef.current?.focus());
+  };
 
   const items = [
     ...(openAction
@@ -144,9 +153,16 @@ const SubjectOverflowMenu: React.FC<{
       key="view-automation"
       icon={<EuiIcon type="workflow" size="m" aria-hidden={true} />}
       layoutAlign="top"
-      disabled={automationHref === undefined && onAutomationClick === undefined}
+      disabled={
+        ViaFlyout === undefined && automationHref === undefined && onAutomationClick === undefined
+      }
       onClick={(event) => {
         close();
+        if (ViaFlyout && !isModifiedClick(event)) {
+          event.preventDefault();
+          setIsViaFlyoutOpen(true);
+          return;
+        }
         if (onAutomationClick) {
           onAutomationClick(event);
         }
@@ -210,35 +226,40 @@ const SubjectOverflowMenu: React.FC<{
   );
 
   return (
-    <span
-      onClick={(event) => {
-        // stopPropagation only — preventDefault here would cancel Ctrl/Cmd-click on
-        // “View automation” after the menu item's own navigation.
-        event.stopPropagation();
-      }}
-      onKeyDown={(event) => {
-        // Let Escape bubble so EuiPopover can close; stop other keys from the parent row.
-        if (event.key !== 'Escape') {
+    <>
+      <span
+        onClick={(event) => {
+          // stopPropagation only — preventDefault here would cancel Ctrl/Cmd-click on
+          // “View automation” after the menu item's own navigation.
           event.stopPropagation();
-        }
-      }}
-      css={css`
-        display: inline-flex;
-      `}
-    >
-      <EuiPopover
-        button={menuButton}
-        isOpen={isOpen}
-        closePopover={close}
-        panelPaddingSize="none"
-        anchorPosition="downRight"
-        ownFocus
-        aria-label={MORE_OPTIONS}
-        panelStyle={{ minWidth: 220 }}
+        }}
+        onKeyDown={(event) => {
+          // Let Escape bubble so EuiPopover can close; stop other keys from the parent row.
+          if (event.key !== 'Escape') {
+            event.stopPropagation();
+          }
+        }}
+        css={css`
+          display: inline-flex;
+        `}
       >
-        <EuiContextMenuPanel items={items} />
-      </EuiPopover>
-    </span>
+        <EuiPopover
+          button={menuButton}
+          isOpen={isOpen}
+          closePopover={close}
+          panelPaddingSize="none"
+          anchorPosition="downRight"
+          ownFocus
+          aria-label={MORE_OPTIONS}
+          panelStyle={{ minWidth: 220 }}
+        >
+          <EuiContextMenuPanel items={items} />
+        </EuiPopover>
+      </span>
+      {ViaFlyout && via.locator && isViaFlyoutOpen && (
+        <ViaFlyout params={via.locator.params} onClose={closeViaFlyout} />
+      )}
+    </>
   );
 };
 

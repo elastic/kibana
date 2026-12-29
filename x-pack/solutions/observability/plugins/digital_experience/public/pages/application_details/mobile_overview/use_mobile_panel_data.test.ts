@@ -21,9 +21,10 @@ jest.mock('../../../hooks/use_formatters', () => ({
   useFormatters: jest.fn(),
 }));
 jest.mock('../../../hooks/use_mobile_filters');
+let mockOverviewKuery: string | undefined;
 jest.mock('./use_mobile_kuery', () => ({
   useMobileKuery: (tab: string) => ({
-    kuery: tab === 'network' ? 'host : "api.example.com"' : undefined,
+    kuery: tab === 'network' ? 'host : "api.example.com"' : mockOverviewKuery,
     setKuery: jest.fn(),
   }),
 }));
@@ -47,6 +48,7 @@ const mockMobileFilters = (param: string | undefined) =>
   });
 
 beforeEach(() => {
+  mockOverviewKuery = undefined;
   mockMobileFilters(undefined);
   fetch.mockReset().mockResolvedValue(RESPONSE);
   jest
@@ -80,9 +82,26 @@ describe('useMobilePanelData', () => {
     await waitFor(() => expect(overview.result.current.isLoading).toBe(false));
     expect(fetch.mock.calls[0][1].params.query.kuery).toBeUndefined();
 
-    const network = renderHook(() => useMobilePanelData(request, 'shop-mobile', 'network'));
+    const network = renderHook(() =>
+      useMobilePanelData(request, 'shop-mobile', { tab: 'network' })
+    );
     await waitFor(() => expect(network.result.current.isLoading).toBe(false));
     expect(fetch.mock.calls[1][1].params.query.kuery).toBe('host : "api.example.com"');
+  });
+
+  it("neither sends nor refetches on the KQL query of a section the query isn't on", async () => {
+    mockOverviewKuery = 'user.key : "ana"';
+    const { result, rerender } = renderHook(() =>
+      useMobilePanelData(request, 'shop-mobile', { appliesKuery: false })
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    mockOverviewKuery = 'user.key : "bob"';
+    rerender();
+
+    expect(result.current.isLoading).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].params.query.kuery).toBeUndefined();
   });
 
   it('shows no response of the last filters from the render the filters change in', async () => {

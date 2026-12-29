@@ -27,6 +27,7 @@ import { FLYOUT_STORAGE_KEYS } from '../constants/local_storage';
 import { TimelineId } from '../../../../../common/types/timeline';
 import { timelineDefaults } from '../../../../timelines/store/defaults';
 import type { ColumnsProvider } from '../utils/table_tab_columns';
+import { FLYOUT_TYPE } from '../../../../common/lib/telemetry';
 
 const FIELD_NAME_ICON_TEST_ID = 'tableFieldNameIcon';
 
@@ -48,6 +49,10 @@ jest.mock('../../../../common/lib/kibana', () => {
 
 jest.mock('../../../../data_view_manager/hooks/use_browser_fields', () => ({
   useBrowserFields: () => ({}),
+}));
+
+jest.mock('../../../../data_view_manager/hooks/use_security_default_data_view', () => ({
+  useSecurityDefaultDataView: () => undefined,
 }));
 
 jest.mock('../../../../data_view_manager/hooks/use_data_view', () => ({
@@ -145,7 +150,11 @@ describe('<TableTab />', () => {
 
   it('should render table component', () => {
     const { getByTestId } = render(
-      <TableTab hit={hit} renderCellActions={noopCellActionRenderer} />
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
     );
 
     expect(getByTestId(TABLE_TAB_CONTENT_TEST_ID)).toBeInTheDocument();
@@ -154,7 +163,11 @@ describe('<TableTab />', () => {
 
   it('should render the column headers and a field/value pair', () => {
     const { getAllByTestId, getByText } = render(
-      <TableTab hit={hit} renderCellActions={noopCellActionRenderer} />
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
     );
 
     expect(getByText('Field')).toBeInTheDocument();
@@ -166,7 +179,11 @@ describe('<TableTab />', () => {
 
   it('should filter the table correctly', async () => {
     const { getByTestId, queryByText } = render(
-      <TableTab hit={hit} renderCellActions={noopCellActionRenderer} />
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
     );
 
     await userEvent.type(getByTestId(TABLE_TAB_SEARCH_INPUT_TEST_ID), 'nomatch');
@@ -183,7 +200,11 @@ describe('<TableTab />', () => {
     });
 
     const { getByTestId } = render(
-      <TableTab hit={hit} renderCellActions={noopCellActionRenderer} />
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
     );
 
     const settingsButton = getByTestId(TABLE_TAB_SETTING_BUTTON_TEST_ID).querySelector('button');
@@ -198,7 +219,13 @@ describe('<TableTab />', () => {
   });
 
   it('should default and persist the table state when nothing is stored', () => {
-    render(<TableTab hit={hit} renderCellActions={noopCellActionRenderer} />);
+    render(
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
+    );
 
     expect(mockGet).toHaveBeenCalledWith(FLYOUT_STORAGE_KEYS.TABLE_TAB_STATE);
     expect(mockSet).toHaveBeenCalledWith(FLYOUT_STORAGE_KEYS.TABLE_TAB_STATE, {
@@ -216,7 +243,13 @@ describe('<TableTab />', () => {
       hideEmptyFields: true,
       hideAlertFields: false,
     });
-    render(<TableTab hit={hit} renderCellActions={noopCellActionRenderer} />);
+    render(
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
+    );
 
     act(() => {
       lastColumnsArgs().onTogglePinned('kibana.alert.workflow_status', 'pin');
@@ -246,7 +279,13 @@ describe('<TableTab />', () => {
       fields: { 'event.kind': ['signal'], 'kibana.alert.rule.uuid': ['rule-uuid'] },
     } as EsHitRecord);
 
-    render(<TableTab hit={alertHit} renderCellActions={noopCellActionRenderer} />);
+    render(
+      <TableTab
+        hit={alertHit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
+    );
 
     expect(useRuleWithFallback).toHaveBeenCalledWith('rule-uuid');
     expect(useHighlightedFields).toHaveBeenCalledWith({
@@ -265,7 +304,13 @@ describe('<TableTab />', () => {
       fields: { 'event.kind': ['event'], 'signal.rule.id': ['legacy-rule-id'] },
     } as EsHitRecord);
 
-    render(<TableTab hit={eventHit} renderCellActions={noopCellActionRenderer} />);
+    render(
+      <TableTab
+        hit={eventHit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
+    );
 
     expect(useRuleWithFallback).toHaveBeenCalledWith('legacy-rule-id');
     expect(useHighlightedFields).toHaveBeenCalledWith({ hit: eventHit, investigationFields: [] });
@@ -276,7 +321,11 @@ describe('<TableTab />', () => {
       'kibana.alert.workflow_status': { values: ['open'] },
     });
     const { getByTestId } = render(
-      <TableTab hit={hit} renderCellActions={noopCellActionRenderer} />
+      <TableTab
+        hit={hit}
+        renderCellActions={noopCellActionRenderer}
+        flyoutType={FLYOUT_TYPE.DOCUMENT}
+      />
     );
 
     expect(
@@ -300,7 +349,12 @@ describe('<TableTab />', () => {
         return selected;
       });
       render(
-        <TableTab hit={linkHit} scopeId={scopeId} renderCellActions={noopCellActionRenderer} />
+        <TableTab
+          hit={linkHit}
+          scopeId={scopeId}
+          renderCellActions={noopCellActionRenderer}
+          flyoutType={FLYOUT_TYPE.DOCUMENT}
+        />
       );
       return () => selected;
     };
