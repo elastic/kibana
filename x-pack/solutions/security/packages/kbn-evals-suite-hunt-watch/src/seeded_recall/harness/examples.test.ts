@@ -196,6 +196,8 @@ describe('M3 scope (B7)', () => {
   it('scores null with "n/a: not E0" outside E0, and reads record.run, not the record', async () => {
     const ex = buildExamples({ records: fullRecords(), labels, buckets, failures: [], c3b: true });
     const m3 = createCleanValidityEvaluator();
+    // `neutral` would leave a drop unlabelled in the report and inconclusive in the gate.
+    expect(m3.direction).toBe('maximize');
     const e0 = ex.find((e) => e.output.phase === 'E0')!;
     const ePlus = ex.find((e) => e.output.phase === 'E+')!;
     const r0 = await m3.evaluate({

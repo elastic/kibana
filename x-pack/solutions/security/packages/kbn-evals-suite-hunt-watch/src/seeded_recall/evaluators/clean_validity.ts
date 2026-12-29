@@ -210,7 +210,7 @@ export const m3Verdict = (
 export const createCleanValidityEvaluator = (): Evaluator<HuntExample, HuntRunRecord> => ({
   name: 'HuntWatchCleanValidity',
   kind: 'CODE',
-  direction: 'neutral',
+  direction: 'maximize',
   evaluate: async ({ output, metadata }) => {
     const invalid = invalidCellVerdict(output, metadata);
     if (invalid) return invalid;
