@@ -76,6 +76,7 @@ import { createActionEventLogRecordObject } from './create_action_event_log_reco
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
 import { SpecVersionUnavailableError } from './errors/spec_version_unavailable_error';
 import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
+import { ConnectorAuditAction, connectorAuditEvent } from './audit_events';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
 
@@ -85,7 +86,7 @@ const Millis2Nanos = 1000 * 1000;
 export interface ActionExecutorContext {
   logger: Logger;
   spaces?: SpacesServiceStart;
-  security: SecurityServiceStart;
+  security?: SecurityServiceStart;
   getServices: GetServicesFunction;
   getUnsecuredServices: GetUnsecuredServicesFunction;
   encryptedSavedObjectsClient: EncryptedSavedObjectsClient;
@@ -442,7 +443,11 @@ export class ActionExecutor {
         },
       },
       async (span) => {
-        const { actionTypeRegistry, analyticsService, eventLogger } = this.actionExecutorContext!;
+        const { actionTypeRegistry, analyticsService, eventLogger, security } =
+          this.actionExecutorContext!;
+        const auditLogger = request
+          ? security?.audit?.asScoped(request)
+          : security?.audit?.withoutRequest;
 
         const actionInfo = await this.getActionInfoInternal(actionId, namespace.namespace);
 
@@ -644,6 +649,14 @@ export class ActionExecutor {
             },
           });
           eventLogger.logEvent(event);
+          auditLogger?.log(
+            connectorAuditEvent({
+              action: ConnectorAuditAction.EXECUTE,
+              savedObject: { type: 'action', id: actionId },
+              specVersion: executedSpecVersion,
+              error: err,
+            })
+          );
           recordConnectorExecute({
             connectorType: actionTypeId,
             specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
@@ -848,6 +861,16 @@ export class ActionExecutor {
           }
 
           eventLogger.logEvent(event);
+          auditLogger?.log(
+            connectorAuditEvent({
+              action: ConnectorAuditAction.EXECUTE,
+              savedObject: { type: 'action', id: actionId },
+              specVersion: executedSpecVersion,
+              ...(result.status === 'ok'
+                ? { outcome: 'success' as const }
+                : { error: new Error(event.error?.message ?? 'action execution failure') }),
+            })
+          );
 
           if (isEarsPerUserExecution) {
             logEarsEvent(logger, {
@@ -975,10 +998,9 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
 /**
  * Converts a `SpecVersionUnavailableError` into an `ActionExecutionError` with the right retry flag.
  * A retry helps only when the version is not loaded yet. The text is in `message` because the task
- * runner keeps only the message.
+ * runner keeps only the message. `err.specVersion` is the pin for `not_loaded` and `invalid_version`,
+ * and the `major.minor.patch` definition version that failed to build for `cannot_build`.
  */
-// `err.specVersion` is the pin for `not_loaded` and `invalid_version`, and the `major.minor.patch`
-// definition version that failed to build for `cannot_build`.
 function createSpecVersionExecutionError({
   actionId,
   err,

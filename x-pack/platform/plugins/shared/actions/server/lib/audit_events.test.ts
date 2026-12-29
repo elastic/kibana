@@ -103,3 +103,30 @@ describe('#connectorAuditEvent', () => {
     `);
   });
 });
+
+describe('#connectorAuditEvent for connector_execute', () => {
+  test('records the resolved spec version', () => {
+    const event = connectorAuditEvent({
+      action: ConnectorAuditAction.EXECUTE,
+      savedObject: { type: 'action', id: 'ACTION_ID' },
+      specVersion: '1.5.1',
+    });
+
+    expect(event.message).toBe('User has executed connector [id=ACTION_ID]');
+    expect(event.event?.action).toBe('connector_execute');
+    expect(event.event?.outcome).toBe('success');
+    expect(event.kibana).toEqual({
+      saved_object: { type: 'action', id: 'ACTION_ID' },
+      connector: { spec_version: '1.5.1' },
+    });
+  });
+
+  test('omits the connector field when there is no spec version', () => {
+    const event = connectorAuditEvent({
+      action: ConnectorAuditAction.EXECUTE,
+      savedObject: { type: 'action', id: 'ACTION_ID' },
+    });
+
+    expect(event.kibana).toEqual({ saved_object: { type: 'action', id: 'ACTION_ID' } });
+  });
+});
