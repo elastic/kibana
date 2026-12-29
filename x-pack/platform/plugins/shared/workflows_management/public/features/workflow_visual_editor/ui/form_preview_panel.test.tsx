@@ -11,6 +11,11 @@ import { CanvasConfigPanelShell } from './canvas_config_panel_shell';
 import { FormPreviewPanel } from './form_preview_panel';
 import { TestProvider } from '../../../shared/mocks/test_providers';
 
+const mockReportWorkflowFormPreviewViewed = jest.fn();
+jest.mock('../../../hooks/use_telemetry', () => ({
+  useTelemetry: () => ({ reportWorkflowFormPreviewViewed: mockReportWorkflowFormPreviewViewed }),
+}));
+
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
   ...jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock(),
@@ -21,15 +26,53 @@ const schema = { type: 'object', properties: { note: { type: 'string' } } };
 const renderPanel = (onClose = jest.fn()) =>
   ({
     onClose,
-    panel: <FormPreviewPanel schema={schema} ui={undefined} onClose={onClose} />,
+    panel: (
+      <FormPreviewPanel schema={schema} ui={undefined} location="trigger_panel" onClose={onClose} />
+    ),
   }) as const;
 
 describe('FormPreviewPanel', () => {
+  beforeEach(() => mockReportWorkflowFormPreviewViewed.mockClear());
+
+  it('reports one preview view per opening, with the panel that opened it', () => {
+    const { rerender } = render(
+      <FormPreviewPanel
+        schema={schema}
+        ui={undefined}
+        location="wait_for_input_step"
+        onClose={jest.fn()}
+      />,
+      { wrapper: TestProvider }
+    );
+    rerender(
+      <FormPreviewPanel
+        schema={{ type: 'object' }}
+        ui={undefined}
+        location="wait_for_input_step"
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(mockReportWorkflowFormPreviewViewed).toHaveBeenCalledTimes(1);
+    expect(mockReportWorkflowFormPreviewViewed).toHaveBeenCalledWith({
+      workflowId: undefined,
+      location: 'wait_for_input_step',
+    });
+  });
+
   describe('the questions it draws', () => {
     const preview = (inputs: unknown) =>
-      render(<FormPreviewPanel schema={inputs} ui={undefined} onClose={jest.fn()} />, {
-        wrapper: TestProvider,
-      });
+      render(
+        <FormPreviewPanel
+          schema={inputs}
+          ui={undefined}
+          location="trigger_panel"
+          onClose={jest.fn()}
+        />,
+        {
+          wrapper: TestProvider,
+        }
+      );
 
     it('draws a valid schema', () => {
       preview(schema);

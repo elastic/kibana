@@ -239,7 +239,6 @@ export interface ItemWithStatus extends UserContentCommonSchema {
 /**
  * Inline mock dashboard data with pre-assigned status values.
  * This ensures status variety is always present regardless of imports.
- * These items match the DashboardSavedObjectUserContent structure from the real implementation.
  */
 const EXAMPLE_MOCK_ITEMS: ItemWithStatus[] = [
   {
