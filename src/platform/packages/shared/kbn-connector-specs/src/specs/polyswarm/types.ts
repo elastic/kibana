@@ -75,21 +75,6 @@ const offset = () =>
     .optional()
     .describe('The offset returned by the previous page, passed back unchanged.');
 
-const polyscoreBounds = () => ({
-  polyscoreLower: z
-    .number()
-    .min(0)
-    .max(1)
-    .optional()
-    .describe('Lowest PolyScore of the results, 0 to 1.'),
-  polyscoreUpper: z
-    .number()
-    .min(0)
-    .max(1)
-    .optional()
-    .describe('Highest PolyScore of the results, 0 to 1.'),
-});
-
 const fileContent = () => ({
   fileName: text(255, 'File name shown in PolySwarm.'),
   contentBase64: z
@@ -334,9 +319,7 @@ export type GetHistoricalHuntInput = z.infer<typeof GetHistoricalHuntInputSchema
 export const GetHistoricalHuntResultsInputSchema = lazySchema(() =>
   z.object({
     huntId: digits('Historical hunt id'),
-    ruleName: text(128, 'Name of one rule of the ruleset').optional(),
     family: text(128, 'Malware family').optional(),
-    ...polyscoreBounds(),
     limit: limit(),
     offset: offset(),
   })

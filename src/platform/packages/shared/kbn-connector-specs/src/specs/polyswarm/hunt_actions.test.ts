@@ -169,6 +169,15 @@ describe('getLiveHuntResults', () => {
   });
 
   it('has no PolyScore bounds (PolySwarm ignores them) and asks for 25 rows when no limit is set', async () => {
+    // getHistoricalHuntResults has no rule name or PolyScore bounds either: PolySwarm ignores them.
+    expect(
+      parse('getHistoricalHuntResults', {
+        huntId: '1',
+        ruleName: 'r',
+        polyscoreLower: 0.5,
+        polyscoreUpper: 0.9,
+      }).data
+    ).toEqual({ huntId: '1' });
     mockClient.request.mockResolvedValueOnce(ok([]));
     expect(parse('getLiveHuntResults', { polyscoreLower: 0.5, polyscoreUpper: 0.9 }).data).toEqual(
       {}
@@ -224,14 +233,14 @@ describe('historical hunts', () => {
       window_days: null,
     });
     await expect(
-      run('getHistoricalHuntResults', { huntId: '123', ruleName: 'r1', polyscoreLower: 0 })
+      run('getHistoricalHuntResults', { huntId: '123', family: 'eicar' })
     ).resolves.toEqual({ results: [{ id: '1', sha256: SHA256 }], hasMore: true, offset: 'n' });
     expect(sent()).toEqual([
       { method: 'GET', url: `${API}/hunt/historical`, params: { id: '123' } },
       {
         method: 'GET',
         url: `${API}/hunt/historical/results/list`,
-        params: { id: '123', 'rule-name': 'r1', 'polyscore-lower': 0, limit: 25 },
+        params: { id: '123', family: 'eicar', limit: 25 },
       },
     ]);
   });

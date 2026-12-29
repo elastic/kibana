@@ -235,10 +235,7 @@ export const huntActions: ConnectorSpec['actions'] = {
         url: apiUrl('/hunt/historical/results/list'),
         params: {
           id: input.huntId,
-          'rule-name': input.ruleName,
           family: input.family,
-          'polyscore-lower': input.polyscoreLower,
-          'polyscore-upper': input.polyscoreUpper,
           limit: input.limit ?? DEFAULT_PAGE_SIZE,
           offset: input.offset,
         },

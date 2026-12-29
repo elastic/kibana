@@ -54,7 +54,7 @@ export const ACTION_DESCRIPTIONS = {
     'Start a historical hunt of a ruleset over the existing corpus, windowDays 30, 60, 90 or 180 back (empty is the plan maximum). Returns huntId for getHistoricalHunt and getHistoricalHuntResults. Uses hunting quota.',
   getHistoricalHunt:
     'Return a historical hunt by huntId as PolySwarm sends it: status, window_days, rule_id and source_rule_changed. The connector never waits; ask again until status is final.',
-  getHistoricalHuntResults: `List the matches of a historical hunt, optionally by malware family; PolySwarm accepts ruleName and the PolyScore bounds but does not apply them, so filter those rows yourself. Each row has id, historicalscan_id, sha256, rule_name and created. ${PAGE}`,
+  getHistoricalHuntResults: `List the matches of a historical hunt, optionally by malware family. Each row has id, historicalscan_id, sha256, rule_name and created. ${PAGE}`,
   listSandboxProviders:
     'List the sandbox providers (slug, name, tool) and their virtual machines available to the account; the providers differ by account (for example cape and polyswarm-sandbox).',
   sandboxFile: `Upload a file (standard base64, about 7.5 MB at most) and detonate it in a PolySwarm sandbox. A single-file zip, or a protected PDF, is opened first with archiveType and archivePassword. ${SANDBOX_ID} ${COMMUNITY_NOTE}`,

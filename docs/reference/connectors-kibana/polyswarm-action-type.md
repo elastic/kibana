@@ -159,7 +159,7 @@ The PolySwarm connector exposes the following actions:
 :   Returns a historical hunt by `huntId` as PolySwarm sends it, with `status`, `window_days`, `rule_id`, and `source_rule_changed`.
 
 `getHistoricalHuntResults`
-:   Lists the matches of a historical hunt, optionally filtered by malware `family`. The connector also sends `ruleName`, `polyscoreLower`, and `polyscoreUpper`, which the PolySwarm API documents, but PolySwarm didn't apply them when tested: every row of the hunt was still returned. Filter those rows in your workflow. Each row has `id`, `historicalscan_id`, `sha256`, `rule_name`, and `created`. Returns `results`, `hasMore`, and `offset`.
+:   Lists the matches of a historical hunt, optionally filtered by malware `family`. The PolySwarm API documents a rule name and PolyScore bounds for this call, but PolySwarm didn't apply them when tested: every row of the hunt was still returned. The connector doesn't offer them, so filter the rows by rule or score in your workflow. Each row has `id`, `historicalscan_id`, `sha256`, `rule_name`, and `created`. Returns `results`, `hasMore`, and `offset`.
 
 ### Sandbox [polyswarm-actions-sandbox]
 
