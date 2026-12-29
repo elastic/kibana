@@ -1,3 +1,6 @@
+$mapToolbarOffset: $euiSizeM;
+$mapToolbarButtonSize: $euiSizeXL;
+
 @mixin mapToolbarButtonGroupBorderRadius {
   border-radius: $euiBorderRadiusSmall;
   overflow: hidden;
