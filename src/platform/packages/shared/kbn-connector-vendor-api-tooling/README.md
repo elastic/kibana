@@ -116,10 +116,10 @@ Vendors that publish their reference as one static HTML page are recorded from t
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
 ```
 
-Qualys publishes a page per operation (`qualys-html`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the folder of the reference, and each `--pages` is the page of an operation the connector calls, relative to it. The pages of parameters they link to are fetched with them. A page the converter doesn't list operations for fails the run, so add its operations to `QUALYS_OPERATIONS` first:
+Qualys publishes a page per operation (`qualys-reference-html`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the folder of the reference, and each `--pages` is the page of an operation the connector calls, relative to it. The pages of parameters they link to are fetched with them. A page the converter doesn't list operations for fails the run, so add its operations to `QUALYS_OPERATIONS` first:
 
 ```sh
-node scripts/connector_vendor_api --connector qualys --source docs=https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/ --format docs=qualys-html --pages docs=qapi-scan/vm_scans/list_vm_scans.htm --pages docs=qapi-rep/reports/list_reports.htm
+node scripts/connector_vendor_api --connector qualys --source docs=https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/ --format docs=qualys-reference-html --pages docs=qapi-scan/vm_scans/list_vm_scans.htm --pages docs=qapi-rep/reports/list_reports.htm
 ```
 
 GraphQL APIs are recorded against their schema: `--format name=graphql` marks the source, whose URL is the schema as SDL or as the result of an introspection query, and `--endpoint name=url` names the URLs the API answers queries at, which the schema doesn't. Both are kept in `manifest.json`:
@@ -387,14 +387,14 @@ The successful response is inferred from the examples, with the envelope the pag
 
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
 
-Qualys's VM and PA API reference ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/), written in Adobe RoboHelp) is a page per operation, of its own layout, so `convertQualysReference({ pages })` (`shared/convert/html/qualys`) converts the fetched pages together (`qualys-html`). Which operations a page documents is listed in `QUALYS_OPERATIONS`: a page documents several actions at once or none by name, and every operation lists the path and API version it is documented for, so the converter reads that version's section, the part after the method line (`GET POST/api/3.0/fo/scan/?action=list`) up to the next one. A section gives:
+Qualys's VM and PA API reference ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/), written in Adobe RoboHelp) is a page per operation, of its own layout, so `convertQualysReference({ pages })` (`shared/convert/html/qualys`) converts the fetched pages together (`qualys-reference-html`). Which operations a page documents is listed in `QUALYS_OPERATIONS`: a page documents several actions at once or none by name, and every operation lists the path and API version it is documented for, so the converter reads that version's section, the part after the method line (`GET POST/api/3.0/fo/scan/?action=list`) up to the next one. A section gives:
 
 - Its parameters, in `Parameter | Required/Optional | Data Type | Description` tables in the section, or in the page of parameters it links to (`scan_list_params.htm`). Every parameter is a string, as the data types are wrong for some (a scan reference is an "Integer") and everything is text in a query or a form; `name={0|1}` lists the values of an enum. A parameter is required when every table of the section requires it, and none is when its table groups parameters by what selects them. A GET operation's parameters are sent in the query, a POST operation's in a form body.
 - Its answer, inferred from the XML examples that parse (the pages cut and elide them by hand, and those are left out), as each example gives the elements and attributes of the document. All values are text. An element under a `*_LIST` or `*_SET` is a list, and any other is one only where an example repeats it, so a schema can be narrower than the API, and an overlay corrects it. A page without an example that names `simple_return.dtd` is answered with the SIMPLE_RETURN document, which is also how every operation answers an error. Operations that fetch a file have `application/octet-stream` answers.
 
 The `action` query parameter picks an operation among those of a path, so it is required with the operation's value, and the path is written with it in `x-ms-paths` (`/api/3.0/fo/scan/?action=list`) for the emulator to tell the operations apart, as AutoRest specs do. The source serves from the API server of any platform (`https://{host}`) with Basic auth, and every operation requires the `X-Requested-With` header.
 
-- `qualys-html` ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/)): the pages under `mergedProjects/`, such as `qapi-scan/vm_scans/list_vm_scans.htm`.
+- `qualys-reference-html` ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/)): the pages under `mergedProjects/`, such as `qapi-scan/vm_scans/list_vm_scans.htm`.
 
 AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` (`shared/convert/smithy`) converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
 

@@ -109,7 +109,7 @@
   "sources": {
     "docs": {
       "fetchedAt": "2026-12-28T22:58:31.377Z",
-      "format": "qualys-html",
+      "format": "qualys-reference-html",
       "pages": [
         "qapi-scan/vm_scans/list_vm_scans.htm",
         "qapi-scan/vm_scans/launch_vm_scan.htm",

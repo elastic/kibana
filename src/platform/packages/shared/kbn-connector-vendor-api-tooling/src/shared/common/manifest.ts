@@ -21,11 +21,11 @@ export const isMarkdownFormat = (
 /**
  * API references published as one static HTML page, by the vendor whose page it is: rendered by
  * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
- * (`duo-html`); Qualys's (`qualys-html`) is a page per operation, fetched from the `pages` the
+ * (`duo-html`); Qualys's (`qualys-reference-html`) is a page per operation, fetched from the `pages` the
  * source lists.
  */
 export const htmlSourceFormatSchema = lazySchema(() =>
-  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'qualys-html'])
+  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'qualys-reference-html'])
 );
 
 export const isHtmlFormat = (
@@ -34,8 +34,9 @@ export const isHtmlFormat = (
   htmlSourceFormatSchema.safeParse(format).success;
 
 /** HTML references with a page per operation, which the source's `pages` name. */
-export const isMultiPageHtmlFormat = (format: string | undefined): format is 'qualys-html' =>
-  format === 'qualys-html';
+export const isMultiPageHtmlFormat = (
+  format: string | undefined
+): format is 'qualys-reference-html' => format === 'qualys-reference-html';
 
 /**
  * JSON-RPC API references published as HTML, a page per method, converted to OpenRPC: Zabbix's

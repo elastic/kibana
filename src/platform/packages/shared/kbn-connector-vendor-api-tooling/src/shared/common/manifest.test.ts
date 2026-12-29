@@ -203,14 +203,14 @@ describe('HTML reference sources', () => {
   it('takes the pages of the operations of a Qualys reference', () => {
     const { docs } = parseManifest(
       withSource({
-        format: 'qualys-html',
+        format: 'qualys-reference-html',
         url: 'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/',
         pages: ['qapi-scan/vm_scans/list_vm_scans.htm'],
       })
     ).sources;
 
     expect(docs).toMatchObject({
-      format: 'qualys-html',
+      format: 'qualys-reference-html',
       pages: ['qapi-scan/vm_scans/list_vm_scans.htm'],
     });
   });

@@ -55,9 +55,9 @@ describe('loadQualysReference', () => {
   it('needs pages', async () => {
     await expect(
       loadQualysReference({ url: URL_BASE, pages: undefined, fetchText })
-    ).rejects.toThrow('a qualys-html source needs "pages"');
+    ).rejects.toThrow('a qualys-reference-html source needs "pages"');
     await expect(loadQualysReference({ url: URL_BASE, pages: [], fetchText })).rejects.toThrow(
-      'a qualys-html source needs "pages"'
+      'a qualys-reference-html source needs "pages"'
     );
   });
 

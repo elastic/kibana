@@ -46,7 +46,7 @@ export const loadQualysReference = async ({
 }: LoadQualysReferenceOptions): Promise<OpenApiDocument> => {
   if (pages === undefined || pages.length === 0) {
     throw new Error(
-      `${url}: a qualys-html source needs "pages", the reference pages of the operations the connector calls`
+      `${url}: a qualys-reference-html source needs "pages", the reference pages of the operations the connector calls`
     );
   }
   const pageUrls = [...new Set(pages.map((page) => new URL(page, url).href))];

@@ -715,7 +715,7 @@ actions:
     it('does not capture a Qualys reference, which is read a page per operation', async () => {
       await expect(
         update({
-          formats: { main: 'qualys-html' },
+          formats: { main: 'qualys-reference-html' },
           captures: { main: '<html></html>' },
           notes: { main: 'Captured.' },
         })

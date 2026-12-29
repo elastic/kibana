@@ -18,7 +18,7 @@ import { QUALYS_OPERATIONS } from './qualys_operations';
 import type { XmlSampleShape } from './xml_sample_schema';
 import { mergeSampleShapes, xmlSampleShapeOf, xmlSchemaOf } from './xml_sample_schema';
 
-export const QUALYS_REFERENCE_FORMAT = 'qualys-html';
+export const QUALYS_REFERENCE_FORMAT = 'qualys-reference-html';
 
 export interface QualysReferencePage {
   readonly url: string;
