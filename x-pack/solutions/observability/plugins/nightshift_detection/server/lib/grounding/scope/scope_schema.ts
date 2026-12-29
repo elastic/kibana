@@ -13,12 +13,18 @@ const nameSchema = lazySchema(() => z.string().min(1).max(GROUNDING_BOUNDS.max_n
 
 /** A column and the value a line must have in it. */
 const wherePairSchema = lazySchema(() =>
-  z.object({
+  z.strictObject({
     field: nameSchema.describe('Column to filter on.'),
     value: z
       .union([z.string().max(GROUNDING_BOUNDS.max_name_length), z.number(), z.boolean()])
       .describe(
-        'Exact value observed in the rows, with its original type. For a multi-value column, give one value: only text and boolean columns match multi-value cells.'
+        'Value observed in the rows, with its original type. For a multi-value column, give one value: only text and boolean columns match multi-value cells.'
+      ),
+    match: z
+      .enum(['exact', 'phrase', 'substring'])
+      .optional()
+      .describe(
+        'exact (default) compares the whole value. phrase matches consecutive analyzed words in a text column. substring matches characters literally in a text or keyword column, including inside words.'
       ),
   })
 );
@@ -32,7 +38,7 @@ const wherePairSchema = lazySchema(() =>
 export const groundingScopeSchema = lazySchema(() =>
   z
     .discriminatedUnion('type', [
-      z.object({
+      z.strictObject({
         type: z.literal('evidence').describe('Read a planned evidence item.'),
         evidence_id: z
           .string()
@@ -48,7 +54,7 @@ export const groundingScopeSchema = lazySchema(() =>
           .optional()
           .describe('Case containing the item. Omit only when a single case is attached.'),
       }),
-      z.object({
+      z.strictObject({
         type: z.literal('source').describe('Follow up beyond the planned evidence.'),
         source_id: nameSchema.describe('Source ID from an attached case or event member.'),
         from: z.iso.datetime().describe('Inclusive start of the log window.'),
@@ -62,6 +68,13 @@ export const groundingScopeSchema = lazySchema(() =>
           .max(GROUNDING_BOUNDS.max_where_pairs)
           .default([])
           .describe('Provide at least one filter. Each row must match every pair.'),
+        failing: z
+          .array(wherePairSchema)
+          .max(GROUNDING_BOUNDS.max_where_pairs)
+          .optional()
+          .describe(
+            'Pairs that mark a failing row within the rows `where` selects. The summary then returns `failing` beside `total`, counted in the same read and window.'
+          ),
       }),
     ])
     .describe('A case evidence item or a filtered time window on an attached source.')
