@@ -723,4 +723,11 @@ export const ConnectorIconsMap: Map<
     '.upwind',
     lazy(() => import(/* webpackChunkName: "connectorIconUpwind" */ './specs/upwind/icon')),
   ],
+  [
+    '.wallix_bastion',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconWallixBastion" */ './specs/wallix_bastion/icon')
+    ),
+  ],
 ]);

@@ -76,3 +76,10 @@ export const searchQuery = (filters: Record<string, string | undefined>): string
       value === undefined ? [] : `${field}=${value.replace(SEARCH_SYNTAX_PATTERN, '\\$&')}`
     )
     .join(' && ') || undefined;
+
+/** The period of a list. WALLIX needs the name of the field that the two dates apply to. */
+export const periodParams = (
+  field: string,
+  { fromDate, toDate }: { fromDate?: string; toDate?: string }
+): BastionRequest['params'] =>
+  fromDate || toDate ? { date_field: field, from_date: fromDate, to_date: toDate } : {};
