@@ -23,7 +23,7 @@ import type { NamedOperationRef } from '../../emulator/contract/types';
 import type { OperationRef } from '../../emulator/engine/stored_responses';
 import { createEmulatorFetch } from '../../emulator/fetch/create_emulator_fetch';
 import { issueAccessToken } from '../../emulator/contract/access_tokens';
-import { findAuthTypeSpec } from '../../shared/common/auth_type_specs';
+import { authTypeIdOf, findAuthTypeSpec } from '../../shared/common/auth_type_specs';
 import { sampleAuthSecrets } from './sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
@@ -253,9 +253,7 @@ export const createContractContext = async ({
   const definition =
     authType === undefined
       ? definitions[0]
-      : definitions.find(
-          (candidate) => (typeof candidate === 'string' ? candidate : candidate.type) === authType
-        );
+      : definitions.find((candidate) => authTypeIdOf(candidate) === authType);
   if (definition === undefined) {
     throw new Error(`${connector.metadata.id} has no auth type ${authType}`);
   }

@@ -11,13 +11,17 @@ import fs from 'fs/promises';
 import path from 'path';
 import { stringify } from 'yaml';
 import type { ConnectorSpec } from '@kbn/connector-specs';
-import { CONNECTOR_SPECS_SRC, listConnectors } from '../shared/common/find_connector';
+import {
+  CONNECTOR_SPECS_SRC,
+  listConnectors,
+  toConnectorId,
+} from '../shared/common/find_connector';
 import { classifyReason } from './classify_reason';
 import type { ConnectorPort } from './port_connector';
 import { failedPort, portConnector } from './port_connector';
 import type { PortabilityReasonCode, PortabilityState } from './portability_codes';
 import { PORTABILITY_CODES } from './portability_codes';
-import type { Skipped } from './record_actions';
+import type { Skipped } from './port_actions';
 
 /** Whether the declarative format can express one action of a connector, and if not why. */
 export interface PortabilityResult {
@@ -149,7 +153,7 @@ const toResults = (
 export const portConnectors = async ({ connectorIds }: PortConnectorsOptions = {}): Promise<
   PortabilityResult[]
 > => {
-  const wanted = connectorIds?.map((id) => (id.startsWith('.') ? id : `.${id}`));
+  const wanted = connectorIds?.map(toConnectorId);
   const results: PortabilityResult[] = [];
   for (const { connector: spec, specModule } of await listConnectors()) {
     if (wanted && !wanted.includes(spec.metadata.id)) {

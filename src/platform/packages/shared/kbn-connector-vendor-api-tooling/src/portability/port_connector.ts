@@ -16,12 +16,13 @@ import type { PortConfig } from './connector_config';
 import { fail } from './not_portable';
 import type { PortedAction } from './port_action';
 import { Placeholders } from './placeholders';
-import type { RecordedActions, Skipped } from './record_actions';
-import { recordActions } from './record_actions';
+import type { RecordedActions, Skipped } from './port_actions';
+import { portActions } from './port_actions';
 import { runHandler } from './run_handler';
 import type { DeclarativeSchema } from './schema_to_declarative';
 import type { AuthRewrite } from './secret_auth';
 import { withoutSecretAuth } from './secret_auth';
+import { withStaticHeaders } from './static_headers';
 import type { AuthEntry } from './usable_auth';
 import { usableAuth } from './usable_auth';
 import { authTypeIdOf } from '../shared/common/auth_type_specs';
@@ -117,17 +118,6 @@ const buildConfig = (
     properties,
     ...(required.length > 0 && { required }),
   };
-};
-
-const withStaticHeaders = (
-  request: DeclarativeRequest,
-  staticHeaders: Record<string, string>
-): DeclarativeRequest => {
-  let headers = request.headers;
-  for (const [header, value] of Object.entries(staticHeaders)) {
-    headers = { ...headers, [header]: value };
-  }
-  return headers ? { ...request, headers } : request;
 };
 
 /** A test that calls the first read action that needs no input. */
@@ -241,9 +231,7 @@ export const specYaml = (document: object): string =>
   stringify(document, { lineWidth: 0 }).replace(/^version: "1.0"$/m, 'version: 1.0');
 
 const authTypesOf = (spec: ConnectorSpec): string =>
-  (spec.auth?.types ?? [])
-    .map((type) => (typeof type === 'string' ? type : type.type))
-    .join(', ') || 'none';
+  (spec.auth?.types ?? []).map(authTypeIdOf).join(', ') || 'none';
 
 /**
  * Records every action of a connector and builds its declarative spec, leaving out the actions the
@@ -265,12 +253,12 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
 
   // Handlers that check their inputs' or config's shape may refuse the placeholders; those actions
   // are recorded again with digit strings.
-  let recorded: RecordedActions = await recordActions(spec, authIds, staticHeaders, false);
+  let recorded: RecordedActions = await portActions(spec, authIds, staticHeaders, false);
   const refusedNames = Object.keys(recorded.skippedActions).filter((name) =>
     /throws with these inputs|recording failed/.test(recorded.skippedActions[name].reason)
   );
   if (refusedNames.length > 0) {
-    const again = await recordActions(spec, authIds, staticHeaders, true);
+    const again = await portActions(spec, authIds, staticHeaders, true);
     if (Object.keys(recorded.actions).length === 0 && Object.keys(again.actions).length > 0) {
       recorded = again;
     } else {

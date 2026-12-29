@@ -12,14 +12,14 @@ import { isActionSupportedForAuthType } from '@kbn/connector-specs';
 import type { PortConfig } from './connector_config';
 import { classifyReason } from './classify_reason';
 import { fail, NotPortable } from './not_portable';
-import type { SampledObject } from './placeholders';
-import { Placeholders, sample } from './placeholders';
+import type { SampleMode } from './placeholders';
+import { runAction } from './run_action';
 import type { HandlerRun } from './run_handler';
-import { runHandler } from './run_handler';
 import type { DeclarativeSchema } from './schema_to_declarative';
 import { toDeclarative, toJsonSchema } from './schema_to_declarative';
 import type { AuthRewrite } from './secret_auth';
 import { withoutSecretAuth } from './secret_auth';
+import { withStaticHeaders } from './static_headers';
 import type { DeclarativeRequest } from './to_request';
 import { toRequest } from './to_request';
 import type { ResponseMapping } from './to_response';
@@ -97,28 +97,10 @@ export const portAction = async (
   if (input.additionalProperties === undefined) {
     input.additionalProperties = false;
   }
-  // Each run makes the same placeholders, in the same order, after the config's.
-  const runOnce = async (
-    mode: { requiredOnly: boolean; falseAt?: string },
-    authType: string
-  ): Promise<{
-    run: HandlerRun;
-    context: { placeholders: Placeholders; objects: SampledObject[] };
-  }> => {
-    const placeholders = new Placeholders();
-    placeholders.counter = 1000;
-    for (const [token, templatePath] of config.tokens) {
-      placeholders.byToken.set(token, templatePath);
-    }
-    const objects: SampledObject[] = [];
-    const value = sample(input, 'input', placeholders, mode, objects);
-    const run = await runHandler(action.handler as never, {
-      input: value,
-      config: structuredClone(config.values),
-      authType,
-    });
-    return { run, context: { placeholders, objects } };
-  };
+  // Never with digits: a handler that tells what an input is from its shape would take them for one
+  // kind, as Cloudflare's blockIp takes them for an ASN, and the port would only fit that kind.
+  const runOnce = (mode: SampleMode, authType: string) =>
+    runAction(action, { input, config, mode, authType, digits: false });
   // The auth types the action supports, under which the handler leaves auth to the auth type or
   // applies it itself. A handler that refuses an auth type with a message, as Rootly's REST actions
   // do an alert source secret, doesn't take the action down while another auth type works.
@@ -161,7 +143,7 @@ export const portAction = async (
       );
     }
   }
-  const runAs = async (mode: { requiredOnly: boolean; falseAt?: string }) => {
+  const runAs = async (mode: SampleMode) => {
     const result = await runOnce(mode, authType);
     if (authRewrite) {
       const rewritten = withoutSecretAuth(result.run.call);
@@ -186,19 +168,13 @@ export const portAction = async (
     });
   }
   config.currentBaseField = undefined;
-  const { request, dropped } = toRequest(
+  const { request: ported, dropped } = toRequest(
     { full: full.run, minimal: minimal.run, flipped },
     full.context,
     config
   );
   const baseUrlField = config.currentBaseField;
-  for (const [header, value] of Object.entries(staticHeaders)) {
-    request.headers ??= {};
-    const names = Object.keys(request.headers).map((existing) => existing.toLowerCase());
-    if (!names.includes(header.toLowerCase())) {
-      request.headers[header] = value;
-    }
-  }
+  const request = withStaticHeaders(ported, staticHeaders);
   // Inputs replaced by their config field are left out of the input.
   for (const { input: inputPath } of dropped) {
     dropInput(input, inputPath);

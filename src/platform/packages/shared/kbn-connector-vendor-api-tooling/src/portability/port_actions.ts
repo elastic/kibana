@@ -16,8 +16,9 @@ import { NotPortable } from './not_portable';
 import type { PortedAction } from './port_action';
 import { portAction } from './port_action';
 import type { PortabilityReasonCode } from './portability_codes';
-import { Placeholders, sample } from './placeholders';
-import { runHandler } from './run_handler';
+import { Placeholders } from './placeholders';
+import type { ActionRunOptions } from './run_action';
+import { runAction } from './run_action';
 import { toDeclarative, toJsonSchema } from './schema_to_declarative';
 
 /** Why an action is left out, and its code when the porter decided it itself. */
@@ -37,26 +38,20 @@ type Actions = ConnectorSpec['actions'];
 /** The host a handler sends an action to, with the config given, or undefined when it fails. */
 const originOf = async (
   action: Actions[string],
-  values: Record<string, unknown>,
+  config: ActionRunOptions['config'],
   authType: string,
   digits: boolean
 ): Promise<string | undefined> => {
   try {
     const raw = toJsonSchema(action.input);
-    const placeholders = new Placeholders();
-    placeholders.counter = 1000;
-    placeholders.digits = digits;
-    const input = sample(
-      toDeclarative(raw, raw, 'input', []),
-      'input',
-      placeholders,
-      { requiredOnly: false },
-      []
-    );
-    const { call } = await runHandler(action.handler as never, {
-      input,
-      config: structuredClone(values),
+    const {
+      run: { call },
+    } = await runAction(action, {
+      input: toDeclarative(raw, raw, 'input', []),
+      config,
+      mode: { requiredOnly: false },
       authType,
+      digits,
     });
     return new URL(call.url).origin;
   } catch {
@@ -77,13 +72,13 @@ const findDerivedOrigin = async (
   const derived: string[] = [];
   for (const [field, variant] of Object.entries(config.variants)) {
     for (const action of Object.values(actions)) {
-      const origin = await originOf(action, config.values, authType, digits);
+      const origin = await originOf(action, config, authType, digits);
       if (origin === undefined) {
         continue;
       }
       const changed = await originOf(
         action,
-        { ...config.values, [field]: variant },
+        { tokens: config.tokens, values: { ...config.values, [field]: variant } },
         authType,
         digits
       );
@@ -97,8 +92,8 @@ const findDerivedOrigin = async (
   config.derivedFields = derived;
 };
 
-/** Records every action of a spec, with placeholders of one kind. */
-export const recordActions = async (
+/** Ports every action of a spec, with config placeholders of digits when `digits` is set. */
+export const portActions = async (
   spec: ConnectorSpec,
   authTypes: readonly string[],
   staticHeaders: Record<string, string>,
