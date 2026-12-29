@@ -1504,7 +1504,7 @@ steps:
       # Or the indicator has no content, so `mark_invalid` retires it without a check.
       # Or the check ran and returned no verdict. In each case nobody was asked about a fix.
       check_error: >-
-        {% if steps.read_ki.output.hits.total.value == 0 %}knowledge indicator not found in this space{% elsif steps.gap.output.ready != true %}knowledge indicator has no content{% elsif steps.coverage_check.output.structured_output.verdict == null or steps.coverage_check.output.structured_output.verdict == '' %}coverage_check produced no verdict{% if steps.coverage_check.error != null %}: {{ steps.coverage_check.error.message }}{% endif %}{% endif %}
+        {% if steps.read_ki.output.hits.total.value == 0 %}knowledge indicator not found in this space{% elsif steps.gap.output.ready != true %}knowledge indicator has no content{% elsif steps.coverage_check.output.structured_output.verdict == null or steps.coverage_check.output.structured_output.verdict == '' %}coverage_check produced no verdict{% if steps.find_candidates.error != null %}: {{ steps.find_candidates.error.message }}{% elsif steps.coverage_check.error != null %}: {{ steps.coverage_check.error.message }}{% endif %}{% endif %}
       # Set when the rule-creation run failed. The indicator then stays pending and the next
       # sweep opens a new review; this is the only record of why.
       creation_error: >-
@@ -1512,10 +1512,11 @@ steps:
       # Errors are cut to 2000 characters: `system-alertzero-journal-note` rejects messages over 8000.
       note: |-
         {%- assign verdict = steps.coverage_check.output.structured_output.verdict -%}
-        {%- assign cause = steps.coverage_check.error.message | default: steps.run_rule_creation.error.message -%}
+        {%- assign check_cause = steps.find_candidates.error.message | default: steps.coverage_check.error.message -%}
+        {%- assign cause = check_cause | default: steps.run_rule_creation.error.message -%}
         {%- if steps.find_or_create_investigation.output.investigationConversationId != null -%}
         {%- if verdict == null or verdict == '' -%}
-        **Coverage check failed:** {{ steps.coverage_check.error.message | default: 'the check returned no verdict.' | truncate: 2000 }}
+        **Coverage check failed:** {{ check_cause | default: 'the check returned no verdict.' | truncate: 2000 }}
 
         Nothing was proposed.
         {%- elsif steps.run_rule_creation.error != null -%}

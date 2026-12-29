@@ -7,7 +7,7 @@
 
 import { prepareKQLStringParam } from '../../../../common/utils/kql';
 import { PREBUILT_RULE_ASSETS_SO_TYPE } from '../../../lib/detection_engine/prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_type';
-import type { SearchTerms } from './score_rules';
+import { parentTechnique, type SearchTerms } from './score_rules';
 
 const INSTALLED = 'alert.attributes';
 const INSTALLABLE = PREBUILT_RULE_ASSETS_SO_TYPE;
@@ -17,7 +17,7 @@ const INSTALLABLE = PREBUILT_RULE_ASSETS_SO_TYPE;
  * "policy", and the rule text still says "policies".
  */
 const stemPrefix = (word: string): string =>
-  word.length > 4 && word.endsWith('y') ? word.slice(0, -1) : word;
+  word.length > 3 && word.endsWith('y') ? word.slice(0, -1) : word;
 
 const capitalize = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 
@@ -40,11 +40,11 @@ const techniqueClauses = (prefix: string, { related }: SearchTerms): string[] =>
   return [
     ...anyOf(
       `${prefix}.threat.technique.id`,
-      ids.filter((id) => !id.includes('.')).map(prepareKQLStringParam)
+      ids.filter((id) => parentTechnique(id) === id).map(prepareKQLStringParam)
     ),
     ...anyOf(
       `${prefix}.threat.technique.subtechnique.id`,
-      ids.filter((id) => id.includes('.')).map(prepareKQLStringParam)
+      ids.filter((id) => parentTechnique(id) !== id).map(prepareKQLStringParam)
     ),
   ];
 };

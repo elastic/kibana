@@ -1793,6 +1793,20 @@ describe('Detection Coverage review', () => {
       expect(emit?.check_error).toBe('{{ steps.resolve_failure.output.check_error }}');
     });
 
+    it('reports why the candidate search failed', () => {
+      expect(
+        createWorkflowLiquidEngine()
+          .parseAndRenderSync(failure?.check_error ?? '', {
+            steps: {
+              read_ki: { output: { hits: { total: { value: 1 } } } },
+              gap: { output: { ready: true } },
+              find_candidates: { error: { message: 'The gap has no search terms' } },
+            },
+          })
+          .trim()
+      ).toBe('coverage_check produced no verdict: The gap has no search terms');
+    });
+
     // A failed rule-creation child leaves the indicator pending; without this field nothing
     // in the run says why the indicator came back.
     it('reports a failed rule-creation child', () => {
@@ -1861,6 +1875,12 @@ describe('Detection Coverage review', () => {
         'a check that returned no verdict',
         { coverage_check: { output: { structured_output: {} } } },
         '**Coverage check failed:** the check returned no verdict.\n\nNothing was proposed.',
+      ],
+      // The check is skipped when the search fails, so only the search error says why.
+      [
+        'a candidate search that failed',
+        { find_candidates: { error: { message: 'Read 20000 of 25000 rules, too many to score' } } },
+        '**Coverage check failed:** Read 20000 of 25000 rules, too many to score\n\nNothing was proposed.',
       ],
       [
         'a failed rule-creation run',

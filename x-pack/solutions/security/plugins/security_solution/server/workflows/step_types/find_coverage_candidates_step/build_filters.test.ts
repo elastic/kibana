@@ -32,6 +32,19 @@ describe('installedFilter', () => {
     ]);
   });
 
+  it('keeps the part of a short stem that the original word contains', () => {
+    expect(installedFilter(toSearchTerms({ word: 'copies' }))).toContain(
+      'alert.attributes.name: (*cop*)'
+    );
+  });
+
+  it('puts an ATLAS technique in the technique clause', () => {
+    expect(installedFilter(toSearchTerms({ techniques: ['AML.T0051.000'] }))).toBe(
+      'alert.attributes.params.threat.technique.id: ("AML.T0051") OR ' +
+        'alert.attributes.params.threat.technique.subtechnique.id: ("AML.T0051.000")'
+    );
+  });
+
   it('leaves out the word clauses for a gap with only a technique', () => {
     expect(installedFilter(toSearchTerms({ techniques: ['T1059'] }))).toBe(
       'alert.attributes.params.threat.technique.id: ("T1059")'

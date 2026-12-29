@@ -92,6 +92,14 @@ describe('toSearchTerms', () => {
     expect([...terms.related]).toEqual(['T1490', 'T1059.003', 'T1059']);
   });
 
+  it('takes the parent of an ATLAS sub-technique, and keeps an ATLAS technique whole', () => {
+    expect([...toSearchTerms({ techniques: ['AML.T0051.000', 'AML.T0043'] }).related]).toEqual([
+      'AML.T0051.000',
+      'AML.T0051',
+      'AML.T0043',
+    ]);
+  });
+
   it('drops words that say nothing about the behavior, and stems the rest', () => {
     const terms = toSearchTerms({
       phrases: ['suspicious shadow copy deletion', 'new access key'],

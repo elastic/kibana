@@ -89,6 +89,9 @@ export interface SearchTerms {
   distinct: string[];
 }
 
+/** `T1021` for `T1021.002`, `AML.T0051` for `AML.T0051.000`; a technique is its own parent. */
+export const parentTechnique = (id: string): string => id.replace(/\.\d{3}$/, '');
+
 export const toSearchTerms = ({
   techniques,
   phrases,
@@ -113,7 +116,7 @@ export const toSearchTerms = ({
   const distinct = meaningful(word);
   return {
     techniques: new Set(ids),
-    related: new Set(ids.flatMap((id) => [id, id.split('.')[0]])),
+    related: new Set(ids.flatMap((id) => [id, parentTechnique(id)])),
     words: [...new Set([...phraseWords.flat(), ...distinct])],
     phrases: phraseWords.filter((phrase) => phrase.length >= 2),
     distinct,
