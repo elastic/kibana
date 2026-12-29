@@ -88,6 +88,17 @@ describe('useLatencyMapState', () => {
     });
   });
 
+  it('drops the table page when the selection or the errors filter changes', () => {
+    const { result, history } = renderState({ search: `${PAGE_SEARCH}&page=2` });
+
+    act(() => result.current.setSelection(selection));
+    expect(getParams(history).page).toBeUndefined();
+
+    history.push({ ...history.location, search: `${history.location.search}&page=2` });
+    act(() => result.current.setFailedOnly(true));
+    expect(getParams(history).page).toBeUndefined();
+  });
+
   it('adds a history entry for a selection: back takes it away', () => {
     const { result, history } = renderState();
 

@@ -165,11 +165,12 @@ export interface SelectionDrilldown {
 /**
  * Where a link out of the table lands for a selection: its window as the time range and its
  * durations as the sample range other pages and Discover already read. The range starts at
- * one microsecond at least: those readers take zero for no range at all.
+ * one microsecond at least: those readers take zero for no range at all. The selection ends
+ * before `to`, while those pages read the end of the range as inclusive: it ends 1 ms earlier.
  */
 export const getSelectionDrilldown = (selection: LatencyMapSelection): SelectionDrilldown => ({
   rangeFrom: selection.from,
-  rangeTo: selection.to,
+  rangeTo: new Date(new Date(selection.to).getTime() - 1).toISOString(),
   sampleRangeFrom: Math.max(1, Math.floor(selection.minDuration / NS_PER_US)),
   sampleRangeTo: Math.ceil(selection.maxDuration / NS_PER_US),
 });

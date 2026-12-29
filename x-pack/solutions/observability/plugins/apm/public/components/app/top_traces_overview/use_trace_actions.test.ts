@@ -138,7 +138,7 @@ describe('useTraceActions', () => {
     ];
     expect(args.timeRange).toEqual({
       from: '2026-01-01T10:05:00.000Z',
-      to: '2026-01-01T10:10:00.000Z',
+      to: '2026-01-01T10:09:59.999Z',
     });
     // Microseconds, as the transaction duration is stored.
     expect(args.query.esql).toContain('`transaction.duration.us` >= 1000000');

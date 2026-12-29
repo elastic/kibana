@@ -99,7 +99,7 @@ describe('getTraceListColumns', () => {
       expect(getTransactionLinkQuery({ query, selection })).toEqual({
         ...pageQuery,
         rangeFrom: selection.from,
-        rangeTo: selection.to,
+        rangeTo: '2026-01-01T10:09:59.999Z',
         sampleRangeFrom: 1_000_000,
         sampleRangeTo: 3_000_000,
         transactionName: 'GET /checkout',

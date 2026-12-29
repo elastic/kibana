@@ -29,7 +29,8 @@ const readState = (history: History): LatencyMapState => {
 
 const writeState = (history: History, method: 'push' | 'replace', state: LatencyMapState) => {
   const search = fromQuery({
-    ...omit(toQuery(history.location.search), LATENCY_MAP_QUERY_KEYS),
+    // The rows change with the map: the table starts again from its first page.
+    ...omit(toQuery(history.location.search), [...LATENCY_MAP_QUERY_KEYS, 'page']),
     // A param that is not set is left out of the URL, not written empty.
     ...omitBy(toLatencyMapQuery(state), isUndefined),
   });

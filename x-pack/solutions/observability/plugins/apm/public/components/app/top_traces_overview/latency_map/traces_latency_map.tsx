@@ -56,7 +56,7 @@ export function TracesLatencyMap({
     () => ({
       timeRange: { from: start, to: end },
       // What the loader reads besides the time range: a change loads the map again.
-      contextKey: JSON.stringify({ environment, kuery, timeRangeId }),
+      contextKey: JSON.stringify({ dataset: 'apm-traces', environment, kuery, timeRangeId }),
     }),
     [start, end, environment, kuery, timeRangeId]
   );
