@@ -20,9 +20,9 @@ import type { HuntThreatIntelSupplyStatus } from '@kbn/alertzero-common';
 import {
   useHuntThreatIntelSupplyStatus,
   useRestoreHuntThreatIntelSupply,
-} from '../../../hooks/hunt/use_hunt_threat_intel_supply';
-import { SettingRow } from './setting_row';
-import * as settingsI18n from '../settings_translations';
+} from '../../hooks/hunt/use_hunt_threat_intel_supply';
+import { SettingRow } from '../../pages/watches/components/setting_row';
+import * as i18n from './translations';
 
 interface ThreatIntelSupplySectionProps {
   canWrite: boolean;
@@ -33,34 +33,34 @@ interface ThreatIntelSupplySectionProps {
 
 const scopeLabel = (scope: 'deployment' | 'space'): string =>
   scope === 'deployment'
-    ? settingsI18n.THREAT_INTEL_SUPPLY_SCOPE_DEPLOYMENT
-    : settingsI18n.THREAT_INTEL_SUPPLY_SCOPE_SPACE;
+    ? i18n.THREAT_INTEL_SUPPLY_SCOPE_DEPLOYMENT
+    : i18n.THREAT_INTEL_SUPPLY_SCOPE_SPACE;
 
 const rowLabel = (key: HuntThreatIntelSupplyStatus['workflows'][number]['key']): string => {
   switch (key) {
     case 'ingest':
-      return settingsI18n.THREAT_INTEL_SUPPLY_INGEST_LABEL;
+      return i18n.THREAT_INTEL_SUPPLY_INGEST_LABEL;
     case 'enrich':
-      return settingsI18n.THREAT_INTEL_SUPPLY_ENRICH_LABEL;
+      return i18n.THREAT_INTEL_SUPPLY_ENRICH_LABEL;
     case 'attribute':
-      return settingsI18n.THREAT_INTEL_SUPPLY_ATTRIBUTE_LABEL;
+      return i18n.THREAT_INTEL_SUPPLY_ATTRIBUTE_LABEL;
   }
 };
 
 const hardGateMessage = (reasonCodes: string[]): string => {
   if (reasonCodes.includes('reports_index_unmanaged')) {
-    return settingsI18n.THREAT_INTEL_SUPPLY_HARD_GATE_UNMANAGED;
+    return i18n.THREAT_INTEL_SUPPLY_HARD_GATE_UNMANAGED;
   }
   if (reasonCodes.includes('embedding_endpoint_unavailable')) {
-    return settingsI18n.THREAT_INTEL_SUPPLY_HARD_GATE_EMBEDDING;
+    return i18n.THREAT_INTEL_SUPPLY_HARD_GATE_EMBEDDING;
   }
   if (
     reasonCodes.includes('reports_index_missing') ||
     reasonCodes.includes('reports_index_check_failed')
   ) {
-    return settingsI18n.THREAT_INTEL_SUPPLY_HARD_GATE_BLOCKED;
+    return i18n.THREAT_INTEL_SUPPLY_HARD_GATE_BLOCKED;
   }
-  return settingsI18n.THREAT_INTEL_SUPPLY_HARD_GATE_EMBEDDING;
+  return i18n.THREAT_INTEL_SUPPLY_HARD_GATE_EMBEDDING;
 };
 
 interface ThreatIntelSupplySectionViewProps {
@@ -85,7 +85,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
   if (isLoading && !status && !isError) {
     return (
       <SettingRow
-        label={settingsI18n.THREAT_INTEL_SUPPLY_SECTION_TITLE}
+        label={i18n.THREAT_INTEL_SUPPLY_SECTION_TITLE}
         data-test-subj="alertZeroThreatIntelSupplySection"
       >
         <EuiLoadingSpinner size="m" data-test-subj="alertZeroThreatIntelSupplyLoading" />
@@ -96,8 +96,8 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
   if (isError && !status) {
     return (
       <SettingRow
-        label={settingsI18n.THREAT_INTEL_SUPPLY_SECTION_TITLE}
-        labelHelp={settingsI18n.THREAT_INTEL_SUPPLY_SECTION_SUBTITLE}
+        label={i18n.THREAT_INTEL_SUPPLY_SECTION_TITLE}
+        labelHelp={i18n.THREAT_INTEL_SUPPLY_SECTION_SUBTITLE}
         data-test-subj="alertZeroThreatIntelSupplySection"
       >
         <EuiCallOut
@@ -107,7 +107,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
           iconType="warning"
           data-test-subj="alertZeroThreatIntelSupplyStatusErrorCallout"
         >
-          {settingsI18n.THREAT_INTEL_SUPPLY_STATUS_ERROR}
+          {i18n.THREAT_INTEL_SUPPLY_STATUS_ERROR}
         </EuiCallOut>
       </SettingRow>
     );
@@ -119,8 +119,8 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
 
   return (
     <SettingRow
-      label={settingsI18n.THREAT_INTEL_SUPPLY_SECTION_TITLE}
-      labelHelp={settingsI18n.THREAT_INTEL_SUPPLY_SECTION_SUBTITLE}
+      label={i18n.THREAT_INTEL_SUPPLY_SECTION_TITLE}
+      labelHelp={i18n.THREAT_INTEL_SUPPLY_SECTION_SUBTITLE}
       data-test-subj="alertZeroThreatIntelSupplySection"
     >
       {isError ? (
@@ -132,7 +132,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
             iconType="warning"
             data-test-subj="alertZeroThreatIntelSupplyStatusErrorCallout"
           >
-            {settingsI18n.THREAT_INTEL_SUPPLY_STATUS_ERROR}
+            {i18n.THREAT_INTEL_SUPPLY_STATUS_ERROR}
           </EuiCallOut>
           <EuiSpacer size="s" />
         </>
@@ -160,7 +160,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
             iconType="warning"
             data-test-subj="alertZeroThreatIntelSupplyDriftCallout"
           >
-            <p>{settingsI18n.THREAT_INTEL_SUPPLY_DRIFT_MESSAGE}</p>
+            <p>{i18n.THREAT_INTEL_SUPPLY_DRIFT_MESSAGE}</p>
             <EuiButton
               size="s"
               fill
@@ -169,7 +169,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
               onClick={onRestore}
               data-test-subj="alertZeroThreatIntelSupplyRestoreButton"
             >
-              {settingsI18n.THREAT_INTEL_SUPPLY_RESTORE_LABEL}
+              {i18n.THREAT_INTEL_SUPPLY_RESTORE_LABEL}
             </EuiButton>
           </EuiCallOut>
           <EuiSpacer size="s" />
@@ -198,9 +198,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
                   color={row.enabled ? 'success' : 'hollow'}
                   data-test-subj={`alertZeroThreatIntelSupplyRowEnabled-${row.key}`}
                 >
-                  {row.enabled
-                    ? settingsI18n.THREAT_INTEL_SUPPLY_ON
-                    : settingsI18n.THREAT_INTEL_SUPPLY_OFF}
+                  {row.enabled ? i18n.THREAT_INTEL_SUPPLY_ON : i18n.THREAT_INTEL_SUPPLY_OFF}
                 </EuiBadge>
               </EuiFlexItem>
               {row.inUseElsewhere ? (
@@ -210,7 +208,7 @@ const ThreatIntelSupplySectionViewComponent: React.FC<ThreatIntelSupplySectionVi
                     color="subdued"
                     data-test-subj={`alertZeroThreatIntelSupplyInUseElsewhere-${row.key}`}
                   >
-                    <p css={{ margin: 0 }}>{settingsI18n.THREAT_INTEL_SUPPLY_IN_USE_ELSEWHERE}</p>
+                    <p css={{ margin: 0 }}>{i18n.THREAT_INTEL_SUPPLY_IN_USE_ELSEWHERE}</p>
                   </EuiText>
                 </EuiFlexItem>
               ) : null}
