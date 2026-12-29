@@ -5,152 +5,97 @@
  * 2.0.
  */
 
-import { updateExcludedDocuments } from './update_excluded_documents';
-import type { FetchedDocument } from '../fetch_source_documents';
+import { getRowTimestamp, updateExcludedDocuments } from './update_excluded_documents';
+import type { EsqlResultDocument } from './row_to_document';
 
-const fetchedDocumentMock: FetchedDocument = {
-  fields: { '@timestamp': ['2025-04-28T10:00:00Z'] },
-  _source: { '@timestamp': '2025-04-28T10:00:00Z' },
-  _index: 'auditbeat',
-  _id: 'id1',
+const timestampFields = {
+  aggregatableTimestampField: '@timestamp',
+  primaryTimestamp: '@timestamp',
+  secondaryTimestamp: undefined,
+};
+
+const row = (id: string, index = 'auditbeat', timestamp = '2025-04-28T10:00:00Z') => ({
+  _id: id,
+  _index: index,
   _version: 1,
-};
+  _source: { '@timestamp': timestamp },
+  '@timestamp': timestamp,
+});
 
-const sourceDocuments: Record<string, FetchedDocument[]> = {
-  id1: [fetchedDocumentMock],
-  id2: [{ ...fetchedDocumentMock, _id: 'id2' }],
-  id3: [{ ...fetchedDocumentMock, _id: 'id3' }],
-};
+const results: EsqlResultDocument[] = [row('id1'), row('id2'), row('id3')];
 
-const results: Array<Record<string, string>> = [
-  { _id: 'id1', _index: 'auditbeat' },
-  { _id: 'id2', _index: 'auditbeat' },
-  { _id: 'id3', _index: 'auditbeat' },
-];
+const previousExcluded = () => ({
+  auditbeat: [
+    { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
+    { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
+    { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
+  ],
+});
 
 describe('updateExcludedDocuments', () => {
   it('should return unchanged excludedDocuments if query is aggregating', () => {
-    const excludedDocuments = {
-      auditbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
-        { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
-      ],
-    };
+    const excludedDocuments = previousExcluded();
 
     updateExcludedDocuments({
       excludedDocuments,
-      sourceDocuments,
       results,
       isRuleAggregating: true,
-      aggregatableTimestampField: '@timestamp',
       searchExhausted: false,
+      ...timestampFields,
     });
 
-    expect(excludedDocuments).toEqual({
-      auditbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
-        { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
-      ],
-    });
+    expect(excludedDocuments).toEqual(previousExcluded());
   });
 
-  it('should add all source document ids except last one to excluded when hasMvExpand is false', () => {
-    const excludedDocuments = {
-      auditbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
-        { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
-      ],
-    };
+  it('should add all document ids except the last one when the search is not exhausted', () => {
+    const excludedDocuments = previousExcluded();
 
     updateExcludedDocuments({
       excludedDocuments,
-      sourceDocuments,
       results,
       isRuleAggregating: false,
-      aggregatableTimestampField: '@timestamp',
       searchExhausted: false,
+      ...timestampFields,
     });
 
     expect(excludedDocuments).toEqual({
       auditbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
-        { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
+        ...previousExcluded().auditbeat,
         { id: 'id1', timestamp: '2025-04-28T10:00:00Z' },
         { id: 'id2', timestamp: '2025-04-28T10:00:00Z' },
       ],
     });
   });
 
-  it('should add all source document ids to excluded when only one document exists', () => {
-    const excludedDocuments = {
-      auditbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
-        { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
-      ],
-    };
+  it('should add all document ids when the search is exhausted', () => {
+    const excludedDocuments = {};
 
     updateExcludedDocuments({
       excludedDocuments,
-      sourceDocuments: { id1: [fetchedDocumentMock] },
       results,
       isRuleAggregating: false,
-      aggregatableTimestampField: '@timestamp',
-      searchExhausted: false,
+      searchExhausted: true,
+      ...timestampFields,
     });
 
     expect(excludedDocuments).toEqual({
       auditbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'prev-id-1', timestamp: '2025-04-28T09:30:00Z' },
-        { id: 'prev-id-2', timestamp: '2025-04-28T09:45:00Z' },
         { id: 'id1', timestamp: '2025-04-28T10:00:00Z' },
+        { id: 'id2', timestamp: '2025-04-28T10:00:00Z' },
+        { id: 'id3', timestamp: '2025-04-28T10:00:00Z' },
       ],
     });
   });
 
-  it('should not skip only document in results', () => {
+  it('should exclude the only document of a page, also when mv_expand repeats it in every row', () => {
     const excludedDocuments = {};
-
-    const resultsInTestCase: Array<Record<string, string>> = [{ _id: 'id1', _index: 'packetbeat' }];
 
     updateExcludedDocuments({
       excludedDocuments,
-      sourceDocuments: {
-        id1: [fetchedDocumentMock, { ...fetchedDocumentMock, _index: 'packetbeat' }],
-      },
-      results: resultsInTestCase,
+      results: [row('id1'), row('id1'), row('id1')],
       isRuleAggregating: false,
-      aggregatableTimestampField: '@timestamp',
       searchExhausted: false,
-    });
-
-    expect(excludedDocuments).toEqual({
-      packetbeat: [{ id: 'id1', timestamp: '2025-04-28T10:00:00Z' }],
-    });
-  });
-
-  it('should skip last document in results with the same id ', () => {
-    const excludedDocuments = {};
-
-    const resultsInTestCase: Array<Record<string, string>> = [
-      { _id: 'id1', _index: 'auditbeat' },
-      { _id: 'id1', _index: 'packetbeat' },
-    ];
-
-    updateExcludedDocuments({
-      excludedDocuments,
-      sourceDocuments: {
-        id1: [fetchedDocumentMock, { ...fetchedDocumentMock, _index: 'packetbeat' }],
-      },
-      results: resultsInTestCase,
-      isRuleAggregating: false,
-      aggregatableTimestampField: '@timestamp',
-      searchExhausted: false,
+      ...timestampFields,
     });
 
     expect(excludedDocuments).toEqual({
@@ -158,23 +103,31 @@ describe('updateExcludedDocuments', () => {
     });
   });
 
-  it('should not skip any document in results with the same id if results exhausted', () => {
+  it('should skip the last document when the same id comes from two indices', () => {
     const excludedDocuments = {};
-
-    const resultsInTestCase: Array<Record<string, string>> = [
-      { _id: 'id1', _index: 'auditbeat' },
-      { _id: 'id1', _index: 'packetbeat' },
-    ];
 
     updateExcludedDocuments({
       excludedDocuments,
-      sourceDocuments: {
-        id1: [fetchedDocumentMock, { ...fetchedDocumentMock, _index: 'packetbeat' }],
-      },
-      results: resultsInTestCase,
+      results: [row('id1', 'auditbeat'), row('id1', 'packetbeat')],
       isRuleAggregating: false,
-      aggregatableTimestampField: '@timestamp',
+      searchExhausted: false,
+      ...timestampFields,
+    });
+
+    expect(excludedDocuments).toEqual({
+      auditbeat: [{ id: 'id1', timestamp: '2025-04-28T10:00:00Z' }],
+    });
+  });
+
+  it('should not skip any document with the same id from two indices if results are exhausted', () => {
+    const excludedDocuments = {};
+
+    updateExcludedDocuments({
+      excludedDocuments,
+      results: [row('id1', 'auditbeat'), row('id1', 'packetbeat')],
+      isRuleAggregating: false,
       searchExhausted: true,
+      ...timestampFields,
     });
 
     expect(excludedDocuments).toEqual({
@@ -183,38 +136,91 @@ describe('updateExcludedDocuments', () => {
     });
   });
 
-  it('should use kibana.combined_timestamp as timestamp field', () => {
-    const fetchedDocumentWithCombined: FetchedDocument = {
-      fields: { 'kibana.combined_timestamp': ['2025-04-28T11:11:11Z'] },
-      _source: { '@timestamp': '2025-04-28T11:11:11Z' },
-      _index: 'packetbeat',
-      _version: 1,
-      _id: 'id1',
-    };
-
-    const sourceDocumentsWithCombined = {
-      id1: [fetchedDocumentWithCombined],
-      id2: [fetchedDocumentWithCombined],
-    };
-
-    const excludedDocuments = {
-      packetbeat: [{ id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' }],
-    };
+  it('should skip rows without _id or _index metadata', () => {
+    const excludedDocuments = {};
 
     updateExcludedDocuments({
       excludedDocuments,
-      sourceDocuments: sourceDocumentsWithCombined,
-      results: [{ _id: 'id1' }, { _id: 'id2' }],
+      results: [{ 'host.name': 'a' }, { _id: 'no-index' }, row('id1'), row('id2')],
       isRuleAggregating: false,
-      aggregatableTimestampField: 'kibana.combined_timestamp',
-      searchExhausted: false,
+      searchExhausted: true,
+      ...timestampFields,
     });
 
     expect(excludedDocuments).toEqual({
-      packetbeat: [
-        { id: 'prev-id-0', timestamp: '2025-04-28T09:00:00Z' },
-        { id: 'id1', timestamp: '2025-04-28T11:11:11Z' },
+      auditbeat: [
+        { id: 'id1', timestamp: '2025-04-28T10:00:00Z' },
+        { id: 'id2', timestamp: '2025-04-28T10:00:00Z' },
       ],
     });
+  });
+
+  it('should use the timestamp override column as timestamp', () => {
+    const excludedDocuments = {};
+
+    updateExcludedDocuments({
+      excludedDocuments,
+      results: [
+        { ...row('id1'), 'event.ingested': '2025-04-28T11:11:11.000Z' },
+        { ...row('id2'), 'event.ingested': '2025-04-28T11:12:12.000Z' },
+      ],
+      isRuleAggregating: false,
+      searchExhausted: true,
+      aggregatableTimestampField: 'kibana.combined_timestamp',
+      primaryTimestamp: 'event.ingested',
+      secondaryTimestamp: '@timestamp',
+    });
+
+    expect(excludedDocuments).toEqual({
+      auditbeat: [
+        { id: 'id1', timestamp: '2025-04-28T11:11:11.000Z' },
+        { id: 'id2', timestamp: '2025-04-28T11:12:12.000Z' },
+      ],
+    });
+  });
+});
+
+describe('getRowTimestamp', () => {
+  it('prefers the aggregatable timestamp column', () => {
+    expect(
+      getRowTimestamp(
+        { '@timestamp': '2025-01-01T00:00:00.000Z', _source: { '@timestamp': 'raw' } },
+        timestampFields
+      )
+    ).toBe('2025-01-01T00:00:00.000Z');
+  });
+
+  it('falls back to the secondary timestamp column', () => {
+    expect(
+      getRowTimestamp(
+        { '@timestamp': '2025-01-01T00:00:00.000Z' },
+        {
+          aggregatableTimestampField: 'kibana.combined_timestamp',
+          primaryTimestamp: 'event.ingested',
+          secondaryTimestamp: '@timestamp',
+        }
+      )
+    ).toBe('2025-01-01T00:00:00.000Z');
+  });
+
+  it('falls back to the _source value when a KEEP removed the timestamp column', () => {
+    expect(
+      getRowTimestamp(
+        { _source: { event: { ingested: '2025-01-01T00:00:00Z' }, '@timestamp': 'other' } },
+        {
+          aggregatableTimestampField: 'kibana.combined_timestamp',
+          primaryTimestamp: 'event.ingested',
+          secondaryTimestamp: '@timestamp',
+        }
+      )
+    ).toBe('2025-01-01T00:00:00Z');
+  });
+
+  it('takes the first value of a multi-valued column and ignores objects', () => {
+    expect(
+      getRowTimestamp({ '@timestamp': ['2025-01-01T00:00:00.000Z', 'x'] }, timestampFields)
+    ).toBe('2025-01-01T00:00:00.000Z');
+    expect(getRowTimestamp({ '@timestamp': { not: 'a date' } }, timestampFields)).toBeUndefined();
+    expect(getRowTimestamp({}, timestampFields)).toBeUndefined();
   });
 });

@@ -28,13 +28,6 @@ export const ESQL_DELETE_REQUEST_DESCRIPTION = i18n.translate(
   }
 );
 
-export const FIND_SOURCE_DOCUMENTS_REQUEST_DESCRIPTION = i18n.translate(
-  'xpack.securitySolution.detectionEngine.esqlRuleType.findSourceDocumentsRequestDescription',
-  {
-    defaultMessage: 'Retrieve source documents when ES|QL query is not aggregable',
-  }
-);
-
 export const EQL_SEARCH_REQUEST_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.detectionEngine.esqlRuleType.eqlSearchRequestDescription',
   {

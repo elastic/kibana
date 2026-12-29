@@ -5,19 +5,22 @@
  * 2.0.
  */
 
-import type { EsqlResultRow, EsqlResultColumn } from '../esql_request';
+import type { EsqlResultCell, EsqlResultRow, EsqlResultColumn } from '../esql_request';
+
+/** An ES|QL result row keyed by column name, without the null cells. */
+export type EsqlResultDocument = Record<string, NonNullable<EsqlResultCell>>;
 
 /**
  * transform ES|QL result row to JSON object
  * @param columns
  * @param row
- * @returns Record<string, string | null>
+ * @returns the row keyed by column name, null cells left out
  */
 export const rowToDocument = (
   columns: EsqlResultColumn[],
   row: EsqlResultRow
-): Record<string, string> => {
-  return columns.reduce<Record<string, string>>((acc, column, i) => {
+): EsqlResultDocument => {
+  return columns.reduce<EsqlResultDocument>((acc, column, i) => {
     const cell = row[i];
     // skips nulls, as ES|QL return null for each existing mapping field
     if (cell !== null) {

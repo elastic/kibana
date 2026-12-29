@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { SearchTypes } from '../../../../../../common/detection_engine/types';
 import type { SignalSource } from '../../types';
 import {
   robustGet,
@@ -13,7 +14,7 @@ import {
 
 export const mergeEsqlResultInSource = (
   source: SignalSource | undefined,
-  esqlResult: Record<string, string>
+  esqlResult: Record<string, SearchTypes>
 ): SignalSource => {
   const document = source ?? {};
   Object.keys(esqlResult).forEach((field) => {

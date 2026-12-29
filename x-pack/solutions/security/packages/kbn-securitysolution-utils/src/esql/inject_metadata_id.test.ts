@@ -5,7 +5,34 @@
  * 2.0.
  */
 
-import { injectMetadataId } from './inject_metadata_id';
+import { Parser, isColumn } from '@elastic/esql';
+import type { ESQLAstItem } from '@elastic/esql/types';
+import {
+  injectMetadataId,
+  injectMetadataColumns,
+  ESQL_SOURCE_METADATA_COLUMNS,
+} from './inject_metadata_id';
+
+const columnNamesOf = (args: ESQLAstItem[]): string[] =>
+  args.flatMap((arg) => (isColumn(arg) ? [arg.name] : []));
+
+/** Parses the printed query back and returns the column names of each KEEP, in order. */
+const keepColumnsOf = (query: string): string[][] => {
+  const { root, errors } = Parser.parse(query);
+  expect(errors).toEqual([]);
+  return root.commands.filter((cmd) => cmd.name === 'keep').map((cmd) => columnNamesOf(cmd.args));
+};
+
+const metadataOf = (query: string): string[] => {
+  const { root } = Parser.parse(query);
+  const from = root.commands.find((cmd) => cmd.name === 'from');
+  for (const arg of from?.args ?? []) {
+    if (!Array.isArray(arg) && arg.type === 'option' && arg.name === 'metadata') {
+      return columnNamesOf(arg.args);
+    }
+  }
+  return [];
+};
 
 describe('injectMetadataId', () => {
   describe('METADATA _id injection into FROM', () => {
@@ -236,5 +263,143 @@ describe('injectMetadataId', () => {
         injectMetadataId('from logs* metadata _index | where x > 5 | keep agent.name | limit 10')
       ).toBe('FROM logs* METADATA _index, _id | WHERE x > 5 | KEEP agent.name, _id | LIMIT 10');
     });
+  });
+});
+
+describe('injectMetadataColumns', () => {
+  const SOURCE = { metadataColumns: ESQL_SOURCE_METADATA_COLUMNS };
+  const withFields = (extraKeepColumns: string[]) => ({ ...SOURCE, extraKeepColumns });
+
+  it('upserts every metadata column into FROM, keeping the ones already there', () => {
+    const query = injectMetadataColumns('FROM logs* METADATA _index', SOURCE);
+
+    expect(query).toBe('FROM logs* METADATA _index, _id, _version, _source');
+    expect(metadataOf(query)).toEqual(['_index', '_id', '_version', '_source']);
+  });
+
+  it('is a no-op for a query that already carries the metadata columns and has no KEEP', () => {
+    const query = 'FROM logs* METADATA _id, _index, _version, _source | WHERE x > 1';
+
+    expect(injectMetadataColumns(query, withFields(['host.upper']))).toBe(query);
+  });
+
+  it('widens every KEEP with the metadata columns and the extra columns', () => {
+    const query = injectMetadataColumns(
+      'FROM logs* | KEEP @timestamp, host.name | EVAL x = 1 | KEEP host.name, x',
+      withFields(['host.hostname_upper', 'user.account'])
+    );
+
+    expect(query).toBe(
+      'FROM logs* METADATA _id, _index, _version, _source | KEEP @timestamp, host.name, _id, _index, _version, _source, `host.hostname_upper`, `user.account` | EVAL x = 1 | KEEP host.name, x, _id, _index, _version, _source, `host.hostname_upper`, `user.account`'
+    );
+    expect(keepColumnsOf(query)).toEqual([
+      [
+        '@timestamp',
+        'host.name',
+        '_id',
+        '_index',
+        '_version',
+        '_source',
+        'host.hostname_upper',
+        'user.account',
+      ],
+      [
+        'host.name',
+        'x',
+        '_id',
+        '_index',
+        '_version',
+        '_source',
+        'host.hostname_upper',
+        'user.account',
+      ],
+    ]);
+  });
+
+  it('does not duplicate names a KEEP already lists, in either spelling', () => {
+    const query = injectMetadataColumns(
+      'FROM logs* METADATA _id | KEEP _source, `user.account`, user.name, _id',
+      withFields(['user.account'])
+    );
+
+    expect(keepColumnsOf(query)).toEqual([
+      ['_source', 'user.account', 'user.name', '_id', '_index', '_version'],
+    ]);
+  });
+
+  it('quotes names with characters that are not valid in a bare identifier', () => {
+    const query = injectMetadataColumns(
+      'FROM logs* | KEEP a',
+      withFields(['my-field', '1st.value'])
+    );
+
+    expect(query).toContain('KEEP a, _id, _index, _version, _source, `my-field`, `1st.value`');
+    expect(keepColumnsOf(query)).toEqual([
+      ['a', '_id', '_index', '_version', '_source', 'my-field', '1st.value'],
+    ]);
+  });
+
+  it('never adds the extra columns to METADATA', () => {
+    const query = injectMetadataColumns('FROM logs*', withFields(['host.upper']));
+
+    expect(query).toBe('FROM logs* METADATA _id, _index, _version, _source');
+  });
+
+  describe('per-name stop rules', () => {
+    it('stops only the dropped name after DROP and keeps appending the others', () => {
+      const query = injectMetadataColumns(
+        'FROM logs* | KEEP a | DROP _version, host.upper | KEEP a',
+        withFields(['host.upper'])
+      );
+
+      expect(keepColumnsOf(query)).toEqual([
+        ['a', '_id', '_index', '_version', '_source', 'host.upper'],
+        ['a', '_id', '_index', '_source'],
+      ]);
+    });
+
+    it('stops every name after a wildcard DROP', () => {
+      const query = injectMetadataColumns(
+        'FROM logs* | DROP host.* | KEEP a',
+        withFields(['host.upper'])
+      );
+
+      expect(keepColumnsOf(query)).toEqual([['a']]);
+    });
+
+    it('stops a name after RENAME <name> AS', () => {
+      const query = injectMetadataColumns(
+        'FROM logs* | RENAME _source AS doc, host.upper AS hu | KEEP a',
+        withFields(['host.upper'])
+      );
+
+      expect(keepColumnsOf(query)).toEqual([['a', '_id', '_index', '_version']]);
+    });
+
+    it('stops a name after EVAL <name> =', () => {
+      const query = injectMetadataColumns(
+        'FROM logs* | EVAL _id = "x", host.upper = TO_UPPER(host.name) | KEEP a',
+        withFields(['host.upper'])
+      );
+
+      expect(keepColumnsOf(query)).toEqual([['a', '_index', '_version', '_source']]);
+    });
+
+    it('does not stop at commands that keep the names intact', () => {
+      const query = injectMetadataColumns(
+        'FROM logs* | WHERE _source IS NOT NULL | DISSECT message "%{p}" | MV_EXPAND host.upper | KEEP p',
+        withFields(['host.upper'])
+      );
+
+      expect(keepColumnsOf(query)).toEqual([
+        ['p', '_id', '_index', '_version', '_source', 'host.upper'],
+      ]);
+    });
+  });
+
+  it('keeps injectMetadataId as the _id-only form', () => {
+    expect(injectMetadataId('FROM logs* | KEEP a')).toBe(
+      injectMetadataColumns('FROM logs* | KEEP a', { metadataColumns: ['_id'] })
+    );
   });
 });

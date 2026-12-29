@@ -101,6 +101,7 @@ describe('esqlExecutor', () => {
     jest.clearAllMocks();
     licensing = licensingMock.createSetup();
     ruleServices = createPersistenceExecutorOptionsMock();
+    ruleServices.scopedClusterClient.asCurrentUser.indices.getMapping.mockResponse({});
     getDataTierFilterMock.mockResolvedValue([]);
     (getMvExpandFields as jest.Mock).mockReturnValue([]);
 
@@ -353,8 +354,11 @@ describe('esqlExecutor', () => {
         id: 'QUERY-ID',
         is_running: false,
         is_partial: true,
-        columns: [{ name: '_id', type: 'keyword' }],
-        values: [['doc-1']],
+        columns: [
+          { name: '_id', type: 'keyword' },
+          { name: '_source', type: '_source' },
+        ],
+        values: [['doc-1', { host: { name: 'host-1' } }]],
         _clusters: { details: { '(local)': { failures: [shardFailure] } } },
       });
       ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(emptySearchResponse);
@@ -406,7 +410,10 @@ describe('esqlExecutor', () => {
   });
 
   describe('reserved metadata columns', () => {
-    const mockEsqlResult = (columns: Array<{ name: string; type: string }>, values: string[][]) => {
+    const mockEsqlResult = (
+      columns: Array<{ name: string; type: string }>,
+      values: Array<Array<string | Record<string, unknown>>>
+    ) => {
       (
         ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
       ).mockResolvedValue({ id: 'QUERY-ID', is_running: false, columns, values });
@@ -432,7 +439,7 @@ describe('esqlExecutor', () => {
           { name: '_ignored', type: 'keyword' },
           { name: 'host.name', type: 'keyword' },
         ],
-        [['doc-1', '{"host":{"name":"host-1"}}', 'host.name', 'host-1']]
+        [['doc-1', { host: { name: 'host-1' }, agent: { name: 'agent-1' } }, 'host.name', 'host-1']]
       );
 
       const result = await esqlExecutor(mockedArguments);
@@ -440,12 +447,38 @@ describe('esqlExecutor', () => {
       const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
       expect(alertDocument._source).not.toHaveProperty('_source');
       expect(alertDocument._source).not.toHaveProperty('_ignored');
-      expect(alertDocument._source).toMatchObject({ 'host.name': 'host-1' });
+      expect(alertDocument._source).toMatchObject({
+        'host.name': 'host-1',
+        agent: { name: 'agent-1' },
+      });
       expect(result.success).toBe(true);
       expect(result.errors).toEqual([]);
       expect(result.createdSignalsCount).toBe(1);
       expect(result.warningMessages).toEqual([
-        expect.stringContaining('metadata column(s) _source, _ignored'),
+        expect.stringContaining('metadata column(s) _ignored'),
+      ]);
+    });
+
+    it('should warn about _source only for an aggregating query, where it is a plain column', async () => {
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({
+          query: 'from auditbeat* metadata _source | stats count = count(*) by _source',
+        }),
+      });
+      mockEsqlResult(
+        [
+          { name: 'count', type: 'long' },
+          { name: '_source', type: '_source' },
+        ],
+        [['1', { host: { name: 'host-1' } }]]
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocument._source).not.toHaveProperty('_source');
+      expect(result.warningMessages).toEqual([
+        expect.stringContaining('metadata column(s) _source'),
       ]);
     });
 
@@ -453,9 +486,10 @@ describe('esqlExecutor', () => {
       mockEsqlResult(
         [
           { name: '_id', type: 'keyword' },
+          { name: '_source', type: '_source' },
           { name: 'host.name', type: 'keyword' },
         ],
-        [['doc-1', 'host-1']]
+        [['doc-1', { host: { name: 'host-1' } }, 'host-1']]
       );
 
       const result = await esqlExecutor(mockedArguments);
@@ -502,9 +536,10 @@ describe('esqlExecutor', () => {
         [
           { name: '_id', type: 'keyword' },
           { name: '_source', type: '_source' },
+          { name: '_ignored', type: 'keyword' },
           { name: 'agent.name', type: 'keyword' },
         ],
-        [['doc-1', '{"agent":{"name":"test-1"}}', 'test-1']]
+        [['doc-1', { agent: { name: 'test-1' } }, 'host.name', 'test-1']]
       );
 
       const result = await esqlExecutor(mockedArguments);
@@ -515,9 +550,10 @@ describe('esqlExecutor', () => {
       );
       const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
       expect(alertDocument._source).not.toHaveProperty('_source');
+      expect(alertDocument._source).not.toHaveProperty('_ignored');
       expect(alertDocument._source).toMatchObject({ 'agent.name': 'test-1' });
       expect(result.warningMessages).toEqual([
-        expect.stringContaining('metadata column(s) _source'),
+        expect.stringContaining('metadata column(s) _ignored'),
       ]);
     });
 
@@ -528,10 +564,11 @@ describe('esqlExecutor', () => {
         columns: [
           { name: '_id', type: 'keyword' },
           { name: '_source', type: '_source' },
+          { name: '_tier', type: 'keyword' },
         ],
         values: [
-          ['doc-1', '{"a":1}'],
-          ['doc-2', '{"a":2}'],
+          ['doc-1', { a: 1 }, 'data_hot'],
+          ['doc-2', { a: 2 }, 'data_hot'],
         ],
       };
 
@@ -556,15 +593,16 @@ describe('esqlExecutor', () => {
             is_running: false,
             columns: [
               { name: '_id', type: 'keyword' },
+              { name: '_source', type: '_source' },
               { name: '_ignored', type: 'keyword' },
             ],
-            values: [['doc-3', 'host.name']],
+            values: [['doc-3', { a: 3 }, 'host.name']],
           });
 
         const result = await esqlExecutor(mockedArguments);
 
         expect(result.warningMessages).toEqual([
-          expect.stringContaining('metadata column(s) _source, _ignored'),
+          expect.stringContaining('metadata column(s) _tier, _ignored'),
         ]);
       });
 
@@ -578,9 +616,231 @@ describe('esqlExecutor', () => {
         expect(result.success).toBe(false);
         expect(result.errors).toEqual([expect.stringContaining('boom')]);
         expect(result.warningMessages).toEqual([
-          expect.stringContaining('metadata column(s) _source'),
+          expect.stringContaining('metadata column(s) _tier'),
         ]);
       });
+    });
+  });
+
+  describe('one-request source documents', () => {
+    const mockEsqlResult = (
+      columns: Array<{ name: string; type: string }>,
+      values: Array<Array<string | number | Record<string, unknown> | null>>
+    ) => {
+      (
+        ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
+      ).mockResolvedValue({ id: 'QUERY-ID', is_running: false, columns, values });
+      ruleServices.alertWithPersistence.mockResolvedValue({
+        createdAlerts: [
+          {
+            _id: 'alert-1',
+            _index: '.internal.alerts-security.alerts-default-000001',
+            ...commonAlertFields,
+          },
+        ],
+        errors: {},
+        alertsWereTruncated: false,
+      });
+    };
+    const sourceColumns = [
+      { name: '_id', type: 'keyword' },
+      { name: '_index', type: 'keyword' },
+      { name: '_version', type: 'long' },
+      { name: '_source', type: '_source' },
+      { name: 'host.name', type: 'keyword' },
+    ];
+
+    it('should build the alert from the _source cell and never search the source documents by id', async () => {
+      mockEsqlResult(sourceColumns, [
+        [
+          'doc-1',
+          'logs-1',
+          3,
+          { host: { name: 'host-1' }, threat: { enrichments: [{ indicator: { type: 'ip' } }] } },
+          'host-1',
+        ],
+      ]);
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(ruleServices.scopedClusterClient.asCurrentUser.search).not.toHaveBeenCalled();
+      expect(ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery).toHaveBeenCalledTimes(
+        1
+      );
+      const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocument._source).toMatchObject({
+        'host.name': 'host-1',
+        threat: { enrichments: [{ indicator: { type: 'ip' } }] },
+      });
+      expect(alertDocument._source).not.toHaveProperty('_source');
+      expect(alertDocument._source).toHaveProperty(
+        ['kibana.alert.ancestors'],
+        [expect.objectContaining({ id: 'doc-1', index: 'logs-1', type: 'event', depth: 0 })]
+      );
+      expect(result.warningMessages).toEqual([]);
+    });
+
+    it('should request METADATA _id, _index, _version, _source and widen KEEP with the runtime and alias fields', async () => {
+      ruleServices.scopedClusterClient.asCurrentUser.indices.getMapping.mockResponse({
+        'logs-1': {
+          mappings: {
+            runtime: { 'host.hostname_upper': { type: 'keyword' } },
+            properties: { user: { properties: { account: { type: 'alias', path: 'user.name' } } } },
+          },
+        },
+      });
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({ query: 'from logs-1 | keep host.name', maxSignals: 100 }),
+      });
+      mockEsqlResult(
+        [
+          ...sourceColumns,
+          { name: 'host.hostname_upper', type: 'keyword' },
+          { name: 'user.account', type: 'keyword' },
+        ],
+        [
+          [
+            'doc-1',
+            'logs-1',
+            1,
+            { host: { name: 'host-1' }, user: { name: 'u' } },
+            'host-1',
+            'HOST-1',
+            'u',
+          ],
+        ]
+      );
+
+      await esqlExecutor(mockedArguments);
+
+      expect(
+        ruleServices.scopedClusterClient.asCurrentUser.indices.getMapping
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: ['logs-1'],
+          filter_path: ['*.mappings.runtime', '**.path'],
+        })
+      );
+      const asyncQueryMock = ruleServices.scopedClusterClient.asCurrentUser.esql
+        .asyncQuery as unknown as jest.Mock;
+      expect(asyncQueryMock.mock.calls[0][0].query).toBe(
+        'FROM logs-1 METADATA _id, _index, _version, _source | KEEP host.name, _id, _index, _version, _source, `host.hostname_upper`, `user.account` | limit 101'
+      );
+      // runtime and alias values merge into the alert as nested objects, like the fields API did
+      const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocument._source).toMatchObject({
+        'host.name': 'host-1',
+        host: { hostname_upper: 'HOST-1' },
+        user: { name: 'u', account: 'u' },
+      });
+    });
+
+    it('should warn once, naming the index, when rows come without _id or _source', async () => {
+      mockEsqlResult(sourceColumns, [
+        ['doc-1', 'logs-nosource', 1, null, 'host-1'],
+        [null, 'logs-noid', 1, { host: { name: 'host-2' } }, 'host-2'],
+        ['doc-3', 'logs-ok', 1, { host: { name: 'host-3' } }, 'host-3'],
+      ]);
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(result.success).toBe(true);
+      expect(result.warningMessages).toEqual([
+        expect.stringContaining(
+          'without the _id or _source metadata value from: logs-nosource, logs-noid'
+        ),
+      ]);
+      const alertDocuments = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocuments).toHaveLength(3);
+      expect(alertDocuments[0]._source).toMatchObject({ 'host.name': 'host-1' });
+    });
+
+    it('should warn and still create alerts when the mapping cannot be read', async () => {
+      ruleServices.scopedClusterClient.asCurrentUser.indices.getMapping.mockRejectedValue(
+        new Error('no such index [logs-1]')
+      );
+      mockEsqlResult(sourceColumns, [
+        ['doc-1', 'logs-1', 1, { host: { name: 'host-1' } }, 'host-1'],
+      ]);
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(result.success).toBe(true);
+      expect(result.createdSignalsCount).toBe(1);
+      expect(result.warningMessages).toEqual([
+        expect.stringContaining(
+          'Failed to read the runtime and alias fields of auditbeat*: no such index [logs-1]'
+        ),
+      ]);
+    });
+
+    it('should not read the mapping for an aggregating query', async () => {
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({ query: 'from auditbeat* | stats count() by host.name' }),
+      });
+      mockEsqlResult(
+        [
+          { name: 'count()', type: 'long' },
+          { name: 'host.name', type: 'keyword' },
+        ],
+        [[1, 'host-1']]
+      );
+
+      await esqlExecutor(mockedArguments);
+
+      expect(
+        ruleServices.scopedClusterClient.asCurrentUser.indices.getMapping
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should exclude the documents of a page from the next request using the row metadata', async () => {
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({ maxSignals: 1 }),
+      });
+      (ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock)
+        .mockResolvedValueOnce({
+          id: 'QUERY-ID',
+          is_running: false,
+          columns: [...sourceColumns, { name: '@timestamp', type: 'date' }],
+          values: [
+            [
+              'doc-1',
+              'logs-1',
+              1,
+              { host: { name: 'host-1' } },
+              'host-1',
+              '2025-04-28T10:00:00.000Z',
+            ],
+            [
+              'doc-2',
+              'logs-1',
+              1,
+              { host: { name: 'host-2' } },
+              'host-2',
+              '2025-04-28T10:01:00.000Z',
+            ],
+          ],
+        })
+        .mockResolvedValueOnce({ id: 'QUERY-ID-2', is_running: false, columns: [], values: [] });
+      ruleServices.alertWithPersistence.mockResolvedValue({
+        createdAlerts: [],
+        errors: {},
+        alertsWereTruncated: false,
+      });
+
+      const result = await esqlExecutor(mockedArguments);
+
+      const asyncQueryMock = ruleServices.scopedClusterClient.asCurrentUser.esql
+        .asyncQuery as unknown as jest.Mock;
+      expect(asyncQueryMock).toHaveBeenCalledTimes(2);
+      expect(asyncQueryMock.mock.calls[1][0]).toHaveProperty(
+        'filter.bool.must_not.0.bool.filter.0.ids.values',
+        ['doc-1']
+      );
+      expect(result.state.excludedDocuments).toEqual({
+        'logs-1': [{ id: 'doc-1', timestamp: '2025-04-28T10:00:00.000Z' }],
+      });
+      expect(ruleServices.scopedClusterClient.asCurrentUser.search).not.toHaveBeenCalled();
     });
   });
 
