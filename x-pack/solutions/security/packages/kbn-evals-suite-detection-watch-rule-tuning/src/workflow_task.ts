@@ -810,19 +810,20 @@ const noReviewChildError = (
   workerOutput?: WorkerOutput
 ): Error => {
   const requested = workerOutput?.reviews_requested ?? 0;
-  const cause =
-    requested > 0
-      ? 'the review was requested but never started.'
-      : 'the seeded rule was not harvested. Check seed_fp_cluster tags/index and that the rule is ' +
-        'enabled.';
-  const counters = workerOutput
-    ? ` Worker emitted: harvest_failed=${String(
-        workerOutput.harvest_failed
-      )}, reviews_requested=${requested}.`
-    : ' The worker never reached its output step, so it emitted no counters at all.';
+  let cause = 'the cause is unknown, because the worker stopped before its output step.';
+  if (workerOutput) {
+    const reason =
+      requested > 0
+        ? 'the review was requested but never started.'
+        : 'the seeded rule was not harvested. Check seed_fp_cluster tags/index and that the rule ' +
+          'is enabled.';
+    cause = `${reason} Worker emitted: harvest_failed=${String(
+      workerOutput.harvest_failed
+    )}, reviews_requested=${requested}.`;
+  }
   return new Error(
     `Worker execution ${workflowExecutionId} settled (status: ${workerStatus}) but opened no ` +
-      `review children: ${cause}${counters}`
+      `review children: ${cause}`
   );
 };
 

@@ -187,16 +187,50 @@ export const changeTypeAccuracyDefensible: Evaluator = {
   },
 };
 
-/** Whitespace and comments before the first token of an EQL query. */
-const LEADING_EQL_COMMENTS = /^(?:\s|\/\/.*(?:\n|$)|\/\*[\s\S]*?\*\/)*/;
+/** Length of the block comment `text` starts with. EQL block comments may nest. */
+const blockCommentLength = (text: string): number => {
+  let depth = 0;
+  let firstClose = 0;
+  for (const { 0: marker, index = 0 } of text.matchAll(/\/\*|\*\//g)) {
+    if (marker === '/*') {
+      depth++;
+    } else {
+      firstClose ||= index + marker.length;
+      if (--depth === 0) return index + marker.length;
+    }
+  }
+  return firstClose || text.length;
+};
 
-/** A sequence, a sample, or an event category (bare or quoted) followed by `where`. */
-const EQL_START = /^(?:sequence\b|sample\b|(?:[\w.]+|"""[\s\S]*?"""|"(?:[^"\\]|\\.)*")\s+where\b)/i;
+/** `text` without the whitespace and comments it starts with. */
+const skipEqlComments = (text: string): string => {
+  const rest = text.trimStart();
+  if (rest.startsWith('//')) return skipEqlComments(rest.replace(/^\/\/.*/, ''));
+  if (rest.startsWith('/*')) return skipEqlComments(rest.slice(blockCommentLength(rest)));
+  return rest;
+};
+
+/** A keyword or an event category: a string, or an identifier, which may start with `@`. */
+const EQL_FIRST_TOKEN = /^(?:\??"{3}[\s\S]*?"{3}|\??"(?:[^"\\]|\\.)*"|[a-z_@]\w*)/i;
+
+/**
+ * A smoke check on how the query starts: `sequence` or `sample` with their terms, or an event
+ * category followed by `where`. Nothing later is read, so string values are never touched.
+ */
+const isEql = (query: string): boolean => {
+  const start = skipEqlComments(query);
+  const token = EQL_FIRST_TOKEN.exec(start)?.[0];
+  if (!token) return false;
+  const next = skipEqlComments(start.slice(token.length));
+  return /^(?:sequence|sample)$/i.test(token)
+    ? /^(?:by\b|with\b|!?\[)/i.test(next)
+    : /^where\b/i.test(next);
+};
 
 /** Whether an EQL or ES|QL rule got a query in its own language. */
 const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {
   if (ruleType === 'eql') {
-    return EQL_START.test(query.replace(LEADING_EQL_COMMENTS, ''));
+    return isEql(query);
   }
   if (ruleType === 'esql') {
     return Parser.parse(query).errors.length === 0;

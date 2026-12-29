@@ -133,6 +133,22 @@ describe('soleReviewChild', () => {
     jest.useRealTimers();
   });
 
+  it('does not guess a cause when the worker emitted no counters', async () => {
+    jest.useFakeTimers();
+    const result = soleReviewChild({
+      fetch: listFetch([[]]),
+      workflowExecutionId: 'worker-1',
+      workerStatus: ExecutionStatus.FAILED,
+      startedAt: RUN_STARTED_AT,
+    });
+    const assertion = expect(result).rejects.toThrow(
+      /review children: the cause is unknown, because the worker stopped before its output step\.$/
+    );
+    await jest.runAllTimersAsync();
+    await assertion;
+    jest.useRealTimers();
+  });
+
   it('returns undefined while the worker is still running', async () => {
     const fetch = listFetch([[]]);
 
