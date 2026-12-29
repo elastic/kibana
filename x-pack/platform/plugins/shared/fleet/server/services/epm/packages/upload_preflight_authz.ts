@@ -319,25 +319,6 @@ function buildInsufficientPrivilegesMessage(missing: Map<string, MissingScope>):
   return `${base}. Missing: ${shown.join('; ')}${hidden > 0 ? `; and ${hidden} more` : ''}.`;
 }
 
-// The Kibana installers skip these templates while their feature flag is off (see
-// kibana/assets/install.ts and install_with_streaming.ts), so such an upload writes nothing of that
-// type. Mirror those guards, so the caller is not asked for write access to objects that will never
-// be installed. Only the archive's own assets are filtered: the refs of an earlier install are
-// still deleted on upgrade, whatever the flags say.
-function filterToInstalledSavedObjectTypes(
-  types: Iterable<KibanaSavedObjectType> | undefined
-): Set<string> {
-  const features = appContextService.getExperimentalFeatures();
-  const installed = new Set<string>();
-  for (const type of types ?? []) {
-    if (type === KibanaSavedObjectType.sloTemplate && !features.enableSloTemplates) {
-      continue;
-    }
-    installed.add(type);
-  }
-  return installed;
-}
-
 export interface CheckUploadPackageAssetPrivilegesOptions {
   request: KibanaRequest;
   archiveSignals: ArchiveSignals;
@@ -398,7 +379,7 @@ export async function checkUploadPackageAssetPrivileges({
       hasMlModules: boolean;
     }
   >();
-  const incomingSavedObjectTypes = filterToInstalledSavedObjectTypes(signals.savedObjectTypesFound);
+  const incomingSavedObjectTypes = new Set<string>(signals.savedObjectTypesFound ?? []);
   for (const space of destinationSpaces) {
     const types = new Set(signals.gatedTypesFound);
     const savedObjectTypes = new Set<string>(incomingSavedObjectTypes);

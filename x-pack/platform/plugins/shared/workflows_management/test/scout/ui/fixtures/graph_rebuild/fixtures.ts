@@ -89,9 +89,12 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
       {
         placeholder: '__SLACK_CONNECTOR_ID__',
         name: 'scout-rebuild-slack',
-        connectorTypeId: '.slack',
+        connectorTypeId: '.slack2',
         // Creating a connector does not call out, so the URL is never reached.
-        secrets: { webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout' },
+        secrets: {
+          authType: 'webhook',
+          webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout',
+        },
       },
       {
         placeholder: '__IDIRA_PAM_SAAS_CONNECTOR_ID__',
@@ -145,6 +148,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         connectorTypeId: '.palo_alto_ngfw',
         config: { url: 'https://scout.example.com', connectionMode: 'firewall' },
         // Creating a connector does not call out, so the firewall is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
+      {
+        placeholder: '__CHECK_POINT_FIREWALL_CONNECTOR_ID__',
+        name: 'scout-rebuild-check-point-firewall',
+        connectorTypeId: '.check_point_firewall',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the management server is never reached.
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
       {
