@@ -12,7 +12,6 @@ import path from 'path';
 import { run } from '@kbn/dev-cli-runner';
 import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { timeoutSignal } from '@kbn/std';
 import {
   getCodeOwnersEntries,
   getOwningTeamsForPath,
@@ -40,7 +39,7 @@ import {
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
 import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
-import { HttpStatusError } from '../src/shared/spec/http_status_error';
+import { fetchText, fetchTextWith } from '../src/shared/spec/fetch_text';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -52,56 +51,20 @@ const COVERAGE_JSON_REPORT = path.join(
   'coverage.json'
 );
 const DRIFT_SUMMARY = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift_summary.json');
-// A vendor that doesn't answer fails its own fetch, not the whole run.
-const FETCH_TIMEOUT_MS = 120_000;
-
 const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 };
 
-// Microsoft Graph's spec, the largest, is about 46 MB.
-const MAX_RESPONSE_BYTES = 256 * 1024 * 1024;
-
-const readBounded = async (response: Response, url: string): Promise<string> => {
-  if (Number(response.headers.get('content-length')) > MAX_RESPONSE_BYTES) {
-    throw new Error(`${url} is larger than ${MAX_RESPONSE_BYTES} bytes`);
-  }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_RESPONSE_BYTES) {
-      throw new Error(`${url} is larger than ${MAX_RESPONSE_BYTES} bytes`);
-    }
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-};
-
-const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
-  const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { signal: deadline, headers });
-    if (!response.ok) {
-      throw new HttpStatusError(response.status, response.statusText);
-    }
-    return await readBounded(response, url);
-  } finally {
-    deadline.dispose();
-  }
-};
-
-// Specs choose the URLs this reads, through their `$ref`s, so it sends no credentials.
-const fetchText = (url: string): Promise<string> => fetchWith(url, {});
-
 // The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
 // address can use up. The `latest` pages manifests name there are read with the job's token.
 const fetchLatestPage = (url: string): Promise<string> => {
   const token = process.env.GITHUB_TOKEN;
-  return fetchWith(
+  return fetchTextWith(
     url,
-    token && new URL(url).hostname === 'api.github.com' ? { authorization: `Bearer ${token}` } : {}
+    token && new URL(url).hostname === 'api.github.com'
+      ? { headers: { authorization: `Bearer ${token}` } }
+      : {}
   );
 };
 
