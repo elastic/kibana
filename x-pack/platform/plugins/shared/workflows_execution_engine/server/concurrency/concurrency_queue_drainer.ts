@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import pLimit from 'p-limit';
 import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
@@ -15,16 +16,25 @@ import {
   isTerminalStatus,
 } from '@kbn/workflows';
 
-import { getConcurrencyGroupLock, withConcurrencyGroupLock } from './concurrency_group_lock';
+import {
+  concurrencyGroupLockId,
+  getConcurrencyGroupLock,
+  getConcurrencyGroupWriteRefresh,
+  withConcurrencyGroupLock,
+  withoutHeldConcurrencyGroupLocks,
+} from './concurrency_group_lock';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import { delayWithAbortSignal, throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 /** Covers the narrow window where QUEUED is visible before the dormant task exists. */
 const PROMOTE_QUEUED_RUN_RETRY_DELAY_MS = 250;
 const PROMOTE_QUEUED_RUN_MAX_ATTEMPTS = 4;
 
 const RECOVERABLE_RUN_SOON_STATUS_CODES = new Set([429, 502, 503, 504]);
+
+const QUEUED_GROUP_DRAIN_CONCURRENCY = 10;
 
 export const isRecoverablePromoteRunSoonError = (error: unknown): boolean => {
   if (
@@ -47,17 +57,20 @@ export const isRecoverablePromoteRunSoonError = (error: unknown): boolean => {
 
 const promoteQueuedRunTaskWithRetry = async (
   workflowTaskManager: WorkflowTaskManager,
-  params: { executionId: string; triggeredBy: string }
+  params: { executionId: string; triggeredBy: string },
+  signal?: AbortSignal
 ): Promise<void> => {
   let lastError: unknown;
   for (let attempt = 0; attempt < PROMOTE_QUEUED_RUN_MAX_ATTEMPTS; attempt++) {
+    throwIfWorkflowTaskAborted(signal);
     if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, PROMOTE_QUEUED_RUN_RETRY_DELAY_MS));
+      await delayWithAbortSignal(PROMOTE_QUEUED_RUN_RETRY_DELAY_MS, signal);
     }
     try {
       await workflowTaskManager.promoteQueuedRunTask(params);
       return;
     } catch (error) {
+      throwIfWorkflowTaskAborted(signal);
       if (error instanceof TaskAlreadyRunningError) {
         return;
       }
@@ -78,17 +91,110 @@ interface DrainConcurrencyQueueSlotsParams {
   spaceId: string;
   concurrencyGroupKey: string;
   concurrencySettings: ConcurrencySettings;
+  signal?: AbortSignal;
 }
 
 export async function drainConcurrencyQueueSlots(
   params: DrainConcurrencyQueueSlotsParams
 ): Promise<void> {
+  throwIfWorkflowTaskAborted(params.signal);
   return withConcurrencyGroupLock(
     getConcurrencyGroupLock(),
     params.spaceId,
     params.concurrencyGroupKey,
-    () => drainConcurrencyQueueSlotsUnlocked(params)
+    () => {
+      throwIfWorkflowTaskAborted(params.signal);
+      return drainConcurrencyQueueSlotsUnlocked(params);
+    }
   );
+}
+
+interface BackgroundQueueDrain {
+  params: DrainConcurrencyQueueSlotsParams;
+  rerun: boolean;
+  settled: Promise<void>;
+}
+
+/** Background drains on this Kibana node, keyed by concurrency group lock id. */
+const backgroundQueueDrains = new Map<string, BackgroundQueueDrain>();
+
+const runBackgroundQueueDrain = async (
+  lockId: string,
+  drain: BackgroundQueueDrain
+): Promise<void> => {
+  try {
+    do {
+      drain.rerun = false;
+      const { spaceId, concurrencyGroupKey, logger } = drain.params;
+      try {
+        await withConcurrencyGroupLock(
+          getConcurrencyGroupLock(),
+          spaceId,
+          concurrencyGroupKey,
+          () => {
+            // Requests made before this pass took the lock are covered: it reads slot counts after them.
+            drain.rerun = false;
+            return drainConcurrencyQueueSlotsUnlocked(drain.params);
+          }
+        );
+      } catch (drainErr) {
+        logger.debug(
+          `Background concurrency queue drain failed for group ${concurrencyGroupKey}: ${
+            drainErr instanceof Error ? drainErr.message : String(drainErr)
+          }`
+        );
+      }
+    } while (drain.rerun);
+  } finally {
+    backgroundQueueDrains.delete(lockId);
+  }
+};
+
+/**
+ * Drains the group's queue without making the caller wait for the group lock. Requests for a group
+ * already draining on this node join that drain, which makes one more pass for requests its current
+ * pass does not cover. Resolves when the drain covering the request settles; never rejects.
+ */
+export function requestConcurrencyQueueDrain(
+  params: DrainConcurrencyQueueSlotsParams
+): Promise<void> {
+  const lockId = concurrencyGroupLockId(params.spaceId, params.concurrencyGroupKey);
+  const inFlight = backgroundQueueDrains.get(lockId);
+  if (inFlight) {
+    inFlight.params = params;
+    inFlight.rerun = true;
+    return inFlight.settled;
+  }
+
+  const drain: BackgroundQueueDrain = { params, rerun: false, settled: Promise.resolve() };
+  backgroundQueueDrains.set(lockId, drain);
+  drain.settled = withoutHeldConcurrencyGroupLocks(() => runBackgroundQueueDrain(lockId, drain));
+  return drain.settled;
+}
+
+/**
+ * Drains every concurrency group that has queued executions. Background drains live only in
+ * memory, so Kibana runs this on start for drains a stopped node lost. Never rejects.
+ */
+export async function drainQueuedConcurrencyGroups(
+  params: Pick<
+    DrainConcurrencyQueueSlotsParams,
+    'workflowExecutionRepository' | 'workflowTaskManager' | 'logger'
+  >
+): Promise<void> {
+  try {
+    const groups = await params.workflowExecutionRepository.getQueuedConcurrencyGroups();
+    const limit = pLimit(QUEUED_GROUP_DRAIN_CONCURRENCY);
+    await Promise.all(
+      groups.map((group) => limit(() => requestConcurrencyQueueDrain({ ...params, ...group })))
+    );
+  } catch (error) {
+    params.logger.warn(
+      `Failed to drain concurrency groups with queued executions: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
 }
 
 async function drainConcurrencyQueueSlotsUnlocked(
@@ -101,6 +207,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
     spaceId,
     concurrencyGroupKey,
     concurrencySettings,
+    signal,
   } = params;
 
   if (concurrencySettings.strategy !== 'queue') {
@@ -110,6 +217,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
   const maxConcurrency = concurrencySettings.max ?? 1;
 
   for (;;) {
+    throwIfWorkflowTaskAborted(signal);
     const slotCount =
       await workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
         concurrencyGroupKey,
@@ -121,6 +229,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       return;
     }
 
+    throwIfWorkflowTaskAborted(signal);
     const nextQueuedId =
       await workflowExecutionRepository.getOldestQueuedExecutionIdByConcurrencyGroup(
         concurrencyGroupKey,
@@ -131,13 +240,16 @@ async function drainConcurrencyQueueSlotsUnlocked(
       return;
     }
 
+    throwIfWorkflowTaskAborted(signal);
     const promoted =
       await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
         spaceId,
+        refresh: getConcurrencyGroupWriteRefresh(spaceId, concurrencyGroupKey),
       });
 
     if (promoted) {
+      throwIfWorkflowTaskAborted(signal);
       const execution = await workflowExecutionRepository.getWorkflowExecutionById(
         nextQueuedId,
         spaceId
@@ -175,14 +287,19 @@ async function drainConcurrencyQueueSlotsUnlocked(
           const triggeredBy = execution.triggeredBy || 'manual';
 
           try {
-            await promoteQueuedRunTaskWithRetry(workflowTaskManager, {
-              executionId: execution.id,
-              triggeredBy,
-            });
+            await promoteQueuedRunTaskWithRetry(
+              workflowTaskManager,
+              {
+                executionId: execution.id,
+                triggeredBy,
+              },
+              signal
+            );
             logger.debug(
               `Promoted queued execution ${execution.id} to pending and runSoon queued workflow:run (group ${concurrencyGroupKey})`
             );
           } catch (error) {
+            throwIfWorkflowTaskAborted(signal);
             const message = error instanceof Error ? error.message : String(error);
 
             if (isRecoverablePromoteRunSoonError(error)) {
