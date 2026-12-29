@@ -13,6 +13,8 @@ import type { ListExternalSourceTypesResponse } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_TYPES_API_PATH } from '@kbn/alerting-v2-constants';
 import { externalSourceKeys } from './query_key_factory';
 
+const EXTERNAL_SOURCE_TYPES_STALE_TIME = 5 * 60 * 1000;
+
 /** Requests every external source type and whether it can be created on this cluster. */
 export const fetchExternalSourceTypes = (
   http: HttpStart
@@ -20,13 +22,15 @@ export const fetchExternalSourceTypes = (
   http.get<ListExternalSourceTypesResponse>(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_TYPES_API_PATH);
 
 /** Loads the external source types and their availability on this cluster. */
-export const useFetchExternalSourceTypes = () => {
+export const useFetchExternalSourceTypes = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const http = useService(CoreStart('http'));
   const { toasts } = useService(CoreStart('notifications'));
 
   return useQuery<ListExternalSourceTypesResponse, Error>({
     queryKey: externalSourceKeys.types(),
     queryFn: () => fetchExternalSourceTypes(http),
+    enabled,
+    staleTime: EXTERNAL_SOURCE_TYPES_STALE_TIME,
     refetchOnWindowFocus: false,
     onError: (error: Error) => {
       toasts.addError(error, {

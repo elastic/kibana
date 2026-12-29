@@ -88,4 +88,25 @@ describe('useFetchExternalSourceTypes', () => {
     });
     expect(result.current.data).toBeUndefined();
   });
+
+  it('does not request the types when disabled', () => {
+    const { result } = renderHook(() => useFetchExternalSourceTypes({ enabled: false }), {
+      wrapper,
+    });
+
+    expect(result.current.fetchStatus).toBe('idle');
+    expect(mockHttp.get).not.toHaveBeenCalled();
+  });
+
+  it('reuses the loaded types when another component mounts', async () => {
+    mockHttp.get.mockResolvedValue(typesResponse);
+    const { result: first } = renderHook(() => useFetchExternalSourceTypes(), { wrapper });
+    await waitFor(() => expect(first.current.isSuccess).toBe(true));
+
+    const { result: second } = renderHook(() => useFetchExternalSourceTypes(), { wrapper });
+
+    expect(second.current.data).toEqual(typesResponse);
+    expect(second.current.isFetching).toBe(false);
+    expect(mockHttp.get).toHaveBeenCalledTimes(1);
+  });
 });

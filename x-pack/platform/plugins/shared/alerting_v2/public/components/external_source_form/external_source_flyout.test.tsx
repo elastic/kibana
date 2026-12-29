@@ -44,8 +44,13 @@ const mockTypeAvailability: { data: ListExternalSourceTypesResponse } = {
   },
 };
 
+const mockUseFetchExternalSourceTypes = jest.fn(
+  (_options?: { enabled?: boolean }) => mockTypeAvailability
+);
+
 jest.mock('../../hooks/use_fetch_external_source_types', () => ({
-  useFetchExternalSourceTypes: () => mockTypeAvailability,
+  useFetchExternalSourceTypes: (options?: { enabled?: boolean }) =>
+    mockUseFetchExternalSourceTypes(options),
 }));
 
 const ROTATE_TOKEN_PATH = '/internal/actions/connector/connector-1/_rotate_event_token';
@@ -270,6 +275,12 @@ describe('ExternalSourceFlyout', () => {
       await waitFor(() => expect(screen.queryByText(TAG_TOO_LONG_ERROR)).not.toBeInTheDocument());
       expect(getSubmitButton()).toBeEnabled();
     }, 30_000);
+  });
+
+  it('loads the source types when connecting a new source', () => {
+    renderFlyout();
+
+    expect(mockUseFetchExternalSourceTypes).toHaveBeenLastCalledWith({ enabled: true });
   });
 
   it('disables the form while the source is being created', async () => {
@@ -533,6 +544,12 @@ describe('ExternalSourceFlyout', () => {
       expect(screen.getByTestId('externalSourceDescriptionInput')).toHaveValue('Owned by SRE');
       expect(screen.getByTestId('externalSourceTagsInput')).toHaveTextContent('prod');
       expect(screen.getByTestId('externalSourceRoutingTagsInput')).toHaveTextContent('sre');
+    });
+
+    it('does not load the source types, since the type cannot change', () => {
+      renderFlyout(EXISTING_SOURCE);
+
+      expect(mockUseFetchExternalSourceTypes).toHaveBeenLastCalledWith({ enabled: false });
     });
 
     it('shows the webhook URL of the source in the Credentials section, with a copy button', () => {

@@ -46,7 +46,7 @@ export const ExternalSourceForm = ({
   const http = useService(CoreStart('http'));
   const kind = useWatch({ control, name: 'kind' });
   const selectedType = useWatch({ control, name: 'type' });
-  const { data: typeAvailability } = useFetchExternalSourceTypes();
+  const { data: typeAvailability } = useFetchExternalSourceTypes({ enabled: !isEditMode });
   // Edit keeps the type chosen at creation, even when that type is no longer available.
   const typeOptions: Array<EuiComboBoxOptionOption<ExternalSourceType>> = useMemo(() => {
     const types = isEditMode
