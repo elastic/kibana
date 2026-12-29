@@ -125,6 +125,7 @@ describe('setupInboundEvents', () => {
       logger,
       inMemoryConnectors: [],
       getConnectorEventEmitter: () => emitter.current,
+      getUiamTokenExchange: () => undefined,
     });
 
     const { emitConnectorEvents } = createInboundEventsClientMock.mock.calls[0][0];
