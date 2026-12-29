@@ -79,7 +79,6 @@ export function useSingleAgentMenuItems({
   const hasFleetAllPrivileges = authz.fleet.allAgents;
   const agentPrivilegeLevelChangeEnabled =
     ExperimentalFeaturesService.get().enableAgentPrivilegeLevelChange;
-  const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   const agentHasValidRollback = useMemo(() => {
     const rollbacks = agent.upgrade?.rollbacks;
@@ -269,28 +268,24 @@ export function useSingleAgentMenuItems({
             },
             'data-test-subj': 'restartUpgradeBtn',
           },
-          ...(agentRollbackEnabled
-            ? [
-                {
-                  id: 'rollback',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentList.rollbackOneButton"
-                      defaultMessage="Roll back"
-                    />
-                  ),
-                  icon: 'clockCounter',
-                  disabled:
-                    !agentHasValidRollback ||
-                    isAgentUpgradeBlockingRollback(agent) ||
-                    !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
-                  onClick: () => {
-                    callbacks.onRollbackClick();
-                  },
-                  'data-test-subj': 'rollbackBtn',
-                },
-              ]
-            : []),
+          {
+            id: 'rollback',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentList.rollbackOneButton"
+                defaultMessage="Roll back"
+              />
+            ),
+            icon: 'clockCounter',
+            disabled:
+              !agentHasValidRollback ||
+              isAgentUpgradeBlockingRollback(agent) ||
+              !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
+            onClick: () => {
+              callbacks.onRollbackClick();
+            },
+            'data-test-subj': 'rollbackBtn',
+          },
         ],
       });
     }
@@ -506,7 +501,6 @@ export function useSingleAgentMenuItems({
     authz.fleet.readAgents,
     agentPrivilegeLevelChangeEnabled,
     isAgentUpdating,
-    agentRollbackEnabled,
     agentHasValidRollback,
     licenseService,
     authz.integrations.readIntegrationPolicies,
