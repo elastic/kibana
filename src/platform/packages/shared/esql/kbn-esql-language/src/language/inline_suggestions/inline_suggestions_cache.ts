@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const inlineSuggestionsCache = new Map<string, unknown>();
+import { BoundedCache } from '../shared/bounded_cache';
+
+// Field information depends on the index mappings, so entries expire.
+const inlineSuggestionsCache = new BoundedCache<unknown>({
+  maxSize: 100,
+  ttlMs: 1000 * 60 * 5,
+});
 
 export function fromCache<T>(key: string): T | undefined {
   return inlineSuggestionsCache.get(key) as T | undefined;

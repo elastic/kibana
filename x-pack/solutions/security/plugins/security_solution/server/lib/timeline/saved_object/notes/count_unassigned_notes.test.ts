@@ -47,6 +47,7 @@ describe('countUnassignedNotesLinkedToDocument', () => {
             "id": "",
             "type": "siem-ui-timeline",
           },
+          "perPage": 0,
           "type": "siem-ui-timeline-note",
         },
       ]

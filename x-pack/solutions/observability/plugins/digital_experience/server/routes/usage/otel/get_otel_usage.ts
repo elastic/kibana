@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ApdexThreshold } from '../../../../common/apdex';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
@@ -21,9 +22,11 @@ import { getSessionsUsage } from './sessions_breakdowns';
 import { toUsage } from './to_usage';
 
 type GetOtelUsageParams = ApplicationSearch &
-  Omit<UsageSearchOptions, 'withBreakdowns'> & {
+  Omit<UsageSearchOptions, 'withBreakdowns' | 'apdexThresholdMs'> & {
     /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
     summaries: SummariesReach | null;
+    /** The application's saved Apdex target T (`getApdexThreshold`). */
+    apdexThreshold: ApdexThreshold;
   };
 
 /** Only the Overview requests segments and session totals; the other pages read events. */
@@ -53,15 +56,20 @@ const getEligibleSessionUsage = ({
 export const getOtelUsage = async (
   params: GetOtelUsageParams
 ): Promise<ApplicationUsageResponse> => {
-  const { esClient, summaries, ...searchParams } = params;
+  const { esClient, summaries, apdexThreshold, ...searchParams } = params;
   // First, so that the events search leaves out the breakdowns the summaries give.
   const { segments, sessionTotals } = (await getEligibleSessionUsage(params)) ?? {};
   const { aggregations } = await esClient.search(
     USAGE_SEARCH_SPAN_NAME,
-    usageSearch({ ...searchParams, withBreakdowns: !segments })
+    usageSearch({
+      ...searchParams,
+      withBreakdowns: !segments,
+      apdexThresholdMs: apdexThreshold.thresholdMs,
+    })
   );
   return {
     serviceName: searchParams.serviceName,
+    apdexThreshold,
     ...toUsage(aggregations),
     ...segments,
     sessionTotals,

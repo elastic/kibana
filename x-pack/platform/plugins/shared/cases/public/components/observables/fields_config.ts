@@ -37,9 +37,9 @@ interface FieldValidationConfig {
   validator: ValidationFunc;
 }
 
-const validationsFactory = (
+export const validationsFactory = (
   observableTypeKey: string | undefined,
-  message: string = i18n.INVALID_VALUE
+  message: string
 ): FieldValidationConfig[] => [
   {
     validator: emptyField(i18n.REQUIRED_VALUE),
@@ -92,7 +92,10 @@ const fieldsValueConfigsPerObservableType = observableValueFieldTypes.reduce(
   (fieldsConfig, valueFieldConfig) => {
     fieldsConfig[valueFieldConfig.key ?? GENERIC_OBSERVABLE_VALUE_TYPE] = {
       label: valueFieldConfig.label,
-      validations: validationsFactory(valueFieldConfig.key),
+      validations: validationsFactory(
+        valueFieldConfig.key,
+        i18n.INVALID_VALUE(valueFieldConfig.label)
+      ),
     };
 
     return fieldsConfig;

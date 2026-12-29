@@ -42,6 +42,7 @@ describe('getWorkflowExecution', () => {
     workflowId: 'workflow-1',
     status: 'completed',
     billable: true,
+    admittedProfileUid: 'u_alice',
     startedAt: '2024-01-01T00:00:00Z',
     stepExecutionIds: ['step-doc-1', 'step-doc-2'],
     workflowDefinition: { version: '1', name: 'test', enabled: true, triggers: [], steps: [] },
@@ -266,6 +267,39 @@ describe('getWorkflowExecution', () => {
       expect(result?.stepExecutions).toHaveLength(2);
       expect(result?.concurrencyGroupKey).toBe('streams-ki-onboarding-my-stream');
       expect(result).not.toHaveProperty('billable');
+      expect(result).not.toHaveProperty('admittedProfileUid');
+    });
+
+    it('should preserve user effectiveIdentity fields while stripping admittedProfileUid', async () => {
+      const userEffectiveIdentity = {
+        type: 'user' as const,
+        mode: 'owner' as const,
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+        activationId: 'act-1',
+      };
+      mockWorkflowDataClient.getByIds.mockResolvedValue(
+        createMockGetExecutionsByIdsResponse([
+          {
+            ...baseExecutionDoc,
+            effectiveIdentity: userEffectiveIdentity,
+            admittedProfileUid: 'u_bob',
+          },
+        ] as unknown as EsWorkflowExecution[])
+      );
+      mockStepDataClient.getByIds.mockResolvedValue(mockStepGetByIds([]));
+
+      const result = await getWorkflowExecution({
+        ...baseParams,
+        workflowExecutionsDataClient: mockWorkflowDataClient,
+        stepExecutionsDataClient: mockStepDataClient,
+        executionsIoDataClient: mockExecutionsIoDataClient,
+        logger: mockLogger,
+      });
+
+      expect(result?.effectiveIdentity).toEqual(userEffectiveIdentity);
+      expect(result).not.toHaveProperty('admittedProfileUid');
     });
 
     it('should include workflow document version when present on the execution', async () => {

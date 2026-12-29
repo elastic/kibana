@@ -16,8 +16,8 @@ import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
 import { ChromeAppHeader, useIsProjectChromeStyle } from '../chrome_app_header';
 import { SingleTabView, type SingleTabViewProps } from '../single_tab_view';
+import { createTabItem } from '../../../../utils/create_tab_item';
 import {
-  createTabItem,
   internalStateActions,
   selectAllTabs,
   selectRecentlyClosedTabs,
