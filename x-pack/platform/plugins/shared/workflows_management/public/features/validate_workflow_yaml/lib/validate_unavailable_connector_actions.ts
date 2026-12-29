@@ -15,7 +15,7 @@ import {
   type WorkflowLookup,
 } from '../../../entities/workflows/store/workflow_detail/utils/build_workflow_lookup';
 import {
-  getSlackConnectorWithRequiredChannel,
+  getSlackChannelRequirement,
   getUnavailableConnectorAction,
 } from '../../../shared/lib/action_type_utils';
 
@@ -64,12 +64,9 @@ const validateStep = (
     };
   }
 
-  const needsChannel = getSlackConnectorWithRequiredChannel(
-    connectorTypes,
-    connectorId,
-    step.stepType
-  );
-  if (needsChannel && !step.propInfos['with.channel']) {
+  const slackChannel = getSlackChannelRequirement(connectorTypes, connectorId, step.stepType);
+  const hasChannel = Boolean(step.propInfos['with.channel']);
+  if (slackChannel?.needsChannel && !hasChannel) {
     return {
       id: `missing-slack-channel-${step.stepId}-${startPos.line}-${startPos.col}`,
       owner: 'connector-capability-validation',
@@ -79,7 +76,25 @@ const validateStep = (
         'workflows.validateUnavailableConnectorActions.missingSlackChannelMessage',
         {
           defaultMessage: 'Connector "{connectorName}" needs a "channel" to send a message.',
-          values: { connectorName: needsChannel.connectorName },
+          values: { connectorName: slackChannel.connectorName },
+        }
+      ),
+      ...location,
+    };
+  }
+
+  if (slackChannel && !slackChannel.needsChannel && hasChannel) {
+    return {
+      id: `unsupported-slack-channel-${step.stepId}-${startPos.line}-${startPos.col}`,
+      owner: 'connector-capability-validation',
+      ruleId: 'unsupportedSlackChannel',
+      severity: 'warning',
+      message: i18n.translate(
+        'workflows.validateUnavailableConnectorActions.unsupportedSlackChannelMessage',
+        {
+          defaultMessage:
+            'Connector "{connectorName}" uses an incoming webhook, which has a fixed channel. Remove "channel", or the step fails.',
+          values: { connectorName: slackChannel.connectorName },
         }
       ),
       ...location,
