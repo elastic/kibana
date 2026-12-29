@@ -32,6 +32,7 @@ import { DependencyMap } from '../lib/dependency_map/tokens';
 import { AccountScope } from '../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
+import { EventStore } from '../lib/events/event_store';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
@@ -161,6 +162,7 @@ describe('module', () => {
     container.get(WorkflowInstaller);
     container.get(ScopedTickRunner);
     container.get(SpaceRunLock);
+    container.get(EventStore);
     container.get(SpaceSetupLock);
     container.get(ScopedReconcileRunner);
     container.get(SpaceReconcileLock);
