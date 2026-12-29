@@ -31,6 +31,7 @@ import {
   getNightshiftServiceAccountName,
   NIGHTSHIFT_SERVICE_ACCOUNT_KINDS,
   type NightshiftServiceAccountIds,
+  isNightshiftSupportedSpace,
 } from '@kbn/nightshift-shared';
 import type {
   InvestigatorServiceAccountStatus,
@@ -263,12 +264,18 @@ export const createInvestigatorServiceAccountService = ({
       }),
       boundWorkflows,
     };
-    // Every change of setup ends in a status read (enable, disable, a Nightshift page opening),
-    // so recording it here keeps the space's setting current, spaces set up earlier included.
-    // Not when the entry point could not be read: the space would read as not set up for everyone
-    // because of one failed read.
+    // Enable, disable and every Nightshift page end in a status read, so recording it here keeps
+    // the space's setting current, spaces set up before it existed included. Changes made around
+    // Nightshift (a failed disable, workflows edited by hand) show up at the next status read.
+    // Not recorded when the entry point could not be read, which says nothing about the space.
+    // Only spaces Nightshift runs in count: earlier builds could set others up.
     if (!entryPoint.readFailed) {
-      await recordNightshiftSetUp({ core, spaceId, isSetUp: isNightshiftSetUp(status), logger });
+      await recordNightshiftSetUp({
+        core,
+        spaceId,
+        isSetUp: isNightshiftSupportedSpace(spaceId) && isNightshiftSetUp(status),
+        logger,
+      });
     }
     return status;
   };

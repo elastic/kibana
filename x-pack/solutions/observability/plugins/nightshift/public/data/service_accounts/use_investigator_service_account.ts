@@ -24,7 +24,7 @@ import {
 } from '@kbn/nightshift-shared';
 import { isHttpClientError } from '../../common/http_error';
 import { useKibana } from '../../hooks/use_kibana';
-import { hideOverviewNavItem } from '../overview_nav/overview_nav_item';
+import { hideOverviewNavItem } from '../overview_nav/hide_overview_nav_item';
 import { NIGHTSHIFT_ONBOARDING_QUERY_KEY } from '../query_keys';
 import { createBrowserServiceAccountsApi } from './browser_service_accounts_api';
 

@@ -53,7 +53,6 @@ export const startNightshiftServices = ({
   focusedSignificantEventService,
   hidesSectionLinks$,
   onAvailabilityChange,
-  onAvailabilityKnown,
 }: {
   pluginsStart: NightshiftStartDependencies;
   appUpdater$: BehaviorSubject<AppUpdater>;
@@ -63,8 +62,6 @@ export const startNightshiftServices = ({
   focusedSignificantEventService: FocusedSignificantEventService;
   hidesSectionLinks$: BehaviorSubject<boolean>;
   onAvailabilityChange: (isAvailable: boolean) => void;
-  /** Only for an answer from the API: a failed check reads as unavailable but says nothing. */
-  onAvailabilityKnown?: (isAvailable: boolean) => void;
 }): Subscription => {
   const subscription = new Subscription();
   const { agenticInvestigations, nightshiftInvestigations } = pluginsStart;
@@ -98,7 +95,6 @@ export const startNightshiftServices = ({
     )
   ).pipe(
     map(({ available }) => available),
-    tap((isAvailable) => onAvailabilityKnown?.(isAvailable)),
     catchError((error) => {
       context.logger
         .get('nightshiftAvailability')

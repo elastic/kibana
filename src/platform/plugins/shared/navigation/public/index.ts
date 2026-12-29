@@ -21,10 +21,7 @@ export type {
   SolutionType,
   AddSolutionNavigationArg,
 } from './types';
-export type {
-  HideItemByDefaultResult,
-  RestoreItemHiddenByDefaultResult,
-} from './navigation_customization';
+export type { HideItemByDefaultResult } from './navigation_customization';
 
 export type {
   ProjectNavigationLinks,

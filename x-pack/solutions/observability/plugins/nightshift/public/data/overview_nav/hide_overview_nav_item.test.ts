@@ -10,11 +10,7 @@ import { navigationPluginMock } from '@kbn/navigation-plugin/public/mocks';
 import { NIGHTSHIFT_UI_PRIVILEGES } from '@kbn/nightshift-shared';
 import { spacesPluginMock } from '@kbn/spaces-plugin/public/mocks';
 import type { Space } from '@kbn/spaces-plugin/public';
-import {
-  hideOverviewNavItem,
-  OVERVIEW_NAV_ITEM_ID,
-  restoreOverviewNavItem,
-} from './overview_nav_item';
+import { hideOverviewNavItem } from './hide_overview_nav_item';
 import { showOverviewHiddenToast } from './overview_hidden_toast';
 
 jest.mock('./overview_hidden_toast', () => ({ showOverviewHiddenToast: jest.fn() }));
@@ -69,8 +65,9 @@ describe('hideOverviewNavItem', () => {
   beforeEach(() => showToastMock.mockClear());
 
   it.each([
-    ['Serverless', true, OVERVIEW_NAV_ITEM_ID.serverless],
-    ['stateful', false, OVERVIEW_NAV_ITEM_ID.stateful],
+    // The ids are the contract with the two Observability nav trees, so they are spelled out.
+    ['Serverless', true, 'observability_project_nav'],
+    ['stateful', false, 'observability-overview'],
   ])('hides the %s Overview item and tells the user', async (_label, isServerless, id) => {
     const { run, navigation } = setup({ isServerless });
 
@@ -103,27 +100,5 @@ describe('hideOverviewNavItem', () => {
     await run();
 
     expect(navigation.hideItemByDefault).not.toHaveBeenCalled();
-  });
-});
-
-describe('restoreOverviewNavItem', () => {
-  it.each([
-    ['Serverless', true, OVERVIEW_NAV_ITEM_ID.serverless],
-    ['stateful', false, OVERVIEW_NAV_ITEM_ID.stateful],
-  ])('puts the %s Overview item back once it was hidden', async (_label, isServerless, id) => {
-    const navigation = navigationPluginMock.createStartContract();
-    navigation.isItemHiddenByDefault.mockReturnValue(true);
-
-    await restoreOverviewNavItem({ pluginsStart: { navigation }, isServerless });
-
-    expect(navigation.restoreItemHiddenByDefault).toHaveBeenCalledWith(id);
-  });
-
-  it('does nothing for a user it never hid Overview for', async () => {
-    const navigation = navigationPluginMock.createStartContract();
-
-    await restoreOverviewNavItem({ pluginsStart: { navigation }, isServerless: true });
-
-    expect(navigation.restoreItemHiddenByDefault).not.toHaveBeenCalled();
   });
 });

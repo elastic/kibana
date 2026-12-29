@@ -42,9 +42,11 @@ test.describe(
       await browserAuth.loginAsViewer();
       // Stored per user, so cleared as the browser user rather than through kbnClient.
       for (const key of NAV_USER_STORAGE_KEYS) {
-        await page.request.delete(kbnUrl.get(`/internal/user_storage/${key}`), {
+        const response = await page.request.delete(kbnUrl.get(`/internal/user_storage/${key}`), {
           headers: { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'Kibana' },
         });
+        // A leftover entry would stop the hide, which then shows up only as the toast timing out.
+        expect(response.ok()).toBe(true);
       }
     });
 
@@ -58,7 +60,7 @@ test.describe(
       });
     });
 
-    test('once Nightshift is set up, and back once it is removed', async ({
+    test('once Nightshift is set up, with a toast leading to Customize navigation', async ({
       kbnClient,
       page,
       pageObjects,
@@ -83,16 +85,6 @@ test.describe(
         await expect(page.testSubj.locator('customizeNavigationModal')).toBeVisible();
         await expect(toast).toBeHidden();
         await page.keyboard.press('Escape');
-      });
-
-      await test.step('removed: Overview is back in the nav', async () => {
-        await kbnClient.uiSettings.update({ [OBSERVABILITY_NIGHTSHIFT_SET_UP]: false });
-        await page.reload();
-        await nav.waitForLoad();
-
-        await expect(nav.navItemInPrimaryByDeepLinkId(OVERVIEW_DEEP_LINK_ID)).toBeVisible({
-          timeout: NAV_UPDATE_TIMEOUT,
-        });
       });
     });
   }

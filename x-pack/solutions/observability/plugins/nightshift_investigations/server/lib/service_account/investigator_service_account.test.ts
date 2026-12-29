@@ -84,6 +84,7 @@ const setup = ({
   };
   // The space's advanced settings, as the internal client the service writes them with sees them.
   const settings = new Map<string, unknown>();
+  const asScopedToNamespace = jest.fn(() => ({}));
   const settingsClient = {
     get: jest.fn(async (key: string) => settings.get(key) ?? false),
     set: jest.fn(async (key: string, value: unknown) => {
@@ -93,7 +94,7 @@ const setup = ({
   const core = {
     security: { serviceAccounts },
     elasticsearch: { client: { asScoped: () => ({ asCurrentUser: esClient }) } },
-    savedObjects: { getUnsafeInternalClient: () => ({ asScopedToNamespace: () => ({}) }) },
+    savedObjects: { getUnsafeInternalClient: () => ({ asScopedToNamespace }) },
     uiSettings: { asScopedToClient: () => settingsClient },
   } as unknown as CoreStart;
   const state = { enabled, runAs };
@@ -197,6 +198,7 @@ const setup = ({
     state,
     settings,
     settingsClient,
+    asScopedToNamespace,
     setServiceAccount,
     ensureAgent,
     getAgent,
@@ -492,10 +494,11 @@ describe('createInvestigatorServiceAccountService', () => {
   });
 
   it('records in the space setting whether it is set up, so pages can tell without a request', async () => {
-    const { service, state, settings, settingsClient } = setup();
+    const { service, state, settings, settingsClient, asScopedToNamespace } = setup();
 
     await service.getStatus(request, SPACE_ID);
     expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(true);
+    expect(asScopedToNamespace).toHaveBeenCalledWith(SPACE_ID);
 
     await service.getStatus(request, SPACE_ID);
     expect(settingsClient.set).toHaveBeenCalledTimes(1);
@@ -503,6 +506,14 @@ describe('createInvestigatorServiceAccountService', () => {
     state.enabled = false;
     await service.getStatus(request, SPACE_ID);
     expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(false);
+  });
+
+  it('records a space Nightshift does not run in as not set up, even with an old setup in it', async () => {
+    const { service, settingsClient } = setup();
+
+    await service.getStatus(request, 'team-a');
+
+    expect(settingsClient.set).not.toHaveBeenCalled();
   });
 
   it('keeps the space setting when the entry point cannot be read', async () => {

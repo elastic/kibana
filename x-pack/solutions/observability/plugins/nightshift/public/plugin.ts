@@ -24,6 +24,7 @@ import {
   NightshiftSettingsLocatorDefinition,
 } from '../common/locators';
 import { FocusedSignificantEventService } from './chat/focused_significant_event_service';
+import { shouldHideOverviewNavOnLoad } from './common/overview_nav';
 import type {
   NightshiftPublicSetup,
   NightshiftPublicStart,
@@ -206,9 +207,9 @@ export class NightshiftPlugin implements Plugin<
           hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
-          },
-          onAvailabilityKnown: (isAvailable) => {
-            this.syncOverviewNavOnLoad(coreStart, pluginsStart, isAvailable);
+            if (isAvailable) {
+              this.hideOverviewNavOnLoad(coreStart, pluginsStart);
+            }
           },
         });
       })
@@ -280,27 +281,25 @@ export class NightshiftPlugin implements Plugin<
   }
 
   /**
-   * Loaded with `import()` like the services above: it only acts when Nightshift is set up or removed,
-   * so the page load bundle should not carry it.
+   * Moves Overview under More where Nightshift is set up (nightshift-program#2578). Decided here,
+   * without a request, so only a page with something to do loads the code that does it.
    */
-  private syncOverviewNavOnLoad(
-    coreStart: CoreStart,
-    pluginsStart: NightshiftStartDependencies,
-    isNightshiftAvailable: boolean
-  ) {
+  private hideOverviewNavOnLoad(coreStart: CoreStart, pluginsStart: NightshiftStartDependencies) {
+    const isServerless = this.context.env.packageInfo.buildFlavor === 'serverless';
+    const { navigation } = pluginsStart;
+    if (
+      !shouldHideOverviewNavOnLoad({ uiSettings: coreStart.uiSettings, navigation, isServerless })
+    ) {
+      return;
+    }
     const logger = this.context.logger.get('nightshiftOverviewNav');
-    void import('./application/sync_overview_nav_on_load')
-      .then(({ syncOverviewNavOnLoad }) =>
-        syncOverviewNavOnLoad({
-          coreStart,
-          pluginsStart,
-          isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
-          isNightshiftAvailable,
-        })
+    void import('./application/hide_overview_nav_on_load')
+      .then(({ hideOverviewNavOnLoad }) =>
+        hideOverviewNavOnLoad({ coreStart, pluginsStart, isServerless })
       )
       .catch((error) => {
         // The next page load retries.
-        logger.warn(`Failed to update where Overview is in the nav: ${error}`);
+        logger.warn(`Failed to move Overview under More: ${error}`);
       });
   }
 

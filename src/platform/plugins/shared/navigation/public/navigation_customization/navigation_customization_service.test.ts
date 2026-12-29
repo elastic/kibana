@@ -255,6 +255,31 @@ describe('NavigationCustomizationService', () => {
       expect(core.userStorage.remove).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['only items hideItemByDefault hid', ['discover'], false],
+      ['items the user hid too', ['discover', 'dashboards'], true],
+    ] as Array<[string, NavigationCustomization['hidden'], boolean]>)(
+      'counts as customized by the user only for their own changes: %s',
+      async (_label, hidden, expected) => {
+        const { core, chrome } = makeDeps();
+        const stored: Record<string, unknown> = {
+          [NAV_CUSTOMIZATION_STORAGE_KEY]: { moves: [], hidden },
+          [NAV_AUTO_HIDDEN_STORAGE_KEY]: { discover: 'hidden' },
+        };
+        core.userStorage.peek.mockImplementation(
+          ((key: string) => stored[key]) as typeof core.userStorage.peek
+        );
+        const service = new NavigationCustomizationService();
+
+        service.enableUi({ core, chrome, solution: 'es' });
+        await flushAsync();
+
+        expect(core.analytics.reportEvent).toHaveBeenCalledWith(NAV_LOADED_EVENT_TYPE, {
+          nav_customize_state: expected,
+        });
+      }
+    );
+
     it('does not report before the solution is resolved (handler-only registration)', async () => {
       const { core, chrome } = makeDeps();
       const reportEvent = core.analytics.reportEvent as jest.Mock;
@@ -534,6 +559,21 @@ describe('NavigationCustomizationService', () => {
       );
     });
 
+    it('runs hides of different items one after another, so neither write is lost', async () => {
+      const { core, service } = startWithStorage({});
+
+      await Promise.all([service.hideItemByDefault('a'), service.hideItemByDefault('b')]);
+
+      expect(core.userStorage.set).toHaveBeenLastCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
+        a: 'hidden',
+        b: 'hidden',
+      });
+      expect(core.userStorage.set).toHaveBeenCalledWith(NAV_CUSTOMIZATION_STORAGE_KEY, {
+        moves: [],
+        hidden: ['a', 'b'],
+      });
+    });
+
     it('reports hidden only once for concurrent calls', async () => {
       const { core, service } = startWithStorage({});
 
@@ -594,80 +634,6 @@ describe('NavigationCustomizationService', () => {
       await expect(service.hideItemByDefault('a')).resolves.toBe('skipped');
 
       expect(core.userStorage.get).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('restoreItemHiddenByDefault()', () => {
-    it('shows an item it hid again, keeps the rest of the customization, and forgets the item', async () => {
-      const { core, service } = startWithStorage({
-        autoHidden: { dashboards: 'hidden', other: 'skipped' },
-        customization: { moves: [{ id: 'b', afterId: null }], hidden: ['discover', 'dashboards'] },
-      });
-
-      await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('restored');
-
-      expect(core.userStorage.set).toHaveBeenCalledWith(NAV_CUSTOMIZATION_STORAGE_KEY, {
-        moves: [{ id: 'b', afterId: null }],
-        hidden: ['discover'],
-      });
-      expect(core.userStorage.set).toHaveBeenLastCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
-        other: 'skipped',
-      });
-    });
-
-    it.each([
-      ['the user had hidden it themselves', 'skipped', ['dashboards']],
-      ['the user already brought it back', 'hidden', []],
-    ] as Array<[string, 'hidden' | 'skipped', NavigationCustomization['hidden']]>)(
-      'keeps the item where the user has it when %s, also through a later hide',
-      async (_label, outcome, hidden) => {
-        const { core, service } = startWithStorage({
-          autoHidden: { dashboards: outcome },
-          customization: { moves: [], hidden },
-        });
-
-        await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('skipped');
-        await expect(service.hideItemByDefault('dashboards')).resolves.toBe('skipped');
-
-        expect(core.userStorage.set).not.toHaveBeenCalledWith(
-          NAV_CUSTOMIZATION_STORAGE_KEY,
-          expect.anything()
-        );
-      }
-    );
-
-    it('lets a later hide run again', async () => {
-      const { service } = startWithStorage({});
-
-      await service.hideItemByDefault('dashboards');
-      await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('restored');
-
-      await expect(service.hideItemByDefault('dashboards')).resolves.toBe('hidden');
-    });
-
-    it('keeps the item remembered when showing it fails, so a later call retries', async () => {
-      const { core, service } = startWithStorage({
-        autoHidden: { dashboards: 'hidden' },
-        customization: { moves: [{ id: 'b', afterId: null }], hidden: ['dashboards'] },
-      });
-      (core.userStorage.set as jest.Mock).mockRejectedValueOnce(new Error('Forbidden'));
-
-      await expect(service.restoreItemHiddenByDefault('dashboards')).rejects.toThrow('Forbidden');
-
-      expect(core.userStorage.remove).not.toHaveBeenCalled();
-    });
-
-    it('writes nothing where the active nav is the classic nav', async () => {
-      const { core, service } = startWithStorage({
-        autoHidden: { dashboards: 'hidden' },
-        customization: { moves: [], hidden: ['dashboards'] },
-        isCustomizable: false,
-      });
-
-      await expect(service.restoreItemHiddenByDefault('dashboards')).resolves.toBe('skipped');
-
-      expect(core.userStorage.set).not.toHaveBeenCalled();
-      expect(core.userStorage.remove).not.toHaveBeenCalled();
     });
   });
 

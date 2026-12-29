@@ -9,9 +9,13 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useKibana } from '../../hooks/use_kibana';
+import { hideOverviewNavItem } from '../overview_nav/hide_overview_nav_item';
 import { useSetUpNightshiftServiceAccount } from './use_investigator_service_account';
 
 jest.mock('../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+jest.mock('../overview_nav/hide_overview_nav_item', () => ({
+  hideOverviewNavItem: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('@kbn/nightshift-shared', () => ({
   ...jest.requireActual('@kbn/nightshift-shared'),
   ensureNightshiftServiceAccounts: jest
@@ -77,5 +81,33 @@ describe('useSetUpNightshiftServiceAccount', () => {
     await waitFor(() =>
       expect(addSuccess).toHaveBeenCalledWith({ title: 'Elastic nightshift enabled' })
     );
+  });
+
+  it.each([
+    ['moves Overview under More at once when the space is set up', {}, 1],
+    ['leaves Overview alone when the space did not end up set up', { bound: false }, 0],
+  ])('%s', async (_label, overrides, expectedCalls) => {
+    const hideMock = hideOverviewNavItem as jest.Mock;
+    hideMock.mockClear();
+    const fetch = jest.fn().mockResolvedValue(status(overrides));
+    const addSuccess = jest.fn();
+    mockUseKibana.mockReturnValue({
+      services: {
+        notifications: { toasts: { addSuccess, addError: jest.fn() } },
+        nightshiftInvestigations: { investigationsClient: { fetch } },
+        http: {},
+        security: { serviceAccounts: {} },
+        isServerless: false,
+      },
+    });
+    const { result } = renderHook(() => useSetUpNightshiftServiceAccount(), {
+      wrapper: ({ children }) =>
+        React.createElement(QueryClientProvider, { client: new QueryClient() }, children),
+    });
+
+    result.current.mutate();
+
+    await waitFor(() => expect(addSuccess).toHaveBeenCalled());
+    expect(hideMock).toHaveBeenCalledTimes(expectedCalls);
   });
 });

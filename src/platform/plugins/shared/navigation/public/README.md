@@ -34,13 +34,12 @@ interface NavigationPublicStart {
   /**
    * Move a top-level nav item under More for the current user, once per space.
    * Resolves `skipped` if it already ran for that item, the user already moved or hid it,
-   * or the active nav can't be customized.
+   * user storage is unavailable, or the active nav can't be customized (it waits up to 10s
+   * to learn that). Rejects when saving fails; a later call retries.
    */
   hideItemByDefault: (id: string) => Promise<'hidden' | 'skipped'>;
   /** Whether `hideItemByDefault` already ran for that item (synchronous, no request). */
   isItemHiddenByDefault: (id: string) => boolean;
-  /** Undo `hideItemByDefault` once the reason to hide the item is gone, keeping other changes. */
-  restoreItemHiddenByDefault: (id: string) => Promise<'restored' | 'skipped'>;
   /** Open the "Customize navigation" modal, where users can show hidden items again. */
   openCustomizeNavigation: () => void;
 }

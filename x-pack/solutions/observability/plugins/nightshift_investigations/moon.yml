@@ -99,6 +99,7 @@ dependsOn:
   - '@kbn/repo-info'
   - '@kbn/setup-node-env'
   - '@kbn/user-profile-components'
+  - '@kbn/management-settings-ids'
 tags:
   - plugin
   - prod
