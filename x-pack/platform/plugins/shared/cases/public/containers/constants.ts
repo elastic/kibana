@@ -70,6 +70,9 @@ export const casesQueriesKeys = {
   alertFeatureIds: (alertIds: string[]) =>
     [...casesQueriesKeys.alerts, 'features', alertIds] as const,
   configuration: (params: unknown) => [...casesQueriesKeys.all, 'configuration', params] as const,
+  savedObjectInAppUrlsAll: () => [...casesQueriesKeys.all, 'saved-object-in-app-url'] as const,
+  savedObjectInAppUrls: (soType: string, idsKey: string) =>
+    [...casesQueriesKeys.savedObjectInAppUrlsAll(), soType, idsKey] as const,
 };
 
 export const casesMutationsKeys = {

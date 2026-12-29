@@ -18,6 +18,7 @@ import {
   isUnifiedAttachmentRequest,
   isAlertAttachmentType,
   isEventAttachmentType,
+  isTimelineAttachmentType,
 } from '../../../common/utils/attachments';
 import type {
   AttachmentAttributes,
@@ -32,7 +33,11 @@ import {
   AttachmentType,
 } from '../../../common/types/domain';
 
-import { CASE_SAVED_OBJECT, MAX_DOCS_PER_PAGE } from '../../../common/constants';
+import {
+  CASE_SAVED_OBJECT,
+  MAX_DOCS_PER_PAGE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
+} from '../../../common/constants';
 import type { CasesClientArgs } from '../../client';
 import type { RefreshSetting } from '../../services/types';
 import type { AttachmentSavedObjectType } from '../../services/user_actions/types';
@@ -340,6 +345,7 @@ export class CaseCommentModel {
 
     const dedupedAttachments: CommentRequestWithId = [];
     const idsAlreadySeen = new Set();
+    const timelineIdsAlreadySeen = new Set<string>();
 
     // Dedup helper for unified (v2) alert/event attachments. The unified contract for
     // metadata.index is "scalar broadcast OR 1-to-1 array of matching length"; an array
@@ -405,6 +411,37 @@ export class CaseCommentModel {
       }
     );
 
+    const requestedTimelineIds = [
+      ...new Set(
+        attachments.flatMap((attachment) =>
+          isTimelineAttachmentType(attachment.type) && 'attachmentId' in attachment
+            ? getIDsAndIndicesAsArrays(attachment).ids
+            : []
+        )
+      ),
+    ];
+    const timelinesAttachedToCase =
+      requestedTimelineIds.length > 0
+        ? await this.params.services.attachmentService.getter.getAttachedUnifiedOnlyIds({
+            caseId: this.caseInfo.id,
+            type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+            attachmentIds: requestedTimelineIds,
+          })
+        : new Set<string>();
+
+    // Timelines carry 1 id, so a duplicate drops the whole attachment.
+    // `dedupeUnifiedAttachment` would widen `attachmentId` to an array, which their schema rejects.
+    const isDuplicate = (
+      attachment: CommentRequestWithId[number],
+      idsAlreadyInCase: Set<string>,
+      idsAlreadySeenInRequest: Set<string>
+    ): boolean =>
+      getIDsAndIndicesAsArrays(attachment).ids.some(
+        (id) => idsAlreadyInCase.has(id) || idsAlreadySeenInRequest.has(id)
+      );
+    const markAsSeen = (attachment: CommentRequestWithId[number], idsSeen: Set<string>) =>
+      getIDsAndIndicesAsArrays(attachment).ids.forEach((id) => idsSeen.add(id));
+
     attachments.forEach((attachment) => {
       if (isAlertAttachmentType(attachment.type)) {
         if (isLegacyAttachmentRequest(attachment) && isCommentRequestTypeAlert(attachment)) {
@@ -443,6 +480,17 @@ export class CaseCommentModel {
             dedupedAttachments.push(deduped);
           }
         }
+        return;
+      }
+
+      if (isTimelineAttachmentType(attachment.type)) {
+        if (!('attachmentId' in attachment)) {
+          throw Boom.badRequest(`Timeline attachment is missing required field 'attachmentId'`);
+        }
+        if (!isDuplicate(attachment, timelinesAttachedToCase, timelineIdsAlreadySeen)) {
+          dedupedAttachments.push(attachment);
+        }
+        markAsSeen(attachment, timelineIdsAlreadySeen);
         return;
       }
 

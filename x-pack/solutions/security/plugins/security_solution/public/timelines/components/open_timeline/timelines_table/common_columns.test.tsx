@@ -16,6 +16,7 @@ import type { OpenTimelineResult } from '../types';
 import { mockTimelineResults } from '../../../../common/mock/timeline_results';
 import { NotePreviews } from '../note_previews';
 import { TimelineId } from '../../../../../common/types';
+import { TimelineTypeEnum } from '../../../../../common/api/timeline';
 import type { TimelinesTableProps } from '.';
 import { TimelinesTable } from '.';
 
@@ -238,6 +239,35 @@ describe('#getCommonColumns', () => {
       );
 
       expect(wrapper.find('thead tr th').at(1).text()).toContain(i18n.TIMELINE_NAME);
+    });
+
+    // Delete this test if `| null` is removed from the `timelineType` prop.
+    test('it renders the timeline column name when the timeline type is not set', () => {
+      const testProps: TimelinesTableProps = {
+        ...getMockTimelinesTableProps(mockResults),
+        timelineType: null,
+      };
+      const wrapper = mountWithI18nProvider(
+        <TestProvidersComponent>
+          <TimelinesTable {...testProps} />
+        </TestProvidersComponent>
+      );
+
+      expect(wrapper.find('thead tr th').at(1).text()).toContain(i18n.TIMELINE_NAME);
+    });
+
+    test('it renders the template column name for timeline templates', () => {
+      const testProps: TimelinesTableProps = {
+        ...getMockTimelinesTableProps(mockResults),
+        timelineType: TimelineTypeEnum.template,
+      };
+      const wrapper = mountWithI18nProvider(
+        <TestProvidersComponent>
+          <TimelinesTable {...testProps} />
+        </TestProvidersComponent>
+      );
+
+      expect(wrapper.find('thead tr th').at(1).text()).toContain(i18n.TIMELINE_TEMPLATE_NAME);
     });
 
     test('it renders the title when the timeline has a title and a saved object id', () => {

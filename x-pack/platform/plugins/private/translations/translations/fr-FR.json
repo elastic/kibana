@@ -8839,7 +8839,6 @@
     "sharedUXPackages.dateRangePicker.settingsPanel.relativeTimeRangeHeading": "Période relative",
     "sharedUXPackages.dateRangePicker.settingsPanel.roundRelativeTimeLabel": "Arrondir les plages horaires relatives",
     "sharedUXPackages.dateRangePicker.settingsPanel.timeFormatDescription": "Le fuseau horaire est réglé sur {timeZoneLabel} par votre administrateur. Cela s'applique à tous les utilisateurs de l'espace.",
-    "sharedUXPackages.dateRangePicker.settingsPanel.timeFormatHeading": "Format horaire et fuseau horaire",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionLabel": "Précision temporelle",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionMilliseconds": "Millisecondes",
     "sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionNone": "Minutes",
