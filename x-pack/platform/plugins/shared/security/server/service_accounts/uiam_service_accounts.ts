@@ -213,7 +213,8 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
         serviceAccountsMetrics.measureTokenExchange({ backend: this.type, trigger }, () =>
           this.exchangeToken(serviceAccountId)
         ),
-      requestLifetimeMs
+      requestLifetimeMs,
+      this.type
     );
   }
 

@@ -106,6 +106,7 @@ const mockSuccessResult = (data: WorkflowItem[]): ReturnType<typeof useListWorkf
     isError: false,
     isFetched: true,
     isFetchedAfterMount: true,
+    isForbidden: false,
     isFetching: false,
     isInitialLoading: false,
     isLoading: false,
@@ -136,6 +137,7 @@ const mockLoadingResult = (): ReturnType<typeof useListWorkflows> =>
     isError: false,
     isFetched: false,
     isFetchedAfterMount: false,
+    isForbidden: false,
     isFetching: true,
     isInitialLoading: true,
     isLoading: true,
@@ -429,6 +431,27 @@ describe('ValidationPanel', () => {
     );
 
     expect(screen.getByTestId('validationWorkflowPicker')).toBeInTheDocument();
+  });
+
+  it('shows the read-privilege message instead of the empty state when listing is forbidden', () => {
+    mockUseListWorkflows.mockReturnValue({
+      ...mockSuccessResult([]),
+      data: undefined,
+      error: { response: { status: 403 } },
+      isError: true,
+      isForbidden: true,
+      isSuccess: false,
+    } as unknown as ReturnType<typeof useListWorkflows>);
+
+    render(
+      <TestProviders>
+        <ValidationPanel {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(screen.getByTestId('workflowsReadPrivilegeRequired')).toBeInTheDocument();
+    expect(screen.getByText(i18n.WORKFLOWS_READ_PRIVILEGE_REQUIRED_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByTestId('noWorkflowsAvailable')).not.toBeInTheDocument();
   });
 
   it('does NOT show the no-workflows empty state when custom workflows are available', () => {

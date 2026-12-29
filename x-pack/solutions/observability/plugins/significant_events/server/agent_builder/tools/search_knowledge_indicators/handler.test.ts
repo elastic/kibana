@@ -46,7 +46,6 @@ function makeFeature(overrides: Partial<Feature> = {}): Feature {
 function makeStreamQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
   return {
     id: 'query-id',
-    type: 'match',
     title: 'Query title',
     description: 'Query description',
     esql: { query: 'FROM logs-*' },
@@ -157,7 +156,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
         kind: 'query',
         query: {
           id: 'q1',
-          type: 'match',
           title: 'Query title',
           description: 'Query description',
           esql: { query: 'FROM logs-*' },
@@ -182,7 +180,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
       params: {
         kind: ['query'],
         search_text: 'payment',
-        query_types: ['match'],
         rule_ids: ['rule-1'],
         rule_backed: true,
       },
@@ -191,7 +188,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
 
     expect(kiClient.findQueries).toHaveBeenCalledWith(['logs.test'], 'payment', {
       ruleUnbacked: 'exclude',
-      queryTypes: ['match'],
       queryIds: undefined,
       ruleIds: ['rule-1'],
     });
@@ -543,7 +539,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
       params: {
         feature_types: ['dependency', 'entity'],
         feature_ids: ['service-a'],
-        query_types: ['match'],
         query_ids: ['query-1'],
         rule_ids: ['rule-1'],
         rule_backed: true,
@@ -560,7 +555,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
     });
     expect(kiClient.getQueryLinks).toHaveBeenCalledWith(['logs.test'], {
       ruleUnbacked: 'exclude',
-      queryTypes: ['match'],
       queryIds: ['query-1'],
       ruleIds: ['rule-1'],
     });

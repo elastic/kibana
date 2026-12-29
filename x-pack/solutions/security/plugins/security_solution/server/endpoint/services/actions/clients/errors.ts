@@ -9,6 +9,7 @@
 
 import type { ResponseActionsClient } from '../..';
 import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
+import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../errors';
 import { stringify } from '../../../utils/stringify';
 import { CustomHttpRequestError } from '../../../../utils/custom_http_request_error';
 
@@ -27,6 +28,18 @@ export class ResponseActionsClientError extends CustomHttpRequestError {
 
   toString() {
     return stringify(this.toJSON());
+  }
+}
+
+export class ResponseActionsUnsupportedCapabilityError extends ResponseActionsClientError {
+  public readonly attributes = { code: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY };
+
+  constructor(message: string, meta?: ResponseActionsClientError['meta']) {
+    super(message, 400, meta);
+  }
+
+  toJSON() {
+    return { ...super.toJSON(), attributes: this.attributes };
   }
 }
 

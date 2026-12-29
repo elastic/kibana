@@ -11,8 +11,8 @@ import { useSearchParams } from '@kbn/shared-ux-router';
 import {
   ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX,
   ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX,
+  buildAttackDetailPath,
 } from '@kbn/elastic-assistant-common';
-import { buildAttackDetailPath } from '../../common/utils/attack_detail_path';
 import { AttackDiscoveryPage } from './pages';
 
 import type { SecuritySubPluginRoutes } from '../app/types';

@@ -10,10 +10,12 @@ import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { getExportProviders } from '../../../../../common/endpoint/models/export_providers';
 import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../../../../common/endpoint/service/response_actions/constants';
 import type { ExportProvider, PolicyData } from '../../../../../common/endpoint/types';
-import { NotFoundError } from '../../../errors';
+import { EndpointHttpError, NotFoundError } from '../../../errors';
 import { EndpointHostNotFoundError } from '../../metadata';
 import { catchAndWrapError } from '../../../utils/wrap_errors';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
+import { EndpointIntegrationFleetError } from '../../../../fleet_integration/handlers/errors';
+import { rejectResponseActionsInOverrides } from '../../../../fleet_integration/handlers/export_provider_credentials';
 
 interface GetExportProvidersForAgentOptions {
   endpointService: EndpointAppContextService;
@@ -21,6 +23,50 @@ interface GetExportProvidersForAgentOptions {
   /** Fleet agent id of the host */
   agentId: string;
 }
+
+/** Message for export providers in an agent's Elastic Defend policy that can't be used as stored. */
+export const getInvalidExportProvidersMessage = (agentId: string, reason: string): string =>
+  `Export providers in the Elastic Defend policy of agent [${agentId}] aren't valid (${reason}). Save them again on the Storage providers tab of the Elastic Defend policy`;
+
+/** The Endpoint input config of an Elastic Defend package policy, refused unless the host receives it as stored. */
+export const getExportInputConfig = (
+  packagePolicy: PolicyData
+): PolicyData['inputs'][0]['config'] => {
+  // Fleet skips disabled inputs, merges `config` over a stored `compiled_input` and applies
+  // `overrides` last. Elastic Defend only writes one enabled input without either, so any other
+  // shape (written through the API or the saved objects API) is refused rather than guessed at.
+  const { inputs } = packagePolicy;
+  const inputCount = inputs?.length ?? 0;
+
+  if (inputCount !== 1) {
+    throw new EndpointIntegrationFleetError(
+      `the policy must have exactly one input, it has ${inputCount}`
+    );
+  }
+
+  const [input] = inputs;
+
+  if (input.type !== 'endpoint') {
+    throw new EndpointIntegrationFleetError('the policy input must be of type endpoint');
+  }
+
+  if (!input.enabled) {
+    throw new EndpointIntegrationFleetError('the policy input is disabled');
+  }
+
+  // `PolicyData` types the input without Fleet's `compiled_input`
+  if ('compiled_input' in input && input.compiled_input != null) {
+    throw new EndpointIntegrationFleetError('the policy input has a compiled_input');
+  }
+
+  rejectResponseActionsInOverrides(packagePolicy);
+
+  if (!input.config?.policy?.value) {
+    throw new EndpointIntegrationFleetError('the policy configuration is missing');
+  }
+
+  return input.config;
+};
 
 /** The export providers in the agent's Elastic Defend policy, found through the agent's Fleet assignment as action dispatch does. */
 export const getExportProvidersForAgent = async ({
@@ -67,5 +113,17 @@ export const getExportProvidersForAgent = async ({
     );
   }
 
-  return getExportProviders((packagePolicy as PolicyData).inputs[0].config.policy.value);
+  let inputConfig: PolicyData['inputs'][0]['config'];
+
+  try {
+    inputConfig = getExportInputConfig(packagePolicy as PolicyData);
+  } catch (error) {
+    if (!(error instanceof EndpointIntegrationFleetError)) {
+      throw error;
+    }
+
+    throw new EndpointHttpError(getInvalidExportProvidersMessage(agentId, error.message), 400);
+  }
+
+  return getExportProviders(inputConfig.policy.value);
 };

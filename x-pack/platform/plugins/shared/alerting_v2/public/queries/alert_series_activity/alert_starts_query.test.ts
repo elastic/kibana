@@ -15,7 +15,7 @@ describe('buildAlertStartsQuery', () => {
     alertIds: ['ep-1', 'ep-2'],
   }).print('basic');
 
-  it('scopes to alert type, rule and the given episodes', () => {
+  it('scopes to alert type, rule and the given alerts', () => {
     expect(queryString).toContain('type == "alert"');
     expect(queryString).toContain(RULE_ID);
     expect(queryString).toContain('episode.id IN');
@@ -28,17 +28,17 @@ describe('buildAlertStartsQuery', () => {
     expect(queryString).not.toContain('@timestamp <=');
   });
 
-  it('aggregates the earliest timestamp per episode status phase', () => {
-    expect(queryString).toContain('episode_start = MIN(@timestamp)');
+  it('aggregates the earliest timestamp per alert status phase', () => {
+    expect(queryString).toContain('alert_start = MIN(@timestamp)');
     expect(queryString).toContain('BY episode.id, episode.status');
   });
 
-  it('applies an explicit ceiling sized to phases × episodes', () => {
-    // 2 episodes × 4 statuses.
+  it('applies an explicit ceiling sized to phases × alerts', () => {
+    // 2 alerts × 4 statuses.
     expect(queryString).toContain('LIMIT 8');
   });
 
   it('keeps the start columns', () => {
-    expect(queryString).toContain('KEEP `episode.id`, `episode.status`, episode_start');
+    expect(queryString).toContain('KEEP `episode.id`, `episode.status`, alert_start');
   });
 });

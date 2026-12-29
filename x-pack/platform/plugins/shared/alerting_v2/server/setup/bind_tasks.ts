@@ -10,6 +10,7 @@ import type { KibanaContainerModuleLoadOptions } from '@kbn/core-di';
 import { ConfigService } from '../lib/services/config_service/config_service';
 import { DispatcherTaskDefinition } from '../lib/dispatcher/task_definition';
 import { AlertActionsCleanupTaskDefinition } from '../lib/tasks/alert_actions_cleanup/task_definition';
+import { AlertDeletionTaskDefinition } from '../lib/tasks/alert_deletion/task_definition';
 import { ApiKeyInvalidationTaskDefinition } from '../lib/tasks/invalidate_pending_api_keys/task_definition';
 import { RuleExecutorTaskDefinition } from '../lib/rule_executor/task_definition';
 import { TelemetryTaskDefinition } from '../lib/usage/task_definition';
@@ -26,6 +27,7 @@ export function bindTasks({ bind, onSetup }: KibanaContainerModuleLoadOptions) {
   bind(TaskDefinition).toConstantValue(ApiKeyInvalidationTaskDefinition);
   bind(TaskDefinition).toConstantValue(TelemetryTaskDefinition);
   bind(TaskDefinition).toConstantValue(AlertActionsCleanupTaskDefinition);
+  bind(TaskDefinition).toConstantValue(AlertDeletionTaskDefinition);
 
   // Register every bound task definition with Task Manager during setup. The
   // onSetup registry hook runs the handler once per bound TaskDefinition with

@@ -24,12 +24,15 @@ interface EventInvestigationCardProps {
   inProgress: boolean;
   investigation?: Investigation;
   status: InvestigationStatus;
+  /** Called when the user opens the investigation from the card. */
+  onOpen?: () => void;
 }
 
 export const EventInvestigationCard = ({
   inProgress,
   investigation,
   status,
+  onOpen,
 }: EventInvestigationCardProps): React.ReactElement => {
   const { agentBuilder, analytics } = useKibana().services;
   const conversationId = investigation?.id;
@@ -51,8 +54,9 @@ export const EventInvestigationCard = ({
       source: INVESTIGATION_VIEW_SOURCES.CLICK,
       investigation,
     });
+    onOpen?.();
     void agentBuilder.openConversationDetails({ conversationId });
-  }, [agentBuilder, analytics, conversationId, investigation]);
+  }, [agentBuilder, analytics, conversationId, investigation, onOpen]);
   const statusLabel =
     SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS[inProgress ? 'in_progress' : 'completed'];
 
