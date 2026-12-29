@@ -14,14 +14,14 @@ import {
   ExecutionCredentialDecryptionError,
   type TaskManagerSetupContract,
 } from '@kbn/task-manager-plugin/server';
-import { getWorkflowPermissions, isOwner, type WorkflowDetailDto } from '@kbn/workflows';
+import { isOwner, type WorkflowDetailDto } from '@kbn/workflows';
 import {
+  checkOwnerExecuteAccess,
   checkOwnerProfilesExecuteAccess,
   getOwnerCredentialId,
-  getOwnerCredentialParams,
-  GLOBAL_WORKFLOW_SPACE_ID,
   OWNER_CREDENTIAL_TYPE,
   type OwnerCredentialParams,
+  resolveOwnerActivation,
   verifyStoredOwnerCredential,
 } from '@kbn/workflows/server';
 import type { WorkflowCrudDeps } from './types';
@@ -37,13 +37,6 @@ const stale = () => Boom.conflict('This workflow owner activation is no longer c
 const missingMetadata = () =>
   Boom.conflict('The workflow owner or activation metadata is missing.');
 const accessDenied = () => Boom.forbidden('The workflow owner no longer has access to run it.');
-
-const getParams = (document: WorkflowProperties) => {
-  if (document.managed || document.spaceId === GLOBAL_WORKFLOW_SPACE_ID) return;
-  const params = getOwnerCredentialParams(document, document.spaceId);
-  if (!params || params.owner.profile_uid !== document.owner_id) return;
-  return params;
-};
 
 /** Register workflow owner identity as an allowed execution-credential owner type. */
 export const registerOwnerCredentialOwner = (
@@ -75,11 +68,13 @@ export class OwnerCredentialProvider {
     }
 
     if (!this.deps.runAsModesEnabled || !request || document.deleted_at) return;
-    const params = getParams(document);
+    const params = resolveOwnerActivation(document);
     if (!params) return;
     try {
       await this.assertCreator(params, request);
-      if (!(await this.hasAccess(document, params))) throw accessDenied();
+      const access = await this.checkAccess(document, params);
+      if (access === 'unavailable') throw unavailable();
+      if (access === 'access_denied') throw accessDenied();
       await this.store(params, request, false);
     } catch {
       // The workflow is already committed. Status distinguishes a missing credential from an outage.
@@ -95,9 +90,12 @@ export class OwnerCredentialProvider {
 
   async repair(document: WorkflowProperties, request: KibanaRequest): Promise<void> {
     if (!this.deps.runAsModesEnabled) throw Boom.forbidden('Run as owner repair is disabled.');
-    if (document.deleted_at || getSavedRunAs(document) !== 'owner') throw stale();
-    const params = getParams(document);
-    if (!params) throw missingMetadata();
+    if (getSavedRunAs(document) !== 'owner')
+      throw Boom.badRequest('The workflow is not in Owner mode.');
+    const params = resolveOwnerActivation(document);
+    if (!params || document.deleted_at) {
+      throw Boom.conflict('Cannot repair Run as: missing or inconsistent owner metadata.');
+    }
     await this.assertCreator(params, request);
     const current = await this.readCurrent(params);
     if (!current || current.deleted_at) throw stale();
@@ -115,10 +113,11 @@ export class OwnerCredentialProvider {
 
   async status(document: WorkflowProperties): Promise<OwnerStatus> {
     if (getSavedRunAs(document) !== 'owner') return {};
-    const params = getParams(document);
+    const params = resolveOwnerActivation(document);
     if (!params) return { run_as_error: 'missing_metadata' };
     try {
-      if (!(await this.hasAccess(document, params))) return { run_as_error: 'access_denied' };
+      const access = await this.checkAccess(document, params);
+      if (access !== 'valid') return { run_as_error: access };
       const verified = await verifyStoredOwnerCredential(params, {
         credentials: this.deps.ownerCredentials,
         elasticsearch: this.deps.getCoreStart().elasticsearch,
@@ -147,23 +146,20 @@ export class OwnerCredentialProvider {
       !caller?.profile_uid ||
       !isOwner(params.owner, caller)
     ) {
-      throw Boom.forbidden('Only the workflow creator can set the owner credential.');
+      throw Boom.forbidden(`Only ${params.owner.username} can repair Run as.`);
     }
   }
 
-  private async hasAccess(document: WorkflowProperties, { owner, spaceId }: OwnerCredentialParams) {
-    const uid = owner.profile_uid;
-    if (!getWorkflowPermissions(document, uid).execute) return false;
+  private async checkAccess(document: WorkflowProperties, params: OwnerCredentialParams) {
     const allowed = await checkOwnerProfilesExecuteAccess(
       {
         authz: this.deps.authz,
         userProfile: this.deps.getCoreStart().userProfile,
       },
-      spaceId,
-      new Set([uid])
+      params.spaceId,
+      new Set([params.owner.profile_uid])
     );
-    if (allowed === null) throw unavailable();
-    return allowed.has(uid);
+    return checkOwnerExecuteAccess(document, params, allowed);
   }
 
   private async store(params: OwnerCredentialParams, request: KibanaRequest, repair: boolean) {
@@ -244,7 +240,7 @@ export class OwnerCredentialProvider {
     ) {
       return null;
     }
-    if (!isEqual(getParams(current), params)) throw missingMetadata();
+    if (!isEqual(resolveOwnerActivation(current), params)) throw missingMetadata();
     return current;
   }
 

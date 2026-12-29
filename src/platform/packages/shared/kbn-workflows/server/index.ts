@@ -49,6 +49,11 @@ export type {
 export { computeDefinitionBinding } from './lib/definition_binding';
 export type { DefinitionBindingInput } from './lib/definition_binding';
 export {
+  checkOwnerExecuteAccess,
+  matchesOwnerActivation,
+  resolveOwnerActivation,
+} from './lib/owner_activation';
+export {
   OWNER_CREDENTIAL_TYPE,
   authenticateOwnerCredentialRequest,
   checkOwnerProfilesExecuteAccess,

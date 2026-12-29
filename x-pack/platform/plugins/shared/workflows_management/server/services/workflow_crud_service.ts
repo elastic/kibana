@@ -29,7 +29,6 @@ import {
   getRunAsServiceAccountId,
   getWorkflowAccessDecisions,
   isFormTrigger,
-  isOwner,
   NonTerminalExecutionStatuses,
   pickTemplateOriginFields,
   storedWorkflowAccessControlSchema,
@@ -45,7 +44,6 @@ import type { ManagedFilter } from '@kbn/workflows/server';
 import {
   buildWorkflowFilters,
   computeDefinitionBinding,
-  getOwnerCredentialParams,
   GLOBAL_WORKFLOW_SPACE_ID,
 } from '@kbn/workflows/server';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
@@ -251,22 +249,6 @@ export class WorkflowCrudService {
     await this.access.assertAccess({ ...document, id }, 'edit', request, {
       allowAdminOverride: false,
     });
-    if (getSavedRunAs(document) !== 'owner') {
-      throw Boom.badRequest('The workflow is not in Owner mode.');
-    }
-    const params = getOwnerCredentialParams(document, spaceId);
-    if (
-      !params ||
-      params.owner.profile_uid !== document.owner_id ||
-      document.spaceId !== spaceId ||
-      document.managed ||
-      document.deleted_at
-    ) {
-      throw Boom.conflict('Cannot repair Run as: missing or inconsistent owner metadata.');
-    }
-    if (!isOwner(params.owner, await this.identities.resolveCreatorIdentity(request))) {
-      throw Boom.forbidden(`Only ${params.owner.username} can repair Run as.`);
-    }
     await this.ownerCredentials.repair(document, request);
   }
 

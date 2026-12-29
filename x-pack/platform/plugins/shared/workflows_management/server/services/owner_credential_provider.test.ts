@@ -225,7 +225,9 @@ describe('OwnerCredentialProvider', () => {
     const invalid = { ...document, ...patch };
     expect(await provider.status(invalid)).toEqual({ run_as_error: 'missing_metadata' });
     await provider.afterWrite(null, invalid, request);
-    await expect(provider.repair(invalid, request)).rejects.toThrow('metadata is missing');
+    await expect(provider.repair(invalid, request)).rejects.toThrow(
+      'Cannot repair Run as: missing or inconsistent owner metadata.'
+    );
     expect(credentials.withRequest).not.toHaveBeenCalled();
     expect(credentials.create).not.toHaveBeenCalled();
     expect(credentials.replace).not.toHaveBeenCalled();

@@ -258,7 +258,6 @@ describe('WorkflowCrudService', () => {
       beforeEach(() => {
         jest.spyOn(OwnerCredentialProvider.prototype, 'afterWrite').mockResolvedValue();
         jest.spyOn(OwnerCredentialProvider.prototype, 'invalidate').mockResolvedValue();
-        jest.spyOn(OwnerCredentialProvider.prototype, 'repair').mockResolvedValue();
         jest
           .spyOn(OwnerCredentialProvider.prototype, 'status')
           .mockResolvedValue({ run_as_needs_repair: true });
@@ -517,24 +516,24 @@ describe('WorkflowCrudService', () => {
       });
 
       it('repairs the saved activation without writing a document', async () => {
+        const repair = jest.spyOn(OwnerCredentialProvider.prototype, 'repair').mockResolvedValue();
         const { service, request, client } = update(makeSource(active));
         await service.repairRunAs('existing', 'default', request);
-        expect(OwnerCredentialProvider.prototype.repair).toHaveBeenCalledWith(
-          expect.objectContaining(active),
-          request
-        );
+        expect(repair).toHaveBeenCalledWith(expect.objectContaining(active), request);
         expect(client.index).not.toHaveBeenCalled();
       });
 
       it.each([
-        { ...active, run_as_owner: undefined },
-        { ...active, run_as_activation_id: undefined },
-        { ...active, ...stored, owner_id: stored.run_as_owner.profile_uid },
-        existing,
-      ])('does not repair an ineligible activation %j', async (source) => {
+        [{ ...active, run_as_owner: undefined }, 409],
+        [{ ...active, run_as_activation_id: undefined }, 409],
+        [{ ...active, ...stored, owner_id: stored.run_as_owner.profile_uid }, 403],
+        [existing, 400],
+      ] as const)('does not repair an ineligible activation %j', async (source, statusCode) => {
         const { service, request, client } = update(makeSource(source));
-        await expect(service.repairRunAs('existing', 'default', request)).rejects.toThrow();
-        expect(OwnerCredentialProvider.prototype.repair).not.toHaveBeenCalled();
+        await expect(service.repairRunAs('existing', 'default', request)).rejects.toMatchObject({
+          output: { statusCode },
+        });
+        expect(OwnerCredentialProvider.prototype.status).not.toHaveBeenCalled();
         expect(client.index).not.toHaveBeenCalled();
       });
     });
