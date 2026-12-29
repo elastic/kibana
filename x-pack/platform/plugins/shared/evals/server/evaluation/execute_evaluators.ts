@@ -17,7 +17,12 @@ import { mapWithConcurrency } from '@kbn/evals-runner';
 import { withEvaluatorNameBaggage } from '../evaluators/evaluator_tracing_context';
 import { formatEvidenceSchemaIssues } from '../evaluators/evidence/schema_issues';
 import { createTraceAccessor, type TraceAccessorWithSearch } from '../evaluators/trace_accessor';
-import { awaitTraceReady, TraceReadinessError } from '../evaluators/trace_readiness';
+import {
+  awaitTraceReady,
+  TraceReadinessError,
+  type AchievedTraceReadiness,
+  type TraceReadinessShortfall,
+} from '../evaluators/trace_readiness';
 import type { EvidenceRound } from '../evaluators/evidence/types';
 import type { EvaluatorDefinition, TraceAccessor } from '../evaluators/types';
 import { resolveConnectorModel } from '../lib/resolve_connector_model';
@@ -74,6 +79,8 @@ interface ExecuteEvaluatorsBaseOptions {
   evaluators: ResolvedEvaluator[];
   logger: Logger;
   getInferenceStart?: () => Promise<InferenceServerStart>;
+  /** Bound to every judge's inference client, which sends it on each model call. */
+  interactionId?: string;
 }
 
 /** Grades the round reconstructed from a trace, once the trace has finished exporting. */
@@ -105,11 +112,19 @@ const readRoundFromTrace = async ({
   traceAccessor: TraceAccessorWithSearch;
   subject: EvaluationSubject;
   logger: Logger;
-}): Promise<EvidenceRound> => {
+}): Promise<{
+  round: EvidenceRound;
+  readiness: AchievedTraceReadiness;
+  shortfall?: TraceReadinessShortfall;
+}> => {
   const profile = subject.instrumentation?.profile ?? 'elastic-inference';
   try {
-    const { round } = await awaitTraceReady(traceAccessor, { mode: 'complete', profile }, logger);
-    return round;
+    const { round, readiness, shortfall } = await awaitTraceReady(
+      traceAccessor,
+      { mode: 'complete', profile },
+      logger
+    );
+    return { round, readiness, shortfall };
   } catch (error) {
     if (error instanceof TraceReadinessError) {
       throw new EvaluationExecutionError(error.message, 'notFound');
@@ -127,7 +142,7 @@ const readRoundFromTrace = async ({
 export const executeEvaluators = async (
   options: ExecuteEvaluatorsOptions
 ): Promise<EvaluateResponse['results']> => {
-  const { request, evaluators, logger, getInferenceStart } = options;
+  const { request, evaluators, logger, getInferenceStart, interactionId } = options;
   if (options.subject?.mode === 'multi-turn') {
     throw new EvaluationExecutionError('multi-turn evaluation is not yet supported', 'badRequest');
   }
@@ -143,7 +158,12 @@ export const executeEvaluators = async (
 
   let referenceData: Record<string, unknown> | undefined;
   // Deferred so every input is validated before a trace is polled, which can take seconds.
-  let readRound: () => Promise<{ round: EvidenceRound; traceAccessor?: TraceAccessor }>;
+  let readRound: () => Promise<{
+    round: EvidenceRound;
+    traceAccessor?: TraceAccessor;
+    traceReadiness?: AchievedTraceReadiness;
+    traceShortfall?: TraceReadinessShortfall;
+  }>;
   if (options.evidence) {
     const { round } = options.evidence;
     ({ referenceData } = options.evidence);
@@ -159,15 +179,19 @@ export const executeEvaluators = async (
     }
     referenceData = traceReferenceData;
     const traceAccessor = createTraceAccessor({ traceId, esClient: traceReader });
-    readRound = async () => ({
-      round: await readRoundFromTrace({ traceAccessor, subject, logger }),
-      traceAccessor,
-    });
+    readRound = async () => {
+      const { round, readiness, shortfall } = await readRoundFromTrace({
+        traceAccessor,
+        subject,
+        logger,
+      });
+      return { round, traceAccessor, traceReadiness: readiness, traceShortfall: shortfall };
+    };
   }
 
   const parsedReferenceData = parseReferenceData(evaluators, referenceData);
 
-  const { round, traceAccessor } = await readRound();
+  const { round, traceAccessor, traceReadiness, traceShortfall } = await readRound();
 
   let inferenceStartPromise: Promise<InferenceServerStart> | undefined;
   const getInference = (): Promise<InferenceServerStart> | undefined => {
@@ -179,13 +203,17 @@ export const executeEvaluators = async (
     return inferenceStartPromise;
   };
 
+  // Bound metadata is merged under each call's own, so a judge's usage tags keep the interaction id.
+  const boundMetadata = interactionId
+    ? { metadata: { connectorTelemetry: { interactionId } } }
+    : {};
   // One client per evaluator run, so its callbacks count only that evaluator's model calls.
   const getInferenceClient = (
     connectorId: string,
     callbacks: InferenceCallbacks
   ): Promise<BoundInferenceClient> | undefined =>
     getInference()?.then((inference) =>
-      inference.getClient({ request, bindTo: { connectorId }, callbacks })
+      inference.getClient({ request, bindTo: { connectorId, ...boundMetadata }, callbacks })
     );
 
   const modelByConnectorId = new Map<string, Promise<Model | undefined>>();
@@ -258,6 +286,8 @@ export const executeEvaluators = async (
       const evaluate = () =>
         definition.evaluate({
           trace: traceAccessor,
+          traceReadiness,
+          traceShortfall,
           round,
           referenceData: parsedReferenceData.get(definition),
           inferenceClient,

@@ -23,6 +23,7 @@ import { createMockWorkflowContextRegistry } from '../../../../../common/lib/cre
 import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
 import { createSecretMetadataMock } from '../../../../entities/secrets/model/secret_metadata.mock';
 import { createStepInfo } from '../../../../shared/test_utils/step_info_factory';
+import { setMockStabilityBadgeThemeForTests } from '../stability/set_mock_stability_badge_theme_for_tests';
 import {
   createStepFragmentModelUri,
   registerStepFragmentModel,
@@ -57,6 +58,10 @@ describe('getCompletionItemProvider', () => {
   let mockPosition: monaco.Position;
   let mockCompletionContext: monaco.languages.CompletionContext;
   let getState: jest.Mock;
+
+  beforeAll(() => {
+    setMockStabilityBadgeThemeForTests();
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -354,6 +359,95 @@ describe('getCompletionItemProvider', () => {
 
       expect(result?.suggestions).toHaveLength(1);
       expect(result?.suggestions?.[0].label).toBe('scheduled');
+    });
+
+    it('should mark unsupported actions as unavailable for the selected connector', async () => {
+      (buildContext as jest.Mock).mockReturnValueOnce({
+        path: ['steps', 0, 'type'],
+        yamlDocument: { getIn: jest.fn().mockReturnValue('slack-webhook') },
+        dynamicConnectorTypes: {
+          '.slack2': {
+            actionTypeId: '.slack2',
+            displayName: 'Slack',
+            enabled: true,
+            enabledInConfig: true,
+            enabledInLicense: true,
+            minimumLicenseRequired: 'enterprise',
+            subActions: [
+              { name: 'searchMessages', displayName: 'Search messages' },
+              { name: 'sendMessage', displayName: 'Send message' },
+            ],
+            instances: [
+              {
+                id: 'slack-webhook',
+                name: 'Slack webhook',
+                isPreconfigured: false,
+                isDeprecated: false,
+                supportedSubActions: ['sendMessage'],
+              },
+            ],
+          },
+        },
+        lineParseResult: { matchType: 'type' },
+        isInEsqlQueryField: false,
+      });
+      (mockGetSuggestions as jest.Mock).mockReturnValueOnce([
+        {
+          label: 'slack2.searchMessages',
+          insertText: 'slack2.searchMessages',
+          filterText: 'slack2.searchMessages',
+          documentation: 'Slack - Search Messages',
+        },
+        {
+          label: 'slack2.sendMessage',
+          insertText: 'slack2.sendMessage',
+          filterText: 'slack2.sendMessage',
+        },
+      ]);
+      monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, {
+        provideCompletionItems: jest.fn().mockResolvedValue({
+          suggestions: [
+            {
+              label: 'slack2.searchMessages',
+              insertText: 'slack2.searchMessages',
+              filterText: 'slack2.searchMessages',
+            },
+          ],
+        }),
+      });
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        mockModel,
+        mockPosition,
+        {} as monaco.languages.CompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result?.suggestions?.map((suggestion) => suggestion.filterText)).toEqual([
+        'slack2.searchMessages',
+        'slack2.sendMessage',
+      ]);
+      const unavailableSuggestion = result?.suggestions?.find(
+        ({ filterText }) => filterText === 'slack2.searchMessages'
+      );
+      expect(unavailableSuggestion).toMatchObject({
+        label: {
+          label: 'slack2.searchMessages',
+          description: 'Unavailable',
+        },
+        sortText: 'zzzz-slack2.searchMessages',
+        preselect: false,
+      });
+      expect(unavailableSuggestion?.documentation).toMatchObject({
+        supportHtml: true,
+        value: expect.stringContaining(
+          'This action is not available for connector "Slack webhook" with its current credentials.\n\nSlack - Search Messages'
+        ),
+      });
+      expect((unavailableSuggestion?.documentation as monaco.IMarkdownString).value).toContain(
+        'alt="Unavailable"'
+      );
     });
 
     it('should filter internal and managed-only step types from workflow and YAML suggestions', async () => {
