@@ -14,7 +14,6 @@ jest.mock('timers/promises', () => ({ setTimeout: jest.fn() }));
 jest.mock('../../..', () => ({
   appContextService: {
     getExperimentalFeatures: jest.fn().mockReturnValue({
-      enableAgentStatusAlerting: true,
       enableSloTemplates: false,
     }),
     getSavedObjects: jest.fn(),

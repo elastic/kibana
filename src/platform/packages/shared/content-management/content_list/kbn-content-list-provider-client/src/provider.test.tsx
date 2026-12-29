@@ -676,11 +676,10 @@ describe('ContentListClientProvider', () => {
         await flyoutOnSave({ id: '1', title: 'Updated', tags: [] });
       });
 
-      expect(consumerOnSave).toHaveBeenCalledWith({
-        id: '1',
-        title: 'Updated',
-        tags: [],
-      });
+      expect(consumerOnSave).toHaveBeenCalledWith(
+        { id: '1', title: 'Updated', tags: [] },
+        expect.objectContaining({ id: '1' })
+      );
 
       // Same `searchQuery` should now miss because the wrapped `onSave` cleared the cache.
       await dataSource.findItems(fetchParams);

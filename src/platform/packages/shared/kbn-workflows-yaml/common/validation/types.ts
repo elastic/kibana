@@ -146,6 +146,10 @@ interface YamlValidationResultDeprecatedStep extends YamlValidationDiagnosticBas
   owner: 'deprecated-step-validation';
 }
 
+interface YamlValidationResultConnectorCapability extends YamlValidationDiagnosticBase {
+  owner: 'connector-capability-validation';
+}
+
 interface YamlValidationResultStepExposure extends YamlValidationDiagnosticBase {
   owner: 'step-exposure-validation';
 }
@@ -158,8 +162,8 @@ interface YamlValidationResultParallelFanOut extends YamlValidationDiagnosticBas
   owner: 'parallel-fan-out-validation';
 }
 
-interface YamlValidationResultParallelMode extends YamlValidationDiagnosticBase {
-  owner: 'parallel-mode-validation';
+interface YamlValidationResultSchemaRefinement extends YamlValidationDiagnosticBase {
+  owner: 'schema-refinement-validation';
 }
 
 interface YamlValidationResultGraphBuild extends YamlValidationDiagnosticBase {
@@ -200,10 +204,11 @@ export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'workflow-output-validation',
   'if-condition-validation',
   'deprecated-step-validation',
+  'connector-capability-validation',
   'step-exposure-validation',
   'esql-validation',
   'parallel-fan-out-validation',
-  'parallel-mode-validation',
+  'schema-refinement-validation',
   'graph-build-validation',
   'await-executions-validation',
   'secret-validation',
@@ -233,10 +238,11 @@ export type YamlValidationDiagnostic =
   | YamlValidationResultWorkflowOutput
   | YamlValidationResultIfConditionError
   | YamlValidationResultDeprecatedStep
+  | YamlValidationResultConnectorCapability
   | YamlValidationResultStepExposure
   | YamlValidationResultEsql
   | YamlValidationResultParallelFanOut
-  | YamlValidationResultParallelMode
+  | YamlValidationResultSchemaRefinement
   | YamlValidationResultGraphBuild
   | YamlValidationResultAwaitExecutions
   | YamlValidationResultSecret;
