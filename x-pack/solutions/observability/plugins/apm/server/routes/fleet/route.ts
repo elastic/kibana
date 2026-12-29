@@ -83,7 +83,7 @@ const saveApmServerSchemaRoute = createApmServerRoute({
   params: routeDefinitions.fleet.saveSchema.params,
   security: {
     authz: {
-      requiredPrivileges: ['apm', 'apm_write'],
+      requiredPrivileges: ['apm', 'apm_settings_write'],
     },
   },
   handler: async (resources): Promise<void> => {
