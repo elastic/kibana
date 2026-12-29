@@ -40,6 +40,7 @@ import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_source
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
 import type { VendorSpecs } from '../src/shared/spec/load_vendor_specs';
 import { loadVendorSpecs } from '../src/shared/spec/load_vendor_specs';
+import { plural } from '../src/emulator/schema/plural';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');
@@ -136,8 +137,6 @@ const logCall = (
     log.info(line);
   }
 };
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** The connector's `metadata.id` without the leading dot, as flags and credentials name it. */
 const connectorName = ({ connector }: FoundConnector) => connector.metadata.id.replace(/^\./, '');

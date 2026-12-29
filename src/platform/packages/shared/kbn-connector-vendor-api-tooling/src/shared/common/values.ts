@@ -9,3 +9,7 @@
 
 /** Orders strings by their code units, for output that doesn't depend on the locale. */
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A field's name without its case and separators, so `page_size` and `pageSize` compare equal. */
+export const comparableName = (name: string): string =>
+  name.toLowerCase().replace(/[^a-z0-9]/g, '');

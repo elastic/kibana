@@ -11,8 +11,10 @@ import type { AnyNode, Cheerio } from 'cheerio';
 import type { JsonSchema } from '../../../emulator/schema/types';
 import { isRecord } from '../../../emulator/schema/schema_walk';
 
-export const textOf = (element: Cheerio<AnyNode>): string =>
-  element.text().replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+/** A page's text on one line. `\s` matches the no-break spaces pages use too. */
+export const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+export const textOf = (element: Cheerio<AnyNode>): string => onOneLine(element.text());
 
 export const parseJson = (text: string): unknown => {
   try {

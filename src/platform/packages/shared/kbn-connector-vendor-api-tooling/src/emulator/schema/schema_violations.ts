@@ -203,3 +203,15 @@ export const validateValue = (
     .filter((error) => !isExemptRequired(error, simplifyContext, context.direction))
     .map((error) => toViolation(error, context));
 };
+
+/** Whether a schema of an operation's response accepts an example the spec gives of it. */
+export const isConformingExample = (
+  operation: { readonly spec: ContractSpec },
+  schema: SpecSchema,
+  example: unknown
+): boolean =>
+  validateValue(operation, schema, example, {
+    path: [],
+    subject: 'Example',
+    direction: 'response',
+  }).length === 0;

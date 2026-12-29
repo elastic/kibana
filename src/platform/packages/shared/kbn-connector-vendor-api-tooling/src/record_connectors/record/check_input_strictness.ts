@@ -20,6 +20,7 @@ import {
 } from '../../emulator/protocols/openapi/openapi_paths';
 import { operationLabel } from '../../shared/common/matched_operation';
 import { isRecord } from '../../emulator/schema/schema_walk';
+import { comparableName } from '../../shared/common/values';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {
@@ -50,8 +51,6 @@ export interface CheckInputStrictnessOptions {
 
 /** How far into a request body the fields are read, enough for JSON:API's `data.attributes.x`. */
 const BODY_DEPTH = 6;
-
-const normalize = (name: string) => name.replace(/[^a-z0-9]/gi, '').toLowerCase();
 
 /**
  * Resolves the `$ref`s a comparison reads: the schema itself and the branches of its
@@ -255,7 +254,7 @@ const pathValues = (template: string, url: string): Record<string, string> => {
 
 /** How many trailing segments two dotted paths share once their spellings are normalized. */
 const sharedTail = (left: string, right: string): number => {
-  const [a, b] = [left, right].map((path) => path.split('.').map(normalize).reverse());
+  const [a, b] = [left, right].map((path) => path.split('.').map(comparableName).reverse());
   let shared = 0;
   while (shared < a.length && shared < b.length && a[shared] === b[shared]) {
     shared++;
@@ -286,9 +285,9 @@ const inputFor = (
       return { field, input: carrying[0][0], byValue: true };
     }
   }
-  const wanted = normalize(field.name);
+  const wanted = comparableName(field.name);
   const named = leaves
-    .filter(([path]) => normalize(path.split('.').at(-1) ?? '') === wanted)
+    .filter(([path]) => comparableName(path.split('.').at(-1) ?? '') === wanted)
     .sort(
       ([left], [right]) =>
         sharedTail(field.path, right) - sharedTail(field.path, left) ||

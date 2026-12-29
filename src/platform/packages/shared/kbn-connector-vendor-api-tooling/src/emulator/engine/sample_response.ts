@@ -9,7 +9,7 @@
 
 import type { ContractRequest, Responder } from '../contract/types';
 import { isRecord } from '../schema/schema_walk';
-import { validateValue } from '../schema/schema_violations';
+import { isConformingExample, validateValue } from '../schema/schema_violations';
 import type { ContractOperation, MediaTypeContent, OperationResponse } from '../contract/operation';
 import type { SpecSchema } from '../schema/types';
 import { sampleSchema } from './sample_schema';
@@ -220,11 +220,7 @@ const createSampleResponder =
     }
     const statusCode = toStatusCode(response);
     const conforms = (schema: SpecSchema, value: unknown) =>
-      validateValue(operation, schema, value, {
-        path: [],
-        subject: 'Example',
-        direction: 'response',
-      }).length === 0;
+      isConformingExample(operation, schema, value);
     const sample = (schema: SpecSchema | undefined, atBoundary = false, onExample?: () => void) =>
       sampleSchema(schema?.schema, document, {
         pointer: schema?.pointer,

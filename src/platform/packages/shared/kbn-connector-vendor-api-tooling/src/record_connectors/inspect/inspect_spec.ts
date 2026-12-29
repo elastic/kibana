@@ -24,18 +24,10 @@ import {
 } from '../../emulator/protocols/openapi/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
 import { operationLabel } from '../../shared/common/matched_operation';
-import { isRecord } from '../../emulator/schema/schema_walk';
+import { isRecord, SUBSCHEMA_MAP_KEYWORDS } from '../../emulator/schema/schema_walk';
 
 const DESCRIPTION_LENGTH = 200;
 
-// Objects whose keys are property names, not schema keywords.
-const SCHEMA_NAME_MAPS = new Set([
-  'properties',
-  'patternProperties',
-  '$defs',
-  'definitions',
-  'dependentSchemas',
-]);
 // Values that are data, so they are copied as they are.
 const SCHEMA_LITERALS = new Set(['enum', 'const', 'default', 'required']);
 const SCHEMA_DROPPED = new Set(['example', 'examples', 'externalDocs', 'xml', 'title']);
@@ -103,7 +95,7 @@ const inlineSchema = (
       result[key] = shorten(child);
     } else if (SCHEMA_LITERALS.has(key)) {
       result[key] = child;
-    } else if (SCHEMA_NAME_MAPS.has(key) && isRecord(child)) {
+    } else if (SUBSCHEMA_MAP_KEYWORDS.includes(key) && isRecord(child)) {
       result[key] = Object.fromEntries(
         Object.entries(child).map(([name, value]) => [
           name,

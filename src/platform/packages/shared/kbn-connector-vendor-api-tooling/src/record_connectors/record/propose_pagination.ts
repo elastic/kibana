@@ -16,6 +16,7 @@ import {
 } from '../../emulator/protocols/openapi/openapi_paths';
 import type { ManifestPagination } from '../../shared/common/manifest';
 import { isRecord } from '../../emulator/schema/schema_walk';
+import { comparableName } from '../../shared/common/values';
 
 export interface PaginationProposal {
   readonly pagination: ManifestPagination;
@@ -73,12 +74,12 @@ const TOTAL = ['total', 'totalcount', 'totalresults', 'totalitems', 'totalsize']
 const MAX_REF_DEPTH = 32;
 const MAX_PROPERTY_DEPTH = 3;
 
-const normalize = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-
 const lastSegment = (name: string): string => name.split('.').pop() ?? name;
 
 const roleOf = ({ name }: Parameter): Role | undefined =>
-  (Object.keys(ROLES) as Role[]).find((role) => ROLES[role].includes(normalize(lastSegment(name))));
+  (Object.keys(ROLES) as Role[]).find((role) =>
+    ROLES[role].includes(comparableName(lastSegment(name)))
+  );
 
 const toLodashKey = (key: string): string =>
   /^[A-Za-z_$][\w$]*$/.test(key) ? key : `[${JSON.stringify(key)}]`;
@@ -143,12 +144,12 @@ const fieldsOf = (document: JsonObject, schema: JsonObject): Field[] => {
 /** The first field named like the earliest of `names`, so they go in order of preference. */
 const findField = (fields: readonly Field[], names: readonly string[]): Field | undefined =>
   names
-    .map((name) => fields.find(({ key }) => normalize(key) === name))
+    .map((name) => fields.find(({ key }) => comparableName(key) === name))
     .find((field) => field !== undefined);
 
 /** URLs by format, or by sitting in a `links` object as in JSON:API. */
 const isUrlField = ({ schema, parentKey }: Field): boolean =>
-  schema.format === 'uri' || normalize(parentKey) === 'links';
+  schema.format === 'uri' || comparableName(parentKey) === 'links';
 
 const jsonSchemaOf = (document: JsonObject, content: unknown): JsonObject | undefined => {
   if (!isRecord(content)) {

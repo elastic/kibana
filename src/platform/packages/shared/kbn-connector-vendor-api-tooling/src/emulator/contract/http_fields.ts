@@ -20,6 +20,9 @@ export const getMediaType = (contentType = ''): string =>
 export const isJsonMediaType = (contentType?: string): boolean =>
   /[/+]json$|^application\/x-amz-json-1\.[01]$/.test(getMediaType(contentType));
 
+// HTTP sends no body with these, though specs such as Jira's declare content for 204 responses.
+export const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([101, 204, 205, 304]);
+
 /** A header's value, whatever the case of its name. */
 export const getHeader = (
   headers: Readonly<Record<string, string>> | undefined,

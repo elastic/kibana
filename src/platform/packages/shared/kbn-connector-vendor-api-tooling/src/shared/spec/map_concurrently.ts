@@ -15,7 +15,7 @@
 export const mapConcurrently = async <T, R>(
   items: readonly T[],
   map: (item: T) => Promise<R>,
-  concurrency: number
+  concurrency = 8
 ): Promise<R[]> => {
   const results: R[] = new Array(items.length);
   let next = 0;

@@ -23,10 +23,6 @@ export const SKILLS = 'src/platform/packages/shared/kbn-connector-specs/.claude/
 /** The label that has the `update-connector-fixer` workflow try the fix on CI. */
 export const UPDATE_CONNECTOR_LABEL = 'ai:update-connector';
 
-/** `1 action`, `2 actions`, `3 entries`. */
-export const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${count} ${count === 1 ? one : many}`;
-
 /** The verb for a count of actions: `1 action fails`, `2 actions fail`. */
 export const fails = (count: number): string => (count === 1 ? 'fails' : 'fail');
 

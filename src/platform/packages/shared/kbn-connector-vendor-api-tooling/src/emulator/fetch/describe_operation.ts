@@ -11,7 +11,7 @@ import { sampleSchema } from '../engine/sample_schema';
 import type { ContractOperation, MediaTypeContent } from '../contract/operation';
 import type { OpenApiDocument, SpecSchema } from '../schema/types';
 import { getAtPointer, refToPointer } from '../schema/json_pointer';
-import { validateValue } from '../schema/schema_violations';
+import { isConformingExample } from '../schema/schema_violations';
 import { isRecord } from '../schema/schema_walk';
 
 // How many `$ref`s deep schemas are inlined; deeper ones keep their `$ref`.
@@ -82,11 +82,7 @@ export const describeOperation = (operation: ContractOperation): OperationDescri
   const show = (schema: SpecSchema | undefined) =>
     schema === undefined ? {} : { schema: inline(schema.schema, document, 0) };
   const conforms = (schema: SpecSchema, value: unknown) =>
-    validateValue(operation, schema, value, {
-      path: [],
-      subject: 'Example',
-      direction: 'response',
-    }).length === 0;
+    isConformingExample(operation, schema, value);
   const describeContent = (
     { mediaType, schema, examples }: MediaTypeContent,
     withSample: boolean
