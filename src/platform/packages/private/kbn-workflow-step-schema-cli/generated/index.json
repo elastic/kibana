@@ -97,6 +97,7 @@
     ".netskope",
     ".new_relic",
     ".notion",
+    ".nvd",
     ".okta",
     ".one_drive",
     ".onelogin",
@@ -111,6 +112,7 @@
     ".postgresql",
     ".posthog",
     ".prometheus",
+    ".qualys",
     ".redis",
     ".resilient",
     ".rootly",
@@ -1468,6 +1470,10 @@
     "notion.getPage",
     "notion.queryDataSource",
     "notion.searchPageOrDSByTitle",
+    "nvd.getCve",
+    "nvd.getCveHistory",
+    "nvd.searchCves",
+    "nvd.searchProducts",
     "okta.activateUser",
     "okta.addUserToGroup",
     "okta.clearUserSessions",
@@ -1654,6 +1660,20 @@
     "proposals.getProposal",
     "proposals.settleIncompleteProposal",
     "proposals.updateProposal",
+    "qualys.addAsset",
+    "qualys.cancelScan",
+    "qualys.editRemediationTicket",
+    "qualys.fetchReport",
+    "qualys.getScanResults",
+    "qualys.launchReport",
+    "qualys.launchScan",
+    "qualys.listAssetGroups",
+    "qualys.listAssetHosts",
+    "qualys.listHostDetections",
+    "qualys.listRemediationTickets",
+    "qualys.listReports",
+    "qualys.listScans",
+    "qualys.listVulnerabilities",
     "redis.executeCommand",
     "redis.getKey",
     "redis.listKeys",
@@ -2225,11 +2245,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "eb697bb1baeb929cf0d6d82d89274cbb6ba2f86e44b1da7f7928f426e6c23d4e"
+      "sha256": "97d4f15545f8e809e17aeaea9a782658932297b154a931b44510e57e187a52fc"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "583cf5cbb28a6c1abf68b4c2063e95bcb7e46eb11b424d6a103b424afca8eba9"
+      "sha256": "8aa0ed624dc23df54d812bde8a36054b948693d97ef179dd415c7fe8660697da"
     }
   }
 }

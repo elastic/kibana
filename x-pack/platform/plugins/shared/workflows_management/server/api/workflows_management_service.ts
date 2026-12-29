@@ -347,6 +347,7 @@ export class WorkflowsService {
       },
       audit: new WorkflowManagementAuditLog({ service: this }),
       logger: this.logger.get('forms'),
+      getFormStatus: (form, spaceId) => this.getWorkflowFormStatus(form, spaceId),
     });
 
     this.crudService = new WorkflowCrudService({

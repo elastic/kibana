@@ -105,6 +105,11 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'error';
     values: { displayName: string; id: string };
   };
+  unsupportedConnectorAction: {
+    owner: 'connector-capability-validation';
+    defaultSeverity: 'warning';
+    values: { action: string; connectorName: string };
+  };
   // -- service accounts ---------------------------------------------------------
   /** `settings.run_as` names a service account that does not exist. */
   serviceAccountNotFound: {
@@ -370,6 +375,10 @@ export const WORKFLOW_VALIDATION_RULES: {
   liquidSyntaxError: { owner: 'liquid-template-validation', defaultSeverity: 'error' },
 
   connectorNotFound: { owner: 'connector-id-validation', defaultSeverity: 'error' },
+  unsupportedConnectorAction: {
+    owner: 'connector-capability-validation',
+    defaultSeverity: 'warning',
+  },
 
   serviceAccountNotFound: { owner: 'service-account-validation', defaultSeverity: 'error' },
   serviceAccountUnavailable: { owner: 'service-account-validation', defaultSeverity: 'warning' },
