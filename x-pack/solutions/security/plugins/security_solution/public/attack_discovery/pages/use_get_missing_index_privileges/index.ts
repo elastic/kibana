@@ -15,8 +15,9 @@ import type {
   GetAttackDiscoveryMissingPrivilegesInternalResponse,
 } from '@kbn/elastic-assistant-common';
 
+import { ATTACK_DISCOVERY_FEATURE_ID } from '../../../../common/constants';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
-import { KibanaServices } from '../../../common/lib/kibana';
+import { KibanaServices, useKibana } from '../../../common/lib/kibana';
 import * as i18n from './translations';
 
 const ONE_MINUTE = 60000;
@@ -46,12 +47,18 @@ const getMissingIndexPrivileges = async (
 
 export const useGetMissingIndexPrivileges = () => {
   const { addError } = useAppToasts();
+  const { capabilities } = useKibana().services.application;
+  const hasAttackDiscoveryPrivilege = Boolean(
+    capabilities[ATTACK_DISCOVERY_FEATURE_ID]?.['attack-discovery']
+  );
 
   return useQuery(
     ['GET', ATTACK_DISCOVERY_INTERNAL_MISSING_PRIVILEGES],
     async ({ signal }) => getMissingIndexPrivileges(signal),
     {
       ...DEFAULT_QUERY_OPTIONS,
+      // The route requires the Attack discovery privilege, so without it the request always returns 403
+      enabled: hasAttackDiscoveryPrivilege,
       onError: (error) => {
         addError(error, { title: i18n.GET_ATTACK_DISCOVERY_MISSING_PRIVILEGES_FAILURE });
       },

@@ -19,8 +19,7 @@ import { getFormattedPromqlFunctionSignature } from '../../commands/definitions/
 export async function getFunctionSignatureHover(
   fnNode: ESQLFunction
 ): Promise<Array<{ value: string }>> {
-  // Use function name and argument types as cache key, fnName:argType1,argType2
-  const cacheKey = fnNode.name;
+  const cacheKey = `fn:${fnNode.name}`;
   const cached = fromCache(cacheKey);
   if (cached) {
     return cached;

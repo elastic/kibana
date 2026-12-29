@@ -10,11 +10,14 @@
 import { ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW, ALERTZERO_RULE_TUNING_WORKER_WORKFLOW } from '..';
 import {
   allSteps,
+  changeProposalSteps,
   describeCloseReports,
   describeReportStep,
   evalGuard,
   INVESTIGATION_ID,
+  PROPOSAL_ID,
   renderReport,
+  renderValue,
   stepNamed,
   stepsOf,
   topLevelSteps,
@@ -469,6 +472,7 @@ describe('Rule Tuning outcome reports', () => {
                     applied,
                     approved: decision === 'approved',
                     dismissed: decision === 'dismissed',
+                    proposal_id: PROPOSAL_ID,
                   },
                 },
               }
@@ -501,6 +505,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -527,6 +532,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'dismissed',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -545,6 +551,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -569,6 +576,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'undecided',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -587,6 +595,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'none',
           entry_gate: 'skipped',
           investigation_id: '',
+          proposal_id: '',
           rule_source: '',
           rule_type: '',
           rule_unavailable: true,
@@ -605,6 +614,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -624,6 +634,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -662,6 +673,25 @@ describe('Rule Tuning outcome reports', () => {
           reviewContext({ decision: 'approved', rule: { ...rule, type: 'query' } })
         )
       ).toEqual(expect.objectContaining({ rule_source: ruleSource }));
+    });
+
+    it.each(changeProposalSteps(steps))(
+      'records the proposal id from %s when that step ran',
+      (step) => {
+        expect(
+          renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+            steps: { [step]: { output: { proposalId: PROPOSAL_ID } } },
+          })
+        ).toBe(PROPOSAL_ID);
+      }
+    );
+
+    it('records no proposal id when no proposal step ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+          steps: {},
+        })
+      ).toBe('');
     });
 
     it('sends no text the model wrote', () => {

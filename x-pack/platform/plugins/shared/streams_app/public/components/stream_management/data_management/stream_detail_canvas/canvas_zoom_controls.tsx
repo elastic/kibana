@@ -105,7 +105,7 @@ export function CanvasZoomControls({ isDisabled = false }: CanvasZoomControlsPro
         flex-direction: column;
         align-items: center;
         overflow: hidden;
-        border-radius: ${euiTheme.border.radius.medium};
+        border-radius: ${euiTheme.border.radius.control};
       `}
     >
       <ZoomButton

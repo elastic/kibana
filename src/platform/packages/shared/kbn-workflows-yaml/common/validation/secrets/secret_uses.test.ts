@@ -28,6 +28,7 @@ describe('findSecretUses', () => {
     expect(use).toEqual({
       path: ['steps', 0, 'with', 'headers', 'Authorization'],
       range: expect.any(Object),
+      text: 'Bearer {{ secrets.token }}',
       names: ['token'],
       place: { kind: 'step-input', stepName: 'call', stepType: 'http' },
     });

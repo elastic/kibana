@@ -79,9 +79,13 @@ export function makeSoClient() {
     this: SoCallContext,
     type: string,
     attributes: Record<string, unknown>,
-    options: { id: string; overwrite?: boolean }
+    options: { id: string; overwrite?: boolean; version?: string }
   ) {
-    if (options.overwrite === false && store.has(key(this.spaceId, type, options.id))) {
+    const stored = store.get(key(this.spaceId, type, options.id));
+    if (options.overwrite === false && stored) {
+      throw SavedObjectsErrorHelpers.createConflictError(type, options.id);
+    }
+    if (options.version !== undefined && options.version !== stored?.version) {
       throw SavedObjectsErrorHelpers.createConflictError(type, options.id);
     }
     put(this.spaceId, type, options.id, attributes);
@@ -92,9 +96,13 @@ export function makeSoClient() {
     type: string,
     id: string,
     attributes: Record<string, unknown>,
-    options?: { version?: string }
+    options?: { version?: string; upsert?: Record<string, unknown> }
   ) {
     const stored = store.get(key(this.spaceId, type, id));
+    if (!stored && options?.upsert) {
+      put(this.spaceId, type, id, options.upsert);
+      return { id, type, references: [], attributes: options.upsert };
+    }
     if (!stored) {
       throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
     }
@@ -298,14 +306,20 @@ export function makeService(params?: {
   };
   const internalRuleBackedRules = {
     listRuleIds: jest.fn(async (_spaceId: string) => params?.ruleBackedRuleIds ?? []),
-    bulkDisableRules: jest.fn(async ({ ids }: { ids: string[] }) => {
-      if (ids.length > MAX_BULK_ITEMS) {
-        throw new Error(
-          `Received ${ids.length} rule ids, exceeding the maximum of ${MAX_BULK_ITEMS} per request.`
-        );
+    bulkDisableRules: jest.fn(
+      async ({
+        ids,
+      }: {
+        ids: string[];
+      }): Promise<{ affected_count: number; errors: BulkError[] }> => {
+        if (ids.length > MAX_BULK_ITEMS) {
+          throw new Error(
+            `Received ${ids.length} rule ids, exceeding the maximum of ${MAX_BULK_ITEMS} per request.`
+          );
+        }
+        return { affected_count: ids.length, errors: [] };
       }
-      return { affected_count: ids.length, errors: [] };
-    }),
+    ),
   };
   const getSourceIdsWithKnowledgeIndicators = jest.fn(async () => params?.indicatorStreams ?? []);
   const findSourceIdsWithOwnedRules = jest.fn(async () => params?.ownedRuleStreams ?? []);
@@ -487,11 +501,14 @@ export function makeService(params?: {
     sourcesClient,
   }));
 
+  const uninstallScheduledDiscovery = jest.fn(async (_spaceId: string) => {});
+
   const service = createSignificantEventsMaintenanceService({
     logger: loggerMock.create(),
     server,
     getScopedClients: getScopedClients as unknown as GetScopedClients,
     internalRuleBackedRules,
+    uninstallScheduledDiscovery,
   });
 
   return {
@@ -503,6 +520,7 @@ export function makeService(params?: {
     v2RulesClient,
     getRuleBackedQueryLinks,
     internalRuleBackedRules,
+    uninstallScheduledDiscovery,
     getSourceIdsWithKnowledgeIndicators,
     findSourceIdsWithOwnedRules,
     countKnowledgeIndicators,

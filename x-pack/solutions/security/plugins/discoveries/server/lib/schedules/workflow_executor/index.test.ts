@@ -59,6 +59,9 @@ jest.mock('@kbn/attack-discovery-schedules-common', () => ({
     ),
   backfillAttackIdsBestEffort: (...args: unknown[]) => mockBackfillAttackIdsBestEffort(...args),
   generateAttackDiscoveryAlertHash: (...args: unknown[]) => mockGenerateHash(...args),
+  // Faithful inline copy of the shared scheduled index naming.
+  getScheduledIndexPattern: (spaceId: string) =>
+    `.alerts-security.attack.discovery.alerts-${spaceId}`,
   // Faithful inline copy of the shared normalizer (the real implementation is
   // covered by the package's own unit test); handles snake_case + camelCase keys.
   normalizeAttackDiscovery: (raw: Record<string, unknown>) => ({
@@ -175,6 +178,7 @@ describe('workflowExecutor', () => {
     },
     services: ruleExecutorServices,
     spaceId,
+    startedAt: new Date('2023-01-01T00:00:00.000Z'),
     state: {},
   };
 
@@ -570,8 +574,10 @@ describe('workflowExecutor', () => {
             withReplacements: false,
           }),
           attackDiscovery: mockAttackDiscovery,
+          index: '.alerts-security.attack.discovery.alerts-test-space',
           publicBaseUrl: 'https://localhost:5601',
           spaceId: 'test-space',
+          timestamp: '2023-01-01T00:00:00.000Z',
         })
       );
     });
