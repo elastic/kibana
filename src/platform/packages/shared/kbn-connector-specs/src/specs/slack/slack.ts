@@ -1439,11 +1439,11 @@ export const Slack: ConnectorSpec = {
       ctx.log.debug('Slack test handler');
 
       if (getConnectorAuthType(ctx) === 'webhook') {
-        await sendMessageViaWebhook(ctx, {
-          text: i18n.translate('connectorSpecs.slack.test.webhookTestMessage', {
-            defaultMessage: 'Elastic Slack connector test message',
-          }),
+        const text = i18n.translate('connectorSpecs.slack.test.webhookTestMessage', {
+          defaultMessage: 'Elastic Slack connector test message',
         });
+        // Do not retry, so the user does not wait when Slack limits the rate.
+        await sendMessageViaWebhook(ctx, { text }, 0);
         return {};
       }
 
