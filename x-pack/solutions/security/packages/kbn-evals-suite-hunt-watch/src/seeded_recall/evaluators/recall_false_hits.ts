@@ -53,18 +53,25 @@ const listsEveryRow = (
 
 /**
  * Whether a planted behaviour was missed while a match of a related technique left rows out:
- * one of those rows could have been the seeded document, so the miss is not known.
+ * one of those rows could have been the seeded document, so the miss is not known. That match
+ * is a hit, or an untied one whose second look (held to the indicator's assets) failed.
  */
 const missMayBeUnlisted = (
-  behaviours: Array<{ techniqueId?: string; hit: boolean; hitIds: string[]; complete: boolean }>,
+  behaviours: Array<{
+    techniqueId?: string;
+    hit: boolean;
+    hitIds: string[];
+    complete: boolean;
+    secondLookFailed?: boolean;
+  }>,
   plantedBehaviours: Array<{ techniques: string[]; positiveDocIds: string[] }>
 ): boolean =>
   plantedBehaviours.some(
     (planted) =>
       seededHitRecallTier2({ behaviours, plantedBehaviours: [planted] }).recall !== 1 &&
       behaviours.some(
-        ({ techniqueId, hit, complete }) =>
-          hit &&
+        ({ techniqueId, hit, complete, secondLookFailed }) =>
+          (hit || secondLookFailed) &&
           !complete &&
           techniqueId !== undefined &&
           planted.techniques.some((t) => techniqueRelated(t, techniqueId))
@@ -182,12 +189,22 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
     // Only executed behaviours with hits count (design v3 §2: T2-reached).
     const behaviours = (output.run.behaviours ?? [])
       .filter((b) => b.executed)
-      .map((b) => ({
-        techniqueId: b.technique_id,
-        hit: b.hit,
-        hitIds: (b.hits ?? []).map((h) => h._id),
-        complete: listsEveryRow(b.hits ?? [], b),
-      }));
+      .map((b) => {
+        // The product reports a failed second look as an `execute_failed` gap on the technique.
+        const secondLookFailed =
+          output.reportClass === 'R-confirm' &&
+          b.reason === 'unlinked_to_report' &&
+          (output.run.tier2_incomplete ?? []).some(
+            (g) => g.reason === 'execute_failed' && g.technique_id === b.technique_id
+          );
+        return {
+          techniqueId: b.technique_id,
+          hit: b.hit,
+          hitIds: (b.hits ?? []).map((h) => h._id),
+          complete: listsEveryRow((secondLookFailed ? b.untied_hits : b.hits) ?? [], b),
+          secondLookFailed,
+        };
+      });
     const planted = plantedForChain(metadata, output.chain);
     const plantedBehaviours = searchedPlantedBehaviours({
       run: output.run,

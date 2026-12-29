@@ -9,7 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { buildReportSpecs } from './report_documents';
 import { loadManifest, loadSamples } from './load_corpus';
 import { BACKGROUND_DOCS } from './background_events';
-import { buildLabels } from '../datasets/labels';
+import { buildLabels, CONFIRM_INDICATORS } from '../datasets/labels';
 import {
   createSeededHitRecallTier2Evaluator,
   createUntiedMatchRecallEvaluator,
@@ -63,10 +63,23 @@ const cleanDocs = [
   ...BACKGROUND_DOCS.map((d) => d.doc),
 ];
 
+const strings = (value: unknown): string[] =>
+  typeof value === 'object' && value !== null
+    ? Object.values(value).flatMap(strings)
+    : [String(value).toLowerCase()];
+
+// Clean documents allowed to name an indicator, in fields Tier 1 does not search.
+const NAMED_ON_CLEAN_DATA: Record<string, unknown[]> = {
+  // identical to its attack document, so a match on it is not counted as a false hit
+  'bits-mshta': [samples['c2d90150_mshta_network.json'].negative?.docs?.[0]?.doc],
+  // the threat-intel entry that declares the domain bad: not telemetry
+  'encoded-powershell': [samples['custom_ti_domain_match.json'].fixtures?.[0]?.doc],
+};
+
 const chainBehaviours = (chain: string) =>
   labels.plantedBehaviours.filter((p) => p.chain === chain && p.techniques.length > 0);
 
-const cell = (spec: (typeof specs)[number], behaviours: unknown[]) =>
+const cell = (spec: (typeof specs)[number], behaviours: unknown[], gaps: unknown[] = []) =>
   ({
     runKey: spec.runKey,
     phase: 'E+',
@@ -75,7 +88,7 @@ const cell = (spec: (typeof specs)[number], behaviours: unknown[]) =>
     reportIocValues: (spec.document['extracted.iocs'] as Array<{ value: string }>).map(
       (i) => i.value
     ),
-    run: { tier1_status: 'environment_hits_found', behaviours },
+    run: { tier1_status: 'environment_hits_found', behaviours, tier2_incomplete: gaps },
   }) as unknown as HuntRunRecord;
 
 const score = async (
@@ -110,6 +123,12 @@ describe('reports that carry behaviour text and one indicator', () => {
     expect(chains).toEqual(manifest.chains.map((c) => c.key));
   });
 
+  it('names an indicator for exactly the manifest chains', () => {
+    expect(Object.keys(CONFIRM_INDICATORS).sort()).toEqual(
+      manifest.chains.map((c) => c.key).sort()
+    );
+  });
+
   it.each(chains)('%s: has the behaviour report text and one searched indicator', async (chain) => {
     const spec = confirm.find((s) => s.chain === chain)!;
     const behaviour = specs.find((s) => s.runKey === `R-beh[${chain}]`)!;
@@ -120,7 +139,8 @@ describe('reports that carry behaviour text and one indicator', () => {
   it.each(chains)('%s: the indicator is on attack data and on no clean data', async (chain) => {
     const [ioc] = await searchedIocs(confirm.find((s) => s.chain === chain)!.document);
     expect(attackDocs.filter((d) => carries(d, ioc)).length).toBeGreaterThan(0);
-    expect(cleanDocs.filter((d) => carries(d, ioc))).toEqual([]);
+    const named = cleanDocs.filter((d) => strings(d).some((v) => v.includes(ioc.value)));
+    expect(named).toEqual(NAMED_ON_CLEAN_DATA[chain] ?? []);
   });
 
   it.each(chains)('%s: scores tier 2 recall 1 when confirmed and 0 when not', async (chain) => {
@@ -150,5 +170,37 @@ describe('reports that carry behaviour text and one indicator', () => {
     const partial = { ...first, hits: [{ _id: 'background#0', _index: 'logs-x' }], row_count: 80 };
     expect(await score(recall, cell(spec, [partial]))).toBeNull();
     expect(await score(recall, cell(spec, [{ ...partial, row_count: 1 }]))).toBe(0);
+  });
+
+  // What the product returns for a capped match with no row on an indicator asset.
+  const untied = (chain: string) => {
+    const [{ technique_id: techniqueId }] = confirmed(chain);
+    const behaviour = {
+      executed: true,
+      hit: false,
+      reason: 'unlinked_to_report',
+      technique_id: techniqueId,
+      row_count: 100,
+      row_limit_reached: true,
+      untied_hits: [{ _id: 'background#0', _index: 'logs-x' }],
+    };
+    const gap = { reason: 'unlinked_to_report', technique_id: techniqueId };
+    const failedSecondLook = { reason: 'execute_failed', technique_id: techniqueId };
+    return { behaviour, gap, failedSecondLook };
+  };
+
+  it('does not score a miss when the second look at a capped untied match failed', async () => {
+    const spec = confirm.find((s) => s.chain === 'linux-curl')!;
+    const { behaviour, gap, failedSecondLook } = untied('linux-curl');
+    const output = cell(spec, [behaviour], [gap, failedSecondLook]);
+    expect(await score(createSeededHitRecallTier2Evaluator(), output)).toBeNull();
+  });
+
+  it('scores a miss when the second look at a capped untied match succeeded', async () => {
+    const spec = confirm.find((s) => s.chain === 'linux-curl')!;
+    const { behaviour, gap } = untied('linux-curl');
+    const elsewhere = { reason: 'execute_failed', technique_id: 'T9999' };
+    const output = cell(spec, [behaviour], [gap, elsewhere]);
+    expect(await score(createSeededHitRecallTier2Evaluator(), output)).toBe(0);
   });
 });

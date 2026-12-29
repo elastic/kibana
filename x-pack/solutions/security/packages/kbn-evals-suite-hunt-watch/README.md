@@ -213,18 +213,23 @@ result, after recording the scores; recall and false-hit values have no threshol
 
 `HUNT_WATCH_CHAINS` limits it to the reports of the named attack chains, for example 9 hunts for
 one chain. It leaves out the decoys and writes to its own dataset, so use it to check that a sweep
-completes, not to compare models. Every chain has a Tier 1 and a Tier 2 recall score:
+completes, not to compare models. Every chain has a Tier 1 and a Tier 2 recall score.
+Tier 1 and behaviour-match averages can't be compared with runs from before these events were added.
 
 ```bash
 HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch-seeded-recall \
   --profile local --skip-server --judge <connector> --model <connector>
 ```
 
-Each chain also has a report with the same behaviour text and one indicator that only attack data
-carries, so a match can be a confirmed hit. Its Tier 2 recall counts only the planted behaviours the
+Each chain also has a report with the same behaviour text and one indicator that, in the fields
+Tier 1 searches, only attack data carries, so a match can be a confirmed hit. Two clean documents
+name an indicator in other fields: an mshta command line identical to the attack one (not counted as
+a false hit) and the threat-intel entry for the encoded-powershell domain (a match on it counts as a
+false hit). Its Tier 2 recall counts only the planted behaviours the
 product can confirm: an attack document that carries the indicator, or that is on the host (without
 a host, the user) of a document that does. As for untied matches, the score is N/A when such a
-behaviour is missed and a related hit lists only some of its rows.
+behaviour is missed and a related hit lists only some of its rows, or a related capped match stayed
+untied because the product's second look at it failed.
 
 Behaviour reports carry no indicator, so the product never counts their matches as hits. Those
 matches are scored apart, as `HuntWatchUntiedBehaviourMatchRecall` (E+) and

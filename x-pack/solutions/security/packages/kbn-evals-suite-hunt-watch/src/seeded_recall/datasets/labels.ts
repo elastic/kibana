@@ -32,8 +32,10 @@ export interface PlantedBehaviour {
 }
 
 /**
- * The one indicator each chain's `R-confirm` report names. Each sits in attack data only, in a
- * field Tier 1 searches, so the product can confirm a behaviour match against it.
+ * The one indicator each chain's `R-confirm` report names. Each is on attack data in a field
+ * Tier 1 searches, and on no clean data there, so the product can confirm a behaviour match
+ * against it. Two clean documents name one elsewhere: the unchanged mshta copy (command line)
+ * and the threat-intel entry for the encoded-powershell domain.
  */
 export const CONFIRM_INDICATORS: Record<string, { type: 'domain' | 'ip'; value: string }> = {
   'bits-mshta': { type: 'domain', value: 'payload-cdn.example.net' },
