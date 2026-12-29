@@ -87,7 +87,12 @@ can publish a spec for each on separate pages, so look for every API the actions
    ("Converting vendor references" and its list of formats) read the output of a documentation generator (Aglio,
    raml2html, Slate) as well as one vendor's layout. Run
    `--inspect --source v1=<url> --format v1=<format>` with each format that matches the page's
-   generator and layout, and use one if it lists the operations the actions need.
+   generator and layout, and use one if it lists the operations the actions need. Listing the
+   operations is not enough: some formats write one vendor's server and authentication into the
+   result (`otx-html` always emits AlienVault's server and `X-OTX-API-KEY`). Run
+   `--inspect --operation '<METHOD> <path>'` and check that the `servers` and security schemes are
+   the vendor's. If they are not, the format is not reusable as it is: use one that takes the vendor's
+   configuration, or offer a converter (next step).
 5. **None fits: offer the user a dedicated converter** for the vendor's HTML (or Markdown) reference,
    and wait for the answer, as it is a larger piece of work. If the user agrees, build the converter in the same PR
    as the connector's recording, not in a PR of its own. Describe what the pages look

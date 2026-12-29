@@ -78,6 +78,14 @@ source, keeping its name:
 node scripts/connector_vendor_api --connector $0 --source <name>=<new url>
 ```
 
+The command keeps the source's format. When the new location is not the same kind of document (an
+`llms.txt` instead of an OpenAPI file, HTML instead of a spec, or another HTML converter), also set the
+format with `--format <name>=<format>` (`databricks-markdown`, `brave-markdown`, an HTML format, or
+`graphql`), and for an `llms.txt` limit the pages fetched with `--pages <name>=<prefix>` (repeatable).
+Moving to an OpenAPI document takes `--format <name>=openapi`. Check with `--inspect` that the source
+loads before recording. See "Converting vendor references" in the
+[`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md).
+
 If the vendor no longer publishes any spec, stop and say so on the issue. Existing connectors can't be
 added to `vendor_api_exemptions.json`, so that needs a decision from the owning team.
 
