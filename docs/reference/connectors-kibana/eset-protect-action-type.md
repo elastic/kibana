@@ -170,7 +170,7 @@ A workflow published as an Agent Builder tool doesn't ask for confirmation by de
 `scanDevices`
 :   Create a task that scans the whole computer with the `InDepth` profile, the most complete one. Required input: `deviceUuids`. Optional inputs: `expireTime`, `description`.
 
-    The scan takes a long time. It runs without cleaning, so it doesn't delete infected files or move them to quarantine. To clean them, run a scan from the ESET PROTECT Web Console.
+    The scan takes a long time. It doesn't clean, delete, or quarantine infected files. To clean them, run a scan from the ESET PROTECT Web Console.
 
 `listTaskRuns`
 :   List the runs of one task, in `taskRuns`. Required input: `taskUuid`. Optional inputs: `deviceUuid`, `listOnlyLastRuns` (`true` to get only the latest run of each device), `pageSize`, `pageToken`. A device has several runs if the task ran again. The `status` of a run says what happened:
@@ -187,7 +187,7 @@ A workflow published as an Agent Builder tool doesn't ask for confirmation by de
 
 ### Blocked hashes [eset-protect-hash-actions]
 
-ESET warns that blocking a file of Windows, such as `svchost.exe`, can crash the operating system. Check the file before you block its hash, and prefer one device to a group. The group **All** holds every device.
+ESET warns that blocking a Windows system file, such as `svchost.exe`, can crash the operating system. Check the file before you block its hash, and prefer one device to a group. The group **All** holds every device.
 
 `blockHash` _(Not exposed to agents)_
 :   Block an executable file by its hash on one device or one group. The action only blocks the file: it doesn't delete it. Required inputs: `hash`, a SHA-1 or SHA-256 hash, and exactly one of `deviceUuid` or `deviceGroupUuid`, the `uuid` of a group in `listDeviceGroups`. Returns the blocked file in `executable`, with its `blockingScopes`. Keep `executable.uuid` to unblock the file.
@@ -223,9 +223,9 @@ ESET warns that blocking a file of Windows, such as `svchost.exe`, can crash the
     - `incident.status == INCIDENT_STATUS_OPEN`
     - `displayName.contains("abc")`
 
-    For `status` and `severity`, use only `==` or `in`. For the other fields and operators, refer to [List incidents](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_get.html) in the ESET documentation.
+    For `status` and `severity`, use only `==` or `in`. The statuses are `INCIDENT_STATUS_OPEN`, `INCIDENT_STATUS_IN_PROGRESS`, `INCIDENT_STATUS_WAITING_FOR_INPUT`, and `INCIDENT_STATUS_CLOSED`. The severities are `INCIDENT_SEVERITY_LEVEL_LOW`, `INCIDENT_SEVERITY_LEVEL_MEDIUM`, and `INCIDENT_SEVERITY_LEVEL_HIGH`. For the other fields and operators, refer to [List incidents](https://help.eset.com/eset_connect/en-US/incident_management_v3_incidents_get.html) in the ESET documentation.
 
-    Some examples there are longer than 100 characters, such as a range between two dates. The action refuses them, because the API specification of ESET sets this limit. Filter on one date instead, and sort the results with `orderBy`.
+    Some examples there, such as a range between two dates, are longer than 100 characters, and the action refuses them. Filter on one date instead, and sort the results with `orderBy`.
 
     The list can leave out the affected devices and the indicators of an incident. To find the devices, read `affectedAssets` with `getIncident`.
 
@@ -239,7 +239,7 @@ ESET warns that blocking a file of Windows, such as `svchost.exe`, can crash the
 
     The hash for `blockHash` is in `file.hash` or, for a process, in `process.hash`, as `sha1` or `sha256`. It can be missing. Take the device from `affectedAssets` in the result of `getIncident`.
 
-    URLs and command lines are returned as ESET recorded them, so they can hold a password.
+    URLs and command lines can contain passwords, because the action returns them as ESET recorded them.
 
 ### Paging and limits [eset-protect-paging]
 
@@ -259,7 +259,7 @@ An isolated device keeps only the connections that ESET needs, such as those of 
 
 Before you isolate a device, check its name, its operating system, and its `lastSyncTime` with `getDevice`.
 
-`isolateDevices` creates a task. The device isolates itself when it receives the task, so an offline device isn't isolated until it connects again. `expireTime` limits this wait: a device that hasn't received the task by then isn't isolated. Enter a time close to now, for example in a few hours. Otherwise, a device that comes back later can be cut off long after the incident is closed.
+`isolateDevices` creates a task, and the device isolates itself when it receives this task. An offline device isn't isolated until it connects again. `expireTime` limits this wait. A device that hasn't received the task by then isn't isolated. Enter a time close to now, for example in a few hours. Otherwise, a device that comes back later can be cut off long after the incident is closed.
 
 `expireTime` doesn't end an isolation. A device that is isolated stays isolated until you run `endDeviceIsolation`.
 
