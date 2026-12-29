@@ -85,3 +85,11 @@ steps:
     connector-id: __UPWIND_CONNECTOR_ID__
     with:
       perPage: 50
+
+  - name: search_onyphe
+    type: onyphe.search
+    connector-id: __ONYPHE_CONNECTOR_ID__
+    with:
+      query: category:ctiscan ip.dest:192.0.2.10
+      page: 1
+      size: 10

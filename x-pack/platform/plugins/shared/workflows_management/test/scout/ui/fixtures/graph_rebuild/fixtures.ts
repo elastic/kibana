@@ -199,6 +199,13 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__ONYPHE_CONNECTOR_ID__',
+        name: 'scout-rebuild-onyphe',
+        connectorTypeId: '.onyphe',
+        // Creating a connector does not call out, so ONYPHE is never reached.
+        secrets: { authType: 'bearer', token: 'scout' },
+      },
     ],
     knownGaps: [],
   },
