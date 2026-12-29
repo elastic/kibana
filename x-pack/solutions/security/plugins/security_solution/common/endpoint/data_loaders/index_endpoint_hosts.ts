@@ -66,7 +66,8 @@ import {
 } from './utils';
 
 export interface IndexedHostsResponse
-  extends IndexedFleetAgentResponse,
+  extends
+    IndexedFleetAgentResponse,
     IndexedEndpointAndFleetActionsForHostResponse,
     IndexedFleetEndpointPolicyResponse {
   /**
@@ -192,7 +193,7 @@ export const indexEndpointHostDocs = usageTracker.track(
 
           mergeAndAppendArrays(response, createdPolicies);
 
-          // eslint-disable-next-line require-atomic-updates
+          // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
           realPolicies[appliedPolicyId] = createdPolicies.integrationPolicies[0];
         }
 
@@ -328,7 +329,8 @@ const fetchKibanaVersion = async (kbnClient: KbnClient) => {
 };
 
 export interface DeleteIndexedEndpointHostsResponse
-  extends DeleteIndexedFleetAgentsResponse,
+  extends
+    DeleteIndexedFleetAgentsResponse,
     DeleteIndexedEndpointFleetActionsResponse,
     DeleteIndexedFleetEndpointPoliciesResponse {
   hosts: DeleteByQueryResponse | undefined;

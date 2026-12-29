@@ -125,6 +125,14 @@ const HOST_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.hosts
   defaultMessage: 'Host is required',
 });
 
+export const KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.monitorConfig.locations.kerberosNtlmPrivateOnlyErrorMessage',
+  {
+    defaultMessage:
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations or choose a different authentication method.',
+  }
+);
+
 const API_PRIVATE_LOCATION_REQUIRED = i18n.translate(
   'xpack.synthetics.monitorConfig.monitorType.api.privateLocationRequiredTooltip',
   {
@@ -508,8 +516,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Where do you want to run this test from? Additional locations will increase your total cost.',
     }),
-    dependencies: [ConfigKey.MONITOR_TYPE],
-    validation: ([monitorType]) => ({
+    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED],
+    validation: ([monitorType, authType, isEnabled]) => ({
       validate: {
         privateLocationsOnly: (value: FormLocation[]) => {
           if (!monitorTypeRequiresPrivateLocations(monitorType as string)) {
@@ -517,6 +525,18 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
           }
           return value?.some((location) => location.isServiceManaged)
             ? API_PRIVATE_LOCATIONS_ONLY
+            : true;
+        },
+        privateLocationsForHttpAuth: (value: FormLocation[]) => {
+          // A disabled monitor never runs, so it can still be saved (matches the server check).
+          if (isEnabled === false) {
+            return true;
+          }
+          if (authType !== HttpAuthMethod.KERBEROS && authType !== HttpAuthMethod.NTLM) {
+            return true;
+          }
+          return value?.some((location) => location.isServiceManaged)
+            ? KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY
             : true;
         },
       },
@@ -543,8 +563,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             (isPrivateLocationsOnly && location.isServiceManaged)
               ? 'danger'
               : location.isServiceManaged
-              ? 'default'
-              : 'primary',
+                ? 'default'
+                : 'primary',
           label:
             (location.label || locations?.find((loc) => location.id === loc.id)?.label) ??
             location.id,
@@ -576,8 +596,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
                         'The attached agent policy for this location has been deleted.',
                     })
                   : disabledForApi
-                  ? API_PRIVATE_LOCATIONS_ONLY
-                  : ''
+                    ? API_PRIVATE_LOCATIONS_ONLY
+                    : ''
               }
             >
               <EuiFlexGroup gutterSize="s" alignItems="center">
@@ -997,9 +1017,14 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   },
   ['kerberos.realm']: {
     fieldKey: 'kerberos.realm',
+    required: true,
+    controlled: true,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.label', {
       defaultMessage: 'Realm',
+    }),
+    error: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.error', {
+      defaultMessage: 'Realm is required',
     }),
     helpText: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.helpText', {
       defaultMessage: 'The Kerberos realm, e.g. CORP.LOCAL.',
@@ -1008,7 +1033,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       const [authType] = dependencies;
       return authType !== HttpAuthMethod.KERBEROS;
     },
-    dependencies: ['authType'],
+    dependencies: ['authType', ConfigKey.ENABLED],
+    // A disabled monitor never runs, so it can still be saved without a realm (matches the server check).
+    validation: ([, isEnabled]) => ({ required: isEnabled !== false }),
     props: (): EuiFieldTextProps => ({
       'data-test-subj': 'syntheticsMonitorConfigKerberosRealm',
       readOnly,

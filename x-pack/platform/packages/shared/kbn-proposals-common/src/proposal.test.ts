@@ -14,6 +14,7 @@ import {
   proposalChartsSummaryQuerySchema,
   proposalStatusSchema,
   SETTLED_PROPOSAL_STATUSES,
+  listProposalsQuerySchema,
 } from './proposal';
 import { reviseProposalResponseSchema } from './revision';
 
@@ -159,5 +160,20 @@ describe('reviseProposalResponseSchema', () => {
         status: 'pending',
       })
     ).toEqual({ proposalId: 'proposal-1', revision: 2, status: 'pending' });
+  });
+});
+
+describe('listProposalsQuerySchema', () => {
+  it('leaves includeActionMetadata unset when the query does not ask, so callers keep the metadata', () => {
+    expect(listProposalsQuerySchema.parse({}).includeActionMetadata).toBeUndefined();
+  });
+
+  it.each([
+    ['false', false],
+    ['true', true],
+  ])('reads includeActionMetadata=%s from the query string', (value, expected) => {
+    expect(listProposalsQuerySchema.parse({ includeActionMetadata: value })).toEqual(
+      expect.objectContaining({ includeActionMetadata: expected })
+    );
   });
 });

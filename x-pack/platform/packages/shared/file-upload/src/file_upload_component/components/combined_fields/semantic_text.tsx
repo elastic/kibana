@@ -27,7 +27,12 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import { ES_FIELD_TYPES } from '@kbn/field-types';
 import { getFieldsFromMappings } from '../../../../file_upload_manager';
-import { createSemanticTextCombinedField, getNameCollisionMsg } from './utils';
+import {
+  createSemanticTextCombinedField,
+  filterInferenceEndpoints,
+  getDefaultInferenceEndpoint,
+  getNameCollisionMsg,
+} from './utils';
 import type { AddCombinedField } from './combined_fields_form';
 import { useFileUploadKibana } from '../../kibana_context';
 
@@ -48,11 +53,9 @@ export const SemanticTextForm: FC<Props> = ({ addCombinedField, hasNameCollision
 
   const fieldOptions = useMemo(
     () =>
-      getFieldsFromMappings(mappings, [ES_FIELD_TYPES.KEYWORD, ES_FIELD_TYPES.TEXT]).map(
-        ({ name }) => {
-          return { value: name, text: name };
-        }
-      ),
+      getFieldsFromMappings(mappings, [ES_FIELD_TYPES.TEXT]).map(({ name }) => {
+        return { value: name, text: name };
+      }),
     [mappings]
   );
 
@@ -67,12 +70,9 @@ export const SemanticTextForm: FC<Props> = ({ addCombinedField, hasNameCollision
         version: '1',
       })
       .then((response) => {
-        const inferenceEndpointOptions = response.map((endpoint) => ({
-          value: endpoint.inference_id,
-          text: endpoint.inference_id,
-        }));
-        setInferenceEndpoints(inferenceEndpointOptions);
-        setSelectedInferenceEndpoint(inferenceEndpointOptions[0]?.value ?? undefined);
+        const endpoints = filterInferenceEndpoints(response);
+        setInferenceEndpoints(endpoints.map(({ inference_id: id }) => ({ value: id, text: id })));
+        setSelectedInferenceEndpoint(getDefaultInferenceEndpoint(endpoints));
       });
   }, [http]);
 

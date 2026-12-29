@@ -16,7 +16,7 @@ import {
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
 } from '@kbn/alertzero-common';
 import type { WorkerWorkflowContract } from './shipped_yaml_contract.test_helpers';
-import { CHANGED_STATUS, OPENED_INVESTIGATION } from './shipped_yaml_contract.test_helpers';
+import { CHANGED_STATUS, FOUND_INVESTIGATION } from './shipped_yaml_contract.test_helpers';
 
 /**
  * The Rule Tuning and Rule Coverage Workers' workflows with report steps, and runs where every
@@ -79,13 +79,13 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
       {
         steps: {
           close_investigation_declined: { output: CHANGED_STATUS },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
         },
       },
       {
         steps: {
           close_investigation_applied: { output: CHANGED_STATUS },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           diagnose_rule: {
             output: { structured_output: { change_type: 'query', confidence: 'low' } },
           },
@@ -109,7 +109,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
       {
         steps: {
           close_investigation_dismissed: { output: CHANGED_STATUS },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           diagnose_rule: { output: { structured_output: { change_type: 'other' } } },
           fetch_rule: { output: { enabled: true, type: 'a_type_added_later' } },
           propose_manual: { output: { decision: 'dismissed', status: 'no_action' } },
@@ -131,6 +131,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           collect_active_indicators: { output: { count: 2 } },
           list_active_reviews: { output: { results: [] } },
           resolve_dispatch_batch: { output: { indicators: [{ _id: 'ki-1' }] } },
+          resolve_search_unreadable: { output: { unreadable: false } },
           search_pending_indicators: { output: { hits: { total: { value: 6 } } } },
         },
       },
@@ -139,13 +140,25 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
         steps: {
           collect_active_indicators: { output: { count: 100 } },
           resolve_dispatch_batch: { output: { indicators: [] } },
+          resolve_search_unreadable: { output: { unreadable: false } },
           search_pending_indicators: { output: { hits: { total: { value: 6 } } } },
         },
       },
       {
         consts: { no_rows: [] },
-        steps: { search_pending_indicators: { error: { message: 'search failed' } } },
+        steps: {
+          resolve_search_unreadable: { output: { unreadable: true } },
+          search_pending_indicators: { error: { message: 'search failed' } },
+        },
       },
+      {
+        consts: { no_rows: [] },
+        steps: {
+          resolve_search_unreadable: { output: { unreadable: false } },
+          search_pending_indicators: { error: { message: 'index_not_found_exception' } },
+        },
+      },
+      { steps: { check_context_engine: { error: { message: 'HTTP 404: Not Found' } } } },
     ],
     workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
     workflowId: ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
@@ -156,7 +169,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
         steps: {
           close_investigation_resolved: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'covered_disabled' } } },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           mark_processed: { output: { result: 'updated' } },
           propose_enable: { output: { decision: 'approved', status: 'succeeded' } },
           record_decision: { output: { applied: true, approved: true, dismissed: false } },
@@ -171,7 +184,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
         steps: {
           close_investigation_dismissed: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           record_decision: { output: { applied: false, approved: false, dismissed: true } },
           run_rule_creation: {
             output: { created: false, decision: 'dismissed', skip_reason: '' },
@@ -182,7 +195,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
         steps: {
           close_investigation_no_rule: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           mark_processed: { output: { result: 'updated' } },
           record_decision: { output: { applied: false, approved: false, dismissed: false } },
           resolve_outcome: { output: { creation_no_rule: true } },
@@ -200,7 +213,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
         steps: {
           close_investigation_retry: { output: CHANGED_STATUS },
           coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           record_decision: { output: { applied: false, approved: false, dismissed: false } },
           resolve_outcome: { output: { creation_retry: true } },
           run_rule_creation: {
@@ -218,7 +231,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
       {
         steps: {
           close_investigation_declined: { output: CHANGED_STATUS },
-          create_investigation: OPENED_INVESTIGATION,
+          find_or_create_investigation: FOUND_INVESTIGATION,
           propose_entry: { output: { decision: 'dismissed', status: 'no_action' } },
         },
       },

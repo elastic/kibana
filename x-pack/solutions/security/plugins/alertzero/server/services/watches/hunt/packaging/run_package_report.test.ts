@@ -467,6 +467,8 @@ describe('runPackageReport', () => {
       overrides: {
         coverageGaps?: typeof gaps;
         hasOpenProposal?: RunPackageReportDeps['hasOpenProposal'];
+        hasConfirmedHit?: boolean;
+        huntStatus?: 'retired_incomplete' | 'failed';
       } = {}
     ) =>
       runPackageReport({
@@ -474,8 +476,8 @@ describe('runPackageReport', () => {
         reportId,
         investigationConversationId: conversationId,
         runId,
-        huntStatus: 'retired_incomplete',
-        hasConfirmedHit: false,
+        huntStatus: overrides.huntStatus ?? 'retired_incomplete',
+        hasConfirmedHit: overrides.hasConfirmedHit ?? false,
         attachments: [],
         expectedSseCount: 0,
         coordinator: { coverageGaps: 'coverageGaps' in overrides ? overrides.coverageGaps : gaps },
@@ -501,6 +503,7 @@ describe('runPackageReport', () => {
       expect(result.closureSummary).toContain(
         'Not searched: T9999 (unknown technique id), input truncated.'
       );
+      expect(result.closureSummary).not.toContain('unknown whether');
       expect(result.coverage.written.length).toBeGreaterThan(0);
     });
 
@@ -550,6 +553,7 @@ describe('runPackageReport', () => {
       expect(result.dismissHold).toBe('open_proposal');
       expect(result.closureSummary).toContain('part of the report could not be searched');
       expect(result.closureSummary).toContain('Leaving the Investigation open');
+      expect(result.closureSummary).not.toContain('unknown whether');
       expect(result.coverage.written.length).toBeGreaterThan(0);
     });
 
@@ -609,6 +613,121 @@ describe('runPackageReport', () => {
       });
     });
 
+    describe('when the hunt did not finish', () => {
+      const unfinishedGap = {
+        reason: 'hunt_unfinished',
+        detail: 'The hunt did not finish, so no result was recorded.',
+      };
+
+      it('closes saying the outcome is unknown, never that there were no hits', async () => {
+        const result = await retiredRun({ coverageGaps: [unfinishedGap] });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.dismiss).toBe(true);
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Closing: the report is retired without a finished hunt.`
+        );
+      });
+
+      it('writes a coverage KI that says the outcome is unknown, not that nothing hit', async () => {
+        await retiredRun({ coverageGaps: [unfinishedGap] });
+
+        const [subjects] = writeCoverageKis.mock.calls[0];
+        expect(subjects).toHaveLength(1);
+        const [subject] = subjects;
+        expect(subject.hasConfirmedHit).toBe(false);
+        expect(subject.description).toBe(
+          'Hunt did not finish, so it is unknown whether the environment has a hit. Coverage review needed for the reported behavior.'
+        );
+        expect(subject.investigationSummary).toContain(
+          'Outcome: unknown. The hunt did not finish, so no result was recorded; the report is retired without a finished hunt.'
+        );
+        for (const text of [subject.title, subject.description, subject.investigationSummary]) {
+          expect(text).not.toMatch(/no (confirmed hits|environment hit)/i);
+          expect(text).not.toContain('part of the report could not be searched');
+        }
+      });
+
+      it('still holds the dismissal for an open Proposal, and says the outcome is unknown', async () => {
+        const result = await retiredRun({
+          coverageGaps: [unfinishedGap],
+          hasOpenProposal: async () => true,
+        });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.dismiss).toBe(false);
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Leaving the Investigation open: it still has a pending or executing Proposal from an earlier run.`
+        );
+      });
+
+      // A give-up that retired a report whose evidence keeps a hit an earlier run recorded: the hunt
+      // child reports the hit, and this run attached nothing of its own.
+      it('keeps an earlier hit: writes no coverage KI, closes nothing and says nothing is unknown', async () => {
+        const result = await retiredRun({ coverageGaps: [unfinishedGap], hasConfirmedHit: true });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(writeCoverageKis).not.toHaveBeenCalled();
+        expect(result.coverage).toEqual({ written: [], skipped: [] });
+        expect(result.dismiss).toBe(false);
+        expect(result.dismissHold).toBe('none');
+        expect(result.proposals).toEqual([]);
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, and the report keeps the confirmed hit an earlier run recorded, so this run changed nothing on the Investigation.`
+        );
+      });
+
+      it.each(['retired_incomplete', 'failed'] as const)(
+        'keeps an earlier hit the same way when the hunt status is %s',
+        async (huntStatus) => {
+          const result = await retiredRun({
+            coverageGaps: [unfinishedGap],
+            hasConfirmedHit: true,
+            huntStatus,
+          });
+
+          expect(result.status).toBe('packaged');
+          if (result.status !== 'packaged') return;
+          expect(writeCoverageKis).not.toHaveBeenCalled();
+          expect(result.dismiss).toBe(false);
+          expect(result.closureSummary).toContain(
+            'the report keeps the confirmed hit an earlier run recorded'
+          );
+        }
+      );
+
+      it.each(['retired_incomplete', 'failed'] as const)(
+        'still reports a missing hit attachment when the hunt finished (%s)',
+        async (huntStatus) => {
+          const result = await retiredRun({ hasConfirmedHit: true, huntStatus });
+
+          expect(result).toEqual({
+            status: 'run_incomplete',
+            reason: `No current-run SSE attachment for runId=${runId}`,
+          });
+        }
+      );
+
+      it('holds the dismissal when the Proposal lookup fails, and says the outcome is unknown', async () => {
+        const result = await retiredRun({
+          coverageGaps: [unfinishedGap],
+          hasOpenProposal: async () => {
+            throw new Error('search unavailable');
+          },
+        });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.dismissHold).toBe('check_failed');
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Leaving the Investigation open: could not verify whether it has an open Proposal.`
+        );
+      });
+    });
+
     it('holds the dismissal when the Proposal lookup fails', async () => {
       const result = await retiredRun({
         hasOpenProposal: async () => {
@@ -618,6 +737,12 @@ describe('runPackageReport', () => {
 
       expect(result.status === 'packaged' && result.dismissHold).toBe('check_failed');
       expect(result.status === 'packaged' && result.dismiss).toBe(false);
+      expect(result.status === 'packaged' && result.closureSummary).toContain(
+        'found no confirmed hits'
+      );
+      expect(result.status === 'packaged' && result.closureSummary).not.toContain(
+        'unknown whether'
+      );
     });
 
     it('sends a confirmed hit through the SSE path and names the gaps', async () => {

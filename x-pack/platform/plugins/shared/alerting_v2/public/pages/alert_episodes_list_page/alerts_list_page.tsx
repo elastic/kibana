@@ -45,6 +45,8 @@ import {
   useAdditionalEpisodesDataSource,
 } from '@kbn/alerting-v2-episodes-ui/context/episode_data_source_context';
 import { useFetchAlertingEpisodesQuery } from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_alerting_episodes_query';
+import { hasFetchError } from '@kbn/alerting-v2-episodes-ui/utils/should_swallow_fetch_error';
+import { EpisodesFetchErrorCallOut } from '@kbn/alerting-v2-episodes-ui/components/episodes_fetch_error_callout';
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '@kbn/alerting-v2-episodes-ui/constants';
 import { episodeSupportsTimeline } from '@kbn/alerting-v2-episodes-ui/queries/episodes_query';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
@@ -299,6 +301,9 @@ const AlertsListPageContent = () => {
     data: episodesData,
     dataView,
     isLoading,
+    error: episodesError,
+    sourceErrors: episodesSourceErrors,
+    refetch: refetchEpisodes,
   } = useFetchAlertingEpisodesQuery({
     pageSize: ALERT_EPISODES_LIST_PAGE_SIZE,
     services,
@@ -749,6 +754,13 @@ const AlertsListPageContent = () => {
                     {i18n.EPISODES_LIST_TABLE_ARIA_LABEL}
                   </span>
                 </EuiScreenReaderOnly>
+                {hasFetchError(episodesError, episodesSourceErrors) && (
+                  <EpisodesFetchErrorCallOut
+                    title={i18n.EPISODES_LIST_FETCH_ERROR}
+                    onRetry={refetchEpisodes}
+                    data-test-subj="alertingV2EpisodesListFetchError"
+                  />
+                )}
                 {!dataView ? (
                   <EuiLoadingSpinner data-test-subj="alertingV2EpisodesListTable-loading" />
                 ) : (

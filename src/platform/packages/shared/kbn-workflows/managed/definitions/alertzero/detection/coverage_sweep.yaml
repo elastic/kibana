@@ -1,0 +1,376 @@
+version: "1"
+name: Detection Coverage Worker
+description: >
+  Finds knowledge indicators in this space that report a detection gap, are still
+  pending, and were created inside the lookback window. Starts one Detection Coverage
+  Review for each, up to a limit of active reviews per space. Skips indicators that
+  already have an active review. Does not write to indicators. One run is one sweep.
+enabled: true
+tags:
+  - security
+  - detection-coverage
+settings:
+  # One sweep per space at a time. Two sweeps at the same time can start two reviews for
+  # one indicator.
+  concurrency:
+    key: detection-coverage
+    strategy: drop
+    max: 1
+triggers:
+  # Manual trigger only. This workflow is installed once for all spaces. A scheduled
+  # trigger on such a workflow does not run.
+  - type: manual
+    inputs:
+      properties:
+        ai_index_id:
+          type: string
+          maxLength: 256
+          description: "AI index that holds the indicators. Default: security-investigations."
+        max_open_checks:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: "Maximum number of active reviews in this space. Default: 100. Cannot exceed 100 because the active-review lookup is capped at 100 by the executions API."
+        batch_size:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: "How many new reviews to start per sweep. Default: 5. Raise to process the backlog faster; lower to reduce Task Manager load."
+        lookback_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          description: "How many days back the sweep looks for indicators, counted from their creation time. Default: 14. A manual run can raise or lower it."
+        autonomy_level:
+          type: string
+          enum: [manual, assisted]
+          maxLength: 16
+          description: "Detection Watch autonomy level of the dispatching worker, forwarded to every review it starts. Default: manual."
+      additionalProperties: false
+outputs:
+  - name: pending
+    type: number
+  - name: started
+    type: number
+  - name: in_flight
+    type: number
+  - name: search_failed
+    type: boolean
+  - name: lookup_failed
+    type: boolean
+consts:
+  # Defaults. A manual run can override each value through the input with the same name.
+  ai_index_id: security-investigations
+  # Maximum number of active reviews per space (across all sweeps). A sweep starts new
+  # reviews only when the in-flight count is below this ceiling. Capped at 100 because
+  # the executions API returns at most 100 results, so counting above 100 is impossible.
+  max_open_checks: 100
+  # New reviews started per sweep. Kept small so each sweep adds a bounded number of
+  # Task Manager tasks. The ES search size below must be at least this value.
+  batch_size: 5
+  # How many days back the sweep looks. An indicator older than this is never reviewed,
+  # so the sweep reads the oldest indicators in the window first. Must stay above the
+  # review's `176h` timeout: a review can park that long on its proposal, and an
+  # expired proposal is only retried while its indicator is still inside the window.
+  # A test pins the relationship.
+  lookback_days: 14
+  # The template language has no empty-list literal. `| default: []` returns nothing.
+  # This constant is the empty-list fallback.
+  no_rows: []
+steps:
+  # Pre-checks: the sweep checks its dependencies before anything else, so a missing one
+  # starts no review, opens no investigation and calls no model.
+  #
+  # Context Engine must be on in this space. Reviews record each decision on a gap
+  # through Context Engine. With it off, a decided gap stays pending and every sweep
+  # reviews it again. The AI index route returns 404 when Context Engine is off or the
+  # AI index is not registered, and 403 when the Worker's identity can't read Context
+  # Engine.
+  - name: check_context_engine
+    type: kibana.request
+    on-failure:
+      continue: true
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/context_engine/ai_index/{{ inputs.ai_index_id | default: consts.ai_index_id }}"
+      headers:
+        elastic-api-version: "2023-10-31"
+
+  # AlertZero and its dependencies must be available. Reviews open investigations and
+  # proposals. A scheduled Worker keeps running when AlertZero becomes unavailable later,
+  # for example when Agentic Investigations is turned off in kibana.yml. The watch route
+  # runs the same checks as the AlertZero UI and API: 404 when AlertZero is off or the
+  # space is not supported, 403 without the subscription or the AlertZero read
+  # privilege, 503 when a required plugin (Agentic Investigations, proposals, Agent
+  # Builder) is missing.
+  - name: check_alertzero
+    type: kibana.request
+    on-failure:
+      continue: true
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/alertzero/watches/system-security-watch-detection"
+      headers:
+        elastic-api-version: "1"
+
+  # Telemetry: a failed check ends the run before `report_worker_run_completed`, so the
+  # blocked run is reported here.
+  - name: report_worker_blocked
+    type: alertzero.reportWorkerOutcome
+    if: "${{ steps.check_context_engine.error != null or steps.check_alertzero.error != null }}"
+    on-failure:
+      continue: true
+    with:
+      event: worker_run_completed
+      run_outcome: blocked_precondition
+      degraded_reason: dependency_unavailable
+
+  - name: fail_context_engine_unavailable
+    type: workflow.fail
+    if: "${{ steps.check_context_engine.error != null }}"
+    with:
+      message: >-
+        Context Engine is disabled in this space, the AI index
+        `{{ inputs.ai_index_id | default: consts.ai_index_id }}` is not registered, or
+        this Worker cannot read it. Rule Coverage can't record decisions on gaps. Enable
+        `contextEngine:enabled`, or give this Worker read access to Context Engine.
+        No reviews were started. {{ steps.check_context_engine.error.message }}
+
+  - name: fail_alertzero_unavailable
+    type: workflow.fail
+    if: "${{ steps.check_alertzero.error != null }}"
+    with:
+      message: >-
+        AlertZero or one of its dependencies (Agentic Investigations, proposals) is
+        unavailable in this space, or this Worker cannot read AlertZero. Rule Coverage
+        can't open investigations or proposals. No reviews were started. {{ steps.check_alertzero.error.message }}
+
+  # Step 1 of 8: list the reviews that are active in this space. A review is active from
+  # its start until it ends. Each review has the concurrency key
+  # `coverage-<indicator id>`. The key gives the indicator id.
+  #
+  # If this request fails, the sweep continues with an empty list. Then every pending
+  # indicator is a candidate. The review's concurrency rule drops a duplicate review.
+  #
+  # The workflow id in the path must equal the id in `start_review`.
+  #
+  # `size=100` is the maximum the executions API accepts. If more than 100 reviews are
+  # active, the in-flight count is underestimated and the exclusion list is incomplete.
+  # The concurrency key drop remains the enforcer that prevents duplicate reviews.
+  - name: list_active_reviews
+    type: kibana.request
+    on-failure:
+      continue: true
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/workflows/workflow/system-security-coverage-review/executions?statuses=pending&statuses=queued&statuses=waiting&statuses=waiting_for_input&statuses=waiting_for_child&statuses=running&size=100"
+      headers:
+        elastic-api-version: "2023-10-31"
+
+  # Step 2 of 8: get the indicator ids of the active reviews, and count them. The
+  # template language cannot change list items one by one. The keys are joined into one
+  # string, the prefix is removed, and the string is split into ids.
+  - name: collect_active_indicators
+    type: data.set
+    with:
+      parsed: "${{ steps.list_active_reviews.output.results | default: consts.no_rows | map: 'concurrencyGroupKey' | join: ',' | remove: 'coverage-' | split: ',' }}"
+      parsed_count: "${{ steps.list_active_reviews.output.results | default: consts.no_rows | map: 'concurrencyGroupKey' | join: ',' | remove: 'coverage-' | split: ',' | size }}"
+      count: "${{ steps.list_active_reviews.output.results | default: consts.no_rows | size }}"
+
+  # Step 3 of 8: publish the ids only when the parse is sound. `join` and `split` use a
+  # comma, so a comma inside a key would produce more ids than there are reviews, and a
+  # fragment could name an unrelated indicator. The parse counts only when it yields
+  # exactly one id per active review. Otherwise this step is skipped and the search below
+  # excludes nothing. The review's own drop concurrency then stops a duplicate review.
+  - name: resolve_active_indicators
+    type: data.set
+    if: "${{ steps.collect_active_indicators.output.parsed_count == steps.collect_active_indicators.output.count }}"
+    with:
+      indicator_ids: "${{ steps.collect_active_indicators.output.parsed }}"
+
+  # Step 4 of 8: count how many reviews the space can still accept: the ceiling minus
+  # the active reviews. The result is never below zero.
+  - name: resolve_free_slots
+    type: data.set
+    with:
+      free: "${{ inputs.max_open_checks | default: consts.max_open_checks | minus: steps.collect_active_indicators.output.count | at_least: 0 }}"
+
+  # Step 5 of 8: resolve the per-sweep batch limit from the input or the default.
+  - name: resolve_batch_size
+    type: data.set
+    with:
+      size: "${{ inputs.batch_size | default: consts.batch_size }}"
+
+  # Step 6 of 8: find pending indicators without an active review. The query matches
+  # type, status, and creation time. `attributes` is a flattened field in Elasticsearch.
+  # Values match exactly and are case-sensitive. `@timestamp` is written once, when the
+  # indicator is created, so the range is a creation-time window and marking an indicator
+  # processed does not move it.
+  #
+  # All spaces share one indicator index, so the query also matches the space. The
+  # producer writes it in `attributes.space_id`. An indicator without it is not reviewed.
+  #
+  # The query excludes indicators with an active review. An excluded indicator does not
+  # use a place in the result. If step 1 failed or the parse was unsound, the list is
+  # empty, and an empty list excludes nothing.
+  #
+  # Oldest first: an indicator that leaves the window is never reviewed, so the sweep
+  # takes the ones closest to leaving it. `_source` is not read. Only `_id` reaches the
+  # review, and indicator content can be 64 kB.
+  #
+  # The index does not exist until a hunt report writes the first gap, so a missing index
+  # is an empty queue (see `resolve_search_unreadable`). Any other search error means the
+  # sweep can't read the gaps. It starts no review and `emit_search_failure` ends the run
+  # as failed. `on-failure: continue` lets `report_worker_run_completed` run first.
+  # The search does not set `ignore_unavailable`: it would also hide a closed index.
+  # It rejects partial results, so failed shards or a timeout fail the search instead of
+  # reading as fewer gaps.
+  - name: search_pending_indicators
+    type: elasticsearch.search
+    on-failure:
+      continue: true
+    with:
+      index: "ai-index-idx-{{ inputs.ai_index_id | default: consts.ai_index_id }}"
+      allow_partial_search_results: false
+      # A plain number. The step rejects a template in a number field. Set to the
+      # maximum allowed batch_size input so the search always returns enough candidates.
+      # consts.batch_size and the batch_size input maximum (50) must not exceed this.
+      size: 50
+      _source: false
+      sort:
+        - "@timestamp":
+            order: asc
+            unmapped_type: date
+      query:
+        bool:
+          filter:
+            - term:
+                type: security.coverage
+            - term:
+                attributes.status: pending
+            - term:
+                attributes.space_id: "{{ workflow.spaceId }}"
+            - range:
+                "@timestamp":
+                  gte: "now-{{ inputs.lookback_days | default: consts.lookback_days }}d"
+          must_not:
+            - ids:
+                values: "${{ steps.resolve_active_indicators.output.indicator_ids | default: consts.no_rows }}"
+
+  # The Elasticsearch error type. It is the first line of the error message, so an index
+  # name or reason that mentions another type does not match.
+  - name: resolve_search_error_type
+    type: data.set
+    with:
+      type: "${{ steps.search_pending_indicators.error.message | split: '\n' | first }}"
+
+  # True when the search failed and the index is not simply missing.
+  - name: resolve_search_unreadable
+    type: data.set
+    with:
+      unreadable: "${{ steps.search_pending_indicators.error != null and steps.resolve_search_error_type.output.type != 'index_not_found_exception' }}"
+
+  # Step 7 of 8: cap results to the smaller of free slots and batch size. Two slices in
+  # sequence take the minimum: the first limits by the space ceiling, the second by the
+  # per-sweep batch. The ES search already returns at most batch_size.maximum (50) hits.
+  - name: resolve_dispatch_batch
+    type: data.set
+    with:
+      indicators: "${{ steps.search_pending_indicators.output.hits.hits | default: consts.no_rows | slice: 0, steps.resolve_free_slots.output.free | slice: 0, steps.resolve_batch_size.output.size }}"
+
+  # Step 8 of 8: start one review per indicator. The sweep does not wait for the review.
+  # A review can park for up to a week while its proposal gate waits for a human. The
+  # sweep passes the indicator id and the index name. The review reads the indicator.
+  - name: start_reviews
+    type: foreach
+    foreach: "${{ steps.resolve_dispatch_batch.output.indicators | default: consts.no_rows }}"
+    steps:
+      - name: start_review
+        type: workflow.executeAsync
+        on-failure:
+          continue: true
+        with:
+          workflow-id: system-security-coverage-review
+          run-as-mode: inherit
+          inputs:
+            ki_id: "{{ foreach.item._id }}"
+            ai_index_id: "{{ inputs.ai_index_id | default: consts.ai_index_id }}"
+            autonomy_level: "{{ inputs.autonomy_level | default: 'manual' }}"
+
+  # Telemetry: the sweep's outcome, from the same values as `emit_result`.
+  - name: report_worker_run_completed
+    type: alertzero.reportWorkerOutcome
+    on-failure:
+      continue: true
+    with:
+      event: worker_run_completed
+      candidates_found: "${{ steps.search_pending_indicators.output.hits.total.value | default: 0 }}"
+      items_dispatched: "${{ steps.resolve_dispatch_batch.output.indicators | default: consts.no_rows | size }}"
+      items_in_flight: |-
+        {%- assign started = steps.resolve_dispatch_batch.output.indicators | default: consts.no_rows | size -%}
+        {{ steps.collect_active_indicators.output.count | default: 0 | plus: started }}
+      source_read_failed: "${{ steps.resolve_search_unreadable.output.unreadable }}"
+      lookup_failed: "${{ steps.list_active_reviews.error != null }}"
+      degraded_reason: |-
+        {%- assign pending = steps.search_pending_indicators.output.hits.total.value | default: 0 -%}
+        {%- assign started = steps.resolve_dispatch_batch.output.indicators | default: consts.no_rows | size -%}
+        {%- if steps.resolve_search_unreadable.output.unreadable == true or steps.list_active_reviews.error != null -%}
+        dependency_unavailable
+        {%- elsif pending > 0 and started == 0 -%}
+        capacity
+        {%- elsif started < pending and steps.resolve_free_slots.output.free < steps.resolve_batch_size.output.size -%}
+        capacity
+        {%- else -%}
+        none
+        {%- endif -%}
+      run_outcome: |-
+        {%- assign pending = steps.search_pending_indicators.output.hits.total.value | default: 0 -%}
+        {%- assign started = steps.resolve_dispatch_batch.output.indicators | default: consts.no_rows | size -%}
+        {%- if steps.resolve_search_unreadable.output.unreadable == true -%}
+        failed_source_unavailable
+        {%- elsif pending == 0 -%}
+        empty_nothing_pending
+        {%- elsif started == 0 -%}
+        empty_at_capacity
+        {%- elsif started < pending and steps.resolve_free_slots.output.free < steps.resolve_batch_size.output.size -%}
+        degraded_partial
+        {%- else -%}
+        produced
+        {%- endif -%}
+
+  # Runs only when the search failed and the gaps are unreadable (not a missing index):
+  # ends the run as failed and keeps the same outputs as `emit_result`. `status` must be
+  # a literal, so failure and success are two steps.
+  # A failed `list_active_reviews` does not fail the run, because the review's own
+  # concurrency key already stops a second review for the same gap.
+  - name: emit_search_failure
+    type: workflow.output
+    status: failed
+    if: "${{ steps.resolve_search_unreadable.output.unreadable == true }}"
+    with:
+      message: >-
+        Can't read coverage gaps from
+        `ai-index-idx-{{ inputs.ai_index_id | default: consts.ai_index_id }}`.
+        No reviews were started. The next sweep retries.
+        {{ steps.search_pending_indicators.error.message }}
+      pending: 0
+      started: 0
+      in_flight: "${{ steps.collect_active_indicators.output.count }}"
+      search_failed: true
+      lookup_failed: "${{ steps.list_active_reviews.error != null }}"
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      # Pending indicators inside the lookback window and without an active review.
+      # `pending` plus `in_flight` is the queue inside the window.
+      pending: "${{ steps.search_pending_indicators.output.hits.total.value | default: 0 }}"
+      # Reviews this sweep tried to start.
+      started: "${{ steps.resolve_dispatch_batch.output.indicators | default: consts.no_rows | size }}"
+      in_flight: "${{ steps.collect_active_indicators.output.count }}"
+      # An unreadable search never reaches this step, so `search_failed` is false here.
+      # Zero pending means an empty queue, including a missing gaps index. A failed lookup
+      # is reported as a flag only.
+      search_failed: "${{ steps.resolve_search_unreadable.output.unreadable }}"
+      lookup_failed: "${{ steps.list_active_reviews.error != null }}"

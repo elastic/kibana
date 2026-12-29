@@ -207,8 +207,8 @@ export class EsqlSource implements DataSourceBase {
       args.timeFieldName != null
         ? `${baseKey}\0${args.timeFieldName}`
         : skipsTimeField
-        ? `${baseKey}\0without-time-field`
-        : baseKey;
+          ? `${baseKey}\0without-time-field`
+          : baseKey;
 
     // A caller that skips the time field prefers an instance that has it.
     const cached =
@@ -287,6 +287,12 @@ export class EsqlSource implements DataSourceBase {
       args.resultColumns !== undefined || (shouldResolveSchema && discoveredSchema !== null);
     if (isSchemaKnown) {
       EsqlSource.instanceCache.set(instanceKey, instance);
+      // A source looks its dataset up by the time field it ended up with, which is not in the key
+      // when `create` resolved it.
+      const timeFieldKey = `${baseKey}\0${timeFieldName}`;
+      if (timeFieldName != null && !EsqlSource.instanceCache.has(timeFieldKey)) {
+        EsqlSource.instanceCache.set(timeFieldKey, instance);
+      }
     }
     return instance;
   }

@@ -43,7 +43,8 @@ export const kibanaOverrides: OxlintOverride[] = [
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
+      // A separate rule, so these stay warnings next to the error-level `no-restricted-imports`.
+      '@kbn/eslint/no_deprecated_imports': [
         'warn',
         {
           paths: [
@@ -89,6 +90,7 @@ export const kibanaOverrides: OxlintOverride[] = [
       'src/platform/plugins/shared/telemetry/**',
       'x-pack/solutions/security/packages/test-api-clients/**',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix/**',
+      'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint/**',
       'x-pack/platform/plugins/shared/automatic_import/**',
     ],
     rules: {

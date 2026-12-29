@@ -102,6 +102,8 @@
     "@kbn/core-security-server",
     "@kbn/rrule",
     "@kbn/cps-utils",
-    "@kbn/cps"
+    "@kbn/cps",
+    "@kbn/ui-callout",
+    "@kbn/core-application-browser"
   ]
 }

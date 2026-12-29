@@ -8,6 +8,8 @@
  */
 
 import React from 'react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import { DateRangePicker, type DateRangePickerProps } from './date_range_picker';
@@ -24,5 +26,28 @@ describe('DateRangePicker', () => {
     const { container } = renderWithEuiTheme(<DateRangePicker {...defaultProps} />);
 
     expect(container.firstChild).toMatchSnapshot();
+  });
+
+  it('keeps keyboard focus inside the dialog after opening a panel from the main panel', async () => {
+    const user = userEvent.setup();
+    renderWithEuiTheme(<DateRangePicker {...defaultProps} />);
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('dateRangePickerInput')).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    const dialog = screen.getByRole('dialog');
+    within(screen.getByTestId('dateRangePickerCustomRangeNavItem')).getByRole('button').focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('dateRangePickerSubPanelBackButton')).toHaveFocus();
+
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });

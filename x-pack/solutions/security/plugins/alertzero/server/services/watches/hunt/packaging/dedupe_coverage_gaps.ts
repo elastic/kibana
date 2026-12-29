@@ -27,12 +27,14 @@ export const GAP_REASON_PHRASES: Record<HuntIncompleteReason, string> = {
   quote_ungrounded: 'quote not grounded in the report',
   unknown_technique_id: 'unknown technique id',
   catalog_unavailable: 'ATT&CK catalog unavailable',
+  catalog_disabled: 'ATT&CK catalog disabled',
   rows_unclassifiable: 'rows could not be classified',
   refs_unavailable: 'references unavailable',
-  nothing_searched: 'nothing searchable',
+  nothing_searched: 'no searchable indicator',
   input_truncated: 'input truncated',
   extraction_pending: 'extraction pending',
   index_not_searched: 'index not searched',
+  hunt_unfinished: 'hunt did not finish',
 };
 
 const isKnownReason = (reason: string): reason is HuntIncompleteReason =>
@@ -80,6 +82,10 @@ export const dedupeCoverageGaps = (
   }
   return { gaps: deduped, atLeast: input.length >= MAX_HUNT_TECHNIQUE_IDS };
 };
+
+/** Whether the hunt did not finish, so no result was recorded and its outcome is unknown. */
+export const isHuntUnfinished = (deduped: DedupedCoverageGaps | undefined): boolean =>
+  deduped?.gaps.some(({ reason }) => reason === 'hunt_unfinished') ?? false;
 
 /** `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. */
 export const gapCountPhrase = ({ gaps, atLeast }: DedupedCoverageGaps): string =>

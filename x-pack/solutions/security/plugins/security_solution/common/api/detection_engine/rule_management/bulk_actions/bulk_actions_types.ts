@@ -12,7 +12,9 @@ import type {
   BulkActionEditPayloadSchedule,
   BulkActionEditPayloadTags,
   BulkActionEditPayloadTimeline,
-  BulkActionEditPayloadAlertSuppression,
+  BulkActionEditPayloadSetAlertSuppression,
+  BulkActionEditPayloadSetAlertSuppressionForThreshold,
+  BulkActionEditPayloadDeleteAlertSuppression,
 } from './bulk_actions_route.gen';
 
 /**
@@ -30,7 +32,9 @@ export type BulkActionEditForRuleParams =
   | BulkActionEditPayloadIndexPatterns
   | BulkActionEditPayloadInvestigationFields
   | BulkActionEditPayloadTimeline
-  | BulkActionEditPayloadAlertSuppression
+  | BulkActionEditPayloadSetAlertSuppression
+  | BulkActionEditPayloadSetAlertSuppressionForThreshold
+  | BulkActionEditPayloadDeleteAlertSuppression
   | BulkActionEditPayloadSchedule;
 
 export type BulkActionEditWithReadPrivileges = BulkActionEditPayloadInvestigationFields;

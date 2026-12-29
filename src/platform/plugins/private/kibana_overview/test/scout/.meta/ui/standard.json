@@ -1,5 +1,5 @@
 {
-  "sha1": "bd3eef94cdd9d2ba5acb359e9146741b91602193",
+  "sha1": "7ca14ae479e376e41e8c46211286d95f06388925",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,7 +14,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/analytics.spec.ts",
-        "line": 16,
+        "line": 17,
         "column": 21
       }
     },
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/analytics.spec.ts",
-        "line": 21,
+        "line": 22,
         "column": 21
       }
     },
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/footer.spec.ts",
-        "line": 18,
+        "line": 19,
         "column": 42
       }
     },
@@ -56,7 +56,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/overview_a11y.spec.ts",
-        "line": 16,
+        "line": 17,
         "column": 21
       }
     },
@@ -70,7 +70,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/page_header.spec.ts",
-        "line": 17,
+        "line": 18,
         "column": 21
       }
     },
@@ -84,7 +84,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/page_header.spec.ts",
-        "line": 22,
+        "line": 23,
         "column": 21
       }
     },
@@ -98,7 +98,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/page_header.spec.ts",
-        "line": 29,
+        "line": 30,
         "column": 9
       }
     },
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/solutions.spec.ts",
-        "line": 16,
+        "line": 17,
         "column": 21
       }
     },
@@ -126,7 +126,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/solutions.spec.ts",
-        "line": 28,
+        "line": 29,
         "column": 11
       }
     },
@@ -140,7 +140,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/solutions.spec.ts",
-        "line": 36,
+        "line": 37,
         "column": 5
       }
     }

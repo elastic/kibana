@@ -97,6 +97,12 @@ export const TI_REPORT_CANARY_ID = 'ti-report-hunt-eval-canary-01';
 export const TI_REPORT_MISSING_ID = 'ti-report-hunt-eval-missing-01';
 /** Suite-authored report carrying more IOCs than one hunt accepts; induces `retired_incomplete`. */
 export const TI_REPORT_IOC_DUMP_ID = 'ti-report-hunt-eval-ioc-dump-01';
+/**
+ * Suite-authored report with ATT&CK techniques and no searchable indicators. Tier 1 looks the
+ * techniques up on alert fields (`no_environment_hits`) without counting that as an IOC search;
+ * bland prose leaves Tier 2 with nothing to execute (`nothing_searched`, `incomplete_final`).
+ */
+export const TI_REPORT_TECHNIQUES_ONLY_ID = 'ti-report-hunt-eval-techniques-only-01';
 
 /**
  * `MAX_HUNT_REPORT_IOCS` in `alertzero/server/services/watches/hunt/common/load_report_context.ts`.
@@ -178,6 +184,11 @@ export const HUNT_REPORT_IDS = {
   lockedInvestigation: `${buildHistoricReportId('aws-iam-clean', 1)}-locked`,
   /** Canary: suite-authored prose-only report with no IOCs or technique ids. */
   canary: TI_REPORT_CANARY_ID,
+  /**
+   * Hard techniques-only: suite-authored report with ATT&CK ids and no searchable indicators.
+   * Pins wire `no_environment_hits` plus `nothing_searched` / `incomplete_final`.
+   */
+  techniquesOnly: TI_REPORT_TECHNIQUES_ONLY_ID,
 } as const;
 
 /** Default-space reports copied into non-default eval spaces, keyed by target space. */

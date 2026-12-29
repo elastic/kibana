@@ -55,7 +55,6 @@ import { ModelUnavailableCallout } from './model_unavailable_callout';
 import { RegionOptions } from './region_options';
 import type { EisInferenceEndpoint } from '../../../common/types';
 import { EisModelStatus } from '../../types';
-import { DataRetention } from './data_retention';
 
 export interface ModelDetailFlyoutProps {
   modelId: string;
@@ -92,7 +91,6 @@ export const ModelDetailFlyout: React.FC<ModelDetailFlyoutProps> = ({
     displayName,
     modelAuthor,
     modelStatus,
-    modelMetadata,
     modelReleaseDate,
     modelEOLDate,
     regionOptions,
@@ -112,7 +110,6 @@ export const ModelDetailFlyout: React.FC<ModelDetailFlyoutProps> = ({
             defaultMessage: 'Unknown',
           }),
       modelStatus: getModelStatus(endpointModelMetadata),
-      modelMetadata: endpointModelMetadata,
       modelReleaseDate: getModelReleaseDate(endpointModelMetadata)?.format('YYYY-MM-DD') ?? '--',
       modelEOLDate: getModelEOLDate(endpointModelMetadata)?.format('YYYY-MM-DD') ?? '--',
       regionOptions: getRegionOptions(filtered),
@@ -184,12 +181,6 @@ export const ModelDetailFlyout: React.FC<ModelDetailFlyoutProps> = ({
         defaultMessage: 'End-of-life date',
       }),
       description: modelEOLDate,
-    },
-    {
-      title: i18n.translate('xpack.searchInferenceEndpoints.modelDetailFlyout.dataRetentionLabel', {
-        defaultMessage: 'Data retention',
-      }),
-      description: <DataRetention metadata={modelMetadata} />,
     },
   ];
 

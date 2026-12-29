@@ -160,19 +160,19 @@ Agent Builder's `agent_builder_conversation_fields_changed` counts every close, 
 
 ### `alertzero_worker_investigation_reopened`
 
-Emitted when the Hunt Worker reopens an Investigation a previous run closed, so a new run on the same threat report records into active work.
+Emitted when a Worker reopens an Investigation a previous run closed, so a new run on the same subject records into active work: the Hunt Worker on a threat report, the Rule Coverage Worker on a detection gap, the Rule Tuning Worker on a rule.
 
-- Hunt's find-or-create route (`routes/hunt/find_or_create_investigation.ts`) reopens it in TypeScript, not YAML, so the route reports it once the reopen succeeds. Reporting never fails the find-or-create.
-- It has no run envelope and no `run_id`, because the route doesn't verify which run called it. Only the Hunt Worker's find-or-create step calls the route, so the event is attributed to that Worker.
+- The find-or-create routes (`routes/hunt/find_or_create_investigation.ts` for Hunt, `routes/investigations/find_or_create_investigation.ts` for the Detection Watch reviews) reopen it in TypeScript, not YAML, so the route reports it once the reopen succeeds. Reporting never fails the find-or-create. The Detection Watch route reports it only when the `workflowExecutionId` in its body is an execution of the named Worker's review workflow, so `worker_id` on this event is the Worker that really reopened, not a value a caller claimed.
+- It has no run envelope and no `run_id`, because the routes don't verify which run called them. The Hunt route is only called by the Hunt Worker's find-or-create step; the Detection Watch route takes the Worker id in its body (an enum of the two review Workers) and attributes the event to it.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `worker_id` | keyword | yes | Catalog id of the Worker that reopened the Investigation (the Hunt Worker) |
+| `worker_id` | keyword | yes | Catalog id of the Worker that reopened the Investigation |
 | `watch_tag` | keyword | yes | The Worker's catalog watch tag |
 | `is_default_space` | boolean | yes | Whether the Investigation is in the default space |
-| `investigation_id` | keyword | yes | The Investigation the Worker reopened. A Hunt Investigation id is a UUID v5 of the threat report id |
+| `investigation_id` | keyword | yes | The Investigation the Worker reopened. A Hunt Investigation id is a UUID v5 of the threat report id; a Detection Watch one is a UUID v5 of the Worker and its subject (the knowledge indicator id or the rule id) |
 
-The reopen keeps the Investigation's last `close_reason`, since the template has no value meaning "not closed", so read the reason only from close events. Agent Builder's `agent_builder_conversation_fields_changed` also reports the reopen (`status` to `open`, with `source: server_api`); this event is what says the Hunt Worker made it.
+The reopen keeps the Investigation's last `close_reason`, since the template has no value meaning "not closed", so read the reason only from close events. Agent Builder's `agent_builder_conversation_fields_changed` also reports the reopen (`status` to `open`, with `source: server_api`); this event is what says which Worker made it.
 
 ### `alertzero_worker_run_completed`
 
@@ -218,12 +218,12 @@ Emitted by the Alert Triage Worker once for each classified batch, after it tagg
 | Field | Type | Required | Description |
 |---|---|---|---|
 | envelope | | | See above |
-| `alerts_with_strict_key` | long | yes | Classified alerts with a strict pattern key, whatever their verdict. An alert with no identifying field (path) has none |
+| `alerts_with_strict_key` | long | yes | Classified alerts with a strict pattern key, whatever their verdict. An alert has none when it has no identifying field: a path, or for a cloud or identity alert an `event.action` plus a `cloud.account.id` or `user.name` |
 | `strict_keys` | long | yes | Distinct strict keys among those alerts |
 | `strict_keys_single_alert` | long | yes | Strict keys that only one alert of the batch has |
 | `wide_keys` | long | yes | Distinct wide keys among the classified alerts. Every alert has one |
 | `wide_keys_single_alert` | long | yes | Wide keys that only one alert of the batch has |
-| `fp_candidates_on_fallback` | long | yes | False positives at or above the confidence floor that have no strict key, so they group by rule and detection only |
+| `fp_candidates_on_fallback` | long | yes | False positives at or above the confidence floor whose wide key has no condition, so they group by rule and detection only |
 | `grouping` | keyword | yes | `on`, or why the batch was not grouped: `supervised` (supervised autonomy never groups), `flag_off` (the `alertzero.triageGrouping` kill switch), `lookup_incomplete` (the proposal lookup returned fewer proposals than it matched, so the batch got random proposal ids and no joins) or `no_candidates` (nothing to propose) |
 | `alerts_joined` | long | yes | Alerts that joined a proposal an earlier batch opened. `0` when grouping is off |
 | `proposals_created` | long | yes | New closure proposals the batch raised. `0` when grouping is off |

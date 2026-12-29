@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { DecisionAutoCloseMode } from '../alert_triage/constants';
 import type { ActionsService } from '../services/actions/actions_service';
 import type { HuntServices } from '../services/watches/hunt/types';
 import {
@@ -19,6 +20,8 @@ import {
   getTriageTagPatternKeysStepDefinition,
 } from './alert_triage/alert_triage_steps';
 import { getPackageReportStepDefinition } from './package_report';
+import type { DefaultIndexRead } from './read_default_index';
+import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
 import {
   getSummarizeInvestigationStepDefinition,
@@ -30,6 +33,9 @@ import {
   getTriageJoinProposalStepDefinition,
   type GroupProposalsStepDependencies,
 } from './alert_triage/group_proposals_step';
+import { getTriageMatchFpDecisionsStepDefinition } from './alert_triage/match_fp_decisions_step';
+import { getTriageRevokeFpDecisionStepDefinition } from './alert_triage/revoke_fp_decision_step';
+import { getTriageStoreFpDecisionsStepDefinition } from './alert_triage/store_fp_decisions_step';
 import type { ReportWorkerOutcomeStepDeps } from './report_worker_outcome/report_worker_outcome_step';
 import { getReportWorkerOutcomeStepDefinition } from './report_worker_outcome/report_worker_outcome_step';
 
@@ -45,6 +51,8 @@ export const registerStepDefinitions = ({
   getInternalEsClient,
   getTaskManager,
   grouping,
+  getDecisionAutoCloseMode,
+  readDefaultIndex,
   logger,
 }: {
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
@@ -58,6 +66,9 @@ export const registerStepDefinitions = ({
   getInternalEsClient?: () => ElasticsearchClient;
   getTaskManager: () => Pick<TaskManagerStartContract, 'aggregate'>;
   grouping: Omit<GroupProposalsStepDependencies, 'getConversations' | 'logger'>;
+  getDecisionAutoCloseMode: () => Promise<DecisionAutoCloseMode>;
+  /** The space's default data view as the request's user, and whether it could be read. */
+  readDefaultIndex: (request: KibanaRequest) => Promise<DefaultIndexRead>;
   logger?: Logger;
 }) => {
   workflowsExtensions.registerStepDefinition(
@@ -87,6 +98,9 @@ export const registerStepDefinitions = ({
       logger,
     })
   );
+  workflowsExtensions.registerStepDefinition(
+    getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
+  );
   workflowsExtensions.registerStepDefinition(getTriageHeadroomStepDefinition({ getTaskManager }));
   workflowsExtensions.registerStepDefinition(getTriagePlanSweepStepDefinition());
   workflowsExtensions.registerStepDefinition(getTriageLoadAlertsStepDefinition());
@@ -97,6 +111,19 @@ export const registerStepDefinitions = ({
     getTriageGroupFpCandidatesStepDefinition(groupingDeps)
   );
   workflowsExtensions.registerStepDefinition(getTriageJoinProposalStepDefinition(groupingDeps));
+  workflowsExtensions.registerStepDefinition(
+    getTriageStoreFpDecisionsStepDefinition({
+      isContextEngineEnabled,
+      getMode: getDecisionAutoCloseMode,
+    })
+  );
+  workflowsExtensions.registerStepDefinition(
+    getTriageMatchFpDecisionsStepDefinition({
+      isContextEngineEnabled,
+      getMode: getDecisionAutoCloseMode,
+    })
+  );
+  workflowsExtensions.registerStepDefinition(getTriageRevokeFpDecisionStepDefinition());
 };
 
 export { getPackageReportStepDefinition } from './package_report';

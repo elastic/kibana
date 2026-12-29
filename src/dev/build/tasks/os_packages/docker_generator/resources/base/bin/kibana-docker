@@ -34,6 +34,7 @@ kibana_vars=(
     csp.frame_src
     csp.img_src
     csp.object_src
+    csp.media_src
     csp.form_action
     csp.frame_ancestors
     csp.report_uri
@@ -358,6 +359,7 @@ kibana_vars=(
     xpack.observability.unsafe.alertDetails.uptime.enabled
     xpack.observability.unsafe.alertDetails.observability.enabled
     xpack.observability.unsafe.thresholdRule.enabled
+    xpack.productDocBase.artifactRepositoryProxyUrl
     xpack.productDocBase.artifactRepositoryUrl
     xpack.reporting.capture.browser.autoDownload
     xpack.reporting.capture.browser.chromium.disableSandbox

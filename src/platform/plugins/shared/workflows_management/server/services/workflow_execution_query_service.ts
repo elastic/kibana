@@ -36,6 +36,7 @@ import { WORKFLOWS_INDEX } from '../../common';
 import { buildTimeRangeFilter } from '../api/lib/build_time_range_filter';
 import {
   buildManagedWorkflowExecutionsFilter,
+  buildUnmanagedWorkflowExecutionsFilter,
   buildWorkflowExecutionsSpaceFilter,
 } from '../api/lib/build_workflow_executions_search_query';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
@@ -200,6 +201,7 @@ export class WorkflowExecutionQueryService {
       ...(params.workflowId ? [{ term: { workflowId: params.workflowId } }] : []),
       buildWorkflowExecutionsSpaceFilter(spaceId),
       ...(params.accessControlFilter ? [params.accessControlFilter] : []),
+      ...(params.excludeManagedExecutions ? [buildUnmanagedWorkflowExecutionsFilter()] : []),
     ];
 
     if (params.statuses) {
@@ -468,7 +470,7 @@ export class WorkflowExecutionQueryService {
     const total =
       typeof response.hits.total === 'number'
         ? response.hits.total
-        : response.hits.total?.value ?? 0;
+        : (response.hits.total?.value ?? 0);
 
     const allResults = response.hits.hits
       .map((hit) => hit._source)
@@ -586,7 +588,7 @@ export class WorkflowExecutionQueryService {
     const total =
       typeof response.hits.total === 'number'
         ? response.hits.total
-        : response.hits.total?.value ?? 0;
+        : (response.hits.total?.value ?? 0);
 
     const allResults = response.hits.hits
       .map((hit) => hit._source)

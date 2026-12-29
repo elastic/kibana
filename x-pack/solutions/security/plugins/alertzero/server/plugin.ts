@@ -27,7 +27,7 @@ import {
   TEMPLATE_ID_ESCALATION,
   TEMPLATE_ID_INVESTIGATION,
 } from '@kbn/alertzero-common';
-import { TRIAGE_GROUPING_FLAG } from './alert_triage/constants';
+import { TRIAGE_GROUPING_FLAG, type DecisionAutoCloseMode } from './alert_triage/constants';
 import { getSubscriptionAvailability } from '../common/availability';
 import {
   ALERTZERO_API_PRIVILEGE_READ,
@@ -73,6 +73,7 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
+import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { makeScopedResolveHostEnrollment } from './services/fleet/resolve_host_enrollment';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
@@ -87,18 +88,16 @@ import {
   registerStepDefinitions,
 } from './step_types';
 
-export class AlertZeroPlugin
-  implements
-    Plugin<
-      AlertZeroPluginSetup,
-      AlertZeroPluginStart,
-      AlertZeroSetupDependencies,
-      AlertZeroStartDependencies
-    >
-{
+export class AlertZeroPlugin implements Plugin<
+  AlertZeroPluginSetup,
+  AlertZeroPluginStart,
+  AlertZeroSetupDependencies,
+  AlertZeroStartDependencies
+> {
   private readonly logger: Logger;
   private readonly config: AlertZeroConfig;
   private readonly isServerless: boolean;
+  private readonly kibanaVersion: string;
   private serverlessTierAvailable = false;
 
   private readonly setServerlessTierAvailable = (available: boolean): void => {
@@ -144,6 +143,7 @@ export class AlertZeroPlugin
   constructor(context: PluginInitializerContext<AlertZeroConfig>) {
     this.logger = context.logger.get();
     this.config = context.config.get();
+    this.kibanaVersion = context.env.packageInfo.version;
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
   }
 
@@ -274,6 +274,10 @@ export class AlertZeroPlugin
         getWorkflowsManagement: () => this.workflowsManagementApi,
         isGroupingEnabled: async () => this.triageGroupingEnabled,
       },
+      // Decisions are paused: no flag or setting turns them on, so a deployment cannot start
+      // storing, tagging or closing alerts by decision. Restore a flag here to bring them back.
+      getDecisionAutoCloseMode: async (): Promise<DecisionAutoCloseMode> => 'off',
+      readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
       logger: stepsLogger,
     });
 

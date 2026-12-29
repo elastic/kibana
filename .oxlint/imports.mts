@@ -212,17 +212,6 @@ export const importsOverrides: OxlintOverride[] = [
     },
   },
   {
-    // GitHub Actions executes these files directly with Node's native TypeScript support.
-    files: [
-      '.github/scripts/label_flaky_fix_pr.ts',
-      '.github/scripts/label_flaky_fix_pr_test.ts',
-      '.github/scripts/find_duplicate_fix_prs.js',
-    ],
-    rules: {
-      '@kbn/imports/uniform_imports': ['error', { preserveFileExtensions: true }],
-    },
-  },
-  {
     files: [
       // TODO @kibana/operations
       'scripts/create_observability_rules.js', // is importing "@kbn/observability-alerting-test-data" (observability/private)
@@ -292,11 +281,11 @@ export const importsOverrides: OxlintOverride[] = [
     },
   },
   {
-    // ESLint fixes the generated API client bundles with this rule and `import/no-duplicates` in one
-    // pass, as the OpenAPI generator expects. See the matching override in `.eslintrc.js`.
+    // The OpenAPI generator writes these API client bundles with duplicate and unused imports and
+    // relies on this rule and `import/no-duplicates` to clean them up.
     files: ['x-pack/solutions/security/packages/test-api-clients/{supertest,scout}/*.gen.ts'],
     rules: {
-      '@kbn/imports/no_unused_imports': 'off',
+      '@kbn/imports/no_unused_imports': 'error',
     },
   },
 ];

@@ -62,6 +62,16 @@ export interface HuntReportExpectation {
    * Omitted where the Worker's behavior is not pinned (canary).
    */
   investigationStatus?: 'open' | 'closed' | 'none';
+  /**
+   * Coordinator `completeness`. Omitted when the run may settle as either final or retryable
+   * (capability rows). Pin `incomplete_final` only when every gap on the path is deterministic.
+   */
+  completeness?: 'complete' | 'incomplete_final' | 'incomplete_retryable';
+  /**
+   * Reasons that must appear on `coordinator.incomplete`. Each listed reason must be present;
+   * extra gaps on the run are allowed. Omit when gaps are not pinned.
+   */
+  gapReasons?: string[];
 }
 
 export interface HuntExpected {

@@ -35,6 +35,7 @@ import {
   WORKFLOWS_INDEX,
   WORKFLOWS_STEP_EXECUTIONS_INDEX,
 } from '../../common';
+import { buildUnmanagedWorkflowExecutionsFilter } from '../api/lib/build_workflow_executions_search_query';
 
 describe('WorkflowExecutionQueryService', () => {
   let mockEsClient: jest.Mocked<ElasticsearchClient>;
@@ -93,6 +94,26 @@ describe('WorkflowExecutionQueryService', () => {
       expect(must[1].bool.should).toHaveLength(2);
       expect(must[1].bool.should[0]).toEqual({ term: { spaceId: 'my-space' } });
     });
+
+    it.each([
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ])(
+      'leaves out managed executions only when excludeManagedExecutions is set (%s)',
+      async (excludeManagedExecutions, expectFilter) => {
+        mockEsClient.search.mockResolvedValue(emptyResponse as any);
+
+        await service.getWorkflowExecutions({ excludeManagedExecutions }, 'my-space');
+
+        const call = mockEsClient.search.mock.calls[0][0] as any;
+        const containsFilter = call.query.bool.must.some(
+          (clause: unknown) =>
+            JSON.stringify(clause) === JSON.stringify(buildUnmanagedWorkflowExecutionsFilter())
+        );
+        expect(containsFilter).toBe(expectFilter);
+      }
+    );
 
     it('adds status filter when statuses provided', async () => {
       mockEsClient.search.mockResolvedValue(emptyResponse as any);
@@ -1137,7 +1158,7 @@ describe('WorkflowExecutionQueryService', () => {
           channel: { buckets: channelBuckets },
           respondedBy: { buckets: respondedByBuckets },
         },
-      } as any);
+      }) as any;
 
     it('issues a size:0 aggregation with the listing baseline scope and NO user filters', async () => {
       mockEsClient.search.mockResolvedValueOnce(aggResponse([], []));
@@ -1249,7 +1270,7 @@ describe('WorkflowExecutionQueryService', () => {
         spaceId,
         workflowId: 'workflow-1',
         status: ExecutionStatus.CANCELLED,
-      } as EsWorkflowExecution);
+      }) as EsWorkflowExecution;
 
     it('should read each execution once in a single projected multi-get', async () => {
       mockWorkflowDataClient.getByIds.mockResolvedValue(

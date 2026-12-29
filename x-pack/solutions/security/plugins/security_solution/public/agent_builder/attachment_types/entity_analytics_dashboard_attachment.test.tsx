@@ -68,6 +68,7 @@ jest.mock('@elastic/eui', () => {
         children
       )
   );
+  EuiFlexGroup.displayName = 'EuiFlexGroup';
 
   const EuiFlexItem = ({
     grow,
@@ -125,7 +126,7 @@ const makeAttachment = (): EntityAnalyticsDashboardAttachment =>
         { entity_type: 'host', identifier: 'beta' },
       ],
     },
-  } as unknown as EntityAnalyticsDashboardAttachment);
+  }) as unknown as EntityAnalyticsDashboardAttachment;
 
 const renderCanvas = (
   overrides: {

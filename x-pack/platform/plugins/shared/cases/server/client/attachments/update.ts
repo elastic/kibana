@@ -53,10 +53,6 @@ const replaceAttachment = async (
       savedObjectId: queryCommentId,
     });
 
-    if (myComment == null) {
-      throw Boom.notFound(`This attachment ${queryCommentId} does not exist anymore.`);
-    }
-
     await authorization.ensureAuthorized({
       entities: [{ owner: myComment.attributes.owner, id: myComment.id }],
       operation: Operations.updateComment,
@@ -73,7 +69,7 @@ const replaceAttachment = async (
     }
 
     const caseRef = myComment.references.find((c) => c.type === CASE_SAVED_OBJECT);
-    if (caseRef == null || (caseRef != null && caseRef.id !== model.savedObject.id)) {
+    if (caseRef == null || caseRef.id !== model.savedObject.id) {
       throw Boom.notFound(
         `This attachment ${queryCommentId} does not exist in case ${model.savedObject.id}.`
       );

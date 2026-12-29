@@ -51,8 +51,8 @@ jest.mock('../utils/get_timeline_events_details_from_record', () => ({
       values: Array.isArray(value)
         ? value.map(String)
         : value != null
-        ? [String(value)]
-        : undefined,
+          ? [String(value)]
+          : undefined,
       originalValue: value,
       isObjectArray: Array.isArray(value) && value.length > 0 && typeof value[0] === 'object',
       category: field.split('.')[0],
@@ -156,7 +156,7 @@ const createMockHit = (
     raw: { _id: 'test-id', _index: index },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const remoteAlertHit = createMockHit(
   { 'event.kind': 'signal' },
@@ -250,6 +250,17 @@ describe('<TakeActionButton />', () => {
     fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
 
     expect(document.querySelector('[data-test-subj="takeActionPanelMenu"]')).toBeInTheDocument();
+  });
+
+  it('should cap the popover panel height and let it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    const { getByTestId } = renderTakeActionButton();
+
+    fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+
+    // The menu is taller than a short viewport; without a bounded, scrollable panel the first
+    // items are positioned above the viewport top and cannot be reached (WCAG 1.4.10 Reflow).
+    const panel = document.querySelector('[data-popover-panel]') as HTMLElement;
+    expect(panel).toHaveStyle({ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' });
   });
 
   it('renders explicitly ordered document actions with icons and separators', () => {
