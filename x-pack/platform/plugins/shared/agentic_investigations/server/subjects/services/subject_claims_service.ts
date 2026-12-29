@@ -6,7 +6,11 @@
  */
 
 import { setTimeout as delay } from 'timers/promises';
-import type { GetResponse, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  BulkResponse,
+  GetResponse,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { StorageIndexAdapter } from '@kbn/storage-adapter';
 import { SUBJECT_CLAIM_INDEX_NAME } from '../../../common/subjects/constants';
@@ -42,8 +46,6 @@ const MAX_CLAIM_ATTEMPTS = 5;
 const CLAIM_RETRY_BASE_DELAY_MS = 100;
 const MAX_DELETE_PAGES = 100;
 const DELETE_PAGE_SIZE = 1000;
-/** Versioned deletes run at once; each is its own request, as a bulk delete cannot carry versions. */
-const DELETE_CONCURRENCY = 50;
 
 /** Outcome of {@link SubjectClaimsService.claim}: all subjects claimed, or the holding investigation. */
 export type ClaimSubjectsResult = { claimed: true } | { claimed: false; heldBy: string };
@@ -60,13 +62,26 @@ export interface ClaimSubjectsParams {
   isHolderOpen: (conversationId: string) => Promise<boolean>;
 }
 
+/** A claim to delete only if it is still at this version. */
+export interface ClaimVersion {
+  id: string;
+  seqNo: number;
+  primaryTerm: number;
+}
+
 /**
- * The subject claim index, as the storage adapter provides it, plus a real-time get by id. The
- * storage adapter's own `get` is a search, which misses a claim written since the last refresh.
+ * The subject claim index, as the storage adapter provides it, plus a real-time get by id and a
+ * versioned bulk delete. The storage adapter's own `get` is a search, which misses a claim written
+ * since the last refresh, and its `delete` runs a search per claim.
  */
 export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDocument> & {
   /** Elasticsearch's real-time get: throws a 404 response error for a missing claim or index. */
   getRealtime: (id: string) => Promise<GetResponse<SubjectClaimDocument>>;
+  /**
+   * One Elasticsearch bulk request deleting each claim only at its version, with one refresh wait.
+   * Per-item failures, such as version conflicts, are in the response items, not thrown.
+   */
+  bulkDeleteAtVersions: (claims: ClaimVersion[]) => Promise<BulkResponse>;
 };
 
 /**
@@ -77,6 +92,22 @@ export const createSubjectClaimRealtimeGet =
   (esClient: ElasticsearchClient): SubjectClaimStorage['getRealtime'] =>
   (id: string): Promise<GetResponse<SubjectClaimDocument>> =>
     esClient.get<SubjectClaimDocument>({ index: SUBJECT_CLAIM_INDEX_NAME, id, realtime: true });
+
+/**
+ * Elasticsearch's bulk delete of claims at their versions, through the same alias as the real-time
+ * get. Waits for a refresh, as the storage adapter's bulk did, so a following search skips them.
+ */
+export const createSubjectClaimBulkDeleteAtVersions =
+  (esClient: ElasticsearchClient): SubjectClaimStorage['bulkDeleteAtVersions'] =>
+  (claims: ClaimVersion[]): Promise<BulkResponse> =>
+    esClient.bulk({
+      index: SUBJECT_CLAIM_INDEX_NAME,
+      refresh: 'wait_for',
+      require_alias: true,
+      operations: claims.map(({ id, seqNo, primaryTerm }) => ({
+        delete: { _id: id, if_seq_no: seqNo, if_primary_term: primaryTerm },
+      })),
+    });
 
 export const createSubjectClaimStorageClient = ({
   esClient,
@@ -91,6 +122,7 @@ export const createSubjectClaimStorageClient = ({
     subjectClaimStorageSettings
   ).getClient(),
   getRealtime: createSubjectClaimRealtimeGet(esClient),
+  bulkDeleteAtVersions: createSubjectClaimBulkDeleteAtVersions(esClient),
 });
 
 /** One claim document per space and subject. */
@@ -252,44 +284,42 @@ export class SubjectClaimsService {
   }
 
   /**
-   * Deletes each claim only at the given version; a claim changed since (a version conflict) is
-   * left alone. Deletes run concurrently, in batches, so they share index refresh waits; the
-   * storage adapter's bulk delete cannot carry the versions. Resolves to the number deleted.
+   * Deletes each claim only at the given version, in one bulk request; a claim changed since (a
+   * version conflict) is kept, and one already gone is skipped. Any other failed delete throws.
+   * Resolves to the number deleted.
    */
   private async deleteAtVersions(
     hits: Array<{ _id?: string; _seq_no?: number; _primary_term?: number }>
   ): Promise<number> {
+    const claims = hits.flatMap(({ _id: id, _seq_no: seqNo, _primary_term: primaryTerm }) =>
+      id !== undefined && seqNo !== undefined && primaryTerm !== undefined
+        ? [{ id, seqNo, primaryTerm }]
+        : []
+    );
+    if (claims.length === 0) {
+      return 0;
+    }
+    const { items } = await this.deps.storage.bulkDeleteAtVersions(claims);
     let deleted = 0;
-    for (let start = 0; start < hits.length; start += DELETE_CONCURRENCY) {
-      deleted += await this.deleteBatchAtVersions(hits.slice(start, start + DELETE_CONCURRENCY));
+    const failures: string[] = [];
+    for (const { delete: item } of items) {
+      if (!item) {
+        continue;
+      }
+      if (item.result === 'deleted') {
+        deleted++;
+      } else if (item.error && item.status !== 409 && item.status !== 404) {
+        failures.push(`[${item._id}]: ${item.error.type} ${item.error.reason ?? ''}`.trim());
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `Failed to delete ${failures.length} of ${claims.length} subject claims: ${failures.join(
+          '; '
+        )}`
+      );
     }
     return deleted;
-  }
-
-  private async deleteBatchAtVersions(
-    hits: Array<{ _id?: string; _seq_no?: number; _primary_term?: number }>
-  ): Promise<number> {
-    const results = await Promise.all(
-      hits.map(async ({ _id: id, _seq_no: seqNo, _primary_term: primaryTerm }) => {
-        if (id === undefined || seqNo === undefined || primaryTerm === undefined) {
-          return false;
-        }
-        try {
-          const { result } = await this.deps.storage.delete({
-            id,
-            if_seq_no: seqNo,
-            if_primary_term: primaryTerm,
-          });
-          return result === 'deleted';
-        } catch (error) {
-          if (!isVersionConflict(error)) {
-            throw error;
-          }
-          return false;
-        }
-      })
-    );
-    return results.filter(Boolean).length;
   }
 
   private async claimOne({

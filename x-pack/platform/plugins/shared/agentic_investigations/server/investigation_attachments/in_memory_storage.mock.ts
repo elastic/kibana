@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { GetResponse, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  BulkResponse,
+  GetResponse,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { StoredInvestigationAttachment } from '../../common/investigation_attachments';
 import type { InvestigationAttachmentStorage } from './attachment_doc_service';
 
@@ -76,7 +80,7 @@ const assertVersion = <TStored>(
 /**
  * Just enough of the storage adapter for service tests: term / terms filters and bool
  * filter / should, versioned reads, `op_type: 'create'` and `if_seq_no` / `if_primary_term`
- * conflicts, bulk deletes.
+ * conflicts, bulk deletes, and Elasticsearch's versioned bulk delete.
  *
  * Models the refresh lag: a search, and a get with `realtime: false`, only see refreshed writes,
  * while a real-time get sees the latest one. Writes through the storage client wait for a refresh,
@@ -126,6 +130,11 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
     get: typeof get;
     /** Elasticsearch's real-time get by id, for storage clients that expose it. */
     getRealtime: jest.Mock<Promise<GetResponse<TStored>>, [string]>;
+    /** Elasticsearch's bulk delete at versions: per-item 409 / 404 results, one refresh. */
+    bulkDeleteAtVersions: jest.Mock<
+      Promise<BulkResponse>,
+      [Array<{ id: string; seqNo: number; primaryTerm: number }>]
+    >;
   } = {
     entries,
     put: (id, source, { refresh: refreshAfter = true } = {}) => {
@@ -155,6 +164,20 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
       return { hits: { hits } };
     }),
     getRealtime: jest.fn(async (id: string) => get({ id, realtime: true })),
+    bulkDeleteAtVersions: jest.fn(async (claims) => {
+      const items = claims.map(({ id, seqNo: ifSeqNo, primaryTerm }) => {
+        const existing = entries.get(id);
+        if (existing?.seqNo !== ifSeqNo || primaryTerm !== PRIMARY_TERM) {
+          // Elasticsearch answers a versioned delete of a missing document with a conflict too.
+          const error = { type: 'version_conflict_engine_exception', reason: 'version conflict' };
+          return { delete: { _index: '.kibana-test', _id: id, status: 409, error } };
+        }
+        entries.delete(id);
+        return { delete: { _index: '.kibana-test', _id: id, status: 200, result: 'deleted' } };
+      });
+      refresh();
+      return { errors: items.some((item) => item.delete.status !== 200), items, took: 0 };
+    }),
     index: jest.fn(async (request) => {
       const existing = entries.get(request.id ?? '');
       if (request.op_type === 'create' && existing) {

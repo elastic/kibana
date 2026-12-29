@@ -5,13 +5,16 @@
  * 2.0.
  */
 
+import type { BulkRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { SUBJECT_CLAIM_INDEX_NAME } from '../../../common/subjects/constants';
 import { createInMemoryStorage } from '../../investigation_attachments/in_memory_storage.mock';
 import type { SubjectClaimDocument } from '../storage/subject_storage';
 import { InvestigationAttachmentConflictError } from '../../investigation_attachments';
 import {
   SUBJECT_CLAIM_PENDING_MS,
   SubjectClaimsService,
+  createSubjectClaimBulkDeleteAtVersions,
   createSubjectClaimRealtimeGet,
   subjectClaimId,
 } from './subject_claims_service';
@@ -28,8 +31,31 @@ const setup = (startMs = Date.parse('2026-09-01T00:00:00.000Z')) => {
   const getRealtime = createSubjectClaimRealtimeGet({
     get: storage.get,
   } as unknown as ElasticsearchClient);
+  // Versioned deletes go through the production bulk request, over the in-memory index.
+  const esBulk = jest.fn(async ({ operations = [] }: BulkRequest) =>
+    storage.bulkDeleteAtVersions(
+      operations.flatMap((operation) => {
+        // Every operation is an action; a delete has no document line after it.
+        const { delete: action } = operation as {
+          delete?: { _id?: string; if_seq_no?: number; if_primary_term?: number };
+        };
+        return action
+          ? [
+              {
+                id: action._id ?? '',
+                seqNo: action.if_seq_no ?? -1,
+                primaryTerm: action.if_primary_term ?? -1,
+              },
+            ]
+          : [];
+      })
+    )
+  );
+  const bulkDeleteAtVersions = createSubjectClaimBulkDeleteAtVersions({
+    bulk: esBulk,
+  } as unknown as ElasticsearchClient);
   const service = new SubjectClaimsService({
-    storage: { ...storage, getRealtime },
+    storage: { ...storage, getRealtime, bulkDeleteAtVersions },
     now: () => nowMs,
     wait,
   });
@@ -38,7 +64,7 @@ const setup = (startMs = Date.parse('2026-09-01T00:00:00.000Z')) => {
   };
   const holderOf = (subject: typeof ALERT | typeof EVENT, spaceId = SPACE_ID) =>
     storage.entries.get(subjectClaimId(spaceId, subject))?.source.conversationId;
-  return { storage, service, advance, holderOf, wait };
+  return { storage, service, advance, holderOf, wait, esBulk };
 };
 
 const isOpen = (open: boolean) => jest.fn().mockResolvedValue(open);
@@ -463,9 +489,9 @@ describe('SubjectClaimsService', () => {
       isHolderOpen: isOpen(true),
     });
     const id = subjectClaimId(SPACE_ID, ALERT);
-    const deleteMock = storage.delete as jest.Mock;
-    const deleteClaim = deleteMock.getMockImplementation();
-    deleteMock.mockImplementationOnce(async (request) => {
+    const bulkDelete = storage.bulkDeleteAtVersions;
+    const deleteClaims = bulkDelete.getMockImplementation();
+    bulkDelete.mockImplementationOnce(async (claims) => {
       advance(SUBJECT_CLAIM_PENDING_MS);
       await service.claim({
         spaceId: SPACE_ID,
@@ -473,17 +499,20 @@ describe('SubjectClaimsService', () => {
         subjects: [ALERT],
         isHolderOpen: isOpen(false),
       });
-      return deleteClaim?.(request);
+      if (!deleteClaims) {
+        throw new Error('missing bulk delete implementation');
+      }
+      return deleteClaims(claims);
     });
 
     await service.release({ spaceId: SPACE_ID, conversationId: 'conv-1' });
 
-    expect(storage.delete).toHaveBeenCalledWith(expect.objectContaining({ id }));
+    expect(bulkDelete).toHaveBeenCalledWith([expect.objectContaining({ id })]);
     expect(holderOf(ALERT)).toBe('conv-2');
   });
 
   it('keeps a claim another start took over between the maintenance search and the delete', async () => {
-    const { storage, service, advance, holderOf } = setup();
+    const { storage, service, advance, holderOf, esBulk } = setup();
     await service.claim({
       spaceId: SPACE_ID,
       conversationId: 'conv-1',
@@ -509,6 +538,8 @@ describe('SubjectClaimsService', () => {
 
     await expect(service.deleteByConversationIds(['conv-1'], SPACE_ID)).resolves.toBe(1);
 
+    // The conflict on the alert claim does not fail the page's single bulk request.
+    expect(esBulk).toHaveBeenCalledTimes(1);
     expect(holderOf(ALERT)).toBe('conv-2');
     expect(holderOf(EVENT)).toBeUndefined();
   });
@@ -525,7 +556,7 @@ describe('SubjectClaimsService', () => {
 
     await service.release({ spaceId: SPACE_ID, conversationId: 'conv-1' });
 
-    expect(storage.delete).not.toHaveBeenCalled();
+    expect(storage.bulkDeleteAtVersions).not.toHaveBeenCalled();
     expect(holderOf(ALERT)).toBe('conv-1');
   });
 
@@ -546,6 +577,99 @@ describe('SubjectClaimsService', () => {
 
     await expect(service.deleteAllInSpace(SPACE_ID)).resolves.toBe(2);
     expect(storage.entries.size).toBe(1);
+  });
+
+  it('deletes a page of claims in one bulk request, each at the version the search read', async () => {
+    const { service, storage, esBulk } = setup();
+    await service.claim({
+      spaceId: SPACE_ID,
+      conversationId: 'conv-1',
+      subjects: [ALERT, EVENT],
+      isHolderOpen: isOpen(true),
+    });
+    const versionOf = (subject: typeof ALERT | typeof EVENT) => {
+      const id = subjectClaimId(SPACE_ID, subject);
+      return {
+        delete: { _id: id, if_seq_no: storage.entries.get(id)?.seqNo, if_primary_term: 1 },
+      };
+    };
+    const expectedOperations = [versionOf(ALERT), versionOf(EVENT)];
+
+    await expect(service.deleteAllInSpace(SPACE_ID)).resolves.toBe(2);
+
+    expect(esBulk).toHaveBeenCalledTimes(1);
+    expect(esBulk).toHaveBeenCalledWith({
+      index: SUBJECT_CLAIM_INDEX_NAME,
+      refresh: 'wait_for',
+      require_alias: true,
+      operations: expect.arrayContaining(expectedOperations),
+    });
+    expect(esBulk.mock.calls[0][0].operations).toHaveLength(2);
+    expect(storage.delete).not.toHaveBeenCalled();
+  });
+
+  it('skips a claim that is already gone when deleting for maintenance', async () => {
+    const { service, storage, holderOf } = setup();
+    await service.claim({
+      spaceId: SPACE_ID,
+      conversationId: 'conv-1',
+      subjects: [ALERT, EVENT],
+      isHolderOpen: isOpen(true),
+    });
+    const alertClaimId = subjectClaimId(SPACE_ID, ALERT);
+    const bulkDelete = storage.bulkDeleteAtVersions;
+    const deleteClaims = bulkDelete.getMockImplementation();
+    bulkDelete.mockImplementationOnce(async (claims) => {
+      if (!deleteClaims) {
+        throw new Error('missing bulk delete implementation');
+      }
+      const response = await deleteClaims(claims.filter(({ id }) => id !== alertClaimId));
+      // Another maintenance run deleted the alert claim already.
+      storage.entries.delete(alertClaimId);
+      return {
+        ...response,
+        items: [
+          ...response.items,
+          {
+            delete: { _index: '.kibana-test', _id: alertClaimId, status: 404, result: 'not_found' },
+          },
+        ],
+      };
+    });
+
+    await expect(service.deleteAllInSpace(SPACE_ID)).resolves.toBe(1);
+    expect(holderOf(ALERT)).toBeUndefined();
+    expect(holderOf(EVENT)).toBeUndefined();
+  });
+
+  it('throws when a claim delete fails for a reason other than a conflict', async () => {
+    const { service, storage } = setup();
+    await service.claim({
+      spaceId: SPACE_ID,
+      conversationId: 'conv-1',
+      subjects: [ALERT],
+      isHolderOpen: isOpen(true),
+    });
+    const id = subjectClaimId(SPACE_ID, ALERT);
+    storage.bulkDeleteAtVersions.mockResolvedValueOnce({
+      errors: true,
+      took: 0,
+      items: [
+        {
+          delete: {
+            _index: '.kibana-test',
+            _id: id,
+            status: 429,
+            error: { type: 'es_rejected_execution_exception', reason: 'queue full' },
+          },
+        },
+      ],
+    });
+
+    await expect(service.deleteAllInSpace(SPACE_ID)).rejects.toThrow(
+      'es_rejected_execution_exception'
+    );
+    expect(storage.entries.has(id)).toBe(true);
   });
 
   it('deletes every claim in every space for maintenance', async () => {
