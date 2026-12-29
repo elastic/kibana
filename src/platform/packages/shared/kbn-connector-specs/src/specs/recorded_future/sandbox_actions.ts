@@ -27,9 +27,9 @@ import {
   SandboxSubmitUrlInputSchema,
 } from './sandbox_types';
 
-/** A Sandbox URL on the host of the configured Sandbox region. */
+/** A Sandbox URL on the host of the configured Sandbox region (global when none is stored). */
 export const sandboxUrl = (ctx: ActionContext, path: string): string =>
-  `${SANDBOX_API_BASES[ctx.config?.sandboxRegion as SandboxRegion]}${path}`;
+  `${SANDBOX_API_BASES[(ctx.config?.sandboxRegion as SandboxRegion | undefined) ?? 'global']}${path}`;
 
 const samplePath = (sampleId: string, path = ''): string =>
   `/samples/${encodeURIComponent(sampleId)}${path}`;

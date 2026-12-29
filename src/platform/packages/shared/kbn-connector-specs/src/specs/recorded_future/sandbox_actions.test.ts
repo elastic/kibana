@@ -260,6 +260,18 @@ describe('Sandbox reads', () => {
     expect(mockClient.get).toHaveBeenCalledWith(`${SANDBOX_US}/samples/251219-tg9s9sfwst`);
   });
 
+  it('uses the global host when the connector has no stored region', async () => {
+    mockClient.get.mockResolvedValue(ok({ id: 's1' }));
+
+    await runAs({ ...sandboxCtx, config: {} } as ActionContext, 'sandboxGetSample', {
+      sampleId: 's1',
+    });
+
+    expect(mockClient.get).toHaveBeenCalledWith(
+      'https://sandbox.recordedfuture.com/api/v0/samples/s1'
+    );
+  });
+
   it.each([
     ['sandboxGetOverviewReport', { sampleId: 'a/b' }, '/samples/a%2Fb/overview.json'],
     ['sandboxGetStaticReport', { sampleId: 's1' }, '/samples/s1/reports/static'],
