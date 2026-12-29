@@ -165,6 +165,11 @@ describe('loadReportHuntContext', () => {
 
     it.each([
       ['an IOC no model has reviewed yet', { deferred_unreviewed: true }, true],
+      [
+        'a CIDR no model has reviewed yet',
+        { type: 'cidr', value: '198.51.100.0/24', deferred_unreviewed: true },
+        true,
+      ],
       ['an IOC a model rejected', { tier: 'reference' }, false],
     ])('reports has_deferred_iocs for %s', async (_label, flags, expected) => {
       esClient.search.mockResolvedValue(

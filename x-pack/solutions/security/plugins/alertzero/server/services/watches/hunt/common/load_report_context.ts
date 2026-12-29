@@ -390,7 +390,9 @@ export const loadReportHuntContext = async ({
     categories,
     has_technique_behaviors: behaviors.some(isTechniqueBehavior),
     ...(adversaryActivity !== undefined ? { adversary_activity: adversaryActivity } : {}),
-    has_deferred_iocs: searchableIocs.some((ioc) => ioc.deferred_unreviewed === true),
+    has_deferred_iocs: (source.extracted?.iocs ?? []).some(
+      (ioc) => ioc.deferred_unreviewed === true
+    ),
     hunted_before: huntedBefore,
     already_searched_technique_ids: alreadySearched,
     pending_technique_ids: pending,
