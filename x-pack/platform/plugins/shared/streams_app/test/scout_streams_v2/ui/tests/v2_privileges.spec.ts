@@ -6,12 +6,13 @@
  */
 
 import type { ElasticsearchRoleDescriptor, KibanaRole, ScoutPage } from '@kbn/scout';
+import { withDiscardDestination } from '@kbn/streams-schema';
 import { tags } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
 import { test } from '../fixtures';
 
-const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
+const SUPPORTED_TELEMETRY: Array<'logs' | 'metrics' | 'traces'> = ['logs', 'metrics', 'traces'];
 const SOURCE_ID = 'otlp-input';
 const SOURCE_NAME = 'OTLP';
 const DESTINATION_ID = 'es-out';
@@ -59,7 +60,7 @@ const V2_MANAGER_ROLE: ElasticsearchRoleDescriptor = {
 
 /** The test stack runs no config distributor, so the map is served from a mocked unit. */
 const MOCK_UNIT = {
-  unit: {
+  unit: withDiscardDestination({
     sources: [
       { id: SOURCE_ID, name: SOURCE_NAME, type: 'otlp', supported_telemetry: SUPPORTED_TELEMETRY },
     ],
@@ -81,7 +82,7 @@ const MOCK_UNIT = {
         ],
       },
     ],
-  },
+  }),
   ui_metadata: {},
 };
 

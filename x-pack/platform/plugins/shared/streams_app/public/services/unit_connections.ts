@@ -6,6 +6,7 @@
  */
 
 import { isEqual, omit, sortBy } from 'lodash';
+import { withDiscardDestination } from '@kbn/streams-schema';
 import type { Unit } from './unit_repository';
 import {
   EDGE_FORWARDING,
@@ -385,6 +386,17 @@ export const withPublishedTelemetry = (unit: Unit): Unit => {
  */
 export const toPublishedUnit = (stagedUnit: Unit): Unit =>
   withPublishedTelemetry(withoutUnconnectedWiring(stagedUnit));
+
+/**
+ * The published unit with the built-in Discard destination, added before the wiring is cleaned up
+ * so an undeclared output to it is never repaired.
+ */
+export const toUnitForSave = (stagedUnit: Unit): Unit => {
+  const configuration = withDiscardDestination(stagedUnit.unit);
+  return toPublishedUnit(
+    configuration === stagedUnit.unit ? stagedUnit : { ...stagedUnit, unit: configuration }
+  );
+};
 
 /** Like `writePipeline`, but keeps a pipeline that forwards nowhere, as a staged, unconnected node. */
 const replacePipelineConfig = (

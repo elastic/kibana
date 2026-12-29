@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { get as readPath } from 'lodash';
 import { Subject } from 'rxjs';
+import YAML from 'yaml';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -41,6 +43,18 @@ const unit: StreamsUnit.Configuration = {
     },
   ],
 };
+
+const discard: StreamsUnit.Configuration['destinations'][number] = {
+  id: 'streams--discard',
+  type: 'nop',
+  supported_telemetry: ['logs', 'metrics', 'traces', 'docs', 'profiles'],
+};
+
+/** What a save of `authored` stores. */
+const stored = (authored: StreamsUnit.Configuration): StreamsUnit.Configuration => ({
+  ...authored,
+  destinations: [...authored.destinations, discard],
+});
 
 const warning: StreamsUnit.Diagnostic = {
   severity: 'warning',
@@ -148,7 +162,7 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
       diagnostics: [],
     });
     expect(unitConfigHooks.validate).toHaveBeenCalledWith({
-      unit,
+      unit: stored(unit),
       credentials: [{ name: 'es-out', ciphertext: 'sealed:es-out' }],
       signal: expect.any(AbortSignal),
     });
@@ -236,9 +250,12 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
 
 describe('PUT and GET /internal/streams/unit/{id}', () => {
   /** Both routes on one in-memory store, so a PUT is read back by the GET. */
-  const setupStore = () => {
-    let configuration: { attributes: unknown; version: string } | undefined;
+  const setupStore = ({ attributes: storedAttributes }: { attributes?: object } = {}) => {
     let version = 0;
+    let configuration: { attributes: unknown; version: string } | undefined = storedAttributes && {
+      attributes: storedAttributes,
+      version: `v${++version}`,
+    };
     const unitSoClient = savedObjectsClientMock.create();
     unitSoClient.getCurrentNamespace.mockReturnValue('default');
     unitSoClient.get.mockImplementation(async (type: string, id: string) => {
@@ -281,16 +298,28 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
         encryptedSavedObjectsClient,
         canEncrypt: true,
         invalidateApiKeysAsInternalUser: jest.fn(),
+        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
+        isSecurityEnabled: true,
       }),
       unitConfigHooks,
     };
+    const aborted$ = new Subject<void>();
+    const withBody = (body: Buffer, contentType = 'application/json') => ({
+      ...context,
+      params: { ...context.params, body },
+      request: { headers: { 'content-type': contentType }, events: { aborted$ } },
+    });
     return {
-      put: (body: unknown) =>
-        putRoute.handler({
-          ...context,
-          params: { ...context.params, body: jsonBody(body) },
-        } as never),
+      unitSoClient,
+      unitConfigHooks,
+      put: (body: unknown) => putRoute.handler(withBody(jsonBody(body)) as never),
+      putYaml: (document: string) =>
+        putRoute.handler(withBody(Buffer.from(document), 'application/yaml') as never),
+      callValidate: (body: unknown) => validateRoute.handler(withBody(jsonBody(body)) as never),
+      callValidateYaml: (document: string) =>
+        validateRoute.handler(withBody(Buffer.from(document), 'application/yaml') as never),
       get: () => getRoute.handler(context as never),
+      getStoredUnit: () => readPath(configuration, 'attributes.unit'),
     };
   };
 
@@ -302,5 +331,185 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
 
     expect(created).toMatchObject({ acknowledged: true });
     expect(loaded).not.toHaveProperty('metadata');
+  });
+
+  describe('the built-in Discard destination', () => {
+    const plainUnit: StreamsUnit.Configuration = {
+      ...unit,
+      destinations: [{ id: 'out', type: 'debug', supported_telemetry: ['logs'] }],
+      pipelines: [
+        {
+          id: 'main',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['app'] },
+            { name: 'destinations', value: ['out'] },
+          ],
+        },
+      ],
+    };
+    const emptyUnit: StreamsUnit.Configuration = { sources: [], destinations: [], pipelines: [] };
+    const attributesOf = (raw: StreamsUnit.Configuration) => ({
+      unit_id: 'default',
+      unit: raw,
+      secrets: {},
+    });
+    const expectNoWrite = ({
+      unitSoClient,
+      unitConfigHooks,
+    }: Pick<ReturnType<typeof setupStore>, 'unitSoClient' | 'unitConfigHooks'>) => {
+      expect(unitSoClient.create).not.toHaveBeenCalled();
+      expect(unitSoClient.update).not.toHaveBeenCalled();
+      expect(unitSoClient.delete).not.toHaveBeenCalled();
+      expect(unitConfigHooks.publish).not.toHaveBeenCalled();
+    };
+
+    it.each([
+      ['an empty', emptyUnit],
+      ['a populated', plainUnit],
+    ])('adds it to %s unit saved before it existed', async (_, raw) => {
+      const store = setupStore({ attributes: attributesOf(raw) });
+
+      const first = await store.get();
+
+      expect(first).toEqual({ unit: stored(raw), ui_metadata: {} });
+      await expect(store.get()).resolves.toEqual(first);
+      expect(store.getStoredUnit()).toEqual(raw);
+      expectNoWrite(store);
+    });
+
+    it('answers 404 for a missing unit and for one that only holds API keys', async () => {
+      await expect(setupStore().get()).rejects.toMatchObject({ statusCode: 404 });
+      await expect(
+        setupStore({ attributes: { ...attributesOf(emptyUnit), key_only: true } }).get()
+      ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    it('saves a unit that was stored without it exactly as it was loaded and edited', async () => {
+      const store = setupStore({ attributes: attributesOf(plainUnit) });
+      const { put, get, unitConfigHooks } = store;
+      const { unit: loaded } = await get();
+      expect(loaded).toEqual(stored(plainUnit));
+      const edited: StreamsUnit.Configuration = {
+        ...loaded,
+        sources: [...loaded.sources, { id: 'web', type: 'otlp', supported_telemetry: ['logs'] }],
+      };
+
+      await put({ unit: edited });
+
+      await expect(get()).resolves.toMatchObject({ unit: edited });
+      expect(store.getStoredUnit()).toEqual(edited);
+      expect(unitConfigHooks.validate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ unit: edited })
+      );
+      expect(unitConfigHooks.publish).toHaveBeenCalledWith(
+        expect.objectContaining({ unit: edited })
+      );
+      expect(store.getStoredUnit()).toEqual(edited);
+      expect(unitConfigHooks.publish).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['JSON', 'YAML'])('adds it to a %s submission that leaves it out', async (format) => {
+      const store = setupStore();
+      const [dryRun, save] =
+        format === 'JSON'
+          ? [() => store.callValidate({ unit: plainUnit }), () => store.put({ unit: plainUnit })]
+          : [
+              () => store.callValidateYaml(YAML.stringify(plainUnit)),
+              () => store.putYaml(YAML.stringify(plainUnit)),
+            ];
+
+      await expect(dryRun()).resolves.toEqual({ valid: true, diagnostics: [] });
+      expectNoWrite(store);
+      await save();
+      await save();
+
+      expect(store.unitConfigHooks.validate.mock.calls.map(([{ unit: sent }]) => sent)).toEqual([
+        stored(plainUnit),
+        stored(plainUnit),
+        stored(plainUnit),
+      ]);
+      await expect(store.get()).resolves.toMatchObject({ unit: stored(plainUnit) });
+    });
+
+    it.each<[string, StreamsUnit.PipelineConfigEntry]>([
+      ['a direct output', { name: 'destinations', value: ['streams--discard'] }],
+      ['a rule', { name: 'routes', value: [{ destinations: ['streams--discard'] }] }],
+    ])('leaves %s to it undeclared, so the validation refuses it', async (_, output) => {
+      const undefinedReference: StreamsUnit.Diagnostic = {
+        severity: 'error',
+        code: 'E002_UNDEFINED_REF',
+        message: 'streams--discard is not defined',
+      };
+      const store = setupStore();
+      store.unitConfigHooks.validate.mockRejectedValue(unitValidationError([undefinedReference]));
+      const broken: StreamsUnit.Configuration = {
+        ...plainUnit,
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [{ name: 'sources', value: ['app'] }, output],
+          },
+        ],
+      };
+
+      await expect(store.put({ unit: broken })).rejects.toMatchObject({
+        statusCode: 400,
+        data: { valid: false, diagnostics: [undefinedReference] },
+      });
+      await expect(store.callValidate({ unit: broken })).resolves.toEqual({
+        valid: false,
+        diagnostics: [undefinedReference],
+      });
+
+      for (const [{ unit: sent }] of store.unitConfigHooks.validate.mock.calls) {
+        expect(sent).toEqual(broken);
+      }
+      expectNoWrite(store);
+    });
+
+    const fullUnit: StreamsUnit.Configuration = {
+      ...plainUnit,
+      destinations: Array.from({ length: 2000 }, (_, index) => ({
+        id: index === 0 ? 'out' : `out-${index}`,
+        type: 'debug',
+        supported_telemetry: ['logs'],
+      })),
+    };
+    it.each<[string, StreamsUnit.Configuration, string]>([
+      ['a source uses its ID', { ...plainUnit, sources: [discard] }, 'reserved'],
+      ['it is declared twice', stored(stored(plainUnit)), 'reserved'],
+      [
+        'it is declared for logs only',
+        {
+          ...plainUnit,
+          destinations: [...plainUnit.destinations, { ...discard, supported_telemetry: ['logs'] }],
+        },
+        'reserved',
+      ],
+      ['there is no room for it', fullUnit, '2000 destinations'],
+    ])('loads a unit unchanged and refuses to save it when %s', async (_, raw, reason) => {
+      const store = setupStore({ attributes: attributesOf(raw) });
+      const refusal = { statusCode: 400, message: expect.stringContaining(reason) };
+
+      await expect(store.get()).resolves.toMatchObject({ unit: raw });
+      await expect(store.put({ unit: raw })).rejects.toMatchObject(refusal);
+      await expect(store.callValidate({ unit: raw })).rejects.toMatchObject(refusal);
+
+      expect(store.unitConfigHooks.validate).not.toHaveBeenCalled();
+      expectNoWrite(store);
+    });
+
+    it('passes a unit it cannot read to the validation as it is', async () => {
+      const store = setupStore();
+      const unreadable = { ...plainUnit, destinations: null };
+
+      await store.callValidate({ unit: unreadable });
+
+      expect(store.unitConfigHooks.validate).toHaveBeenCalledWith(
+        expect.objectContaining({ unit: unreadable })
+      );
+    });
   });
 });

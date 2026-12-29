@@ -47,6 +47,8 @@ export interface DestinationNodeData extends Record<string, unknown> {
   bucket?: string;
   endpoint?: string;
   destinationId?: string;
+  /** The built-in Discard destination: it cannot be opened, configured or deleted. */
+  isDiscard?: true;
   /** Decides whether the node shows stats. A node without it shows none. */
   destinationType?: DestinationViewModel['type'];
   /**

@@ -24,6 +24,7 @@ export {
   streamsUnitResponseSchema,
   streamsUnitSchema,
   streamsUnitSecretsSchema,
+  MAX_STREAMS_UNIT_DESTINATIONS,
   MAX_STREAMS_UNIT_STATS_COMPONENTS,
   streamsUnitStatsComponentRefSchema,
   streamsUnitStatsDestinationResultSchema,
@@ -53,6 +54,14 @@ export {
   type UnitDestinationSignal,
   type UnitDestinationSignalTargets,
 } from './src/helpers/unit_destination_targets';
+export {
+  DISCARD_DESTINATION_ID,
+  getDiscardState,
+  isDiscardDestination,
+  referencesDiscard,
+  withDiscardDestination,
+  type DiscardState,
+} from './src/helpers/unit_discard_destination';
 export {
   MAX_OTEL_DATASET_BYTES,
   MAX_OTEL_NAMESPACE_BYTES,

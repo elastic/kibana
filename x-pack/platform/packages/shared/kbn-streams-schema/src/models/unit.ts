@@ -144,6 +144,8 @@ export const streamsPipelineSchema = z
     { message: 'destinations and routes are mutually exclusive', path: ['config'] }
   );
 
+export const MAX_STREAMS_UNIT_DESTINATIONS = 2000;
+
 /**
  * Authored Streams unit document from streams-spec `unit.schema.yaml`.
  * Canvas saves sources, destinations, and pipelines incrementally, so this
@@ -151,12 +153,14 @@ export const streamsPipelineSchema = z
  * requests with this schema. The config-distributor validates authored
  * documents (`transpiler.Compile()`).
  */
-export const streamsUnitSchema = z.strictObject({
-  sources: z.array(sourceSchema).max(2000).default([]),
-  processors: z.array(componentBaseSchema).max(2000).optional(),
-  destinations: z.array(componentBaseSchema).max(2000).default([]),
-  pipelines: z.array(streamsPipelineSchema).max(2000).default([]),
-});
+export const streamsUnitSchema = lazySchema(() =>
+  z.strictObject({
+    sources: z.array(sourceSchema).max(2000).default([]),
+    processors: z.array(componentBaseSchema).max(2000).optional(),
+    destinations: z.array(componentBaseSchema).max(MAX_STREAMS_UNIT_DESTINATIONS).default([]),
+    pipelines: z.array(streamsPipelineSchema).max(2000).default([]),
+  })
+);
 
 export const streamsUnitUiMetadataSchema = recursiveRecord.default({});
 

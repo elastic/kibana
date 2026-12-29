@@ -7,6 +7,7 @@
 
 import type { StreamsUnit, StreamsV2 } from '@kbn/streams-schema';
 import { getUnitConnections } from '../../../services/unit_connections';
+import { getDestinationNames, isHiddenSink } from '../../../services/unit_discard';
 import type { Unit } from '../../../services/unit_repository';
 import { resolveSourceCapabilities, type SourceEnvironment } from './source_helpers';
 import type {
@@ -183,8 +184,9 @@ export const connectedDestinations = (unit: Unit): Record<string, ConnectedDesti
   }
   const sources = getConfiguredSources(unit);
   const destinations = unit.unit.destinations ?? [];
-  const nameById = new Map(
-    destinations.map((destination) => [destination.id, destination.name?.trim() || destination.id])
+  const nameById = getDestinationNames(unit.unit);
+  const hiddenIds = new Set(
+    destinations.filter((destination) => isHiddenSink(destination, unit.unit)).map(({ id }) => id)
   );
   const connected: Record<string, ConnectedDestination[]> = {};
   for (const { sourceId, destinationId } of getUnitConnections(
@@ -192,6 +194,9 @@ export const connectedDestinations = (unit: Unit): Record<string, ConnectedDesti
     new Set(sources.map(({ id }) => id)),
     new Set(destinations.map(({ id }) => id))
   )) {
+    if (hiddenIds.has(destinationId)) {
+      continue;
+    }
     connected[sourceId] = [
       ...(connected[sourceId] ?? []),
       { id: destinationId, label: nameById.get(destinationId) ?? destinationId },

@@ -389,6 +389,13 @@ That revokes every API key in the unit's registry, then deletes the configuratio
 
 A successful PUT returns `{ acknowledged: true }`. When config-distributor validate succeeds and includes compiled OpenTelemetry collector YAML, the response also has `compiled_config`, unless the PUT minted a destination key. Without `xpack.streams.distributor.url`, the PUT fails with 503 and nothing is stored. If the unit published but the canvas layout write failed, the response includes `ui_metadata_not_persisted: true`.
 
+**Discard destination**
+
+- Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config` and `supported_telemetry: [logs, metrics, traces, docs, profiles]`. The ID is reserved across all components.
+- `GET` adds it to the response when the stored unit does not have it, and stores nothing. `PUT` and `_validate` add it before validation, so the validated, stored and published units match.
+- It is not added when a pipeline outputs to an undeclared `streams--discard`, because that would drop records. The distributor refuses such a unit with `E002_UNDEFINED_REF`.
+- `PUT` and `_validate` answer 400 when the ID is used in any other way, or when the unit already has 2,000 destinations without it. `GET` returns those units unchanged.
+
 Each new remote Elasticsearch destination, and each one whose endpoint or key changed, gets an empty `POST <endpoint>/_prometheus/api/v1/write` with its key before anything is stored. The PUT fails with 400 and stores nothing when:
 
 - the endpoint is not `https://` on a host ending in `.elastic.cloud`, `.elastic-cloud.com` or `.cloud.es.io`, or has credentials, a query or a fragment

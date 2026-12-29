@@ -8,7 +8,7 @@
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { tags, type ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import type { StreamsUnit } from '@kbn/streams-schema';
+import { withDiscardDestination, type StreamsUnit } from '@kbn/streams-schema';
 import { mockComponentCatalogue } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
 import type { StreamsApp } from '../../../scout/common/ui/fixtures/page_objects/streams_app';
 import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
@@ -18,9 +18,10 @@ const SOURCE = 'intake';
 const FIRST = 'primary';
 const SECOND = 'backup';
 const CREATED = 'archive';
+const DISCARD = 'streams--discard';
 
 const initialUnit: StreamsUnit.GetResponse = {
-  unit: {
+  unit: withDiscardDestination({
     sources: [{ id: SOURCE, name: SOURCE, type: 'otlp', supported_telemetry: ['logs'] }],
     destinations: [FIRST, SECOND].map((id) => ({
       id,
@@ -39,13 +40,17 @@ const initialUnit: StreamsUnit.GetResponse = {
         ],
       },
     ],
-  },
+  }),
   ui_metadata: {},
 };
 
-const stageLine = async (page: ScoutPage, streams: StreamsApp) => {
+const stageLine = async (
+  page: ScoutPage,
+  streams: StreamsApp,
+  { label, id }: { label: RegExp; id: string } = { label: /^Destination: backup\b/, id: SECOND }
+) => {
   const source = page.getByLabel(/^Source: intake\b/);
-  const destination = page.getByLabel(/^Destination: backup\b/);
+  const destination = page.getByLabel(label);
   const handle = source.getByLabel('Drag to connect this source');
   await handle.hover();
   const bounds = await handle.boundingBox();
@@ -58,7 +63,7 @@ const stageLine = async (page: ScoutPage, streams: StreamsApp) => {
   } finally {
     await page.mouse.up();
   }
-  await expect(streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`)).toBeVisible();
+  await expect(streams.getCanvasEdge(`unit-connection-${SOURCE}->${id}`)).toBeVisible();
 };
 
 const createDestination = async (page: ScoutPage, streams: StreamsApp) => {
@@ -158,6 +163,27 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await expect(destination).toBeVisible();
   });
 
+  test('asks before saving a line to Discard, then keeps the line after a reload', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const discardLine = { label: /^Destination: Discard\b/, id: DISCARD };
+    await stageLine(page, streams, discardLine);
+    await streams.canvasSaveChanges.click();
+    await expect(page.testSubj.locator('streamsCanvasReviewDiscard')).toBeVisible();
+    await expect(streams.canvasReviewSave).toBeDisabled();
+    expect(writes).toHaveLength(0);
+
+    await page.testSubj.locator('streamsCanvasReviewDiscardAcknowledge').check();
+    await streams.canvasReviewSave.click();
+    await expect(streams.canvasReviewModal).toBeHidden();
+    expect(writes).toHaveLength(1);
+    expect(writes[0].unit.destinations.filter(({ id }) => id === DISCARD)).toHaveLength(1);
+
+    await page.reload();
+    await expect(streams.getCanvasEdge(`unit-connection-${SOURCE}->${DISCARD}`)).toBeVisible();
+  });
+
   test('a connected destination flyout delete can be undone before saving', async ({
     page,
     pageObjects: { streams },
@@ -187,7 +213,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await streams.saveCanvasChanges();
     await expect(saveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
-    expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([SECOND]);
+    expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([SECOND, DISCARD]);
     expect(writes[0].unit.pipelines).toStrictEqual([]);
   });
 

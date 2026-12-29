@@ -14,9 +14,9 @@ import {
   UNIT_REJECTED_BEFORE_WRITE_CODE,
 } from '@kbn/streams-plugin/common';
 import type { APIReturnType, StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
-import type { StreamsUnit } from '@kbn/streams-schema';
+import { withDiscardDestination, type StreamsUnit } from '@kbn/streams-schema';
 import { DEFAULT_SUPPORTED_TELEMETRY, PIPELINE_ENTRY } from './unit_pipeline';
-import { toPublishedUnit } from './unit_connections';
+import { toUnitForSave } from './unit_connections';
 
 export type Unit = StreamsUnit.GetResponse;
 
@@ -43,7 +43,7 @@ const DEFAULT_PIPELINE_ID = 'main';
  * OR the canvas can actually facilitate configuration of a full unit.
  */
 export const createDefaultUnit = (): Unit => ({
-  unit: {
+  unit: withDiscardDestination({
     sources: [
       {
         id: DEFAULT_SOURCE_ID,
@@ -70,7 +70,7 @@ export const createDefaultUnit = (): Unit => ({
         ],
       },
     ],
-  },
+  }),
   ui_metadata: {},
 });
 
@@ -99,7 +99,7 @@ export const createUnitRepository = ({
   },
   persist: async (stagedUnit, secrets) => {
     // Lines may be unhooked in the staged unit, so only its published form is sent and returned.
-    const unit = toPublishedUnit(stagedUnit);
+    const unit = toUnitForSave(stagedUnit);
     const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
       params: {
         path: { id: unitId },
@@ -139,7 +139,7 @@ export const createUnitRepository = ({
     streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/_validate', {
       params: {
         path: { id: unitId },
-        body: { ...toPublishedUnit(stagedUnit), secrets },
+        body: { ...toUnitForSave(stagedUnit), secrets },
       },
       signal,
     }),
