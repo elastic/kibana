@@ -566,6 +566,7 @@ describe('Upgrade', () => {
       appContextService.stop();
     });
     it('should return no errors if bulk upgrading 2 package policies', async () => {
+      mockAgentPolicyService.getByIds.mockResolvedValue([createAgentPolicyMock()]);
       soClient.get.mockImplementation((type, id) =>
         Promise.resolve({
           id,
@@ -636,6 +637,16 @@ describe('Upgrade', () => {
     let soClient: jest.Mocked<SavedObjectsClientContract>;
     beforeEach(() => {
       soClient = createSavedObjectClientMock();
+      // The previous package policy revision is read when the package version increases
+      soClient.get.mockImplementation((type, id) =>
+        Promise.resolve({
+          id,
+          type,
+          references: [],
+          version: '0.9.0',
+          attributes: { ...createPackagePolicyMock(), id },
+        })
+      );
     });
     beforeEach(() => {
       appContextService.start(createAppContextStartContractMock());
