@@ -136,15 +136,12 @@ export const estimateSelectedMeanDuration = (
   if (!areRanksKnown) {
     return innerMean;
   }
-  if (!population || population.selected <= 0) {
+  if (!population || population.selected <= 0 || innerMean === undefined) {
     return innerMean ?? points[0];
   }
 
   const innerShare = Math.max(0, ((ranks[ranks.length - 1] ?? 0) - (ranks[0] ?? 0)) / 100);
   const innerCount = Math.min(population.selected, innerShare * population.total);
   const boundCount = population.selected - innerCount;
-  if (innerMean === undefined) {
-    return points[0];
-  }
   return (boundCount * points[0] + innerCount * innerMean) / population.selected;
 };
