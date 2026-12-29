@@ -267,9 +267,7 @@ describe('createInstallation', () => {
 
   describe('es_index_patterns', () => {
     beforeEach(() => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-        enableOtelIntegrations: true,
-      });
+      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
       soClient.create.mockClear();
     });
 
