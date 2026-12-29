@@ -72,4 +72,28 @@ describe('fetchRulesByQueryOrIds', () => {
     expect(errors[0].error).not.toBeInstanceOf(BulkActionRuleNotFoundError);
     expect(errors[0].error).toEqual(new Error('Unauthorized'));
   });
+
+  it('passes the excluded gap reasons to the gap lookup', async () => {
+    rulesClient.getRuleIdsWithGaps.mockResolvedValue({
+      ruleIds: ['rule-1'],
+      total: 1,
+      latestGapTimestamp: undefined,
+      summary: { rule_ids_with_gaps: [] },
+    } as unknown as Awaited<ReturnType<typeof rulesClient.getRuleIdsWithGaps>>);
+    rulesClient.find.mockResolvedValue({ data: [], page: 1, perPage: 100, total: 0 });
+
+    await fetchRulesByQueryOrIds({
+      query: undefined,
+      ids: undefined,
+      rulesClient,
+      maxRules: 100,
+      gapRange: { start: '2025-01-01T00:00:00.000Z', end: '2025-01-02T00:00:00.000Z' },
+      gapFillStatuses: ['unfilled'],
+      excludedReasons: ['rule_disabled'],
+    });
+
+    expect(rulesClient.getRuleIdsWithGaps).toHaveBeenCalledWith(
+      expect.objectContaining({ excludedReasons: ['rule_disabled'] })
+    );
+  });
 });
