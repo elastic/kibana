@@ -1008,7 +1008,7 @@ describe('AgentActivityFlyout', () => {
       const result = testRenderer.render(component());
 
       expect(result.container.querySelector('[data-test-subj="statusTitle"]')!.textContent).toEqual(
-        'Agent uninstall cancelled'
+        'Uninstall of 2 agents cancelled'
       );
     });
   });
