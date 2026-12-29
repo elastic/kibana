@@ -172,7 +172,7 @@ export class CoreSystem {
     });
     this.docLinks = new DocLinksService(this.coreContext);
     this.rendering = new RenderingService();
-    this.application = new ApplicationService();
+    this.application = new ApplicationService(this.coreContext);
     this.integrations = new IntegrationsService();
     this.deprecations = new DeprecationsService();
     this.executionContext = new ExecutionContextService();

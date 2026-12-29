@@ -26,6 +26,7 @@ import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser-mocks';
 import type { MockLifecycle } from './test_helpers/test_types';
 import { ApplicationService } from './application_service';
 import {
@@ -68,7 +69,7 @@ describe('#setup()', () => {
       customBranding: customBrandingServiceMock.createStartContract(),
       analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     };
-    service = new ApplicationService();
+    service = new ApplicationService(coreContextMock.create());
   });
 
   describe('register', () => {
@@ -544,7 +545,7 @@ describe('#start()', () => {
       customBranding: customBrandingServiceMock.createStartContract(),
       analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     };
-    service = new ApplicationService();
+    service = new ApplicationService(coreContextMock.create());
   });
 
   afterEach(() => {
@@ -1277,7 +1278,7 @@ describe('#stop()', () => {
       customBranding: customBrandingServiceMock.createStartContract(),
       analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     };
-    service = new ApplicationService();
+    service = new ApplicationService(coreContextMock.create());
   });
 
   afterEach(() => {
@@ -1309,7 +1310,7 @@ describe('#start() getRegisteredAppsInfo()', () => {
       customBranding: customBrandingServiceMock.createStartContract(),
       analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     };
-    service = new ApplicationService();
+    service = new ApplicationService(coreContextMock.create());
   });
 
   it('attributes each registered app to the plugin that registered it', async () => {

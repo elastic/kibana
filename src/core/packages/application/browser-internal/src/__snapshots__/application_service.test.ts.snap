@@ -96,6 +96,7 @@ exports[`#start() getComponent returns renderable JSX tree 1`] = `
     }
   }
   mounters={Map {}}
+  onLateAppCall={[Function]}
   setAppActionMenu={[Function]}
   setAppLeaveHandler={[Function]}
   setAppNotFoundState={[Function]}

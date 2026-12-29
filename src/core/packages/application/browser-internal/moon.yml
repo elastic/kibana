@@ -21,6 +21,8 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/core-base-common'
+  - '@kbn/core-base-browser-internal'
+  - '@kbn/core-base-browser-mocks'
   - '@kbn/core-http-browser'
   - '@kbn/core-capabilities-common'
   - '@kbn/core-theme-browser'

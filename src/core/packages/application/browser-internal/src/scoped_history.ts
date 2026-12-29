@@ -20,6 +20,12 @@ import type {
 } from 'history';
 import type { ScopedHistory } from '@kbn/core-application-browser';
 
+/** @internal */
+export type InactiveHistoryMethod = 'push' | 'replace' | 'go' | 'block' | 'listen' | 'createHref';
+
+/** @internal */
+export type InactiveHistoryCallHandler = (method: InactiveHistoryMethod) => void;
+
 /**
  * Core's internal implementation of {@link ScopedHistory}
  *
@@ -29,10 +35,15 @@ export class CoreScopedHistory<
   HistoryLocationState = unknown,
 > implements ScopedHistory<HistoryLocationState> {
   /**
-   * Tracks whether or not the user has left this history's scope. All methods throw errors if called after scope has
-   * been left.
+   * Tracks whether or not the user has left this history's scope. Once scope has been left, navigation methods are
+   * no-ops, `listen` and `block` return no-op callbacks, `createHref` keeps building hrefs, and `location` stays
+   * at the last location within scope.
    */
   private isActive = true;
+  /**
+   * The last location within this history's scope, with the base path stripped.
+   */
+  private lastActiveLocation: Location<HistoryLocationState>;
   /**
    * All active listeners on this history instance.
    */
@@ -53,7 +64,8 @@ export class CoreScopedHistory<
 
   constructor(
     private readonly parentHistory: History<HistoryLocationState>,
-    private readonly basePath: string
+    private readonly basePath: string,
+    private readonly onInactiveCall?: InactiveHistoryCallHandler
   ) {
     const parentPath = this.parentHistory.location.pathname;
     if (!parentPath.startsWith(basePath)) {
@@ -62,6 +74,7 @@ export class CoreScopedHistory<
       );
     }
 
+    this.lastActiveLocation = this.stripBasePath(this.parentHistory.location);
     this.locationKeys.push(this.parentHistory.location.key);
     this.setupHistoryListener();
   }
@@ -73,7 +86,7 @@ export class CoreScopedHistory<
    * @param basePath the URL path scope for the sub history
    */
   public createSubHistory = (basePath: string) => {
-    return new CoreScopedHistory<HistoryLocationState>(this, basePath);
+    return new CoreScopedHistory<HistoryLocationState>(this, basePath, this.onInactiveCall);
   };
 
   /**
@@ -87,7 +100,9 @@ export class CoreScopedHistory<
    * The current location of the history stack.
    */
   public get location() {
-    return this.stripBasePath(this.parentHistory.location);
+    return this.isActive
+      ? this.stripBasePath(this.parentHistory.location)
+      : this.lastActiveLocation;
   }
 
   /**
@@ -107,7 +122,9 @@ export class CoreScopedHistory<
     pathOrLocation: Path | LocationDescriptorObject<HistoryLocationState>,
     state?: HistoryLocationState
   ): void => {
-    this.verifyActive();
+    if (this.reportIfInactive('push')) {
+      return;
+    }
     if (typeof pathOrLocation === 'string') {
       this.parentHistory.push(this.prependBasePath(pathOrLocation), state);
     } else {
@@ -125,7 +142,9 @@ export class CoreScopedHistory<
     pathOrLocation: Path | LocationDescriptorObject<HistoryLocationState>,
     state?: HistoryLocationState
   ): void => {
-    this.verifyActive();
+    if (this.reportIfInactive('replace')) {
+      return;
+    }
     if (typeof pathOrLocation === 'string') {
       this.parentHistory.replace(this.prependBasePath(pathOrLocation), state);
     } else {
@@ -141,7 +160,9 @@ export class CoreScopedHistory<
    *          entries available, this is a no-op.
    */
   public go = (n: number): void => {
-    this.verifyActive();
+    if (this.reportIfInactive('go')) {
+      return;
+    }
     if (n === 0) {
       this.parentHistory.go(n);
     } else if (n < 0) {
@@ -159,7 +180,6 @@ export class CoreScopedHistory<
    * {@link ScopedHistory.go | ScopedHistory.go(-1)}. If no more entries are available backwards, this is a no-op.
    */
   public goBack = () => {
-    this.verifyActive();
     this.go(-1);
   };
 
@@ -168,7 +188,6 @@ export class CoreScopedHistory<
    * {@link ScopedHistory.go | ScopedHistory.go(1)}. If no more entries are available forwards, this is a no-op.
    */
   public goForward = () => {
-    this.verifyActive();
     this.go(1);
   };
 
@@ -178,7 +197,9 @@ export class CoreScopedHistory<
   public block = (
     prompt?: boolean | string | TransitionPromptHook<HistoryLocationState>
   ): UnregisterCallback => {
-    this.verifyActive();
+    if (this.reportIfInactive('block')) {
+      return () => {};
+    }
 
     const unregisterCallback = this.parentHistory.block(prompt);
     this.blockUnregisterCallbacks.add(unregisterCallback);
@@ -198,7 +219,10 @@ export class CoreScopedHistory<
   public listen = (
     listener: (location: Location<HistoryLocationState>, action: Action) => void
   ): UnregisterCallback => {
-    this.verifyActive();
+    if (this.reportIfInactive('listen')) {
+      return () => {};
+    }
+
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -216,7 +240,7 @@ export class CoreScopedHistory<
     location: LocationDescriptorObject<HistoryLocationState>,
     { prependBasePath = true }: { prependBasePath?: boolean } = {}
   ): Href => {
-    this.verifyActive();
+    this.reportIfInactive('createHref');
     if (prependBasePath) {
       location = this.prependBasePath(location);
       if (location.pathname === undefined) {
@@ -270,13 +294,12 @@ export class CoreScopedHistory<
     };
   }
 
-  /** Called on each public method to ensure that we have not fallen out of scope yet. */
-  private verifyActive() {
+  /** Reports calls made after this history fell out of scope, and returns whether it did. */
+  private reportIfInactive(method: InactiveHistoryMethod): boolean {
     if (!this.isActive) {
-      throw new Error(
-        `ScopedHistory instance has fell out of navigation scope for basePath: ${this.basePath}`
-      );
+      this.onInactiveCall?.(method);
     }
+    return !this.isActive;
   }
 
   /**
@@ -318,8 +341,9 @@ export class CoreScopedHistory<
         throw new Error(`Unrecognized history action: ${action}`);
       }
 
+      this.lastActiveLocation = this.stripBasePath(location);
       [...this.listeners].forEach((listener) => {
-        listener(this.stripBasePath(location), action);
+        listener(this.lastActiveLocation, action);
       });
     });
   }

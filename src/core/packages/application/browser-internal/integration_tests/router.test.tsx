@@ -26,6 +26,10 @@ describe('AppRouter', () => {
   let update: ReturnType<typeof createRenderer>;
   let theme$: ReturnType<typeof themeServiceMock.createTheme$>;
   let scopedAppHistory: History;
+  const setAppLeaveHandler = jest.fn();
+  const setAppActionMenu = jest.fn();
+  const setIsMounting = jest.fn();
+  const onLateAppCall = jest.fn();
 
   const navigate = (path: string) => {
     globalHistory.push(path);
@@ -55,15 +59,21 @@ describe('AppRouter', () => {
         history={globalHistory}
         mounters={mockMountersToMounters()}
         appStatuses$={mountersToAppStatus$()}
-        setAppLeaveHandler={noop}
-        setAppActionMenu={noop}
-        setIsMounting={noop}
+        setAppLeaveHandler={setAppLeaveHandler}
+        setAppActionMenu={setAppActionMenu}
+        setIsMounting={setIsMounting}
         setAppNotFoundState={noop}
+        onLateAppCall={onLateAppCall}
         theme$={theme$}
       />
     );
 
   beforeEach(() => {
+    setAppLeaveHandler.mockClear();
+    setAppActionMenu.mockClear();
+    setIsMounting.mockClear();
+    onLateAppCall.mockClear();
+
     mounters = new Map([
       createAppMounter({ appId: 'app1', html: '<span>App 1</span>' }),
       createAppMounter({ appId: 'app2', html: '<div>App 2</div>' }),
@@ -113,6 +123,179 @@ describe('AppRouter', () => {
         theme$,
       })
     );
+  });
+
+  it('cleans up an app whose mount resolves after navigating away', async () => {
+    const { mounter, unmount } = mounters.get('app1')!;
+    let resolveMount = () => {};
+    const mountPromise = new Promise<void>((resolve) => {
+      resolveMount = resolve;
+    });
+    let listenerRegistered = false;
+
+    mounter.mount.mockImplementation(async ({ history }) => {
+      await mountPromise;
+      history.listen(jest.fn());
+      listenerRegistered = true;
+      return unmount;
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/app2');
+
+    resolveMount();
+    await update();
+
+    expect(listenerRegistered).toBe(true);
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores app callbacks from a mount that resolves after navigating away', async () => {
+    const { mounter } = mounters.get('app1')!;
+    let resolveMount = () => {};
+    const mountPromise = new Promise<void>((resolve) => {
+      resolveMount = resolve;
+    });
+
+    mounter.mount.mockImplementation(async ({ onAppLeave, setHeaderActionMenu }) => {
+      await mountPromise;
+      onAppLeave(jest.fn());
+      setHeaderActionMenu(undefined);
+      return () => undefined;
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/app2');
+
+    resolveMount();
+    await update();
+
+    expect(setAppLeaveHandler).not.toHaveBeenCalled();
+    expect(setAppActionMenu).not.toHaveBeenCalled();
+  });
+
+  it('lets a late mount use its history without navigating away from the next app', async () => {
+    const { mounter, unmount } = mounters.get('app1')!;
+    let resolveMount = () => {};
+    const mountPromise = new Promise<void>((resolve) => {
+      resolveMount = resolve;
+    });
+    let href: string | undefined;
+    let pathname: string | undefined;
+
+    mounter.mount.mockImplementation(async ({ history }) => {
+      await mountPromise;
+      history.listen(jest.fn());
+      ({ pathname } = history.location);
+      href = history.createHref({ pathname: '/page' });
+      history.replace('/redirected');
+      history.push('/pushed');
+      return unmount;
+    });
+
+    await navigate('/app/app1/settings');
+    await navigate('/app/app2');
+
+    resolveMount();
+    await update();
+
+    expect(pathname).toEqual('/settings');
+    expect(href).toEqual('/app/app1/page');
+    expect(globalHistory.location.pathname).toEqual('/app/app2');
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports each kind of late call once per mount', async () => {
+    const { mounter } = mounters.get('app1')!;
+    let resolveMount = () => {};
+    const mountPromise = new Promise<void>((resolve) => {
+      resolveMount = resolve;
+    });
+
+    mounter.mount.mockImplementation(async ({ history, onAppLeave, setHeaderActionMenu }) => {
+      await mountPromise;
+      history.createHref({ pathname: '/a' });
+      history.createHref({ pathname: '/b' });
+      history.replace('/c');
+      onAppLeave(jest.fn());
+      onAppLeave(jest.fn());
+      setHeaderActionMenu(undefined);
+      return () => undefined;
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/app2');
+
+    resolveMount();
+    await update();
+
+    expect(onLateAppCall.mock.calls).toEqual([
+      ['app1', 'history.createHref'],
+      ['app1', 'history.replace'],
+      ['app1', 'onAppLeave'],
+      ['app1', 'setHeaderActionMenu'],
+    ]);
+  });
+
+  it('forwards the calls an app makes while unmounting', async () => {
+    const { mounter } = mounters.get('app1')!;
+    const leaveHandler = jest.fn();
+    const resetLeaveHandler = jest.fn();
+
+    mounter.mount.mockImplementation(async ({ onAppLeave, setHeaderActionMenu }) => {
+      onAppLeave(leaveHandler);
+      return () => {
+        onAppLeave(resetLeaveHandler);
+        setHeaderActionMenu(undefined);
+      };
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/unknown');
+
+    expect(setAppLeaveHandler).toHaveBeenLastCalledWith('app1', resetLeaveHandler);
+    expect(setAppActionMenu).toHaveBeenLastCalledWith('app1', undefined);
+    expect(onLateAppCall).not.toHaveBeenCalled();
+  });
+
+  it('does not let a late mount clear the next app loading state', async () => {
+    const app1 = mounters.get('app1')!;
+    const app2 = mounters.get('app2')!;
+    let resolveApp1Mount = () => {};
+    let resolveApp2Mount = () => {};
+    const app1MountPromise = new Promise<void>((resolve) => {
+      resolveApp1Mount = resolve;
+    });
+    const app2MountPromise = new Promise<void>((resolve) => {
+      resolveApp2Mount = resolve;
+    });
+
+    app1.mounter.mount.mockImplementation(async ({ history }) => {
+      await app1MountPromise;
+      history.listen(jest.fn());
+      return app1.unmount;
+    });
+    app2.mounter.mount.mockImplementation(async ({ history }) => {
+      await app2MountPromise;
+      history.listen(jest.fn());
+      return app2.unmount;
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/app2');
+
+    expect(setIsMounting.mock.calls).toEqual([[true], [false], [true]]);
+
+    resolveApp1Mount();
+    await update();
+
+    expect(setIsMounting.mock.calls).toEqual([[true], [false], [true]]);
+    expect(app1.unmount).toHaveBeenCalledTimes(1);
+
+    resolveApp2Mount();
+    await update();
+
+    expect(setIsMounting.mock.calls).toEqual([[true], [false], [true], [false]]);
   });
 
   it('calls mount handler and returned unmount function when navigating between apps', async () => {
