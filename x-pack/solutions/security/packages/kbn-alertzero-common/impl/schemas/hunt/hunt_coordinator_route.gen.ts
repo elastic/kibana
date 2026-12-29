@@ -76,6 +76,15 @@ export const HuntCoordinatorResult = lazySchema(() =>
         "The datasets the report itself points at: the ones its vendor or product matched, or the model's match, without the indices IOC Hunt hit or the process-bearing streams in `tier2_targets`. Hunt packaging names these as the data a detection would query when a run has no hit events to name. Empty when neither signal matched."
       ),
     /**
+     * Fixed explanatory text for people reading the JSON: this list is not the hunt scope. Copied from the resolved scope when present.
+     */
+    actionable_indices_note: z
+      .string()
+      .optional()
+      .describe(
+        'Fixed explanatory text for people reading the JSON: this list is not the hunt scope. Copied from the resolved scope when present.'
+      ),
+    /**
      * `*`-suffixed streams and indices in the hunt's universe whose mapping carries `process.entity_id` or `process.pid`: where a hit can become a Defend response action. A mapping says a host can report process telemetry, not that it is enrolled; packaging decides that later. Empty when the scope was blocked or no mapping carries either field.
      */
     actionable_indices: z
