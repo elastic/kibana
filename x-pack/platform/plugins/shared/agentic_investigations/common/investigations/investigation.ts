@@ -113,6 +113,8 @@ export type ListInvestigationsQuery = z.output<typeof listInvestigationsQuerySch
 
 const MIN_SEVERITY_BUCKET_SECONDS = 60;
 
+const whenFieldsParse = { when: ({ issues }: { issues: unknown[] }) => issues.length === 0 };
+
 /** The list filters plus a required time range split into buckets of `bucket_size_seconds`. */
 export const severityBucketsQuerySchema = lazySchema(() =>
   investigationFiltersSchema
@@ -123,12 +125,15 @@ export const severityBucketsQuerySchema = lazySchema(() =>
     })
     .refine(
       ({ created_after: start, created_before: end }) => Date.parse(end) > Date.parse(start),
-      { message: 'created_before must be after created_after' }
+      { message: 'created_before must be after created_after', ...whenFieldsParse }
     )
     .refine(
       ({ created_after: start, created_before: end, bucket_size_seconds: size }) =>
         Math.ceil((Date.parse(end) - Date.parse(start)) / (size * 1000)) <= MAX_SEVERITY_BUCKETS,
-      { message: `the range must not span more than ${MAX_SEVERITY_BUCKETS} buckets` }
+      {
+        message: `the range must not span more than ${MAX_SEVERITY_BUCKETS} buckets`,
+        ...whenFieldsParse,
+      }
     )
 );
 export type SeverityBucketsQueryInput = z.input<typeof severityBucketsQuerySchema>;

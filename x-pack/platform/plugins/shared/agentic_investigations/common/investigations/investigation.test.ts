@@ -45,6 +45,12 @@ describe('severityBucketsQuerySchema', () => {
     expect(parses({ ...valid, ...override })).toBe(false);
   });
 
+  it('reports only the malformed date, not the range checks', () => {
+    const result = severityBucketsQuerySchema.safeParse({ ...valid, created_after: 'garbage' });
+
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([['created_after']]);
+  });
+
   it('compares the range bounds as instants across offsets', () => {
     expect(
       parses({
