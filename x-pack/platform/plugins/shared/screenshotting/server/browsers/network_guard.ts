@@ -34,7 +34,8 @@ interface NetworkGuardOptions {
 const LOOPBACK_HOST = '127.0.0.1';
 const MAX_TARGET_LENGTH = 300;
 
-// The browser tunnels `https:` and WebSocket connections with `CONNECT`, which does not say which of them it is.
+// The browser tunnels `https:` and WebSocket connections with `CONNECT`, which does not say which of them it is, so
+// a tunnel is only opened to an address that is allowed for all of them.
 const TUNNEL_PROTOCOLS = ['https:', 'wss:', 'ws:'] as const;
 const FORWARD_PROTOCOLS = ['http:'] as const;
 

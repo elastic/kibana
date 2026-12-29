@@ -227,8 +227,47 @@ describe('allowResolvedAddress', () => {
     expect(allowResolvedAddress('169.254.169.254', ['https:'], rules)).toBe(false);
   });
 
-  it('denies the IPv4-mapped IPv6 form of a denied address', () => {
-    expect(allowResolvedAddress('::ffff:127.0.0.1', ['http:'], rules)).toBe(false);
+  it.each([
+    '::ffff:127.0.0.1',
+    '::FFFF:127.0.0.1',
+    '::ffff:7f00:1',
+    '0:0:0:0:0:ffff:7f00:1',
+    '0000:0000:0000:0000:0000:ffff:7f00:0001',
+  ])('denies %s, an IPv4-mapped IPv6 form of a denied address', (address) => {
+    expect(allowResolvedAddress(address, ['http:'], rules)).toBe(false);
+  });
+
+  it('allows an IPv4-mapped IPv6 form of an address that is not denied', () => {
+    expect(allowResolvedAddress('::ffff:5db8:d822', ['http:'], rules)).toBe(true);
+  });
+
+  it('matches an IPv6 rule host with any way of writing the address', () => {
+    const ipv6Rules = [{ allow: false, host: '::1' }, { allow: true }];
+
+    expect(allowResolvedAddress('::1', ['http:'], ipv6Rules)).toBe(false);
+    expect(allowResolvedAddress('0:0:0:0:0:0:0:1', ['http:'], ipv6Rules)).toBe(false);
+    expect(
+      allowResolvedAddress(
+        '::1',
+        ['http:'],
+        [{ allow: false, host: '0:0:0:0:0:0:0:1' }, { allow: true }]
+      )
+    ).toBe(false);
+    expect(allowResolvedAddress('::2', ['http:'], ipv6Rules)).toBe(true);
+  });
+
+  it('applies an IPv4-mapped IPv6 rule host to the IPv4 address', () => {
+    expect(
+      allowResolvedAddress(
+        '127.0.0.1',
+        ['http:'],
+        [{ allow: false, host: '::ffff:127.0.0.1' }, { allow: true }]
+      )
+    ).toBe(false);
+  });
+
+  it('denies a value that is not an IP address', () => {
+    expect(allowResolvedAddress('localhost', ['http:'], rules)).toBe(false);
   });
 
   it('allows other addresses', () => {
@@ -266,9 +305,27 @@ describe('allowResolvedAddress', () => {
       expect(allowResolvedAddress('10.0.0.5', ['http:'], httpsOnly)).toBe(false);
     });
 
-    it('allows the address when one of several possible protocols is allowed', () => {
-      expect(allowResolvedAddress('10.0.0.5', ['https:', 'wss:', 'ws:'], httpsOnly)).toBe(true);
-      expect(allowResolvedAddress('10.0.0.5', ['wss:', 'ws:'], httpsOnly)).toBe(false);
+    it('denies the address when the rules disagree across the protocols it could be', () => {
+      expect(allowResolvedAddress('10.0.0.5', ['https:', 'wss:', 'ws:'], httpsOnly)).toBe(false);
+    });
+
+    it('does not let a protocol without a host rule override a denial for another protocol', () => {
+      const httpsDenied = [{ allow: false, host: '10.0.0.5', protocol: 'https:' }, { allow: true }];
+
+      expect(allowResolvedAddress('10.0.0.5', ['wss:', 'ws:'], httpsDenied)).toBe(true);
+      expect(allowResolvedAddress('10.0.0.5', ['https:', 'wss:', 'ws:'], httpsDenied)).toBe(false);
+    });
+
+    it('allows the address when it is allowed for every protocol it could be', () => {
+      const tunnels = [
+        { allow: true, host: '10.0.0.5', protocol: 'https:' },
+        { allow: true, host: '10.0.0.5', protocol: 'wss:' },
+        { allow: true, host: '10.0.0.5', protocol: 'ws:' },
+        { allow: false, host: '10.0.0.5' },
+      ];
+
+      expect(allowResolvedAddress('10.0.0.5', ['https:', 'wss:', 'ws:'], tunnels)).toBe(true);
+      expect(allowResolvedAddress('10.0.0.5', ['http:'], tunnels)).toBe(false);
     });
   });
 });

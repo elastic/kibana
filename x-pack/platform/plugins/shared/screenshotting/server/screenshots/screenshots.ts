@@ -57,10 +57,12 @@ const DEFAULT_SETUP_RESULT = {
   timeRange: null,
 };
 
+// The port is always stated: a host without one would stand for every port on that host.
 const getHosts = (urls: ScreenshotObservableOptions['urls']): string[] =>
   urls.flatMap((url) => {
     try {
-      return [new URL(typeof url === 'string' ? url : url[0]).host];
+      const { hostname, port, protocol } = new URL(typeof url === 'string' ? url : url[0]);
+      return [`${hostname}:${port || (protocol === 'https:' ? 443 : 80)}`];
     } catch {
       return [];
     }

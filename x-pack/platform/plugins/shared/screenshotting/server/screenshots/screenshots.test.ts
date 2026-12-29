@@ -139,6 +139,29 @@ describe('class Screenshots', () => {
       });
     });
 
+    it('trusts the hosts of the URLs being captured, always with their port', async () => {
+      const createPage = jest.spyOn(browserDriverFactory, 'createPage');
+      const options: PngScreenshotOptions = {
+        format: 'png',
+        layout: { id: 'preserve_layout' },
+        urls: [
+          'http://localhost:5601/app/home',
+          ['https://kibana.test/app/home', {}],
+          'http://kibana.test/app/home',
+          '/app/home/test',
+        ],
+        taskInstanceFields: { startedAt: null, retryAt: null },
+      };
+
+      await firstValueFrom(getScreenshotsInstance().getScreenshots(options));
+
+      expect(createPage.mock.calls[0][0].trustedHosts).toEqual([
+        'localhost:5601',
+        'kibana.test:443',
+        'kibana.test:80',
+      ]);
+    });
+
     it('adds warning to the screenshot in case of openUrl timeout', async () => {
       // @ts-expect-error should not assign new value to read-only property
       mockConfig.capture.timeouts.openUrl = 10; // must be a small amount of milliseconds

@@ -122,7 +122,7 @@ describe('startNetworkGuard', () => {
       expect(onDenial).not.toHaveBeenCalled();
     });
 
-    it('tunnels to an address that is allowed for https only', async () => {
+    it('refuses an address that is not allowed for every protocol a tunnel can carry', async () => {
       const { port } = await start([
         { allow: true, host: '127.0.0.1', protocol: 'https:' },
         { allow: false, host: '127.0.0.1' },
@@ -132,7 +132,28 @@ describe('startNetworkGuard', () => {
       const { status, socket } = await sendConnect(port, `127.0.0.1:${targetPort}`);
       socket.destroy();
 
-      expect(status).toBe(200);
+      expect(status).toBe(403);
+    });
+
+    it('refuses an address that is denied for https when no rule names the WebSocket protocols', async () => {
+      const { port } = await start([
+        { allow: false, host: '127.0.0.1', protocol: 'https:' },
+        ...allowAll,
+      ]);
+
+      const { status, socket } = await sendConnect(port, `localhost:${targetPort}`);
+      socket.destroy();
+
+      expect(status).toBe(403);
+    });
+
+    it('refuses the hexadecimal IPv4-mapped IPv6 form of a denied address', async () => {
+      const { port } = await start(denyLoopback);
+
+      const { status, socket } = await sendConnect(port, `[::ffff:7f00:1]:${targetPort}`);
+      socket.destroy();
+
+      expect(status).toBe(403);
     });
 
     it('answers 400 to a target without a port', async () => {

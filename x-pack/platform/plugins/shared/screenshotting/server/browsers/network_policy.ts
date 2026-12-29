@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import ipaddr from 'ipaddr.js';
 import { every } from 'lodash';
 import { parse } from 'url';
 
@@ -54,26 +55,41 @@ export function allowRequest(url: string, rules: NetworkPolicyRule[]): boolean {
   return typeof allowed !== 'undefined' ? allowed : false;
 }
 
-const IPV4_MAPPED_IPV6 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+// The one text form of an IP address, so that every way of writing it compares equal. An IPv4-mapped IPv6 address,
+// in dotted or hexadecimal notation, is the IPv4 address it reaches.
+const canonicalAddress = (address: string): string | undefined => {
+  if (!ipaddr.isValid(address)) return undefined;
+  const parsed = ipaddr.parse(address);
+  return 'isIPv4MappedAddress' in parsed && parsed.isIPv4MappedAddress()
+    ? parsed.toIPv4Address().toString()
+    : parsed.toString();
+};
+
+// Only IPv6 rule hosts are rewritten: a hostname label such as `10` also parses as an IPv4 address.
+const canonicalRuleHost = (host: string) =>
+  ipaddr.IPv6.isValid(host) ? (canonicalAddress(host) ?? host) : host;
 
 /**
- * Checks an address a hostname resolved to against the host rules, for a request made with one of `protocols`. Only
- * rules with a `host` apply: the hostname itself was already checked with `allowRequest`, so catch-all and
+ * Checks an address a hostname resolved to against the host rules, for a connection that carries one of `protocols`.
+ * Only rules with a `host` apply: the hostname itself was already checked with `allowRequest`, so catch-all and
  * protocol-only rules must not deny the address of a name that an allow rule let through. For each protocol the first
- * host rule that matches the address and the protocol decides, and an address no such rule matches is allowed. The
- * address is allowed when it is allowed for at least one of the protocols.
+ * host rule that matches the address and the protocol decides, and an address no such rule matches is allowed. When
+ * the protocol is not known, pass every protocol it could be: the address is allowed only if it is allowed for all of
+ * them.
  */
 export function allowResolvedAddress(
   address: string,
   protocols: readonly string[],
   rules: NetworkPolicyRule[]
 ): boolean {
-  const normalized = address.replace(IPV4_MAPPED_IPV6, '$1');
-  return protocols.some((protocol) => {
+  const canonical = canonicalAddress(address);
+  if (canonical === undefined) return false;
+
+  return protocols.every((protocol) => {
     const matchingRule = rules.find(
       (rule) =>
         rule.host !== undefined &&
-        isHostMatch(normalized, rule.host) &&
+        isHostMatch(canonical, canonicalRuleHost(rule.host)) &&
         (rule.protocol === undefined || rule.protocol === protocol)
     );
     return matchingRule ? matchingRule.allow : true;
