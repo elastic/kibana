@@ -93,6 +93,8 @@ import type { ConnectorExecuteParams } from '../application/connector/methods/ex
 import { connectorFromInMemoryConnector } from '../application/connector/lib/connector_from_in_memory_connector';
 import { getAxiosInstance } from '../application/connector/methods/get_axios_instance';
 import { getSandboxCredentials } from '../application/connector/methods/get_sandbox_credentials';
+import { getRestrictedConnectorIds } from '../application/connector/methods/get_restricted_connector_ids';
+import { ensureConnectorsUsable } from '../application/connector/methods/ensure_connectors_usable';
 import type {
   GetSandboxCredentialsOptions,
   ResolvedSandboxCredentials,
@@ -707,6 +709,16 @@ export class ActionsClient {
 
   public isSystemAction(connectorId: string): boolean {
     return isSystemAction(this.context, connectorId);
+  }
+
+  /** Returns the stored connectors among the IDs that general access does not let everyone run. */
+  public async getRestrictedConnectorIds(ids: string[]): Promise<string[]> {
+    return getRestrictedConnectorIds({ context: this.context, ids });
+  }
+
+  /** Throws unless the request's credential can run every given stored connector. */
+  public async ensureConnectorsUsable(ids: string[]): Promise<void> {
+    return ensureConnectorsUsable({ context: this.context, ids });
   }
 
   public async getGlobalExecutionLogWithAuth({
