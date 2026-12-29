@@ -11,6 +11,7 @@ import {
   ENTITY_NODE_TOTAL_HEIGHT,
   ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
   ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
+  ENTITY_NODE_BADGES_ROW_HEIGHT,
 } from '../styles';
 import { getEntityNodeHeight, getEntityNodeWidth } from './entity_node_size';
 
@@ -48,10 +49,31 @@ describe('getEntityNodeHeight', () => {
     expect(getEntityNodeHeight({ interactive: true })).toBe(ENTITY_NODE_TOTAL_HEIGHT);
   });
 
-  it('adds the risk score section', () => {
+  it('adds the risk score section and the badge row to an origin card', () => {
     expect(getEntityNodeHeight(origin)).toBe(
-      ENTITY_NODE_TOTAL_HEIGHT + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT
+      ENTITY_NODE_TOTAL_HEIGHT +
+        ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT +
+        ENTITY_NODE_BADGES_ROW_HEIGHT
     );
+  });
+
+  it('reserves the badge row without a risk section', () => {
+    expect(
+      getEntityNodeHeight({
+        interactive: true,
+        documentsData: withEntity({ riskLevel: 'High' }),
+      })
+    ).toBe(ENTITY_NODE_TOTAL_HEIGHT + ENTITY_NODE_BADGES_ROW_HEIGHT);
+  });
+
+  it('keeps the regular height for a non-origin card', () => {
+    expect(
+      getEntityNodeHeight({
+        interactive: true,
+        riskScore: { min: 72, max: 72 },
+        documentsData: withEntity({ availableInEntityStore: true, engine_type: 'host' }),
+      })
+    ).toBe(ENTITY_NODE_TOTAL_HEIGHT);
   });
 
   it('uses the AI summary height for a card with the AI summary panel', () => {
@@ -60,9 +82,21 @@ describe('getEntityNodeHeight', () => {
     ).toBe(ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT);
   });
 
-  it('adds the risk score section to the AI summary height when the card shows both', () => {
+  it('adds the badge row to the AI summary height of an origin card', () => {
+    expect(
+      getEntityNodeHeight({
+        interactive: true,
+        isOrigin: true,
+        documentsData: withEntity({ aiSummary }),
+      })
+    ).toBe(ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT + ENTITY_NODE_BADGES_ROW_HEIGHT);
+  });
+
+  it('stacks the AI summary, the risk score section and the badge row', () => {
     expect(getEntityNodeHeight({ ...origin, documentsData: withEntity({ aiSummary }) })).toBe(
-      ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT
+      ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT +
+        ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT +
+        ENTITY_NODE_BADGES_ROW_HEIGHT
     );
   });
 });

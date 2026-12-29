@@ -14,16 +14,15 @@ const withEntity = (entity: Record<string, unknown>) => [
 ];
 
 describe('getDisplayedEntityRisk', () => {
-  it('returns the score and the level derived from it for the origin entity', () => {
+  it('returns the score for the origin entity', () => {
     expect(getDisplayedEntityRisk({ interactive: true, isOrigin: true, riskScore })).toEqual({
       score: 72,
-      level: 'High',
       change: undefined,
       changeSince: undefined,
     });
   });
 
-  it('prefers the level and change the server sent', () => {
+  it('returns the change the server sent', () => {
     expect(
       getDisplayedEntityRisk({
         interactive: true,
@@ -35,7 +34,7 @@ describe('getDisplayedEntityRisk', () => {
           riskScoreChangeSince: SINCE,
         }),
       })
-    ).toEqual({ score: 72, level: 'Critical', change: 12, changeSince: SINCE });
+    ).toEqual({ score: 72, change: 12, changeSince: SINCE });
   });
 
   it('returns the risk of an origin event actor, which carries risk details but no isOrigin', () => {
@@ -45,7 +44,29 @@ describe('getDisplayedEntityRisk', () => {
         riskScore,
         documentsData: withEntity({ riskLevel: 'High' }),
       })
-    ).toEqual(expect.objectContaining({ score: 72, level: 'High' }));
+    ).toEqual(expect.objectContaining({ score: 72 }));
+  });
+
+  it('shows the risk section for a scored actor that only has resolvedFromCount', () => {
+    expect(
+      getDisplayedEntityRisk({
+        interactive: true,
+        count: 1,
+        riskScore: { min: 60, max: 60 },
+        documentsData: withEntity({ resolvedFromCount: 2 }),
+      })
+    ).toEqual(expect.objectContaining({ score: 60 }));
+  });
+
+  it('does not show the risk section for a scored actor with no origin details', () => {
+    expect(
+      getDisplayedEntityRisk({
+        interactive: true,
+        count: 1,
+        riskScore: { min: 60, max: 60 },
+        documentsData: withEntity({ availableInEntityStore: true }),
+      })
+    ).toBeUndefined();
   });
 
   it('drops the change time when there is no change', () => {

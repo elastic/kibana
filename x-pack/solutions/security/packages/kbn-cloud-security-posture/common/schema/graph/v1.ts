@@ -268,6 +268,10 @@ export const entitySchema = schema.object({
   riskScoreChange: schema.maybe(schema.number()),
   // ISO timestamp of the score the change is measured from. Present with `riskScoreChange`.
   riskScoreChangeSince: schema.maybe(schema.string()),
+  // Number of records the resolution group is resolved from (the target plus its aliases), for an
+  // origin card entity other entities resolve to, in resolved mode with the origin details
+  // (the interactive graph). Omitted otherwise.
+  resolvedFromCount: schema.maybe(schema.number({ min: 2 })),
   // Raw asset criticality level for this entity (e.g. "extreme_impact"). Omitted when
   // unassigned. Node-level `assetCriticality` carries the same raw levels as a
   // distribution; see `entityNodeDataSchema`.

@@ -3917,6 +3917,79 @@ export default function (providerContext: FtrProviderContext) {
               expectExpect(actualEdgeIds).toEqual(expectedEdgeIds);
             });
 
+            describe('resolvedFromCount on the origin entity', () => {
+              // `host:my-server-2` is the resolution target of `host:my-server-1` only, so its
+              // group is resolved from 2 records: itself and its alias.
+              const resolutionTargetId = 'host:my-server-2';
+
+              const postResolutionTargetGraph = (
+                options: {
+                  entityViewMode?: 'single' | 'resolved';
+                  includeOriginDetails?: boolean;
+                } = {}
+              ) =>
+                postGraph(
+                  supertest,
+                  {
+                    ...options,
+                    query: {
+                      originEventIds: [],
+                      entityIds: [{ id: resolutionTargetId, isOrigin: true }],
+                      start: 'now-30d',
+                      end: 'now',
+                    },
+                  },
+                  undefined,
+                  entitiesSpaceId
+                ).expect(result(200, logger));
+
+              const getOriginEntityDoc = (nodes: NodeDataModel[]) =>
+                nodes
+                  .filter(isEntityNode)
+                  .flatMap((node) => node.documentsData ?? [])
+                  .find((doc) => doc.type === 'entity' && doc.id === resolutionTargetId);
+
+              it('returns the number of records the group is resolved from, in resolved mode', async () => {
+                await retry.tryForTime(enrichmentRetryTimeout, async () => {
+                  const response = await postResolutionTargetGraph({
+                    entityViewMode: 'resolved',
+                    includeOriginDetails: true,
+                  });
+
+                  const originEntity = getOriginEntityDoc(response.body.nodes)?.entity;
+                  expect(originEntity?.availableInEntityStore).to.be(true);
+                  expect(originEntity?.resolvedFromCount).to.equal(2);
+                });
+              });
+
+              it('omits resolvedFromCount in single mode', async () => {
+                await retry.tryForTime(enrichmentRetryTimeout, async () => {
+                  const response = await postResolutionTargetGraph({
+                    entityViewMode: 'single',
+                    includeOriginDetails: true,
+                  });
+
+                  const originEntity = getOriginEntityDoc(response.body.nodes)?.entity;
+                  // The origin is in the entity store, so the graph enriches it; only the count is
+                  // missing.
+                  expect(originEntity?.availableInEntityStore).to.be(true);
+                  expect(originEntity).not.to.have.property('resolvedFromCount');
+                });
+              });
+
+              it('omits resolvedFromCount in resolved mode without includeOriginDetails', async () => {
+                await retry.tryForTime(enrichmentRetryTimeout, async () => {
+                  const response = await postResolutionTargetGraph({
+                    entityViewMode: 'resolved',
+                  });
+
+                  const originEntity = getOriginEntityDoc(response.body.nodes)?.entity;
+                  expect(originEntity?.availableInEntityStore).to.be(true);
+                  expect(originEntity).not.to.have.property('resolvedFromCount');
+                });
+              });
+            });
+
             it('should return hierarchical relationships with grouped targets and events', async () => {
               await retry.tryForTime(enrichmentRetryTimeout, async () => {
                 // Test scenario:

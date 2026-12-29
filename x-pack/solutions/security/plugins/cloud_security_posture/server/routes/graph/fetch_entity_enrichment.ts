@@ -38,6 +38,8 @@ export interface EntityEnrichmentFields {
   riskLevel?: RiskLevel;
   riskScoreChange?: number;
   riskScoreChangeSince?: string;
+  /** Number of records the resolution group is resolved from (the target plus its aliases). */
+  resolvedFromCount?: number;
   /**
    * Persisted AI summary of the origin entity or of an actor of an origin event. Not read by `fetchEntityEnrichment` (it needs the
    * user's own privileges); `fetchGraph` attaches it so `rebuildDocData` emits it.

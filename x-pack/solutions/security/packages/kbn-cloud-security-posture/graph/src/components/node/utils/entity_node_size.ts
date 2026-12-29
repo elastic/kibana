@@ -12,7 +12,9 @@ import {
   ENTITY_NODE_TOTAL_HEIGHT,
   ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
   ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
+  ENTITY_NODE_BADGES_ROW_HEIGHT,
 } from '../styles';
+import { getDisplayedEntityBadges } from './get_displayed_entity_badges';
 import { getDisplayedEntityRisk, type DisplayedEntityRiskNode } from './get_displayed_entity_risk';
 
 /** Returns the card width of an entity node, widened when its risk score section shows a change. */
@@ -23,11 +25,15 @@ export const getEntityNodeWidth = (node: DisplayedEntityRiskNode): number =>
 
 /**
  * Returns the height the layout reserves for an entity node: taller when the card renders the AI
- * summary panel, the risk score section, or both.
+ * summary panel, the risk score section, the header badge row, or any combination of them.
  */
 export const getEntityNodeHeight = (node: DisplayedEntityRiskNode): number => {
   const height = getDisplayedAiSummary(node)
     ? ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT
     : ENTITY_NODE_TOTAL_HEIGHT;
-  return getDisplayedEntityRisk(node) ? height + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT : height;
+  return (
+    height +
+    (getDisplayedEntityRisk(node) ? ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT : 0) +
+    (getDisplayedEntityBadges(node) ? ENTITY_NODE_BADGES_ROW_HEIGHT : 0)
+  );
 };

@@ -89,6 +89,12 @@ export const GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID =
   `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeRiskScoreSection` as const;
 export const GRAPH_ENTITY_NODE_RISK_SCORE_ID =
   `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeRiskScore` as const;
+export const GRAPH_ENTITY_NODE_BADGES_ROW_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeBadgesRow` as const;
+export const GRAPH_ENTITY_NODE_TYPE_BADGE_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeTypeBadge` as const;
+export const GRAPH_ENTITY_NODE_SOURCE_BADGE_ID =
+  `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeSourceBadge` as const;
 export const GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID =
   `${GRAPH_INVESTIGATION_TEST_ID}EntityNodeRiskLevelBadge` as const;
 export const GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID =
