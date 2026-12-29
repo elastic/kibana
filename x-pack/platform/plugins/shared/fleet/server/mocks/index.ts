@@ -91,6 +91,8 @@ export const createSavedObjectClientMock = () => {
 
     switch (methodName) {
       case 'find':
+        response = { saved_objects: [], total: 0 };
+        break;
       case 'bulkGet':
         response = { saved_objects: [] };
         break;
