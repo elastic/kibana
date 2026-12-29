@@ -7,7 +7,6 @@
 
 export { createConnectorCatalogStorage } from './connector_catalog_storage';
 export { createContentHashVerifier } from './content_hash_verifier';
-export { createAcceptAllCatalogVerifier } from './catalog_verifier';
 export { createCatalogIconStore } from './catalog_icon_store';
 export type { CatalogIconStore } from './catalog_icon_store';
 export { parseCatalogManifest } from './parse_catalog_manifest';

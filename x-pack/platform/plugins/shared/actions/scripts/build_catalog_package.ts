@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { existsSync } from 'fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
@@ -75,9 +76,14 @@ const isSpecFile = (path: string) => /\.ya?ml$/.test(path);
 // A spec file is YAML with schemaVersion at the top. Other YAML, such as vendor API overlays, is skipped.
 const looksLikeSpec = (raw: string) => /^schemaVersion:/m.test(raw);
 
-const withPackagedIconPath = (yaml: string): string => {
+// The catalog checks the packaged icon against the hash its definition pins, so the hash follows the icon.
+const withPackagedIcon = (yaml: string, icon: Buffer): string => {
   const document = parseDocument(yaml);
   document.setIn(['metadata', 'icon', 'path'], 'icon.svg');
+  document.setIn(
+    ['metadata', 'icon', 'contentHash'],
+    createHash('sha256').update(icon).digest('hex')
+  );
   return document.toString();
 };
 
@@ -85,7 +91,7 @@ const readSpecs = async (
   specsDir: string,
   log: ToolingLog
 ): Promise<{ definitions: CatalogDefinitionFile[]; icons: Record<string, Buffer> }> => {
-  const definitions: CatalogDefinitionFile[] = [];
+  const specs: Array<CatalogDefinitionFile & { hasIcon: boolean }> = [];
   const icons: Record<string, Buffer> = {};
   const iconVersions: Record<string, string> = {};
   const files = (await readdir(specsDir, { recursive: true })).filter(isSpecFile).sort();
@@ -108,7 +114,7 @@ const readSpecs = async (
         `${path}: the id ${id} cannot be in a catalog package. The package spec allows only a-z, 0-9 and _ after the leading dot`
       );
     }
-    if (definitions.some((definition) => definition.id === id && definition.version === version)) {
+    if (specs.some((definition) => definition.id === id && definition.version === version)) {
       throw new Error(`${path}: ${id}@${version} is in more than one spec file`);
     }
     const iconPath = metadata.icon?.path;
@@ -117,13 +123,18 @@ const readSpecs = async (
       icons[id] = await readFile(resolve(dirname(path), iconPath));
       iconVersions[id] = version;
     }
-    // The package keeps the icon next to the definition, as `icon.svg`.
-    definitions.push({ id, version, yaml: iconPath ? withPackagedIconPath(yaml) : yaml });
+    specs.push({ id, version, yaml, hasIcon: Boolean(iconPath) });
     log.debug(`Read ${id}@${version} from ${path}`);
   }
-  if (definitions.length === 0) {
+  if (specs.length === 0) {
     throw new Error(`${specsDir} has no declarative connector spec (YAML with schemaVersion)`);
   }
+  // The package keeps the icon next to the definition, as `icon.svg`.
+  const definitions = specs.map(({ id, version, yaml, hasIcon }) => ({
+    id,
+    version,
+    yaml: hasIcon ? withPackagedIcon(yaml, icons[id]) : yaml,
+  }));
   return { definitions, icons };
 };
 

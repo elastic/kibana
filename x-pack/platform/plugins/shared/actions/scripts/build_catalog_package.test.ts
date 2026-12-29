@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -97,6 +98,10 @@ describe('buildCatalogPackage', () => {
     expect(definition).toContain('path: icon.svg');
     const iconPath = manifest.typeMetadata['.abuseipdb'].icon.path;
     expect(iconPath).toBe('abuseipdb/icon.svg');
+    // The spec's own icon hash is replaced by the hash of the icon that is packaged.
+    expect(manifest.typeMetadata['.abuseipdb'].icon.contentHash).toBe(
+      createHash('sha256').update(ICON).digest('hex')
+    );
     await expect(source.getAsset({ path: iconPath, sha256: '' })).resolves.toEqual(
       Buffer.from(ICON)
     );
