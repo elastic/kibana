@@ -14,4 +14,5 @@ export interface WorkflowMigrationTaskCreateClientParams {
   currentUser: AuthenticatedUser;
   dataClient: WorkflowMigrationsDataClient;
   dependencies: SiemMigrationsClientDependencies;
+  spaceId: string;
 }

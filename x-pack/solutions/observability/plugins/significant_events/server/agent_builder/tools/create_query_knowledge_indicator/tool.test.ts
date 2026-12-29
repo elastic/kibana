@@ -40,7 +40,7 @@ describe('ki_query_create tool', () => {
     slug: 'logs.test',
     title: 'suspicious query',
     description: 'desc',
-    esql: { query: 'FROM logs.test | stats c = count()' },
+    esql: { query: 'FROM logs.test | WHERE level == "error"' },
   };
 
   // Scoped clients that let a write through, so only the privilege check can stop it.

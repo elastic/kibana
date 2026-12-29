@@ -8,21 +8,21 @@
 import type { z } from '@kbn/zod';
 import type {
   attributionSchema,
-  EMSVectorTileLayerSchema,
-  heatmapLayerSchema,
-  joinSchema,
+  getEMSVectorTileLayerSchema,
+  getHeatmapLayerSchema,
+  getJoinSchema,
   layerGroupSchema,
-  rasterLayerSchema,
-  vectorLayerSchema,
+  getRasterLayerSchema,
+  getVectorLayerSchema,
 } from './layer_schemas';
 
 export type Attribution = z.output<typeof attributionSchema>;
-export type StoredEMSVectorTileLayer = z.output<typeof EMSVectorTileLayerSchema>;
-export type StoredHeatmapLayer = z.output<typeof heatmapLayerSchema>;
-export type StoredJoin = z.output<typeof joinSchema>;
+export type StoredEMSVectorTileLayer = z.output<ReturnType<typeof getEMSVectorTileLayerSchema>>;
+export type StoredHeatmapLayer = z.output<ReturnType<typeof getHeatmapLayerSchema>>;
+export type StoredJoin = z.output<ReturnType<typeof getJoinSchema>>;
 export type StoredLayerGroup = z.output<typeof layerGroupSchema>;
-export type StoredRasterLayer = z.output<typeof rasterLayerSchema>;
-export type StoredVectorLayer = z.output<typeof vectorLayerSchema>;
+export type StoredRasterLayer = z.output<ReturnType<typeof getRasterLayerSchema>>;
+export type StoredVectorLayer = z.output<ReturnType<typeof getVectorLayerSchema>>;
 export type StoredLayer =
   | StoredEMSVectorTileLayer
   | StoredHeatmapLayer

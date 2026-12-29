@@ -10,6 +10,7 @@
 import { isAxiosError } from 'axios';
 import type { Method } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import { DEFAULT_TOP } from './types';
 import type { ListInput } from './types';
 
@@ -597,8 +598,8 @@ export const odataString = (value: string): string => `'${value.replace(/'/g, "'
 
 /** Returns an entity without its `@odata.context` annotation. */
 export const withoutODataContext = <T>(data: T): T => {
-  if (data && typeof data === 'object' && !Array.isArray(data)) {
-    const rest = { ...(data as Record<string, unknown>) };
+  if (isRecord(data)) {
+    const rest = { ...data };
     delete rest['@odata.context'];
     return rest as T;
   }

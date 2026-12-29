@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import type { BoostProfileInput, BoostRuleInput } from '../../../common/types';
 import { useSearchBoostServices } from '../../services_context';
-import type { ProjectDefaultChange, SaveOutcome } from './save_actions';
+import type { ProjectDefaultChange, SaveOutcome, SaveProfileOptions } from './save_actions';
 import {
   saveProfileWithToasts,
   saveProjectDefaultWithToasts,
@@ -27,10 +27,13 @@ export const useProfileSave = () => {
   const [isNameTaken, setIsNameTaken] = useState(false);
 
   /** Resolves with whether the profile was saved. */
-  const save = async (profile: BoostProfileInput, isNew: boolean): Promise<boolean> => {
+  const save = async (
+    profile: BoostProfileInput,
+    options: SaveProfileOptions
+  ): Promise<boolean> => {
     setIsSaving(true);
     setIsNameTaken(false);
-    const outcome = await saveProfileWithToasts({ services, queryClient }, profile, isNew);
+    const outcome = await saveProfileWithToasts({ services, queryClient }, profile, options);
     setIsSaving(false);
     setIsNameTaken(getRejectedCode(outcome) === 'name_in_use');
     return outcome.status === 'saved';

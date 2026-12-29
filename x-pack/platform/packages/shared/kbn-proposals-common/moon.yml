@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/workflows'
   - '@kbn/workflows-extensions'
   - '@kbn/zod'
+  - '@kbn/zod-helpers'
 tags:
   - shared-common
   - package

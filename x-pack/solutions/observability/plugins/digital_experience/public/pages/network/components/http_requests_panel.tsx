@@ -6,11 +6,12 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiInMemoryTable, EuiText } from '@elastic/eui';
+import { useGeneratedHtmlId, EuiProgress, EuiBadge, EuiInMemoryTable, EuiText } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { HttpRequestGroup } from '../../../../common/types/network';
+import type { HostTraceCoverage, HttpRequestGroup } from '../../../../common/types/network';
+import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { formatDurationMs } from '../../../utils/format_duration';
 import {
@@ -18,6 +19,8 @@ import {
   metricColumnPreset,
   textActionColumnPreset,
 } from '../../../utils/column_presets';
+import { TraceHelp } from '../../../components/trace_help';
+import { HostCoverage } from './host_coverage';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
 import { requestTraceActions, TRACE_COLUMN_DESCRIPTION } from './request_traces';
@@ -28,7 +31,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.title
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.subtitle', {
   defaultMessage:
-    'The fetch and XHR calls made the most. A failure is an error status or no response. Open the trace of a slow or failed call to see what the backend did; a call whose trace has no backend spans is not linked, and one APM cannot open opens in Discover.',
+    'Most frequent fetch and XHR requests. Failures include HTTP errors and requests without a response. Select View trace to investigate a slow or failed request.',
 });
 
 const METHOD_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.method', {
@@ -51,6 +54,11 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.network.httpReques
   defaultMessage: 'No fetch or XHR requests in this time range.',
 });
 
+const COVERAGE_HELP = i18n.translate('xpack.digitalExperience.network.hostCoverageHelp', {
+  defaultMessage:
+    'Share of checked traces with backend spans, for the traces that have a request to each host. A trace with backend spans counts for every host it called, so a host without its own propagation can still show here. Unchecked traces are excluded.',
+});
+
 const FAILED_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.failed', {
   defaultMessage: 'Failed',
 });
@@ -62,11 +70,19 @@ const TRACE_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests
 /** The requests the browser made the most, by method and URL, with their duration and failures. */
 export function HttpRequestsPanel({
   requests,
+  coverage = [],
+  coverageLoading,
+  coverageError,
   isLoading,
 }: {
   requests: HttpRequestGroup[];
+  coverage?: HostTraceCoverage[];
+  coverageLoading?: boolean;
+  coverageError?: boolean;
   isLoading: boolean;
 }) {
+  const { traceAction, flyout } = useTraceFlyout();
+  const prefix = useGeneratedHtmlId({ prefix: 'requestTrace' });
   const { formatNumber, formatPercent } = useFormatters();
 
   const columns: Array<EuiBasicTableColumn<HttpRequestGroup>> = [
@@ -127,7 +143,10 @@ export function HttpRequestsPanel({
       ...textActionColumnPreset<HttpRequestGroup>(),
       name: TRACE_LABEL,
       description: TRACE_COLUMN_DESCRIPTION,
-      actions: requestTraceActions<HttpRequestGroup>(),
+      actions: requestTraceActions<HttpRequestGroup>({
+        traceAction,
+        triggerId: (row) => `${prefix}-${requests.indexOf(row)}`,
+      }),
     },
   ];
 
@@ -149,6 +168,18 @@ export function HttpRequestsPanel({
         scrollableInline
         sorting={{ sort: { field: 'count', direction: 'desc' } }}
       />
+      {coverageLoading ? (
+        <EuiProgress size="xs" />
+      ) : coverageError ? (
+        <EuiText size="s" color="subdued">
+          {i18n.translate('xpack.digitalExperience.network.coverageError', {
+            defaultMessage: 'Backend coverage is unavailable. Refresh to try again.',
+          })}
+        </EuiText>
+      ) : (
+        <HostCoverage hosts={coverage} help={COVERAGE_HELP} hint={<TraceHelp />} />
+      )}
+      {flyout}
     </DataPanel>
   );
 }

@@ -94,11 +94,13 @@ export class ConversationsService {
   async createThread({
     parentConversationId,
     cutEventId,
+    entryPoint,
   }: {
     parentConversationId: string;
     cutEventId?: string;
+    entryPoint?: CreateThreadRequest['entry_point'];
   }): Promise<CreateThreadResponse> {
-    const body: CreateThreadRequest = { cut_event_id: cutEventId };
+    const body: CreateThreadRequest = { cut_event_id: cutEventId, entry_point: entryPoint };
     return await this.http.post<CreateThreadResponse>(
       buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
         parentConversationId,

@@ -6,6 +6,9 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { asCodeFilterSchema } from '@kbn/as-code-filters-schema';
+import { asCodeQuerySchema } from '@kbn/as-code-shared-schemas';
+import { ESQLVariableType } from '@kbn/esql-types';
 import { MAX_VEGA_SPEC_LENGTH, toQueryList } from '@kbn/agent-builder-visualizations-common';
 import {
   CUSTOM_CONTENT_MAX_ESQL_QUERIES,
@@ -32,14 +35,26 @@ const getSharedFields = () => ({
   time_range: timeRangeSchema.optional(),
   context: z
     .object({
-      query: z
-        .object({
-          expression: z.union([z.string().max(10_000), z.record(z.string().max(256), z.unknown())]),
-          language: z.string().max(64),
-        })
-        .optional(),
-      filters: z
+      query: asCodeQuerySchema.extend({ expression: z.string().max(10_000) }).optional(),
+      filters: z.array(asCodeFilterSchema).max(100).optional(),
+      dashboard_attachment_id: z.string().max(512).optional(),
+      panel_id: z.string().max(256).optional(),
+      controls: z
         .array(z.record(z.string().max(256), z.unknown()))
+        .max(100)
+        .optional(),
+      esql_variables: z
+        .array(
+          z.object({
+            key: z.string().max(256),
+            value: z.union([
+              z.string().max(1024),
+              z.number(),
+              z.array(z.union([z.string().max(1024), z.number()])).max(1000),
+            ]),
+            type: z.enum(ESQLVariableType),
+          })
+        )
         .max(100)
         .optional(),
     })
@@ -61,6 +76,7 @@ const chartVisualizationSchema = lazySchema(() =>
       visualization: z.record(z.string().max(1024), z.unknown()),
       chart_type: z.string().max(256).optional(),
       esql: z.string().max(4096).optional(),
+      panel_settings: z.record(z.string().max(256), z.unknown()).optional(),
       ...getSharedFields(),
     })
     .check((ctx) => {
