@@ -14,6 +14,7 @@ export {
 } from './synthtrace/metrics_services';
 export { awsLambda } from './synthtrace/aws_lambda';
 export {
+  disableServiceMapGrouping,
   enableServiceMapGrouping,
   removeServiceMapGroupingOverride,
 } from './service_map_grouping_flag';
