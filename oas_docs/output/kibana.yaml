@@ -49426,7 +49426,7 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/agents/{agentId}/request_diagnostics:
     post:
       description: |-
@@ -50908,7 +50908,7 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/agents/bulk_request_diagnostics:
     post:
       description: |-
