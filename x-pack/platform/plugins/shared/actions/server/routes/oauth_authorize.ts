@@ -165,7 +165,8 @@ export const oauthAuthorizeRoute = (
           },
           400: {
             description: i18n.translate('xpack.actions.oauthStart.response400Description', {
-              defaultMessage: 'Invalid request, such as a disallowed returnUrl.',
+              defaultMessage:
+                'Invalid request, such as a disallowed returnUrl or an OAuth authorization attempt without an interactive Kibana session.',
             }),
           },
           401: {
@@ -254,7 +255,11 @@ async function startOAuthAuthorizationFlow(params: {
   const { profile_uid } = currentUser;
 
   if (!profile_uid) {
-    throw new OAuthRouteError('Unable to retrieve Kibana user profile ID.', 500);
+    routeLogger.debug('Unable to retrieve Kibana user profile ID for OAuth authorization.');
+    throw new OAuthRouteError(
+      'OAuth authorization must be started from an interactive Kibana session.',
+      400
+    );
   }
 
   oauthRateLimiter.log(profile_uid, 'authorize');

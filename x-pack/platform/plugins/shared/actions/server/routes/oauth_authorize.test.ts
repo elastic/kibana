@@ -205,11 +205,20 @@ describe('oauthAuthorizeRoute', () => {
 
     await handler(context, req, res);
 
-    expect(res.customError).toHaveBeenCalledWith({
-      statusCode: 500,
+    expect(res.badRequest).toHaveBeenCalledWith({
       body: {
-        message: 'Unable to retrieve Kibana user profile ID.',
+        message: 'OAuth authorization must be started from an interactive Kibana session.',
       },
+    });
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.debug).toHaveBeenCalledWith(
+      'Unable to retrieve Kibana user profile ID for OAuth authorization.'
+    );
+    expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+      'auth.phase': 'initiate',
+      'connector.auth_type': 'unknown',
+      success: false,
+      'error.type': 'invalid',
     });
     expect(mockRateLimiter.log).not.toHaveBeenCalled();
   });
