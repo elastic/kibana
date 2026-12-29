@@ -58,7 +58,7 @@ export const RulePicker = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const { data: catalog = [], isError } = useRuleCatalog();
-  const { ruleNames, ruleTags } = trigger;
+  const { ruleNamePattern, ruleNames, ruleTags } = trigger;
   const [view, setView] = useState<PickerView>('rules');
   const [query, setQuery] = useState('');
   const [tagFilter, setTagFilter] = useState('');
@@ -189,7 +189,8 @@ export const RulePicker = ({
   const fitsLimit = ruleNames.length + newShownRuleNames.length <= MAX_RULE_NAMES;
   const showShownBulkAction =
     view === 'rules' && Boolean(q) && shownRuleNames.length > 0 && (allShownSelected || fitsLimit);
-  const hasSelection = selectedCount > 0;
+  const hasSelection =
+    Boolean(ruleNamePattern.trim()) || ruleNames.length > 0 || ruleTags.length > 0;
   const showFooter = hasSelection || showTagBulkAction || showShownBulkAction;
 
   const toggleShown = () =>
@@ -206,6 +207,7 @@ export const RulePicker = ({
   };
 
   const summary = [
+    ruleNamePattern.trim(),
     rulePickerLabels.ruleCount(selectedCount),
     ruleTags.length > 0 ? rulePickerLabels.tagCount(ruleTags.length) : null,
   ]
