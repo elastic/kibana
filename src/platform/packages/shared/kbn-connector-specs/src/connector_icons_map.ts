@@ -705,6 +705,15 @@ export const ConnectorIconsMap: Map<
   ],
   ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
   [
+    '.check_point_firewall',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCheckPointFirewall" */ './specs/check_point_firewall/icon'
+        )
+    ),
+  ],
+  [
     '.cape_sandbox',
     lazy(
       () => import(/* webpackChunkName: "connectorIconCapeSandbox" */ './specs/cape_sandbox/icon')

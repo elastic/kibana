@@ -141,4 +141,5 @@ export * from './specs/microsoft_exchange_online/microsoft_exchange_online';
 export * from './specs/cloudflare/cloudflare';
 export * from './specs/qualys/qualys';
 export * from './specs/nvd/nvd';
+export * from './specs/check_point_firewall/check_point_firewall';
 export * from './specs/cape_sandbox/cape_sandbox';
