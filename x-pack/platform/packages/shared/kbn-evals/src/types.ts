@@ -19,7 +19,10 @@ import type {
 } from './utils/reporting/report_table';
 import type { EvalsClient, EvaluatorStats } from './utils/evals_client';
 import type { EvaluatorApiClient } from './utils/evaluator_api_client';
-import type { AgentBuilderClient } from './utils/agent_builder_client';
+import type {
+  AgentBuilderClient,
+  AgentBuilderExecutionsClient,
+} from './utils/agent_builder_client';
 
 export interface EvaluationDataset<TExample extends Example = Example> {
   name: string;
@@ -285,7 +288,7 @@ export interface WorkerExecutionIdRef {
 
 export interface EvaluationSpecificWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  agentBuilderClient: AgentBuilderClient;
+  agentBuilderClient: AgentBuilderClient & AgentBuilderExecutionsClient;
   evalsClient: EvalsClient;
   evaluatorClient: EvaluatorApiClient;
   /**
@@ -316,7 +319,7 @@ export interface EvaluationSpecificWorkerFixtures {
 
 export interface EvaluationWorkerFixtures extends ScoutWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  agentBuilderClient: AgentBuilderClient;
+  agentBuilderClient: AgentBuilderClient & AgentBuilderExecutionsClient;
   /**
    * Executor client used to run experiments.
    */

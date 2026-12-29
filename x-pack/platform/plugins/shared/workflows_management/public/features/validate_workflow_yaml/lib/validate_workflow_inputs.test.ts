@@ -320,6 +320,256 @@ describe('validateWorkflowInputs', () => {
     });
   });
 
+  describe('text template values', () => {
+    const workflows = createWorkflowsResponse([
+      {
+        id: 'child-wf',
+        name: 'Child Workflow',
+        properties: {
+          kind: { type: 'string', enum: ['bug', 'idea'] },
+          count: { type: 'number' },
+          label: { type: ['string', 'null'] },
+        },
+      },
+    ]);
+    const validate = (inputs: Record<string, unknown>) =>
+      validateWorkflowInputs(
+        { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+        workflows,
+        mockLineCounter
+      );
+
+    it('does not check the template text against an enum', () => {
+      expect(validate({ kind: '{{ inputs.kind }}', label: '{{ inputs.label }}' })).toEqual([]);
+    });
+
+    it('reports a template for an input that takes no text', () => {
+      const results = validate({ count: '{{ inputs.count }}' });
+      expect(results).toEqual([expect.objectContaining({ ruleId: 'invalidInputType' })]);
+      expect(results[0].message).toContain('renders as text');
+      expect(validate({ count: '${{ inputs.count }}' })).toEqual([]);
+    });
+  });
+
+  describe('if/then/else rules of the child inputs', () => {
+    const workflows: WorkflowsResponse = {
+      totalWorkflows: 1,
+      workflows: {
+        'child-wf': {
+          id: 'child-wf',
+          name: 'Child Workflow',
+          inputsSchema: {
+            properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+            required: ['kind'],
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+          } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+        },
+      },
+    };
+    const validate = (inputs: Record<string, unknown>) =>
+      validateWorkflowInputs(
+        { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+        workflows,
+        mockLineCounter
+      );
+
+    it('requires a field of the branch that the static values select', () => {
+      const results = validate({ kind: 'bug' });
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ ruleId: 'missingRequiredInput' });
+      expect(results[0].message).toContain('steps');
+    });
+
+    it('knows a branch field, and requires nothing more when the branch does not apply', () => {
+      expect(validate({ kind: 'bug', steps: 'open it' })).toEqual([]);
+      expect(validate({ kind: 'idea' })).toEqual([]);
+    });
+
+    const validateWith = (inputsSchema: Record<string, unknown>, inputs: Record<string, unknown>) =>
+      validateWorkflowInputs(
+        { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+        {
+          totalWorkflows: 1,
+          workflows: {
+            'child-wf': {
+              id: 'child-wf',
+              name: 'Child Workflow',
+              inputsSchema: inputsSchema as WorkflowsResponse['workflows'][string]['inputsSchema'],
+            },
+          },
+        },
+        mockLineCounter
+      );
+
+    it('picks the branch from a nested default, as a run does', () => {
+      const results = validateWith(
+        {
+          properties: {
+            config: { type: 'object', properties: { kind: { type: 'string', default: 'bug' } } },
+          },
+          if: {
+            properties: { config: { properties: { kind: { const: 'bug' } }, required: ['kind'] } },
+          },
+          then: { properties: { steps: { type: 'string' } } },
+          else: { properties: { use_case: { type: 'string' } }, required: ['use_case'] },
+        },
+        { config: {} }
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('does not pick a branch from the `[]` that an omitted array gets', () => {
+      const results = validateWith(
+        {
+          properties: { tags: { type: 'array', items: { type: 'string' } } },
+          if: { required: ['tags'] },
+          then: { properties: { reason: { type: 'string' } }, required: ['reason'] },
+        },
+        {}
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('checks a schema that declares its fields only in branches', () => {
+      const results = validateWith(
+        {
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: {
+            properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+            required: ['steps'],
+          },
+        },
+        { kind: 'bug' }
+      );
+      expect(results).toEqual([
+        expect.objectContaining({ message: expect.stringContaining('steps') }),
+      ]);
+    });
+
+    it('does not require a branch field that has a default', () => {
+      const results = validateWith(
+        {
+          properties: { kind: { type: 'string' } },
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: { properties: { steps: { type: 'string', default: 'none' } }, required: ['steps'] },
+        },
+        { kind: 'bug' }
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('picks no branch when a value has a template inside its text', () => {
+      const withElse: WorkflowsResponse = {
+        totalWorkflows: 1,
+        workflows: {
+          'child-wf': {
+            id: 'child-wf',
+            name: 'Child Workflow',
+            inputsSchema: {
+              properties: { kind: { type: 'string' } },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+              else: { properties: { use_case: { type: 'string' } }, required: ['use_case'] },
+            } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+          },
+        },
+      };
+      const results = validateWorkflowInputs(
+        {
+          steps: {
+            'my-step': createWorkflowExecuteStep('my-step', 'child-wf', {
+              kind: 'b{{ inputs.suffix }}',
+            }),
+          },
+        },
+        withElse,
+        mockLineCounter
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('does not write to the object prototype for a __proto__ input path', () => {
+      validate({
+        kind: 'bug',
+        '__proto__.polluted': 'yes',
+        'constructor.prototype.polluted': 'yes',
+      });
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
+
+    it('picks the branch from a nested input value', () => {
+      const nested: WorkflowsResponse = {
+        totalWorkflows: 1,
+        workflows: {
+          'child-wf': {
+            id: 'child-wf',
+            name: 'Child Workflow',
+            inputsSchema: {
+              properties: {
+                contact: { type: 'object', properties: { channel: { type: 'string' } } },
+                email: { type: 'string' },
+                phone: { type: 'string' },
+              },
+              if: {
+                properties: { contact: { properties: { channel: { const: 'email' } } } },
+                required: ['contact'],
+              },
+              then: { required: ['email'] },
+              else: { required: ['phone'] },
+            } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+          },
+        },
+      };
+      const results = validateWorkflowInputs(
+        {
+          steps: {
+            'my-step': createWorkflowExecuteStep('my-step', 'child-wf', {
+              'contact.channel': 'email',
+              email: 'a@b.c',
+            }),
+          },
+        },
+        nested,
+        mockLineCounter
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('checks the type of a field against the branch that applies', () => {
+      const typed: WorkflowsResponse = {
+        totalWorkflows: 1,
+        workflows: {
+          'child-wf': {
+            id: 'child-wf',
+            name: 'Child Workflow',
+            inputsSchema: {
+              properties: { kind: { type: 'string' } },
+              if: { properties: { kind: { const: 'text' } }, required: ['kind'] },
+              then: { properties: { value: { type: 'string' } } },
+              else: { properties: { value: { type: 'number' } } },
+            } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+          },
+        },
+      };
+      const check = (inputs: Record<string, unknown>) =>
+        validateWorkflowInputs(
+          { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+          typed,
+          mockLineCounter
+        );
+      expect(check({ kind: 'count', value: 42 })).toEqual([]);
+      expect(check({ kind: 'text', value: 42 })).toEqual([
+        expect.objectContaining({ ruleId: 'invalidInputType' }),
+      ]);
+    });
+
+    it('requires only the root fields when a value is a template', () => {
+      expect(validate({ kind: '${{ inputs.kind }}' })).toEqual([]);
+      expect(validate({ kind: '{{ inputs.kind }}' })).toEqual([]);
+    });
+  });
+
   describe('combined unknown and missing required', () => {
     it('should report both unknown keys and missing required fields', () => {
       const lookup: WorkflowLookup = {

@@ -68,6 +68,8 @@ import {
   getSpaceSettingsSnapshot,
 } from './lib/telemetry/detection_snapshot_contributor';
 import { createMaintenanceStateStore } from './lib/maintenance/state_store';
+import { createMaintenanceSystemRequest } from './lib/maintenance/system_request';
+import { mayDiscoveryCreateRules, normalizeHandover } from './lib/maintenance/discovery_handover';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -280,7 +282,11 @@ export class SignificantEventsPlugin implements Plugin<
     const knowledgeIndicatorService = new KnowledgeIndicatorService(
       core,
       this.logger,
-      isDiscoveryEnabled
+      isDiscoveryEnabled,
+      async (space) =>
+        mayDiscoveryCreateRules(await maintenanceStateStore.readState(asSpaceId(space))),
+      async (space) =>
+        normalizeHandover((await maintenanceStateStore.readState(asSpaceId(space)))?.handover).state
     );
     this.knowledgeIndicatorService = knowledgeIndicatorService;
     this.getScopedClients = async ({
@@ -661,6 +667,13 @@ export class SignificantEventsPlugin implements Plugin<
           return rulesClient.bulkDisableRules(params);
         },
       },
+      uninstallScheduledDiscovery: async (spaceId) => {
+        // Without workflows management no per-space workflow can exist, so there is nothing to remove.
+        await significantEventsScheduledWorkflowsService?.uninstall({
+          request: createMaintenanceSystemRequest(),
+          spaceId,
+        });
+      },
     });
 
     const sourceReconciliation = plugins.workflowsManagement?.management
@@ -937,7 +950,17 @@ export class SignificantEventsPlugin implements Plugin<
       });
     };
 
+    const getMaintenanceService = (): SignificantEventsMaintenanceService => {
+      if (!this.maintenanceService) {
+        throw new Error('Discovery is handed over only after the plugin is set up');
+      }
+      return this.maintenanceService;
+    };
+
     return {
+      isDiscoveryEnabled: this.config.discovery.enabled,
+      retireDiscovery: (params) => getMaintenanceService().retireDiscovery(params),
+      purgeDiscovery: (params) => getMaintenanceService().purgeDiscovery(params),
       getKnowledgeIndicatorReader: ({ spaceId }) =>
         createKnowledgeIndicatorReader({ indicatorReader: getIndicatorReader(spaceId) }),
       getTopologySnapshotReader: ({ spaceId }) =>
