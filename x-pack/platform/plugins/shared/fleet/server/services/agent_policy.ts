@@ -146,7 +146,7 @@ import type { CloudConnectorSOAttributes } from '../types/so_attributes';
 import { appContextService } from '.';
 
 import { mapAgentPolicySavedObjectToAgentPolicy } from './agent_policies/utils';
-import { createPolicyLookupItemError, rethrowPolicyLookupError } from './policy_lookup_error';
+import { createPolicyLookupItemError } from './policy_lookup_error';
 
 import {
   elasticAgentManagedManifest,
@@ -822,9 +822,7 @@ class AgentPolicyService {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
       if (err instanceof AgentPolicyNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          await getAgentPolicySavedObjectType().catch((error) =>
-            rethrowPolicyLookupError('agent', id, error, logger)
-          ),
+          await getAgentPolicySavedObjectType(),
           id
         );
       }
@@ -867,15 +865,8 @@ class AgentPolicyService {
         )}]`
     );
 
-    const rethrowSettingsError = (error: Error) =>
-      rethrowPolicyLookupError(
-        'agent',
-        ids.map((id) => (typeof id === 'string' ? id : id.id)).join(', '),
-        error,
-        logger
-      );
-    const savedObjectType = await getAgentPolicySavedObjectType().catch(rethrowSettingsError);
-    const isSpacesEnabled = await isSpaceAwarenessEnabled().catch(rethrowSettingsError);
+    const savedObjectType = await getAgentPolicySavedObjectType();
+    const isSpacesEnabled = await isSpaceAwarenessEnabled();
 
     const objects = ids.map((id) => {
       if (typeof id === 'string') {
@@ -902,10 +893,7 @@ class AgentPolicyService {
 
     const bulkGetResponse = await soClient
       .bulkGet<AgentPolicySOAttributes>(objects)
-      .catch(catchAndSetErrorStackTrace.withMessage(`Failed to get agent policy by IDs`))
-      .catch((error) =>
-        rethrowPolicyLookupError('agent', objects.map(({ id }) => id).join(', '), error, logger)
-      );
+      .catch(catchAndSetErrorStackTrace.withMessage(`Failed to get agent policy by IDs`));
 
     const agentPolicies = await pMap(
       bulkGetResponse.saved_objects,
