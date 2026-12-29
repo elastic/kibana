@@ -95,18 +95,19 @@ describe('FormTriggerSchema', () => {
 });
 
 describe('FormTriggerSchema inputs', () => {
-  it('drops a root allOf: forms do not support if/then/else rules yet', () => {
+  it('keeps the if/then/else rules of a root allOf', () => {
+    const rule = { if: { properties: { kind: { const: 'a' } } }, then: { required: ['kind'] } };
     const result = FormTriggerSchema.safeParse({
       type: 'form',
       title: 'Form',
       inputs: {
         type: 'object',
         properties: { kind: { type: 'string', enum: ['a', 'b'] } },
-        allOf: [{ if: { properties: { kind: { const: 'a' } } }, then: { required: ['kind'] } }],
+        allOf: [rule],
       },
     });
     expect(result.success).toBe(true);
-    expect(result.data?.inputs).not.toHaveProperty('allOf');
+    expect(result.data?.inputs?.allOf).toEqual([rule]);
   });
 });
 

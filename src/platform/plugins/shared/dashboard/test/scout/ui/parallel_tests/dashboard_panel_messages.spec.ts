@@ -94,6 +94,13 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
     messageTestSubj: 'dataSourceNotFoundMessage',
     expectedTexts: ['Data source not found', 'logstash-scout-missing'],
   },
+  {
+    state: 'an ES|QL panel whose field is missing',
+    panelTitle: 'Missing field',
+    createPanel: esqlMetricPanel('FROM logstash-* | STATS count = COUNT(scout_missing_field)'),
+    messageTestSubj: 'fieldNotFoundMessage',
+    expectedTexts: ['Field not found', 'scout_missing_field'],
+  },
 ];
 
 // Local only: MKI runs with cross-project search, where Elasticsearch names only the first
