@@ -122,7 +122,6 @@ describe('allowedExperimentalValues', () => {
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
     'enableSloTemplates',
-    'enableVersionSpecificPolicies',
     'enableIntegrationInactivityAlerting',
     'enableOpAMP',
     'enableResolveDependencies',
