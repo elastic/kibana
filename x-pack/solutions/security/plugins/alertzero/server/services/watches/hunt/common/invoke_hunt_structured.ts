@@ -33,9 +33,7 @@ const invokeMessages = async <T>(
   const structured = model.chatModel.withStructuredOutput(
     schema as Parameters<ScopedModel['chatModel']['withStructuredOutput']>[0]
   );
-  return (
-    signal ? await structured.invoke(prompt, { signal }) : await structured.invoke(prompt)
-  ) as T;
+  return (await (signal ? structured.invoke(prompt, { signal }) : structured.invoke(prompt))) as T;
 };
 
 /**
@@ -52,21 +50,25 @@ export const invokeHuntStructured = async <T>({
   schema,
   prompt,
   template,
-  logger,
   signal,
+  logger,
 }: {
   model: ScopedModel;
   /** Tier model used when the gateway rejects `template`. */
   messagesFallback?: ScopedModel;
   schema: { parse: (data: unknown) => T };
   prompt: string;
-  template: ChatCompleteTemplate;
-  logger?: Logger;
-  /** Stops the call when the caller's deadline passes. */
+  template?: ChatCompleteTemplate;
   signal?: AbortSignal;
+  logger?: Logger;
 }): Promise<T> => {
   if (!requiresTemplate(model)) {
     return invokeMessages(model, schema, prompt, signal);
+  }
+  if (template == null) {
+    throw new Error(
+      `Connector ${model.connector.connectorId} requires a prompt template and none was given`
+    );
   }
 
   try {
@@ -74,7 +76,7 @@ export const invokeHuntStructured = async <T>({
       stream: false,
       messages: [{ role: MessageRole.User, content: '' }],
       template,
-      ...(signal ? { abortSignal: signal } : {}),
+      abortSignal: signal,
     });
     return schema.parse(parseTemplateJson(response.content ?? ''));
   } catch (err) {

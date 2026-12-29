@@ -13,7 +13,6 @@ import {
   SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_ELSEWHERE_NAMESPACE,
   SERVICE_MAP_GROUPING_ENVIRONMENT,
-  SERVICE_MAP_GROUPING_ENVIRONMENTS,
   SERVICE_MAP_GROUPING_GATEWAY,
   SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_ISOLATED,
@@ -26,6 +25,7 @@ import {
   SERVICE_MAP_GROUPING_TEAM_NAMESPACES,
   SERVICE_MAP_GROUPING_TEAMS,
 } from '../constants';
+import type { ServiceMapGroupingEnvironments } from '../constants';
 
 /** Each team service calls this many of the next services in its team. */
 const CALLS_IN_TEAM = 4;
@@ -96,12 +96,6 @@ const KUBERNETES_NAMESPACES: ReadonlyMap<string, string> = new Map([
   [SERVICE_MAP_GROUPING_ELSEWHERE, SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE],
 ]);
 
-/** The environments a service runs in: every one, but the service that runs elsewhere. */
-const environmentsOf = (service: string): readonly string[] =>
-  service === SERVICE_MAP_GROUPING_ELSEWHERE
-    ? [SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT]
-    : SERVICE_MAP_GROUPING_ENVIRONMENTS;
-
 /**
  * Every minute, in each environment it runs in, each service runs one transaction with an HTTP exit
  * span to each service it calls, and each callee runs a transaction under that span: the exit spans
@@ -111,10 +105,24 @@ const environmentsOf = (service: string): readonly string[] =>
 export function serviceMapGrouping({
   from,
   to,
+  environments = {
+    main: SERVICE_MAP_GROUPING_ENVIRONMENT,
+    other: SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
+  },
 }: {
   from: number;
   to: number;
+  /**
+   * The API global setup ingests the fixture in the default environments. A suite that deletes the
+   * data it ingests gives it environments of its own, and deletes by them.
+   */
+  environments?: ServiceMapGroupingEnvironments;
 }): SynthtraceGenerator<ApmFields> {
+  /** The environments a service runs in: both, but the service that runs elsewhere. */
+  const environmentsOf = (service: string): readonly string[] =>
+    service === SERVICE_MAP_GROUPING_ELSEWHERE
+      ? [environments.other]
+      : [environments.main, environments.other];
   const runs = SERVICE_MAP_GROUPING_SERVICES.flatMap((name) =>
     environmentsOf(name).map((environment) => ({ name, environment }))
   );
@@ -123,7 +131,8 @@ export function serviceMapGrouping({
       const created = apm.service({ name, environment, agentName: 'java' }).instance(`${name}-1`);
       const namespace = NAMESPACES.get(name);
       const kubernetesNamespace = KUBERNETES_NAMESPACES.get(name);
-      const inEnvironment = (value: string) => getServiceMapGroupingNamespace(value, environment);
+      const inEnvironment = (value: string) =>
+        getServiceMapGroupingNamespace(value, environment, environments.other);
       return [
         runKey(name, environment),
         created.defaults({
@@ -139,7 +148,7 @@ export function serviceMapGrouping({
     apm
       .service({
         name: SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE,
-        environment: SERVICE_MAP_GROUPING_ENVIRONMENT,
+        environment: environments.main,
         agentName: 'java',
       })
       .instance(`${SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE}-blank-${index}`)

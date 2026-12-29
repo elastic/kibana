@@ -299,6 +299,7 @@ describe('resolveTier2Targets', () => {
 
   describe('bounding the union', () => {
     it('collapses a union that does not fit onto one pattern per dataset and reads degraded', async () => {
+      const collapseLogger = loggerMock.create();
       const datasets = MAX_SCOPE_TARGETS / 2;
       const reportMatches = Array.from({ length: datasets }, (_, index) => [
         `logs-vendor${index}.stream-default*`,
@@ -309,13 +310,19 @@ describe('resolveTier2Targets', () => {
       const result = await resolveTier2Targets({
         scope: { ...emptyScope, report_matches: reportMatches },
         tier1: hits(),
-        logger,
+        logger: collapseLogger,
       });
 
       expect(result.tier2_targets).toHaveLength(datasets);
       expect(result.tier2_targets).toContain('logs-vendor0.stream-*');
       expect(result.tier2_target_sources).toEqual(['report_match']);
       expect(result.degraded).toBe(true);
+      expect(collapseLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('over the request-size bound')
+      );
+      expect(collapseLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('broader pattern(s)')
+      );
     });
 
     it('drops a union that cannot fit even as vendor wildcards, and reads degraded', async () => {

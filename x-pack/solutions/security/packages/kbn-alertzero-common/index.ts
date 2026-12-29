@@ -182,6 +182,7 @@ export {
   HuntIoc,
   HuntIocType,
   HuntUnlinkedMatch,
+  HuntUnlinkedMatchValidation,
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
@@ -305,8 +306,11 @@ export {
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
 export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
+export { parseUnlinkedMatch } from './impl/hunt/parse_unlinked_match';
 export {
   findingMatchStatus,
+  findingMatchValidation,
+  isUnconfirmedStatus,
   isUnlinkedExecution,
   type FindingMatchStatus,
 } from './impl/hunt/match_status';
