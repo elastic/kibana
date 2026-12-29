@@ -1596,7 +1596,7 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
       });
     });
 
-    describe('templates behind a feature flag', () => {
+    describe('alerting rule templates behind the enableAgentStatusAlerting flag', () => {
       const templateSignals = {
         gatedTypesFound: new Set<KibanaAssetType>(),
         hasMlSecurityRules: false,
@@ -1641,7 +1641,7 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         });
       });
 
-      it('still gates the templates of an earlier install, which an upgrade deletes whatever the flags say', async () => {
+      it('still gates the alerting rule templates of an earlier install, which an upgrade deletes whatever the flag says', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
           enableAgentStatusAlerting: false,
         });
@@ -1653,7 +1653,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
           installation: {
             attributes: {
               installed_kibana_space_id: mockSpaceId,
-              installed_kibana: [{ id: 'old-slo', type: 'slo_template', version: 1 }],
+              installed_kibana: [
+                { id: 'old-alert', type: 'alerting_rule_template', version: 1 },
+              ],
               additional_spaces_installed_kibana: {},
             },
           },
@@ -1661,9 +1663,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
         expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
           kibana: [
-            'saved_object:slo_template/bulk_create',
-            'saved_object:slo_template/bulk_update',
-            'saved_object:slo_template/bulk_delete',
+            'saved_object:alerting_rule_template/bulk_create',
+            'saved_object:alerting_rule_template/bulk_update',
+            'saved_object:alerting_rule_template/bulk_delete',
           ],
         });
       });

@@ -318,11 +318,11 @@ function buildInsufficientPrivilegesMessage(missing: Map<string, MissingScope>):
   return `${base}. Missing: ${shown.join('; ')}${hidden > 0 ? `; and ${hidden} more` : ''}.`;
 }
 
-// The Kibana installers skip these templates while their feature flag is off (see
+// The Kibana installers skip alerting rule templates while enableAgentStatusAlerting is off (see
 // kibana/assets/install.ts and install_with_streaming.ts), so such an upload writes nothing of that
-// type. Mirror those guards, so the caller is not asked for write access to objects that will never
+// type. Mirror that guard, so the caller is not asked for write access to objects that will never
 // be installed. Only the archive's own assets are filtered: the refs of an earlier install are
-// still deleted on upgrade, whatever the flags say.
+// still deleted on upgrade, whatever the flag says.
 function filterToInstalledSavedObjectTypes(
   types: Iterable<KibanaSavedObjectType> | undefined
 ): Set<string> {
