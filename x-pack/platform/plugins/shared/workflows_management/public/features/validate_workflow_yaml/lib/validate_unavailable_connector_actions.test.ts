@@ -45,6 +45,13 @@ const connectorTypes: Record<string, ConnectorTypeInfo> = {
         isDeprecated: false,
         supportedSubActions: ['sendMessage'],
       },
+      {
+        id: 'slack-bot-token',
+        name: 'Slack bot token',
+        isPreconfigured: false,
+        isDeprecated: false,
+        supportedSubActions: ['listChannels', 'sendMessage'],
+      },
     ],
   },
 };
@@ -96,6 +103,34 @@ describe('validateUnavailableConnectorActions', () => {
       )
     ).toEqual([]);
   });
+
+  it.each([
+    { connectorId: 'slack-bot-token', channel: undefined, ruleIds: ['missingSlackChannel'] },
+    { connectorId: 'slack-bot-token', channel: '{{ inputs.channel }}', ruleIds: [] },
+    { connectorId: 'slack-webhook', channel: undefined, ruleIds: [] },
+    { connectorId: 'slack-webhook', channel: 'C123', ruleIds: ['unsupportedSlackChannel'] },
+  ])(
+    'reports $ruleIds for $connectorId with channel $channel',
+    ({ connectorId, channel, ruleIds }) => {
+      const step = createStepInfo({
+        stepId: 'send_slack',
+        stepType: 'slack2.sendMessage',
+        propInfos: {
+          type: createPropInfo(['type'], 'slack2.sendMessage', 10),
+          'connector-id': createPropInfo(['connector-id'], connectorId, 30),
+          ...(channel ? { 'with.channel': createPropInfo(['with', 'channel'], channel, 50) } : {}),
+        },
+      });
+
+      expect(
+        validateUnavailableConnectorActions(
+          createWorkflowLookup([step]),
+          connectorTypes,
+          mockLineCounter
+        ).map(({ ruleId }) => ruleId)
+      ).toEqual(ruleIds);
+    }
+  );
 
   it('does not report unknown actions as authentication failures', () => {
     const step = createStepInfo({
