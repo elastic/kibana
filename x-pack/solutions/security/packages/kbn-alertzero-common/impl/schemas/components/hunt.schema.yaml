@@ -185,6 +185,12 @@ components:
             deterministically. Empty when no report was supplied or nothing matched.
           items:
             type: string
+        actionable_indices_note:
+          type: string
+          description: >-
+            Fixed explanatory text for people reading the JSON: this list is not the
+            hunt scope. Present when the classifier ran (including an empty list);
+            omitted on blocked and resolve-only scopes.
         actionable_indices:
           type: array
           description: >-

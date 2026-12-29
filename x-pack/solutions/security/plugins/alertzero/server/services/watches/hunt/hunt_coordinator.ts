@@ -147,6 +147,8 @@ export interface HuntCoordinatorCoreResult {
    * events to name. Empty when neither signal matched.
    */
   report_intent_targets: string[];
+  /** Copied from the resolved scope when present; omitted with no usable scope. */
+  actionable_indices_note?: string;
   /**
    * Streams and indices in the universe whose mapping carries `process.entity_id` or
    * `process.pid`: where a hit can become a Defend response action. A mapping says a host
@@ -945,6 +947,9 @@ const huntCoordinatorCore = async (
       tier2_targets: targets.tier2_targets,
       tier2_target_sources: targets.tier2_target_sources,
       report_intent_targets: targets.report_intent_targets,
+      ...(scope.actionable_indices_note
+        ? { actionable_indices_note: scope.actionable_indices_note }
+        : {}),
       actionable_indices: scope.actionable_indices,
       tier1,
       tier2_skipped_reason: reason,
@@ -1002,6 +1007,9 @@ const huntCoordinatorCore = async (
       tier2_targets: targets.tier2_targets,
       tier2_target_sources: targets.tier2_target_sources,
       report_intent_targets: targets.report_intent_targets,
+      ...(scope.actionable_indices_note
+        ? { actionable_indices_note: scope.actionable_indices_note }
+        : {}),
       actionable_indices: scope.actionable_indices,
       tier1,
       tier2_skipped_reason: 'no_report_text',
@@ -1221,6 +1229,9 @@ const huntCoordinatorCore = async (
     tier2_targets: targets.tier2_targets,
     tier2_target_sources: targets.tier2_target_sources,
     report_intent_targets: targets.report_intent_targets,
+    ...(scope.actionable_indices_note
+      ? { actionable_indices_note: scope.actionable_indices_note }
+      : {}),
     actionable_indices: scope.actionable_indices,
     tier1,
     tier2,

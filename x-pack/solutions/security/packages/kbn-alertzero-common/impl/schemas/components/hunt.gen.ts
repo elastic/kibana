@@ -157,6 +157,15 @@ export const HuntScope = lazySchema(() =>
         "`*`-suffixed patterns of datasets the report's vendor or product matched deterministically. Empty when no report was supplied or nothing matched."
       ),
     /**
+     * Fixed explanatory text for people reading the JSON: this list is not the hunt scope. Present when the classifier ran (including an empty list); omitted on blocked and resolve-only scopes.
+     */
+    actionable_indices_note: z
+      .string()
+      .optional()
+      .describe(
+        'Fixed explanatory text for people reading the JSON: this list is not the hunt scope. Present when the classifier ran (including an empty list); omitted on blocked and resolve-only scopes.'
+      ),
+    /**
      * `*`-suffixed streams and indices whose mapping carries `process.entity_id` or `process.pid`: where a hit can become a Defend response action. Whether the host is enrolled is decided later, at packaging.
      */
     actionable_indices: z
