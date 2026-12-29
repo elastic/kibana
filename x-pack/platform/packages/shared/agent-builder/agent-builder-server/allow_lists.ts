@@ -149,6 +149,12 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   'nightshift_time_converter_tool',
   `${internalNamespaces.platformNightshift}.slack_read`,
 
+  // Nightshift – Detection triager
+  `${internalNamespaces.platformNightshift}.detection_read_case_evidence`,
+  `${internalNamespaces.platformNightshift}.detection_summarize_logs`,
+  `${internalNamespaces.platformNightshift}.detection_sample_logs`,
+  `${internalNamespaces.platformNightshift}.lookup_service_topology`,
+
   // Nightshift – Decision trees
   'nightshift_submit_optimizer_result',
   'nightshift_record_system_learning',
@@ -204,6 +210,7 @@ export const AGENT_BUILDER_AGENT_TYPES = [
   chatAgentTypeId,
   `${internalNamespaces.platformNightshift}.investigation-type`,
   `${internalNamespaces.platformNightshift}.assistant-type`,
+  `${internalNamespaces.platformNightshift}.detection-triager-type`,
   `${internalNamespaces.platformSignificantEvents}.decision-tree-reinforcement-type`,
   `${internalNamespaces.platformSignificantEvents}.discovery-type`,
   `${internalNamespaces.security}.alertzero-type`,
@@ -372,6 +379,7 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'connector_setup',
   'skill',
   'image',
+  'binary',
 
   // Platform – Visualizations
   'visualization',
@@ -468,6 +476,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
 
   // Observability – Nightshift
   'nightshift.notification_routing',
+  // gated behind xpack.nightshiftDetection.enabled
+  'platform.nightshift_detection_case',
 ] as const;
 
 export type AgentBuilderBuiltinAttachment = (typeof AGENT_BUILDER_BUILTIN_ATTACHMENTS)[number];

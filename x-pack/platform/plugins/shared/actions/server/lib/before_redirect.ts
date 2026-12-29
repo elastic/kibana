@@ -10,6 +10,7 @@ import type { Logger } from '@kbn/core/server';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import { recordConnectorRedirect } from './connector_metrics';
 import { isSameOriginRedirect, removeCrossOriginUnsafeHeaders } from './redirect_headers';
+import { AllowlistDeniedError } from './single_file_connectors/connector_network_errors';
 
 // The headers follow-redirects itself removes on a redirect to another host.
 const FOLLOW_REDIRECTS_CREDENTIAL_HEADER = /^(?:authorization|proxy-authorization|cookie)$/i;
@@ -54,7 +55,14 @@ export const getBeforeRedirectFn = (
       throw new Error('redirect hostname provided by axios was not a string');
     }
 
-    configurationUtilities.ensureHostnameAllowed(hostname);
+    try {
+      configurationUtilities.ensureHostnameAllowed(hostname);
+    } catch (err) {
+      // Typed so a refused redirect is classified as a denied egress, as a refused request is.
+      throw new AllowlistDeniedError(err instanceof Error ? err.message : String(err), {
+        cause: err,
+      });
+    }
 
     const crossOrigin = !isSameOriginRedirect(requestDetails?.url, href);
     // follow-redirects strips its credential headers before this hook runs on a cross-host hop,

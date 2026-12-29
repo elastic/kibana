@@ -186,13 +186,13 @@ const cloneFromRequest = async ({
 }): Promise<ConnectorEventIdentity> => {
   const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
   if (authorizationHeader && isUiamCredential(authorizationHeader)) {
-    if (!shouldGrantUiam(securityService)) {
-      throw createEventIdentityUiamUnsupportedError();
-    }
-    const uiamResult = await grantUiamApiKey({ request, securityService, logger, name });
-    if (!uiamResult) {
-      throw createEventIdentityUiamUnsupportedError();
-    }
+    const uiamResult = await grantUiamApiKey({
+      request,
+      securityService,
+      logger,
+      name,
+      required: true,
+    });
     return identityFromGrantResults({ uiamResult });
   }
 

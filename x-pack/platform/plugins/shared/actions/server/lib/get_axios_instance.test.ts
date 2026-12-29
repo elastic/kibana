@@ -17,6 +17,8 @@ import {
 } from './get_axios_instance';
 import { actionsConfigMock } from '../actions_config.mock';
 import { connectorAuthCounter } from './connector_metrics';
+import { AllowlistDeniedError } from './single_file_connectors/connector_network_errors';
+import { classifyConnectorFailure } from './single_file_connectors/classify_connector_failure';
 import { getCustomAgents } from './get_custom_agents';
 import { connectorTokenClientMock } from './connector_token_client.mock';
 import { requestOAuthClientCredentialsToken } from './request_oauth_client_credentials_token';
@@ -622,10 +624,50 @@ describe('getAxiosInstance', () => {
       return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
     };
 
-    await expect(result.request({ url: 'https://denied.example.com/api' })).rejects.toBe(
-      allowlistError
+    // Typed, so a denied egress is classified as `denied` rather than a bug in the connector's
+    // code; the original error is kept as the cause.
+    const rejection = await result.request({ url: 'https://denied.example.com/api' }).then(
+      () => undefined,
+      (err) => err
     );
+    expect(rejection).toBeInstanceOf(AllowlistDeniedError);
+    expect(rejection.message).toBe(allowlistError.message);
+    expect(rejection.cause).toBe(allowlistError);
+    expect(classifyConnectorFailure(rejection)).toBe('denied');
     expect(adapterCalled).toBe(false);
+  });
+
+  test("allowlist interceptor lets through POSTs to the auth type's declared token URLs only", async () => {
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      secrets: { authType: 'basic', username: 'u', password: 'p' },
+      declaredTokenUrls: ['https://login.example.com/{tenant}/token'],
+    });
+    result.defaults.adapter = async (config) => ({
+      data: {},
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    });
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).not.toHaveBeenCalled();
+
+    await result.request({ url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/token'
+    );
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/userinfo' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/userinfo'
+    );
   });
 
   test('allowlist interceptor resolves relative URLs against instance baseURL', async () => {

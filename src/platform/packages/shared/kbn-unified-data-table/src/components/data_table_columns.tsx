@@ -340,7 +340,7 @@ function buildEuiGridColumn({
     }
   }
 
-  if (column.id === SCORE_COLUMN_NAME) {
+  if (column.id === SCORE_COLUMN_NAME && dataSource?.kind !== 'esql') {
     column.display = (
       <DataTableScoreColumnHeaderMemoized
         columnDisplayName={columnDisplayName}

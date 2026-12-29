@@ -20,13 +20,13 @@ const slugify = (value: string): string =>
 
 /**
  * The connector id the fanout gives a model group, matching `generate_eis_connectors.js` (EIS) and
- * `connector_matching.js` (OpenRouter).
+ * `connector_matching.js` (LLM Gateway).
  */
 export const toConnectorId = (modelGroup: string): string => {
   if (modelGroup.startsWith('eis/')) {
     return `eis-${slugify(modelGroup.slice('eis/'.length))}`;
   }
-  if (modelGroup.startsWith('openrouter/')) {
+  if (modelGroup.startsWith('llm-gateway/')) {
     return slugify(modelGroup);
   }
   return modelGroup;

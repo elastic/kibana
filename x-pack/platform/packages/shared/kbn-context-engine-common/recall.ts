@@ -34,6 +34,7 @@ export interface SessionMemoryRecallResult {
   id: string;
   session_id: string;
   source: 'session_memory';
+  /** When the memory happened, if it was saved with that, else when it was last saved. */
   date: string;
   content: string;
   attributes?: Record<string, string>;
@@ -45,6 +46,7 @@ export interface SessionEventRecallResult {
   id: string;
   session_id: string;
   source: 'session_events';
+  /** When the event happened, as its `event_at`. */
   date: string;
   role: SessionEventRole;
   content: string;

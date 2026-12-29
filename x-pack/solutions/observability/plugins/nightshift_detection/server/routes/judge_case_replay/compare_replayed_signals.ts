@@ -9,7 +9,7 @@
 // read in the inspector. #2080 wires the comparison into the run for real; remove this file and its
 // call site then.
 
-import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { BaselineComparisonResult } from '../../../common/baseline_comparison';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { compareWithNormal } from '../../lib/triage/baseline/compare_with_normal';
@@ -17,8 +17,8 @@ import { BASELINE_SETTINGS } from '../../lib/triage/baseline/constants';
 import { getUnitProfile } from '../../lib/triage/baseline/unit_profiles';
 import { getSeriesKey } from '../../lib/strategies/series_key';
 import type { DetectionSignalStore } from '../../lib/signals/signal_store';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../common/time';
+import { readCoveredMinutes } from './read_covered_minutes';
 
 /**
  * Compares each signal with the last hour of its own series. Assumes no event was open: the real
@@ -29,12 +29,15 @@ const MINUTE_MS = 60_000;
 export const compareReplayedSignals = async ({
   signals,
   store,
+  esClient,
   spaceId,
   logger,
   abortSignal,
 }: {
   signals: DetectionSignal[];
   store: DetectionSignalStore;
+  /** Reads the activity log, which holds the minutes each strategy evaluated. */
+  esClient: ElasticsearchClient;
   spaceId: string;
   logger: Logger;
   abortSignal?: AbortSignal;
@@ -70,11 +73,18 @@ export const compareReplayedSignals = async ({
           },
           history: history.get(getSeriesKey(series)) ?? [],
           excludeWindows: [],
-          // A count unit fills a missing minute with zero, so made-up evaluated minutes would turn a
-          // warming-up series into a mostly-zero one. This view has no real evaluated minutes, so
-          // count units get none and show `warming_up`.
+          // A count unit fills a missing minute with zero, so only minutes the strategy really
+          // evaluated may count: they are read back from the activity log, and without any the
+          // series shows `warming_up`.
           evaluatedMinutes: isZeroFill
-            ? []
+            ? await readCoveredMinutes({
+                esClient,
+                spaceId,
+                strategy: data.strategy,
+                from,
+                to,
+                abortSignal,
+              })
             : Array.from(
                 { length: BASELINE_SETTINGS.history_buckets },
                 (_, index) => from + index * MINUTE_MS

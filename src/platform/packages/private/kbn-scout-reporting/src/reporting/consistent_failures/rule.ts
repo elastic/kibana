@@ -11,6 +11,8 @@
 export interface BuildRun {
   build: number;
   buildUrl?: string;
+  /** The job that last reported the test failing, on its first try at least. */
+  jobId?: string;
   commit?: string;
   /** When the build last reported the test. */
   lastAt: Date;

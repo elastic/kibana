@@ -65,6 +65,33 @@ describe('dreamingConfigSchema', () => {
     ).toThrow();
   });
 
+  it('accepts relationship ends limited to configured entity types', () => {
+    const typed = {
+      ...config,
+      relationships: [{ type: 'lives_in', from: ['customer'], to: ['city'] }],
+    };
+
+    expect(dreamingConfigSchema.validate(typed)).toEqual(typed);
+  });
+
+  it('rejects a relationship end that is not a configured entity type', () => {
+    expect(() =>
+      dreamingConfigSchema.validate({
+        ...config,
+        relationships: [{ type: 'lives_in', from: ['customer'], to: ['country'] }],
+      })
+    ).toThrow("Relationship type 'lives_in' links to 'country', which is not an entity type.");
+  });
+
+  it('rejects a relationship end with no entity types', () => {
+    expect(() =>
+      dreamingConfigSchema.validate({
+        ...config,
+        relationships: [{ type: 'lives_in', from: [] }],
+      })
+    ).toThrow();
+  });
+
   it('rejects a type name that is not lowercase letters, digits and underscores', () => {
     expect(() =>
       dreamingConfigSchema.validate({ ...config, facts: [{ type: 'Known Issue' }] })

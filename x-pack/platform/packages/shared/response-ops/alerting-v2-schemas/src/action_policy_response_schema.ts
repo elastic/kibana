@@ -34,8 +34,7 @@ export const actionPolicyResponseSchema = lazySchema(() =>
       throttle: throttleSchema
         .optional()
         .describe('The throttle configuration for notifications. Omitted when none is set.'),
-      snoozed_until: z
-        .string()
+      snoozed_until: isoDateTime()
         .optional()
         .describe(
           'The ISO datetime until which the policy is snoozed. Omitted when the policy is not snoozed.'

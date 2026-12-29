@@ -71,7 +71,11 @@ import type {
 } from '../types';
 import { IndexEditorErrors } from '../types';
 import { parsePrimitive } from '../utils';
-import { ROW_PLACEHOLDER_PREFIX, COLUMN_PLACEHOLDER_PREFIX } from '../constants';
+import {
+  ROW_PLACEHOLDER_PREFIX,
+  COLUMN_PLACEHOLDER_PREFIX,
+  INDEX_NAME_INVALID_CHARS,
+} from '../constants';
 import type { IndexEditorTelemetryService } from '../telemetry/telemetry_service';
 import { reportIndexEditorError } from '../report_error';
 import { RowsVirtualIndexes } from './rows_virtual_indexes';
@@ -1050,7 +1054,23 @@ export class IndexUpdateService {
   /** Reset index to original state */
   public async resetIndexMapping() {
     if (this.isIndexCreated()) {
-      await this.http.post<BulkResponse>(`${LOOKUP_INDEX_RECREATE_ROUTE}/${this.getIndexName()}`);
+      const indexName = this.getIndexName();
+      if (
+        !indexName ||
+        indexName === '.' ||
+        indexName === '..' ||
+        INDEX_NAME_INVALID_CHARS.some((char) => indexName.includes(char))
+      ) {
+        throw new Error(
+          i18n.translate('indexEditor.indexManagement.invalidLookupIndexNameErrorMessage', {
+            defaultMessage: 'Invalid lookup index name.',
+          })
+        );
+      }
+
+      await this.http.post<BulkResponse>(
+        `${LOOKUP_INDEX_RECREATE_ROUTE}/${encodeURIComponent(indexName)}`
+      );
 
       // Refresh dataview fields
       const dataView = await firstValueFrom(this.dataView$);

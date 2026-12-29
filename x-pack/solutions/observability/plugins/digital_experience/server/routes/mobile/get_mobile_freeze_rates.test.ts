@@ -53,7 +53,13 @@ const setup = (
     getMobileFreezeRates({
       esClient,
       indices: LOCAL_INDICES,
-      filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start,
       end,
       environment: 'production',
@@ -72,8 +78,8 @@ const day = (index: number) => new Date(START + index * DAY).toISOString();
 const sessionsScope = (start: number, end: number, overlap: boolean) => {
   const filters: object[] = [
     { term: { 'service.name': 'shop-mobile' } },
-    { term: { 'os.name': 'Android' } },
-    { term: { 'app.version': '2.0.0' } },
+    { terms: { 'os.name': ['Android'] } },
+    { terms: { 'app.version': ['2.0.0'] } },
     ...(overlap
       ? []
       : [{ range: { start_time: { gte: start, lt: end, format: 'epoch_millis' } } }]),

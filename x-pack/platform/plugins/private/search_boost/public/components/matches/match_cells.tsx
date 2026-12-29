@@ -66,7 +66,7 @@ export const RetentionValue = ({ retention }: { retention?: DataRetention }) => 
         <EuiIconTip type="infinity" content={KEEP_INDEFINITELY} aria-label={KEEP_INDEFINITELY} />
       );
     default:
-      return null;
+      return <>—</>;
   }
 };
 

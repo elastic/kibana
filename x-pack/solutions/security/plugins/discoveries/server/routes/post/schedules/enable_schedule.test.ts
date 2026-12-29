@@ -8,6 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { assertWorkflowsEnabled } from '../../../lib/assert_workflows_enabled';
 import { registerEnableScheduleRoute } from './enable_schedule';
 
@@ -160,7 +161,7 @@ describe('registerEnableScheduleRoute', () => {
     );
   });
 
-  it('registers the route with the workflows read + execute privileges in requiredPrivileges', () => {
+  it('registers the route with the shared workflows execute privileges, and without read, in requiredPrivileges', () => {
     const router = httpServiceMock.createRouter();
     const addVersionMock = jest.fn();
     (router.versioned.post as jest.Mock).mockReturnValue({ addVersion: addVersionMock });
@@ -171,10 +172,12 @@ describe('registerEnableScheduleRoute', () => {
       expect.objectContaining({
         security: expect.objectContaining({
           authz: expect.objectContaining({
-            requiredPrivileges: expect.arrayContaining([
-              'workflowsManagement:read',
-              'workflowsManagement:execute',
-            ]),
+            requiredPrivileges: [
+              'securitySolution-attackDiscoveryAll',
+              'securitySolution-updateAttackDiscoverySchedule',
+              'alerts-read',
+              ...WorkflowsManagementOperationPrivileges.execute,
+            ],
           }),
         }),
       })

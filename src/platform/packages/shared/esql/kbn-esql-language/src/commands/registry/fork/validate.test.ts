@@ -121,16 +121,6 @@ describe('FORK Validation', () => {
         );
       });
 
-      it.skip('does not recognize user-defined columns between branches', () => {
-        forkExpectErrors(
-          `FROM index
-  | FORK
-      (EVAL col0 = TO_UPPER(keywordField) | LIMIT 100)
-      (EVAL TO_LOWER(foo))`,
-          ['Unknown column [foo]']
-        );
-      });
-
       it('recognizes user-defined columns from all branches after FORK', async () => {
         forkExpectErrors(
           `FROM index

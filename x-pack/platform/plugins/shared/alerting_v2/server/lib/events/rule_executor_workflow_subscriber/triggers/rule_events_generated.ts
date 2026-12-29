@@ -45,7 +45,7 @@ export const ruleEventsGeneratedTrigger: RuleExecutorWorkflowTriggerBinding<
       executionId,
       scheduledAt,
       ruleEventsGenerated,
-      rule: { ruleId, spaceId, kind, tags },
+      rule: { ruleId, spaceId, version, kind, tags },
     } = event.payload;
 
     if (ruleEventsGenerated <= 0) {
@@ -53,7 +53,7 @@ export const ruleEventsGeneratedTrigger: RuleExecutorWorkflowTriggerBinding<
     }
 
     return {
-      rule: { id: ruleId, spaceId, kind, tags: [...tags] },
+      rule: { id: ruleId, spaceId, version, kind, tags: [...tags] },
       execution: { executionId, scheduledAt },
       ruleEventsGenerated,
     };

@@ -16,7 +16,7 @@ import {
 } from '@kbn/discover-utils';
 import type { LensPublicSetup } from '@kbn/lens-plugin/public';
 import type { LogsDataAccessPluginStart } from '@kbn/logs-data-access-plugin/public';
-import { EXEMPLARS_FEATURE_FLAG } from './constants';
+import { EXEMPLARS_FEATURE_FLAG, EXEMPLARS_SOLUTION_IDS } from './constants';
 import { createExemplarsOverlayProvider } from './exemplars_overlay_provider';
 import type { Exemplar } from './types';
 
@@ -86,7 +86,10 @@ export class MetricsExemplarsPlugin implements Plugin<
 
   /** Exemplars are behind a feature flag and only drawn in the Observability solution. */
   private isExemplarsEnabled(): boolean {
-    return this.isFeatureFlagEnabled && this.coreStart?.chrome.getActiveSolutionNavId() === 'oblt';
+    return (
+      this.isFeatureFlagEnabled &&
+      EXEMPLARS_SOLUTION_IDS.includes(this.coreStart?.chrome.getActiveSolutionNavId() ?? '')
+    );
   }
 
   private async openExemplarFlyout(exemplar: Exemplar) {
