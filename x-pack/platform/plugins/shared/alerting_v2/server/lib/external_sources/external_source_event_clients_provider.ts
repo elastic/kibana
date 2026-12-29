@@ -35,9 +35,9 @@ import { SpaceUiSettingsClientToken } from '../../settings/tokens';
 
 export interface ExternalSourceEventClients {
   /** Reads the alerting settings of the space, such as the experimental features setting. */
-  readonly settingsService: SettingsServiceContract;
+  readonly settingsService: Pick<SettingsServiceContract, 'get'>;
   /** Finds the external source that receives a connector's events. */
-  readonly externalSourceClient: ExternalSourceClient;
+  readonly externalSourceClient: Pick<ExternalSourceClient, 'findExternalSources'>;
   /**
    * Returns the client that writes the alert or signal. It is built on first use, so an event with
    * no matching external source never builds it.
@@ -89,10 +89,11 @@ export class ExternalSourceEventClientsProvider {
         .bind(SpaceUiSettingsClientToken)
         .toConstantValue(this.uiSettings.asScopedToClient(spaceSavedObjectsClient));
 
+      let alertEventsClient: AlertEventsClient | undefined;
       return await fn({
         settingsService: scope.get(SettingsService),
         externalSourceClient: scope.get(ExternalSourceClient),
-        getAlertEventsClient: () => scope.get(AlertEventsClient),
+        getAlertEventsClient: () => (alertEventsClient ??= scope.get(AlertEventsClient)),
       });
     } finally {
       // A failed release must not fail an event that was already written.

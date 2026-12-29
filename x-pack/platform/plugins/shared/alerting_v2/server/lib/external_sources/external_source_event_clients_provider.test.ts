@@ -204,6 +204,16 @@ describe('ExternalSourceEventClientsProvider', () => {
     expect(alertEventsClientSpaces).toEqual(['space-a']);
   });
 
+  it('builds the alert events client once per call however often it is asked for', async () => {
+    const { provider, alertEventsClientSpaces } = setup();
+
+    await provider.withClientsInSpace(asSpaceId('space-a'), async ({ getAlertEventsClient }) => {
+      expect(getAlertEventsClient()).toBe(getAlertEventsClient());
+    });
+
+    expect(alertEventsClientSpaces).toEqual(['space-a']);
+  });
+
   it('returns the result of the callback and releases the scope once', async () => {
     const { provider, scopes } = setup();
 
