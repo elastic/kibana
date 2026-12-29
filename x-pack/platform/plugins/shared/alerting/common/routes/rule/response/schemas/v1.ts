@@ -55,6 +55,12 @@ export const notifyWhenSchema = schema.oneOf(
   }
 );
 
+const intervalScheduleSchema = schema.object({
+  interval: schema.string({
+    meta: { description: 'The interval is specified in seconds, minutes, hours, or days.' },
+  }),
+});
+
 const actionFrequencySchema = schema.object({
   summary: schema.boolean({ meta: { description: 'Indicates whether the action is a summary.' } }),
   notify_when: notifyWhenSchema,
@@ -686,6 +692,14 @@ export const ruleResponseSchema = schema.object(
     artifacts: schema.maybe(artifactsSchema),
   },
   { meta: { id: 'rule_response' } }
+);
+
+/**
+ * Rule response for the create and update APIs, which only accept (and so only return) interval schedules.
+ */
+export const ruleResponseWithIntervalScheduleSchema = ruleResponseSchema.extends(
+  { schedule: intervalScheduleSchema },
+  { meta: { id: 'rule_response_with_interval_schedule' } }
 );
 
 /**
