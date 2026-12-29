@@ -185,6 +185,20 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so NVD is never reached.
         secrets: { authType: 'none' },
       },
+      {
+        placeholder: '__UPWIND_CONNECTOR_ID__',
+        name: 'scout-rebuild-upwind',
+        connectorTypeId: '.upwind',
+        config: { organizationId: 'org_scout' },
+        // Creating a connector does not call out, so the token URL and the API URL are never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://auth.upwind.io/oauth/token',
+          audience: 'https://api.upwind.io',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },

@@ -80,3 +80,8 @@ steps:
     with:
       keywordSearch: log4j
       resultsPerPage: 3
+  - name: list_threat_events
+    type: upwind.listThreatEvents
+    connector-id: __UPWIND_CONNECTOR_ID__
+    with:
+      perPage: 50
