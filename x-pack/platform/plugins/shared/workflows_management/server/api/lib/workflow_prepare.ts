@@ -83,12 +83,33 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
 
 export { getRunAsModeUnavailableMessage };
 
+export type YamlRunAsReadResult =
+  | { readable: true; value: string | undefined }
+  | { readable: false };
+
+/**
+ * Distinguishes unparseable YAML (`readable: false`) from parseable YAML that omits
+ * `settings.run_as` (`readable: true, value: undefined`).
+ */
+export const readYamlRunAsState = (yamlString: string): YamlRunAsReadResult => {
+  const parsed = parseYamlToJSONWithoutValidation(yamlString);
+  if (!parsed.success) return { readable: false };
+  if (isRecord(parsed.json) && isRecord(parsed.json.settings)) {
+    const value = parsed.json.settings.run_as;
+    if (typeof value === 'string') {
+      return { readable: true, value };
+    }
+  }
+  // When the YAML document has syntax errors, an omitted settings.run_as may have been
+  // swallowed by the error-tolerant parser rather than intentionally removed.
+  if (parsed.document.errors.length > 0) return { readable: false };
+  return { readable: true, value: undefined };
+};
+
 /** Invalid drafts have no definition but their YAML still records the selected mode. */
 export const readYamlRunAs = (yamlString: string): string | undefined => {
-  const parsed = parseYamlToJSONWithoutValidation(yamlString);
-  if (!parsed.success || !isRecord(parsed.json) || !isRecord(parsed.json.settings)) return;
-  const value = parsed.json.settings.run_as;
-  return typeof value === 'string' ? value : undefined;
+  const result = readYamlRunAsState(yamlString);
+  return result.readable ? result.value : undefined;
 };
 
 /** System installs have no authenticated creator who can consent to a mode. */

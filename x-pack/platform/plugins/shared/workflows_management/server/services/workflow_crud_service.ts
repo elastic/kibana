@@ -627,11 +627,30 @@ export class WorkflowCrudService {
       }
 
       if (previous?.run_as_activation_id !== document.run_as_activation_id) {
-        await this.ownerCredentials.afterWrite(previous, document, options?.request).catch(() => {
-          this.deps.logger.warn(
-            `Could not reconcile the owner credential after saving workflow ${id}.`
-          );
-        });
+        await this.ownerCredentials
+          .afterWrite(previous, document, options?.request)
+          .catch((error) => {
+            this.deps.logger.warn(
+              `Could not reconcile the owner credential after saving workflow ${id}: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+              {
+                labels: {
+                  workflow_id: id,
+                  ...(previous?.workflowUid || document.workflowUid
+                    ? { workflow_uid: previous?.workflowUid ?? document.workflowUid }
+                    : {}),
+                  space_id: previous?.spaceId ?? document.spaceId,
+                  ...(previous?.run_as_activation_id
+                    ? { previous_activation_id: previous.run_as_activation_id }
+                    : {}),
+                  ...(document.run_as_activation_id
+                    ? { next_activation_id: document.run_as_activation_id }
+                    : {}),
+                },
+              }
+            );
+          });
       }
       if (
         options?.request &&
@@ -1204,7 +1223,7 @@ export class WorkflowCrudService {
       // failures from races; user-supplied IDs are surfaced as conflicts because the
       // caller picked the ID and rewriting it would violate their expectation.
       let pending: BulkWorkflowEntry[] = resolvedWorkflows;
-      const seenIds = new Set<string>(resolvedWorkflows.map((vw) => vw.id));
+      const seenIds = new Set<string>([...seenCustomIds, ...resolvedWorkflows.map((vw) => vw.id)]);
 
       for (let attempt = 0; attempt <= TOCTOU_MAX_RETRIES && pending.length > 0; attempt++) {
         const bulkOperations = pending.map((vw) => ({
@@ -1997,8 +2016,19 @@ export class WorkflowCrudService {
       deferCleanup,
       afterPurge: async (document) => {
         if (!document.run_as_activation_id) return;
-        await this.ownerCredentials.invalidate(document).catch(() => {
-          this.deps.logger.warn('Could not invalidate a purged workflow owner credential.');
+        await this.ownerCredentials.invalidate(document).catch((error) => {
+          this.deps.logger.warn(
+            `Could not invalidate a purged workflow owner credential: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+            {
+              labels: {
+                ...(document.workflowUid ? { workflow_uid: document.workflowUid } : {}),
+                space_id: document.spaceId,
+                activation_id: document.run_as_activation_id,
+              },
+            }
+          );
         });
       },
       ...(versionedWorkflow

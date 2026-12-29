@@ -387,8 +387,7 @@ export class WorkflowsManagementApi {
     'indexAttachment' | 'deleteAttachment'
   > | null = null;
   private smlLogger: Logger | null = null;
-  private readonly pendingSmlUpdates = new Map<string, Promise<void>>();
-  private readonly pendingSmlDeletes = new Map<string, Promise<void>>();
+  private readonly pendingSmlOps = new Map<string, Promise<void>>();
   private audit: WorkflowManagementAuditLog | null = null;
   private isIndexingCalledWorkflowIds = false;
 
@@ -425,6 +424,23 @@ export class WorkflowsManagementApi {
     return JSON.stringify([spaceId, originId]);
   }
 
+  private enqueueSmlOp<T>(spaceId: string, originId: string, op: () => Promise<T>): Promise<T> {
+    const key = this.smlKey(spaceId, originId);
+    const previous = this.pendingSmlOps.get(key);
+    const result = previous ? previous.then(op, op) : op();
+    const settled = result.then(
+      () => undefined,
+      () => undefined
+    );
+    const cleanup = settled.then(() => {
+      if (this.pendingSmlOps.get(key) === cleanup) {
+        this.pendingSmlOps.delete(key);
+      }
+    });
+    this.pendingSmlOps.set(key, cleanup);
+    return result;
+  }
+
   private notifySml(
     originId: string,
     spaceId: string,
@@ -435,9 +451,7 @@ export class WorkflowsManagementApi {
     if (!smlClient) {
       return;
     }
-    const key = this.smlKey(spaceId, originId);
-    const previous = this.pendingSmlUpdates.get(key);
-    const runIndex = () =>
+    void this.enqueueSmlOp(spaceId, originId, () =>
       smlClient
         .indexAttachment({
           request,
@@ -449,30 +463,8 @@ export class WorkflowsManagementApi {
           this.smlLogger?.warn(
             `Failed to ${action} SML index for workflow '${originId}': ${(error as Error).message}`
           );
-        });
-    // Serialize deletes behind earlier indexing, and any subsequent write behind a queued delete,
-    // so neither a delayed write nor a deferred delete can overtake a newer operation on the same ID.
-    const pendingDelete = this.pendingSmlDeletes.get(key);
-    const run =
-      action === 'delete'
-        ? previous
-          ? previous.then(runIndex)
-          : runIndex()
-        : pendingDelete
-          ? pendingDelete.then(runIndex)
-          : runIndex();
-    const pending = Promise.all([previous, run]).then(() => {
-      if (this.pendingSmlUpdates.get(key) === pending) {
-        this.pendingSmlUpdates.delete(key);
-      }
-      if (this.pendingSmlDeletes.get(key) === pending) {
-        this.pendingSmlDeletes.delete(key);
-      }
-    });
-    this.pendingSmlUpdates.set(key, pending);
-    if (action === 'delete') {
-      this.pendingSmlDeletes.set(key, pending);
-    }
+        })
+    );
   }
 
   public async assertWorkflowAccess(
@@ -514,15 +506,17 @@ export class WorkflowsManagementApi {
     action: 'create' | 'update' = 'update'
   ): Promise<void> {
     if (isPrivate) {
-      // Finish earlier public writes before removing their search entries.
-      await this.pendingSmlUpdates.get(this.smlKey(spaceId, id));
-      await this.smlClient?.deleteAttachment({
-        request,
-        originId: id,
-        attachmentType: WORKFLOW_KI_TYPE,
-        ingestionMethod: 'all',
-        strict: true,
-      });
+      const smlClient = this.smlClient;
+      if (!smlClient) return;
+      await this.enqueueSmlOp(spaceId, id, () =>
+        smlClient.deleteAttachment({
+          request,
+          originId: id,
+          attachmentType: WORKFLOW_KI_TYPE,
+          ingestionMethod: 'all',
+          strict: true,
+        })
+      );
     } else {
       this.notifySml(id, spaceId, action, request);
     }
@@ -662,14 +656,13 @@ export class WorkflowsManagementApi {
     options?: Pick<CreateWorkflowOptions, 'templateOrigin'>
   ): Promise<WorkflowDetailDto> {
     const result = await this.workflowsService.createWorkflow(workflow, spaceId, request, options);
-    const isPrivate = result.access_control?.access_mode === 'private';
-    if (isPrivate) {
-      if (this.pendingSmlUpdates.has(this.smlKey(spaceId, result.id))) {
-        await this.syncWorkflowVisibility(result.id, spaceId, request, true, 'create');
-      }
-    } else {
-      this.notifySml(result.id, spaceId, 'create', request);
-    }
+    await this.syncWorkflowVisibility(
+      result.id,
+      spaceId,
+      request,
+      result.access_control?.access_mode === 'private',
+      'create'
+    );
     return result;
   }
 
@@ -704,9 +697,6 @@ export class WorkflowsManagementApi {
       result.created,
       async (created) => {
         const isPrivate = created.access_control?.access_mode === 'private';
-        const hasPendingSml = this.pendingSmlUpdates.has(this.smlKey(spaceId, created.id));
-        // Newly created private workflows were never indexed unless this ID still has pending SML work or is an overwrite.
-        if (isPrivate && !options?.overwrite && !hasPendingSml) return;
         try {
           await this.syncWorkflowVisibility(created.id, spaceId, request, isPrivate, 'create');
         } catch (error) {
@@ -760,8 +750,13 @@ export class WorkflowsManagementApi {
       request,
       { nameFallback: cloneName }
     );
-    if (result.access_control?.access_mode !== 'private')
-      this.notifySml(result.id, spaceId, 'create', request);
+    await this.syncWorkflowVisibility(
+      result.id,
+      spaceId,
+      request,
+      result.access_control?.access_mode === 'private',
+      'create'
+    );
     return result;
   }
 

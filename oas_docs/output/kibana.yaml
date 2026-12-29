@@ -153282,8 +153282,8 @@ paths:
                     type: string
                   type: array
                 version:
-                  exclusiveMinimum: 0
                   maximum: 9007199254740991
+                  minimum: 1
                   type: integer
                 yaml:
                   maxLength: 1048576
@@ -154226,8 +154226,8 @@ paths:
                     type: string
                   type: array
                 version:
-                  exclusiveMinimum: 0
                   maximum: 9007199254740991
+                  minimum: 1
                   type: integer
                 yaml:
                   maxLength: 1048576

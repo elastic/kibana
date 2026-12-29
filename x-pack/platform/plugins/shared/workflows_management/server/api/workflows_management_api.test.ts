@@ -3141,8 +3141,7 @@ steps:
       );
     });
 
-    it('skips SML deletion for newly created private workflows in bulkCreateWorkflows', async () => {
-      mockSmlDelete.mockRejectedValue(new Error('SML unavailable'));
+    it('cleans up stale SML entries for private workflows created in bulkCreateWorkflows', async () => {
       mockWorkflowsService.bulkCreateWorkflows.mockResolvedValue({
         created: [
           createWorkflowDto({
@@ -3161,7 +3160,14 @@ steps:
       );
 
       expect(result.created).toHaveLength(2);
-      expect(mockSmlDelete).not.toHaveBeenCalled();
+      expect(mockSmlDelete).toHaveBeenCalledTimes(1);
+      expect(mockSmlDelete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          originId: 'wf-private-new',
+          ingestionMethod: 'all',
+          strict: true,
+        })
+      );
       expect(mockSmlIndex).toHaveBeenCalledTimes(1);
       expect(mockSmlIndex).toHaveBeenCalledWith(
         expect.objectContaining({ originId: 'wf-public-new', action: 'create' })
@@ -3353,6 +3359,45 @@ steps:
       await new Promise((resolve) => setImmediate(resolve));
 
       expect(order).toEqual(['create-1:start', 'create-1:end', 'delete:run', 'create-2:run']);
+    });
+
+    it('serializes a subsequent public save behind an in-flight private SML deletion', async () => {
+      const order: string[] = [];
+      let finishPrivateDelete = () => {};
+      mockSmlDelete.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            order.push('private-delete:start');
+            finishPrivateDelete = () => {
+              order.push('private-delete:end');
+              resolve();
+            };
+          })
+      );
+      mockSmlIndex.mockImplementationOnce(async ({ action }) => {
+        order.push(`public-${action}:run`);
+      });
+
+      const privateUpdate = api.updateAccessControl(
+        'wf-toggle',
+        'default',
+        { access_mode: 'private' },
+        mockRequest
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(order).toEqual(['private-delete:start']);
+
+      await api.updateAccessControl('wf-toggle', 'default', { access_mode: 'public' }, mockRequest);
+      await new Promise((resolve) => setImmediate(resolve));
+      // Public indexing must wait until the earlier private deletion completes.
+      expect(order).toEqual(['private-delete:start']);
+
+      finishPrivateDelete();
+      await privateUpdate;
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(order).toEqual(['private-delete:start', 'private-delete:end', 'public-update:run']);
     });
   });
 

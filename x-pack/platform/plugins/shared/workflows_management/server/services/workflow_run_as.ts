@@ -19,16 +19,27 @@ import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { InvalidYamlSchemaError } from '@kbn/workflows-yaml';
 import type { WorkflowAccessControlService } from './workflow_access_control';
 import type { WorkflowIdentities } from './workflow_identities';
-import { getRunAsModeUnavailableMessage, readYamlRunAs } from '../api/lib/workflow_prepare';
+import { getRunAsModeUnavailableMessage, readYamlRunAsState } from '../api/lib/workflow_prepare';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 export const getSavedRunAs = (
-  workflow?: Pick<WorkflowDetailDto, 'definition' | 'yaml'> | null
+  workflow?:
+    | (Pick<WorkflowDetailDto, 'definition' | 'yaml'> & {
+        run_as_activation_id?: string;
+      })
+    | null
 ): string | undefined => {
   if (!workflow) return;
-  const value = workflow.definition
-    ? workflow.definition.settings?.run_as
-    : readYamlRunAs(workflow.yaml ?? '');
+  if (workflow.definition) {
+    const value = workflow.definition.settings?.run_as;
+    return typeof value === 'string' ? (findRunAsMode(value) ?? value) : undefined;
+  }
+  const result = readYamlRunAsState(workflow.yaml ?? '');
+  if (!result.readable) {
+    // Unparseable YAML syntax cannot prove an active Owner workflow intentionally left Owner mode.
+    return workflow.run_as_activation_id ? 'owner' : undefined;
+  }
+  const { value } = result;
   return typeof value === 'string' ? (findRunAsMode(value) ?? value) : undefined;
 };
 

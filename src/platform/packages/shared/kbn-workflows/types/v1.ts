@@ -509,7 +509,7 @@ export const UpdateWorkflowCommandSchema = lazySchema(() =>
     tags: z.array(z.string()),
     yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
     access_control: workflowAccessControlSchema.optional(),
-    version: z.number().int().positive().optional(),
+    version: z.number().int().min(1).optional(),
     // Definition versions intentionally do not advance for ACL-only updates.
     if_last_updated_at: z.string().max(64).optional(),
   })
