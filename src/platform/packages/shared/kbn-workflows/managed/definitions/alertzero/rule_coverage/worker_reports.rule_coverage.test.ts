@@ -10,10 +10,12 @@
 import { ALERTZERO_COVERAGE_REVIEW_WORKFLOW, ALERTZERO_COVERAGE_WORKER_WORKFLOW } from '..';
 import {
   allSteps,
+  changeProposalSteps,
   describeCloseReports,
   describeReportStep,
   evalGuard,
   INVESTIGATION_ID,
+  PROPOSAL_ID,
   renderReport,
   renderValue,
   stepNamed,
@@ -377,6 +379,7 @@ describe('Rule Coverage outcome reports', () => {
       entry_gate: 'skipped',
       investigation_id: INVESTIGATION_ID,
       ki_processed: false,
+      proposal_id: '',
       rule_created: false,
       rule_source: '',
       rule_type: '',
@@ -410,7 +413,9 @@ describe('Rule Coverage outcome reports', () => {
               type: 'new_terms',
             },
           },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: true, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           refetch_rule: { output: { enabled: true, id: 'rule-so-id', type: 'new_terms' } },
           resolve_outcome: {
             output: { enable_approved_not_applied: false, install_approved_not_applied: false },
@@ -418,6 +423,7 @@ describe('Rule Coverage outcome reports', () => {
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           applied: true,
           decision: 'approved',
           ki_processed: true,
@@ -570,6 +576,24 @@ describe('Rule Coverage outcome reports', () => {
       ],
     ])('renders %s', (_scenario, context, expected) => {
       expect(renderReport(report, context)).toEqual(expected);
+    });
+
+    // The rule creation workflow returns the id as `proposal_id`, the gate as `proposalId`.
+    it.each([
+      ...changeProposalSteps(steps).map((step) => [step, 'proposalId']),
+      ['run_rule_creation', 'proposal_id'],
+    ])('records the proposal id from %s when it ran', (step, outputKey) => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, {
+          steps: { [step]: { output: { [outputKey]: PROPOSAL_ID } } },
+        })
+      ).toBe(PROPOSAL_ID);
+    });
+
+    it('records no proposal id when no proposal ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, { steps: {} })
+      ).toBe('');
     });
 
     it('sends the free-text outputs only as flags', () => {

@@ -23,6 +23,45 @@ const appendSorted = (target: number[], values: readonly number[]): void => {
   }
 };
 
+/** A continuous stretch of recorded activity (e.g. a video segment), in epoch milliseconds. */
+export interface ActiveSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Inactive gaps outside the covered `spans` within `[start, start + durationMs]`, in offsets from
+ * `start`. Used for video recordings where continuous video segments are active rather than sparse
+ * DOM input events.
+ */
+const idleRangesFromSpans = (
+  spans: readonly ActiveSpan[],
+  start: number,
+  durationMs: number,
+  thresholdMs: number
+): IdleRange[] => {
+  if (!(durationMs > 0) || spans.length === 0) {
+    return [];
+  }
+  const sorted = [...spans].sort((a, b) => a.start - b.start || a.end - b.end);
+  const ranges: IdleRange[] = [];
+  let cursor = 0;
+  for (const span of sorted) {
+    const spanStart = Math.min(Math.max(span.start - start, 0), durationMs);
+    const spanEnd = Math.min(Math.max(span.end - start, spanStart), durationMs);
+    if (spanStart - cursor > thresholdMs) {
+      ranges.push({ startMs: cursor, endMs: spanStart });
+    }
+    if (spanEnd > cursor) {
+      cursor = spanEnd;
+    }
+  }
+  if (durationMs - cursor > thresholdMs) {
+    ranges.push({ startMs: cursor, endMs: durationMs });
+  }
+  return ranges;
+};
+
 /**
  * Sorted timestamps of the events handed to the player. Duration, idle skipping and marker
  * placement read from this index so they stay correct while pages are still being appended.
@@ -31,6 +70,8 @@ export class TimelineIndex {
   private timestamps: number[] = [];
   /** The timestamps of the events that record something the viewer did. */
   private activityTimestamps: number[] = [];
+  /** Continuous spans (such as MP4 video segments) that count as active in their entirety. */
+  private activeSpans: ActiveSpan[] = [];
   private version = 0;
   private idleCache?: { version: number; thresholdMs: number; ranges: IdleRange[] };
 
@@ -56,13 +97,21 @@ export class TimelineIndex {
   /**
    * @param timestamps Timestamps of every event of the page.
    * @param activityTimestamps The timestamps, out of those, of the events the viewer caused.
+   * @param activeSpans Continuous active spans (e.g. video segments) that should not be marked idle.
    */
-  public add(timestamps: readonly number[], activityTimestamps: readonly number[] = []): void {
+  public add(
+    timestamps: readonly number[],
+    activityTimestamps: readonly number[] = [],
+    activeSpans: readonly ActiveSpan[] = []
+  ): void {
     if (timestamps.length === 0) {
       return;
     }
     appendSorted(this.timestamps, timestamps);
     appendSorted(this.activityTimestamps, activityTimestamps);
+    if (activeSpans.length > 0) {
+      this.activeSpans.push(...activeSpans);
+    }
     this.version += 1;
   }
 
@@ -78,11 +127,14 @@ export class TimelineIndex {
     if (this.idleCache?.version === this.version && this.idleCache.thresholdMs === thresholdMs) {
       return this.idleCache.ranges;
     }
-    const ranges = findIdleRanges({
-      activityOffsetsMs: this.activityTimestamps.map((timestamp) => timestamp - start),
-      durationMs: this.durationMs,
-      thresholdMs,
-    });
+    const ranges =
+      this.activeSpans.length > 0
+        ? idleRangesFromSpans(this.activeSpans, start, this.durationMs, thresholdMs)
+        : findIdleRanges({
+            activityOffsetsMs: this.activityTimestamps.map((timestamp) => timestamp - start),
+            durationMs: this.durationMs,
+            thresholdMs,
+          });
     this.idleCache = { version: this.version, thresholdMs, ranges };
     return ranges;
   }

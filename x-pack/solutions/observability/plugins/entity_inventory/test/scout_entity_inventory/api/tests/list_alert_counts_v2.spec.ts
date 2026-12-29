@@ -25,7 +25,7 @@ const SPACE_ID = `entity-inventory-v2-alert-counts-${randomUUID()}`;
 
 // The archive writes every deployment at 10:00:00 and 10:01:00 on 2026-11-01.
 const WINDOW = { from: '2026-11-01T09:00:00.000Z', to: '2026-11-01T11:00:00.000Z' };
-const CART_API_ID = 'k8s.deployment:checkout/cart-api';
+const CART_API_ID = 'k8s.deployment:scout-cluster/checkout/cart-api';
 
 // Of the alerts planned in the test space, two of the kept rule are active and count. The others
 // must not: one is recovered, one groups by the deployment name only, one belongs to a rule that

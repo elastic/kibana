@@ -29,42 +29,68 @@ describe('Cortex XDR connector', () => {
       expect(getConnectorSpec('.cortex_xdr')).toBe(CortexXdr);
       expect(CortexXdr.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
       expect(CortexXdr.metadata.minimumLicense).toBe('enterprise');
+      expect(CortexXdr.metadata.isTechnicalPreview).toBe(true);
       expect(CortexXdr.test?.enabled).toBe(true);
       expect((CortexXdr.auth?.types as Array<{ type: string }>).map(({ type }) => type)).toEqual([
         'cortex_xdr_advanced_key',
       ]);
     });
 
-    it('has the 14 read actions, each a described agent tool', () => {
+    it('has the 32 actions; only the low-risk ones are agent tools', () => {
+      const read = [
+        'getActionStatus',
+        'getAuditLogs',
+        'getCaseArtifacts',
+        'getCaseDetails',
+        'getCases',
+        'getDeviceControlViolations',
+        'getEndpoints',
+        'getIndicators',
+        'getIssues',
+        'getPolicy',
+        'getQuarantineStatus',
+        'getRetrievedFileDetails',
+        'getRiskyUsers',
+        'getScriptResults',
+        'getScripts',
+        'getXqlResults',
+        'runXqlQuery',
+      ];
+      const writeTools = [
+        'addEndpointTag',
+        'cancelScan',
+        'removeEndpointTag',
+        'scanEndpoint',
+        'updateCase',
+        'updateIssue',
+      ];
+      const notTools = [
+        'allowlistFiles',
+        'blocklistFiles',
+        'insertIndicators',
+        'isolateEndpoint',
+        'quarantineFile',
+        'restoreFile',
+        'retrieveFile',
+        'runScript',
+        'unisolateEndpoint',
+      ];
       expect(Object.keys(CortexXdr.actions).sort()).toEqual(
-        [
-          'getAuditLogs',
-          'getCaseArtifacts',
-          'getCaseDetails',
-          'getCases',
-          'getDeviceControlViolations',
-          'getEndpoints',
-          'getIndicators',
-          'getIssues',
-          'getPolicy',
-          'getQuarantineStatus',
-          'getRiskyUsers',
-          'getScripts',
-          'getXqlResults',
-          'runXqlQuery',
-        ].sort()
+        [...read, ...writeTools, ...notTools].sort()
       );
-      for (const action of Object.values(CortexXdr.actions)) {
-        expect(action.isTool).toBe(true);
-        expect(action.scope).toBe('read');
+      for (const [name, action] of Object.entries(CortexXdr.actions)) {
+        expect([name, action.isTool]).toEqual([name, !notTools.includes(name)]);
+        expect([name, action.scope === 'read']).toEqual([name, read.includes(name)]);
         expect(action.description?.length).toBeGreaterThan(60);
       }
     });
 
     it('names only existing actions in the skill text', () => {
-      const named = [...(CortexXdr.skill ?? '').matchAll(/`((?:get|run)[A-Z][A-Za-z]+)`/g)].map(
-        ([, name]) => name
-      );
+      const named = [
+        ...(CortexXdr.skill ?? '').matchAll(
+          /`((?:get|run|update|scan|cancel|add|remove|retrieve|isolate|unisolate|quarantine|restore|blocklist|allowlist|insert)[A-Z][A-Za-z]+)`/g
+        ),
+      ].map(([, name]) => name);
       expect(named.length).toBeGreaterThan(8);
       for (const name of named) {
         expect(CortexXdr.actions).toHaveProperty(name);

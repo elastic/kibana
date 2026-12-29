@@ -19,13 +19,13 @@ export const getPreviewData = createSloServerRoute({
   },
   params: getPreviewDataParamsSchema,
   handler: async ({ request, logger, params, getScopedClients, config }) => {
-    const { scopedClusterClient, dataViewsService, spaceId, isCpsAvailable } =
+    const { scopedClusterClient, getDataViewsService, spaceId, isCpsAvailable } =
       await getScopedClients({ request, logger });
 
     const service = new GetPreviewData(
       scopedClusterClient.asCurrentUser,
       spaceId,
-      dataViewsService,
+      await getDataViewsService(),
       { isServerless: config.isServerless, isCpsAvailable }
     );
     return await service.execute(params.body);

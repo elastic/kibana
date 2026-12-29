@@ -5,16 +5,14 @@
  * 2.0.
  */
 
-import React, { useMemo, useEffect, useCallback, useState, useRef } from 'react';
+import React, { useMemo, useEffect, useCallback, useLayoutEffect, useState, useRef } from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { agentBuilderDefaultAgentId, AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
-import type {
-  EmbeddableConversationInternalProps,
-  EmbeddableConversationProps,
-} from '../../../embeddable/types';
+import type { EmbeddableConversationInternalProps } from '../../../embeddable/types';
+import type { OpenSidebarInternalOptions } from '../../../sidebar/types';
 import { ConversationContext } from './conversation_context';
 import { upsertAttachmentsIntoList } from './upsert_attachments_into_list';
 import { removeAttachmentFromList } from './remove_attachment_from_list';
@@ -25,25 +23,25 @@ import { StreamingProvider } from '../streaming/streaming_context';
 import { ConversationStreamService } from '../../../services/events';
 import { useConversationActions } from './use_conversation_actions';
 import { ConversationChangeNotifier } from './conversation_change_notifier';
+import { ChatOpenReporter } from './chat_open_reporter';
 import { usePersistedConversationId } from '../../hooks/use_persisted_conversation_id';
+import { ActiveSpaceProvider } from '../active_space_context';
+import { useLastAgentId } from '../../hooks/use_last_agent_id';
 import { useEffectiveSpaceDefaultAgent } from '../../hooks/use_space_default_agent';
 import { RedirectLoading } from '../../components/redirects/redirect_loading';
 import { refreshListsOnAgentChanges } from '../../utils/refresh_lists_on_agent_changes';
 
 /**
- * Pins restricted (non-`manageAgents`) users to their space's default agent.
+ * Pin restricted users to the space default. Otherwise prefer the page agent,
+ * falling back to the same agent as a new chat in the full app.
  */
-export const PinnedConversationProvider: React.FC<
+export const EmbeddableAgentProvider: React.FC<
   React.PropsWithChildren<{ baseValue: NonNullable<React.ContextType<typeof ConversationContext>> }>
 > = ({ baseValue, children }) => {
-  const { effectiveDefaultAgentId, isRestricted, isReady } = useEffectiveSpaceDefaultAgent();
-  const value = useMemo(
-    () =>
-      isRestricted && effectiveDefaultAgentId
-        ? { ...baseValue, agentId: effectiveDefaultAgentId }
-        : baseValue,
-    [baseValue, isRestricted, effectiveDefaultAgentId]
-  );
+  const { pinnedAgentId, isReady } = useEffectiveSpaceDefaultAgent();
+  const { agentId: lastAgentId } = useLastAgentId();
+  const agentId = pinnedAgentId ?? baseValue.agentId ?? lastAgentId;
+  const value = useMemo(() => ({ ...baseValue, agentId }), [baseValue, agentId]);
   return (
     <ConversationContext.Provider value={value}>
       <ConversationChangeNotifier />
@@ -62,7 +60,9 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
   ...contextProps
 }) => {
   // Track current props, starting with initial props
-  const [currentProps, setCurrentProps] = useState<EmbeddableConversationProps>(contextProps);
+  const [currentProps, setCurrentProps] = useState<OpenSidebarInternalOptions>(contextProps);
+  // Remember the initial newConversation request so the effect clears the saved chat ID only once.
+  const [shouldClearOnMount, setShouldClearOnMount] = useState(!!contextProps.newConversation);
 
   // Register callbacks to allow parent to update props and clear browserApiTools
   const onRegisterCallbacks = contextProps.onRegisterCallbacks;
@@ -118,58 +118,44 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     [coreStart, services.startDependencies]
   );
 
-  const { persistedConversationId, updatePersistedConversationId } = usePersistedConversationId({
-    sessionTag: currentProps.sessionTag,
-    agentId: currentProps.agentId,
-  });
+  const { conversationStorageScope, sessionTag, agentId } = currentProps;
+  const { persistedConversationId, updatePersistedConversationId } = usePersistedConversationId(
+    conversationStorageScope ?? { sessionTag, agentId }
+  );
 
   const hasFiredChatOpenRef = useRef(false);
-  useEffect(() => {
-    if (hasFiredChatOpenRef.current) return;
-    hasFiredChatOpenRef.current = true;
+  const reportChatOpen = useCallback(
+    (reportedAgentId: string, agentCount?: number) => {
+      if (hasFiredChatOpenRef.current) return;
+      hasFiredChatOpenRef.current = true;
 
-    let kibanaApp: string | undefined;
-    const sub = coreStart.application.currentAppId$.subscribe((appId) => {
-      kibanaApp = appId;
-    });
-    sub.unsubscribe();
-
-    const agentId = currentProps.agentId ?? agentBuilderDefaultAgentId;
-    void services.agentService
-      .list()
-      .then((agents) => {
-        coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
-          agent_id: agentId,
-          kibana_app: kibanaApp ?? 'unknown',
-          agent_count: agents.length,
-        });
-      })
-      .catch(() => {
-        coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
-          agent_id: agentId,
-          kibana_app: kibanaApp ?? 'unknown',
-        });
+      let kibanaApp: string | undefined;
+      const sub = coreStart.application.currentAppId$.subscribe((appId) => {
+        kibanaApp = appId;
       });
-  }, [
-    coreStart.analytics,
-    coreStart.application.currentAppId$,
-    currentProps.agentId,
-    services.agentService,
-  ]);
+      sub.unsubscribe();
 
-  const hasInitializedConversationIdRef = useRef(false);
+      coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
+        agent_id: reportedAgentId,
+        kibana_app: kibanaApp ?? 'unknown',
+        ...(agentCount === undefined ? {} : { agent_count: agentCount }),
+      });
+    },
+    [coreStart.analytics, coreStart.application.currentAppId$]
+  );
 
   const setConversationId = useCallback(
     (id?: string) => {
       if (id !== persistedConversationId) {
         updatePersistedConversationId(id);
       }
-      // Functional updater prevents stale closure capture of currentProps.
-      setCurrentProps((prevProps) => ({
-        ...prevProps,
-        // reset new conversation flag when a valid id is assigned
-        ...(prevProps.newConversation && id ? { newConversation: undefined } : {}),
-      }));
+      setCurrentProps((props) => {
+        const pageAgentId = props.conversationStorageScope?.agentId;
+        if (!id && pageAgentId) {
+          return { ...props, agentId: pageAgentId };
+        }
+        return id && props.newConversation ? { ...props, newConversation: undefined } : props;
+      });
     },
     [persistedConversationId, updatePersistedConversationId]
   );
@@ -182,53 +168,28 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     }));
   }, []);
 
-  const validateAndSetConversationId = useCallback(
-    async (id: string) => {
-      try {
-        const conversation = await services.conversationsService.get({ conversationId: id });
-        setConversationId(conversation.id ?? undefined);
-      } catch {
-        setConversationId(undefined);
-      }
-    },
-    [services.conversationsService, setConversationId]
-  );
-
-  // One-time initialization per provider instance:
-  // - If newConversation flag is set, clears the conversation ID to start fresh.
-  // - Otherwise, if there's a persisted conversation ID, validates and restores it.
-  // - Otherwise, clears the conversation ID.
-  // Guarded by hasInitializedConversationIdRef to prevent re-running on subsequent renders.
   useEffect(() => {
-    if (hasInitializedConversationIdRef.current) return;
-
-    if (contextProps.newConversation) {
-      setConversationId(undefined);
-    } else if (persistedConversationId) {
-      validateAndSetConversationId(persistedConversationId);
-    } else {
-      setConversationId(undefined);
+    if (shouldClearOnMount) {
+      updatePersistedConversationId(undefined);
+      setShouldClearOnMount(false);
     }
-    hasInitializedConversationIdRef.current = true;
-  }, [
-    contextProps.newConversation,
-    persistedConversationId,
-    setConversationId,
-    validateAndSetConversationId,
-  ]);
+  }, [shouldClearOnMount, updatePersistedConversationId]);
+
+  const requestedId = currentProps.conversationId;
+  useLayoutEffect(() => {
+    if (!requestedId) return;
+    updatePersistedConversationId(requestedId);
+    setCurrentProps((props) =>
+      props.conversationId === requestedId ? { ...props, conversationId: undefined } : props
+    );
+  }, [requestedId, updatePersistedConversationId]);
 
   const onDeleteConversation = useCallback(() => {
     setConversationId(undefined);
   }, [setConversationId]);
 
-  // Derived conversation ID
-  const conversationId = useMemo(() => {
-    if (currentProps.newConversation) {
-      return undefined;
-    }
-    // After initialization, always use persisted ID
-    return persistedConversationId;
-  }, [currentProps, persistedConversationId]);
+  const conversationId =
+    requestedId ?? (currentProps.newConversation ? undefined : persistedConversationId);
 
   useEffect(() => {
     if (conversationId && currentProps.initialMessage) {
@@ -279,7 +240,12 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
   }, []);
 
   const setAgentId = useCallback((id: string) => {
-    setCurrentProps((prev) => ({ ...prev, agentId: id, newConversation: true }));
+    setCurrentProps((prev) => ({
+      ...prev,
+      agentId: id,
+      conversationStorageScope: undefined,
+      newConversation: true,
+    }));
   }, []);
 
   const conversationContextValue = useMemo(
@@ -287,7 +253,7 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       conversationId,
       isEmbeddedContext: true,
       sessionTag: currentProps.sessionTag,
-      agentId: currentProps.agentId ?? agentBuilderDefaultAgentId,
+      agentId: currentProps.agentId,
       initialMessage: currentProps.initialMessage,
       autoSendInitialMessage: currentProps.autoSendInitialMessage ?? false,
       greetingMessage: currentProps.greetingMessage,
@@ -332,9 +298,12 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
         <QueryClientProvider client={queryClient}>
           <AgentBuilderServicesContext.Provider value={services}>
             <StreamingProvider conversationStreamService={conversationStreamService}>
-              <PinnedConversationProvider baseValue={conversationContextValue}>
-                {children}
-              </PinnedConversationProvider>
+              <ActiveSpaceProvider spaceId={coreStart.http.spaceId}>
+                <EmbeddableAgentProvider baseValue={conversationContextValue}>
+                  <ChatOpenReporter onResolved={reportChatOpen} />
+                  {children}
+                </EmbeddableAgentProvider>
+              </ActiveSpaceProvider>
             </StreamingProvider>
           </AgentBuilderServicesContext.Provider>
         </QueryClientProvider>

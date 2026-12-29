@@ -7,7 +7,7 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { InferenceConnector } from '@kbn/inference-common';
-import type { InferenceFeatureConfig, SearchInferenceEndpointsPluginStart } from '../types';
+import type { InferenceFeatureConfig, InferenceManagementPluginStart } from '../types';
 import {
   normalizeConnectorFeatureIds,
   resolveFeatureIdFromFeatures,
@@ -18,11 +18,11 @@ const CONFLICT = 'connector conflict';
 const createServices = (
   get: (featureId: string) => InferenceFeatureConfig | undefined,
   getForFeature: jest.Mock
-): SearchInferenceEndpointsPluginStart =>
+): InferenceManagementPluginStart =>
   ({
     features: { get: jest.fn(get) },
     endpoints: { getForFeature },
-  }) as unknown as SearchInferenceEndpointsPluginStart;
+  }) as unknown as InferenceManagementPluginStart;
 
 describe('normalizeConnectorFeatureIds', () => {
   it('keeps a single id and drops blanks from a list', () => {
