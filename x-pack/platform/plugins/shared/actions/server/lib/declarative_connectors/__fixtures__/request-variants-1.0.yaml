@@ -1,0 +1,148 @@
+# Illustrative spec for request variants: one request is sent per call, chosen by which inputs are set.
+schemaVersion: 1
+id: .request-variants
+version: 1.0
+metadata:
+  displayName: Request variants example
+  description: Actions that call a different endpoint or method depending on their inputs
+  minimumLicense: basic
+  supportedFeatureIds:
+    - workflows
+config:
+  type: object
+  additionalProperties: false
+  required:
+    - baseUrl
+  properties:
+    baseUrl:
+      type: string
+      format: uri
+      meta:
+        validate:
+          allowedHosts: true
+auth:
+  types:
+    - none
+actions:
+  # Ansible: hosts of one inventory, or all hosts.
+  listHosts:
+    scope: read
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        inventoryId:
+          type: integer
+    request:
+      - when:
+          set:
+            - input.inventoryId
+        method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v2/inventories/{{ input.inventoryId }}/hosts/
+      - method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v2/hosts/
+  # OTX: pulses changed since a time, or the latest activity.
+  getPulses:
+    scope: read
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        modifiedSince:
+          type: string
+          format: date-time
+    request:
+      - when:
+          set:
+            - input.modifiedSince
+        method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v1/pulses/subscribed
+        query:
+          modified_since: '{{ input.modifiedSince }}'
+      - method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v1/pulses/activity
+  # GitLab: update an issue when its number is given, create one otherwise.
+  saveIssue:
+    input:
+      type: object
+      additionalProperties: false
+      required:
+        - projectId
+        - title
+      properties:
+        projectId:
+          type: integer
+        issueIid:
+          type: integer
+        title:
+          type: string
+    request:
+      - when:
+          set:
+            - input.issueIid
+        method: PUT
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v4/projects/{{ input.projectId }}/issues/{{ input.issueIid }}
+        body:
+          title: '{{ input.title }}'
+      - method: POST
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v4/projects/{{ input.projectId }}/issues
+        body:
+          title: '{{ input.title }}'
+  # Argo CD: one application by name, or the list, narrowed by project when given.
+  getApplications:
+    scope: read
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        project:
+          type: string
+    request:
+      - when:
+          set:
+            - input.name
+        method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v1/applications/{{ input.name }}
+      - when:
+          set:
+            - input.project
+        method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v1/applications
+        query:
+          projects: '{{ input.project }}'
+      - method: GET
+        baseUrl: '{{ config.baseUrl }}'
+        path: /api/v1/applications
+  # unset: the default request is sent only for the create case.
+  upsertRecord:
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+    request:
+      - when:
+          unset:
+            - input.id
+        method: POST
+        baseUrl: '{{ config.baseUrl }}'
+        path: /records
+      - method: PUT
+        baseUrl: '{{ config.baseUrl }}'
+        path: /records/{{ input.id }}
+test:
+  request:
+    method: GET
+    baseUrl: '{{ config.baseUrl }}'
+    path: /health

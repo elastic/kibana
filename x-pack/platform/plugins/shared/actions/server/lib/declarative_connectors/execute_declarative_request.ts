@@ -6,12 +6,18 @@
  */
 
 import type { ActionContext } from '@kbn/connector-specs';
-import type { DeclarativeRequest, DeclarativeResponseMapping } from './types';
+import type {
+  DeclarativeRequest,
+  DeclarativeRequestVariant,
+  DeclarativeResponseMapping,
+} from './types';
+import { selectRequestVariant } from './request_variants';
 import { renderTemplateValue, renderUrlTemplate, type TemplateContext } from './render_template';
 
 export interface ExecuteDeclarativeRequestOptions {
   client: ActionContext['client'];
-  request: DeclarativeRequest;
+  /** One request, or variants of which the first whose `when` matches is sent. */
+  request: DeclarativeRequest | DeclarativeRequestVariant[];
   input: Record<string, unknown>;
   config?: Record<string, unknown>;
 }
@@ -308,10 +314,11 @@ const withLinkHeader = (
 /** Runs one declarative HTTP request and applies its response mappings. */
 export const executeDeclarativeRequest = async ({
   client,
-  request,
+  request: requestOrVariants,
   input,
   config,
 }: ExecuteDeclarativeRequestOptions): Promise<Record<string, unknown>> => {
+  const request = selectRequestVariant(requestOrVariants, { input, config });
   const context: TemplateContext = { input, config: config ?? {} };
   const url = buildUrl(request, context);
   const renderedHeaders = toHeaderRecord(renderTemplateValue(request.headers ?? {}, context));

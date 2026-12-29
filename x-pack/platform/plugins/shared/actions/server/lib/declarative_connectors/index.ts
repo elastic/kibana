@@ -15,10 +15,21 @@ export {
 } from './conditional_values';
 export { TemplateRenderError } from './render_template';
 export { DeclarativeConnectorSpecError } from './types';
-export type { DeclarativeAction, DeclarativeConnectorSpec, DeclarativeRequest } from './types';
+export type {
+  DeclarativeAction,
+  DeclarativeConnectorSpec,
+  DeclarativeRequest,
+  DeclarativeRequestVariant,
+  DeclarativeRequestWhen,
+} from './types';
 export {
   SCHEMA_VERSION_FEATURES,
   SUPPORTED_SCHEMA_VERSION,
   getSchemaVersionFeatureError,
 } from './schema_version';
 export type { DeclarativeFormatFeature } from './schema_version';
+export {
+  REQUEST_VARIANTS_FEATURE_KEY,
+  selectRequestVariant,
+  usesRequestVariants,
+} from './request_variants';

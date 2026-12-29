@@ -8,6 +8,7 @@
 import { loadFixture } from './__fixtures__/load_fixture';
 import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
 import { SUPPORTED_SCHEMA_VERSION } from './schema_version';
+import type { DeclarativeRequest } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
 const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
@@ -184,7 +185,9 @@ describe('parseDeclarativeConnectorSpec', () => {
         linkHeader:
           outputKey: link`);
 
-    expect(parseDeclarativeConnectorSpec(raw).actions.ping.request.response).toEqual({
+    expect(
+      (parseDeclarativeConnectorSpec(raw).actions.ping.request as DeclarativeRequest).response
+    ).toEqual({
       outputKey: 'users',
       linkHeader: { outputKey: 'link' },
     });
