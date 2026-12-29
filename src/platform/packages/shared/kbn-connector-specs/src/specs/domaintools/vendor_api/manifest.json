@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v1/account/",
+        "source": "iris"
+      }
+    ],
     "enrichDomain": [
       {
         "method": "get",
